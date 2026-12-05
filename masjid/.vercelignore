@@ -1,0 +1,12 @@
+# File dev/QA/docs tidak ikut ter-publish saat root project = masjid/ (model 1-project).
+_dev-server.mjs
+_qa/
+_qa-*.mjs
+_docs/
+README.md
+# Hasil audit/screenshot lokal (20 Nov 2026: 125 file, 37,9 MB) — jangan ikut upload.
+_audit/
+# Perbaikan S5 (audit 2026-11-29): instruksi internal agen (berisi kredensial fixture QA
+# & peta RPC) dan state scanner jangan ter-publish sebagai file statis publik.
+AGENTS.md
+.mimosa/

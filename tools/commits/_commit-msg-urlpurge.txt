@@ -1,0 +1,14 @@
+docs(masjid): bersihkan URL jebakan dari dokumentasi
+
+Semua URL yang sebelumnya tertulis sebagai "URL masjid" ternyata either tidak
+pernah jadi project (kasolmasjid, adm-masjid-beta, web-masjid-beta → 404
+DEPLOYMENT_NOT_FOUND) atau dipakai akun Vercel lain (masjid-beta.vercel.app →
+app "Masjid" pihak ketiga). Semuanya kini ditandai eksplisit sebagai jebakan.
+
+- masjid/README.md: tabel project Vercel → URL kanonik masjidbeta.vercel.app;
+  catatan "jangan pakai"; project lama ditandai sudah mati; langkah add domain
+  TLD menunjuk project masjid-beta (bukan "kasolmasjid"); dibetulkan kalimat
+  yang rusak.
+- masjid/_audit/laporan-sinkron-e2e-2026-11-20.md: baris origin jebakan dihapus
+  dari matriks, status domain ditulis ulang, tabel "KOREKSI URL BETA" dengan
+  bukti verifikasi domain kanonik.

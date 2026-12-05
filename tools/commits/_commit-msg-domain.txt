@@ -1,0 +1,13 @@
+fix(masjid): URL beta kanonik masjidbeta.vercel.app + whitelist origin
+
+- masjidbeta.vercel.app diklaim sebagai domain project Vercel `masjid-beta`
+  (verified=true). Alasannya: `masjid-beta.vercel.app` (domain natural) dipakai
+  akun Vercel lain dan menampilkan app "Masjid" pihak ketiga, sehingga URL
+  beta mudah tersesat. Pattern baru mengikuti app lain: mitrabeta /
+  laundrybeta / tpabeta.
+- account-register: origin `https://masjidbeta.vercel.app` masuk BASELINE_ORIGINS
+  (total 4 origin beta) + Edge Function di-deploy ulang.
+- masjid/README.md + laporan audit: URL kanonik, daftar alias, dan cara
+  memastikan yang dibuka app kita (footer "Dibangun dengan Kasir Solo" /
+  app.js version 1.5.8).
+- Alat QA baru: _qa-vercel-domains.mjs, _qa-vercel-add-domain.mjs.

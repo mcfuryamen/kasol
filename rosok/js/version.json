@@ -1,0 +1,7 @@
+{
+  "version": "1.4.28",
+  "cacheBust": "v89",
+  "notes": [
+    "Angka ringkasan di beranda dan laporan kini lebih ringkas: ukurannya disamakan dengan kartu stok, garis pemisah dihapus, dan warnanya lebih lembut. Halaman Syarat & Ketentuan menggulir hanya di isinya sehingga judul tetap terlihat, dan tab S & K di halaman Bantuan disatukan lewat tautan di modal akun."
+  ]
+}

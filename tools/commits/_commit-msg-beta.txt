@@ -1,0 +1,38 @@
+feat(masjid): sinkron cloud + offline + hardening P0-P3 (rilis beta)
+
+Perbaikan audit koneksi data 4 app kasol, fokus masjid, plus sinkron ke awan
+dengan dukungan offline tetap berfungsi.
+
+P0-P3 (sudah apply live di Supabase, migrasi ikut dalam commit):
+- P0 migration-hardening-p0-rpc-grants.sql - grant RPC berbahaya dicabut dari
+  public/anon/authenticated (service_role tetap).
+- P1 migration-masjid-draft-isolation.sql - draft website pindah ke tabel
+  masjid_website_drafts + RPC masjid_my_draft (draft tidak bocor ke anon).
+- P1 migration-masjid-sync-cloud.sql - tabel masjid_records + RPC
+  masjid_sync_push/pull/colls (sinkron data masjid ke awan).
+- P2 migration-hardening-p2-anon-tables.sql - 14 tabel tanpa policy RLS +
+  wa_prospects/wa_broadcast_log ditutup dari anon (HTTP anon 33/33 ditolak).
+- P3 migration-p3-backfill-membership.sql - 3 lisensi owner tanpa membership
+  dibackfill jadi membership role=owner.
+- P3 migration-p3-repository-referral.sql - 9 kode referral yatim dibatalkan
+  (status=dibatalkan) + 2 dompet kosong diarsip ke p3_arsip_referral lalu
+  dihapus (bisa dipulihkan).
+
+Bug produksi (v1.5.8): setelah login/reload, kartu "Data di Awan" = "Akun ini
+tidak berhak" dan data tidak pernah naik ke awan. Akar masalah: HUB.boot()
+tidak pernah memanggil muatSitus() sehingga slugAktif() jatuh ke slug bawaan
+"masjid", dan Sync.maktu() hanya menjadwalkan putaran pertama 3,5 detik setelah
+halaman dimuat sehingga sering tanpa sesi. Perbaikan: muatSitus() saat boot,
+slug server disimpan ke DB + localStorage ks_masjid_slug_v1, siapkanSitus()
+sebelum kirim/tarik, sinkronSetelahSiap() dipicu setelah login.
+
+app.js +609 baris (CFG.version 1.5.8), sw.js CACHE_NAME kasirsolo-masjid-v1.5.9,
+web-masjid/index.html menyesuaikan draft lokal (preview=1), ikon dioptimalkan,
+og-image.jpg ditambahkan.
+
+account-register: origin beta masjid (alias masjid-beta-*.vercel.app) masuk
+BASELINE_ORIGINS supaya tombol "Daftar" tidak kena 403 origin_not_allowed.
+
+Dokumentasi: masjid/AGENTS.md (referensi skema Supabase kasol + koreksi
+PGRST202), masjid/README.md (status deploy aktual), laporan audit sinkron
+E2E + smoke test.

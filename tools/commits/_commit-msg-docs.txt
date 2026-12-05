@@ -1,0 +1,9 @@
+docs(masjid): update status deploy beta setelah rilis v1.5.8
+
+- masjid/README.md: status deploy aktual — beta masjid-beta (v1.5.8, sha ae2514d),
+  proteksi login Vercel dimatikan (selaras dengan beta app lain yang publik),
+  origin beta sudah masuk whitelist account-register.
+- masjid/_audit/laporan-sinkron-e2e-2026-11-20.md: bagian "Koreksi Penting" —
+  item 1-3 ditandai selesai + tabel verifikasi deploy anonim.
+- _qa-vercel-protection.mjs & _qa-edge-beta-origin.mjs: alat QA status proteksi
+  project Vercel dan uji origin guard dari origin beta.
