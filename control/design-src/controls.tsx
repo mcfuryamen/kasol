@@ -194,6 +194,7 @@ export function CustomSearchBox({
   autoFocus,
   className,
   style,
+  tabIndex,
 }: {
   ariaLabel: string;
   placeholder?: string;
@@ -202,6 +203,7 @@ export function CustomSearchBox({
   autoFocus?: boolean;
   className?: string;
   style?: CSSProperties;
+  tabIndex?: number;
 }) {
   return (
     <label className={`searchbox custom-search${className ? ` ${className}` : ""}`} style={style}>
@@ -212,6 +214,7 @@ export function CustomSearchBox({
         placeholder={placeholder}
         value={value}
         autoFocus={autoFocus}
+        tabIndex={tabIndex}
         onChange={(e) => onChange(e.target.value)}
       />
       {value && (
@@ -219,6 +222,7 @@ export function CustomSearchBox({
           type="button"
           className="custom-search-clear"
           aria-label={`Kosongkan ${ariaLabel.toLowerCase()}`}
+          tabIndex={tabIndex}
           onClick={() => onChange("")}
         >
           {I.x}

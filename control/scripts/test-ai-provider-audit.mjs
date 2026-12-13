@@ -4,7 +4,7 @@
  * Tanpa jaringan/produksi: fetch di-mock.
  */
 import assert from 'node:assert';
-import { validateProviderBaseUrl, scrubSecret, chatOnce, parseUsage, assistantSystemPrompt, askAssistant } from '../api/_ai-core.js';
+import { validateProviderBaseUrl, scrubSecret, chatOnce, parseUsage, assistantSystemPrompt, askAssistant, providerApiKeys, isProviderKeyFlag } from '../api/_ai-core.js';
 import fs from 'node:fs';
 
 // --- validasi baseUrl / SSRF ---
@@ -76,6 +76,7 @@ assert.equal(out.attempts.length, 2);
 assert.equal(out.usage.totalTokens, 4);
 assert.ok(!calls.some((c) => c.includes('mati.example')), 'provider nonaktif tidak dicoba');
 
+
 // --- masking + ikatan key tersimpan ada di kedua jalur proxy ---
 for (const f of ['api/rest.js', 'server.js']) {
   const src = fs.readFileSync(new URL('../' + f, import.meta.url), 'utf8');
@@ -84,6 +85,9 @@ for (const f of ['api/rest.js', 'server.js']) {
   assert.ok(src.includes("host === 'generativelanguage.googleapis.com'"), f + ' normalisasi Gemini');
   assert.ok(src.includes("u.pathname = '/v1beta/openai'"), f + ' Gemini OpenAI-compatible');
   assert.ok(src.includes('invalid_ai_provider_id'), f + ' id unik');
+  assert.ok(src.includes('function storedApiKeys'), f + ' multi api key');
+  assert.ok(src.includes('invalid_ai_provider_api_key_id'), f + ' id key unik');
+  assert.ok(src.includes('isProviderKeyFlag'), f + ' rotasi saat flag');
   assert.ok(!src.includes('apiKeyConfigured:'), f + ' tidak menyimpan penanda masking');
 }
 // --- asisten AI: fakta skema berlaku + jawaban lewat gateway fallback ---
@@ -131,4 +135,42 @@ assert.ok(Number(lastRate.headers['Retry-After']) > 0);
 resetAiAsistenRateLimit();
 // server dev lokal memakai logika endpoint yang sama
 assert.ok(fs.readFileSync(new URL('../server.js', import.meta.url), 'utf8').includes("urlPath === '/api/ai-asisten'"));
+// --- multi API key: flag key pertama -> rotasi key kedua provider sama ---
+assert.equal(providerApiKeys({ apiKey: 'sk-legacy-123456' }).length, 1);
+assert.equal(providerApiKeys({ apiKey: 'sk-a-123456', apiKeys: [{ id: 'a', key: 'sk-a-123456' }, { id: 'b', key: 'sk-b-123456' }] }).length, 2);
+assert.equal(isProviderKeyFlag(429, 'rate limit'), true);
+assert.equal(isProviderKeyFlag(400, 'model not found'), false);
+const multiProviders = [{
+  id: 'multi', nama: 'Multi', aktif: true, baseUrl: 'https://multi.example/v1', models: ['m1'],
+  apiKeys: [
+    { id: 'key-1', key: 'sk-flag-123456', aktif: true },
+    { id: 'key-2', key: 'sk-sehat-123456', aktif: true },
+  ],
+}];
+const multiCalls = [];
+const multiPatches = [];
+globalThis.fetch = async (url, opts = {}) => {
+  const u = String(url);
+  if (u.includes('/rest/v1/settings')) {
+    if ((opts.method || 'GET') === 'PATCH') {
+      multiPatches.push(JSON.parse(opts.body));
+      return { ok: true, status: 204, json: async () => [], text: async () => '' };
+    }
+    return { ok: true, status: 200, json: async () => [{ value: multiProviders, updated_at: '2026-12-13T00:00:00Z' }], text: async () => '' };
+  }
+  multiCalls.push(opts.headers.Authorization);
+  if (String(opts.headers.Authorization).includes('sk-flag')) {
+    return { ok: false, status: 429, headers: { get: () => '60' }, text: async () => 'quota sk-flag-123456' };
+  }
+  return { ok: true, status: 200, headers: { get: () => null }, text: async () => JSON.stringify({ choices: [{ message: { content: 'rotasi oke' } }] }) };
+};
+const rotated = await chatOnce({ supabaseUrl: 'https://db.example', serviceKey: 'svc', prompt: 'hai' });
+assert.equal(rotated.ok, true);
+assert.equal(rotated.text, 'rotasi oke');
+assert.equal(rotated.keyId, 'key-2');
+assert.equal(rotated.attempts.length, 2);
+assert.equal(rotated.attempts[0].flagged, true);
+assert.ok(!JSON.stringify(rotated).includes('sk-flag-123456'), 'key flag tidak bocor');
+assert.ok(multiPatches[0]?.value?.[0]?.apiKeys?.[0]?.flaggedUntil, 'cooldown key dipersist');
+assert.equal(multiPatches[0].value[0].apiKeys[0].flagReason, 'rate_limit');
 console.log('ai-provider-audit: semua lolos');

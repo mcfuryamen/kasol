@@ -10,6 +10,7 @@ import {
   blueprintEstimate,
   blueprintChapterCount,
   blueprintImageUrl,
+  blueprintStartTime,
   blueprintMaterialAccess,
   blueprintMaterialAccessLabel,
   blueprintPackageIsFree,
@@ -22,6 +23,7 @@ import {
   withBlueprintCategory,
   withBlueprintEstimate,
   withBlueprintImage,
+  withBlueprintStartTime,
   withDeletedBlueprintPackages,
   withoutDeletedBlueprintPackages,
 } from "../design-src/blueprint-sync.ts";
@@ -147,6 +149,25 @@ assert.deepEqual(
 );
 assert.deepEqual(
   withBlueprintImage({ slug: "x", image_url: "a", imageUrl: "a" }, ""),
+  { slug: "x" },
+);
+
+// Waktu mulai: meta.waktuMulai kanonis, katalog/alias fallback, kosong jujur.
+assert.equal(
+  blueprintStartTime({ waktuMulai: " 1–2 minggu " }, { waktuMulai: "3 minggu" }),
+  "1–2 minggu",
+);
+assert.equal(blueprintStartTime({}, { waktu_mulai: "2–3 minggu" }), "2–3 minggu");
+assert.equal(blueprintStartTime({}, { start_time: "1 minggu" }), "1 minggu");
+assert.equal(blueprintStartTime({}, {}), "");
+assert.deepEqual(
+  withBlueprintStartTime({ slug: "x", startTime: "lama" }, " 1–2 minggu "),
+  { slug: "x", waktuMulai: "1–2 minggu", waktu_mulai: "1–2 minggu" },
+);
+assert.deepEqual(
+  withBlueprintStartTime(
+    { slug: "x", waktuMulai: "a", waktu_mulai: "a", mulai: "a" }, "",
+  ),
   { slug: "x" },
 );
 

@@ -81,6 +81,43 @@ export function withBlueprintCategory<T extends BlueprintRow>(entry: T, category
   return next as T;
 }
 
+/** Waktu mulai usaha blueprint (tampil "Mulai 1–2 minggu" di web).
+    Kanonisnya `meta.waktuMulai` dokumen CMS; entri katalog dan
+    terbitan web menyimpan salinan `waktuMulai` + `waktu_mulai`.
+    Alias lama tetap dibaca, sumber pertama yang terisi menang,
+    kosong jujur "" (web menampilkan "Mulai —"). */
+export function blueprintStartTime(...sources: unknown[]): string {
+  for (const source of sources) {
+    const r = row(source);
+    const startTime = text(
+      r.waktuMulai ?? r.waktu_mulai ?? r.startTime ?? r.start_time ?? r.mulai,
+    );
+    if (startTime) return startTime;
+  }
+  return "";
+}
+
+/** Tulis waktu mulai ke entri katalog/terbitan dalam dua nama field
+    yang dibaca web; kosong menghapus keduanya dan alias lamanya,
+    bukan menyimpan "". */
+export function withBlueprintStartTime<T extends BlueprintRow>(
+  entry: T, startTime: string,
+): T {
+  const next = { ...entry } as BlueprintRow;
+  const value = text(startTime);
+  delete next.startTime;
+  delete next.start_time;
+  delete next.mulai;
+  if (value) {
+    next.waktuMulai = value;
+    next.waktu_mulai = value;
+  } else {
+    delete next.waktuMulai;
+    delete next.waktu_mulai;
+  }
+  return next as T;
+}
+
 /** Harga paket blueprint: kosong/null/0 berarti GRATIS, bukan
     "belum diatur". Paket Blueprint Saja yang gratis membuka akses
     materi; paket aplikasi/template boleh tetap berbayar sebagai

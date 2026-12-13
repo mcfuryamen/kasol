@@ -8,7 +8,7 @@
  *   Jadi helper ini harus self-contained.
  *
  * Sumber config: tabel `settings` key `ai_providers` (server-side, service key).
- * Bentuk tiap provider: { id, nama, aktif, apiKey, models[], baseUrl, fallbackModel }
+ * Bentuk tiap provider: { id, nama, aktif, apiKeys[{id,key,aktif,flaggedUntil,flagReason}], apiKey (legacy mirror), models[], baseUrl, fallbackModel }
  *
  * Catatan provider:
  *   - baseUrl bisa hosted (mis. https://openrouter.ai/api/v1) → bisa dipanggil
@@ -55,26 +55,120 @@ export function validateProviderBaseUrl(raw) {
 /** Buang apiKey dari teks error provider bila provider menggemakannya. */
 export function scrubSecret(text, apiKey) {
   let out = String(text ?? '');
-  const key = String(apiKey || '');
-  if (key.length >= 6) out = out.split(key).join('••••');
+  for (const raw of Array.isArray(apiKey) ? apiKey : [apiKey]) {
+    const key = String(raw || '');
+    if (key.length >= 6) out = out.split(key).join('••••');
+  }
   return out;
 }
 
+/** Daftar key provider ternormalisasi; data lama apiKey tunggal tetap jalan. */
+export function providerApiKeys(provider) {
+  const raw = Array.isArray(provider?.apiKeys) ? provider.apiKeys : [];
+  const keys = raw.map((entry, i) => {
+    if (typeof entry === 'string') return { id: `key-${i + 1}`, key: entry.trim(), aktif: true };
+    if (!entry || typeof entry !== 'object') return null;
+    return {
+      ...entry,
+      id: String(entry.id || `key-${i + 1}`),
+      key: String(entry.key || entry.apiKey || '').trim(),
+      aktif: entry.aktif !== false,
+    };
+  }).filter((entry) => entry?.key);
+  const legacy = String(provider?.apiKey || '').trim();
+  if (legacy && !keys.some((entry) => entry.key === legacy)) {
+    keys.unshift({ id: 'utama', key: legacy, aktif: true });
+  }
+  const seen = new Set();
+  return keys.filter((entry) => !seen.has(entry.key) && seen.add(entry.key)).slice(0, 20);
+}
+
+const flaggedKeys = new Map(); // providerId:keyId -> epoch ms (per instance)
+const keyCursor = new Map(); // providerId -> indeks awal rotasi berikutnya
+
+function keyFlagUntil(provider, entry) {
+  const stored = Date.parse(String(entry.flaggedUntil || ''));
+  const memory = flaggedKeys.get(`${provider.id}:${entry.id}`) || 0;
+  return Math.max(Number.isFinite(stored) ? stored : 0, memory);
+}
+
+/** Key aktif yang tidak sedang cooldown, dimulai dari giliran rotasi. */
+export function providerKeysInRotation(provider, now = Date.now()) {
+  const usable = providerApiKeys(provider)
+    .filter((entry) => entry.aktif !== false && keyFlagUntil(provider, entry) <= now);
+  if (usable.length < 2) return usable;
+  const start = (keyCursor.get(String(provider.id || '')) || 0) % usable.length;
+  return [...usable.slice(start), ...usable.slice(0, start)];
+}
+
+function advanceKeyCursor(provider, entry) {
+  const usable = providerApiKeys(provider).filter((x) => x.aktif !== false);
+  const idx = usable.findIndex((x) => x.id === entry.id);
+  if (idx >= 0 && usable.length > 1) keyCursor.set(String(provider.id || ''), (idx + 1) % usable.length);
+}
+
+/** Flag provider: key ditolak/dibatasi, bukan sekadar model/prompt salah. */
+export function isProviderKeyFlag(status, message) {
+  if ([401, 403, 429].includes(Number(status))) return true;
+  return /api[_ -]?key|invalid[_ -]?key|unauthori[sz]ed|permission denied|quota|rate[_ -]?limit|too many requests|resource[_ -]?exhausted|suspend|flagged|billing/i
+    .test(String(message || ''));
+}
+
+function flagCooldownMs(status, headers) {
+  const retryAfter = Number(headers?.get?.('retry-after'));
+  if (Number.isFinite(retryAfter) && retryAfter > 0) return Math.min(retryAfter * 1000, 24 * 60 * 60 * 1000);
+  if (Number(status) === 429) return 15 * 60 * 1000;
+  if ([401, 403].includes(Number(status))) return 24 * 60 * 60 * 1000;
+  return 60 * 60 * 1000;
+}
+
+function markKeyFlagged(provider, entry, status, headers) {
+  const until = Date.now() + flagCooldownMs(status, headers);
+  flaggedKeys.set(`${provider.id}:${entry.id}`, until);
+  entry.flaggedUntil = new Date(until).toISOString();
+  entry.flagReason = Number(status) === 429 ? 'rate_limit' : [401, 403].includes(Number(status)) ? 'key_ditolak' : 'flag_provider';
+  entry.flaggedAt = new Date().toISOString();
+  return until;
+}
+
 /** Ambil daftar provider dari settings.ai_providers. */
-async function loadProviders(supabaseUrl, serviceKey) {
-  const res = await fetch(`${String(supabaseUrl || '').replace(/\/$/, '')}/rest/v1/settings?key=eq.ai_providers&select=value&limit=1`, {
+async function loadProviderConfig(supabaseUrl, serviceKey) {
+  const res = await fetch(`${String(supabaseUrl || '').replace(/\/$/, '')}/rest/v1/settings?key=eq.ai_providers&select=value,updated_at&limit=1`, {
     headers: { apikey: serviceKey, Authorization: `Bearer ${serviceKey}` },
     signal: AbortSignal.timeout(10_000),
   });
   if (!res.ok) throw new Error(`gagal baca ai_providers (HTTP ${res.status})`);
   const rows = await res.json();
   const v = rows?.[0]?.value;
-  if (!v) return [];
+  if (!v) return { providers: [], updatedAt: rows?.[0]?.updated_at || null };
   let list = v;
   if (typeof v === 'string') {
-    try { list = JSON.parse(v); } catch { return []; }
+    try { list = JSON.parse(v); } catch { return { providers: [], updatedAt: rows?.[0]?.updated_at || null }; }
   }
-  return (Array.isArray(list) ? list : [list]).filter(Boolean);
+  return {
+    providers: (Array.isArray(list) ? list : [list]).filter(Boolean),
+    updatedAt: rows?.[0]?.updated_at || null,
+  };
+}
+
+/** Simpan status flag key best-effort dengan penjaga updated_at (CAS),
+ *  supaya cooldown bertahan antar-instance tanpa menimpa edit admin
+ *  yang lebih baru. Gagal simpan tidak menggagalkan jawaban AI. */
+async function persistProviderFlags(supabaseUrl, serviceKey, providers, updatedAt) {
+  if (!supabaseUrl || !serviceKey || !updatedAt) return;
+  const base = String(supabaseUrl).replace(/\/$/, '');
+  const query = `key=eq.ai_providers&updated_at=eq.${encodeURIComponent(updatedAt)}`;
+  await fetch(`${base}/rest/v1/settings?${query}`, {
+    method: 'PATCH',
+    headers: {
+      apikey: serviceKey,
+      Authorization: `Bearer ${serviceKey}`,
+      'Content-Type': 'application/json',
+      Prefer: 'return=minimal',
+    },
+    body: JSON.stringify({ value: providers }),
+    signal: AbortSignal.timeout(10_000),
+  }).catch(() => null);
 }
 
 /** Pilih provider: sesuai id, kalau tidak → provider aktif pertama. */
@@ -140,41 +234,77 @@ export function parseUsage(raw) {
 async function chatProvider(provider, { modelId, system, prompt, temperature, maxTokens, timeoutMs }) {
   const t0 = Date.now();
   const baseUrl = validateProviderBaseUrl(provider.baseUrl);
-  if (!baseUrl) return { ok: false, error: 'bad_base_url', message: `Alamat layanan ${provider.id} tidak valid.`, ms: 0 };
-  if (!provider.apiKey) return { ok: false, error: 'no_api_key', message: `Provider ${provider.id} belum punya API key.`, ms: 0 };
+  if (!baseUrl) return { ok: false, error: 'bad_base_url', message: `Alamat layanan ${provider.id} tidak valid.`, ms: 0, attempts: [] };
+  const allKeys = providerApiKeys(provider);
+  const keys = providerKeysInRotation(provider);
+  if (!allKeys.length) return { ok: false, error: 'no_api_key', message: `Provider ${provider.id} belum punya API key.`, ms: 0, attempts: [] };
+  if (!keys.length) return { ok: false, error: 'all_keys_flagged', message: `Semua API key ${provider.id} sedang cooldown karena flag provider.`, ms: 0, attempts: [] };
   const model = pickModel(provider, modelId);
-  if (!model) return { ok: false, error: 'no_model', message: `Provider ${provider.id} belum punya model terdaftar.`, ms: 0 };
+  if (!model) return { ok: false, error: 'no_model', message: `Provider ${provider.id} belum punya model terdaftar.`, ms: 0, attempts: [] };
   const messages = [];
   if (system) messages.push({ role: 'system', content: system });
   messages.push({ role: 'user', content: prompt });
-  try {
-    const res = await fetch(`${baseUrl}/chat/completions`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${provider.apiKey}`,
-        'HTTP-Referer': 'https://kasirsolo.com',
-        'X-Title': 'Kasir Solo Control Center',
-      },
-      body: JSON.stringify({ model, messages, temperature, max_tokens: maxTokens, stream: false }),
-      signal: AbortSignal.timeout(timeoutMs),
-    });
-    const raw = await res.text();
-    if (!res.ok) {
-      return { ok: false, error: 'provider_error', status: res.status, message: scrubSecret(raw.slice(0, 250), provider.apiKey), ms: Date.now() - t0 };
+  const attempts = [];
+  let last = null;
+  let flagsChanged = false;
+  for (const entry of keys) {
+    const keyStarted = Date.now();
+    try {
+      const res = await fetch(`${baseUrl}/chat/completions`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${entry.key}`,
+          'HTTP-Referer': 'https://kasirsolo.com',
+          'X-Title': 'Kasir Solo Control Center',
+        },
+        body: JSON.stringify({ model, messages, temperature, max_tokens: maxTokens, stream: false }),
+        signal: AbortSignal.timeout(timeoutMs),
+      });
+      const raw = await res.text();
+      if (!res.ok) {
+        const message = scrubSecret(raw.slice(0, 250), allKeys.map((x) => x.key));
+        const flagged = isProviderKeyFlag(res.status, message);
+        if (flagged) {
+          markKeyFlagged(provider, entry, res.status, res.headers);
+          // Tulis status ke objek provider asal agar bisa dipersist.
+          const stored = (Array.isArray(provider.apiKeys) ? provider.apiKeys : [])
+            .find((x) => x && typeof x === 'object' && String(x.id || '') === entry.id);
+          if (stored) Object.assign(stored, {
+            flaggedUntil: entry.flaggedUntil, flagReason: entry.flagReason, flaggedAt: entry.flaggedAt,
+          });
+          else {
+            provider.apiKeys = allKeys.map((x) => x.id === entry.id ? { ...x } : x);
+          }
+          flagsChanged = true;
+        }
+        last = { ok: false, error: 'provider_error', status: res.status, message, ms: Date.now() - t0 };
+        attempts.push({ provider: provider.id, keyId: entry.id, ok: false, error: last.error, status: res.status, flagged, ms: Date.now() - keyStarted });
+        if (flagged) continue; // rotasi key berikutnya di provider yang sama
+        break;
+      }
+      const text = parseChatBody(raw);
+      if (!text.trim()) {
+        last = { ok: false, error: 'empty_response', message: 'Provider menjawab kosong.', ms: Date.now() - t0 };
+        attempts.push({ provider: provider.id, keyId: entry.id, ok: false, error: last.error, status: res.status, ms: Date.now() - keyStarted });
+        break;
+      }
+      advanceKeyCursor(provider, entry);
+      attempts.push({ provider: provider.id, keyId: entry.id, ok: true, error: null, status: res.status, ms: Date.now() - keyStarted });
+      return { ok: true, text, model, provider: provider.id, keyId: entry.id, usage: parseUsage(raw), ms: Date.now() - t0, attempts, flagsChanged };
+    } catch (e) {
+      const msg = String(e?.message || e);
+      last = {
+        ok: false,
+        error: /timeout|abort/i.test(msg) ? 'timeout' : 'call_failed',
+        message: /timeout|abort/i.test(msg) ? 'Provider tidak menjawab (timeout).' : scrubSecret(msg.slice(0, 250), allKeys.map((x) => x.key)),
+        ms: Date.now() - t0,
+      };
+      attempts.push({ provider: provider.id, keyId: entry.id, ok: false, error: last.error, status: null, ms: Date.now() - keyStarted });
+      break;
     }
-    const text = parseChatBody(raw);
-    if (!text.trim()) return { ok: false, error: 'empty_response', message: 'Provider menjawab kosong.', ms: Date.now() - t0 };
-    return { ok: true, text, model, provider: provider.id, usage: parseUsage(raw), ms: Date.now() - t0 };
-  } catch (e) {
-    const msg = String(e?.message || e);
-    return {
-      ok: false,
-      error: /timeout|abort/i.test(msg) ? 'timeout' : 'call_failed',
-      message: /timeout|abort/i.test(msg) ? 'Provider tidak menjawab (timeout).' : scrubSecret(msg.slice(0, 250), provider.apiKey),
-      ms: Date.now() - t0,
-    };
   }
+  return { ...last, attempts, flagsChanged, ms: Date.now() - t0 };
 }
 
 /**
@@ -187,8 +317,11 @@ async function chatProvider(provider, { modelId, system, prompt, temperature, ma
 export async function chatOnce({ supabaseUrl, serviceKey, providerId, modelId, system, prompt, temperature = 0.85, maxTokens = 700, timeoutMs = DEFAULT_TIMEOUT_MS }) {
   const t0 = Date.now();
   let providers;
+  let providersUpdatedAt = null;
   try {
-    providers = await loadProviders(supabaseUrl, serviceKey);
+    const config = await loadProviderConfig(supabaseUrl, serviceKey);
+    providers = config.providers;
+    providersUpdatedAt = config.updatedAt;
   } catch (e) {
     return { ok: false, error: 'call_failed', message: String(e?.message || e).slice(0, 250), ms: Date.now() - t0 };
   }
@@ -207,11 +340,14 @@ export async function chatOnce({ supabaseUrl, serviceKey, providerId, modelId, s
       modelId: provider === first ? modelId : undefined,
       system, prompt, temperature, maxTokens, timeoutMs,
     });
-    attempts.push({ provider: provider.id, ok: last.ok, error: last.ok ? null : last.error, status: last.status ?? null, ms: last.ms });
+    attempts.push(...(last.attempts?.length ? last.attempts : [{ provider: provider.id, ok: last.ok, error: last.ok ? null : last.error, status: last.status ?? null, ms: last.ms }]));
+    if (last.flagsChanged) {
+      await persistProviderFlags(supabaseUrl, serviceKey, providers, providersUpdatedAt);
+    }
     if (last.ok) return { ...last, attempts, ms: Date.now() - t0 };
     // Kesalahan konfigurasi pemanggil tidak akan sembuh di provider lain
     // kecuali key/model/baseUrl milik provider itu sendiri.
-    if (!['provider_error', 'timeout', 'empty_response', 'call_failed', 'no_api_key', 'no_model', 'bad_base_url'].includes(last.error)) break;
+    if (!['provider_error', 'timeout', 'empty_response', 'call_failed', 'no_api_key', 'all_keys_flagged', 'no_model', 'bad_base_url'].includes(last.error)) break;
   }
   return { ...last, attempts, ms: Date.now() - t0 };
 }

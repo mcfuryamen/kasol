@@ -129,27 +129,84 @@ function validateProviderBaseUrl(raw) {
 }
 function scrubSecret(text, apiKey) {
   let out = String(text ?? '');
-  const key = String(apiKey || '');
-  if (key.length >= 6) out = out.split(key).join('••••');
+  for (const raw of Array.isArray(apiKey) ? apiKey : [apiKey]) {
+    const key = String(raw || '');
+    if (key.length >= 6) out = out.split(key).join('••••');
+  }
   return out;
 }
 function parseMaybeJson(v) {
   if (typeof v !== 'string') return v;
   try { return JSON.parse(v); } catch { return v; }
 }
+
+/* Multi API key per provider: apiKeys[{id,key,aktif,flaggedUntil,...}].
+   apiKey tunggal lama tetap dibaca dan dicerminkan dari key aktif pertama
+   untuk pembaca lama. Browser hanya menerima deskriptor tersamar. */
+function storedApiKeys(provider) {
+  const raw = Array.isArray(provider?.apiKeys) ? provider.apiKeys : [];
+  const keys = raw.map((entry, i) => {
+    if (typeof entry === 'string') return { id: `key-${i + 1}`, key: entry.trim(), aktif: true };
+    if (!entry || typeof entry !== 'object') return null;
+    return {
+      id: String(entry.id || `key-${i + 1}`),
+      label: String(entry.label || '').trim().slice(0, 60),
+      key: String(entry.key || entry.apiKey || '').trim(),
+      aktif: entry.aktif !== false,
+      flaggedUntil: String(entry.flaggedUntil || ''),
+      flagReason: String(entry.flagReason || ''),
+      flaggedAt: String(entry.flaggedAt || ''),
+    };
+  }).filter((entry) => entry?.key);
+  const legacy = String(provider?.apiKey || '').trim();
+  if (legacy && !keys.some((entry) => entry.key === legacy)) {
+    keys.unshift({ id: 'utama', label: '', key: legacy, aktif: true, flaggedUntil: '', flagReason: '', flaggedAt: '' });
+  }
+  const seen = new Set();
+  return keys.filter((entry) => !seen.has(entry.key) && seen.add(entry.key)).slice(0, 20);
+}
+function isProviderKeyFlag(status, message) {
+  if ([401, 403, 429].includes(Number(status))) return true;
+  return /api[_ -]?key|invalid[_ -]?key|unauthori[sz]ed|permission denied|quota|rate[_ -]?limit|too many requests|resource[_ -]?exhausted|suspend|flagged|billing/i
+    .test(String(message || ''));
+}
+function usableApiKeys(provider) {
+  const now = Date.now();
+  return storedApiKeys(provider).filter((entry) => entry.aktif !== false
+    && !(Date.parse(entry.flaggedUntil) > now));
+}
 function maskAiProviders(value) {
   const list = parseMaybeJson(value);
   if (!Array.isArray(list)) return value;
   return list.map((p) => {
     if (!p || typeof p !== 'object') return p;
-    const { apiKey, ...rest } = p;
-    return { ...rest, apiKey: '', apiKeySet: Boolean(apiKey), apiKeyLast4: apiKey ? secretLast4(apiKey) : '', apiKeyMasked: secretMasked(apiKey) };
+    const { apiKey, apiKeys: _rawKeys, ...rest } = p;
+    const keys = storedApiKeys(p);
+    const first = keys.find((entry) => entry.aktif !== false) || keys[0] || null;
+    return {
+      ...rest,
+      apiKey: '',
+      apiKeySet: Boolean(first),
+      apiKeyLast4: first ? secretLast4(first.key) : '',
+      apiKeyMasked: first ? secretMasked(first.key) : '',
+      apiKeys: keys.map((entry) => ({
+        id: entry.id,
+        label: entry.label,
+        aktif: entry.aktif !== false,
+        apiKeySet: true,
+        apiKeyLast4: secretLast4(entry.key),
+        apiKeyMasked: secretMasked(entry.key),
+        flaggedUntil: entry.flaggedUntil || '',
+        flagReason: entry.flagReason || '',
+        flaggedAt: entry.flaggedAt || '',
+      })),
+    };
   });
 }
 function maskSettingsRow(row) {
   if (!row || typeof row !== 'object' || !('value' in row)) return row;
   const value = parseMaybeJson(row.value);
-  const looksAi = Array.isArray(value) && value.some((p) => p && typeof p === 'object' && 'apiKey' in p);
+  const looksAi = Array.isArray(value) && value.some((p) => p && typeof p === 'object' && ('apiKey' in p || 'apiKeys' in p));
   const looksBank = value && typeof value === 'object' && !Array.isArray(value) && ('account_number' in value || 'accountNumber' in value || Array.isArray(value.accounts));
   if (row.key === 'ai_providers' || (!row.key && looksAi)) return { ...row, value: maskAiProviders(value) };
   if (row.key === 'bank_info' || (!row.key && looksBank)) return { ...row, value: maskBankInfo(value) };
@@ -168,16 +225,63 @@ function mergeAiProviders(incoming, existing) {
   return list.map((p) => {
     if (!p || typeof p !== 'object' || Array.isArray(p)) throw Object.assign(new Error('invalid_ai_providers'), { status: 400 });
     const id = String(p.id || '').trim();
-    // ID kosong/ganda membuat key lama tertukar/hilang saat merge.
     if (!id || seen.has(id)) throw Object.assign(new Error('invalid_ai_provider_id'), { status: 400 });
     seen.add(id);
     const baseUrl = p.baseUrl ? validateProviderBaseUrl(p.baseUrl) : '';
     if (p.baseUrl && !baseUrl) throw Object.assign(new Error('invalid_ai_provider_base_url'), { status: 400 });
     const models = [...new Set((Array.isArray(p.models) ? p.models : []).map((m) => String(m).trim()).filter(Boolean))].slice(0, 200);
-    const typed = typeof p.apiKey === 'string' ? p.apiKey.trim() : '';
-    const keep = old.get(id)?.apiKey || '';
-    // Hanya field provider yang dikenal yang disimpan; penanda masking
-    // dari browser (apiKeySet/apiKeyMasked/apiKeyConfigured/dll) dibuang.
+    const oldProvider = old.get(id) || null;
+    const oldKeys = storedApiKeys(oldProvider);
+    const oldById = new Map(oldKeys.map((entry) => [entry.id, entry]));
+    let apiKeys;
+    if (Array.isArray(p.apiKeys)) {
+      // Daftar dari UI adalah daftar akhir: key yang tidak dikirim terhapus.
+      // Deskriptor tanpa key baru mempertahankan secret lama server-side.
+      const usedIds = new Set();
+      apiKeys = p.apiKeys.map((entry, i) => {
+        if (!entry || typeof entry !== 'object' || Array.isArray(entry)) {
+          throw Object.assign(new Error('invalid_ai_provider_api_keys'), { status: 400 });
+        }
+        const keyId = String(entry.id || `key-${i + 1}`).trim();
+        if (!keyId || usedIds.has(keyId)) throw Object.assign(new Error('invalid_ai_provider_api_key_id'), { status: 400 });
+        usedIds.add(keyId);
+        const typed = typeof entry.key === 'string' ? entry.key.trim()
+          : typeof entry.apiKey === 'string' ? entry.apiKey.trim() : '';
+        const previous = oldById.get(keyId) || null;
+        const key = entry.clearApiKey ? '' : (!typed || isMaskedSecret(typed) ? (previous?.key || '') : typed);
+        if (!key) return null;
+        const keepFlag = previous && entry.clearFlag !== true && key === previous.key;
+        return {
+          id: keyId,
+          label: String(entry.label ?? previous?.label ?? '').trim().slice(0, 60),
+          key,
+          aktif: entry.aktif !== false,
+          flaggedUntil: keepFlag ? previous.flaggedUntil : '',
+          flagReason: keepFlag ? previous.flagReason : '',
+          flaggedAt: keepFlag ? previous.flaggedAt : '',
+        };
+      }).filter(Boolean);
+    } else if (p.clearApiKey) {
+      apiKeys = [];
+    } else {
+      // Klien lama: apiKey kosong/masked mempertahankan semua key lama;
+      // apiKey baru mengganti key pertama, key cadangan lain tetap.
+      const typed = typeof p.apiKey === 'string' ? p.apiKey.trim() : '';
+      apiKeys = oldKeys.map((entry) => ({ ...entry }));
+      if (typed && !isMaskedSecret(typed)) {
+        if (apiKeys.length) apiKeys[0] = { ...apiKeys[0], key: typed, flaggedUntil: '', flagReason: '', flaggedAt: '' };
+        else apiKeys = [{ id: 'utama', label: '', key: typed, aktif: true, flaggedUntil: '', flagReason: '', flaggedAt: '' }];
+      }
+    }
+    const deduped = [];
+    const seenKeys = new Set();
+    for (const entry of apiKeys) {
+      if (seenKeys.has(entry.key)) continue;
+      seenKeys.add(entry.key);
+      deduped.push(entry);
+      if (deduped.length >= 20) break;
+    }
+    const firstActive = deduped.find((entry) => entry.aktif !== false) || deduped[0] || null;
     return {
       id,
       nama: String(p.nama || '').trim().slice(0, 120),
@@ -185,7 +289,8 @@ function mergeAiProviders(incoming, existing) {
       models,
       fallbackModel: models.includes(String(p.fallbackModel || '')) ? String(p.fallbackModel) : '',
       aktif: p.aktif !== false,
-      apiKey: p.clearApiKey ? '' : (!typed || isMaskedSecret(typed) ? keep : typed),
+      apiKeys: deduped,
+      apiKey: firstActive?.key || '',
     };
   });
 }
@@ -227,62 +332,85 @@ async function prepareSettingsWrite({ method, path: reqPath, data, base, svc }) 
 /** Uji provider: key tersimpan dipakai server-side, tidak pernah dikirim ke browser. */
 async function handleAiTest(body, base, svc) {
   const model = String(body?.model || '');
-  let apiKey = String(body?.apiKey || '').trim();
-  if (isMaskedSecret(apiKey)) apiKey = '';
+  const typedKeys = [
+    ...(Array.isArray(body?.apiKeys) ? body.apiKeys : []),
+    ...(body?.apiKey ? [body.apiKey] : []),
+  ].map((entry) => String(typeof entry === 'object' ? (entry?.key || entry?.apiKey || '') : entry).trim())
+    .filter((key) => key && !isMaskedSecret(key));
+  let entries = [...new Set(typedKeys)].map((key, i) => ({ id: `baru-${i + 1}`, key }));
   let baseUrl = validateProviderBaseUrl(body?.baseUrl);
-  if (!apiKey && body?.providerId) {
+  if (!entries.length && body?.providerId) {
     const existing = await fetchExistingSecretSettings(base, svc);
     const list = parseMaybeJson(existing.get('ai_providers'));
     const provider = Array.isArray(list) ? list.find((p) => String(p?.id || '') === String(body.providerId)) : null;
-    if (provider?.apiKey) {
+    if (provider) {
       // Key tersimpan HANYA dikirim ke alamat tersimpan provider itu.
-      // Tanpa ikatan ini, sesi admin yang bocor bisa mengarahkan key
-      // produksi ke server penyerang lewat body.baseUrl sembarang.
       const storedBase = validateProviderBaseUrl(provider.baseUrl);
       if (!storedBase) return { status: 400, json: { error: 'bad_base_url' } };
       if (baseUrl && baseUrl !== storedBase) return { status: 400, json: { error: 'base_url_mismatch' } };
       baseUrl = storedBase;
-      apiKey = String(provider.apiKey);
+      entries = usableApiKeys(provider);
+      if (!entries.length && storedApiKeys(provider).length) {
+        return { status: 200, json: { ok: false, step: 'models', ms: 0, detail: 'Semua API key sedang cooldown karena flag provider.', models: [], attempts: [] } };
+      }
     }
   }
   if (!baseUrl) return { status: 400, json: { error: 'bad_base_url' } };
-  const hdrs = { 'Content-Type': 'application/json', ...(apiKey ? { Authorization: `Bearer ${apiKey}` } : {}) };
-  const t0 = Date.now();
-  try {
-    const rModels = await fetch(`${baseUrl}/models`, { headers: hdrs, signal: AbortSignal.timeout(20000) });
-    const ms = Date.now() - t0;
-    if (!rModels.ok) {
-      const detail = scrubSecret((await rModels.text().catch(() => '')).slice(0, 200), apiKey);
-      return { status: 200, json: { ok: false, step: 'models', status: rModels.status, ms, detail } };
-    }
-    let models = [];
+  if (!entries.length) entries = [{ id: 'tanpa-key', key: '' }];
+  const allSecrets = entries.map((entry) => entry.key);
+  const attempts = [];
+  let last = null;
+  for (const entry of entries) {
+    const hdrs = { 'Content-Type': 'application/json', ...(entry.key ? { Authorization: `Bearer ${entry.key}` } : {}) };
+    const t0 = Date.now();
     try {
-      const j = await rModels.json();
-      const rawModels = Array.isArray(j) ? j : (j?.data || j?.models || []);
-      models = [...new Set(rawModels.map((x) => typeof x === 'string' ? x : (x?.id || x?.name || '')).filter(Boolean))].slice(0, 200);
-    } catch { /* parse gagal */ }
-    if (model) {
-      const t1 = Date.now();
-      const rChat = await fetch(`${baseUrl}/chat/completions`, {
-        method: 'POST', headers: hdrs,
-        body: JSON.stringify({ model, messages: [{ role: 'user', content: 'Balas satu kata: OKE' }], max_tokens: 8, stream: false }),
-        signal: AbortSignal.timeout(30000),
-      });
-      const chatMs = Date.now() - t1;
-      if (!rChat.ok) {
-        const detail = scrubSecret((await rChat.text().catch(() => '')).slice(0, 200), apiKey);
-        return { status: 200, json: { ok: false, step: 'chat', status: rChat.status, ms: chatMs, detail, models } };
+      const rModels = await fetch(`${baseUrl}/models`, { headers: hdrs, signal: AbortSignal.timeout(20000) });
+      const ms = Date.now() - t0;
+      if (!rModels.ok) {
+        const detail = scrubSecret((await rModels.text().catch(() => '')).slice(0, 200), allSecrets);
+        const flagged = isProviderKeyFlag(rModels.status, detail);
+        attempts.push({ keyId: entry.id, ok: false, step: 'models', status: rModels.status, flagged, ms });
+        last = { ok: false, step: 'models', status: rModels.status, ms, detail, models: [], attempts, keyId: entry.id, keyMasked: secretMasked(entry.key) };
+        if (flagged && entry !== entries[entries.length - 1]) continue;
+        return { status: 200, json: last };
       }
-      const raw = await rChat.text();
-      let reply = '';
-      try { reply = JSON.parse(raw)?.choices?.[0]?.message?.content || ''; } catch { /* SSE */ }
-      return { status: 200, json: { ok: true, step: 'chat', ms: chatMs, models, reply: reply.slice(0, 60) } };
+      let models = [];
+      try {
+        const j = await rModels.json();
+        const rawModels = Array.isArray(j) ? j : (j?.data || j?.models || []);
+        models = [...new Set(rawModels.map((x) => typeof x === 'string' ? x : (x?.id || x?.name || '')).filter(Boolean))].slice(0, 200);
+      } catch { /* parse gagal */ }
+      if (model) {
+        const t1 = Date.now();
+        const rChat = await fetch(`${baseUrl}/chat/completions`, {
+          method: 'POST', headers: hdrs,
+          body: JSON.stringify({ model, messages: [{ role: 'user', content: 'Balas satu kata: OKE' }], max_tokens: 8, stream: false }),
+          signal: AbortSignal.timeout(30000),
+        });
+        const chatMs = Date.now() - t1;
+        if (!rChat.ok) {
+          const detail = scrubSecret((await rChat.text().catch(() => '')).slice(0, 200), allSecrets);
+          const flagged = isProviderKeyFlag(rChat.status, detail);
+          attempts.push({ keyId: entry.id, ok: false, step: 'chat', status: rChat.status, flagged, ms: chatMs });
+          last = { ok: false, step: 'chat', status: rChat.status, ms: chatMs, detail, models, attempts, keyId: entry.id, keyMasked: secretMasked(entry.key) };
+          if (flagged && entry !== entries[entries.length - 1]) continue;
+          return { status: 200, json: last };
+        }
+        const raw = await rChat.text();
+        let reply = '';
+        try { reply = JSON.parse(raw)?.choices?.[0]?.message?.content || ''; } catch { /* SSE */ }
+        attempts.push({ keyId: entry.id, ok: true, step: 'chat', status: rChat.status, ms: chatMs });
+        return { status: 200, json: { ok: true, step: 'chat', ms: chatMs, models, reply: reply.slice(0, 60), attempts, keyId: entry.id, keyMasked: secretMasked(entry.key) } };
+      }
+      attempts.push({ keyId: entry.id, ok: true, step: 'models', status: rModels.status, ms });
+      return { status: 200, json: { ok: true, step: 'models', ms, models, attempts, keyId: entry.id, keyMasked: secretMasked(entry.key) } };
+    } catch (e) {
+      const msg = String(e?.message || e);
+      attempts.push({ keyId: entry.id, ok: false, step: 'models', status: null, ms: Date.now() - t0 });
+      return { status: 200, json: { ok: false, step: 'models', ms: Date.now() - t0, detail: /timeout|abort/i.test(msg) ? 'timeout — provider tidak menjawab' : scrubSecret(msg.slice(0, 200), allSecrets), attempts, keyId: entry.id, keyMasked: secretMasked(entry.key) } };
     }
-    return { status: 200, json: { ok: true, step: 'models', ms, models } };
-  } catch (e) {
-    const msg = String(e?.message || e);
-    return { status: 200, json: { ok: false, step: 'models', ms: Date.now() - t0, detail: /timeout|abort/i.test(msg) ? 'timeout — provider tidak menjawab' : scrubSecret(msg.slice(0, 200), apiKey) } };
   }
+  return { status: 200, json: last || { ok: false, step: 'models', ms: 0, detail: 'Belum ada API key.', models: [], attempts } };
 }
 
 function timingSafeEqual(a, b) {
@@ -545,53 +673,16 @@ const server = http.createServer(async (req, res) => {
       return res.end(out.json === null ? '' : JSON.stringify(out.json));
     }
 
-    // POST /api/ai-test — uji koneksi provider AI (dev local; mirror api/ai-test.js)
+    // POST /api/ai-test — uji koneksi provider AI (dev local; logika sama
+    // handleAiTest: multi key, rotasi saat flag, key tersimpan terikat alamat)
     if (req.method === 'POST' && urlPath === '/api/ai-test') {
       const gate = checkAdminGate(req);
       if (!gate.ok) return json(res, gate.code, { error: gate.error });
       let body;
       try { body = await readBody(req); } catch { return json(res, 400, { error: 'bad_json' }); }
-      const baseUrl = validateProviderBaseUrl(body?.baseUrl);
-      const apiKey = String(body?.apiKey || '');
-      const model = String(body?.model || '');
-      if (!baseUrl) return json(res, 400, { error: 'bad_base_url' });
-      const hdrs = { 'Content-Type': 'application/json', ...(apiKey ? { Authorization: `Bearer ${apiKey}` } : {}) };
-      const t0 = Date.now();
-      try {
-        const rModels = await fetch(`${baseUrl}/models`, { headers: hdrs, signal: AbortSignal.timeout(20000) });
-        const ms = Date.now() - t0;
-        if (!rModels.ok) {
-          const detail = scrubSecret((await rModels.text().catch(() => '')).slice(0, 200), apiKey);
-          return json(res, 200, { ok: false, step: 'models', status: rModels.status, ms, detail });
-        }
-        let models = [];
-        try {
-          const j = await rModels.json();
-          const rawModels = Array.isArray(j) ? j : (j?.data || j?.models || []);
-      models = [...new Set(rawModels.map((m) => typeof m === 'string' ? m : (m?.id || m?.name || '')).filter(Boolean))].slice(0, 200);
-        } catch { /* parse gagal */ }
-        if (model) {
-          const t1 = Date.now();
-          const rChat = await fetch(`${baseUrl}/chat/completions`, {
-            method: 'POST', headers: hdrs,
-            body: JSON.stringify({ model, messages: [{ role: 'user', content: 'Balas satu kata: OKE' }], max_tokens: 8, stream: false }),
-            signal: AbortSignal.timeout(30000),
-          });
-          const chatMs = Date.now() - t1;
-          if (!rChat.ok) {
-            const detail = scrubSecret((await rChat.text().catch(() => '')).slice(0, 200), apiKey);
-            return json(res, 200, { ok: false, step: 'chat', status: rChat.status, ms: chatMs, detail, models });
-          }
-          const raw = await rChat.text();
-          let reply = '';
-          try { reply = JSON.parse(raw)?.choices?.[0]?.message?.content || ''; } catch { /* SSE */ }
-          return json(res, 200, { ok: true, step: 'chat', ms: chatMs, models, reply: reply.slice(0, 60) });
-        }
-        return json(res, 200, { ok: true, step: 'models', ms, models });
-      } catch (e) {
-        const msg = String(e?.message || e);
-        return json(res, 200, { ok: false, step: 'models', ms: Date.now() - t0, detail: /timeout|abort/i.test(msg) ? 'timeout — provider tidak menjawab' : scrubSecret(msg.slice(0, 200), apiKey) });
-      }
+      const base = String(process.env.SUPABASE_URL || '').replace(/\/$/, '');
+      const out = await handleAiTest(body || {}, base, process.env.SUPABASE_SERVICE_ROLE_KEY || '');
+      return json(res, out.status, out.json);
     }
 
     // POST /api/social-fb — executor posting Facebook (dev local; SATU SUMBER

@@ -3,7 +3,7 @@
      Klien & Mitra, Laporan, Pegawai, Kontak, Konten Web, Grow Up, Agent AI,
      Pengaturan/Otak AI Global, Sinkronisasi, Bantuan).
      Data & CRUD Supabase lewat login admin + proxy /api/rest. -->
-<html lang="id">
+<html lang="id" data-theme="neon-cyan">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
@@ -11,13 +11,13 @@
 <meta name="description" content="Kasol Control: analitik, katalog, klien & mitra, laporan, pegawai, kontak, konten web, Grow Up, Agent AI, dan pengaturan operasional KasirSolo.">
 <link rel="icon" type="image/png" sizes="32x32" href="assets/favicon-32.png">
 <link rel="manifest" href="manifest.json">
-<meta name="theme-color" content="#f25c05">
+<meta name="theme-color" content="#07071a">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="apple-mobile-web-app-title" content="Kasol Control">
 <meta name="mobile-web-app-capable" content="yes">
-<script>try{document.documentElement.dataset.theme=localStorage.getItem('control-theme')||(matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light')}catch(e){}</script>
-<link rel="stylesheet" href="design/theme.css?v=20261213h">
+<script>try{var t=localStorage.getItem('kasol-control-theme');document.documentElement.dataset.theme=['neon-cyan','neon-oranye','neon-ungu','neon-hijau','dark','light'].includes(t)?t:'neon-cyan'}catch(e){document.documentElement.dataset.theme='neon-cyan'}</script>
+<link rel="stylesheet" href="design/theme.css?v=20261213z">
 </head>
 <body>
 <div id="root">
@@ -25,7 +25,7 @@
     Memuat Kasol Control…
   </div>
 </div>
-<script src="design/app.js?v=20261213h"></script>
+<script src="design/app.js?v=20261213z"></script>
 <script>
   if ('serviceWorker' in navigator) {
     window.addEventListener('load', () => {

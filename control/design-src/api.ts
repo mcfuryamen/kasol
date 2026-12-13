@@ -20,6 +20,7 @@ import {
   blueprintCategory,
   blueprintEstimate,
   blueprintImageUrl,
+  blueprintStartTime,
   blueprintPublicKey,
   normalizeDeletedBlueprintPackages,
   type DeletedBlueprintPackage,
@@ -34,6 +35,7 @@ import {
   withBlueprintEstimate,
   type BlueprintEstimate,
   withBlueprintImage,
+  withBlueprintStartTime,
 } from "./blueprint-sync";
 
 export type Row = Record<string, unknown>;
@@ -157,7 +159,7 @@ const TABLES: { name: string; label: string; select: string; limit: number }[] =
   { name: "products", label: "Produk", limit: 200, select: "id,app_type,name,tagline,description,price_label,price_before_label,features,tutorials,icon,color,order_index,visible,status,kode_produk,tx_quota,store_url,vercel_url,active,max_devices,max_users,gate,created_at,updated_at" },
   { name: "clients", label: "Klien", limit: 500, select: "id,app_type,nama_usaha,nama_pemilik,no_whatsapp,provinsi,kabkota,kecamatan,desa,alamat_detail,first_seen,last_seen,created_at,license_status,license_expires_at,lead_source,status,source,email,notes,verified_at,activated_at,device_type,os,tx_month,tx_used,global_identity_id,purchase_discount,price_paid,referred_by_code,device_code,unit_id,bukti_url,nama_pembayar" },
   { name: "crm_contacts", label: "Kontak klien & mitra", limit: 500, select: "identity_key,nama,wa,kota,provinsi,kinds,client_id,partner_id,status_klien,status_mitra,tier_mitra,kode_referral,app_type,app_types,nilai_klien,last_seen,global_identity_id" },
-  { name: "global_identities", label: "Akun Kasol", limit: 500, select: "id,phone_e164,display_name,status,created_at" },
+  { name: "global_identities", label: "Akun Kasol", limit: 500, select: "id,phone_e164,display_name,avatar_url,status,created_at" },
   { name: "licenses", label: "Lisensi", limit: 500, select: "id,global_identity_id,product_id,app_type,outlet_ref,source_client_id,plan,max_devices,status,expires_at,tx_month,tx_used,transfer_count,created_at" },
   { name: "license_devices", label: "Perangkat lisensi", limit: 500, select: "id,license_id,device_code,device_label,status,activated_at,last_seen" },
   { name: "app_memberships", label: "Peran aplikasi", limit: 500, select: "id,global_identity_id,app_key,role,outlet_ref,status,expires_at,created_at" },
@@ -209,11 +211,21 @@ function normalize(table: string, rowsIn: Row[]): Row[] {
             const prov = (p ?? {}) as Row;
             // Pertahanan berlapis: apiKey mentah tidak pernah disimpan
             // di state browser, walau server lama/mirror mengirimnya.
-            const { apiKey: _rawKey, ...safe } = prov;
+            const { apiKey: _rawKey, apiKeys: rawKeys, ...safe } = prov;
+            const apiKeys = (Array.isArray(rawKeys) ? rawKeys : []).map((entry) => {
+              const keyRow = (entry ?? {}) as Row;
+              const { key: _rawEntryKey, apiKey: _rawEntryApiKey, ...safeKey } = keyRow;
+              return {
+                ...safeKey,
+                apiKeyConfigured: keyRow.apiKeySet === true || Boolean(keyRow.apiKeyMasked),
+                apiKeyMasked: keyRow.apiKeyMasked ?? "",
+              };
+            });
             return {
               ...safe,
-              apiKeyConfigured: prov.apiKeySet === true || Boolean(prov.apiKeyMasked),
-              apiKeyMasked: prov.apiKeyMasked ?? "",
+              apiKeys,
+              apiKeyConfigured: prov.apiKeySet === true || Boolean(prov.apiKeyMasked) || apiKeys.length > 0,
+              apiKeyMasked: prov.apiKeyMasked ?? apiKeys[0]?.apiKeyMasked ?? "",
             };
           }),
         };
@@ -340,8 +352,15 @@ function normalizeContactNames(data: Record<string, Row[]>): void {
   if (contacts.length === 0) return;
   const text = (v: unknown) => (typeof v === "string" ? v.trim() : "");
   const identityName = new Map<string, string>();
+  const identityAvatar = new Map<string, string>();
   for (const g of data.global_identities ?? []) {
     if (text(g.id) && text(g.display_name)) identityName.set(text(g.id), text(g.display_name));
+    /* Foto user Akun Kasol (global_identities.avatar_url) disinkronkan
+       ke kontaknya; hanya foto dari storage Supabase proyek Control
+       yang diteruskan ke tampilan, host lain jatuh ke inisial. */
+    if (text(g.id) && /^https:\/\/hhywrvedlwljawgxzpkq\.supabase\.co\//i.test(text(g.avatar_url))) {
+      identityAvatar.set(text(g.id), text(g.avatar_url));
+    }
   }
   const partnerById = new Map<string, Row>();
   const partnerByIdentity = new Map<string, Row>();
@@ -376,6 +395,7 @@ function normalizeContactNames(data: Record<string, Row[]>): void {
         .find((name) => name && !businessSet.has(name.toLowerCase())) ?? "";
     return {
       ...contact,
+      avatar_url: gid ? identityAvatar.get(gid) ?? "" : "",
       nama: pickContactName({
         identityName: gid ? identityName.get(gid) : "",
         partnerName: partner?.nama,
@@ -1080,21 +1100,22 @@ async function saveBlueprintCms(args: {
   const imageUrl = blueprintImageUrl(oldMeta);
   const category = blueprintCategory(oldMeta);
   const estimate = blueprintEstimate(oldMeta);
+  const startTime = blueprintStartTime(oldMeta);
   const pubs = await getRows(`/rest/v1/site_content?select=key,value&key=eq.${publicKey}`);
   if (tayang) {
-    const value = withBlueprintEstimate(withBlueprintCategory(withBlueprintImage(
+    const value = withBlueprintStartTime(withBlueprintEstimate(withBlueprintCategory(withBlueprintImage(
       { status: "tayang", slug, title: args.title, content: args.content, updatedAt: now },
       imageUrl,
-    ), category), estimate);
+    ), category), estimate), startTime);
     if (pubs.length) await rest("PATCH", `/rest/v1/site_content?key=eq.${publicKey}`, { value });
     else await rest("POST", "/rest/v1/site_content", [{ key: publicKey, value }]);
   } else if (pubs.length) {
     const old = (pubs[0]?.value ?? {}) as Row;
     await rest("PATCH", `/rest/v1/site_content?key=eq.${publicKey}`, {
-      value: withBlueprintEstimate(withBlueprintCategory(
+      value: withBlueprintStartTime(withBlueprintEstimate(withBlueprintCategory(
         withBlueprintImage({ ...old, status: "draf", updatedAt: now }, imageUrl || blueprintImageUrl(old)),
         category || blueprintCategory(old),
-      ), blueprintEstimate(oldMeta, old)),
+      ), blueprintEstimate(oldMeta, old)), startTime || blueprintStartTime(old)),
     });
   }
   /* Entri katalog jualan mengikuti status editor. Web Ide Bisnis
@@ -1140,7 +1161,7 @@ async function saveBlueprintCms(args: {
         }
       }
       const { duplicateOf: _duplicateOf, ...restEntry } = e;
-      return withDeletedBlueprintPackages(withBlueprintEstimate(withBlueprintCategory(withBlueprintImage({
+      return withDeletedBlueprintPackages(withBlueprintStartTime(withBlueprintEstimate(withBlueprintCategory(withBlueprintImage({
         ...restEntry,
         key: String(e.key ?? "") || catalogKey,
         name: args.title.trim() || e.name || slug,
@@ -1148,6 +1169,7 @@ async function saveBlueprintCms(args: {
         chapterCount: chapterCount || e.chapterCount || 0,
         packages,
       }, imageUrl || blueprintImageUrl(e)), category || blueprintCategory(e)), blueprintEstimate(oldMeta, e)),
+      startTime || blueprintStartTime(e)),
       deleted.filter((d) => !Object.prototype.hasOwnProperty.call(packages, d.key)));
     },
     createPrimary: () => {
@@ -1155,7 +1177,7 @@ async function saveBlueprintCms(args: {
         (m, e) => Math.max(m, Number((e as Row)?.orderIndex ?? 0) || 0), 0,
       );
       const deleted = normalizeDeletedBlueprintPackages(oldMeta);
-      return withDeletedBlueprintPackages(withBlueprintEstimate(withBlueprintCategory(withBlueprintImage({
+      return withDeletedBlueprintPackages(withBlueprintStartTime(withBlueprintEstimate(withBlueprintCategory(withBlueprintImage({
         key: catalogKey,
         slug,
         name: args.title.trim() || slug,
@@ -1164,7 +1186,7 @@ async function saveBlueprintCms(args: {
         chapterCount,
         packages: withoutDeletedBlueprintPackages(pricingPackages, deleted),
         orderIndex: maxOrder + 1,
-      }, imageUrl), category), estimate), deleted);
+      }, imageUrl), category), estimate), startTime), deleted);
     },
   });
   /* Entri katalog revisi optimasi blueprint ini juga disembunyikan:
@@ -1293,6 +1315,7 @@ async function saveBlueprintPrices(args: {
   const imageUrl = blueprintImageUrl((docs[0]?.meta ?? {}) as Row);
   const category = blueprintCategory((docs[0]?.meta ?? {}) as Row);
   const estimate = blueprintEstimate((docs[0]?.meta ?? {}) as Row);
+  const startTime = blueprintStartTime((docs[0]?.meta ?? {}) as Row);
   const now = new Date().toISOString();
   const packages: Record<string, Row> = {};
   for (const [key, pkg] of Object.entries(args.packages)) {
@@ -1332,7 +1355,7 @@ async function saveBlueprintPrices(args: {
         };
       }
       const { duplicateOf: _duplicateOf, ...restEntry } = e;
-      return withDeletedBlueprintPackages(withBlueprintEstimate(withBlueprintCategory(withBlueprintImage({
+      return withDeletedBlueprintPackages(withBlueprintStartTime(withBlueprintEstimate(withBlueprintCategory(withBlueprintImage({
         ...restEntry,
         key: String(e.key ?? "") || args.key || `IB-${args.slug.toUpperCase()}`,
         name: args.name || e.name || args.slug,
@@ -1340,13 +1363,14 @@ async function saveBlueprintPrices(args: {
         chapterCount: args.chapterCount || e.chapterCount || 0,
         packages: merged,
       }, imageUrl || blueprintImageUrl(e)), category || blueprintCategory(e)), blueprintEstimate(estimate, e)),
+      startTime || blueprintStartTime(e)),
       deletedPackages);
     },
     createPrimary: () => {
       const maxOrder = catalog.reduce(
         (m, e) => Math.max(m, Number((e as Row)?.orderIndex ?? 0) || 0), 0,
       );
-      return withDeletedBlueprintPackages(withBlueprintEstimate(withBlueprintCategory(withBlueprintImage({
+      return withDeletedBlueprintPackages(withBlueprintStartTime(withBlueprintEstimate(withBlueprintCategory(withBlueprintImage({
         key: args.key || `IB-${args.slug.toUpperCase()}`,
         slug: args.slug,
         name: args.name || args.slug,
@@ -1355,7 +1379,7 @@ async function saveBlueprintPrices(args: {
         chapterCount: args.chapterCount ?? 0,
         packages,
         orderIndex: maxOrder + 1,
-      }, imageUrl), category), estimate), deletedPackages);
+      }, imageUrl), category), estimate), startTime), deletedPackages);
     },
   });
   if (rowsIn.length) {
@@ -1532,6 +1556,69 @@ async function saveBlueprintCategory(args: {
     });
   }
   return { ok: true as const, category, updatedAt: now };
+}
+
+/** Waktu mulai blueprint: kanonis di meta.waktuMulai dokumen CMS,
+    disalin ke waktuMulai + waktu_mulai entri katalog dan terbitan
+    web supaya Control dan kartu web ("Mulai 1–2 minggu") membaca
+    nilai yang sama. Kosong menghapusnya dari ketiganya. Status
+    tayang/draft dan isi blueprint tidak disentuh. */
+async function saveBlueprintStartTime(args: {
+  slug: string;
+  key?: string;
+  startTime: string;
+}) {
+  const slug = args.slug.trim().toLowerCase();
+  if (!/^[a-z0-9][a-z0-9-]*$/.test(slug)) throw new Error("Alamat blueprint tidak valid.");
+  const startTime = args.startTime.trim().replace(/\s+/g, " ");
+  if (startTime.length > 60) throw new Error("Waktu mulai terlalu panjang. Maksimal 60 karakter.");
+  const now = new Date().toISOString();
+  const docs = await getRows(
+    `/rest/v1/ide_bisnis_cms_documents?select=slug,meta&slug=eq.${encodeURIComponent(slug)}&order=updated_at.desc`,
+  );
+  const catalogRows = await getRows(
+    "/rest/v1/site_content?select=key,value&key=eq.ide_bisnis_catalog",
+  );
+  const catalog = Array.isArray(catalogRows[0]?.value) ? catalogRows[0].value : [];
+  const key = String(args.key ?? "").trim().toUpperCase();
+  const matchesCatalog = (entry: unknown) => {
+    const e = (entry ?? {}) as Row;
+    return String(e.slug ?? "").toLowerCase() === slug
+      || (key !== "" && String(e.key ?? "").toUpperCase() === key);
+  };
+  if (!docs.length && !catalog.some(matchesCatalog)) {
+    throw new Error("Blueprint tidak ditemukan. Muat ulang data lalu coba lagi.");
+  }
+  if (docs.length) {
+    const oldMeta = (docs[0]?.meta ?? {}) as Row;
+    const meta = { ...oldMeta } as Row;
+    if (startTime) meta.waktuMulai = startTime;
+    else delete meta.waktuMulai;
+    delete meta.waktu_mulai;
+    delete meta.startTime;
+    delete meta.start_time;
+    delete meta.mulai;
+    await rest(
+      "PATCH",
+      `/rest/v1/ide_bisnis_cms_documents?slug=eq.${encodeURIComponent(slug)}`,
+      { meta, updated_at: now },
+    );
+  }
+  if (catalog.some(matchesCatalog)) {
+    const next = catalog.map((entry) => matchesCatalog(entry)
+      ? { ...withBlueprintStartTime((entry ?? {}) as Row, startTime), updatedAt: now }
+      : entry);
+    await rest("PATCH", "/rest/v1/site_content?key=eq.ide_bisnis_catalog", { value: next });
+  }
+  const publicKey = cmsPublicKey(slug);
+  const pubs = await getRows(`/rest/v1/site_content?select=key,value&key=eq.${publicKey}`);
+  if (pubs.length) {
+    const old = (pubs[0]?.value ?? {}) as Row;
+    await rest("PATCH", `/rest/v1/site_content?key=eq.${publicKey}`, {
+      value: { ...withBlueprintStartTime(old, startTime), updatedAt: now },
+    });
+  }
+  return { ok: true as const, startTime, updatedAt: now };
 }
 
 /** Estimasi blueprint: kanonis di meta.estimate dokumen CMS,
@@ -1749,7 +1836,8 @@ async function testAiProvider(args: {
   /* Key yang baru diketik di form (belum tersimpan); kosong = pakai
      key tersimpan server-side lewat providerId. */
   apiKey?: string;
-}): Promise<{ ok: boolean; ms: number; models: string[]; detail: string; reply: string }> {
+  apiKeys?: string[];
+}): Promise<{ ok: boolean; ms: number; models: string[]; detail: string; reply: string; attempts: Row[]; keyMasked: string }> {
   await refreshToken();
   const call = () =>
     fetch("/api/rest", {
@@ -1762,6 +1850,7 @@ async function testAiProvider(args: {
         baseUrl: args.baseUrl,
         model: args.model ?? "",
         ...(args.apiKey ? { apiKey: args.apiKey } : {}),
+        ...(args.apiKeys?.length ? { apiKeys: args.apiKeys } : {}),
       }),
     });
   let r = await call();
@@ -1778,6 +1867,8 @@ async function testAiProvider(args: {
     models: Array.isArray(body.models) ? body.models.map(String) : [],
     detail: String(body.detail ?? (body.status ? `HTTP ${body.status}` : "")),
     reply: String(body.reply ?? ""),
+    attempts: Array.isArray(body.attempts) ? body.attempts as Row[] : [],
+    keyMasked: String(body.keyMasked ?? ""),
   };
 }
 
@@ -1841,6 +1932,7 @@ export const api = {
   saveBlueprintPrices,
   saveBlueprintImage,
   saveBlueprintCategory,
+  saveBlueprintStartTime,
   saveBlueprintEstimate,
   saveLegalDocuments,
   adminLogout,
