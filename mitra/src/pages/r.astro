@@ -10,7 +10,7 @@ import Base from '../layouts/Base.astro';
 
 <Base
   title="Katalog — Kasir Solo Program Mitra"
-  description="Pilih aplikasi Kasir Solo yang sudah tayang. Pakai kode referral temanmu untuk diskon 5% pembelian pertama."
+  description="Pilih aplikasi Kasir Solo. Yang sudah tayang dan yang masih dalam pengembangan dipisah kategorinya. Pakai kode referral temanmu untuk diskon 5% pembelian pertama."
 >
   <section class="katalog-head">
     <div class="container">
@@ -37,7 +37,7 @@ import Base from '../layouts/Base.astro';
       <div class="katalog-state" id="katalogState">
         <p>Memuat katalog…</p>
       </div>
-      <div class="katalog-grid" id="katalogGrid" hidden></div>
+      <div id="katalogGrid" hidden></div>
     </div>
   </section>
 
@@ -80,9 +80,11 @@ import Base from '../layouts/Base.astro';
       const harga = p.priceLabel
         ? `<div class="app-price">${p.priceBeforeLabel ? `<s>${esc(p.priceBeforeLabel)}</s>` : ''}<strong>${esc(p.priceLabel)}</strong></div>`
         : '';
-      const tombol = p.url
-        ? `<a class="btn btn-ghost btn-block" href="${esc(p.url)}" target="_blank" rel="noopener">Lihat &amp; beli</a>`
-        : `<button class="btn btn-ghost btn-block" type="button" disabled>Belum tersedia</button>`;
+      const tombol = p.status !== 'live'
+        ? `<button class="btn btn-ghost btn-block" type="button" disabled>Dalam pengembangan</button>`
+        : p.url
+          ? `<a class="btn btn-ghost btn-block" href="${esc(p.url)}" target="_blank" rel="noopener">Lihat &amp; beli</a>`
+          : `<button class="btn btn-ghost btn-block" type="button" disabled>Belum tersedia</button>`;
       const ikon = p.icon
         ? `<span class="app-ico" aria-hidden="true">${esc(p.icon)}</span>`
         : `<span class="app-ico" aria-hidden="true">${esc(p.name.slice(0, 1) || 'K')}</span>`;
@@ -98,12 +100,16 @@ import Base from '../layouts/Base.astro';
       gridEl.hidden = true;
       stateEl.innerHTML = '<p>Memuat katalog…</p>';
       try {
-        const { produk } = await ambilKatalog(true);
+        const { produk } = await ambilKatalog(false);
         if (!produk.length) {
           stateEl.innerHTML =
             '<p>Belum ada aplikasi yang tayang saat ini.</p><button class="btn btn-ghost" type="button" id="katalogRetry">Coba lagi</button>';
         } else {
-          gridEl.innerHTML = produk.map(kartu).join('');
+          const tayang = produk.filter((p) => p.status === 'live');
+          const pengembangan = produk.filter((p) => p.status !== 'live');
+          const seksi = (judul: string, daftar: ProdukKatalog[]) => daftar.length
+            ? `<h3 class="katalog-kategori">${judul}</h3><div class="katalog-grid">${daftar.map(kartu).join('')}</div>` : '';
+          gridEl.innerHTML = seksi('Sudah tayang', tayang) + seksi('Dalam pengembangan', pengembangan);
           stateEl.hidden = true;
           gridEl.hidden = false;
           return;

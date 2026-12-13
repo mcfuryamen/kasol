@@ -773,3 +773,5 @@ html[data-theme='dark'] :focus-visible { outline-color: #00e5ff; }
 .faq-grid { display: block; columns: 2; column-gap: 14px; }
 .faq-grid .faq-item { break-inside: avoid; margin-bottom: 14px; }
 @media (max-width: 760px) { .faq-grid { columns: 1; } }
+
+.katalog-kategori { font-size:18px; font-weight:800; margin:26px 0 14px; }
