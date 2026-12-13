@@ -1,0 +1,34 @@
+---
+import Base from '../layouts/Base.astro';
+import Legal from '../components/Legal.astro';
+const sections = [
+  { h: 'Program Mitra', p: [
+    'Program Mitra diselenggarakan oleh PT Mesin Kasir Solo. Mitra membagikan kode referral miliknya; pembeli yang memakai kode itu mendapat diskon 5% pembelian pertama, dan mitra mendapat fee per item yang terverifikasi.',
+    'Satu kode referral berlaku untuk semua produk dan jasa Kasir Solo.',
+  ]},
+  { h: 'Akun', p: [
+    'Akun dibuat dengan nama lengkap dan nomor WhatsApp aktif, dilindungi PIN 6 digit. Nama pada akun adalah nama kamu sendiri, bukan nama usaha — nama usaha diisi di masing-masing aplikasi.',
+    'Jaga kerahasiaan PIN kamu. Aktivitas dari akunmu adalah tanggung jawabmu.',
+  ]},
+  { h: 'Fee dan tier', p: [
+    'Fee dihitung per item yang terverifikasi memakai kodemu. Tier mitra ditentukan jumlah item terverifikasi dalam sebulan kalender: Bronze 8% untuk 1–10 item, Silver 10% untuk 11–50 item, dan Gold 15% untuk 51 item ke atas. Persen tier final bulan itu berlaku untuk semua item bulan itu, dan tier mulai lagi dari awal pada bulan berikutnya.',
+    'Fee maksimal Rp300.000 per item. Item yang verifikasinya selesai setelah berganti bulan ikut hitungan bulan saat verifikasinya selesai. Pengguna biasa yang belum terdaftar sebagai mitra mendapat fee Bronze 8% per item dengan batas yang sama.',
+    'Membeli memakai kode referral sendiri tidak menghasilkan fee.',
+  ]},
+  { h: 'Pencairan', p: [
+    'Fee bulan ini dicairkan bulan berikutnya: mitra terdaftar maksimal tanggal 7, pengguna biasa maksimal tanggal 14. Pencairan minimal Rp100.000 ke rekening tujuan yang kamu daftarkan saat mengajukan, atau saldo fee dapat dipakai membeli lisensi Kasir Solo.',
+    'Pastikan data rekening benar. Kesalahan data rekening yang kamu berikan bukan tanggung jawab Kasir Solo.',
+  ]},
+  { h: 'Larangan', p: [
+    'Mitra dilarang menyebar spam, memberi keterangan menyesatkan, menjanjikan hal di luar ketentuan resmi, atau mengaku sebagai perwakilan resmi Kasir Solo.',
+    'Pelanggaran dapat berakibat pembatalan fee dan penghentian keikutsertaan dalam program.',
+  ]},
+  { h: 'Perubahan program', p: [
+    'Kasir Solo dapat mengubah ketentuan, besaran fee, atau menghentikan program dengan pemberitahuan melalui halaman ini atau kanal resmi. Fee yang sudah siap cair sebelum perubahan tetap dapat dicairkan sesuai ketentuan saat fee itu diperoleh.',
+    'Fee dari transaksi yang dibatalkan atau direfund akan dibatalkan, mengikuti Kebijakan Refund.',
+  ]},
+];
+---
+<Base title="Syarat & Ketentuan Program Mitra — Kasir Solo" description="Syarat dan ketentuan Program Mitra Kasir Solo: tier fee Bronze, Silver, Gold, pencairan, dan aturan mainnya.">
+  <Legal title="Syarat & Ketentuan" intro="Aturan main Program Mitra Kasir Solo, ditulis sesederhana mungkin supaya mudah dipahami." sections={sections} />
+</Base>

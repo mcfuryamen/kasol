@@ -1,0 +1,120 @@
+/**
+ * Katalog aplikasi — identitas diambil dari Supabase, bukan tulisan tangan.
+ * =============================================================================
+ * Sumber: tabel `products` (nama, deskripsi, harga, ikon, warna, URL) dan
+ * `settings.app_links` (fallback URL per app_type). Perubahan di Control
+ * langsung tercermin di sini tanpa edit kode.
+ *
+ * Hanya kolom identitas aman yang diminta. Kolom rahasia tidak pernah
+ * disentuh — server juga menolaknya untuk kunci publik.
+ *
+ * URL tombol: store_url → app_links[app_type] → vercel_url.
+ * Gagal/kosong dikembalikan apa adanya supaya UI tampil jujur
+ * (tidak jatuh ke daftar lama seolah-olah live).
+ */
+import { accountUrl, accountAnonKey } from './account';
+
+export interface ProdukKatalog {
+  id: string;
+  appType: string;
+  name: string;
+  tagline: string;
+  description: string;
+  priceLabel: string | null;
+  priceBeforeLabel: string | null;
+  features: string[];
+  icon: string | null;
+  color: string | null;
+  orderIndex: number;
+  storeUrl: string | null;
+  vercelUrl: string | null;
+  status: string;
+  kodeProduk: string | null;
+  /** URL akhir tombol "Lihat & beli" / "Buka aplikasi". */
+  url: string | null;
+}
+
+const KOLOM_AMAN =
+  'id,app_type,name,tagline,description,price_label,price_before_label,features,icon,color,order_index,visible,store_url,vercel_url,status,kode_produk,active';
+
+async function ambilJson(path: string): Promise<unknown> {
+  if (!accountUrl || !accountAnonKey) throw new Error('katalog_belum_siap');
+  const res = await fetch(`${accountUrl}${path}`, {
+    headers: {
+      apikey: accountAnonKey,
+      Authorization: `Bearer ${accountAnonKey}`,
+    },
+  });
+  if (!res.ok) throw new Error('katalog_gagal');
+  return res.json();
+}
+
+function urlAman(v: unknown): string | null {
+  return typeof v === 'string' && /^https?:\/\//.test(v) ? v : null;
+}
+
+/**
+ * Ambil katalog + app_links sekaligus.
+ * `hanyaLive=true` untuk katalog publik (status tayang saja);
+ * dashboard memakai semua yang tampil untuk identitas Aplikasi Saya.
+ */
+export async function ambilKatalog(
+  hanyaLive: boolean
+): Promise<{ produk: ProdukKatalog[]; appLinks: Record<string, string> }> {
+  const filterStatus = hanyaLive ? '&status=eq.live' : '';
+  const [rows, settings] = await Promise.all([
+    ambilJson(
+      `/rest/v1/products?select=${KOLOM_AMAN}&visible=eq.true&active=eq.true${filterStatus}&order=order_index.asc`
+    ),
+    ambilJson('/rest/v1/settings?select=key,value&key=eq.app_links').catch(() => []),
+  ]);
+
+  const appLinks: Record<string, string> = {};
+  if (Array.isArray(settings)) {
+    const value = (settings[0] as { value?: unknown } | undefined)?.value;
+    if (value && typeof value === 'object') {
+      for (const [k, v] of Object.entries(value as Record<string, unknown>)) {
+        const u = urlAman(v);
+        if (u) appLinks[k] = u;
+      }
+    }
+  }
+
+  const produk: ProdukKatalog[] = (Array.isArray(rows) ? rows : []).map(
+    (r: Record<string, unknown>) => {
+      const appType = String(r.app_type || '');
+      const storeUrl = urlAman(r.store_url);
+      const vercelUrl = urlAman(r.vercel_url);
+      return {
+        id: String(r.id || ''),
+        appType,
+        name: String(r.name || ''),
+        tagline: String(r.tagline || ''),
+        description: String(r.description || ''),
+        priceLabel: (r.price_label as string) || null,
+        priceBeforeLabel: (r.price_before_label as string) || null,
+        features: Array.isArray(r.features) ? r.features.map(String) : [],
+        icon: (r.icon as string) || null,
+        color: (r.color as string) || null,
+        orderIndex: Number(r.order_index || 0),
+        storeUrl,
+        vercelUrl,
+        status: String(r.status || ''),
+        kodeProduk: (r.kode_produk as string) || null,
+        url: storeUrl || appLinks[appType] || vercelUrl || null,
+      };
+    }
+  );
+
+  return { produk, appLinks };
+}
+
+/** Peta app_type → produk, untuk label Aplikasi Saya di dashboard. */
+export function petaKatalog(produk: ProdukKatalog[]): Map<string, ProdukKatalog> {
+  const map = new Map<string, ProdukKatalog>();
+  for (const p of produk) {
+    if (p.appType) map.set(p.appType, p);
+    if (p.kodeProduk) map.set(p.kodeProduk, p);
+  }
+  return map;
+}

@@ -33,6 +33,9 @@ export const accountUrl = (
 const anonKey =
   buildAnon || (import.meta.env.PUBLIC_SUPABASE_ANON_KEY as string | undefined) || '';
 
+/** Kunci publik (anon) — dipakai katalog.ts membaca katalog tayang. */
+export const accountAnonKey = anonKey;
+
 /** False = akun belum bisa dipakai (env belum diset) — UI harus menampilkan
  *  keadaan "belum siap", bukan error. */
 export const accountReady = Boolean(accountUrl && anonKey);
@@ -295,6 +298,48 @@ export async function lisensiSaya(): Promise<LisensiAkun[]> {
   }));
 }
 
+export interface AplikasiAkun {
+  appKey: string;
+  kodeProduk: string | null;
+  namaProduk: string | null;
+  icon: string | null;
+  role: string | null;
+  memberStatus: string | null;
+  licenseStatus: string | null;
+  expiresAt: string | null;
+  units: number;
+  usaha: string | null;
+  lastSeen: string | null;
+  sejak: string | null;
+}
+
+/**
+ * RPC `account_my_apps` — SEMUA aplikasi yang tercatat di akun, termasuk yang
+ * lisensinya belum dibeli. Sumbernya tiga: baris app (clients), peran
+ * (app_memberships), dan lisensi (licenses). Ini yang membuat "akun punya N
+ * aplikasi" terlihat walau lisensinya baru di satu app.
+ */
+export async function aplikasiSaya(): Promise<AplikasiAkun[]> {
+  const sb = accountClient();
+  if (!sb) return [];
+  const { data, error } = await sb.rpc('account_my_apps');
+  if (error || !Array.isArray(data)) return [];
+  return (data as Array<Record<string, unknown>>).map((r) => ({
+    appKey: String(r.app_key || ''),
+    kodeProduk: (r.kode_produk as string) ?? null,
+    namaProduk: (r.nama_produk as string) ?? null,
+    icon: (r.icon as string) ?? null,
+    role: (r.role as string) ?? null,
+    memberStatus: (r.member_status as string) ?? null,
+    licenseStatus: (r.license_status as string) ?? null,
+    expiresAt: (r.expires_at as string) ?? null,
+    units: Number(r.units || 0),
+    usaha: (r.usaha as string) ?? null,
+    lastSeen: (r.last_seen as string) ?? null,
+    sejak: (r.sejak as string) ?? null,
+  }));
+}
+
 export interface HasilJadiMitra {
   ok: boolean;
   code?: string;
@@ -487,8 +532,6 @@ export interface RingkasanAkun {
   licenses: number;
   devices: number;
   referrals: number;
-  pointsReady: number;
-  pointsPending: number;
   rupiahBalance: number;
 }
 
@@ -516,8 +559,6 @@ export async function ringkasan(): Promise<RingkasanAkun | null> {
     licenses: Number(d.licenses || 0),
     devices: Number(d.devices || 0),
     referrals: Number(d.referrals || 0),
-    pointsReady: Number(s.points_ready || 0),
-    pointsPending: Number(s.points_pending || 0),
     rupiahBalance: Number(s.rupiah_balance || 0),
   };
 }
@@ -527,7 +568,6 @@ export interface RiwayatReferral {
   city: string;
   product: string;
   status: string;
-  points: number;
   date: string;
 }
 
@@ -542,53 +582,8 @@ export async function riwayatReferral(limit = 5): Promise<RiwayatReferral[]> {
     city: String(r.city || ''),
     product: String(r.product || ''),
     status: String(r.status || ''),
-    points: Number(r.points || 0),
     date: String(r.date || ''),
   }));
-}
-
-export interface RiwayatPencairan {
-  id: string;
-  date: string;
-  points: number;
-  amount: number;
-  status: string;
-  note: string;
-}
-
-/** RPC `account_my_payouts` — riwayat pencairan. */
-export async function riwayatPencairan(): Promise<RiwayatPencairan[]> {
-  const sb = accountClient();
-  if (!sb) return [];
-  const { data, error } = await sb.rpc('account_my_payouts');
-  if (error || !Array.isArray(data)) return [];
-  return (data as Array<Record<string, unknown>>).map((r) => ({
-    id: String(r.id || ''),
-    date: String(r.date || ''),
-    points: Number(r.points || 0),
-    amount: Number(r.amount || 0),
-    status: String(r.status || ''),
-    note: String(r.note || ''),
-  }));
-}
-
-/** RPC `account_request_payout` — ajukan pencairan dari akun. */
-export async function ajukanPencairan(input: {
-  points: number; amount: number; bankInfo: string;
-}): Promise<{ ok: boolean; code?: string; reason?: string }> {
-  const sb = accountClient();
-  if (!sb) return { ok: false, reason: 'Akun belum tersedia.' };
-  if (!Number.isFinite(input.points) || input.points <= 0) return { ok: false, reason: 'Jumlah poin tidak valid.' };
-  if (!input.bankInfo || input.bankInfo.trim().length < 4) return { ok: false, reason: 'Isi rekening tujuan dulu.' };
-  const { data, error } = await sb.rpc('account_request_payout', {
-    p_points: Math.round(input.points),
-    p_amount: Math.round(input.amount),
-    p_bank_info: input.bankInfo.trim(),
-  });
-  if (error) return { ok: false, code: 'rpc_failed', reason: 'Gagal menghubungi server.' };
-  const d = (data || {}) as Record<string, unknown>;
-  if (!d.ok) return { ok: false, code: String(d.code || 'failed'), reason: String(d.reason || '') };
-  return { ok: true };
 }
 
 /** RPC `account_create_activation_code` — kode aktivasi perangkat (10 menit). */
@@ -623,4 +618,119 @@ export async function appLinks(): Promise<Record<string, string>> {
   } catch {
     return {};
   }
+}
+export interface IdeReferral { code:string; sales:number; tierPct:number; nextTierAt:number|null; feeTotal:number; feeReady:number; payoutMin:number;
+  // Skema bulanan per item (RPC baru; null bila server masih skema lama)
+  isMitra:boolean|null; itemsThisMonth:number|null; tierNameThisMonth:string|null;
+  feeEstimateThisMonth:number|null; feeTestThisMonth:number|null; payoutDueDate:string|null; balanceForLicense:number|null;
+  orders:Array<{blueprint:string;amount:number;fee:number;tierPct:number;saleNo:number;readyAt:string;paidAt:string;verifiedAt:string}> }
+export async function ideReferral(): Promise<IdeReferral|null> {
+  const sb = accountClient(); if (!sb) return null;
+  const { data, error } = await sb.rpc('account_my_ide_referral');
+  if (error || !data || (data as {ok?:boolean}).ok === false) return null;
+  const d = data as Record<string, unknown>;
+  return { code:String(d.code||''), sales:Number(d.sales||0), tierPct:Number(d.tier_pct||8),
+    nextTierAt: d.next_tier_at==null?null:Number(d.next_tier_at), feeTotal:Number(d.fee_total||0),
+    feeReady:Number(d.fee_ready||0), payoutMin:Number(d.payout_min||100000),
+    isMitra: d.is_mitra==null?null:Boolean(d.is_mitra),
+    itemsThisMonth: d.items_this_month==null?null:Number(d.items_this_month),
+    tierNameThisMonth: (d.tier_name_this_month ?? d.tier_name)==null?null:String(d.tier_name_this_month ?? d.tier_name),
+    feeEstimateThisMonth: (d.fee_estimate_this_month ?? d.fee_this_month)==null?null:Number(d.fee_estimate_this_month ?? d.fee_this_month),
+    feeTestThisMonth: d.fee_test_this_month==null?null:Number(d.fee_test_this_month),
+    payoutDueDate: d.payout_due_date==null?null:String(d.payout_due_date),
+    balanceForLicense: d.balance_for_license==null?null:Number(d.balance_for_license),
+    feeTestThisMonth: d.fee_test_this_month==null?null:Number(d.fee_test_this_month),
+    orders: Array.isArray(d.orders ?? d.items)?((d.orders ?? d.items) as Array<Record<string,unknown>>).map((o,i)=>{
+      const amount=Number(o.amount||o.item_price||0);
+      const tierPct=Number(o.tier_pct||d.tier_pct||0);
+      const cap=Number(d.fee_cap_per_item||300000);
+      const fee=o.fee!=null?Number(o.fee):Math.min(cap,Math.round(amount*tierPct/100));
+      return {blueprint:String(o.blueprint||o.item_ref||o.app_type||'')+(o.is_test?' (TES)':''),amount,fee,tierPct,saleNo:Number(o.sale_no||o.item_no||i+1),readyAt:String(o.ready_at||d.payout_due_date||''),paidAt:String(o.paid_at||''),verifiedAt:String(o.verified_at||'')};
+    }):[] };
+}
+
+// ── Pencairan fee referral ───────────────────────────────────────────────────
+// Seluruh fee yang siap cair diajukan sekaligus (nominal tidak dipilih user).
+// Skema bulanan: cair bulan berikutnya (mitra maks tgl 7, user biasa maks
+// tgl 14), minimal Rp100.000; saldo juga bisa dipakai membeli lisensi.
+
+export interface HasilPencairanFee {
+  ok: boolean;
+  code?: string;
+  reason?: string;
+  payoutId?: string;
+  amount?: number;
+  orders?: number;
+  feeReady?: number;
+}
+
+const PESAN_PENCAIRAN: Record<string, string> = {
+  no_session: 'Sesi habis. Masuk ulang ya.',
+  bank_info_required: 'Isi rekening tujuan dulu.',
+  no_code: 'Kode referral belum aktif di akun ini.',
+  pending_exists: 'Masih ada pengajuan pencairan yang menunggu. Tunggu selesai dulu ya.',
+  below_min: 'Fee siap cair belum mencapai minimal Rp100.000.',
+};
+
+/** RPC `account_request_ide_referral_payout` — ajukan pencairan fee. */
+export async function ajukanPencairanFee(bankInfo: string): Promise<HasilPencairanFee> {
+  const sb = accountClient();
+  if (!sb) return { ok: false, reason: 'Akun belum tersedia.' };
+  if (!bankInfo || bankInfo.trim().length < 4) {
+    return { ok: false, code: 'bank_info_required', reason: PESAN_PENCAIRAN.bank_info_required };
+  }
+  const { data, error } = await sb.rpc('account_request_ide_referral_payout', {
+    p_bank_info: bankInfo.trim(),
+  });
+  if (error) return { ok: false, code: 'rpc_failed', reason: 'Gagal menghubungi server.' };
+  const d = (data || {}) as Record<string, unknown>;
+  if (!d.ok) {
+    const code = String(d.code || 'failed');
+    return {
+      ok: false,
+      code,
+      reason: PESAN_PENCAIRAN[code] || String(d.reason || 'Pengajuan belum bisa diproses.'),
+      feeReady: d.fee_ready == null ? undefined : Number(d.fee_ready),
+    };
+  }
+  return {
+    ok: true,
+    payoutId: String(d.payout_id || ''),
+    amount: Number(d.amount || 0),
+    orders: Number(d.orders || 0),
+  };
+}
+
+export interface RiwayatPencairanFee {
+  id: string;
+  amount: number;
+  orders: number;
+  bankInfo: string;
+  status: string;
+  note: string;
+  createdAt: string;
+  paidAt: string;
+}
+
+/** RPC `account_my_ide_referral_payouts` — status pengajuan pencairan fee. */
+export async function riwayatPencairanFee(): Promise<RiwayatPencairanFee[]> {
+  const sb = accountClient();
+  if (!sb) return [];
+  const { data, error } = await sb.rpc('account_my_ide_referral_payouts');
+  if (error) return [];
+  const rows = Array.isArray(data)
+    ? data
+    : Array.isArray((data as { payouts?: unknown })?.payouts)
+      ? ((data as { payouts: unknown[] }).payouts)
+      : [];
+  return (rows as Array<Record<string, unknown>>).map((r) => ({
+    id: String(r.id || r.payout_id || ''),
+    amount: Number(r.amount || 0),
+    orders: Number(r.orders || r.order_count || 0),
+    bankInfo: String(r.bank_info || ''),
+    status: String(r.status || ''),
+    note: String(r.note || ''),
+    createdAt: String(r.created_at || r.date || ''),
+    paidAt: String(r.paid_at || ''),
+  }));
 }

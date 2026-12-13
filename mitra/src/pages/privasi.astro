@@ -1,0 +1,28 @@
+---
+import Base from '../layouts/Base.astro';
+import Legal from '../components/Legal.astro';
+const sections = [
+  { h: 'Data yang kami kumpulkan', p: [
+    'Nama lengkap, nomor WhatsApp, dan PIN terenkripsi untuk akunmu. Kota/provinsi dan foto profil hanya bila kamu mengisinya.',
+    'Riwayat referral, fee, dan pencairan, termasuk rekening tujuan yang kamu daftarkan saat mengajukan pencairan.',
+  ]},
+  { h: 'Untuk apa data dipakai', p: [
+    'Membuat dan mengamankan akun, menghitung fee referral, memproses pencairan, mencegah penyalahgunaan kode, dan menghubungimu soal akun atau program.',
+  ]},
+  { h: 'Pembagian data', p: [
+    'Data kamu tidak dijual ke pihak ketiga. Data hanya dibagikan seperlunya untuk operasional layanan, pemrosesan pembayaran, atau bila diwajibkan hukum.',
+  ]},
+  { h: 'Keamanan', p: [
+    'PIN disimpan dalam bentuk terenkripsi dan tidak pernah kami minta lewat chat. Jangan berikan PIN kamu ke siapa pun, termasuk yang mengaku admin.',
+  ]},
+  { h: 'Hak kamu', p: [
+    'Kamu dapat meminta akses, koreksi, atau penghapusan data pribadimu lewat admin Kasir Solo. Sebagian catatan transaksi dapat tetap disimpan selama diwajibkan untuk pencatatan keuangan.',
+  ]},
+  { h: 'Penyimpanan', p: [
+    'Data disimpan selama akunmu aktif dan selama masih diperlukan untuk kewajiban pencatatan. Akun yang ditutup datanya dihapus atau dianonimkan sesuai ketentuan yang berlaku.',
+  ]},
+];
+---
+<Base title="Kebijakan Privasi — Kasir Solo" description="Kebijakan privasi Program Mitra Kasir Solo: data yang dikumpulkan, tujuan, dan hak kamu.">
+  <Legal title="Kebijakan Privasi" intro="Data apa yang kami pegang, untuk apa, dan hak kamu atas data itu." sections={sections} />
+</Base>

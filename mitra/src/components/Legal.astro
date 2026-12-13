@@ -1,0 +1,29 @@
+---
+interface Props { title: string; intro: string; sections: Array<{ h: string; p: string[] }> }
+const { title, intro, sections } = Astro.props;
+---
+<section class="section">
+  <div class="container legal-wrap">
+    <span class="kicker">Legal</span>
+    <h1>{title}</h1>
+    <p class="legal-meta">Berlaku mulai 13 Desember 2026 · PT Mesin Kasir Solo</p>
+    <p class="legal-intro">{intro}</p>
+    {sections.map((s) => (
+      <div class="legal-sec">
+        <h2>{s.h}</h2>
+        {s.p.map((t) => <p>{t}</p>)}
+      </div>
+    ))}
+    <p class="legal-note">Ada pertanyaan soal halaman ini? Hubungi admin Kasir Solo.</p>
+  </div>
+</section>
+<style>
+  .legal-wrap { max-width: 760px; }
+  .legal-wrap h1 { font-size: clamp(26px, 4vw, 38px); margin: 10px 0 6px; }
+  .legal-meta { color: var(--muted); font-size: 13.5px; margin-bottom: 16px; }
+  .legal-intro { font-size: 15.5px; line-height: 1.7; margin-bottom: 8px; }
+  .legal-sec { margin-top: 22px; }
+  .legal-sec h2 { font-size: 18px; margin-bottom: 8px; }
+  .legal-sec p { color: var(--muted); font-size: 15px; line-height: 1.75; margin-bottom: 8px; }
+  .legal-note { margin-top: 28px; padding: 14px 16px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface); font-size: 14.5px; }
+</style>

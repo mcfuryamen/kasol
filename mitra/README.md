@@ -13,7 +13,7 @@ Hosting sendiri di **mitra.kasirsolo.com**, terpisah dari situs utama
 | Halaman | Route | Isi |
 |---|---|---|
 | Landing | `/` | Narasi program (dipindah persis dari `company/mitra.astro`), section Portal Mitra, CTA ke `/akun`, FAQ akordeon |
-| Akun Kasol | `/akun` | **Satu pintu daftar/login** (WA + PIN): dashboard lisensi lintas app, kode aktivasi perangkat, opt-in mitra, kode referal, pencairan, ganti PIN. Layout `bare` — header/footer/tabbar disembunyikan |
+| Akun Kasol | `/akun` | **Satu pintu daftar/login** (WA + PIN): dashboard "Aplikasi Saya" (semua app yang tercatat di akun — termasuk yang **belum berlisensi**, ditandai chip "Belum ada lisensi", lewat RPC `account_my_apps`), lisensi lintas app, kode aktivasi perangkat, opt-in mitra, kode referal, pencairan, ganti PIN. Layout `bare` — header/footer/tabbar disembunyikan |
 | Pendaftaran lama | `/daftar` | **Redirect → `/akun`** (2026-11-03). Komponen `FormDaftar.astro` + RPC `partner_register` **dihapus** (2026-11-04) — registrasi 100% lewat `/akun` |
 | Portal lama | `/portal` | **Redirect → `/akun`** (2026-11-04). Modul portal token dimigrasikan ke tab Referal di `/akun`; `portal.astro` dihapus |
 | Link referral | `/r/<kode>` | Halaman buat yang DIREKOMENDASIKAN: kode, pilihan aplikasi, tombol lanjut ke situs utama |
@@ -68,8 +68,9 @@ Data dashboard diambil **di sisi klien** lewat `src/lib/account.ts` (Supabase Au
 | Edge Function `account-register` | Buat akun (WA + PIN) + tautkan lisensi perangkat lama |
 | `account_my_profile` | Identitas + status mitra + data klien (prefill Data Diri) |
 | `hub_my_licenses` | Lisensi per app + daftar perangkat aktif |
+| `account_my_apps` | **"Aplikasi Saya"** — SEMUA app milik akun (gabungan `clients` + `app_memberships` + `licenses`): nama/ikon produk, peran, status keanggotaan, status lisensi, jumlah unit, nama usaha, terakhir dipakai |
 | `account_my_summary` · `account_my_referrals` · `account_my_payouts` · `account_request_payout` | Ringkasan, riwayat referral, riwayat & ajukan pencairan |
-| `account_create_activation_code` | Kode aktivasi perangkat `HUB-...` (10 menit, maks 2 device) → ditukar di app klien |
+| `account_create_activation_code` | Kode aktivasi perangkat `HUB-...` (berlaku 10 menit, satu kode aktif per lisensi — kode lama yang belum dipakai langsung kedaluwarsa) → ditukar di app klien. Jumlah perangkat **tidak lagi dibatasi** (2026-12-05); yang dibatasi jumlah pengguna |
 | `account_become_partner` · `account_update_profile` · `account_ensure_referral` | Opt-in mitra, edit identitas, pastikan kode referal |
 | `partner_claim_referral(p_code, p_nama, p_wa, p_kota, p_app_type)` | Klaim diskon di `/r/<kode>` → ledger reward + voucher `DSK-…` (voucher ikut produk yang dipilih referee) |
 

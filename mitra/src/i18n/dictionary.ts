@@ -37,7 +37,7 @@ export const EN: Record<string, string> = {
 
   // ── Footer ──
   'm.footer.tagline':
-    'Partner program for anyone who recommends our POS apps. Point people to us, they get a discount, you get commission.',
+    'Partner program for anyone who recommends our POS apps. Point people to us, they get a 5% discount on their first purchase, you get commission.',
   'm.footer.kantorLegal': 'LEGAL OFFICE',
   'm.footer.kantorOps': 'OPERATIONS OFFICE',
   'm.footer.whatsapp': 'WHATSAPP',
@@ -58,7 +58,7 @@ export const EN: Record<string, string> = {
   'mitra.heroBadge': 'Partner Program',
   'mitra.heroTitle': 'You Point, They Buy, <span class="accent">You Earn.</span>',
   'mitra.heroSub':
-    'No reselling, no stock, no capital. Just tell whoever needs a POS system — they get a discount, you get a commission you can cash out.',
+    'No reselling, no stock, no capital. Just tell whoever needs a POS system — they get a 5% discount on their first purchase, you get a commission you can cash out.',
   'mitra.heroCta': 'Sign Up as a Partner',
   'mitra.heroCta2': 'How It Works',
   'mitra.whyBadge': 'Why It’s Worth It',
@@ -77,11 +77,11 @@ export const EN: Record<string, string> = {
   'mitra.winBadge': 'Everybody Wins',
   'mitra.winTitle': 'Not <span class="hl">Zero-Sum</span>',
   'mitra.winSub':
-    'Not a zero-sum game — not one person profiting while another loses. The moment someone buys a license through your code, they get a discount and you get a commission. Everybody wins: you add a sale, and that commission lands straight in your balance.',
+    'Not a zero-sum game — not one person profiting while another loses. The moment someone buys a license through your code, they get a 5% discount on their first purchase and you get a commission. Everybody wins: you add a sale, and that commission lands straight in your balance.',
   'mitra.winYou': 'For You (The Partner)',
   'mitra.winThem': 'For Them (The Buyer)',
   'mitra.winL1': 'Commission on every sale',
-  'mitra.winR1': 'A discount on their first license',
+  'mitra.winR1': 'A 5% discount on their first purchase',
   'mitra.winL2': 'Your own personal referral code',
   'mitra.winR2': 'Instant license activation, no waiting',
   'mitra.winL3': 'You can check your history and balance yourself',
@@ -136,7 +136,7 @@ export const EN: Record<string, string> = {
   'm.portalF1T': 'Your Code',
   'm.portalF1D': 'One code, works across every app. Copy it, share it to WhatsApp, done.',
   'm.portalF2T': 'Points & Balance',
-  'm.portalF2D': 'See points ready to withdraw and points still in the payout cycle. Real-time, no guessing.',
+  'm.portalF2D': 'See referral fees ready to withdraw and fees still in the payout cycle. Real-time, no guessing.',
   'm.portalF3T': 'Request a Payout',
   'm.portalF3D':
     'Request a payout once your cycle completes. Minimum Rp 50,000, transferred straight to your account.',
@@ -145,11 +145,11 @@ export const EN: Record<string, string> = {
   // ── Halaman link referal (/r/[code]) ──
   'm.pSalinOk': 'Copied!',
   'm.refTitle': 'You’ve Been Referred',
-  'm.refSub': 'Use this code to get a discount on your first license.',
+  'm.refSub': 'Use this code to get a 5% discount on your first purchase.',
   'm.refCode': 'Referral code',
   'm.refCopy': 'Copy',
   'm.refPilih': 'Choose your app',
-  'm.refCta': 'Get the Discount',
+  'm.refCta': 'Get 5% Off Your First Purchase',
   'm.refNote':
     'The code applies automatically when you redeem it inside the app. One code works for every app.',
   'm.refDari': 'Referred by',
@@ -157,28 +157,6 @@ export const EN: Record<string, string> = {
   'm.refInvalidSub':
     'Check the link again. If it still does not work, ask your partner for the code directly.',
   'm.refMasuk': 'See the Partner Program',
-
-  // ── Klaim diskon dari kode referral (/r/<kode>) ──
-  'm.claimTitle': 'Claim your discount',
-  'm.claimSub':
-    'Fill in your name and WhatsApp — your discount code is ready right away, and you join the partner program of whoever referred you.',
-  'm.claimNama': 'Name',
-  'm.claimWa': 'WhatsApp Number',
-  'm.claimKota': 'City',
-  'm.claimApp': 'Product you want to buy',
-  'm.claimAppSemua': 'All apps',
-  'm.claimBtn': 'Get my discount code',
-  'm.claimSudah': 'You already claimed this code. Keep it safe.',
-  'm.claimOkTitle': 'Your discount code is ready!',
-  'm.claimVoucher': 'Your discount code',
-  'm.claimValue': 'Discount value',
-  'm.claimMin': 'Minimum purchase',
-  'm.claimExpiry': 'Valid until',
-  'm.claimNote':
-    'Save this code and show it to our team when you buy a license — the discount comes straight off the price.',
-  'm.claimNamaPh': 'Your name',
-  'm.claimWaPh': '628xxxxxxxxxx',
-  'm.claimKotaPh': 'Your city',
 
   // ── Halaman Akun Kasol (/akun) — funnel + dashboard (i18n audit 2026-11-18) ──
   'ak.back': '← Partner Program',
@@ -191,7 +169,7 @@ export const EN: Record<string, string> = {
   'ak.fWa': 'WhatsApp Number',
   'ak.fPin': 'PIN',
   'ak.btnMasuk': 'Sign In',
-  'ak.fNama': 'Name',
+  'ak.fNama': 'Full name',
   'ak.fPin6': 'PIN (6 digits)',
   'ak.fPinUlang': 'Repeat PIN',
   'ak.btnCreate': 'Create Account',
@@ -231,7 +209,7 @@ export const EN: Record<string, string> = {
   'ak.btnChatAdmin': '💬 Chat admin on WhatsApp',
   'ak.refTitle': 'Referral Code',
   'ak.refNote':
-    'Active since you signed up — <strong>universal</strong>, works across all Kasol apps. Friends who use this code get a discount, you get a commission. Use it or not, up to you.',
+    'Active since you signed up — <strong>universal</strong>, works across all Kasol apps. Friends who use this code get a 5% discount on their first purchase, you get a commission. Use it or not, up to you.',
   'ak.btnCopy': 'Copy',
   'ak.btnShareWa': '💬 Share to WhatsApp',
   'ak.saldoTitle': 'Commission Balance',
@@ -246,14 +224,14 @@ export const EN: Record<string, string> = {
   'ak.payoutEmpty': 'No withdrawals yet.',
   'ak.modalTitle': 'Request Withdrawal',
   'ak.btnClose': 'Close',
-  'ak.payoutHint': 'Minimum Rp 50,000 · 1 point = Rp 1,000 · 1 request per cycle.',
+  'ak.payoutHint': 'Minimum Rp100,000 · paid next month (partners by the 7th, regular users by the 14th).',
   'ak.fPoints': 'Points to withdraw',
   'ak.fAmount': 'Amount (Rp)',
   'ak.fBank': 'Destination bank account',
   'ak.licTitle': 'My Apps',
   'ak.licLoading': 'Loading licenses...',
   'ak.licEmpty':
-    'No licenses linked to this account yet. Buy one in the app and the license will appear here automatically.',
+    'No apps linked to this account yet. Complete your business profile in an app and it shows up here automatically.',
   'ak.devTitle': 'Device Management',
   'ak.devNote':
     'Do not have a license yet? Buy one in the app — once the license is active, its card appears above with the <strong>+ Add device</strong> button (10-minute activation code per device). Logging out of all devices ends this account session everywhere — you will need to sign in again on each app.',
@@ -278,10 +256,14 @@ export const EN: Record<string, string> = {
   'ak.chipActive': 'Active',
   'ak.chipExpired': 'Expired',
   'ak.devEmpty': 'No active devices recorded yet.',
+  'ak.chipNoLic': 'No license yet',
+  'ak.appSince': 'registered',
+  'ak.appNoLicNote':
+    'This app is already linked to your account. The license is bought inside the app — its basic features keep working without one.',
   'ak.codeTitle': 'Activation code for a new device',
   'ak.codeDesc':
     'Open the app on the new device → License menu → “Have an activation code?” → enter this code. Valid for <strong>10 minutes</strong>.',
-  'ak.pointsWord': 'points',
+  'ak.pointsWord': 'fees',
   'ak.stPaid': 'Paid',
   'ak.stFree': 'Free',
   'ak.stPending': 'Pending',

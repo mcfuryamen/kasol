@@ -1,1344 +1,999 @@
 ---
 /**
- * Akun Kasol — daftar / masuk / dashboard akun universal.
- * =============================================================================
- * Satu akun (nomor WhatsApp + PIN) untuk seluruh ekosistem Kasol:
- * lihat lisensi lintas app, dan aktifkan kemitraan (opt-in).
- *
- * Logika data: `src/lib/account.ts` (Supabase Auth + RPC).
- * Kontrak: docs/ACCOUNT-KASOL.md
- *
- * Fase A1 = mitra saja. Login dari app klien menyusul (fase A2).
+ * Akun Kasol + dashboard mitra (v14).
+ * Masuk/Daftar WA+PIN memakai header publik; sesudah login header/footer
+ * publik hilang total dan dashboard menggambar chrome-nya sendiri
+ * (toggle tema di kiri tombol Keluar, navigasi 5 tab).
+ * Data: src/lib/account.ts + katalog Supabase src/lib/katalog.ts.
  */
 import Base from '../layouts/Base.astro';
 import { site } from '../data/site';
 
-const title = 'Akun Kasol — Satu Akun untuk Semua Aplikasi';
-const description =
-  'Satu akun Kasol untuk semuanya: lihat lisensi aplikasi yang sudah dimiliki, beli lisensi baru, dan aktifkan kemitraan. Cukup nomor WhatsApp + PIN.';
-
 const waAdmin = `https://wa.me/${site.whatsapp}?text=${encodeURIComponent('Halo, saya butuh bantuan Akun Kasol (lupa PIN).')}`;
+const eyeSvg = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7-10-7-10-7z"/><circle cx="12" cy="12" r="3"/></svg>`;
 ---
 
-<Base title={title} description={description} bare>
-  <section class="block ak-page">
-    <div class="container">
-      <!-- Topbar minimal (header/footer situs disembunyikan: halaman funnel) -->
-      <div class="ak-topbar">
-        <a class="ak-brand" href="/" aria-label="Kembali ke program mitra">
-          <img src="/icon-192.png" alt="" width="30" height="30" />
-          <strong>KASIR<span>SOLO</span></strong>
-        </a>
-        <div class="ak-topbar-right">
-          <!-- Toggle bahasa: id sama dgn header situs supaya initI18n()/syncToggle()
-               di Base.astro langsung terikat (halaman bare tanpa header). -->
-          <button class="nav-lang" id="langToggle" type="button" data-lang="id" aria-pressed="false" data-i18n-aria="nav.aria.lang" aria-label="Switch language / Ganti bahasa" title="Bahasa: Indonesia — klik untuk English">
-            <span class="flag flag-id" aria-hidden="true"><svg viewBox="0 0 24 16" xmlns="http://www.w3.org/2000/svg"><rect width="24" height="8" fill="#e70011"/><rect y="8" width="24" height="8" fill="#f5f5f5"/></svg></span>
-            <span class="flag flag-en" aria-hidden="true"><svg viewBox="0 0 60 30" xmlns="http://www.w3.org/2000/svg"><clipPath id="uk-s"><path d="M0,0 v30 h60 v-30 z"/></clipPath><clipPath id="uk-t"><path d="M30,15 h30 v15 z v15 h-30 z h-30 v-15 z v15 h30 z"/></clipPath><g clip-path="url(#uk-s)"><path d="M0,0 v30 h60 v-30 z" fill="#012169"/><path d="M0,0 60,30M60,0 0,30" stroke="#fff" stroke-width="6"/><path d="M30,0 60,30M60,0 0,30" clip-path="url(#uk-t)" stroke="#C8102E" stroke-width="4"/><path d="M30,0 v30 M0,15 h60" stroke="#fff" stroke-width="10"/><path d="M30,0 v30 M0,15 h60" stroke="#C8102E" stroke-width="6"/></g></svg></span>
-          </button>
-          <a class="ak-back" href="/" data-i18n="ak.back">← Program Mitra</a>
-        </div>
+<Base
+  title="Akun Kasol — Program Mitra Kasir Solo"
+  description="Masuk atau daftar Akun Kasol dengan nomor WhatsApp dan PIN. Lihat fee referral, tier mitra, aplikasi, dan dompetmu dalam satu dashboard."
+>
+  <!-- ===== BELUM LOGIN: form Masuk / Daftar ===== -->
+  <section class="auth-wrap" id="authWrap">
+    <div class="auth-head">
+      <span class="kicker">Akun Kasol</span>
+      <h1>Satu akun untuk semuanya</h1>
+      <p>Nomor WhatsApp + PIN untuk masuk ke semua aplikasi Kasir Solo dan dashboard mitramu.</p>
+    </div>
+
+    <div class="card" style="display:grid;gap:16px">
+      <div class="tabs" role="tablist" aria-label="Masuk atau daftar">
+        <button class="tab-btn" type="button" role="tab" data-auth-tab="masuk" aria-selected="true">Masuk</button>
+        <button class="tab-btn" type="button" role="tab" data-auth-tab="daftar" aria-selected="false">Daftar</button>
       </div>
 
-      <div class="section-head center" id="akHero">
-        <span class="kicker-pill">Akun Kasol</span>
-        <h2 data-i18n="ak.heroTitle">Satu <span class="hl">Akun</span>, Semua Aplikasi</h2>
-        <p class="sub" data-i18n="ak.heroSub">
-          Pakai nomor WhatsApp + PIN. Dari akun ini lo bisa lihat lisensi yang sudah aktif,
-          beli lisensi aplikasi lain, dan jadi mitra — tanpa akun terpisah.
+      <form id="formMasuk" class="form-grid" novalidate>
+        <label class="field">
+          <span>Nomor WhatsApp</span>
+          <input id="masukWa" type="tel" inputmode="numeric" autocomplete="username" placeholder="0812xxxxxxx" required />
+        </label>
+        <label class="field">
+          <span>PIN</span>
+          <span class="input-wrap">
+            <input id="masukPin" type="password" inputmode="numeric" autocomplete="current-password" placeholder="6 digit" maxlength="12" required />
+            <button class="eye-btn" type="button" data-eye="masukPin" aria-label="Lihat PIN" set:html={eyeSvg} />
+          </span>
+        </label>
+        <button class="btn btn-primary btn-block" type="submit" style="min-height:46px">Masuk</button>
+        <p class="field-help" style="text-align:center">
+          Lupa PIN? <a href={waAdmin} target="_blank" rel="noopener" style="color:var(--accent);font-weight:700">Chat admin</a>
         </p>
-      </div>
+      </form>
 
-      <!-- Grid: form (kiri) + panel manfaat (kanan). Saat sudah login,
-           panel disembunyikan dan grid jadi satu kolom (dashboard). -->
-      <div class="ak-wrap" id="akWrap">
-        <div class="ak-main">
-
-      <!-- BELUM SIAP (env belum diset) — pakai `hidden` biasa, sama seperti
-           blok kondisional lain: class `ak-hidden` lama (display:none !important)
-           tak pernah dilepas show() → kartu ini tak pernah tampil (audit 2026-11-18). -->
-      <div class="ak-card" id="akNotReady" hidden>
-        <p class="ak-note" data-i18n="ak.notReady">Akun belum tersedia di server ini. Hubungi admin.</p>
-      </div>
-
-      <!-- FORM MASUK / DAFTAR -->
-      <div class="ak-card" id="akAuth" hidden>
-        <div class="ak-tabs" role="tablist">
-          <button type="button" class="ak-tab is-on" data-mode="masuk" role="tab" aria-selected="true" data-i18n="ak.tabMasuk">Masuk</button>
-          <button type="button" class="ak-tab" data-mode="daftar" role="tab" aria-selected="false" data-i18n="ak.tabDaftar">Daftar</button>
-        </div>
-
-        <!-- MASUK -->
-        <form id="akMasukForm" class="ak-form" novalidate>
-          <label class="ak-field">
-            <span data-i18n="ak.fWa">Nomor WhatsApp</span>
-            <input id="akMasukWa" type="tel" inputmode="numeric" autocomplete="username" placeholder="0812xxxxxxx" required>
+      <form id="formDaftar" class="form-grid" novalidate hidden>
+        <label class="field">
+          <span>Nama lengkap</span>
+          <input id="daftarNama" type="text" autocomplete="name" placeholder="mis. Budi Santoso" required />
+          <small class="field-help">Nama kamu sendiri, bukan nama usaha. Nama usaha diisi di masing-masing aplikasi.</small>
+        </label>
+        <label class="field">
+          <span>Nomor WhatsApp</span>
+          <input id="daftarWa" type="tel" inputmode="numeric" autocomplete="username" placeholder="0812xxxxxxx" required />
+        </label>
+        <div class="form-grid-2">
+          <label class="field">
+            <span>Buat PIN (6 digit angka)</span>
+            <span class="input-wrap">
+              <input id="daftarPin" type="password" inputmode="numeric" autocomplete="new-password" placeholder="6 digit" maxlength="12" required />
+              <button class="eye-btn" type="button" data-eye="daftarPin" aria-label="Lihat PIN" set:html={eyeSvg} />
+            </span>
           </label>
-          <label class="ak-field">
-            <span data-i18n="ak.fPin">PIN</span>
-            <input id="akMasukPin" type="password" inputmode="numeric" autocomplete="current-password" placeholder="6 digit" maxlength="12" required>
+          <label class="field">
+            <span>Ulangi PIN</span>
+            <span class="input-wrap">
+              <input id="daftarPin2" type="password" inputmode="numeric" autocomplete="new-password" placeholder="Ulangi PIN" maxlength="12" required />
+              <button class="eye-btn" type="button" data-eye="daftarPin2" aria-label="Lihat PIN" set:html={eyeSvg} />
+            </span>
           </label>
-          <button class="ak-btn ak-btn-primary" type="submit" data-i18n="ak.btnMasuk">Masuk</button>
-        </form>
-
-        <!-- DAFTAR -->
-        <form id="akDaftarForm" class="ak-form" novalidate hidden>
-          <label class="ak-field">
-            <span data-i18n="ak.fNama">Nama</span>
-            <input id="akDaftarNama" type="text" autocomplete="name" placeholder="Nama atau nama usaha" required>
-          </label>
-          <label class="ak-field">
-            <span data-i18n="ak.fWa">Nomor WhatsApp</span>
-            <input id="akDaftarWa" type="tel" inputmode="numeric" autocomplete="username" placeholder="0812xxxxxxx" required>
-          </label>
-          <label class="ak-field">
-            <span data-i18n="ak.fPin6">PIN (6 digit angka)</span>
-            <input id="akDaftarPin" type="password" inputmode="numeric" autocomplete="new-password" placeholder="6 digit" maxlength="12" required>
-          </label>
-          <label class="ak-field">
-            <span data-i18n="ak.fPinUlang">Ulangi PIN</span>
-            <input id="akDaftarPin2" type="password" inputmode="numeric" autocomplete="new-password" placeholder="ulangi PIN" maxlength="12" required>
-          </label>
-          <button class="ak-btn ak-btn-primary" type="submit" data-i18n="ak.btnCreate">Buat Akun</button>
-          <p class="ak-hint" data-i18n="ak.daftarHint">
-            Nomor WhatsApp belum diverifikasi otomatis di tahap ini. Jangan pakai nomor orang lain —
-            akun bisa dibekukan.
-          </p>
-        </form>
-
-        <p class="ak-msg" id="akMsg" hidden></p>
-      </div>
-
-      <!-- DASHBOARD -->
-      <div id="akDash" hidden>
-        <div class="ak-card ak-identity">
-          <div class="ak-ava" id="akAva"><span id="akAvaInisial" aria-hidden="true">A</span><img id="akAvaFoto" alt="" hidden></div>
-          <div class="ak-id-text">
-            <h3 id="akNama">—</h3>
-            <p class="ak-sub"><span id="akWa">—</span></p>
-            <p class="ak-sub ak-dim" id="akGid">—</p>
-          </div>
-          <button class="ak-btn ak-btn-ghost" type="button" id="akKeluar" data-i18n="ak.btnLogout">Keluar</button>
         </div>
+        <button class="btn btn-primary btn-block" type="submit" style="min-height:46px">Buat akun</button>
+        <p class="field-help" style="text-align:center">Dengan membuat akun, kamu menyetujui <a href="/syarat">Syarat &amp; Ketentuan</a> dan <a href="/privasi">Kebijakan Privasi</a>.</p>
+        <p class="field-help">Kode referralmu langsung aktif setelah daftar dan berlaku untuk semua produk dan jasa Kasir Solo.</p>
+      </form>
 
-        <!-- Ringkasan angka — DI ATAS bar tab (permintaan pemilik 2026-11-18):
-             dulu blok ini anak #akTabProfil (hanya terlihat di tab Profil);
-             kini saudara tabs, sebelum bar → ringkasan selalu tampil di
-             ketiga tab Profil/Lisensi/Referal. -->
-        <div class="ak-stats" id="akStats">
-          <div class="ak-stat"><span class="ak-stat-n" id="akStatLic">—</span><span class="ak-stat-l" data-i18n="ak.statLic">Lisensi aktif</span></div>
-          <div class="ak-stat"><span class="ak-stat-n" id="akStatDev">—</span><span class="ak-stat-l" data-i18n="ak.statDev">Perangkat</span></div>
-          <div class="ak-stat"><span class="ak-stat-n" id="akStatRef">—</span><span class="ak-stat-l" data-i18n="ak.statRef">Referral</span></div>
-          <div class="ak-stat"><span class="ak-stat-n" id="akStatPoin">—</span><span class="ak-stat-l" data-i18n="ak.statPoin">Poin siap cair</span></div>
-        </div>
-
-        <!-- Tab dashboard: Profil | Lisensi | Referal -->
-        <div class="ak-tabs ak-dtabs" role="tablist">
-          <button type="button" class="ak-tab is-on" data-dtab="profil" role="tab" aria-selected="true" data-i18n="ak.tabProfil">Profil</button>
-          <button type="button" class="ak-tab" data-dtab="lisensi" role="tab" aria-selected="false" data-i18n="ak.tabLic">Lisensi</button>
-          <button type="button" class="ak-tab" data-dtab="referal" role="tab" aria-selected="false" data-i18n="ak.tabRef">Referal</button>
-        </div>
-
-        <!-- ══ TAB PROFIL ══ -->
-        <div id="akTabProfil">
-
-        <!-- Data diri — identitas akun yang bisa diedit -->
-        <div class="ak-card" id="akProfilCard">
-          <div class="ak-card-head">
-            <h3 data-i18n="ak.profilTitle">Data Diri</h3>
-            <span class="ak-badge ak-badge-soft" id="akProfilBadge">—</span>
-          </div>
-          <p class="ak-note ak-dim" data-i18n="ak.profilNote">
-            Nama tampil & domisili membantu kami memproses pencairan komisi.
-            Perubahan di sini ikut tersinkron ke data klien aplikasi lo.
-            Nomor WhatsApp adalah identitas login — tidak bisa diubah di sini.
-          </p>
-          <!-- Foto profil: dipakai di header aplikasi (botol bulat) -->
-          <div class="ak-foto">
-            <div class="ak-foto-prev" id="akFotoPrev" aria-hidden="true">
-              <img id="akFotoImg" alt="" hidden>
-            </div>
-            <div class="ak-foto-side">
-              <strong data-i18n="ak.fotoJudul">Foto Profil</strong>
-              <p class="ak-note ak-dim" data-i18n="ak.fotoNote">
-                Foto ini muncul di pojok kanan atas aplikasi. Format JPG atau PNG.
-              </p>
-              <div class="ak-foto-aksi">
-                <button class="ak-btn ak-btn-ghost" type="button" id="akPilihFoto" data-i18n="ak.btnPilihFoto">Pilih Foto</button>
-                <button class="ak-btn ak-btn-ghost" type="button" id="akHapusFoto" data-i18n="ak.btnHapusFoto" hidden>Hapus Foto</button>
-                <input type="file" id="akFileFoto" accept="image/jpeg,image/png,image/webp" hidden>
-              </div>
-            </div>
-          </div>
-          <p class="ak-msg" id="akFotoMsg" hidden></p>
-<div class="ak-grid2">
-            <label class="ak-field"><span data-i18n="ak.fDisplayName">Nama tampil</span><input id="akNamaInput" type="text" maxlength="60" placeholder="mis. Budi Santoso"></label>
-            <label class="ak-field"><span data-i18n="ak.fWa">Nomor WhatsApp</span><input id="akWaInput" type="text" disabled></label>
-            <label class="ak-field"><span data-i18n="ak.fProv">Provinsi</span><select id="akProvinsiInput" class="ak-select" data-emsifa="provinsi"></select></label>
-            <label class="ak-field"><span data-i18n="ak.fKota">Kabupaten/Kota</span><select id="akKotaInput" class="ak-select" data-emsifa="kabkota"></select></label>
-            <label class="ak-field"><span data-i18n="ak.fKec">Kecamatan</span><select id="akKecamatanInput" class="ak-select" data-emsifa="kecamatan"></select></label>
-            <label class="ak-field"><span data-i18n="ak.fDesa">Desa</span><select id="akDesaInput" class="ak-select" data-emsifa="desa"></select></label>
-          </div>
-          <label class="ak-field"><span data-i18n="ak.fAddr">Alamat detail</span><textarea id="akAlamatInput" class="ak-textarea" maxlength="200" placeholder="mis. Jl. Merdeka No. 12 RT 01/RW 02"></textarea></label>
-          <div class="ak-actions">
-            <button class="ak-btn ak-btn-primary" type="button" id="akSimpanProfil" data-i18n="ak.btnSave">Simpan Perubahan</button>
-          </div>
-          <p class="ak-msg" id="akProfilMsg" hidden></p>
-        </div>
-
-        <div class="ak-card">
-          <div class="ak-card-head"><h3 data-i18n="ak.secTitle">Keamanan</h3></div>
-          <p class="ak-note ak-dim" data-i18n="ak.secNote">PIN dipakai untuk masuk di semua aplikasi Kasol. Jangan bagikan ke siapa pun.</p>
-          <div class="ak-grid2">
-            <label class="ak-field"><span data-i18n="ak.fPinNew">PIN baru (6 digit)</span><input id="akPinBaru" type="password" inputmode="numeric" maxlength="12" placeholder="6 digit"></label>
-            <label class="ak-field"><span data-i18n="ak.fPinNew2">Ulangi PIN baru</span><input id="akPinBaru2" type="password" inputmode="numeric" maxlength="12" placeholder="ulangi"></label>
-          </div>
-          <div class="ak-actions">
-            <button class="ak-btn ak-btn-primary" type="button" id="akGantiPin" data-i18n="ak.btnSavePin">Simpan PIN</button>
-          </div>
-          <p class="ak-msg" id="akPinMsg" hidden></p>
-        </div>
-
-        <div class="ak-card">
-          <div class="ak-card-head"><h3 data-i18n="ak.helpTitle">Bantuan</h3></div>
-          <p class="ak-note" data-i18n="ak.helpNote">
-            Lupa PIN, nomor salah daftar, atau butuh pindah perangkat? Chat admin — balasan di jam kerja.
-          </p>
-          <a class="ak-btn ak-btn-ghost ak-help-wa" href={waAdmin} target="_blank" rel="noopener" data-i18n="ak.btnChatAdmin">
-            💬 Chat admin di WhatsApp
-          </a>
-        </div>
-        </div><!-- /akTabProfil -->
-
-        <!-- ══ TAB REFERAL ══ -->
-        <div id="akTabReferal" hidden>
-
-        <div class="ak-card" id="akMitraCard">
-          <div class="ak-card-head">
-            <h3 data-i18n="ak.refTitle">Kode Referral</h3>
-            <span class="ak-badge ak-badge-soft" id="akMitraBadge">—</span>
-          </div>
-          <p class="ak-note" data-i18n="ak.refNote">
-            Sudah aktif sejak daftar — <strong>universal</strong>, berlaku semua aplikasi Kasol.
-            Teman yang pakai kode ini dapat diskon, lo dapat komisi. Mau dipakai atau tidak, terserah.
-          </p>
-          <div class="ak-code-row">
-            <code id="akMitraCode">—</code>
-            <button class="ak-btn ak-btn-ghost" type="button" id="akCopyCode" data-i18n="ak.btnCopy">Salin</button>
-          </div>
-          <a class="ak-reflink" id="akRefLink" href="#" target="_blank" rel="noopener">—</a>
-          <div class="ak-actions">
-            <a class="ak-btn ak-btn-ghost" id="akShareWa" href="#" target="_blank" rel="noopener" data-i18n="ak.btnShareWa">💬 Bagikan ke WhatsApp</a>
-          </div>
-          <p class="ak-msg" id="akKodeMsg" hidden></p>
-        </div>
-
-        <!-- Saldo komisi -->
-        <div class="ak-card">
-          <div class="ak-card-head"><h3 data-i18n="ak.saldoTitle">Saldo Komisi</h3></div>
-          <div class="ak-balance">
-            <div><span data-i18n="ak.saldoReady">Siap dicairkan</span><strong id="akSaldoReady">—</strong></div>
-            <div><span data-i18n="ak.saldoPending">Pending (nunggu siklus)</span><strong id="akSaldoPending">—</strong></div>
-            <div><span data-i18n="ak.saldoRupiah">Saldo rupiah</span><strong id="akSaldoRupiah">—</strong></div>
-          </div>
-          <button class="ak-btn ak-btn-primary" type="button" id="akBukaPayout" data-i18n="ak.btnRequestPayout">Ajukan Pencairan</button>
-        </div>
-
-        <!-- Referral terakhir -->
-        <div class="ak-card">
-          <div class="ak-card-head"><h3 data-i18n="ak.refLastTitle">Referral Terakhir</h3></div>
-          <div id="akRefList"><p class="ak-note ak-dim" data-i18n="ak.refEmpty">Belum ada referral.</p></div>
-        </div>
-
-        <!-- Riwayat pencairan -->
-        <div class="ak-card">
-          <div class="ak-card-head"><h3 data-i18n="ak.payoutHistTitle">Riwayat Pencairan</h3></div>
-          <div id="akPayoutList"><p class="ak-note ak-dim" data-i18n="ak.payoutEmpty">Belum ada pencairan.</p></div>
-        </div>
-
-        </div><!-- /akTabReferal -->
-
-        <!-- ══ MODAL: AJUKAN PENCAIRAN ══ -->
-        <div class="ak-modal" id="akPayoutModal" hidden>
-          <div class="ak-modal-backdrop" data-close-payout></div>
-          <div class="ak-modal-panel ak-card" role="dialog" aria-modal="true" aria-labelledby="akPayoutTitle">
-            <div class="ak-card-head">
-              <h3 id="akPayoutTitle" data-i18n="ak.modalTitle">Ajukan Pencairan</h3>
-              <button class="ak-modal-close" type="button" data-close-payout aria-label="Tutup" data-i18n-aria="ak.btnClose">✕</button>
-            </div>
-            <p class="ak-note ak-dim" id="akPayoutHint" data-i18n="ak.payoutHint">Minimal Rp 50.000 · 1 poin = Rp 1.000 · 1 request per siklus.</p>
-            <div class="ak-grid2">
-              <label class="ak-field"><span data-i18n="ak.fPoints">Poin dicairkan</span><input id="akPayoutPoints" type="number" min="1" step="1" placeholder="50"></label>
-              <label class="ak-field"><span data-i18n="ak.fAmount">Nominal (Rp)</span><input id="akPayoutAmount" type="number" min="0" step="1000" placeholder="50000"></label>
-            </div>
-            <label class="ak-field"><span data-i18n="ak.fBank">Rekening tujuan</span><input id="akPayoutBank" type="text" placeholder="mis. BCA 1234567890 a.n. Nama"></label>
-            <button class="ak-btn ak-btn-primary" type="button" id="akAjukanPayout" data-i18n="ak.btnRequestPayout">Ajukan Pencairan</button>
-            <p class="ak-msg" id="akPayoutMsg" hidden></p>
-          </div>
-        </div>
-
-        <!-- ══ TAB LISENSI ══ -->
-        <div id="akTabLisensi" hidden>
-        <div class="ak-card">
-          <div class="ak-card-head">
-            <h3 data-i18n="ak.licTitle">Aplikasi Saya</h3>
-            <span class="ak-badge" id="akLicCount">0 lisensi</span>
-          </div>
-          <div id="akLicList"><p class="ak-note" data-i18n="ak.licLoading">Memuat lisensi...</p></div>
-          <div id="akAppLinks" class="ak-applinks"></div>
-        </div>
-
-        <!-- Manajemen perangkat -->
-        <div class="ak-card" id="akPerangkatCard">
-          <div class="ak-card-head"><h3 data-i18n="ak.devTitle">Manajemen Perangkat</h3></div>
-          <p class="ak-note ak-dim" data-i18n="ak.devNote">
-            Belum punya lisensi? Beli dulu lewat aplikasi — begitu lisensi aktif,
-            kartunya muncul di daftar atas lengkap dengan tombol
-            <strong>+ Tambah perangkat</strong> (kode aktivasi 10 menit per perangkat).
-            Keluar dari semua perangkat mengakhiri sesi akun ini di semua tempat —
-            lo harus masuk ulang di tiap aplikasi setelahnya.
-          </p>
-          <button class="ak-btn ak-btn-ghost" type="button" id="akKeluarSemua" data-i18n="ak.btnLogoutAll">Keluar dari semua perangkat</button>
-          <p class="ak-msg" id="akKeluarSemuaMsg" hidden></p>
-        </div>
-
-        <!-- URL Akses Perangkat Kaki5 — DIHAPUS 2026-11-10.
-            >v222 (kaki5) menghapus akses anonim/mode perangkat tanpa akun:
-             handler `#akses-perangkat` di kaki5/js/app.js dihapus, jadi tautan
-             yang dulu dibuat di sini hanya membuka gerbang login biasa — janji
-             "nggak perlu daftar dulu, langsung bisa dipakai" tidak lagi benar.
-             Untuk masuk ke kaki5, pelanggan wajib daftar/masuk dengan WA + PIN. -->
-
-        </div><!-- /akTabLisensi -->
-        </div><!-- /akDash -->
-        </div><!-- /ak-main -->
-
-        <!-- Panel manfaat — hanya tampil sebelum login (halaman funnel) -->
-        <aside class="ak-side" id="akSide">
-          <div class="ak-card ak-side-card">
-            <h3 data-i18n="ak.sideTitle">Setelah punya akun</h3>
-            <ul class="ak-benefit">
-              <li>
-                <span class="ak-benefit-ic">📱</span>
-                <div>
-                  <strong data-i18n="ak.ben1T">Semua lisensi dalam satu layar</strong>
-                  <p data-i18n="ak.ben1D">Kaki Lima, Rosok, Laundry — status, perangkat aktif, dan sisa kuota.</p>
-                </div>
-              </li>
-              <li>
-                <span class="ak-benefit-ic">🛒</span>
-                <div>
-                  <strong data-i18n="ak.ben2T">Beli aplikasi lain, akun tetap satu</strong>
-                  <p data-i18n="ak.ben2D">Nggak perlu daftar ulang tiap aplikasi. Nomor WhatsApp yang sama = akun yang sama.</p>
-                </div>
-              </li>
-              <li>
-                <span class="ak-benefit-ic">🤝</span>
-                <div>
-                  <strong data-i18n="ak.ben3T">Aktifkan kemitraan kapan saja</strong>
-                  <p data-i18n="ak.ben3D">Kode referal universal, komisi dari tiap rekomendasi yang jadi.</p>
-                </div>
-              </li>
-            </ul>
-
-            <div class="ak-side-note">
-              <strong data-i18n="ak.sideNoteT">Sudah pernah pakai aplikasi Kasir Solo?</strong>
-              <p data-i18n="ak.sideNoteD">Masuk atau daftar dengan nomor WhatsApp yang sama — lisensi yang sudah aktif otomatis muncul, tanpa perlu pindah perangkat.</p>
-            </div>
-
-            <a class="ak-btn ak-btn-ghost ak-side-wa" href={waAdmin} target="_blank" rel="noopener" data-i18n="ak.btnForgotPin">
-              💬 Lupa PIN? Chat admin
-            </a>
-          </div>
-        </aside>
-      </div><!-- /ak-wrap -->
+      <p class="msg" id="authMsg" hidden></p>
     </div>
   </section>
-</Base>
 
-<!-- is:global (audit layout 2026-11-18): style halaman ini di-scope Astro
-     (selector wajib bawa data-astro-cid), tapi konten kartu lisensi/referral/
-     pencairan di-inject lewat innerHTML TANPA atribut cid → nol rule cocok
-     (kartu tampil tanpa flex/border/chip). Prefix `ak-` unik per halaman &
-     global.css nol aturan `ak-`, jadi blok ini aman di-global-kan seluruhnya. -->
-<style is:global>
-  .ak-page { padding-top: 20px; }
-  /* Grid funnel: form (kiri) + panel manfaat (kanan). */
-  .ak-wrap {
-    display: grid; gap: 18px; align-items: start;
-    grid-template-columns: minmax(0, 1fr) minmax(300px, 400px);
-    max-width: 1000px; margin: 0 auto;
-  }
-  /* Setelah login: panel hilang, dashboard satu kolom di tengah. */
-  .ak-wrap.is-dash { grid-template-columns: minmax(0, 1fr); max-width: 760px; }
-  .ak-topbar {
-    display: flex; align-items: center; justify-content: space-between;
-    gap: 12px; max-width: 760px; margin: 0 auto 26px;
-  }
-  .ak-brand { display: inline-flex; align-items: center; gap: 9px; text-decoration: none; color: var(--text-1); }
-  .ak-brand img { border-radius: 8px; }
-  .ak-brand strong { font-size: 15px; letter-spacing: .02em; }
-  .ak-brand strong span { color: var(--orange); }
-  .ak-topbar-right { display: flex; align-items: center; gap: 10px; }
-  .ak-back { font-size: 13px; color: var(--text-2); text-decoration: none; }
-  .ak-back:hover { color: var(--orange); }
-  .ak-card {
-    max-width: 100%; margin: 0 0 18px;
-    border: 1px solid var(--line-2); border-radius: 20px;
-    background: var(--card); padding: 26px;
-  }
-  .ak-side-card { position: sticky; top: 18px; margin-bottom: 0; }
-  .ak-side-card h3 { margin-bottom: 16px; }
-  .ak-benefit { list-style: none; margin: 0; padding: 0; display: grid; gap: 16px; }
-  .ak-benefit li { display: flex; gap: 12px; align-items: flex-start; }
-  .ak-benefit-ic {
-    flex-shrink: 0; width: 34px; height: 34px; border-radius: 10px;
-    display: grid; place-items: center; font-size: 17px;
-    background: rgba(255, 95, 31, .12); border: 1px solid rgba(255, 95, 31, .28);
-  }
-  .ak-benefit strong { display: block; font-size: 14px; margin-bottom: 3px; }
-  .ak-benefit p { margin: 0; font-size: 12.5px; color: var(--text-2); line-height: 1.55; }
-  .ak-side-note {
-    margin-top: 18px; padding: 14px; border-radius: 14px;
-    border: 1px dashed var(--line-2); background: rgba(0, 0, 0, .16);
-  }
-  .ak-side-note strong { font-size: 13px; }
-  .ak-side-note p { margin: 6px 0 0; font-size: 12.5px; color: var(--text-2); line-height: 1.55; }
-  .ak-side-wa { width: 100%; margin-top: 14px; text-align: center; text-decoration: none; display: block; }
-  .ak-card h3 { margin: 0; font-size: 18px; }
-  .ak-card-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 16px; }
-  .ak-tabs { display: flex; gap: 8px; margin-bottom: 18px; }
-  .ak-tab {
-    flex: 1; padding: 11px 14px; border-radius: 12px; cursor: pointer;
-    background: transparent; color: var(--text-2);
-    border: 1px solid var(--line-2); font: inherit; font-weight: 700;
-  }
-  .ak-tab.is-on { background: var(--orange); border-color: var(--orange); color: #fff; }
-  .ak-form { display: grid; gap: 14px; }
-  .ak-grid2 { display: grid; gap: 18px 14px; grid-template-columns: 1fr 1fr; }
-  .ak-field { display: grid; gap: 7px; }
-  .ak-field > span { font-size: 13px; color: var(--text-2); font-weight: 600; }
-  .ak-field input,
-  .ak-field select,
-  .ak-field textarea {
-    width: 100%; padding: 13px 14px; border-radius: 12px; font: inherit;
-    border: 1px solid var(--line-2); background: rgba(0, 0, 0, .18); color: var(--text-1);
-    box-sizing: border-box;
-  }
-  .ak-field input:focus,
-  .ak-field select:focus,
-  .ak-field textarea:focus { outline: none; border-color: var(--orange); }
-  .ak-field select option { color: var(--text-1); }
-  .ak-field textarea { resize: vertical; min-height: 64px; }
-  .ak-btn {
-    padding: 13px 18px; border-radius: 12px; font: inherit; font-weight: 700;
-    cursor: pointer; border: 1px solid transparent;
-  }
-  .ak-btn-primary { background: var(--orange); color: #fff; }
-  .ak-btn-primary:disabled { opacity: .6; cursor: progress; }
-  .ak-btn-ghost { background: transparent; color: var(--text-1); border-color: var(--line-2); }
-  .ak-hint, .ak-note { font-size: 13px; color: var(--text-2); line-height: 1.6; margin: 0; }
-  /* Ritme vertikal kartu: catatan → form → tombol → pesan, jarak konsisten. */
-  .ak-card > .ak-note { margin-bottom: 18px; }
-  .ak-grid2 + .ak-btn,
-  .ak-field + .ak-btn { margin-top: 20px; }
-  .ak-grid2 + .ak-field { margin-top: 18px; }
-  .ak-field + .ak-note { margin-top: 10px; }
-  .ak-dim { opacity: .75; }
-  .ak-msg {
-    margin: 14px 0 0; padding: 12px 14px; border-radius: 12px; font-size: 13.5px;
-    border: 1px solid var(--line-2); background: rgba(0, 0, 0, .18);
-  }
-  .ak-msg.is-error { border-color: #b42318; }
-  .ak-msg.is-ok { border-color: #12805c; }
-  .ak-identity { display: flex; align-items: center; gap: 16px; }
-  .ak-ava {
-    width: 54px; height: 54px; border-radius: 50%; flex-shrink: 0;
-    display: grid; place-items: center; font-weight: 800; font-size: 20px;
-    background: var(--orange); color: #fff; overflow: hidden; position: relative;
-  }
-  /* Foto profil menimpa inisial di dalam avatar (grid → foto jadi layer atas). */
-  .ak-ava img {
-    position: absolute; inset: 0; width: 100%; height: 100%;
-    object-fit: cover; display: block;
-  }
-  /* Baris foto profil di kartu Data Diri. */
-  .ak-foto {
-    display: flex; gap: 14px; align-items: center;
-    padding: 14px; margin-bottom: 16px;
-    border: 1px solid var(--line-2); border-radius: 14px;
-    background: rgba(0, 0, 0, .12);
-  }
-  .ak-foto-prev {
-    width: 64px; height: 64px; border-radius: 50%; flex-shrink: 0;
-    display: grid; place-items: center; overflow: hidden;
-    border: 1px dashed var(--line-2); background: rgba(0, 0, 0, .22);
-  }
-  .ak-foto-prev img { width: 100%; height: 100%; object-fit: cover; display: block; }
-  .ak-foto-side { flex: 1; min-width: 0; }
-  .ak-foto-side strong { display: block; font-size: 15px; margin-bottom: 4px; }
-  .ak-foto-aksi { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
-  .ak-foto-aksi .ak-btn { padding: 9px 14px; font-size: 13px; }
-  .ak-id-text { flex: 1; min-width: 0; }
-  .ak-id-text h3 { margin: 0 0 4px; font-size: 19px; }
-  .ak-sub { margin: 0; font-size: 13px; color: var(--text-2); word-break: break-word; }
-  .ak-badge {
-    font-size: 12px; font-weight: 700; padding: 5px 10px; border-radius: 999px;
-    background: var(--orange); color: #fff; white-space: nowrap;
-  }
-  .ak-badge-soft { background: transparent; color: var(--text-2); border: 1px solid var(--line-2); }
-  .ak-lic {
-    display: flex; gap: 14px; align-items: flex-start;
-    padding: 14px; border: 1px solid var(--line-2); border-radius: 14px;
-    background: rgba(0, 0, 0, .18); margin-bottom: 10px;
-  }
-  .ak-lic-ic { font-size: 22px; line-height: 1; }
-  .ak-lic-main { flex: 1; min-width: 0; }
-  .ak-lic-name { font-weight: 700; margin: 0 0 3px; }
-  .ak-lic-sub { margin: 0; font-size: 12.5px; color: var(--text-2); }
-  .ak-chip { font-size: 11.5px; font-weight: 700; padding: 4px 9px; border-radius: 999px; white-space: nowrap; }
-  .ak-chip.on { background: rgba(18, 128, 92, .18); color: #34d399; border: 1px solid rgba(52, 211, 153, .4); }
-  .ak-chip.off { background: rgba(180, 35, 24, .16); color: #f87171; border: 1px solid rgba(248, 113, 113, .35); }
-  .ak-applinks { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
-  .ak-applinks a {
-    font-size: 13px; padding: 9px 12px; border-radius: 10px; text-decoration: none;
-    border: 1px solid var(--line-2); color: var(--text-1);
-  }
-  .ak-applinks a:hover { border-color: var(--orange); color: var(--orange); }
-  .ak-code-row { display: flex; gap: 10px; align-items: center; margin: 0 0 4px; }
-  .ak-code-row code {
-    flex: 1; font-size: 18px; font-weight: 800; letter-spacing: .06em;
-    padding: 12px 14px; border-radius: 12px; text-align: center;
-    background: rgba(0, 0, 0, .24); border: 1px dashed var(--line-2);
-  }
-  .ak-reflink {
-    display: block; margin: 0 0 4px; font-size: 13px; color: var(--text-2);
-    text-decoration: none; word-break: break-all; text-align: center;
-  }
-  .ak-reflink:hover { color: var(--orange); }
-  /* Ringkasan angka */
-  .ak-stats {
-    display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px;
-    margin-bottom: 18px;
-  }
-  .ak-stat {
-    border: 1px solid var(--line-2); border-radius: 14px;
-    background: var(--card); padding: 14px 12px; text-align: center;
-  }
-  .ak-stat-n { display: block; font-size: 20px; font-weight: 800; line-height: 1.2; }
-  .ak-stat-l { display: block; font-size: 11.5px; color: var(--text-2); margin-top: 3px; }
-
-  /* Detail lisensi: perangkat + aksi */
-  .ak-dev-list { margin: 10px 0 0; padding: 0; list-style: none; display: grid; gap: 6px; }
-  .ak-dev {
-    display: flex; align-items: center; justify-content: space-between; gap: 10px;
-    font-size: 12.5px; color: var(--text-2);
-    padding: 8px 10px; border-radius: 10px; background: rgba(0, 0, 0, .16);
-    border: 1px solid var(--line-2);
-  }
-  .ak-dev .mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; color: var(--text-1); }
-  .ak-lic-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
-  .ak-lic-actions .ak-btn { padding: 9px 12px; font-size: 12.5px; }
-  /* Pengganti tombol tambah saat active >= maxDevices (audit 2026-11-18). */
-  .ak-cap-full {
-    display: inline-flex; align-items: center; padding: 9px 12px;
-    font-size: 12.5px; font-weight: 700; border-radius: 10px;
-    color: var(--text-2); border: 1px dashed var(--line-2);
-    background: rgba(0, 0, 0, .16);
-  }
-  .ak-code-box {
-    margin-top: 10px; padding: 12px; border-radius: 12px;
-    border: 1px dashed var(--orange); background: rgba(255, 95, 31, .08);
-    font-size: 12.5px;
-  }
-  .ak-code-box code { font-size: 16px; font-weight: 800; letter-spacing: .05em; }
-
-  /* Kemitraan: saldo, riwayat */
-  .ak-balance {
-    display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px;
-  }
-  .ak-balance > div {
-    padding: 12px; border-radius: 12px; background: rgba(0, 0, 0, .18);
-    border: 1px solid var(--line-2);
-  }
-  .ak-balance span { display: block; font-size: 11.5px; color: var(--text-2); }
-  .ak-balance strong { display: block; font-size: 15px; margin-top: 4px; }
-  .ak-row {
-    display: flex; justify-content: space-between; gap: 10px;
-    padding: 9px 0; border-bottom: 1px solid var(--line-2); font-size: 12.5px;
-  }
-  .ak-row:last-child { border-bottom: none; }
-  .ak-row-main { min-width: 0; }
-  .ak-row-main strong { display: block; font-size: 13px; }
-  .ak-row-main span { color: var(--text-2); }
-  .ak-row-side { text-align: right; white-space: nowrap; }
-  .ak-actions { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 14px; }
-  .ak-help-wa { display: block; margin-top: 12px; text-align: center; text-decoration: none; }
-  @media (max-width: 640px) {
-    .ak-stats { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-    .ak-balance { grid-template-columns: 1fr; }
-  }
-
-  /* Modal pencairan */
-  .ak-modal { position: fixed; inset: 0; z-index: 100; display: grid; place-items: center; padding: 16px; }
-  .ak-modal-backdrop { position: absolute; inset: 0; background: rgba(0, 0, 0, .65); }
-  .ak-modal-panel {
-    position: relative; width: 100%; max-width: 460px; margin: 0;
-    max-height: calc(100dvh - 32px); overflow-y: auto;
-    box-shadow: 0 24px 60px rgba(0, 0, 0, .5);
-  }
-  .ak-modal-close {
-    width: 34px; height: 34px; border-radius: 50%; cursor: pointer;
-    border: 1px solid var(--line-2); background: transparent; color: var(--text-2);
-    font: inherit; font-size: 14px; flex-shrink: 0;
-  }
-  .ak-modal-close:hover { color: var(--text-1); border-color: var(--orange); }
-
-  /* PENTING: banyak elemen di halaman ini punya display (grid/flex) dari class,
-     sedangkan atribut `hidden` hanya display:none dari UA stylesheet — kalah
-     spesifisitas. Tanpa aturan ini, form Masuk & Daftar tampil bersamaan. */
-  .ak-page [hidden] { display: none !important; }
-  @media (max-width: 880px) {
-    .ak-wrap { grid-template-columns: minmax(0, 1fr); }
-    .ak-side-card { position: static; }
-  }
-  @media (max-width: 640px) {
-    .ak-page { padding-top: 16px; }
-    .ak-topbar { margin-bottom: 18px; }
-    .ak-card { padding: 20px 16px; }
-    .ak-grid2 { grid-template-columns: 1fr; }
-    .ak-identity { flex-wrap: wrap; }
-  }
-</style>
-
-<script>
-  import {
-    accountReady, sesiSekarang, masuk, daftar, keluar, profil, lisensiSaya,
-    gantiProfil, gantiPin, appLinks, ringkasan, riwayatReferral, riwayatPencairan,
-    ajukanPencairan, buatKodeAktivasi, keluarSemuaPerangkat, pastikanReferral,
-    unggahFotoProfil, hapusFotoProfil,
-    type ProfilAkun, type LisensiAkun, type RingkasanAkun,
-  } from '../lib/account';
-  // Terapkan bahasa aktif ke HTML yang di-inject JS (render lisensi/referral/…):
-  // elemen baru harus ikut EN kalau user sudah pindah bahasa sebelum render.
-  import { refreshI18n } from '../i18n/client';
-
-  const $ = <T extends HTMLElement = HTMLElement>(id: string) => document.getElementById(id) as T | null;
-  const show = (el: HTMLElement | null, on: boolean) => { if (el) el.hidden = !on; };
-
-  const APP_META: Record<string, { label: string; icon: string }> = {
-    kaki5: { label: 'Kaki Lima', icon: '🛒' },
-    rosok: { label: 'Rosok', icon: '♻️' },
-    laundry: { label: 'Laundry', icon: '🧺' },
-    minimarket: { label: 'Minimarket', icon: '🏪' },
-    retail: { label: 'Retail', icon: '🏬' },
-    // Tanpa entri ini appType tampil mentah ("masjid" + 📦) — audit 2026-11-18.
-    masjid: { label: 'Masjid', icon: '🕌' },
-  };
-
-  const rupiah = (n: number) => 'Rp' + new Intl.NumberFormat('id-ID').format(Math.round(n || 0));
-  const tgl = (s: string) => {
-    if (!s) return '';
-    const d = new Date(s);
-    return Number.isNaN(d.getTime()) ? s : d.toLocaleDateString('id-ID', { day: '2-digit', month: 'short', year: 'numeric' });
-  };
-  const esc = (s: unknown) => String(s ?? '').replace(/[&<>"']/g, (c) => (
-    { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c] as string
-  ));
-
-  let mode: 'masuk' | 'daftar' = 'masuk';
-
-  const msgTimers = new WeakMap<HTMLElement, ReturnType<typeof setTimeout>>();
-  function setMsg(el: HTMLElement | null, text: string, kind: 'ok' | 'error' | '' = '') {
-    if (!el) return;
-    // Pesan baru membatalkan auto-clear pesan sebelumnya — tanpa ini pesan
-    // error bisa terhapus oleh timer pesan sukses yang masih pending (race QA).
-    const prev = msgTimers.get(el);
-    if (prev) clearTimeout(prev);
-    msgTimers.delete(el);
-    el.textContent = text;
-    el.className = 'ak-msg' + (kind ? ` is-${kind}` : '');
-    el.hidden = !text;
-  }
-  function autoClearMsg(el: HTMLElement | null, ms = 2600) {
-    if (!el) return;
-    msgTimers.set(el, setTimeout(() => { msgTimers.delete(el); setMsg(el, ''); }, ms));
-  }
-
-  function switchMode(next: 'masuk' | 'daftar') {
-    mode = next;
-    // Scope ke tab AUTH saja — tab dashboard (data-dtab) jangan ikut tersentuh.
-    document.querySelectorAll('.ak-tab[data-mode]').forEach((b) => {
-      const on = (b as HTMLElement).dataset.mode === next;
-      b.classList.toggle('is-on', on);
-      b.setAttribute('aria-selected', String(on));
-    });
-    show($('akMasukForm'), next === 'masuk');
-    show($('akDaftarForm'), next === 'daftar');
-    setMsg($('akMsg'), '');
-  }
-
-  /** Foto profil yang sedang aktif (URL publik bucket `avatars`). */
-  let fotoSekarang: string | null = null;
-
-  /**
-   * Terapkan foto profil ke semua tempat: avatar atas, pratinjau di kartu
-   * Data Diri, dan tombol "Hapus Foto". `null` → kembali ke inisial.
-   */
-  function terapkanFoto(url: string | null) {
-    const img = $<HTMLImageElement>('akAvaFoto');
-    const ini = $('akAvaInisial');
-    const prev = $<HTMLImageElement>('akFotoImg');
-    const hapus = $('akHapusFoto');
-    if (img) {
-      if (url) { img.src = url; img.hidden = false; } else { img.removeAttribute('src'); img.hidden = true; }
-    }
-    if (ini) ini.hidden = !!url;
-    if (prev) {
-      if (url) { prev.src = url; prev.hidden = false; } else { prev.removeAttribute('src'); prev.hidden = true; }
-    }
-    if (hapus) hapus.hidden = !url;
-  }
-
-  function renderProfil(p: ProfilAkun, kodeReferral?: string | null) {
-    const nama = p.nama || 'Akun Kasol';
-    const elNama = $('akNama'); if (elNama) elNama.textContent = nama;
-    const ini = $('akAvaInisial');
-    if (ini) { ini.textContent = nama.trim().charAt(0).toUpperCase() || 'A'; ini.hidden = !!p.avatarUrl; }
-    fotoSekarang = p.avatarUrl || null;
-    terapkanFoto(fotoSekarang);
-    const wa = $('akWa'); if (wa) wa.textContent = p.wa ? `+${p.wa}` : '—';
-    const st = $('akStatus');
-    if (st) st.textContent = p.phoneVerified ? 'Akun terverifikasi' : 'Akun aktif · nomor belum diverifikasi';
-    const gid = $('akGid'); if (gid) gid.textContent = `ID akun: ${p.gid}`;
-
-    // Kode referal: otomatis sejak daftar (Fase A3) → SELALU dirender.
-    const kode = kodeReferral || p.mitra?.code || '';
-    const codeEl = $('akMitraCode'); if (codeEl) codeEl.textContent = kode || '—';
-
-    // Fitur portal yang diport (Fase migrasi portal → referal):
-    // link referal /r/<kode> + tombol bagikan ke WhatsApp.
-    const linkEl = $('akRefLink') as HTMLAnchorElement | null;
-    const shareEl = $('akShareWa') as HTMLAnchorElement | null;
-    if (kode) {
-      const url = `${location.origin}/r/${encodeURIComponent(kode)}`;
-      if (linkEl) { linkEl.href = url; linkEl.textContent = url.replace(/^https?:\/\//, ''); }
-      if (shareEl) {
-        const pesan = [
-          `Halo, gue ${nama}.`,
-          '',
-          'Gue pakai aplikasi kasir dari PT Mesin Kasir Solo.',
-          `Beli lewat link ini, dapet diskon lisensi pertama: ${url}`,
-          '',
-          `Kode gue: ${kode}`,
-        ].join('\n');
-        shareEl.href = `https://wa.me/?text=${encodeURIComponent(pesan)}`;
-      }
-    }
-
-    const badge = $('akMitraBadge');
-    const aktif = !!p.mitra && p.mitra.status === 'aktif';
-    if (badge) {
-      badge.textContent = aktif ? 'Mitra aktif' : (p.mitra ? `Mitra ${p.mitra.status}` : 'Menyiapkan…');
-      badge.className = 'ak-badge' + (aktif ? '' : ' ak-badge-soft');
-    }
-    // Kartu Data Diri (tab Profil): isi nilai terkini.
-    const inNama = $<HTMLInputElement>('akNamaInput'); if (inNama) inNama.value = nama;
-    const inWa = $<HTMLInputElement>('akWaInput'); if (inWa) inWa.value = p.wa ? `+${p.wa}` : '—';
-    const inAlamat = $<HTMLTextAreaElement>('akAlamatInput');
-    if (inAlamat) inAlamat.value = p.client?.alamatDetail || '';
-    // Target wilayah disimpan, diterapkan oleh picker emsifa setelah listener
-    // terpasang (di boot) — jangan dispatch di sini, nanti change-nya hilang.
-    const wt = (window as any).__akWilayahTarget ||= {};
-    wt.provinsi = p.client?.provinsi || p.mitra?.provinsi || '';
-    wt.kabkota = p.client?.kabkota || p.mitra?.kota || '';
-    wt.kecamatan = p.client?.kecamatan || '';
-    wt.desa = p.client?.desa || '';
-    // Picker mungkin sudah siap duluan (RPC profil belakangan) → re-apply.
-    if ((window as any).__akPickerReady) void (window as any).__akApplyWilayah?.(wt);
-    const pBadge = $('akProfilBadge');
-    if (pBadge) {
-      pBadge.textContent = p.phoneVerified ? 'Terverifikasi' : 'Belum terverifikasi';
-    }
-  }
-
-  /** Tab dashboard: Profil | Lisensi */
-  function switchDashTab(next: 'profil' | 'lisensi' | 'referal') {
-    document.querySelectorAll('.ak-dtabs .ak-tab').forEach((b) => {
-      const on = (b as HTMLElement).dataset.dtab === next;
-      b.classList.toggle('is-on', on);
-      b.setAttribute('aria-selected', String(on));
-    });
-    show($('akTabProfil'), next === 'profil');
-    show($('akTabLisensi'), next === 'lisensi');
-    show($('akTabReferal'), next === 'referal');
-  }
-
-  function renderLisensi(list: LisensiAkun[], links: Record<string, string>) {
-    const host = $('akLicList');
-    const count = $('akLicCount');
-    if (count) count.textContent = `${list.length} lisensi`;
-    if (!host) return;
-    if (!list.length) {
-      host.innerHTML = '<p class="ak-note" data-i18n="ak.licEmpty">Belum ada lisensi terikat ke akun ini. Beli lewat aplikasi, lalu lisensinya otomatis muncul di sini.</p>';
-      refreshI18n(host);
-      return;
-    }
-    host.innerHTML = list.map((l) => {
-      const meta = APP_META[l.appType] || { label: l.appType, icon: '📦' };
-      const on = l.status === 'active' && !l.expired;
-      const activeDev = l.devices.filter((d) => d.status === 'active');
-      const dev = `${activeDev.length}/${l.maxDevices} perangkat`;
-      const quota = l.txQuota == null ? '' : ` · kuota ${l.txUsed}/${l.txQuota}`;
-      const url = links[l.appType];
-
-      const devRows = activeDev.length
-        ? `<ul class="ak-dev-list">${activeDev.map((d) => `
-            <li class="ak-dev">
-              <span class="mono">${esc(d.label || d.deviceCode)}</span>
-              <span>${d.lastSeen ? 'aktif ' + tgl(d.lastSeen) : 'aktif'}</span>
-            </li>`).join('')}</ul>`
-        : '<p class="ak-note ak-dim" style="margin-top:8px" data-i18n="ak.devEmpty">Belum ada perangkat aktif tercatat.</p>';
-
-      // Kapasitas (audit logika 2026-11-18): server menerbitkan kode aktivasi
-      // TANPA cek kuota — penolakan (`device_limit`) terjadi saat redeem di
-      // device baru. Supaya user tak diberi kode yang akhirnya gagal dipakai,
-      // tombol tambah disembunyikan saat penuh dan diganti catatan kapasitas.
-      const full = activeDev.length >= l.maxDevices;
-      const actions = `<div class="ak-lic-actions">
-        ${on && !full ? `<button class="ak-btn ak-btn-ghost" type="button" data-activate="${esc(l.licenseId)}" data-i18n="ak.btnAddDev">+ Tambah perangkat</button>` : ''}
-        ${on && full ? `<span class="ak-cap-full"><span data-i18n="ak.capFull">Kapasitas penuh</span> (${activeDev.length}/${l.maxDevices})</span>` : ''}
-        ${url ? `<a class="ak-btn ak-btn-ghost" href="${esc(url)}" target="_blank" rel="noopener" data-i18n="ak.btnOpenApp">Buka aplikasi</a>` : ''}
-      </div>`;
-
-      return `<div class="ak-lic">
-        <div class="ak-lic-ic">${meta.icon}</div>
-        <div class="ak-lic-main">
-          <p class="ak-lic-name">${esc(meta.label)} <span class="ak-chip ${on ? 'on' : 'off'}" ${on ? 'data-i18n="ak.chipActive"' : (l.expired ? 'data-i18n="ak.chipExpired"' : '')}>${on ? 'Aktif' : (l.expired ? 'Kedaluwarsa' : esc(l.status))}</span></p>
-          <p class="ak-lic-sub">${esc(l.kodeProduk || l.appType)} · ${l.maxDevices > 1 ? l.maxDevices + ' perangkat' : '1 perangkat'} · ${dev}${quota}</p>
-          ${devRows}
-          ${actions}
-          <div data-code-for="${esc(l.licenseId)}"></div>
+  <!-- ===== SUDAH LOGIN: dashboard ===== -->
+  <section class="dash" id="dash" hidden>
+    <div class="dash-top">
+      <div class="dash-top-inner">
+        <a href="/" class="brand" aria-label="Kasir Solo Program Mitra">
+          <img src="/icon-192.png" alt="" width="36" height="36" />
+          <span class="brand-text">
+            <strong>KASIR<span class="solo">SOLO</span></strong>
+            <small>Program Mitra</small>
+          </span>
+        </a>
+        <div class="dash-top-actions">
+          <button class="theme-toggle" type="button" data-theme-toggle aria-label="Ganti tema gelap atau terang" title="Tema gelap / terang">
+            <svg class="icon-sun" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></svg>
+            <svg class="icon-moon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.8A9 9 0 1 1 11.2 3 7 7 0 0 0 21 12.8z"/></svg>
+          </button>
+          <button class="btn btn-ghost" type="button" id="btnKeluar">Keluar</button>
         </div>
-      </div>`;
-    }).join('');
-    refreshI18n(host);
-  }
+      </div>
+    </div>
 
-  function renderRingkasan(r: RingkasanAkun | null) {
-    const set = (id: string, v: string) => { const el = $(id); if (el) el.textContent = v; };
-    set('akStatLic', r ? String(r.licenses) : '—');
-    set('akStatDev', r ? String(r.devices) : '—');
-    set('akStatRef', r ? String(r.referrals) : '—');
-    set('akStatPoin', r ? rupiah(r.pointsReady * 1000) : '—');
-    // Rincian saldo hanya relevan bagi mitra
-    set('akSaldoReady', r ? rupiah(r.pointsReady * 1000) : '—');
-    set('akSaldoPending', r ? rupiah(r.pointsPending * 1000) : '—');
-    set('akSaldoRupiah', r ? rupiah(r.rupiahBalance) : '—');
-  }
+    <div class="dash-body">
+      <nav class="dash-nav" role="tablist" aria-label="Menu dashboard">
+        <button class="dash-nav-btn" type="button" role="tab" data-dtab="ringkasan" aria-selected="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>
+          Ringkasan
+        </button>
+        <button class="dash-nav-btn" type="button" role="tab" data-dtab="referral" aria-selected="false">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="m8.6 13.5 6.8 4M15.4 6.5l-6.8 4"/></svg>
+          Referral
+        </button>
+        <button class="dash-nav-btn" type="button" role="tab" data-dtab="aplikasi" aria-selected="false">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/></svg>
+          Aplikasi
+        </button>
+        <button class="dash-nav-btn" type="button" role="tab" data-dtab="dompet" aria-selected="false">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12V7H5a2 2 0 0 1 0-4h14v4"/><path d="M3 5v14a2 2 0 0 0 2 2h16v-5"/><path d="M18 12a2 2 0 0 0 0 4h4v-4Z"/></svg>
+          Dompet
+        </button>
+        <button class="dash-nav-btn" type="button" role="tab" data-dtab="profil" aria-selected="false">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
+          Profil
+        </button>
+      </nav>
 
-  function renderReferral(list: Array<{ name: string; city: string; product: string; status: string; points: number; date: string }>) {
-    const host = $('akRefList');
-    if (!host) return;
-    if (!list.length) {
-      host.innerHTML = '<p class="ak-note ak-dim" data-i18n="ak.refEmptyShare">Belum ada referral. Bagikan kode lo untuk mulai.</p>';
-      refreshI18n(host);
-      return;
-    }
-    const label: Record<string, string> = { paid: 'Lunas', free: 'Gratis', pending: 'Pending' };
-    const labelKey: Record<string, string> = { paid: 'ak.stPaid', free: 'ak.stFree', pending: 'ak.stPending' };
-    host.innerHTML = list.map((r) => `
-      <div class="ak-row">
-        <div class="ak-row-main">
-          <strong>${esc(r.name)}</strong>
-          <span>${esc([r.city, r.product].filter(Boolean).join(' · '))}</span>
+      <div class="dash-main">
+        <!-- RINGKASAN -->
+        <div data-dpanel="ringkasan" style="display:grid;gap:16px">
+          <div class="card identity">
+            <div class="avatar" id="avaBox"><span id="avaInisial">A</span><img id="avaFoto" alt="" hidden /></div>
+            <div style="min-width:0">
+              <h2 id="idNama">—</h2>
+              <p class="muted" id="idWa">—</p>
+            </div>
+            <span class="chip chip-accent" id="idTier" style="margin-left:auto">Tier —</span>
+          </div>
+          <div class="stat-grid">
+            <div class="card stat-card"><span class="n" id="statFeeReady">—</span><span class="l">Fee siap dicairkan</span></div>
+            <div class="card stat-card"><span class="n" id="statSales">—</span><span class="l">Item terverifikasi bulan ini</span></div>
+            <div class="card stat-card"><span class="n" id="statReferral">—</span><span class="l">Referral</span></div>
+            <div class="card stat-card"><span class="n" id="statLisensi">—</span><span class="l">Lisensi aktif</span></div>
+          </div>
+          <div class="card">
+            <div class="card-head">
+              <h3>Tier Mitra</h3>
+              <span class="chip" id="miniTierChip">—</span>
+            </div>
+            <div class="tier-chips" id="miniTierChips">
+              <span class="tier-chip" data-tier="Bronze">Bronze</span>
+              <span class="tier-chip" data-tier="Silver">Silver</span>
+              <span class="tier-chip" data-tier="Gold">Gold</span>
+            </div>
+            <p class="muted" id="miniTierNote" style="margin-top:12px">Memuat tier kamu…</p>
+            <div class="progress" aria-hidden="true"><div id="miniTierBar" style="width:0%"></div></div>
+          </div>
+          <div class="card">
+            <div class="card-head"><h3>Kode referral kamu</h3></div>
+            <div class="code-row">
+              <code class="mono" id="ringKode">—</code>
+              <button class="btn btn-ghost" type="button" data-copy-kode>Salin kode</button>
+            </div>
+            <a class="reflink" id="ringLink" href="#" target="_blank" rel="noopener">—</a>
+          </div>
         </div>
-        <div class="ak-row-side">
-          <strong>${r.points} <span data-i18n="ak.pointsWord">poin</span></strong>
-          <span><span data-i18n="${labelKey[r.status] || ''}">${esc(label[r.status] || r.status)}</span> · ${tgl(r.date)}</span>
+
+        <!-- REFERRAL -->
+        <div data-dpanel="referral" style="display:grid;gap:16px" hidden>
+          <div class="card">
+            <div class="card-head">
+              <h3>Kode referral</h3>
+              <span class="chip chip-ok" id="refBadge">Aktif</span>
+            </div>
+            <p class="muted">Satu kode berlaku untuk semua produk dan jasa Kasir Solo. Temanmu dapat diskon 5% pembelian pertama, kamu dapat fee tunai.</p>
+            <div class="code-row" style="margin-top:14px">
+              <code class="mono" id="refKode">—</code>
+              <button class="btn btn-ghost" type="button" data-copy-kode>Salin kode</button>
+              <a class="btn btn-primary" id="refShareWa" href="#" target="_blank" rel="noopener">Bagikan ke WhatsApp</a>
+            </div>
+            <a class="reflink" id="refLink" href="#" target="_blank" rel="noopener">—</a>
+          </div>
+          <div class="card">
+            <div class="card-head">
+              <h3>Tier Referral</h3>
+              <span class="chip chip-accent" id="tierBadge">—</span>
+            </div>
+            <div class="tier-chips" id="tierChips">
+              <span class="tier-chip" data-tier="Bronze">Bronze</span>
+              <span class="tier-chip" data-tier="Silver">Silver</span>
+              <span class="tier-chip" data-tier="Gold">Gold</span>
+            </div>
+            <p class="muted" style="margin-top:12px">
+              Tier bulan ini dari item terverifikasi: Bronze 8% untuk 1–10 item,
+              Silver 10% untuk 11–50 item, Gold 15% untuk 51 item ke atas.
+              Persen tier final berlaku untuk semua item bulan ini, fee maksimal
+              Rp300.000 per item, tier mulai lagi bulan berikutnya. Pengguna
+              biasa tetap Bronze 8%. Beli pakai kode sendiri tidak menghasilkan fee.
+            </p>
+            <div class="balance-grid" style="margin-top:16px">
+              <div><span class="l">Item bulan ini</span><span class="n" id="tierSales">—</span></div>
+              <div><span class="l">Perkiraan fee bulan ini</span><span class="n" id="tierFeeTotal">—</span></div>
+              <div><span class="l">Siap dicairkan</span><span class="n" id="tierFeeReady">—</span></div>
+            </div>
+            <p class="muted" id="tierProgress" style="margin-top:12px">—</p>
+            <div class="progress" aria-hidden="true"><div id="tierBar" style="width:0%"></div></div>
+          </div>
+          <div class="card">
+            <div class="card-head"><h3>Item dari kodemu</h3></div>
+            <div class="row-list" id="orderList"><p class="muted">Memuat…</p></div>
+          </div>
+          <div class="card">
+            <div class="card-head"><h3>Referral terakhir</h3></div>
+            <div class="row-list" id="refList"><p class="muted">Memuat…</p></div>
+          </div>
         </div>
-      </div>`).join('');
-    refreshI18n(host);
-  }
 
-  function renderPencairan(list: Array<{ id: string; date: string; points: number; amount: number; status: string; note: string }>) {
-    const host = $('akPayoutList');
-    if (!host) return;
-    if (!list.length) {
-      host.innerHTML = '<p class="ak-note ak-dim" data-i18n="ak.payoutEmpty">Belum ada pencairan.</p>';
-      refreshI18n(host);
-      return;
-    }
-    const label: Record<string, string> = { selesai: 'Selesai', diproses: 'Diproses', ditolak: 'Ditolak' };
-    const labelKey: Record<string, string> = { selesai: 'ak.stDone', diproses: 'ak.stProcessing', ditolak: 'ak.stRejected' };
-    host.innerHTML = list.map((p) => `
-      <div class="ak-row">
-        <div class="ak-row-main">
-          <strong>${esc(p.id)}</strong>
-          <span>${esc(p.note || '—')}</span>
+        <!-- APLIKASI -->
+        <div data-dpanel="aplikasi" style="display:grid;gap:16px" hidden>
+          <div class="card">
+            <div class="card-head">
+              <h3>Aplikasi Saya</h3>
+              <span class="chip" id="appCount">—</span>
+            </div>
+            <div class="row-list" id="appList"><p class="muted">Memuat aplikasi…</p></div>
+          </div>
+          <div class="card">
+            <div class="card-head"><h3>Perangkat</h3></div>
+            <p class="muted">
+              Tambah perangkat memakai kode aktivasi yang berlaku 10 menit.
+              Keluar dari semua perangkat mengakhiri sesi akun ini di semua
+              tempat — kamu harus masuk ulang di tiap aplikasi setelahnya.
+            </p>
+            <button class="btn btn-ghost" type="button" id="btnKeluarSemua" style="margin-top:14px">Keluar dari semua perangkat</button>
+          </div>
         </div>
-        <div class="ak-row-side">
-          <strong>${rupiah(p.amount)}</strong>
-          <span><span data-i18n="${labelKey[p.status] || ''}">${esc(label[p.status] || p.status)}</span> · ${tgl(p.date)}</span>
+
+        <!-- DOMPET -->
+        <div data-dpanel="dompet" style="display:grid;gap:16px" hidden>
+          <div class="card">
+            <div class="card-head">
+              <h3>Dompet fee referral</h3>
+              <span class="chip" id="dompetTier">—</span>
+            </div>
+            <div class="balance-grid">
+              <div><span class="l">Fee siap dicairkan</span><span class="n" id="dompetReady">—</span></div>
+              <div><span class="l">Fee terkumpul</span><span class="n" id="dompetTotal">—</span></div>
+              <div><span class="l">Saldo rupiah</span><span class="n" id="dompetSaldo">—</span></div>
+            </div>
+            <p class="muted" style="margin-top:12px" id="dompetCatatan">
+              Fee bulan ini cair bulan berikutnya — mitra maksimal tanggal 7,
+              pengguna biasa maksimal tanggal 14. Pengajuan minimal Rp100.000
+              ke rekening tujuanmu, atau saldo fee dipakai membeli lisensi.
+            </p>
+            <div class="row-list" id="dompetRincian" style="margin-top:12px"></div>
+            <button class="btn btn-primary" type="button" id="btnBukaPayout" style="margin-top:14px;min-height:46px">Ajukan pencairan</button>
+          </div>
+          <div class="card">
+            <div class="card-head"><h3>Riwayat pencairan</h3></div>
+            <div class="row-list" id="payoutList"><p class="muted">Memuat…</p></div>
+          </div>
         </div>
-      </div>`).join('');
-    refreshI18n(host);
-  }
 
-  async function renderAppLinks() {
-    const host = $('akAppLinks');
-    if (!host) return;
-    const links = await appLinks();
-    const entries = Object.entries(links);
-    host.innerHTML = entries.length
-      ? entries.map(([k, url]) => {
-          const meta = APP_META[k] || { label: k, icon: '📦' };
-          // esc() wajib: `url`/`label` datang dari settings.app_links (server) —
-          // validasi account.ts hanya cek awalan http(s), kutipan di tengah lolos.
-          return `<a href="${esc(url)}" target="_blank" rel="noopener">${meta.icon} <span data-i18n="ak.btnOpen">Buka</span> ${esc(meta.label)}</a>`;
-        }).join('')
-      : '';
-    refreshI18n(host);
-  }
+        <!-- PROFIL -->
+        <div data-dpanel="profil" style="display:grid;gap:16px" hidden>
+          <div class="card" style="display:grid;gap:16px">
+            <div class="card-head" style="margin-bottom:0"><h3>Data diri</h3></div>
+            <div class="foto-row">
+              <div class="foto-prev" id="fotoPrev"><span id="fotoInisial">A</span><img id="fotoImg" alt="" hidden /></div>
+              <div style="display:grid;gap:8px">
+                <strong>Foto profil</strong>
+                <span class="muted" style="font-size:13.5px">Format JPG, PNG, atau WEBP.</span>
+                <div style="display:flex;gap:8px;flex-wrap:wrap">
+                  <button class="btn btn-ghost" type="button" id="btnPilihFoto">Pilih foto</button>
+                  <button class="btn btn-ghost" type="button" id="btnHapusFoto" hidden>Hapus foto</button>
+                  <input type="file" id="fileFoto" accept="image/jpeg,image/png,image/webp" hidden />
+                </div>
+              </div>
+            </div>
+            <p class="msg" id="fotoMsg" hidden></p>
+            <div class="form-grid">
+              <div class="form-grid-2">
+                <label class="field">
+                  <span>Nama lengkap</span>
+                  <input id="profilNama" type="text" maxlength="60" placeholder="mis. Budi Santoso" />
+                  <small class="field-help">Nama kamu sendiri, bukan nama usaha.</small>
+                </label>
+                <label class="field">
+                  <span>Nomor WhatsApp</span>
+                  <input id="profilWa" type="text" disabled />
+                  <small class="field-help">Nomor WhatsApp adalah identitas masukmu.</small>
+                </label>
+                <label class="field"><span>Provinsi</span><input id="profilProvinsi" type="text" placeholder="mis. Jawa Tengah" /></label>
+                <label class="field"><span>Kabupaten/Kota</span><input id="profilKota" type="text" placeholder="mis. Sukoharjo" /></label>
+                <label class="field"><span>Kecamatan</span><input id="profilKecamatan" type="text" placeholder="mis. Kartasura" /></label>
+                <label class="field"><span>Desa/Kelurahan</span><input id="profilDesa" type="text" placeholder="mis. Pucangan" /></label>
+              </div>
+              <label class="field">
+                <span>Alamat detail</span>
+                <textarea id="profilAlamat" maxlength="200" placeholder="mis. Jl. Merdeka No. 12 RT 01/RW 02"></textarea>
+              </label>
+              <div><button class="btn btn-primary" type="button" id="btnSimpanProfil">Simpan perubahan</button></div>
+              <p class="msg" id="profilMsg" hidden></p>
+            </div>
+          </div>
+          <div class="card" style="display:grid;gap:14px">
+            <div class="card-head" style="margin-bottom:0"><h3>Keamanan</h3></div>
+            <p class="muted">PIN dipakai untuk masuk di semua aplikasi Kasir Solo. Jangan bagikan ke siapa pun.</p>
+            <div class="form-grid-2">
+              <label class="field">
+                <span>PIN baru (6 digit angka)</span>
+                <span class="input-wrap">
+                  <input id="pinBaru" type="password" inputmode="numeric" autocomplete="new-password" placeholder="6 digit" maxlength="12" />
+                  <button class="eye-btn" type="button" data-eye="pinBaru" aria-label="Lihat PIN" set:html={eyeSvg} />
+                </span>
+              </label>
+              <label class="field">
+                <span>Ulangi PIN baru</span>
+                <span class="input-wrap">
+                  <input id="pinBaru2" type="password" inputmode="numeric" autocomplete="new-password" placeholder="Ulangi PIN" maxlength="12" />
+                  <button class="eye-btn" type="button" data-eye="pinBaru2" aria-label="Lihat PIN" set:html={eyeSvg} />
+                </span>
+              </label>
+            </div>
+            <div><button class="btn btn-primary" type="button" id="btnGantiPin">Simpan PIN</button></div>
+            <p class="msg" id="pinMsg" hidden></p>
+          </div>
+          <div class="card" style="display:grid;gap:12px">
+            <div class="card-head" style="margin-bottom:0"><h3>Bantuan</h3></div>
+            <p class="muted">Lupa PIN, nomor salah daftar, atau butuh pindah perangkat? Chat admin di jam kerja.</p>
+            <div><a class="btn btn-ghost" href={waAdmin} target="_blank" rel="noopener">Chat admin di WhatsApp</a></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
 
-  async function runDashboard() {
-    const sesi = await sesiSekarang();
-    const auth = $('akAuth');
-    const dash = $('akDash');
-    const side = $('akSide');
-    const wrap = $('akWrap');
-    if (!sesi) {
-      show(auth, true);
-      show(dash, false);
-      show(side, true);
-      show($('akHero'), true);
-      wrap?.classList.remove('is-dash');
-      return;
-    }
-    show(auth, false);
-    show(dash, true);
-    // Dashboard: panel manfaat + hero pemasaran tidak relevan — fokus ke data akun.
-    show(side, false);
-    show($('akHero'), false);
-    wrap?.classList.add('is-dash');
+  <!-- ===== MODAL PENCAIRAN ===== -->
+  <div class="modal" id="modalPayout" hidden>
+    <div class="modal-backdrop" data-close-modal></div>
+    <div class="modal-panel" role="dialog" aria-modal="true" aria-labelledby="modalPayoutTitle">
+      <div class="modal-head">
+        <h3 id="modalPayoutTitle">Ajukan pencairan</h3>
+        <button class="modal-close" type="button" data-close-modal aria-label="Tutup">✕</button>
+      </div>
+      <div class="modal-body">
+        <div>
+          <span class="muted" style="font-size:13px">Fee siap dicairkan</span>
+          <div style="font-size:28px;font-weight:800" id="payoutAmount">—</div>
+          <p class="muted" style="font-size:13.5px">Seluruh fee siap cair diajukan sekaligus. Minimal Rp100.000.</p>
+        </div>
+        <label class="field">
+          <span>Rekening tujuan</span>
+          <input id="payoutBank" type="text" placeholder="mis. BCA 1234567890 a.n. Budi Santoso" />
+          <small class="field-help">Tulis bank, nomor rekening, dan nama pemiliknya persis seperti di buku tabungan.</small>
+        </label>
+      </div>
+      <div class="modal-footer">
+        <p class="msg" id="payoutMsg" hidden></p>
+        <button class="btn btn-primary" type="button" id="btnAjukanPayout">Ajukan pencairan</button>
+        <button class="btn btn-ghost" type="button" data-close-modal>Batal</button>
+      </div>
+    </div>
+  </div>
 
-    const [p, list, ring, links, ref] = await Promise.all([
-      profil(), lisensiSaya(), ringkasan(), appLinks(), pastikanReferral(),
-    ]);
+  <!-- ===== MODAL KODE AKTIVASI ===== -->
+  <div class="modal" id="modalAktivasi" hidden>
+    <div class="modal-backdrop" data-close-modal></div>
+    <div class="modal-panel" role="dialog" aria-modal="true" aria-labelledby="modalAktivasiTitle">
+      <div class="modal-head">
+        <h3 id="modalAktivasiTitle">Kode aktivasi perangkat</h3>
+        <button class="modal-close" type="button" data-close-modal aria-label="Tutup">✕</button>
+      </div>
+      <div class="modal-body">
+        <p class="muted">Masukkan kode ini di aplikasi pada perangkat baru. Kode berlaku 10 menit.</p>
+        <div class="activation-code mono" id="aktivasiKode">—</div>
+        <p class="muted" id="aktivasiInfo" style="text-align:center;font-size:13.5px"></p>
+      </div>
+      <div class="modal-footer">
+        <button class="btn btn-primary" type="button" id="btnSalinAktivasi">Salin kode</button>
+        <button class="btn btn-ghost" type="button" data-close-modal>Tutup</button>
+      </div>
+    </div>
+  </div>
 
-    // pastikanReferral menambal akun lama yang belum punya baris mitra/kode.
-    if (p) renderProfil(p, ref?.code ?? null);
-    renderLisensi(list, links);
-    renderRingkasan(ring);
-    void renderAppLinks();
+  <!-- ===== MODAL KONFIRMASI KELUAR SEMUA PERANGKAT ===== -->
+  <div class="modal" id="modalKeluarSemua" hidden>
+    <div class="modal-backdrop" data-close-modal></div>
+    <div class="modal-panel" role="dialog" aria-modal="true" aria-labelledby="modalKeluarTitle">
+      <div class="modal-head">
+        <h3 id="modalKeluarTitle">Keluar dari semua perangkat?</h3>
+        <button class="modal-close" type="button" data-close-modal aria-label="Tutup">✕</button>
+      </div>
+      <div class="modal-body">
+        <p class="muted">
+          Sesi akun ini akan berakhir di semua aplikasi dan perangkat. Kamu
+          harus masuk ulang dengan nomor WhatsApp dan PIN di tiap aplikasi.
+        </p>
+      </div>
+      <div class="modal-footer">
+        <p class="msg" id="keluarSemuaMsg" hidden></p>
+        <button class="btn btn-primary" type="button" id="btnKonfirmasiKeluarSemua">Ya, keluar dari semua perangkat</button>
+        <button class="btn btn-ghost" type="button" data-close-modal>Batal</button>
+      </div>
+    </div>
+  </div>
 
-    // Setiap akun kini otomatis punya partner (Fase A3) → riwayat selalu dimuat.
-    const [refs, payouts] = await Promise.all([riwayatReferral(5), riwayatPencairan()]);
-    renderReferral(refs);
-    renderPencairan(payouts);
-  }
+  <div class="toast" id="toast" hidden></div>
 
-  // Serialisasi loadDashboard (audit 2026-11-18): boot + submit masuk/daftar +
-  // keluar bisa memanggil bersamaan → antrean render dobel/race. Tiap panggilan
-  // tetap dieksekusi berurutan (yang belakangan membawa state terbaru).
-  let dashChain: Promise<void> = Promise.resolve();
-  const loadDashboard = (): Promise<void> => {
-    dashChain = dashChain.catch(() => {}).then(() => runDashboard());
-    return dashChain;
-  };
+  <script>
+    import {
+      accountReady, sesiSekarang, masuk, daftar, keluar, profil, ringkasan,
+      ideReferral, aplikasiSaya, lisensiSaya, riwayatReferral,
+      ajukanPencairanFee, riwayatPencairanFee, pastikanReferral, jadiMitra,
+      gantiProfil, gantiPin, unggahFotoProfil, hapusFotoProfil,
+      buatKodeAktivasi, keluarSemuaPerangkat,
+      type ProfilAkun, type IdeReferral,
+    } from '../lib/account';
+    import { ambilKatalog, petaKatalog, type ProdukKatalog } from '../lib/katalog';
+    import { formatRupiah } from '../data/site';
 
-  // ── URL Akses Perangkat Kaki5 — DIHAPUS 2026-11-10 ───────────────────────
-  // Kaki5 v222 menghapus mode perangkat tanpa akun (handler `#akses-perangkat`
-  // di kaki5/js/app.js dihapus). Kartu "URL Akses Perangkat" di halaman ini
-  // karena itu dihapus: tautannya tidak lagi membuka pintuan masuk, hanya
-  // gerbang login biasa. Pelanggan wajib daftar/masuk dengan WA + PIN.
-
-  async function boot() {
-    if (!accountReady) {
-      show($('akNotReady'), true);
-      show($('akAuth'), false);
-      return;
-    }
-    show($('akNotReady'), false);
-    await loadDashboard();
-
-    // Deep-link ?daftar=1 (dari tautan app klien/kampanye) → langsung tab Daftar.
-    try {
-      const q = new URLSearchParams(location.search);
-      if ((q.get('daftar') || '') === '1') switchMode('daftar');
-    } catch { /* abaikan */ }
-
-    document.querySelectorAll('.ak-tab[data-mode]').forEach((b) =>
-      b.addEventListener('click', () => switchMode(((b as HTMLElement).dataset.mode as 'masuk' | 'daftar') || 'masuk')));
-
-    // Tab dashboard: Profil | Lisensi
-    document.querySelectorAll('.ak-dtabs .ak-tab[data-dtab]').forEach((b) =>
-      b.addEventListener('click', () => switchDashTab(((b as HTMLElement).dataset.dtab as 'profil' | 'lisensi' | 'referal') || 'profil')));
-
-    $<HTMLFormElement>('akMasukForm')?.addEventListener('submit', async (e) => {
-      e.preventDefault();
-      const wa = ($<HTMLInputElement>('akMasukWa')?.value || '').trim();
-      const pin = ($<HTMLInputElement>('akMasukPin')?.value || '').trim();
-      const btn = $<HTMLButtonElement>('akMasukForm')?.querySelector('button[type="submit"]') as HTMLButtonElement | null;
-      if (btn) btn.disabled = true;
-      const res = await masuk(wa, pin);
-      if (btn) btn.disabled = false;
-      if (!res.ok) { setMsg($('akMsg'), res.reason || 'Gagal masuk.', 'error'); return; }
-      setMsg($('akMsg'), '');
-      await loadDashboard();
-    });
-
-    $<HTMLFormElement>('akDaftarForm')?.addEventListener('submit', async (e) => {
-      e.preventDefault();
-      const nama = ($<HTMLInputElement>('akDaftarNama')?.value || '').trim();
-      const wa = ($<HTMLInputElement>('akDaftarWa')?.value || '').trim();
-      const pin = ($<HTMLInputElement>('akDaftarPin')?.value || '').trim();
-      const pin2 = ($<HTMLInputElement>('akDaftarPin2')?.value || '').trim();
-      if (pin !== pin2) { setMsg($('akMsg'), 'PIN dan ulangannya nggak sama.', 'error'); return; }
-      const btn = $<HTMLButtonElement>('akDaftarForm')?.querySelector('button[type="submit"]') as HTMLButtonElement | null;
-      if (btn) btn.disabled = true;
-      const res = await daftar({ wa, pin, nama });
-      if (btn) btn.disabled = false;
-      if (!res.ok) {
-        if (res.code === 'already_registered') {
-          switchMode('masuk');
-          const inWa = $<HTMLInputElement>('akMasukWa');
-          if (inWa) inWa.value = wa;
-        }
-        setMsg($('akMsg'), res.reason || 'Pendaftaran gagal.', 'error');
-        return;
-      }
-      setMsg($('akMsg'), '');
-      await loadDashboard();
-    });
-
-    $('akKeluar')?.addEventListener('click', async () => {
-      await keluar();
-      await loadDashboard();
-      switchMode('masuk');
-    });
-
-    // (Simpan Data Diri — handler ada di blok picker emsifa di bawah)
-
-    // ── Emsifa region picker (Provinsi → Kabupaten → Kecamatan → Desa) ──
-    // Konsep sama dengan kaki5/js/region.js: API wilayah Indonesia emsifa
-    // (static JSON, tanpa key), multi-BASE fallback, cache localStorage agar
-    // tetap jalan setelah sekali online.
-    const REGION_BASES = [
-      'https://www.emsifa.com/api-wilayah-indonesia/api',
-      'https://raw.githubusercontent.com/emsifa/api-wilayah-indonesia/gh-pages/api',
-    ];
-    const REGION_CACHE_KEY = 'akun-region-cache-v1';
-    const regionCache: Record<string, unknown[]> = (() => {
-      try { return JSON.parse(localStorage.getItem(REGION_CACHE_KEY) || '{}'); } catch { return {}; }
-    })();
-    const persistRegionCache = () => {
-      try {
-        const keys = Object.keys(regionCache);
-        const trimmed: Record<string, unknown[]> = {};
-        for (const k of keys.slice(-60)) trimmed[k] = regionCache[k];
-        localStorage.setItem(REGION_CACHE_KEY, JSON.stringify(trimmed));
-      } catch { /* kuota penuh — cukup cache memori */ }
-    };
-    async function emsifaGetJson(path: string): Promise<Array<{ id: string | number; name: string }>> {
-      const key = 'region:' + path;
-      if (regionCache[key]) return regionCache[key] as Array<{ id: string | number; name: string }>;
-      let lastErr: unknown = null;
-      for (const base of REGION_BASES) {
-        try {
-          const ctrl = new AbortController();
-          const t = setTimeout(() => ctrl.abort(), 12000);
-          const r = await fetch(base + path, { signal: ctrl.signal }).finally(() => clearTimeout(t));
-          if (r.ok) {
-            const j = await r.json() as Array<{ id: string | number; name: string }>;
-            regionCache[key] = j;
-            persistRegionCache();
-            return j;
-          }
-          lastErr = new Error('region ' + r.status);
-        } catch (e) { lastErr = e; }
-      }
-      throw lastErr || new Error('region: semua sumber wilayah gagal');
-    }
-
-    const provSel = $<HTMLSelectElement>('akProvinsiInput');
-    const kabSel = $<HTMLSelectElement>('akKotaInput');
-    const kecSel = $<HTMLSelectElement>('akKecamatanInput');
-    const desaSel = $<HTMLSelectElement>('akDesaInput');
-
-    const resetWilayah = () => {
-      kabSel!.innerHTML = '<option value="">Kabupaten</option>'; kabSel!.disabled = true;
-      kecSel!.innerHTML = '<option value="">Kecamatan</option>'; kecSel!.disabled = true;
-      desaSel!.innerHTML = '<option value="">Desa</option>'; desaSel!.disabled = true;
+    const $ = <T extends HTMLElement = HTMLElement>(id: string) =>
+      document.getElementById(id) as T | null;
+    const esc = (s: string) =>
+      String(s ?? '').replace(/[&<>"']/g, (c) =>
+        ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
+    const rp = (n: number) => formatRupiah(Number(n || 0));
+    const tgl = (iso: string) => {
+      if (!iso) return '';
+      const d = new Date(iso);
+      return Number.isNaN(d.getTime())
+        ? ''
+        : d.toLocaleDateString('id-ID', { day: 'numeric', month: 'short', year: 'numeric' });
     };
 
-    const fillSel = async (sel: HTMLSelectElement, path: string, placeholder: string) => {
-      sel.disabled = true;
-      sel.innerHTML = '<option value="">Memuat…</option>';
-      try {
-        const items = await emsifaGetJson(path);
-        sel.innerHTML = '<option value="">' + placeholder + '</option>' +
-          items.map((it) => '<option value="' + String(it.id) + '">' + esc(it.name) + '</option>').join('');
-      } catch {
-        sel.innerHTML = '<option value="">Gagal memuat</option>';
-      }
-      sel.disabled = false;
-    };
-
-    // Pilih opsi berdasar NAMA (teks) — nilai option = id emsifa. Cocok longgar:
-    // "Surakarta" cocok dengan "Kota Surakarta", "Sukoharjo" dengan "Kabupaten Sukoharjo".
-    const matchSel = (sel: HTMLSelectElement, name: string): string | null => {
-      const want = name.trim().toLowerCase();
-      if (!want) return null;
-      const strip = (s: string) => s.replace(/^(kabupaten|kota)\s+/i, '').trim().toLowerCase();
-      for (const o of Array.from(sel.options)) {
-        if (!o.value) continue;
-        const ot = o.text.trim().toLowerCase();
-        if (ot === want || strip(ot) === strip(want)) return o.value;
-      }
-      return null;
-    };
-
-    // Rantai prefill: pilih provinsi → muat kabupaten → pilih → muat kecamatan → dst.
-    async function applyWilayahTarget(t: { provinsi?: string; kabkota?: string; kecamatan?: string; desa?: string }) {
-      if (!provSel) return;
-      if (!t?.provinsi) return;
-      const provId = matchSel(provSel, t.provinsi);
-      if (!provId) return;
-      provSel.value = provId;
-      await fillSel(kabSel!, '/regencies/' + provId + '.json', 'Kabupaten');
-      if (t.kabkota) {
-        const kabId = matchSel(kabSel!, t.kabkota);
-        if (!kabId) return;
-        kabSel!.value = kabId;
-        await fillSel(kecSel!, '/districts/' + kabId + '.json', 'Kecamatan');
-        if (t.kecamatan) {
-          const kecId = matchSel(kecSel!, t.kecamatan);
-          if (!kecId) return;
-          kecSel!.value = kecId;
-          await fillSel(desaSel!, '/villages/' + kecId + '.json', 'Desa');
-          if (t.desa) {
-            const desaId = matchSel(desaSel!, t.desa);
-            if (desaId) desaSel!.value = desaId;
-          }
-        }
-      }
+    let toastTimer: ReturnType<typeof setTimeout> | undefined;
+    function toast(pesan: string) {
+      const el = $('toast')!;
+      el.textContent = pesan;
+      el.hidden = false;
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => (el.hidden = true), 2800);
+    }
+    function setMsg(id: string, pesan: string, ok = false) {
+      const el = $(id);
+      if (!el) return;
+      el.textContent = pesan;
+      el.className = 'msg ' + (ok ? 'msg-ok' : 'msg-error');
+      el.hidden = !pesan;
     }
 
-    if (provSel) {
-      await fillSel(provSel, '/provinces.json', 'Provinsi');
-      provSel.addEventListener('change', async () => {
-        if (!provSel.value) { resetWilayah(); return; }
-        await fillSel(kabSel!, '/regencies/' + provSel.value + '.json', 'Kabupaten');
-        kecSel!.innerHTML = '<option value="">Kecamatan</option>'; kecSel!.disabled = true;
-        desaSel!.innerHTML = '<option value="">Desa</option>'; desaSel!.disabled = true;
+    // Mata PIN custom
+    document.querySelectorAll<HTMLButtonElement>('[data-eye]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const input = $<HTMLInputElement>(btn.dataset.eye || '');
+        if (input) input.type = input.type === 'password' ? 'text' : 'password';
       });
+    });
+
+    // Tab Masuk / Daftar
+    function pilihAuthTab(mode: string) {
+      document.querySelectorAll('[data-auth-tab]').forEach((b) =>
+        b.setAttribute('aria-selected', String((b as HTMLElement).dataset.authTab === mode)));
+      $('formMasuk')!.hidden = mode !== 'masuk';
+      $('formDaftar')!.hidden = mode !== 'daftar';
+      setMsg('authMsg', '');
     }
-    kabSel?.addEventListener('change', async () => {
-      if (!kabSel!.value) { kecSel!.innerHTML = '<option value="">Kecamatan</option>'; kecSel!.disabled = true; return; }
-      await fillSel(kecSel!, '/districts/' + kabSel!.value + '.json', 'Kecamatan');
-      desaSel!.innerHTML = '<option value="">Desa</option>'; desaSel!.disabled = true;
-    });
-    kecSel?.addEventListener('change', async () => {
-      if (!kecSel!.value) { desaSel!.innerHTML = '<option value="">Desa</option>'; desaSel!.disabled = true; return; }
-      await fillSel(desaSel!, '/villages/' + kecSel!.value + '.json', 'Desa');
-    });
+    document.querySelectorAll('[data-auth-tab]').forEach((b) =>
+      b.addEventListener('click', () => pilihAuthTab((b as HTMLElement).dataset.authTab || 'masuk')));
+    if (new URLSearchParams(location.search).get('mode') === 'daftar') pilihAuthTab('daftar');
 
-    // Placeholder awal anak rantai sebelum profil/pilihan terisi.
-    resetWilayah();
-
-    // Terapkan target wilayah dari profil + ekspos utk re-apply saat profil
-    // RPC selesai belakangan (boot tidak menunggu RPC sebelum sampai sini).
-    (window as any).__akApplyWilayah = applyWilayahTarget;
-    (window as any).__akPickerReady = true;
-    void applyWilayahTarget((window as any).__akWilayahTarget || {});
-
-    // Teks opsi terpilih ('' kalau masih placeholder) untuk dikirim ke RPC.
-    const selText = (sel: HTMLSelectElement | null): string => {
-      if (!sel || !sel.value) return '';
-      return (sel.options[sel.selectedIndex]?.text || '').trim();
-    };
-
-    $('akSimpanProfil')?.addEventListener('click', async () => {
-      const btn = $<HTMLButtonElement>('akSimpanProfil');
-      const nama = ($<HTMLInputElement>('akNamaInput')?.value || '').trim();
-      if (nama.length < 2) { setMsg($('akProfilMsg'), 'Nama minimal 2 huruf.', 'error'); return; }
-      if (btn) btn.disabled = true;
-      const res = await gantiProfil({
-        nama,
-        provinsi: selText(provSel),
-        kota: selText(kabSel),
-        kecamatan: selText(kecSel),
-        desa: selText(desaSel),
-        alamat_detail: ($<HTMLTextAreaElement>('akAlamatInput')?.value || '').trim(),
-      });
-      if (btn) btn.disabled = false;
-      if (!res.ok) { setMsg($('akProfilMsg'), res.reason || 'Gagal menyimpan perubahan.', 'error'); return; }
-      const elNama = $('akNama'); if (elNama) elNama.textContent = nama;
-      const ini = $('akAvaInisial'); if (ini) ini.textContent = nama.trim().charAt(0).toUpperCase() || 'A';
-      setMsg($('akProfilMsg'), 'Perubahan tersimpan. ✓', 'ok');
-      autoClearMsg($('akProfilMsg'));
-    });
-
-    // ── Foto profil: pilih / unggah / hapus ──────────────────────────────────
-    $('akPilihFoto')?.addEventListener('click', () => $('akFileFoto')?.click());
-
-    $('akFileFoto')?.addEventListener('change', async (e) => {
-      const input = e.target as HTMLInputElement;
-      const file = input.files?.[0];
-      input.value = '';
-      if (!file) return;
-      const btn = $<HTMLButtonElement>('akPilihFoto');
-      if (btn) btn.disabled = true;
-      setMsg($('akFotoMsg'), 'Mengunggah foto…', '');
-      const res = await unggahFotoProfil(file, fotoSekarang);
-      if (btn) btn.disabled = false;
-      if (!res.ok) { setMsg($('akFotoMsg'), res.reason || 'Gagal mengunggah foto.', 'error'); return; }
-      fotoSekarang = res.url || null;
-      terapkanFoto(fotoSekarang);
-      setMsg($('akFotoMsg'), 'Foto profil tersimpan. ✓', 'ok');
-      autoClearMsg($('akFotoMsg'));
-    });
-
-    $('akHapusFoto')?.addEventListener('click', async () => {
-      if (!confirm('Hapus foto profil?')) return;
-      const btn = $<HTMLButtonElement>('akHapusFoto');
-      if (btn) btn.disabled = true;
-      const res = await hapusFotoProfil(fotoSekarang);
-      if (btn) btn.disabled = false;
-      if (!res.ok) { setMsg($('akFotoMsg'), res.reason || 'Gagal menghapus foto.', 'error'); return; }
-      fotoSekarang = null;
-      terapkanFoto(null);
-      setMsg($('akFotoMsg'), 'Foto profil dihapus.', 'ok');
-      autoClearMsg($('akFotoMsg'));
-    });
-
-    $('akCopyCode')?.addEventListener('click', async () => {
-      const code = $('akMitraCode')?.textContent?.trim() || '';
-      if (!code) return;
-      try {
-        await navigator.clipboard.writeText(code);
-        setMsg($('akKodeMsg'), `Kode ${code} disalin.`, 'ok');
-      } catch {
-        setMsg($('akKodeMsg'), `Salin manual: ${code}`, '');
-      }
-      autoClearMsg($('akKodeMsg'));
-    });
-
-    $('akGantiPin')?.addEventListener('click', async () => {
-      const p1 = ($<HTMLInputElement>('akPinBaru')?.value || '').trim();
-      const p2 = ($<HTMLInputElement>('akPinBaru2')?.value || '').trim();
-      if (p1 !== p2) { setMsg($('akPinMsg'), 'PIN dan ulangannya nggak sama.', 'error'); return; }
-      const res = await gantiPin(p1);
-      if (!res.ok) { setMsg($('akPinMsg'), res.reason || 'Gagal mengganti PIN.', 'error'); return; }
-      const a = $<HTMLInputElement>('akPinBaru'); if (a) a.value = '';
-      const b = $<HTMLInputElement>('akPinBaru2'); if (b) b.value = '';
-      setMsg($('akPinMsg'), 'PIN tersimpan.', 'ok');
-      autoClearMsg($('akPinMsg'));
-    });
-
-    // Keluar dari semua perangkat (sesi global Supabase Auth)
-    $('akKeluarSemua')?.addEventListener('click', async () => {
-      if (!confirm('Keluar dari SEMUA perangkat yang memakai akun ini? Kamu harus masuk ulang di sini.')) return;
-      const btn = $<HTMLButtonElement>('akKeluarSemua');
-      if (btn) btn.disabled = true;
-      const res = await keluarSemuaPerangkat();
-      if (btn) btn.disabled = false;
-      if (!res.ok) { setMsg($('akKeluarSemuaMsg'), res.reason || 'Gagal keluar dari semua perangkat.', 'error'); return; }
-      await loadDashboard();
-      switchMode('masuk');
-    });
-
-    // Tambah perangkat: terbitkan kode aktivasi 10 menit (delegated — kartu lisensi
-    // dirender ulang setiap load, jadi listener per-tombol akan hilang).
-    $('akLicList')?.addEventListener('click', async (e) => {
-      const btn = (e.target as HTMLElement)?.closest?.('[data-activate]') as HTMLButtonElement | null;
-      if (!btn) return;
-      const licenseId = btn.dataset.activate || '';
-      const box = document.querySelector(`[data-code-for="${licenseId}"]`) as HTMLElement | null;
-      if (!box) return;
-      btn.disabled = true;
-      const res = await buatKodeAktivasi(licenseId);
-      btn.disabled = false;
-      if (!res.ok) {
-        box.innerHTML = `<div class="ak-code-box" style="border-color:#b42318">${esc(res.reason || 'Kode gagal dibuat.')}</div>`;
-        return;
-      }
-      box.innerHTML = `<div class="ak-code-box">
-        <strong data-i18n="ak.codeTitle">Kode aktivasi perangkat baru</strong>
-        <p class="ak-note ak-dim" data-i18n="ak.codeDesc">Buka aplikasi di perangkat baru → menu Lisensi → “Punya kode aktivasi?” → masukkan kode ini. Berlaku <strong>10 menit</strong>.</p>
-        <div class="ak-code-row" style="margin:8px 0 0">
-          <code>${esc(res.code || '')}</code>
-          <button class="ak-btn ak-btn-ghost" type="button" data-copy-code="${esc(res.code || '')}" data-i18n="ak.btnCopy">Salin</button>
-        </div>
-      </div>`;
-      refreshI18n(box);
-    });
-
-    // Salin kode aktivasi
-    $('akLicList')?.addEventListener('click', async (e) => {
-      const btn = (e.target as HTMLElement)?.closest?.('[data-copy-code]') as HTMLButtonElement | null;
-      if (!btn) return;
-      try { await navigator.clipboard.writeText(btn.dataset.copyCode || ''); btn.textContent = 'Tersalin'; }
-      catch { btn.textContent = 'Salin manual'; }
-      setTimeout(() => { btn.textContent = 'Salin'; }, 2000);
-    });
-
-    // Ajukan pencairan (nominal otomatis = poin × Rp1.000 bila dikosongkan)
-    // ── Modal pencairan: buka dari kartu Saldo Komisi, tutup ✕ / klik backdrop.
-    // A11y (audit 2026-11-18): Escape menutup, fokus masuk ke panel saat buka
-    // dan kembali ke pemicu saat tutup, Tab di-trap di dalam panel.
-    const payoutModal = $('akPayoutModal');
-    const payoutPanel = payoutModal?.querySelector('.ak-modal-panel') as HTMLElement | null;
-    const FOCUSABLE = 'button:not([disabled]), [href], input:not([disabled]), select:not([disabled]), textarea:not([disabled])';
-    let payoutTrigger: HTMLElement | null = null;
-    const showPayoutModal = (on: boolean) => {
-      if (!payoutModal) return;
-      if (on) {
-        payoutTrigger = document.activeElement as HTMLElement | null;
-        payoutModal.hidden = false;
-        (payoutPanel?.querySelector(FOCUSABLE) as HTMLElement | null)?.focus();
-      } else {
-        payoutModal.hidden = true;
-        payoutTrigger?.focus();
-        payoutTrigger = null;
-      }
-    };
-    $('akBukaPayout')?.addEventListener('click', () => showPayoutModal(true));
-    payoutModal?.querySelectorAll('[data-close-payout]').forEach((el) =>
-      el.addEventListener('click', () => showPayoutModal(false)));
-
+    // Modal pola bersama
+    let modalAktif: HTMLElement | null = null;
+    function bukaModal(id: string) {
+      modalAktif = $(id);
+      if (!modalAktif) return;
+      modalAktif.hidden = false;
+      modalAktif.querySelector<HTMLElement>('input, .modal-footer .btn')?.focus();
+    }
+    function tutupModal() {
+      if (modalAktif) modalAktif.hidden = true;
+      modalAktif = null;
+    }
+    document.querySelectorAll('[data-close-modal]').forEach((el) =>
+      el.addEventListener('click', tutupModal));
     document.addEventListener('keydown', (e) => {
-      if (!payoutModal || payoutModal.hidden) return;
-      if (e.key === 'Escape') { e.preventDefault(); showPayoutModal(false); return; }
-      if (e.key !== 'Tab' || !payoutPanel) return;
-      const items = Array.from(payoutPanel.querySelectorAll<HTMLElement>(FOCUSABLE));
-      if (!items.length) return;
-      const first = items[0];
-      const last = items[items.length - 1];
-      const active = document.activeElement as HTMLElement | null;
-      const inside = active ? payoutPanel.contains(active) : false;
-      if (e.shiftKey && (!inside || active === first)) { e.preventDefault(); last.focus(); }
-      else if (!e.shiftKey && (!inside || active === last)) { e.preventDefault(); first.focus(); }
+      if (e.key === 'Escape') tutupModal();
     });
 
-    $('akAjukanPayout')?.addEventListener('click', async () => {
-      const points = Number(($<HTMLInputElement>('akPayoutPoints')?.value || '').trim());
-      const amountRaw = ($<HTMLInputElement>('akPayoutAmount')?.value || '').trim();
-      const amount = amountRaw ? Number(amountRaw) : points * 1000;
-      const bankInfo = ($<HTMLInputElement>('akPayoutBank')?.value || '').trim();
-      const btn = $<HTMLButtonElement>('akAjukanPayout');
-      if (btn) btn.disabled = true;
-      const res = await ajukanPencairan({ points, amount, bankInfo });
-      if (btn) btn.disabled = false;
-      if (!res.ok) { setMsg($('akPayoutMsg'), res.reason || 'Pencairan gagal diajukan.', 'error'); return; }
-      setMsg($('akPayoutMsg'), 'Request pencairan tercatat. Ditunggu transfer manual dari tim kami.', 'ok');
-      const f1 = $<HTMLInputElement>('akPayoutPoints'); if (f1) f1.value = '';
-      const f2 = $<HTMLInputElement>('akPayoutAmount'); if (f2) f2.value = '';
-      const f3 = $<HTMLInputElement>('akPayoutBank'); if (f3) f3.value = '';
-      await loadDashboard();
-    });
-  }
+    // Tab dashboard
+    document.querySelectorAll('[data-dtab]').forEach((b) =>
+      b.addEventListener('click', () => {
+        const key = (b as HTMLElement).dataset.dtab;
+        document.querySelectorAll('[data-dtab]').forEach((x) =>
+          x.setAttribute('aria-selected', String(x === b)));
+        document.querySelectorAll('[data-dpanel]').forEach((p) => {
+          (p as HTMLElement).hidden = (p as HTMLElement).dataset.dpanel !== key;
+        });
+        window.scrollTo({ top: 0 });
+      }));
 
-  void boot();
-</script>
+    // ── Keadaan dashboard ──────────────────────────────────────────────────
+    let profilData: ProfilAkun | null = null;
+    let ideData: IdeReferral | null = null;
+    let katalogMap = new Map<string, ProdukKatalog>();
+    let kodeSaya = '';
+
+    const tierDariSales = (sales: number) =>
+      sales <= 10
+        ? { name: 'Bronze', pct: 8, nextAt: 11, nextName: 'Silver' }
+        : sales <= 50
+          ? { name: 'Silver', pct: 10, nextAt: 51, nextName: 'Gold' }
+          : { name: 'Gold', pct: 15, nextAt: null as number | null, nextName: '' };
+
+    function renderTierChips(containerId: string, tierName: string) {
+      document.querySelectorAll(`#${containerId} .tier-chip`).forEach((c) => {
+        const el = c as HTMLElement;
+        const aktif = el.dataset.tier === tierName;
+        el.classList.toggle('active', aktif);
+        el.textContent = (aktif ? '✓ ' : '') + el.dataset.tier;
+      });
+    }
+
+    function renderTier() {
+      // Skema bulanan per item: pakai field RPC baru bila server sudah
+      // menerapkannya; bila belum, tampilkan data lama apa adanya dan
+      // tandai tier bulan ini belum terhubung (jangan mengarang angka).
+      const bulanan = ideData?.itemsThisMonth != null;
+      const items = bulanan ? (ideData!.itemsThisMonth as number) : (ideData?.sales ?? 0);
+      const isMitra = ideData?.isMitra;
+      const tier = isMitra === false
+        ? { name: 'Bronze', pct: 8, nextAt: null as number | null, nextName: '' }
+        : tierDariSales(items);
+      const label = `${tier.name} · ${tier.pct}%`;
+      $('idTier')!.textContent = 'Tier ' + label;
+      $('miniTierChip')!.textContent = label;
+      $('tierBadge')!.textContent = label;
+      $('dompetTier')!.textContent = 'Tier ' + label;
+      renderTierChips('miniTierChips', tier.name);
+      renderTierChips('tierChips', tier.name);
+      const cair = ideData?.payoutDueDate
+        ? ` Cair bulan berikutnya maksimal ${tgl(ideData.payoutDueDate)}.`
+        : isMitra === false
+          ? ' Cair bulan berikutnya maksimal tanggal 14.'
+          : ' Cair bulan berikutnya maksimal tanggal 7.';
+      const catatan = !bulanan
+        ? `${items} item terverifikasi tercatat. Tier bulanan per item belum terhubung ke server; angka tier di atas mengikuti data server saat ini.`
+        : isMitra === false
+          ? `${items} item terverifikasi bulan ini. Pengguna biasa tetap Bronze 8% per item; daftar jadi mitra untuk ikut tier Silver/Gold.${cair}`
+          : !tier.nextAt
+            ? `${items} item terverifikasi bulan ini. Sudah Gold, fee 15% berlaku untuk semua item bulan ini.${cair}`
+            : `${items} item terverifikasi bulan ini. ${tier.nextName} mulai ${tier.nextAt} item, masih ${(tier.nextAt as number) - items} lagi; persen final berlaku untuk semua item bulan ini.${cair}`;
+      const catatanTes = (ideData?.feeTestThisMonth ?? 0) > 0
+        ? `${catatan} Termasuk fee TES ${rp(ideData!.feeTestThisMonth)} yang tidak bisa dicairkan.`
+        : catatan;
+      $('miniTierNote')!.textContent = catatanTes;
+      $('tierProgress')!.textContent = catatanTes;
+      const persen = !tier.nextAt ? 100 : Math.min(100, Math.round((items / (tier.nextAt as number)) * 100));
+      $('miniTierBar')!.style.width = persen + '%';
+      $('tierBar')!.style.width = persen + '%';
+      $('tierSales')!.textContent = String(items);
+      $('tierFeeTotal')!.textContent = rp(ideData?.feeEstimateThisMonth ?? ideData?.feeTotal ?? 0);
+      $('tierFeeReady')!.textContent = rp(ideData?.feeReady ?? 0);
+      $('statSales')!.textContent = String(items);
+      $('statFeeReady')!.textContent = rp(ideData?.feeReady ?? 0);
+      $('dompetReady')!.textContent = rp(ideData?.feeReady ?? 0);
+      $('dompetTotal')!.textContent = rp(ideData?.feeEstimateThisMonth ?? ideData?.feeTotal ?? 0);
+      const feeTes = ideData?.feeTestThisMonth ?? 0;
+      const feeBulan = ideData?.feeEstimateThisMonth ?? 0;
+      const jadwal = ideData?.payoutDueDate ? tgl(ideData.payoutDueDate) : (isMitra === false ? 'tanggal 14 bulan berikutnya' : 'tanggal 7 bulan berikutnya');
+      $('dompetCatatan')!.textContent = feeTes > 0 && (ideData?.feeReady ?? 0) === 0
+        ? `Fee bulan ini ${rp(feeBulan)} seluruhnya fee TES, jadi siap dicairkan Rp0 — fee TES tidak bisa dicairkan. Fee asli bulan ini cair maksimal ${jadwal}, pengajuan minimal Rp100.000 atau saldo dipakai membeli lisensi.`
+        : `Fee bulan ini ${rp(feeBulan)} cair maksimal ${jadwal}. Pengajuan minimal Rp100.000 ke rekening tujuanmu, atau saldo fee dipakai membeli lisensi.`;
+      $('dompetRincian')!.innerHTML = (ideData?.orders ?? []).map((o) => `<div class="row-item"><div class="row-main"><strong>${esc(o.blueprint)}</strong><span>Item ke-${o.saleNo} · ${rp(o.amount)} · tier ${o.tierPct}%${o.verifiedAt ? ' · terverifikasi ' + tgl(o.verifiedAt) : ''}</span></div><strong>${rp(o.fee)}</strong></div>`).join('') || '<p class="muted">Belum ada item bulan ini.</p>';
+      $('payoutAmount')!.textContent = rp(ideData?.feeReady ?? 0);
+    }
+
+    function renderKode() {
+      const link = kodeSaya ? `https://mitra.kasirsolo.com/r/${kodeSaya}` : '';
+      for (const id of ['ringKode', 'refKode']) $(id)!.textContent = kodeSaya || '—';
+      for (const id of ['ringLink', 'refLink']) {
+        const a = $<HTMLAnchorElement>(id)!;
+        a.textContent = link || 'Kode referral belum aktif';
+        a.href = link || '#';
+      }
+      const share = $<HTMLAnchorElement>('refShareWa')!;
+      share.href = link
+        ? `https://wa.me/?text=${encodeURIComponent(
+            `Halo! Pakai kode referral saya ${kodeSaya} buat beli produk atau jasa Kasir Solo, kamu dapat diskon 5% pembelian pertama. Pilih aplikasinya di ${link} lalu masukkan kodenya di form kode referral aplikasi pilihanmu.`
+          )}`
+        : '#';
+    }
+    document.querySelectorAll('[data-copy-kode]').forEach((b) =>
+      b.addEventListener('click', async () => {
+        if (!kodeSaya) return;
+        try {
+          await navigator.clipboard.writeText(kodeSaya);
+          toast('Kode referral disalin.');
+        } catch {
+          toast('Gagal menyalin. Salin manual ya: ' + kodeSaya);
+        }
+      }));
+
+    function renderOrders() {
+      const el = $('orderList')!;
+      const orders = ideData?.orders ?? [];
+      if (!orders.length) {
+        el.innerHTML = '<p class="muted">Belum ada item terverifikasi dari kodemu. Bagikan kodemu ke teman yang butuh aplikasi kasir.</p>';
+        return;
+      }
+      const kini = Date.now();
+      el.innerHTML = orders
+        .map((o) => {
+          const status = o.paidAt
+            ? '<span class="chip chip-ok">Sudah dibayar</span>'
+            : o.readyAt && new Date(o.readyAt).getTime() <= kini
+              ? '<span class="chip chip-ok">Siap dicairkan</span>'
+              : '<span class="chip">Menunggu jadwal cair</span>';
+          return `<div class="row-item">
+            <div class="row-main">
+              <strong>Produk/Jasa: ${esc(o.blueprint || 'Kasir Solo')}</strong>
+              <span>Item ke-${o.saleNo} · ${rp(o.amount)} · tier ${o.tierPct}%${o.verifiedAt ? ' · terverifikasi ' + tgl(o.verifiedAt) : ''}${o.readyAt ? ' · siap ' + tgl(o.readyAt) : ''}</span>
+            </div>
+            <strong>${rp(o.fee)}</strong>${status}
+          </div>`;
+        })
+        .join('');
+    }
+
+    async function renderReferralTerakhir() {
+      const rows = await riwayatReferral(10);
+      const el = $('refList')!;
+      el.innerHTML = rows.length
+        ? rows
+            .map(
+              (r) => `<div class="row-item">
+                <div class="row-main">
+                  <strong>${esc(r.name || 'Temanmu')}</strong>
+                  <span>${esc([r.city, r.product].filter(Boolean).join(' · '))}${r.date ? ' · ' + tgl(r.date) : ''}</span>
+                </div>
+                <span class="chip">${esc(r.status || 'Tercatat')}</span>
+              </div>`
+            )
+            .join('')
+        : '<p class="muted">Belum ada referral tercatat.</p>';
+    }
+
+    async function renderPayouts() {
+      const rows = await riwayatPencairanFee();
+      const el = $('payoutList')!;
+      if (!rows.length) {
+        el.innerHTML = '<p class="muted">Belum ada pencairan. Fee siap cair minimal Rp100.000 bisa diajukan dari sini.</p>';
+        return;
+      }
+      const labelStatus = (s: string) =>
+        /paid|dibayar|selesai/i.test(s)
+          ? '<span class="chip chip-ok">Sudah dibayar</span>'
+          : /reject|tolak|gagal/i.test(s)
+            ? '<span class="chip">Ditolak</span>'
+            : '<span class="chip">Menunggu diproses</span>';
+      el.innerHTML = rows
+        .map(
+          (r) => `<div class="row-item">
+            <div class="row-main">
+              <strong>${rp(r.amount)}</strong>
+              <span>${r.orders ? r.orders + ' pesanan · ' : ''}${esc(r.bankInfo)}${r.createdAt ? ' · ' + tgl(r.createdAt) : ''}${r.note ? ' · ' + esc(r.note) : ''}</span>
+            </div>
+            ${labelStatus(r.status)}
+          </div>`
+        )
+        .join('');
+    }
+
+    const labelFallback = (key: string) =>
+      key ? key.replace(/[-_]/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase()) : 'Aplikasi Kasir Solo';
+
+    async function renderAplikasi() {
+      const [apps, licenses] = await Promise.all([aplikasiSaya(), lisensiSaya()]);
+      const el = $('appList')!;
+      $('statLisensi')!.textContent = String(
+        licenses.filter((l) => !l.expired && /active|aktif/i.test(l.status || 'active')).length || licenses.length
+      );
+      const kunci = new Set<string>();
+      const baris: string[] = [];
+
+      for (const app of apps) {
+        const produk = katalogMap.get(app.appKey) || (app.kodeProduk ? katalogMap.get(app.kodeProduk) : undefined);
+        const lisensiApp = licenses.filter(
+          (l) => l.appType === app.appKey || (app.kodeProduk && l.kodeProduk === app.kodeProduk)
+        );
+        lisensiApp.forEach((l) => kunci.add(l.licenseId));
+        const nama = produk?.name || app.namaProduk || labelFallback(app.appKey);
+        const ikon = produk?.icon || app.icon || nama.slice(0, 1);
+        const chips = [
+          app.licenseStatus ? `<span class="chip chip-ok">${esc(app.licenseStatus)}</span>` : '',
+          app.role ? `<span class="chip">${esc(app.role)}</span>` : '',
+        ].join('');
+        const perangkat = lisensiApp
+          .map((l) => {
+            const devs = l.devices.length
+              ? l.devices
+                  .map((d) => `<span>${esc(d.label || d.deviceCode)}${d.lastSeen ? ' · terakhir ' + tgl(d.lastSeen) : ''}</span>`)
+                  .join('<br>')
+              : '<span>Belum ada perangkat terhubung.</span>';
+            return `<div style="margin-top:8px">${devs}<br>
+              <button class="btn btn-ghost" type="button" data-aktivasi="${esc(l.licenseId)}" style="margin-top:8px;min-height:38px">+ Tambah perangkat</button></div>`;
+          })
+          .join('');
+        baris.push(`<div class="row-item" style="align-items:flex-start">
+          <span class="app-ico" aria-hidden="true">${esc(ikon)}</span>
+          <div class="row-main">
+            <strong>${esc(nama)}</strong>
+            <span>${esc(app.usaha || produk?.description || '')}</span>
+            ${perangkat}
+          </div>
+          <div style="display:grid;gap:8px;justify-items:end">${chips}
+            ${produk?.url ? `<a class="btn btn-ghost" href="${esc(produk.url)}" target="_blank" rel="noopener" style="min-height:38px">Buka aplikasi</a>` : ''}
+          </div>
+        </div>`);
+      }
+
+      for (const l of licenses) {
+        if (kunci.has(l.licenseId)) continue;
+        const produk = katalogMap.get(l.appType) || (l.kodeProduk ? katalogMap.get(l.kodeProduk) : undefined);
+        const nama = produk?.name || labelFallback(l.appType);
+        baris.push(`<div class="row-item" style="align-items:flex-start">
+          <span class="app-ico" aria-hidden="true">${esc(produk?.icon || nama.slice(0, 1))}</span>
+          <div class="row-main">
+            <strong>${esc(nama)}</strong>
+            <span>${l.expired ? 'Lisensi sudah berakhir.' : 'Lisensi aktif.'} Maksimal ${l.maxDevices} perangkat.</span>
+            <div style="margin-top:8px"><button class="btn btn-ghost" type="button" data-aktivasi="${esc(l.licenseId)}" style="min-height:38px">+ Tambah perangkat</button></div>
+          </div>
+          ${produk?.url ? `<a class="btn btn-ghost" href="${esc(produk.url)}" target="_blank" rel="noopener" style="min-height:38px">Buka aplikasi</a>` : ''}
+        </div>`);
+      }
+
+      $('appCount')!.textContent = `${baris.length} aplikasi`;
+      el.innerHTML = baris.length
+        ? baris.join('')
+        : '<p class="muted">Belum ada aplikasi di akun ini. Lihat katalog untuk memilih aplikasi yang sudah tayang.</p><a class="btn btn-primary" href="/r" style="margin-top:12px">Lihat katalog</a>';
+
+      el.querySelectorAll<HTMLButtonElement>('[data-aktivasi]').forEach((btn) =>
+        btn.addEventListener('click', async () => {
+          btn.disabled = true;
+          const hasil = await buatKodeAktivasi(btn.dataset.aktivasi || '');
+          btn.disabled = false;
+          if (!hasil.ok || !hasil.code) {
+            toast(hasil.reason || 'Kode aktivasi gagal dibuat.');
+            return;
+          }
+          $('aktivasiKode')!.textContent = hasil.code;
+          $('aktivasiInfo')!.textContent = hasil.expiresAt
+            ? 'Berlaku sampai ' + new Date(hasil.expiresAt).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' }) + '.'
+            : 'Berlaku 10 menit.';
+          bukaModal('modalAktivasi');
+        }));
+    }
+    $('btnSalinAktivasi')?.addEventListener('click', async () => {
+      const kode = $('aktivasiKode')!.textContent || '';
+      try {
+        await navigator.clipboard.writeText(kode);
+        toast('Kode aktivasi disalin.');
+      } catch {
+        toast('Gagal menyalin. Salin manual ya: ' + kode);
+      }
+    });
+
+    function renderProfil() {
+      if (!profilData) return;
+      const nama = profilData.nama || 'Mitra Kasir Solo';
+      $('idNama')!.textContent = nama;
+      $('idWa')!.textContent = profilData.wa || '';
+      const inisial = nama.trim().slice(0, 1).toUpperCase() || 'A';
+      $('avaInisial')!.textContent = inisial;
+      $('fotoInisial')!.textContent = inisial;
+      for (const [imgId, spanId] of [['avaFoto', 'avaInisial'], ['fotoImg', 'fotoInisial']] as const) {
+        const img = $<HTMLImageElement>(imgId)!;
+        if (profilData.avatarUrl) {
+          img.src = profilData.avatarUrl;
+          img.hidden = false;
+          $(spanId)!.hidden = true;
+        } else {
+          img.hidden = true;
+          $(spanId)!.hidden = false;
+        }
+      }
+      $('btnHapusFoto')!.hidden = !profilData.avatarUrl;
+      ($('profilNama') as HTMLInputElement).value = profilData.nama || '';
+      ($('profilWa') as HTMLInputElement).value = profilData.wa || '';
+      ($('profilProvinsi') as HTMLInputElement).value =
+        profilData.mitra?.provinsi || profilData.client?.provinsi || '';
+      ($('profilKota') as HTMLInputElement).value =
+        profilData.mitra?.kota || profilData.client?.kabkota || '';
+      ($('profilKecamatan') as HTMLInputElement).value = profilData.client?.kecamatan || '';
+      ($('profilDesa') as HTMLInputElement).value = profilData.client?.desa || '';
+      ($('profilAlamat') as HTMLTextAreaElement).value = profilData.client?.alamatDetail || '';
+    }
+
+    async function muatDashboard() {
+      document.body.classList.add('logged-in');
+      $('authWrap')!.hidden = true;
+      $('dash')!.hidden = false;
+
+      await pastikanReferral().catch(() => null);
+      const [p, ring, ide, katalog] = await Promise.all([
+        profil(),
+        ringkasan(),
+        ideReferral(),
+        ambilKatalog(false).catch(() => ({ produk: [], appLinks: {} })),
+      ]);
+      profilData = p;
+      ideData = ide;
+      katalogMap = petaKatalog(katalog.produk);
+      kodeSaya = ide?.code || p?.mitra?.code || '';
+      if (!p?.mitra && !kodeSaya) {
+        const gabung = await jadiMitra({});
+        if (gabung.ok && gabung.code) kodeSaya = gabung.code;
+      }
+      $('statReferral')!.textContent = String(ring?.referrals ?? 0);
+      $('dompetSaldo')!.textContent = rp(ring?.rupiahBalance ?? 0);
+      renderProfil();
+      renderKode();
+      renderTier();
+      renderOrders();
+      void renderReferralTerakhir();
+      void renderPayouts();
+      void renderAplikasi();
+    }
+
+    // ── Masuk / Daftar ─────────────────────────────────────────────────────
+    $('formMasuk')?.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const btn = (e.target as HTMLFormElement).querySelector('button[type="submit"]') as HTMLButtonElement;
+      btn.disabled = true;
+      setMsg('authMsg', '');
+      const hasil = await masuk(
+        ($('masukWa') as HTMLInputElement).value,
+        ($('masukPin') as HTMLInputElement).value
+      );
+      btn.disabled = false;
+      if (!hasil.ok) {
+        setMsg('authMsg', hasil.reason || 'Nomor WhatsApp atau PIN tidak valid.');
+        return;
+      }
+      await muatDashboard();
+    });
+
+    $('formDaftar')?.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const nama = ($('daftarNama') as HTMLInputElement).value.trim();
+      const wa = ($('daftarWa') as HTMLInputElement).value;
+      const pin = ($('daftarPin') as HTMLInputElement).value;
+      const pin2 = ($('daftarPin2') as HTMLInputElement).value;
+      if (pin !== pin2) {
+        setMsg('authMsg', 'PIN dan ulangan PIN belum sama.');
+        return;
+      }
+      const btn = (e.target as HTMLFormElement).querySelector('button[type="submit"]') as HTMLButtonElement;
+      btn.disabled = true;
+      setMsg('authMsg', '');
+      const hasil = await daftar({ wa, pin, nama });
+      btn.disabled = false;
+      if (!hasil.ok) {
+        setMsg('authMsg', hasil.reason || 'Pendaftaran gagal. Coba lagi sebentar.');
+        return;
+      }
+      toast('Akun dibuat. Selamat datang!');
+      await muatDashboard();
+    });
+
+    $('btnKeluar')?.addEventListener('click', async () => {
+      await keluar();
+      location.href = '/akun';
+    });
+
+    // ── Pencairan fee ──────────────────────────────────────────────────────
+    $('btnBukaPayout')?.addEventListener('click', () => {
+      setMsg('payoutMsg', '');
+      renderTier();
+      bukaModal('modalPayout');
+    });
+    $('btnAjukanPayout')?.addEventListener('click', async () => {
+      const btn = $('btnAjukanPayout') as HTMLButtonElement;
+      btn.disabled = true;
+      setMsg('payoutMsg', '');
+      const hasil = await ajukanPencairanFee(($('payoutBank') as HTMLInputElement).value);
+      btn.disabled = false;
+      if (!hasil.ok) {
+        setMsg('payoutMsg', hasil.reason || 'Pengajuan belum bisa diproses.');
+        return;
+      }
+      tutupModal();
+      toast(`Pengajuan pencairan ${rp(hasil.amount ?? 0)} terkirim.`);
+      ideData = await ideReferral();
+      renderTier();
+      renderOrders();
+      void renderPayouts();
+    });
+
+    // ── Profil, foto, PIN ──────────────────────────────────────────────────
+    $('btnSimpanProfil')?.addEventListener('click', async () => {
+      const btn = $('btnSimpanProfil') as HTMLButtonElement;
+      btn.disabled = true;
+      setMsg('profilMsg', '');
+      const hasil = await gantiProfil({
+        nama: ($('profilNama') as HTMLInputElement).value.trim(),
+        provinsi: ($('profilProvinsi') as HTMLInputElement).value.trim(),
+        kota: ($('profilKota') as HTMLInputElement).value.trim(),
+        kecamatan: ($('profilKecamatan') as HTMLInputElement).value.trim(),
+        desa: ($('profilDesa') as HTMLInputElement).value.trim(),
+        alamat_detail: ($('profilAlamat') as HTMLTextAreaElement).value.trim(),
+      });
+      btn.disabled = false;
+      if (!hasil.ok) {
+        setMsg('profilMsg', hasil.reason || 'Profil gagal disimpan.');
+        return;
+      }
+      setMsg('profilMsg', 'Profil tersimpan.', true);
+      profilData = await profil();
+      renderProfil();
+    });
+
+    $('btnPilihFoto')?.addEventListener('click', () => $('fileFoto')?.click());
+    $('fileFoto')?.addEventListener('change', async (e) => {
+      const file = (e.target as HTMLInputElement).files?.[0];
+      if (!file) return;
+      setMsg('fotoMsg', '');
+      const hasil = await unggahFotoProfil(file, profilData?.avatarUrl);
+      if (!hasil.ok) {
+        setMsg('fotoMsg', hasil.reason || 'Foto gagal diunggah.');
+        return;
+      }
+      setMsg('fotoMsg', 'Foto profil tersimpan.', true);
+      profilData = await profil();
+      renderProfil();
+    });
+    $('btnHapusFoto')?.addEventListener('click', async () => {
+      const hasil = await hapusFotoProfil(profilData?.avatarUrl);
+      if (!hasil.ok) {
+        setMsg('fotoMsg', hasil.reason || 'Foto gagal dihapus.');
+        return;
+      }
+      setMsg('fotoMsg', 'Foto profil dihapus.', true);
+      profilData = await profil();
+      renderProfil();
+    });
+
+    $('btnGantiPin')?.addEventListener('click', async () => {
+      const pin = ($('pinBaru') as HTMLInputElement).value;
+      const pin2 = ($('pinBaru2') as HTMLInputElement).value;
+      if (pin !== pin2) {
+        setMsg('pinMsg', 'PIN baru dan ulangannya belum sama.');
+        return;
+      }
+      const btn = $('btnGantiPin') as HTMLButtonElement;
+      btn.disabled = true;
+      setMsg('pinMsg', '');
+      const hasil = await gantiPin(pin);
+      btn.disabled = false;
+      if (!hasil.ok) {
+        setMsg('pinMsg', hasil.reason || 'PIN gagal diganti.');
+        return;
+      }
+      ($('pinBaru') as HTMLInputElement).value = '';
+      ($('pinBaru2') as HTMLInputElement).value = '';
+      setMsg('pinMsg', 'PIN baru tersimpan.', true);
+    });
+
+    $('btnKeluarSemua')?.addEventListener('click', () => {
+      setMsg('keluarSemuaMsg', '');
+      bukaModal('modalKeluarSemua');
+    });
+    $('btnKonfirmasiKeluarSemua')?.addEventListener('click', async () => {
+      const btn = $('btnKonfirmasiKeluarSemua') as HTMLButtonElement;
+      btn.disabled = true;
+      const hasil = await keluarSemuaPerangkat();
+      btn.disabled = false;
+      if (!hasil.ok) {
+        setMsg('keluarSemuaMsg', hasil.reason || 'Gagal keluar dari semua perangkat.');
+        return;
+      }
+      location.href = '/akun';
+    });
+
+    // ── Mulai ──────────────────────────────────────────────────────────────
+    (async () => {
+      if (!accountReady) {
+        setMsg('authMsg', 'Akun belum tersedia di server ini. Hubungi admin.');
+        return;
+      }
+      const sesi = await sesiSekarang();
+      if (sesi) await muatDashboard();
+    })();
+  </script>
+</Base>

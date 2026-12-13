@@ -1,0 +1,23 @@
+---
+import Base from '../layouts/Base.astro';
+import Legal from '../components/Legal.astro';
+const sections = [
+  { h: 'Pengembalian dana pembelian', p: [
+    'Pengembalian dana atas pembelian produk atau jasa Kasir Solo diajukan lewat admin dan dinilai per kasus, mengikuti ketentuan produk atau jasa yang dibeli.',
+    'Diskon 5% pembelian pertama dari kode referral mengikuti ketentuan pembelian yang berlaku saat transaksi terjadi.',
+  ]},
+  { h: 'Fee dari transaksi yang direfund', p: [
+    'Bila transaksi yang menghasilkan fee dibatalkan atau direfund, fee terkait dibatalkan. Bila fee itu sudah masuk saldo siap cair, saldonya dikurangi sebesar fee tersebut.',
+    'Fee bulan berjalan dicairkan bulan berikutnya (mitra maksimal tanggal 7, pengguna biasa maksimal tanggal 14).',
+  ]},
+  { h: 'Payout yang sudah dibayar', p: [
+    'Bila payout sudah terlanjur dibayar dan transaksinya kemudian direfund, nilai fee terkait dapat diperhitungkan pada payout berikutnya.',
+  ]},
+  { h: 'Cara mengajukan', p: [
+    'Hubungi admin Kasir Solo dengan menyertakan bukti pembelian dan alasan pengajuan. Keputusan pengembalian dana disampaikan setelah pemeriksaan.',
+  ]},
+];
+---
+<Base title="Kebijakan Refund — Kasir Solo" description="Kebijakan refund Kasir Solo dan pengaruhnya ke fee referral mitra.">
+  <Legal title="Kebijakan Refund" intro="Bagaimana pengembalian dana bekerja, dan apa pengaruhnya ke fee mitra." sections={sections} />
+</Base>
