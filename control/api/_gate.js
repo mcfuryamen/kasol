@@ -1,59 +1,29 @@
 /**
  * Shared gate helper — control/api/_gate.js
- * =============================================================================
- * Fail-closed + constant-time check untuk semua endpoint admin.
+ * Fail-closed untuk semua endpoint admin Control.
  *
- * Pola lama (bug H1): `const gate = env || ''; if (gate && header !== gate) 401`
- *   → Kalau ADMIN_API_KEY kosong, `gate` = '' → `if (gate && ...)` false →
- *   SEMUA request dibiarkan lewat (open-gate). Itu critical.
- *
- * Pola baru:
- *   - `checkAdminGate(req)` mengembalikan { ok, code, error }.
- *   - Kalau ADMIN_API_KEY TIDAK diset di env → **fail-closed** → 503 (server
- *     misconfigured), BUKAN biarkan lewat.
- *   - Perbandingan header pakai `timingSafeEqual` (constant-time) biar gak
- *     bocorin panjang/isi key lewat timing.
- *
- * CATATAN (konteks pemilik): login admin resmi masih DITUNDA — ini bukan
- * pengganti auth, cuma pematokan gate eksisting biar gak terbuka. Upgrade
- * ke JWT admin (JWT_SECRET sudah disiapkan di env) = follow-up terpisah.
+ * Autentikasi admin sungguhan: sesi lahir hanya dari POST /api/login
+ * (password env CONTROL_ADMIN_PASSWORD) sebagai cookie HttpOnly, atau
+ * session token turunan sesi itu via header x-session-key.
+ * Fallback x-admin-key DICABUT — ADMIN_API_KEY tidak pernah diterima
+ * dari klien, hanya dipakai server sebagai kunci tanda tangan sesi.
  */
-
-import { timingSafeEqual, createHmac } from 'node:crypto';
 import { validateSessionToken } from './_token.js';
+import { checkSessionCookie } from './_auth.js';
 
-const ADMIN_KEY = process.env.ADMIN_API_KEY || '';
-
-/**
- * Cek apakah kredensial yang masuk valid. Prioritas: x-session-key (time-limited,
- * di-generate server-side) → fallback x-admin-key (legacy, untuk backward compat).
- *
- * Sesuai logika audit: ADMIN_API_KEY seharusnya TIDAK PERNAH dikirim dari browser.
- * Fungsi ini tetap ada untuk cadangan environment yang belum migrasi penuh.
- */
 export function checkAdminGate(req) {
-  // Fail-closed: kalau admin key belum di-set, jangan pernah biarkan request lewat.
-  if (!ADMIN_KEY) {
-    return { ok: false, code: 503, error: 'server_not_configured' };
-  }
+  const adminKey = process.env.ADMIN_API_KEY || '';
+  if (!adminKey) return { ok: false, code: 503, error: 'server_not_configured' };
 
-  // ── Prioritas 1: x-session-key (time-limited, derivasi admin key, tidak diekspos) ──
+  const cookie = checkSessionCookie(req);
+  if (cookie.ok) return { ok: true };
+
   const sessionKey = req.headers['x-session-key'];
   if (typeof sessionKey === 'string' && sessionKey.length > 0) {
-    const v = validateSessionToken(ADMIN_KEY, sessionKey);
+    const v = validateSessionToken(adminKey, sessionKey);
     if (v.ok) return { ok: true };
     if (v.error === 'token_expired') return { ok: false, code: 401, error: 'token_expired', refresh: true };
-    if (v.error === 'unauthorized') return { ok: false, code: 401, error: 'token_unauthorized', refresh: true };
-    return v;
-  }
-
-  // ── Prioritas 2: x-admin-key (legacy — fallback, segera dihilangkan) ──
-  const supplied = req.headers['x-admin-key'];
-  if (typeof supplied === 'string' && supplied.length > 0) {
-    const a = Buffer.from(supplied, 'utf8');
-    const b = Buffer.from(ADMIN_KEY, 'utf8');
-    const equal = a.length === b.length && timingSafeEqual(a, b);
-    if (equal) return { ok: true };
+    return { ok: false, code: 401, error: 'token_unauthorized', refresh: true };
   }
 
   return { ok: false, code: 401, error: 'unauthorized' };

@@ -10,8 +10,10 @@
  *     dan dikirim via header `x-admin-key` pada setiap request — siapa pun yang
  *     membuka DevTools bisa mencuri kunci ini.
  *   Sekarang:  browser mengambil session token pendek (time-limited, 24 jam)
- *     via GET /api/token. Token di-derivasi dari ADMIN_API_KEY server-side dan
- *     kadaluarsa otomatis. Tidak ada state server (validasi murni HMAC crypto).
+ *     via GET /api/token (digate cookie login HttpOnly). Token HANYA di memori
+ *     tab ini — tidak pernah ke localStorage/sessionStorage; sisa token lama
+ *     di storage dibersihkan saat modul dimuat. Reload = ambil token baru
+ *     memakai cookie HttpOnly yang sama.
  *
  * Hasil: { ok, status, data, text }
  *   - data : JSON parsed (null kalau respons kosong / bukan JSON)
@@ -19,55 +21,32 @@
  * =============================================================================
  */
 
-const TOKEN_STORAGE_KEY = 'kasirsolo:session_token';
-const TOKEN_EXPIRY_KEY  = 'kasirsolo:session_expires_at';
+// Kunci lama — hanya untuk dibersihkan, tidak pernah ditulis lagi.
+const LEGACY_TOKEN_KEYS = ['kasirsolo:session_token', 'kasirsolo:session_expires_at'];
 const TOKEN_REFRESH_BUFFER_MS = 5 * 60 * 1000; // refresh 5 menit sebelum expire
 const MAX_REFRESH_RETRIES = 2;
 
-let currentToken    = null;
+let currentToken    = null; // memori saja
 let currentExpiresAt = 0;
 let refreshInFlight = false;
 
 // ── Session token helpers ──────────────────────────────────────────────────────
 
-function readStoredToken() {
-  try {
-    const t = (typeof window !== 'undefined')
-      ? (window.localStorage?.getItem(TOKEN_STORAGE_KEY) || window.sessionStorage?.getItem(TOKEN_STORAGE_KEY))
-      : null;
-    if (!t) return null;
-    currentToken = t;
-    const exp = (typeof window !== 'undefined')
-      ? (window.localStorage?.getItem(TOKEN_EXPIRY_KEY) || window.sessionStorage?.getItem(TOKEN_EXPIRY_KEY))
-      : null;
-    currentExpiresAt = exp ? parseInt(exp, 10) : 0;
-    return t;
-  } catch { return null; }
+/** Hapus sisa token versi lama dari local/sessionStorage. */
+function clearLegacyTokenStorage() {
+  for (const api of ['localStorage', 'sessionStorage']) {
+    try {
+      const store = typeof window !== 'undefined' && window[api];
+      if (store) for (const key of LEGACY_TOKEN_KEYS) store.removeItem(key);
+    } catch { /* storage tidak tersedia */ }
+  }
 }
 
-function writeStoredToken(token, expiresAt) {
-  try {
-    const ls = typeof window !== 'undefined' && window.localStorage;
-    const ss = typeof window !== 'undefined' && window.sessionStorage;
-    const val = String(expiresAt);
-    if (ls)  ls.setItem(TOKEN_STORAGE_KEY, token);
-    if (ls)  ls.setItem(TOKEN_EXPIRY_KEY,  val);
-    if (ss)  ss.setItem(TOKEN_STORAGE_KEY, token);
-    if (ss)  ss.setItem(TOKEN_EXPIRY_KEY,  val);
-  } catch { /* quota exceeded silently */ }
-}
-
+/** Lupakan token di memori + bersihkan sisa storage lama. */
 function clearStoredToken() {
-  try {
-    ['localStorage', 'sessionStorage'].forEach((api) => {
-      try {
-        if (typeof window !== 'undefined' && window[api]) {
-          window[api].removeItem(TOKEN_STORAGE_KEY);
-          window[api].removeItem(TOKEN_EXPIRY_KEY);
-        }
-      } catch {}
-    });
-  } catch {}
+  currentToken = null;
+  currentExpiresAt = 0;
+  clearLegacyTokenStorage();
 }
 
 /** Cek apakah token terkini masih valid (ada buffer sebelum expire). */
@@ -98,13 +77,19 @@ export async function refreshSessionToken(force = false) {
 
   refreshInFlight = (async () => {
     try {
-      const r = await fetch('/api/token', {
+      let r = await fetch('/api/token', {
         method: 'GET',
+        credentials: 'same-origin',
         headers: { Accept: 'application/json' },
         // Bypass service worker agar token request selalu fresh
         cache: 'no-store'
       });
 
+      if (r.status === 401) {
+        // Belum login admin — tampilkan layar login, lalu coba lagi sekali.
+        await showAdminLogin();
+        r = await fetch('/api/token', { method: 'GET', credentials: 'same-origin', headers: { Accept: 'application/json' }, cache: 'no-store' });
+      }
       if (!r.ok) {
         const body = await r.json().catch(() => ({}));
         throw new Error(body?.error || `HTTP ${r.status}`);
@@ -115,9 +100,8 @@ export async function refreshSessionToken(force = false) {
         throw new Error('respons token tidak valid');
       }
 
-      currentToken     = data.token;
+      currentToken     = data.token; // memori saja, tidak disimpan ke storage
       currentExpiresAt = data.expiresAt;
-      writeStoredToken(currentToken, currentExpiresAt);
       return;
     } catch (e) {
       console.warn('[api] refreshSessionToken gagal:', e);
@@ -133,12 +117,70 @@ export async function refreshSessionToken(force = false) {
 
 // Initialize token saat module dimuat (tanpa blocking UI)
 (async function initToken() {
-  readStoredToken();
+  clearLegacyTokenStorage();
   if (!isSessionTokenValid()) {
     // Jangan block — refresh lazy (hanya pertama kali / setelah expiry)
     refreshSessionToken().catch(() => {});
   }
 })();
+
+
+// ── Layar login admin (custom, tanpa dialog bawaan browser) ──────────────────
+let loginPromise = null;
+export function showAdminLogin() {
+  if (loginPromise) return loginPromise;
+  loginPromise = new Promise((resolve) => {
+    const overlay = document.createElement('div');
+    overlay.style.cssText = 'position:fixed;inset:0;z-index:9999;display:flex;align-items:center;justify-content:center;background:rgba(20,12,6,.72);backdrop-filter:blur(6px);padding:20px';
+    overlay.innerHTML = `
+      <form style="background:#fff;border-radius:20px;padding:28px;max-width:360px;width:100%;box-shadow:0 24px 60px rgba(0,0,0,.35);font-family:inherit">
+        <h2 style="margin:0 0 6px;font-size:20px">Control KasirSolo</h2>
+        <p style="margin:0 0 18px;color:#6B5F54;font-size:14px">Masuk dengan kata sandi admin.</p>
+        <input type="password" autocomplete="current-password" placeholder="Kata sandi admin" required
+          style="width:100%;box-sizing:border-box;padding:13px 14px;border:1px solid #ECE1D3;border-radius:12px;font-size:16px;margin-bottom:12px">
+        <p data-err style="display:none;color:#D2483A;font-size:13px;margin:0 0 12px"></p>
+        <button type="submit" style="width:100%;padding:13px;border:0;border-radius:12px;background:linear-gradient(135deg,#FDBA5C,#F5821F,#D6501C);color:#fff;font-weight:700;font-size:15px;cursor:pointer">Masuk</button>
+      </form>`;
+    document.body.appendChild(overlay);
+    const form = overlay.querySelector('form');
+    const input = overlay.querySelector('input');
+    const err = overlay.querySelector('[data-err]');
+    input.focus();
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      err.style.display = 'none';
+      try {
+        const r = await fetch('/api/login', {
+          method: 'POST', credentials: 'same-origin',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ password: input.value })
+        });
+        if (!r.ok) {
+          const b = await r.json().catch(() => ({}));
+          err.textContent = b.error === 'server_not_configured'
+            ? 'Login admin belum dikonfigurasi di server (CONTROL_ADMIN_PASSWORD).'
+            : b.error === 'too_many_attempts' ? 'Terlalu banyak percobaan. Coba lagi nanti.'
+            : 'Kata sandi salah.';
+          err.style.display = 'block';
+          return;
+        }
+        overlay.remove();
+        loginPromise = null;
+        resolve();
+      } catch {
+        err.textContent = 'Tidak bisa menghubungi server.';
+        err.style.display = 'block';
+      }
+    });
+  });
+  return loginPromise;
+}
+
+export async function adminLogout() {
+  clearStoredToken();
+  try { await fetch('/api/logout', { method: 'POST', credentials: 'same-origin' }); } catch {}
+  location.reload();
+}
 
 // ── API functions ─────────────────────────────────────────────────────────────
 
@@ -149,6 +191,7 @@ export async function supabaseFetch(path, { method = 'GET', data, headers = {} }
   while (retries < MAX_REFRESH_RETRIES) {
     const r = await fetch('/api/rest', {
       method: 'POST',
+      credentials: 'same-origin',
       headers: {
         ...hdrs,
         ...(Object.keys(headers).length ? headers : {})
@@ -186,15 +229,18 @@ export async function supabaseFetch(path, { method = 'GET', data, headers = {} }
   return { ok: false, status: 401, data: { error: 'token_refresh_exhausted' }, text: null };
 }
 
-export async function supabaseStorageSign(bucket, objectPath) {
+export async function supabaseStorageSign(bucket, objectPath, unitId, orderId) {
   const hdrs = await authHeaders();
   let retries = 0;
 
   while (retries < MAX_REFRESH_RETRIES) {
     const r = await fetch('/api/rest', {
       method: 'POST',
+      credentials: 'same-origin',
       headers: { ...hdrs, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ storageSign: true, bucket, path: objectPath })
+      // `unitId` wajib untuk bukti: server hanya menandatangani objek yang
+      // path-nya cocok dengan baris `clients` milik unit tersebut.
+      body: JSON.stringify({ storageSign: true, bucket, path: objectPath, unitId: unitId || '', orderId: orderId || '' })
     });
 
     if (r.status === 401) {
@@ -231,6 +277,7 @@ export async function supabaseStorageUpload(bucket, file) {
 
     const r = await fetch('/api/rest', {
       method: 'POST',
+      credentials: 'same-origin',
       headers: { ...hdrs, 'Content-Type': 'application/json' },
       body: JSON.stringify({
         storage: true,
@@ -273,6 +320,7 @@ export async function controlApi(path, payload) {
   while (retries < MAX_REFRESH_RETRIES) {
     const r = await fetch(path, {
       method: 'POST',
+      credentials: 'same-origin',
       headers: { ...hdrs, 'Content-Type': 'application/json' },
       body: JSON.stringify(payload || {})
     });
@@ -309,6 +357,7 @@ export async function licenseApi(action, payload) {
   while (retries < MAX_REFRESH_RETRIES) {
     const r = await fetch('/api/license', {
       method: 'POST',
+      credentials: 'same-origin',
       headers: {
         ...hdrs,
         'Content-Type': 'application/json'

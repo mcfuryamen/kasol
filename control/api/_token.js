@@ -18,8 +18,10 @@
 
 import { createHmac, randomUUID, timingSafeEqual } from 'node:crypto';
 
-/** Default TTL: 24 jam (ms) */
-export const SESSION_TTL_MS = 24 * 60 * 60 * 1000;
+/** TTL sesi: 400 hari (batas Max-Age cookie browser) dan digeser
+ *  maju tiap /api/token dipanggil, jadi sesi praktis tersimpan
+ *  sampai pemilik klik Keluar/logout — keputusan pemilik. */
+export const SESSION_TTL_MS = 400 * 24 * 60 * 60 * 1000;
 
 /**
  * Hitung signature HMAC-SHA256 dari payload JSON terurut menggunakan ADMIN_KEY.
@@ -29,7 +31,7 @@ export const SESSION_TTL_MS = 24 * 60 * 60 * 1000;
  */
 export function signPayload(adminKey, payload) {
   return createHmac('sha256', adminKey)
-    .update(JSON.stringify(payload))
+    .update('kasol-control-session-v2:' + JSON.stringify(payload))
     .digest('base64url');
 }
 

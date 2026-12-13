@@ -2,12 +2,14 @@
  * Control Center Kasir Solo — Auth Module
  * Login/logout, session management
  *
- * CATATAN: Login sengaja dinonaktifkan — dashboard langsung terbuka.
+ * Login admin sungguhan di server (/api/login, cookie HttpOnly); layar
+ * login ditampilkan js/api.js saat sesi belum ada.
  * Rencana upgrade: Supabase Auth / JWT admin (JWT_SECRET sudah disiapkan di env)
  * supaya ADMIN_API_KEY tidak perlu lagi dikirim dari browser.
  */
 
 import { showToast } from './toast.js';
+import { adminLogout } from './api.js';
 
 let appEl = null;
 let logoutBtn = null;
@@ -29,7 +31,7 @@ export function initAuth() {
 }
 
 /**
- * Show app — login di-bypass sampai auth beneran diimplementasi.
+ * Show app — data hanya termuat setelah login admin (gate server).
  */
 function showApp() {
   appEl.classList.add('show');
@@ -42,5 +44,5 @@ function showApp() {
  * NOTE: Login di-bypass, jadi logout tidak kembali ke layar login.
  */
 function doLogout() {
-  showToast('Login belum aktif — dashboard tetap terbuka', 2000, 'info');
+  adminLogout();
 }
