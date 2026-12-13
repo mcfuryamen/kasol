@@ -98,13 +98,73 @@ export function blueprintPackageIsFree(pkg: unknown): boolean {
 export type BlueprintMaterialAccess = "gratis" | "berbayar";
 export function blueprintMaterialAccess(packages: unknown): BlueprintMaterialAccess {
   const pkgs = row(packages);
-  const base = pkgs.blueprint;
-  return blueprintPackageIsFree(base) ? "gratis" : "berbayar";
+  /* Paket dasar yang DIHAPUS tidak sama dengan paket dasar gratis:
+     materi hanya gratis bila paket Blueprint Saja memang ada dan
+     harganya kosong. Paket aplikasi/template yang tersisa tetap
+     berbayar, tidak ikut jadi gratis. */
+  return Object.prototype.hasOwnProperty.call(pkgs, "blueprint")
+    && blueprintPackageIsFree(pkgs.blueprint)
+    ? "gratis"
+    : "berbayar";
 }
 export function blueprintMaterialAccessLabel(packages: unknown): string {
+  if (Object.keys(row(packages)).length === 0) return "Belum ada paket harga";
   return blueprintMaterialAccess(packages) === "gratis"
     ? "Gratis · materi bisa dibuka"
     : "Berbayar · materi sesudah pembayaran terverifikasi";
+}
+
+/** Paket harga yang sengaja dihapus pemilik. Penandanya disimpan di
+    entri katalog + meta.pricing dokumen CMS supaya paket yang sama
+    tidak dihidupkan lagi dari sumber satunya saat sinkron/tayang,
+    dan supaya paket baku yang dihapus dari blueprint yang belum
+    punya harga tidak tampil lagi sebagai baris bawaan. Label ikut
+    disimpan supaya paket bisa ditambah kembali dengan nama semula. */
+export type DeletedBlueprintPackage = { key: string; label: string };
+export function normalizeDeletedBlueprintPackages(
+  ...sources: unknown[]
+): DeletedBlueprintPackage[] {
+  const byKey = new Map<string, DeletedBlueprintPackage>();
+  for (const source of sources) {
+    const r = row(source);
+    const pricing = row(r.pricing);
+    const lists = [
+      r.deletedPackages, r.deletedPackageKeys,
+      pricing.deletedPackages, pricing.deletedPackageKeys,
+    ];
+    for (const list of lists) {
+      for (const entry of arr(list)) {
+        const item = row(entry);
+        const key = text(typeof entry === "string" ? entry : item.key);
+        if (!key || byKey.has(key)) continue;
+        byKey.set(key, { key, label: text(item.label) || key });
+      }
+    }
+  }
+  return [...byKey.values()];
+}
+/** Buang paket terhapus dari daftar paket, tanpa mengubah sisanya. */
+export function withoutDeletedBlueprintPackages<T extends BlueprintRow>(
+  packages: Record<string, T>,
+  deleted: DeletedBlueprintPackage[],
+): Record<string, T> {
+  if (deleted.length === 0) return packages;
+  const gone = new Set(deleted.map((d) => d.key));
+  return Object.fromEntries(
+    Object.entries(packages).filter(([key]) => !gone.has(key)),
+  ) as Record<string, T>;
+}
+/** Tulis penanda paket terhapus ke entri katalog; kosong menghapus
+    field-nya, bukan menyimpan daftar kosong. */
+export function withDeletedBlueprintPackages<T extends BlueprintRow>(
+  entry: T, deleted: DeletedBlueprintPackage[],
+): T {
+  const next = { ...entry } as BlueprintRow;
+  const clean = normalizeDeletedBlueprintPackages({ deletedPackages: deleted });
+  if (clean.length > 0) next.deletedPackages = clean;
+  else delete next.deletedPackages;
+  delete next.deletedPackageKeys;
+  return next as T;
 }
 
 /** Estimasi usaha blueprint (modal, margin, BEP, balik modal).

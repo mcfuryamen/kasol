@@ -15,12 +15,15 @@ import {
   blueprintPackageIsFree,
   blueprintPackagePrice,
   blueprintSyncIssues,
+  normalizeDeletedBlueprintPackages,
   publishableContentError,
   revisionBaseSlug,
   syncCatalogEntries,
   withBlueprintCategory,
   withBlueprintEstimate,
   withBlueprintImage,
+  withDeletedBlueprintPackages,
+  withoutDeletedBlueprintPackages,
 } from "../design-src/blueprint-sync.ts";
 
 assert.equal(revisionBaseSlug("es-teh-jumbo-optimasi-1"), "es-teh-jumbo");
@@ -160,15 +163,43 @@ assert.equal(blueprintPackagePrice({ price: "" }), null);
 assert.equal(blueprintPackagePrice({ price: 0 }), null);
 assert.equal(blueprintPackagePrice({ price: 79000 }), 79000);
 assert.equal(blueprintPackageIsFree({}), true);
-assert.equal(blueprintMaterialAccess({}), "gratis");
+assert.equal(blueprintMaterialAccess({}), "berbayar");
 assert.equal(blueprintMaterialAccess({
   blueprint: { price: null }, blueprint_app: { price: 199000 },
 }), "gratis");
 assert.equal(blueprintMaterialAccess({ blueprint: { price: 79000 } }), "berbayar");
-assert.equal(blueprintMaterialAccess({ blueprint_app: { price: 199000 } }), "gratis");
+/* Paket dasar yang dihapus tidak membuat paket aplikasi ikut gratis. */
+assert.equal(blueprintMaterialAccess({ blueprint_app: { price: 199000 } }), "berbayar");
+assert.equal(blueprintMaterialAccessLabel({}), "Belum ada paket harga");
 assert.equal(
   blueprintMaterialAccessLabel({ blueprint: { price: null } }),
   "Gratis · materi bisa dibuka",
+);
+
+/* Hapus paket harga: penanda katalog + meta.pricing digabung,
+   paket terhapus dibuang dari daftar dan tidak hidup lagi. */
+const deletedPkgs = normalizeDeletedBlueprintPackages(
+  { deletedPackages: [{ key: "blueprint_app", label: "Blueprint + Aplikasi" }] },
+  { pricing: { deletedPackages: ["blueprint_app", { key: "custom", label: "Paket Khusus" }] } },
+);
+assert.deepEqual(deletedPkgs, [
+  { key: "blueprint_app", label: "Blueprint + Aplikasi" },
+  { key: "custom", label: "Paket Khusus" },
+]);
+assert.deepEqual(
+  withoutDeletedBlueprintPackages(
+    { blueprint: { price: null }, blueprint_app: { price: 199000 }, custom: { price: 1 } },
+    deletedPkgs,
+  ),
+  { blueprint: { price: null } },
+);
+assert.deepEqual(
+  withDeletedBlueprintPackages({ slug: "x" }, deletedPkgs),
+  { slug: "x", deletedPackages: deletedPkgs },
+);
+assert.deepEqual(
+  withDeletedBlueprintPackages({ slug: "x", deletedPackages: deletedPkgs }, []),
+  { slug: "x" },
 );
 
 console.log("blueprint-sync: semua lolos");

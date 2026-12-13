@@ -595,6 +595,24 @@ textarea.form-input{resize:vertical;min-height:82px}
 .blueprint-price-inline{display:flex;align-items:center;flex-wrap:wrap;gap:6px;min-width:0}
 .blueprint-price-inline .inline-edit-box{flex:1 1 150px}
 .blueprint-price-before{color:var(--muted);font-weight:600;text-decoration:line-through}
+/* Hapus paket harga: ikon senyap di ujung baris, konfirmasi sebaris
+   (bukan dialog bawaan browser), tambah kembali berupa chip kecil. */
+.blueprint-package-delete{flex:0 0 auto;width:32px;height:32px;display:inline-grid;
+  place-items:center;border:0;border-radius:9px;background:none;color:var(--muted);
+  cursor:pointer;opacity:.65}
+.blueprint-package-delete:hover{color:var(--red);background:var(--surface2);opacity:1}
+.blueprint-package-delete:disabled{cursor:default;opacity:.35}
+.blueprint-package-delete:focus-visible{outline:2px solid var(--blue);outline-offset:1px}
+.blueprint-package-delete-confirm{display:inline-flex;align-items:center;flex-wrap:wrap;
+  gap:6px;font-size:12.5px;font-weight:650;color:var(--muted)}
+.blueprint-package-delete-btn{min-height:32px;padding:0 11px;border:1px solid var(--line);
+  border-radius:9px;background:var(--surface);color:var(--ink);font:inherit;
+  font-size:12.5px;font-weight:700;cursor:pointer}
+.blueprint-package-delete-btn.danger{border-color:var(--red);color:var(--red)}
+.blueprint-package-delete-btn:disabled{cursor:default;opacity:.5}
+.blueprint-package-delete-btn:focus-visible{outline:2px solid var(--blue);outline-offset:1px}
+.blueprint-package-add{display:flex;flex-wrap:wrap;gap:6px;min-width:0}
+.blueprint-package-add .inline-edit-chip:disabled{cursor:default;opacity:.5}
 /* Baris Gambar: thumbnail kecil di kiri nama file; diklik baru
    gambar ukuran asli tampil di overlay. */
 .blueprint-image-inline{display:flex;align-items:center;gap:11px;min-width:0}

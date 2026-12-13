@@ -21,6 +21,10 @@ import {
   blueprintEstimate,
   blueprintImageUrl,
   blueprintPublicKey,
+  normalizeDeletedBlueprintPackages,
+  type DeletedBlueprintPackage,
+  withDeletedBlueprintPackages,
+  withoutDeletedBlueprintPackages,
   blueprintSyncIssues,
   publicChapterCount,
   publishableContentError,
@@ -1123,36 +1127,44 @@ async function saveBlueprintCms(args: {
     now,
     patchPrimary: (e) => {
       const oldPkgs = (e.packages ?? {}) as Record<string, Row>;
-      const packages: Record<string, Row> = { ...oldPkgs };
+      /* Paket yang sengaja dihapus tidak dihidupkan lagi dari
+         meta.pricing maupun sisa entri katalog lama. */
+      const deleted = normalizeDeletedBlueprintPackages(e, oldMeta);
+      const packages: Record<string, Row> = {
+        ...withoutDeletedBlueprintPackages(oldPkgs, deleted),
+      };
       for (const [pkgKey, metaPkg] of Object.entries(pricingPackages)) {
-        if (!Object.prototype.hasOwnProperty.call(oldPkgs, pkgKey)) {
+        if (!Object.prototype.hasOwnProperty.call(packages, pkgKey)
+          && !deleted.some((d) => d.key === pkgKey)) {
           packages[pkgKey] = { ...metaPkg, price: metaPkg.price ?? null };
         }
       }
       const { duplicateOf: _duplicateOf, ...restEntry } = e;
-      return withBlueprintEstimate(withBlueprintCategory(withBlueprintImage({
+      return withDeletedBlueprintPackages(withBlueprintEstimate(withBlueprintCategory(withBlueprintImage({
         ...restEntry,
         key: String(e.key ?? "") || catalogKey,
         name: args.title.trim() || e.name || slug,
         bundleApp: e.bundleApp || pricing.bundleApp || oldMeta.bundleApp || "",
         chapterCount: chapterCount || e.chapterCount || 0,
         packages,
-      }, imageUrl || blueprintImageUrl(e)), category || blueprintCategory(e)), blueprintEstimate(oldMeta, e));
+      }, imageUrl || blueprintImageUrl(e)), category || blueprintCategory(e)), blueprintEstimate(oldMeta, e)),
+      deleted.filter((d) => !Object.prototype.hasOwnProperty.call(packages, d.key)));
     },
     createPrimary: () => {
       const maxOrder = catalog.reduce(
         (m, e) => Math.max(m, Number((e as Row)?.orderIndex ?? 0) || 0), 0,
       );
-      return withBlueprintEstimate(withBlueprintCategory(withBlueprintImage({
+      const deleted = normalizeDeletedBlueprintPackages(oldMeta);
+      return withDeletedBlueprintPackages(withBlueprintEstimate(withBlueprintCategory(withBlueprintImage({
         key: catalogKey,
         slug,
         name: args.title.trim() || slug,
         description: String(oldMeta.description ?? oldMeta.tagline ?? ""),
         bundleApp: String(pricing.bundleApp ?? oldMeta.bundleApp ?? ""),
         chapterCount,
-        packages: pricingPackages,
+        packages: withoutDeletedBlueprintPackages(pricingPackages, deleted),
         orderIndex: maxOrder + 1,
-      }, imageUrl), category), estimate);
+      }, imageUrl), category), estimate), deleted);
     },
   });
   /* Entri katalog revisi optimasi blueprint ini juga disembunyikan:
@@ -1264,6 +1276,12 @@ async function saveBlueprintPrices(args: {
   bundleApp?: string;
   tayang?: boolean;
   packages: Record<string, { label?: string; price: number | null; priceBefore: number | null }>;
+  /* Paket yang sengaja dihapus; daftar paket di atas adalah daftar
+     akhir, paket yang tidak ada di dalamnya ikut terhapus dari
+     katalog + meta.pricing dan ditandai di sini supaya tidak
+     dihidupkan lagi saat sinkron. Paket yang ditambah kembali
+     (ada di packages) otomatis lepas dari daftar ini. */
+  deletedPackages?: DeletedBlueprintPackage[];
 }) {
   const rowsIn = await getRows(
     "/rest/v1/site_content?select=key,value&key=eq.ide_bisnis_catalog",
@@ -1280,6 +1298,16 @@ async function saveBlueprintPrices(args: {
   for (const [key, pkg] of Object.entries(args.packages)) {
     packages[key] = { label: pkg.label ?? key, price: pkg.price, priceBefore: pkg.priceBefore };
   }
+  const catalogKey = args.key || `IB-${args.slug.toUpperCase()}`;
+  const deletedPackages = normalizeDeletedBlueprintPackages(
+    { deletedPackages: args.deletedPackages ?? [] },
+    (docs[0]?.meta ?? {}) as Row,
+    ...catalog.filter((entry) => {
+      const e = (entry ?? {}) as Row;
+      return String(e.slug ?? "").toLowerCase() === args.slug.toLowerCase()
+        || String(e.key ?? "").toUpperCase() === catalogKey.toUpperCase();
+    }),
+  ).filter((d) => !Object.prototype.hasOwnProperty.call(args.packages, d.key));
   /* Satu entri utama per slug/key; entri dobel disembunyikan
      berpenanda duplicateOf, tidak dihapus. Blueprint di luar katalog:
      simpan harga membuat entri katalognya (draft tetap tidak tampil). */
@@ -1292,7 +1320,9 @@ async function saveBlueprintPrices(args: {
     now,
     patchPrimary: (e) => {
       const oldPkgs = (e.packages ?? {}) as Record<string, Row>;
-      const merged: Record<string, Row> = { ...oldPkgs };
+      /* Daftar paket dari UI adalah daftar akhir: paket lama yang
+         tidak dikirim lagi berarti dihapus, bukan dipertahankan. */
+      const merged: Record<string, Row> = {};
       for (const [key, pkg] of Object.entries(args.packages)) {
         merged[key] = {
           ...(oldPkgs[key] ?? {}),
@@ -1302,20 +1332,21 @@ async function saveBlueprintPrices(args: {
         };
       }
       const { duplicateOf: _duplicateOf, ...restEntry } = e;
-      return withBlueprintEstimate(withBlueprintCategory(withBlueprintImage({
+      return withDeletedBlueprintPackages(withBlueprintEstimate(withBlueprintCategory(withBlueprintImage({
         ...restEntry,
         key: String(e.key ?? "") || args.key || `IB-${args.slug.toUpperCase()}`,
         name: args.name || e.name || args.slug,
         bundleApp: args.bundleApp || e.bundleApp || "",
         chapterCount: args.chapterCount || e.chapterCount || 0,
         packages: merged,
-      }, imageUrl || blueprintImageUrl(e)), category || blueprintCategory(e)), blueprintEstimate(estimate, e));
+      }, imageUrl || blueprintImageUrl(e)), category || blueprintCategory(e)), blueprintEstimate(estimate, e)),
+      deletedPackages);
     },
     createPrimary: () => {
       const maxOrder = catalog.reduce(
         (m, e) => Math.max(m, Number((e as Row)?.orderIndex ?? 0) || 0), 0,
       );
-      return withBlueprintEstimate(withBlueprintCategory(withBlueprintImage({
+      return withDeletedBlueprintPackages(withBlueprintEstimate(withBlueprintCategory(withBlueprintImage({
         key: args.key || `IB-${args.slug.toUpperCase()}`,
         slug: args.slug,
         name: args.name || args.slug,
@@ -1324,7 +1355,7 @@ async function saveBlueprintPrices(args: {
         chapterCount: args.chapterCount ?? 0,
         packages,
         orderIndex: maxOrder + 1,
-      }, imageUrl), category), estimate);
+      }, imageUrl), category), estimate), deletedPackages);
     },
   });
   if (rowsIn.length) {
@@ -1340,7 +1371,7 @@ async function saveBlueprintPrices(args: {
     const oldMeta = (docs[0]?.meta ?? {}) as Row;
     const oldPricing = (oldMeta.pricing ?? {}) as Row;
     const oldPricingPackages = (oldPricing.packages ?? {}) as Record<string, Row>;
-    const pricingPackages: Record<string, Row> = { ...oldPricingPackages };
+    const pricingPackages: Record<string, Row> = {};
     for (const [key, pkg] of Object.entries(args.packages)) {
       pricingPackages[key] = {
         ...(oldPricingPackages[key] ?? {}),
@@ -1349,6 +1380,10 @@ async function saveBlueprintPrices(args: {
         priceBefore: pkg.priceBefore,
       };
     }
+    const {
+      deletedPackages: _oldDeleted, deletedPackageKeys: _oldDeletedKeys,
+      ...restPricing
+    } = oldPricing;
     await rest(
       "PATCH",
       `/rest/v1/ide_bisnis_cms_documents?slug=eq.${encodeURIComponent(args.slug)}`,
@@ -1356,10 +1391,11 @@ async function saveBlueprintPrices(args: {
         meta: {
           ...oldMeta,
           pricing: {
-            ...oldPricing,
+            ...restPricing,
             bundleApp: args.bundleApp
               || String(oldPricing.bundleApp ?? oldMeta.bundleApp ?? ""),
             packages: pricingPackages,
+            ...(deletedPackages.length > 0 ? { deletedPackages } : {}),
           },
         },
         updated_at: now,

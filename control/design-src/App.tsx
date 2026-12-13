@@ -29,6 +29,9 @@ import {
   blueprintPackageIsFree,
   blueprintPackagePrice,
   blueprintPublicKey,
+  normalizeDeletedBlueprintPackages,
+  type DeletedBlueprintPackage,
+  withoutDeletedBlueprintPackages,
   blueprintSyncIssues,
   publicChapterCount,
   revisionBaseSlug,
@@ -4047,6 +4050,9 @@ type BlueprintItem = {
      fallback estimate entri katalog. */
   estimate: BlueprintEstimate;
   packages: Record<string, Row>;
+  /* Paket harga yang sengaja dihapus (penanda katalog/meta);
+     tidak ditampilkan dan tidak dihidupkan lagi saat sinkron. */
+  deletedPackages: DeletedBlueprintPackage[];
   catalog: Row | null;
   cms: Row | null;
   /* Status HANYA dari baris ide_bisnis_cms_documents
@@ -4082,10 +4088,19 @@ const packageEntries = (packages: Record<string, Row>): [string, Row][] => {
   ];
   return keys.map((k) => [k, packages[k] ?? {}]);
 };
+/* Paket yang benar-benar ditawarkan: paket tersimpan, atau tiga
+   paket baku untuk blueprint yang belum pernah diatur harganya.
+   Bila semua paket sengaja dihapus, daftarnya kosong jujur — paket
+   baku tidak dimunculkan lagi. */
+const effectiveBlueprintPackages = (item: BlueprintItem): Record<string, Row> =>
+  Object.keys(item.packages).length > 0
+    ? item.packages
+    : item.deletedPackages.length > 0
+      ? {}
+      : withoutDeletedBlueprintPackages(DEFAULT_BLUEPRINT_PACKAGES, item.deletedPackages);
 const blueprintPriceSummary = (item: BlueprintItem): string => {
-  const entries = packageEntries(
-    Object.keys(item.packages).length > 0 ? item.packages : DEFAULT_BLUEPRINT_PACKAGES,
-  );
+  const entries = packageEntries(effectiveBlueprintPackages(item));
+  if (entries.length === 0) return "Belum ada paket";
   const prices = entries.map(([, pkg]) => blueprintPackageIsFree(pkg) ? 0 : blueprintPackagePrice(pkg)!);
   const lo = Math.min(...prices);
   const hi = Math.max(...prices);
@@ -4116,6 +4131,7 @@ function buildBlueprintItems(d: Bootstrap): BlueprintItem[] {
     category: "",
     estimate: { ...EMPTY_BLUEPRINT_ESTIMATE },
     packages: {},
+    deletedPackages: [],
     catalog: null,
     cms: null,
     status: "belum",
@@ -4171,7 +4187,10 @@ function buildBlueprintItems(d: Bootstrap): BlueprintItem[] {
     item.imageUrl = blueprintImageUrl(primary);
     item.category = blueprintCategory(primary);
     item.estimate = blueprintEstimate(primary);
-    item.packages = (primary.packages ?? {}) as Record<string, Row>;
+    item.deletedPackages = normalizeDeletedBlueprintPackages(primary);
+    item.packages = withoutDeletedBlueprintPackages(
+      (primary.packages ?? {}) as Record<string, Row>, item.deletedPackages,
+    );
     item.catalog = primary;
     item.inCatalog = true;
     item.duplicateCatalog.push(...sorted.slice(1));
@@ -4209,6 +4228,9 @@ function buildBlueprintItems(d: Bootstrap): BlueprintItem[] {
       existing.cms = doc;
       existing.status = status;
       if (s(doc.title)) existing.name = s(doc.title);
+      existing.deletedPackages = normalizeDeletedBlueprintPackages(
+        { deletedPackages: existing.deletedPackages }, meta,
+      );
       if (Object.keys(pricingPackages).length > 0) {
         const merged: Record<string, Row> = { ...pricingPackages };
         for (const [pkgKey, catalogPkg] of Object.entries(existing.packages)) {
@@ -4226,7 +4248,11 @@ function buildBlueprintItems(d: Bootstrap): BlueprintItem[] {
               : metaPkg.price ?? null,
           };
         }
-        existing.packages = merged;
+        existing.packages = withoutDeletedBlueprintPackages(merged, existing.deletedPackages);
+      } else {
+        existing.packages = withoutDeletedBlueprintPackages(
+          existing.packages, existing.deletedPackages,
+        );
       }
       if (!existing.bundleApp) existing.bundleApp = s(pricing.bundleApp ?? meta.bundleApp);
       /* Jumlah bab kanonis dari dokumen CMS (meta.counts.chapters);
@@ -4245,7 +4271,8 @@ function buildBlueprintItems(d: Bootstrap): BlueprintItem[] {
       item.imageUrl = blueprintImageUrl(meta);
       item.category = blueprintCategory(meta);
       item.estimate = blueprintEstimate(meta);
-      item.packages = pricingPackages;
+      item.deletedPackages = normalizeDeletedBlueprintPackages(meta);
+      item.packages = withoutDeletedBlueprintPackages(pricingPackages, item.deletedPackages);
       item.cms = doc;
       item.status = status;
     }
@@ -4471,10 +4498,12 @@ function InlineEditText({
     harga coret (bila ada, atau label samar untuk menambahnya) dan
     harga jual sama-sama diklik lalu diedit langsung di baris itu,
     tanpa sub-modal form dan tanpa tombol Ubah harga di footer.
-    Enter / klik luar menyimpan per nilai; kosongkan untuk menghapus.
-    Simpan tetap lewat api.saveBlueprintPrices dengan seluruh paket
-    supaya paket lain tidak hilang, termasuk blueprint draft yang
-    belum masuk katalog. */
+    Enter / klik luar menyimpan per nilai; kosongkan harga untuk
+    gratis. Ikon hapus di ujung baris menghapus paketnya sekalian
+    (bukan cuma harganya), dengan konfirmasi sebaris. Simpan tetap
+    lewat api.saveBlueprintPrices dengan daftar paket akhir supaya
+    paket lain tidak hilang, termasuk blueprint draft yang belum
+    masuk katalog. */
 const parseBlueprintPrice = (raw: string): number | null => {
   const text = raw.trim().replace(/^rp\s*/i, "").replace(/\s+/g, "");
   if (!text) return null;
@@ -4489,6 +4518,33 @@ const parseBlueprintPrice = (raw: string): number | null => {
 };
 const storedBlueprintPrice = (value: unknown): number | null =>
   value === null || value === undefined || s(value).trim() === "" ? null : n(value);
+
+/** Simpan daftar paket akhir (edit harga, hapus paket, tambah
+    kembali) lalu tunggu data segar sebelum baris lain dibuka lagi,
+    supaya edit berikutnya tidak menimpa nilai yang baru. */
+async function persistBlueprintPackages(
+  queryClient: ReturnType<typeof useQueryClient>,
+  item: BlueprintItem,
+  entries: [string, Row][],
+  deletedPackages: DeletedBlueprintPackage[],
+) {
+  await api.saveBlueprintPrices({
+    slug: item.slug,
+    name: item.name,
+    key: item.key,
+    chapterCount: item.chapterCount,
+    bundleApp: item.bundleApp,
+    tayang: item.status === "tayang",
+    packages: Object.fromEntries(entries.map(([key, entry]) => [key, {
+      label: s(entry.label) || key,
+      price: storedBlueprintPrice(entry.price),
+      priceBefore: storedBlueprintPrice(entry.priceBefore),
+    }])),
+    deletedPackages,
+  });
+  await queryClient.invalidateQueries({ queryKey: ["control-bootstrap"] })
+    .catch(() => undefined);
+}
 
 function BlueprintPackagePriceInline({
   item,
@@ -4506,38 +4562,48 @@ function BlueprintPackagePriceInline({
   onSavingFieldChange: (field: string | null) => void;
 }) {
   const queryClient = useQueryClient();
+  const [confirmingDelete, setConfirmingDelete] = useState(false);
   const label = s(pkg.label) || titleCase(packageKey);
   const saveField = async (field: "price" | "priceBefore", raw: string) => {
     const nextValue = parseBlueprintPrice(raw);
     onSavingFieldChange(`${packageKey}:${field}`);
     try {
-      await api.saveBlueprintPrices({
-        slug: item.slug,
-        name: item.name,
-        key: item.key,
-        chapterCount: item.chapterCount,
-        bundleApp: item.bundleApp,
-        tayang: item.status === "tayang",
-        packages: Object.fromEntries(entries.map(([key, entry]) => [key, {
-          label: s(entry.label) || key,
-          price: key === packageKey && field === "price"
-            ? nextValue
-            : storedBlueprintPrice(entry.price),
-          priceBefore: key === packageKey && field === "priceBefore"
-            ? nextValue
-            : storedBlueprintPrice(entry.priceBefore),
-        }])),
-      });
-      /* Tunggu data segar sebelum baris harga lain dibuka lagi,
-         supaya edit berikutnya tidak menimpa nilai yang baru. */
-      await queryClient.invalidateQueries({ queryKey: ["control-bootstrap"] })
-        .catch(() => undefined);
+      await persistBlueprintPackages(
+        queryClient,
+        item,
+        entries.map(([key, entry]) => [key, key === packageKey
+          ? { ...entry, [field]: nextValue }
+          : entry] as [string, Row]),
+        item.deletedPackages,
+      );
       const fieldLabel = field === "price" ? "Harga" : "Harga coret";
       pushToast("success", nextValue === null || nextValue === 0
         ? field === "price"
           ? `${label} ${item.name} sekarang gratis${packageKey === "blueprint" ? " — materi bisa dibuka" : ""}.`
           : `${fieldLabel} ${label} ${item.name} dikosongkan.`
         : `${fieldLabel} ${label} ${item.name} tersimpan: ${rp(nextValue)}.`);
+    } finally {
+      onSavingFieldChange(null);
+    }
+  };
+  const deletePackage = async () => {
+    onSavingFieldChange(`${packageKey}:delete`);
+    try {
+      await persistBlueprintPackages(
+        queryClient,
+        item,
+        entries.filter(([key]) => key !== packageKey),
+        normalizeDeletedBlueprintPackages(
+          { deletedPackages: item.deletedPackages },
+          { deletedPackages: [{ key: packageKey, label }] },
+        ),
+      );
+      setConfirmingDelete(false);
+      pushToast("success", `Paket ${label} ${item.name} dihapus.`);
+    } catch (e) {
+      pushToast("error", e instanceof Error
+        ? e.message
+        : `Paket ${label} belum bisa dihapus. Coba lagi.`);
     } finally {
       onSavingFieldChange(null);
     }
@@ -4572,6 +4638,105 @@ function BlueprintPackagePriceInline({
         disabled={Boolean(savingField && savingField !== `${packageKey}:price`)}
         onSave={(next) => saveField("price", next)}
       />
+      {confirmingDelete ? (
+        <span className="blueprint-package-delete-confirm" role="group"
+          aria-label={`Konfirmasi hapus paket ${label} ${item.name}`}>
+          <span>Hapus paket ini?</span>
+          <button
+            type="button"
+            className="blueprint-package-delete-btn danger"
+            disabled={Boolean(savingField)}
+            onClick={() => void deletePackage()}
+          >
+            {savingField === `${packageKey}:delete` ? "Menghapus…" : "Hapus"}
+          </button>
+          <button
+            type="button"
+            className="blueprint-package-delete-btn"
+            disabled={Boolean(savingField)}
+            onClick={() => setConfirmingDelete(false)}
+          >
+            Batal
+          </button>
+        </span>
+      ) : (
+        <button
+          type="button"
+          className="blueprint-package-delete"
+          aria-label={`Hapus paket ${label} ${item.name}`}
+          title="Hapus paket harga ini"
+          disabled={Boolean(savingField)}
+          onClick={() => setConfirmingDelete(true)}
+        >
+          <Icon name="trash" size={15} />
+        </button>
+      )}
+    </span>
+  );
+}
+
+/** Paket yang belum ditawarkan (terhapus atau memang belum ada)
+    bisa ditambah kembali dari baris senyap di bawah daftar harga;
+    harga awalnya kosong = gratis, lalu diedit langsung di barisnya. */
+function BlueprintAddPackageInline({
+  item,
+  entries,
+  savingField,
+  onSavingFieldChange,
+}: {
+  item: BlueprintItem;
+  entries: [string, Row][];
+  savingField: string | null;
+  onSavingFieldChange: (field: string | null) => void;
+}) {
+  const queryClient = useQueryClient();
+  const offered = new Set(entries.map(([key]) => key));
+  const missing = [
+    ...PACKAGE_ORDER
+      .filter((key) => !offered.has(key))
+      .map((key) => ({
+        key,
+        label: item.deletedPackages.find((d) => d.key === key)?.label
+          || s(DEFAULT_BLUEPRINT_PACKAGES[key]?.label)
+          || titleCase(key),
+      })),
+    ...item.deletedPackages
+      .filter((d) => !offered.has(d.key) && !PACKAGE_ORDER.includes(d.key))
+      .map((d) => ({ key: d.key, label: d.label || titleCase(d.key) })),
+  ];
+  if (missing.length === 0) return null;
+  const addPackage = async (key: string, label: string) => {
+    onSavingFieldChange(`${key}:add`);
+    try {
+      await persistBlueprintPackages(
+        queryClient,
+        item,
+        [...entries, [key, { label, price: null, priceBefore: null }]],
+        item.deletedPackages.filter((d) => d.key !== key),
+      );
+      pushToast("success", `Paket ${label} ${item.name} ditambah. Atur harganya di barisnya.`);
+    } catch (e) {
+      pushToast("error", e instanceof Error
+        ? e.message
+        : `Paket ${label} belum bisa ditambah. Coba lagi.`);
+    } finally {
+      onSavingFieldChange(null);
+    }
+  };
+  return (
+    <span className="blueprint-package-add">
+      {missing.map(({ key, label }) => (
+        <button
+          key={key}
+          type="button"
+          className="inline-edit-chip"
+          aria-label={`Tambah paket ${label} ${item.name}`}
+          disabled={Boolean(savingField)}
+          onClick={() => void addPackage(key, label)}
+        >
+          {savingField === `${key}:add` ? "Menambah…" : `+ ${label}`}
+        </button>
+      ))}
     </span>
   );
 }
@@ -4587,6 +4752,10 @@ function BlueprintCatalogCard({
   priceEntries: [string, Row][];
 }) {
   const [savingField, setSavingField] = useState<string | null>(null);
+  const effective = effectiveBlueprintPackages(item);
+  const offeredKeys = new Set(priceEntries.map(([key]) => key));
+  const hasMissingPackage = PACKAGE_ORDER.some((key) => !offeredKeys.has(key))
+    || item.deletedPackages.some((d) => !offeredKeys.has(d.key));
   return (
     <CdInfoCard
       title="Katalog & harga"
@@ -4595,23 +4764,36 @@ function BlueprintCatalogCard({
         ["Akses materi", (
           <span
             key="akses-materi"
-            className={`chip ${blueprintMaterialAccess(item.packages) === "gratis" ? "green" : "grey"}`}
+            className={`chip ${blueprintMaterialAccess(effective) === "gratis" && priceEntries.length > 0 ? "green" : "grey"}`}
           >
-            {blueprintMaterialAccessLabel(item.packages)}
+            {blueprintMaterialAccessLabel(effective)}
           </span>
         )],
-        ...priceEntries.map(([k, pkg]) => [
-          s(pkg.label) || titleCase(k),
-          <BlueprintPackagePriceInline
-            key={`harga:${k}:${s(pkg.price)}:${s(pkg.priceBefore)}`}
-            item={item}
-            packageKey={k}
-            pkg={pkg}
-            entries={priceEntries}
-            savingField={savingField}
-            onSavingFieldChange={setSavingField}
-          />,
-        ] as DetailField),
+        ...(priceEntries.length === 0
+          ? [["Paket harga", "Belum ada paket harga"] as DetailField]
+          : priceEntries.map(([k, pkg]) => [
+            s(pkg.label) || titleCase(k),
+            <BlueprintPackagePriceInline
+              key={`harga:${k}:${s(pkg.price)}:${s(pkg.priceBefore)}`}
+              item={item}
+              packageKey={k}
+              pkg={pkg}
+              entries={priceEntries}
+              savingField={savingField}
+              onSavingFieldChange={setSavingField}
+            />,
+          ] as DetailField)),
+        ...(hasMissingPackage
+          ? [["Tambah paket", (
+            <BlueprintAddPackageInline
+              key={`tambah-paket:${priceEntries.map(([k]) => k).join(",")}`}
+              item={item}
+              entries={priceEntries}
+              savingField={savingField}
+              onSavingFieldChange={setSavingField}
+            />
+          )] as DetailField]
+          : []),
         ["Terbitan web", item.publicStatus
           ? `${item.publicStatus} · ${num(item.publicChapters)} bab`
           : "Belum ada"],
@@ -4987,7 +5169,7 @@ function BlueprintStatusButtons({ item }: { item: BlueprintItem }) {
       await queryClient.invalidateQueries({ queryKey: ["control-bootstrap"] });
       void queryClient.invalidateQueries({ queryKey: ["blueprint-cms", item.slug] });
       pushToast("success", status === "tayang"
-        ? blueprintMaterialAccess(item.packages) === "gratis"
+        ? blueprintMaterialAccess(effectiveBlueprintPackages(item)) === "gratis"
           ? `${item.name} sudah tayang — gratis, materi bisa dibuka di web Ide Bisnis.`
           : `${item.name} sudah tayang dan bisa dibeli di web Ide Bisnis.`
         : `${item.name} kembali jadi draft — hanya tampil di Control.`);
@@ -5047,9 +5229,7 @@ function openBlueprintDetail(ctx: Ctx, slug: string) {
     const tayang = item.status === "tayang";
     /* Paket baku tetap tampil sebagai baris harga yang bisa diedit
        langsung walau blueprint draft belum punya harga/katalog. */
-    const priceEntries = packageEntries(
-      Object.keys(item.packages).length > 0 ? item.packages : DEFAULT_BLUEPRINT_PACKAGES,
-    );
+    const priceEntries = packageEntries(effectiveBlueprintPackages(item));
     return {
       title: item.name,
       sub: item.slug,
@@ -5068,7 +5248,7 @@ function openBlueprintDetail(ctx: Ctx, slug: string) {
                 </span>
                 {item.bundleApp && <span className="chip blue">Bundle {item.bundleApp}</span>}
                 {item.category && <span className="chip grey">{item.category}</span>}
-                {blueprintMaterialAccess(item.packages) === "gratis" && (
+                {blueprintMaterialAccess(effectiveBlueprintPackages(item)) === "gratis" && (
                   <span className="chip green">Gratis · materi terbuka</span>
                 )}
                 {item.syncIssues.length > 0 && <span className="chip amber">Perlu sinkron</span>}
@@ -5215,7 +5395,7 @@ function BlueprintList({ ctx, items }: { ctx: Ctx; items: BlueprintItem[] }) {
                   {blueprintPriceSummary(item)}
                 </span>
               </span>
-              {blueprintMaterialAccess(item.packages) === "gratis" && (
+              {blueprintMaterialAccess(effectiveBlueprintPackages(item)) === "gratis" && (
                 <span className="chip green">Gratis</span>
               )}
               {item.syncIssues.length > 0 && (
