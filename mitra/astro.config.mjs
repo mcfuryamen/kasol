@@ -47,7 +47,11 @@ export default defineConfig({
     '/daftar': '/akun',
     '/portal': '/akun',
   },
+  // CSP script-src 'self': jangan inline script kecil ke HTML,
+  // semua script harus file eksternal agar tombol tema dll jalan.
+  build: { inlineStylesheets: 'never' },
   vite: {
+    build: { assetsInlineLimit: 0 },
     define: {
       __MKS_SUPABASE_URL__: JSON.stringify(supabaseUrl),
       __MKS_SUPABASE_ANON_KEY__: JSON.stringify(supabaseAnon),
