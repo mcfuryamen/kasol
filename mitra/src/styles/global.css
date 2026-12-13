@@ -782,3 +782,19 @@ html[data-theme='dark'] :focus-visible { outline-color: #00e5ff; }
 .calc-form input { background: #fff; color: #1b2434; border-color: #d7deea; }
 .calc-form .preset-btn { background: #fff; color: #5b6b82; border-color: #d7deea; }
 .calc-form .preset-btn:hover, .calc-form .preset-btn.active { background: #fdeadd; color: #c2410c; border-color: transparent; }
+
+/* Footer: legal di kiri bawah identitas; to-top melayang saat scroll */
+.footer-kiri { display: grid; gap: 6px; justify-items: start; }
+.site-footer { justify-content: flex-start; }
+.to-top { position: fixed; right: 18px; bottom: 88px; z-index: 70; width: 44px; height: 44px; border-radius: 50%; border: none; cursor: pointer; background: #123a7a; color: #fff; display: grid; place-items: center; box-shadow: 0 8px 22px rgba(0,0,0,.28); }
+.to-top[hidden] { display: none; }
+.to-top svg { width: 20px; height: 20px; }
+
+/* Halaman login/daftar: hanya kartu login/daftar */
+body:has(.auth-wrap:not([hidden])) .site-header,
+body:has(.auth-wrap:not([hidden])) .site-footer,
+body:has(.auth-wrap:not([hidden])) .asisten-btn,
+body:has(.auth-wrap:not([hidden])) .asisten-panel,
+body:has(.auth-wrap:not([hidden])) .to-top,
+body:has(.auth-wrap:not([hidden])) .auth-head { display: none !important; }
+body:has(.auth-wrap:not([hidden])) .auth-wrap { min-height: 100dvh; display: grid; place-items: center; padding: 20px; }
