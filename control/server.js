@@ -6,6 +6,12 @@ import { createHmac, randomUUID } from 'node:crypto';
 import { makeSocialFbCore } from './api/_social-fb-core.js';
 import { makeSocialOauthCore, oauthCallbackHtml } from './api/_social-oauth-core.js';
 import { makeAiVariasiCore } from './api/_ai-variasi-core.js';
+import { askAssistant } from './api/_ai-core.js';
+import { maskBankInfo, mergeBankInfo, mergeQrisInfo, validateQrisUpload } from './api/_payment-settings.js';
+import { handleAiAsisten } from './api/ai-asisten.js';
+import { buktiObjectPath, buktiPathForUnit, buktiPathForIdeOrder } from './api/_receipt-path.js';
+import { mintSessionToken, validateSessionToken } from './api/_token.js';
+import { checkAdminPassword, adminPasswordConfigured, mintAdminSession, sessionCookieHeader, clearCookieHeader, checkSessionCookie, originAllowed, loginRateLimited, loginSucceeded } from './api/_auth.js';
 
 const root = path.dirname(fileURLToPath(import.meta.url));
 
@@ -27,48 +33,6 @@ loadEnv(path.join(root, '..', '.secure.env'));
 
 const adminKey = process.env.ADMIN_API_KEY || '';
 
-// Session token helpers (sama spec dengan api/_token.js agar kompatibel)
-const SESSION_TTL_MS = 24 * 60 * 60 * 1000;
-
-function signPayload(adminKey, payload) {
-  return createHmac('sha256', adminKey)
-    .update(JSON.stringify(payload))
-    .digest('base64url');
-}
-
-function mintSessionToken(adminKey, ttlMs = SESSION_TTL_MS) {
-  const now = Date.now();
-  const tokenId = randomUUID();
-  const payload = { id: tokenId, iat: now, exp: now + ttlMs };
-  const signature = signPayload(adminKey, payload);
-  const token = Buffer.from(JSON.stringify({ ...payload, token: signature })).toString('base64url');
-  return { token, expiresAt: now + ttlMs };
-}
-
-function validateSessionToken(adminKey, tokenB64url) {
-  if (!adminKey || !tokenB64url || typeof tokenB64url !== 'string' || tokenB64url.length < 20) {
-    return { ok: false };
-  }
-  try {
-    const b64 = tokenB64url.replace(/-/g, '+').replace(/_/g, '/');
-    const padded = b64 + '='.repeat((4 - (b64.length % 4)) % 4);
-    const decoded = JSON.parse(Buffer.from(padded, 'base64').toString('utf8'));
-    const { id, iat, exp, token: suppliedSig } = decoded;
-    if (!id || typeof iat !== 'number' || typeof exp !== 'number' || !suppliedSig) {
-      return { ok: false };
-    }
-    if (Date.now() > exp) return { ok: false, error: 'token_expired' };
-    const expectedSig = signPayload(adminKey, { id, iat, exp });
-    const a = Buffer.from(suppliedSig, 'base64url');
-    const b = Buffer.from(expectedSig, 'base64url');
-    const equal = a.length === b.length && timingSafeEqual(a, b);
-    if (!equal) return { ok: false };
-    return { ok: true, expiresAt: exp };
-  } catch {
-    return { ok: false };
-  }
-}
-
 const allowedTables = new Set([
   'clients', 'products', 'settings', 'site_content', 'outreach_contacts',
   'agent_tasks', 'agent_outputs', 'social_posts',
@@ -82,10 +46,28 @@ const allowedTables = new Set([
   'license_codes', 'code_redemptions', 'referral_partners',
   // Modul Mitra (Fase A3) — parity api/rest.js.
   'referral_wallets', 'payout_requests', 'crm_whatsapp_messages', 'outreach_whatsapp_messages',
+  // Skema tier bulanan per item (draf docs/referral-tier-bulanan.migration.sql,
+  // belum diterapkan ke produksi) — whitelist disiapkan, parity kedua berkas.
+  'referral_items', 'referral_balance_ledger',
   // Modul CRM (merge Klien+Mitra, 2026-10-28) — view crm_contacts. Parity api/rest.js.
-  'crm_contacts'
+  'crm_contacts',
+  // Status situs dan lisensi Masjid — dibaca tab CRM > Masjid.
+  'masjid_sites', 'masjid_website',
+  // Pesanan Ide Bisnis — parity api/rest.js.
+  'ide_bisnis_orders', 'ide_bisnis_promos',
+  // CMS privat generik per blueprint — parity api/rest.js. Tanpa DELETE.
+  'ide_bisnis_cms_documents',
+  // Tabel pelengkap Control (2026-12-12) — parity api/rest.js.
+  'employees', 'job_openings', 'job_candidates', 'contact_inbox_messages',
+  'hardware_stock', 'hardware_units', 'service_schedules', 'service_bookings',
+  'finance_transactions', 'admin_notifications', 'sync_status', 'sync_errors', 'help_articles'
 ]);
-const allowedFunctions = new Set(['activate-license']);
+const allowedFunctions = new Set([
+  'activate-license',
+  // Daftar akun kasol (WA + PIN) — tombol "Siapkan Login" di tab Klien.
+  // Parity dengan ALLOWED_FUNCTIONS di api/rest.js.
+  'account-register',
+]);
 // RPC Postgres (parity dengan ALLOWED_RPCS di api/rest.js)
 const allowedRpcs = new Set([
   'license_claim_identity', 'license_activate_device',
@@ -105,6 +87,204 @@ const mimeTypes = {
 const json = (res, status, body) => { res.writeHead(status, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(body)); };
 const readBody = (req) => new Promise((resolve, reject) => { let raw = ''; req.on('data', (chunk) => { raw += chunk; }); req.on('end', () => { try { resolve(JSON.parse(raw || '{}')); } catch (e) { reject(e); } }); req.on('error', reject); });
 
+/* ── Secret settings write-only (ai_providers & bank_info) ───────────────────
+ * GET/respons settings TIDAK PERNAH membawa secret utuh ke browser: API key
+ * provider dan nomor rekening hanya tampil sebagai last4/masked. Simpan tanpa
+ * secret baru (kosong/masked) mempertahankan nilai lama SERVER-SIDE; secret
+ * baru yang diketik menggantikannya. Penghapusan eksplisit memakai flag
+ * clearApiKey / clear_account_number (flag tidak ikut tersimpan).
+ * Blok ini identik di api/rest.js (produksi) dan server.js (dev).
+ */
+const SECRET_SETTINGS_KEYS = new Set(['ai_providers', 'bank_info']);
+const secretClean = (v) => String(v ?? '').replace(/\s+/g, '');
+// Key pendek tidak ditampilkan ujungnya: last4 dari key <=8 karakter
+// membocorkan sebagian besar/utuh secret-nya.
+const secretLast4 = (v) => { const s = secretClean(v); return s.length > 8 ? s.slice(-4) : ''; };
+const secretMasked = (v) => { const s = secretClean(v); return s ? (s.length > 8 ? `••••${s.slice(-4)}` : '••••') : ''; };
+const isMaskedSecret = (v) => typeof v === 'string' && /[•*]/.test(v);
+/* Validasi alamat provider sebelum server mengirim API key ke sana:
+   tolak kredensial di URL, query/fragment, metadata cloud/link-local
+   (SSRF). Provider lokal/LAN tetap boleh (jalur dev). Identik dengan
+   validateProviderBaseUrl di api/_ai-core.js. */
+function validateProviderBaseUrl(raw) {
+  let u;
+  try { u = new URL(String(raw || '').trim()); } catch { return null; }
+  if (u.protocol !== 'https:' && u.protocol !== 'http:') return null;
+  if (u.username || u.password || u.search || u.hash) return null;
+  const host = u.hostname.toLowerCase().replace(/^\[|\]$/g, '');
+  if (!host) return null;
+  if (host === 'metadata.google.internal' || host === 'metadata' || host === '0.0.0.0' || host === '::') return null;
+  if (/^169\.254\./.test(host) || host === '100.100.100.200' || host === 'fd00:ec2::254') return null;
+  if (/^fe[89ab][0-9a-f]:/i.test(host)) return null;
+  u.pathname = u.pathname.replace(/\/(?:models|chat\/completions)\/?$/i, '').replace(/\/$/, '');
+  // Gemini native (/v1beta) menolak API key Bearer dan meminta OAuth;
+  // jalur OpenAI-compatible yang dipakai Control adalah /v1beta/openai.
+  // Lengkapi alamat Gemini yang belum ada /openai-nya agar Ambil/Test
+  // model dan chat tidak jatuh 401, termasuk data lama yang tersimpan.
+  if (host === 'generativelanguage.googleapis.com'
+      && /^\/?(?:v1beta(?:\/openai)?|v1)?$/i.test(u.pathname)) {
+    u.pathname = '/v1beta/openai';
+  }
+  return u.toString().replace(/\/$/, '');
+}
+function scrubSecret(text, apiKey) {
+  let out = String(text ?? '');
+  const key = String(apiKey || '');
+  if (key.length >= 6) out = out.split(key).join('••••');
+  return out;
+}
+function parseMaybeJson(v) {
+  if (typeof v !== 'string') return v;
+  try { return JSON.parse(v); } catch { return v; }
+}
+function maskAiProviders(value) {
+  const list = parseMaybeJson(value);
+  if (!Array.isArray(list)) return value;
+  return list.map((p) => {
+    if (!p || typeof p !== 'object') return p;
+    const { apiKey, ...rest } = p;
+    return { ...rest, apiKey: '', apiKeySet: Boolean(apiKey), apiKeyLast4: apiKey ? secretLast4(apiKey) : '', apiKeyMasked: secretMasked(apiKey) };
+  });
+}
+function maskSettingsRow(row) {
+  if (!row || typeof row !== 'object' || !('value' in row)) return row;
+  const value = parseMaybeJson(row.value);
+  const looksAi = Array.isArray(value) && value.some((p) => p && typeof p === 'object' && 'apiKey' in p);
+  const looksBank = value && typeof value === 'object' && !Array.isArray(value) && ('account_number' in value || 'accountNumber' in value || Array.isArray(value.accounts));
+  if (row.key === 'ai_providers' || (!row.key && looksAi)) return { ...row, value: maskAiProviders(value) };
+  if (row.key === 'bank_info' || (!row.key && looksBank)) return { ...row, value: maskBankInfo(value) };
+  return row;
+}
+function maskSettingsPayload(payload) {
+  if (Array.isArray(payload)) return payload.map(maskSettingsRow);
+  return maskSettingsRow(payload);
+}
+function mergeAiProviders(incoming, existing) {
+  const list = parseMaybeJson(incoming);
+  if (!Array.isArray(list)) throw Object.assign(new Error('invalid_ai_providers'), { status: 400 });
+  const old = new Map((Array.isArray(parseMaybeJson(existing)) ? parseMaybeJson(existing) : [])
+    .filter((p) => p && typeof p === 'object').map((p) => [String(p.id || ''), p]));
+  const seen = new Set();
+  return list.map((p) => {
+    if (!p || typeof p !== 'object' || Array.isArray(p)) throw Object.assign(new Error('invalid_ai_providers'), { status: 400 });
+    const id = String(p.id || '').trim();
+    // ID kosong/ganda membuat key lama tertukar/hilang saat merge.
+    if (!id || seen.has(id)) throw Object.assign(new Error('invalid_ai_provider_id'), { status: 400 });
+    seen.add(id);
+    const baseUrl = p.baseUrl ? validateProviderBaseUrl(p.baseUrl) : '';
+    if (p.baseUrl && !baseUrl) throw Object.assign(new Error('invalid_ai_provider_base_url'), { status: 400 });
+    const models = [...new Set((Array.isArray(p.models) ? p.models : []).map((m) => String(m).trim()).filter(Boolean))].slice(0, 200);
+    const typed = typeof p.apiKey === 'string' ? p.apiKey.trim() : '';
+    const keep = old.get(id)?.apiKey || '';
+    // Hanya field provider yang dikenal yang disimpan; penanda masking
+    // dari browser (apiKeySet/apiKeyMasked/apiKeyConfigured/dll) dibuang.
+    return {
+      id,
+      nama: String(p.nama || '').trim().slice(0, 120),
+      baseUrl: baseUrl || '',
+      models,
+      fallbackModel: models.includes(String(p.fallbackModel || '')) ? String(p.fallbackModel) : '',
+      aktif: p.aktif !== false,
+      apiKey: p.clearApiKey ? '' : (!typed || isMaskedSecret(typed) ? keep : typed),
+    };
+  });
+}
+async function fetchExistingSecretSettings(base, svc) {
+  const r = await fetch(`${base}/rest/v1/settings?key=in.(ai_providers,bank_info)&select=key,value`, {
+    headers: { apikey: svc, Authorization: `Bearer ${svc}` },
+  });
+  if (!r.ok) throw Object.assign(new Error('secret_settings_lookup_failed'), { status: 502 });
+  const rows = await r.json().catch(() => []);
+  return new Map((Array.isArray(rows) ? rows : []).map((row) => [row.key, row.value]));
+}
+/** Gabungkan secret lama ke data tulis settings; gagal = jangan teruskan (fail-closed). */
+async function prepareSettingsWrite({ method, path: reqPath, data, base, svc }) {
+  const m = String(method || 'GET').toUpperCase();
+  if (!['POST', 'PATCH', 'PUT'].includes(m) || data == null) return data;
+  const queryKey = (() => {
+    try {
+      const q = new URLSearchParams(String(reqPath).split('?')[1] || '');
+      const raw = q.get('key') || '';
+      const eq = raw.match(/^eq\.(.+)$/);
+      return eq ? eq[1] : '';
+    } catch { return ''; }
+  })();
+  const rows = Array.isArray(data) ? data : [data];
+  const touches = rows.some((row) => row && typeof row === 'object' && 'value' in row
+    && (SECRET_SETTINGS_KEYS.has(row.key || queryKey) || (row.key || queryKey) === 'qris_url'));
+  if (!touches) return data;
+  const existing = await fetchExistingSecretSettings(base, svc);
+  const merged = rows.map((row) => {
+    if (!row || typeof row !== 'object' || !('value' in row)) return row;
+    const key = row.key || queryKey;
+    if (key === 'ai_providers') return { ...row, value: mergeAiProviders(row.value, existing.get(key)) };
+    if (key === 'bank_info') return { ...row, value: mergeBankInfo(row.value, existing.get(key)) };
+    if (key === 'qris_url') return { ...row, value: mergeQrisInfo(row.value) };
+    return row;
+  });
+  return Array.isArray(data) ? merged : merged[0];
+}
+/** Uji provider: key tersimpan dipakai server-side, tidak pernah dikirim ke browser. */
+async function handleAiTest(body, base, svc) {
+  const model = String(body?.model || '');
+  let apiKey = String(body?.apiKey || '').trim();
+  if (isMaskedSecret(apiKey)) apiKey = '';
+  let baseUrl = validateProviderBaseUrl(body?.baseUrl);
+  if (!apiKey && body?.providerId) {
+    const existing = await fetchExistingSecretSettings(base, svc);
+    const list = parseMaybeJson(existing.get('ai_providers'));
+    const provider = Array.isArray(list) ? list.find((p) => String(p?.id || '') === String(body.providerId)) : null;
+    if (provider?.apiKey) {
+      // Key tersimpan HANYA dikirim ke alamat tersimpan provider itu.
+      // Tanpa ikatan ini, sesi admin yang bocor bisa mengarahkan key
+      // produksi ke server penyerang lewat body.baseUrl sembarang.
+      const storedBase = validateProviderBaseUrl(provider.baseUrl);
+      if (!storedBase) return { status: 400, json: { error: 'bad_base_url' } };
+      if (baseUrl && baseUrl !== storedBase) return { status: 400, json: { error: 'base_url_mismatch' } };
+      baseUrl = storedBase;
+      apiKey = String(provider.apiKey);
+    }
+  }
+  if (!baseUrl) return { status: 400, json: { error: 'bad_base_url' } };
+  const hdrs = { 'Content-Type': 'application/json', ...(apiKey ? { Authorization: `Bearer ${apiKey}` } : {}) };
+  const t0 = Date.now();
+  try {
+    const rModels = await fetch(`${baseUrl}/models`, { headers: hdrs, signal: AbortSignal.timeout(20000) });
+    const ms = Date.now() - t0;
+    if (!rModels.ok) {
+      const detail = scrubSecret((await rModels.text().catch(() => '')).slice(0, 200), apiKey);
+      return { status: 200, json: { ok: false, step: 'models', status: rModels.status, ms, detail } };
+    }
+    let models = [];
+    try {
+      const j = await rModels.json();
+      const rawModels = Array.isArray(j) ? j : (j?.data || j?.models || []);
+      models = [...new Set(rawModels.map((x) => typeof x === 'string' ? x : (x?.id || x?.name || '')).filter(Boolean))].slice(0, 200);
+    } catch { /* parse gagal */ }
+    if (model) {
+      const t1 = Date.now();
+      const rChat = await fetch(`${baseUrl}/chat/completions`, {
+        method: 'POST', headers: hdrs,
+        body: JSON.stringify({ model, messages: [{ role: 'user', content: 'Balas satu kata: OKE' }], max_tokens: 8, stream: false }),
+        signal: AbortSignal.timeout(30000),
+      });
+      const chatMs = Date.now() - t1;
+      if (!rChat.ok) {
+        const detail = scrubSecret((await rChat.text().catch(() => '')).slice(0, 200), apiKey);
+        return { status: 200, json: { ok: false, step: 'chat', status: rChat.status, ms: chatMs, detail, models } };
+      }
+      const raw = await rChat.text();
+      let reply = '';
+      try { reply = JSON.parse(raw)?.choices?.[0]?.message?.content || ''; } catch { /* SSE */ }
+      return { status: 200, json: { ok: true, step: 'chat', ms: chatMs, models, reply: reply.slice(0, 60) } };
+    }
+    return { status: 200, json: { ok: true, step: 'models', ms, models } };
+  } catch (e) {
+    const msg = String(e?.message || e);
+    return { status: 200, json: { ok: false, step: 'models', ms: Date.now() - t0, detail: /timeout|abort/i.test(msg) ? 'timeout — provider tidak menjawab' : scrubSecret(msg.slice(0, 200), apiKey) } };
+  }
+}
+
 function timingSafeEqual(a, b) {
   if (a.length !== b.length) return false;
   let result = 0;
@@ -113,25 +293,18 @@ function timingSafeEqual(a, b) {
 }
 
 async function proxy(req, res) {
-  // Gate: prioritas x-session-key (time-limited) → fallback x-admin-key (legacy)
-  let authed = false;
-
-  const sessionKey = req.headers['x-session-key'];
-  if (typeof sessionKey === 'string' && sessionKey.length > 0) {
-    const v = validateSessionToken(adminKey, sessionKey);
-    if (v.ok) authed = true;
-    else if (v.error === 'token_expired') return json(res, 401, { error: 'token_expired', refresh: true });
-  }
-
+  // Gate: cookie sesi login admin atau x-session-key turunannya.
+  // x-admin-key tidak lagi diterima dari klien.
+  if (!adminKey) return json(res, 503, { error: 'server_not_configured' });
+  let authed = checkSessionCookie(req).ok;
   if (!authed) {
-    const supplied = req.headers['x-admin-key'];
-    if (typeof supplied === 'string' && supplied.length > 0) {
-      const a = Buffer.from(supplied, 'utf8');
-      const b = Buffer.from(adminKey, 'utf8');
-      authed = a.length === b.length && timingSafeEqual(a, b);
+    const sessionKey = req.headers['x-session-key'];
+    if (typeof sessionKey === 'string' && sessionKey.length > 0) {
+      const v = validateSessionToken(adminKey, sessionKey);
+      if (v.ok) authed = true;
+      else if (v.error === 'token_expired') return json(res, 401, { error: 'token_expired', refresh: true });
     }
   }
-
   if (!authed) return json(res, 401, { error: 'unauthorized' });
 
   if (req.method !== 'POST') return json(res, 405, { error: 'method_not_allowed' });
@@ -140,27 +313,105 @@ async function proxy(req, res) {
   const svc = process.env.SUPABASE_SERVICE_ROLE_KEY || '';
   if (!base || !svc) return json(res, 500, { error: 'server_not_configured' });
 
+  if (body.aiTest === true) {
+    try {
+      const out = await handleAiTest(body, base, svc);
+      return json(res, out.status, out.json);
+    } catch (e) { return json(res, e.status || 502, { error: e.message || 'ai_test_failed' }); }
+  }
+
+  /* Asisten AI: sama persis api/rest.js (gateway server-side, persona
+     agent_config, gate sesi admin di atas). */
+  if (body.aiChat === true) {
+    try {
+      let persona = '';
+      try {
+        const r = await fetch(`${base}/rest/v1/settings?key=eq.agent_config&select=value&limit=1`, {
+          headers: { apikey: svc, Authorization: `Bearer ${svc}` },
+          signal: AbortSignal.timeout(10000),
+        });
+        if (r.ok) {
+          const rows = await r.json().catch(() => []);
+          let v = rows?.[0]?.value;
+          if (typeof v === 'string') { try { v = JSON.parse(v); } catch { v = null; } }
+          persona = String(v?.persona || '');
+        }
+      } catch { /* persona opsional */ }
+      const out = await askAssistant({ supabaseUrl: base, serviceKey: svc, question: body.question, persona });
+      return json(res, 200, out.ok
+        ? { ok: true, answer: out.answer, provider: out.provider, model: out.model, ms: out.ms, usage: out.usage ?? null }
+        : { ok: false, error: out.error || 'ai_chat_failed', detail: out.message || '', ms: out.ms ?? null });
+    } catch (e) { return json(res, 502, { error: 'ai_chat_failed', detail: String((e && e.message) || e).slice(0, 200) }); }
+  }
+
   let target;
   let options;
+  let restTable = '';
   if (body.storageSign === true) {
     const bucket = String(body.bucket || '');
-    const objectPath = String(body.path || '').replace(/^\/+/, '');
-    if (bucket !== 'bukti' || !objectPath || objectPath.includes('..')) return json(res, 400, { error: 'invalid_storage_path' });
+    const unitId = String(body.unitId || '').trim();
+    const orderId = String(body.orderId || '').trim();
+    const objectPath = orderId
+      ? buktiPathForIdeOrder(buktiObjectPath(body.path), orderId)
+      : buktiPathForUnit(buktiObjectPath(body.path), unitId);
+    if (bucket !== 'bukti' || !objectPath) return json(res, 400, { error: 'invalid_storage_path' });
+
+    // Selaraskan dengan API produksi: hanya sign path yang tercatat sebagai
+    // bukti_url pada baris clients aktif milik unit tersebut, atau proof_path
+    // pada pesanan Ide Bisnis tersebut.
+    const lookup = orderId
+      ? await fetch(
+        `${base}/rest/v1/ide_bisnis_orders?id=eq.${encodeURIComponent(orderId)}&select=status,proof_path&limit=1`,
+        { headers: { apikey: svc, Authorization: `Bearer ${svc}` } }
+      )
+      : await fetch(
+        `${base}/rest/v1/clients?unit_id=eq.${encodeURIComponent(unitId)}&select=status,bukti_url&limit=20`,
+        { headers: { apikey: svc, Authorization: `Bearer ${svc}` } }
+      );
+    if (!lookup.ok) return json(res, 502, { error: 'bukti_lookup_failed' });
+    const rows = await lookup.json().catch(() => null);
+    const owned = Array.isArray(rows) && rows.some((row) => {
+      const status = String((row && row.status) || '').toLowerCase();
+      return status !== 'arsip' && buktiObjectPath(row && (orderId ? row.proof_path : row.bukti_url)) === objectPath;
+    });
+    if (!owned) return json(res, 403, { error: 'bukti_not_owned' });
+
     target = `${base}/storage/v1/object/sign/${bucket}/${encodeURIComponent(objectPath).replace(/%2F/g, '/')}`;
-    options = { method: 'POST', headers: { apikey: svc, Authorization: `Bearer ${svc}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ expiresIn: 900 }) };
+    const signHeaders = { apikey: svc, Authorization: `Bearer ${svc}`, 'Content-Type': 'application/json' };
+    options = { method: 'POST', headers: signHeaders, body: JSON.stringify({ expiresIn: 900 }) };
     const upstream = await fetch(target, options);
     const result = await upstream.json();
     if (!upstream.ok) return json(res, upstream.status, { error: 'storage_sign_failed', detail: result });
     const signed = result.signedURL || result.signedUrl;
-    return json(res, 200, { url: signed && signed.startsWith('http') ? signed : `${base}/storage/v1${signed}` });
+    const url = signed && signed.startsWith('http') ? signed : `${base}/storage/v1${signed}`;
+    // Thumbnail terkompres untuk tampilan di kartu (maks 800×800, WebP
+    // kualitas 72); `url` gambar asli hanya untuk preview saat diklik.
+    // Gagal membuat thumbnail tidak menggagalkan bukti — klien jatuh
+    // ke gambar asli di kartu. Sama dengan api/rest.js.
+    let thumbnailUrl = null;
+    try {
+      const thumbRes = await fetch(target, {
+        method: 'POST',
+        headers: signHeaders,
+        body: JSON.stringify({
+          expiresIn: 900,
+          transform: { width: 800, height: 800, resize: 'contain', quality: 72, format: 'webp' }
+        })
+      });
+      const thumb = await thumbRes.json().catch(() => null);
+      const thumbSigned = thumb && (thumb.signedURL || thumb.signedUrl);
+      if (thumbRes.ok && thumbSigned) {
+        thumbnailUrl = thumbSigned.startsWith('http') ? thumbSigned : `${base}/storage/v1${thumbSigned}`;
+      }
+    } catch { thumbnailUrl = null; }
+    return json(res, 200, { url, thumbnailUrl });
   }
 
   if (body.storage === true) {
-    const bucket = String(body.bucket || '');
-    const filename = String(body.filename || '');
-    if (bucket !== 'qris' || !/^merchant-qris\.(png|jpe?g|webp)$/i.test(filename)) return json(res, 400, { error: 'invalid_storage_upload' });
-    target = `${base}/storage/v1/object/${bucket}/${filename}`;
-    options = { method: 'POST', headers: { apikey: svc, Authorization: `Bearer ${svc}`, 'Content-Type': body.contentType, 'x-upsert': 'true' }, body: Buffer.from(String(body.data || ''), 'base64') };
+    const upload = validateQrisUpload(body);
+    if (!upload) return json(res, 400, { error: 'invalid_storage_upload' });
+    target = `${base}/storage/v1/object/${upload.bucket}/${upload.filename}`;
+    options = { method: 'POST', headers: { apikey: svc, Authorization: `Bearer ${svc}`, 'Content-Type': upload.contentType, 'x-upsert': 'true' }, body: Buffer.from(upload.encoded, 'base64') };
   } else {
     const targetPath = String(body.path || '');
     if (targetPath.startsWith('/rest/v1/rpc/')) {
@@ -170,17 +421,33 @@ async function proxy(req, res) {
       if (!allowedRpcs.has(fn)) return json(res, 403, { error: 'forbidden_rpc' });
     } else if (targetPath.startsWith('/rest/v1/')) {
       const table = targetPath.slice(9).split('?')[0].split('/')[0];
+      restTable = table;
       if (!allowedTables.has(table)) return json(res, 403, { error: 'forbidden_table' });
+      const requestedMethod = String(body.method || 'GET').toUpperCase();
+      if (!['GET', 'HEAD', 'POST', 'PATCH', 'DELETE'].includes(requestedMethod)) return json(res, 403, { error: 'forbidden_method' });
+      const READ_ONLY = new Set(['masjid_sites', 'masjid_website', 'crm_contacts', 'code_redemptions', 'payout_requests']);
+      if (READ_ONLY.has(table) && !['GET', 'HEAD'].includes(requestedMethod)) return json(res, 403, { error: 'read_only_table' });
+      // Dompet mitra hanya boleh dibuat; saldo tidak diubah/dihapus. Parity api/rest.js.
+      if (table === 'referral_wallets' && !['GET', 'HEAD', 'POST'].includes(requestedMethod)) return json(res, 403, { error: 'create_only_table' });
+      const DELETE_ALLOWED = new Set(['clients', 'referral_partners', 'social_posts', 'products', 'ide_bisnis_promos', 'content_materials', 'outreach_contacts', 'license_codes', 'agent_tasks', 'agent_outputs', 'employees', 'job_openings', 'job_candidates', 'contact_inbox_messages', 'hardware_stock', 'hardware_units', 'service_schedules', 'service_bookings', 'finance_transactions', 'admin_notifications', 'sync_status', 'help_articles', 'payout_requests', 'code_redemptions']);
+      if (requestedMethod === 'DELETE' && !DELETE_ALLOWED.has(table)) return json(res, 403, { error: 'delete_not_allowed' });
     } else if (targetPath.startsWith('/functions/v1/')) {
       const fn = targetPath.slice(14).split('?')[0].split('/')[0];
       if (!allowedFunctions.has(fn)) return json(res, 403, { error: 'forbidden_function' });
     } else return json(res, 400, { error: 'forbidden_path' });
     const method = body.method || 'GET';
+    if (restTable === 'settings') {
+      try { body.data = await prepareSettingsWrite({ method, path: targetPath, data: body.data, base, svc }); }
+      catch (e) { return json(res, e.status || 502, { error: e.message || 'secret_settings_merge_failed' }); }
+    }
     target = base + targetPath;
-    options = { method, headers: { ...(body.headers || {}), apikey: svc, Authorization: `Bearer ${svc}`, ...(method === 'GET' ? {} : { 'Content-Type': 'application/json' }) }, body: method === 'GET' ? undefined : JSON.stringify(body.data) };
+    options = { method, headers: { ...(body.headers && body.headers.Prefer ? { Prefer: String(body.headers.Prefer).slice(0, 200) } : {}), apikey: svc, Authorization: `Bearer ${svc}`, ...(method === 'GET' ? {} : { 'Content-Type': 'application/json' }) }, body: method === 'GET' ? undefined : JSON.stringify(body.data) };
   }
   const upstream = await fetch(target, options);
-  const text = await upstream.text();
+  let text = await upstream.text();
+  if (restTable === 'settings' && text) {
+    try { text = JSON.stringify(maskSettingsPayload(JSON.parse(text))); } catch { /* bukan JSON */ }
+  }
   if (!upstream.ok) return json(res, upstream.status, { error: 'upstream_error', detail: text });
   if (body.storage === true) return json(res, 200, { publicUrl: `${base}/storage/v1/object/public/qris/${body.filename}` });
   res.writeHead(upstream.status, { 'Content-Type': upstream.headers.get('content-type') || 'application/json' });
@@ -202,27 +469,41 @@ function getSaltMap() {
 }
 
 function checkAdminGate(req) {
+  if (!adminKey) return { ok: false, code: 503, error: 'server_not_configured' };
+  if (checkSessionCookie(req).ok) return { ok: true };
   const sessionKey = req.headers['x-session-key'];
   if (typeof sessionKey === 'string' && sessionKey.length > 0) {
     const v = validateSessionToken(adminKey, sessionKey);
     if (v.ok) return { ok: true };
-    if (v.error === 'token_expired') return { ok: false, code: 401, error: 'token_expired' };
-    return v;
+    if (v.error === 'token_expired') return { ok: false, code: 401, error: 'token_expired', refresh: true };
+    return { ok: false, code: 401, error: 'token_unauthorized', refresh: true };
   }
-  const supplied = req.headers['x-admin-key'];
-  if (typeof supplied === 'string' && supplied.length > 0) {
-    const a = Buffer.from(supplied, 'utf8');
-    const b = Buffer.from(adminKey, 'utf8');
-    if (a.length === b.length && timingSafeEqual(a, b)) return { ok: true };
-  }
-  return { ok: false, code: 401, error: 'unauthorized' }
+  return { ok: false, code: 401, error: 'unauthorized' };
 }
 
 const server = http.createServer(async (req, res) => {
   try {
     const urlPath = decodeURIComponent(req.url.split('?')[0]);
 
-    // GET /api/token — mint session token untuk browser (dev local)
+    // POST /api/login — login admin (dev local; mirror api/login.js)
+    if (req.method === 'POST' && urlPath === '/api/login') {
+      if (!originAllowed(req)) return json(res, 403, { error: 'origin_not_allowed' });
+      if (!adminKey || !adminPasswordConfigured()) return json(res, 503, { error: 'server_not_configured' });
+      if (loginRateLimited(req)) return json(res, 429, { error: 'too_many_attempts' });
+      let body;
+      try { body = await readBody(req); } catch { return json(res, 400, { error: 'bad_json' }); }
+      if (!checkAdminPassword(body.password)) return json(res, 401, { error: 'invalid_credentials' });
+      loginSucceeded(req);
+      const { token, expiresAt } = mintAdminSession();
+      res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store', 'Set-Cookie': sessionCookieHeader(req, token) });
+      return res.end(JSON.stringify({ ok: true, expiresAt }));
+    }
+    if (req.method === 'POST' && urlPath === '/api/logout') {
+      res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store', 'Set-Cookie': clearCookieHeader(req) });
+      return res.end(JSON.stringify({ ok: true }));
+    }
+
+    // GET /api/token — mint session token HANYA untuk admin yang sudah login
     if (req.method === 'GET' && urlPath === '/api/token') {
       const origin = req.headers.origin;
       if (origin) {
@@ -240,13 +521,29 @@ const server = http.createServer(async (req, res) => {
         }
       }
       if (!adminKey) return json(res, 503, { error: 'server_not_configured' });
+      if (!checkSessionCookie(req).ok) return json(res, 401, { error: 'unauthorized' });
       const { token, expiresAt } = mintSessionToken(adminKey);
-      res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' });
+      // Geser sesi maju sampai Keluar/logout (parity api/token.js).
+      res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store', 'Set-Cookie': sessionCookieHeader(req, token) });
       res.end(JSON.stringify({ token, expiresIn: Math.round((expiresAt - Date.now()) / 1000), expiresAt }));
       return;
     }
 
     if (urlPath === '/api/rest') return await proxy(req, res);
+
+    // POST /api/ai-asisten — endpoint publik widget mitra (dev local;
+    // SATU SUMBER logika dgn api/ai-asisten.js: CORS mitra, rate limit,
+    // pertanyaan maks 1000 karakter, otak settings server-side).
+    if (urlPath === '/api/ai-asisten') {
+      let body = {};
+      if (req.method === 'POST') {
+        try { body = await readBody(req); } catch { body = '__bad_json__'; }
+      }
+      const ip = String(req.headers['x-forwarded-for'] || req.socket?.remoteAddress || 'unknown').split(',')[0].trim();
+      const out = await handleAiAsisten({ method: req.method, origin: req.headers.origin, ip, body });
+      res.writeHead(out.status, { 'Content-Type': 'application/json', ...out.headers });
+      return res.end(out.json === null ? '' : JSON.stringify(out.json));
+    }
 
     // POST /api/ai-test — uji koneksi provider AI (dev local; mirror api/ai-test.js)
     if (req.method === 'POST' && urlPath === '/api/ai-test') {
@@ -254,17 +551,17 @@ const server = http.createServer(async (req, res) => {
       if (!gate.ok) return json(res, gate.code, { error: gate.error });
       let body;
       try { body = await readBody(req); } catch { return json(res, 400, { error: 'bad_json' }); }
-      const baseUrl = String(body?.baseUrl || '').replace(/\/$/, '');
+      const baseUrl = validateProviderBaseUrl(body?.baseUrl);
       const apiKey = String(body?.apiKey || '');
       const model = String(body?.model || '');
-      if (!/^https?:\/\//i.test(baseUrl)) return json(res, 400, { error: 'bad_base_url' });
+      if (!baseUrl) return json(res, 400, { error: 'bad_base_url' });
       const hdrs = { 'Content-Type': 'application/json', ...(apiKey ? { Authorization: `Bearer ${apiKey}` } : {}) };
       const t0 = Date.now();
       try {
         const rModels = await fetch(`${baseUrl}/models`, { headers: hdrs, signal: AbortSignal.timeout(20000) });
         const ms = Date.now() - t0;
         if (!rModels.ok) {
-          const detail = (await rModels.text().catch(() => '')).slice(0, 200);
+          const detail = scrubSecret((await rModels.text().catch(() => '')).slice(0, 200), apiKey);
           return json(res, 200, { ok: false, step: 'models', status: rModels.status, ms, detail });
         }
         let models = [];
@@ -282,7 +579,7 @@ const server = http.createServer(async (req, res) => {
           });
           const chatMs = Date.now() - t1;
           if (!rChat.ok) {
-            const detail = (await rChat.text().catch(() => '')).slice(0, 200);
+            const detail = scrubSecret((await rChat.text().catch(() => '')).slice(0, 200), apiKey);
             return json(res, 200, { ok: false, step: 'chat', status: rChat.status, ms: chatMs, detail, models });
           }
           const raw = await rChat.text();
@@ -293,7 +590,7 @@ const server = http.createServer(async (req, res) => {
         return json(res, 200, { ok: true, step: 'models', ms, models });
       } catch (e) {
         const msg = String(e?.message || e);
-        return json(res, 200, { ok: false, step: 'models', ms: Date.now() - t0, detail: /timeout|abort/i.test(msg) ? 'timeout — provider tidak menjawab' : msg.slice(0, 200) });
+        return json(res, 200, { ok: false, step: 'models', ms: Date.now() - t0, detail: /timeout|abort/i.test(msg) ? 'timeout — provider tidak menjawab' : scrubSecret(msg.slice(0, 200), apiKey) });
       }
     }
 

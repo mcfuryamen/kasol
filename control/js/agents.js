@@ -22,6 +22,7 @@
  */
 
 import { showToast } from './toast.js';
+import { confirmDialog } from './dialog.js';
 import { escapeHtml } from './utils.js';
 import { supabaseFetch, controlApi } from './api.js';
 
@@ -32,7 +33,7 @@ let editAgent = null; // null = daftar; { id|null } = form tambah/edit
 let editProv = null;  // null = daftar; { id|null } = form tambah/edit provider
 let editorModels = []; // model yang tersedia/terpilih pada editor provider
 let editorFallback = '';
-let editorExistingApiKey = '';
+let editorExistingApiKeyMasked = ''; // last4 saja dari server; key utuh write-only, tidak pernah ke browser
 
 const CFG_DEFAULT = {
   arahanGlobal: '',      // fallback arahan utk agent yang tidak punya sendiri
@@ -253,7 +254,7 @@ window.simpanAgent = async function () {
 window.hapusAgent = async function (id) {
   const a = agentAktif(id);
   if (!a) return;
-  if (!confirm(`Hapus karakter agent "${a.nama}"?`)) return;
+  if (!(await confirmDialog(`Hapus karakter agent "${a.nama}"?`))) return;
   const daftar = agents.filter((x) => x.id !== id);
   try {
     const res = await supabaseFetch('/rest/v1/settings?on_conflict=key', {
@@ -338,7 +339,7 @@ function renderFormProvider(host) {
   const p = editProv.id ? providers.find((x) => x.id === editProv.id) || {} : {};
   editorModels = [...new Set((p.models || []).map(String).filter(Boolean))];
   editorFallback = p.fallbackModel || '';
-  editorExistingApiKey = p.apiKey || '';
+  editorExistingApiKeyMasked = p.apiKeyMasked || (p.apiKeyLast4 ? `••••${p.apiKeyLast4}` : '');
   const displayName = p.nama || 'Provider baru';
   const providerId = p.id || 'ID belum diset';
   host.innerHTML = `
@@ -374,8 +375,8 @@ function renderFormProvider(host) {
           </div>
           <div class="field provider-field-wide">
             <label class="field-label" for="pfKey">API key</label>
-            <input id="pfKey" type="password" value="" placeholder="${p.apiKey ? 'Credential tersimpan — isi untuk mengganti' : 'Masukkan API key provider'}">
-            <span class="hint">Credential hanya dipakai untuk koneksi provider.</span>
+            <input id="pfKey" type="password" value="" autocomplete="off" placeholder="${editorExistingApiKeyMasked ? `Tersimpan ${escapeHtml(editorExistingApiKeyMasked)} — kosongkan untuk mempertahankan, isi untuk mengganti` : 'Masukkan API key provider'}">
+            <span class="hint">API key write-only: server hanya menampilkan 4 digit terakhir. Kosong saat simpan = key lama dipertahankan.</span>
           </div>
         </div>
       </div>
@@ -464,12 +465,12 @@ function bindModelPicker() {
 
 window.discoverProviderModels = async function () {
   const baseUrl = (document.getElementById('pfBase')?.value || '').trim();
-  const apiKey = (document.getElementById('pfKey')?.value || '').trim() || editorExistingApiKey;
+  const apiKey = (document.getElementById('pfKey')?.value || '').trim(); // kosong = server pakai key tersimpan
   const status = document.getElementById('pfDiscoveryStatus');
   if (!/^https?:\/\//i.test(baseUrl)) { showToast('Isi Base URL provider dulu', 2200, 'warning'); return; }
   if (status) status.textContent = 'Mengambil daftar model…';
   try {
-    const res = await controlApi('/api/ai-test', { baseUrl: normalizeProviderBase(baseUrl), apiKey, model: '' });
+    const res = await controlApi('/api/rest', { aiTest: true, providerId: editProv.id || '', baseUrl: normalizeProviderBase(baseUrl), apiKey, model: '' });
     const models = [...new Set((res.data?.models || []).map(String).filter(Boolean))];
     if (!res.data?.ok || !models.length) { if (status) status.textContent = res.data?.detail || 'Provider tidak mengembalikan model.'; showToast('Model provider tidak ditemukan', 2600, 'warning'); return; }
     const choices = document.getElementById('pfModelChoices');
@@ -494,7 +495,7 @@ function bacaFormProvider() {
       : null,
     prov: {
       id, nama, baseUrl,
-      apiKey: (document.getElementById('pfKey')?.value || '').trim() || editorExistingApiKey,
+      apiKey: (document.getElementById('pfKey')?.value || '').trim(), // kosong/masked = server pertahankan key lama
       models,
       fallbackModel: editorModels.includes(editorFallback) ? editorFallback : '',
       aktif: (document.getElementById('pfAktif')?.value || 'on') === 'on',
@@ -530,7 +531,7 @@ window.hapusProvider = async function (id) {
   const p = providers.find((x) => x.id === id);
   if (!p) return;
   const prefix = id + '::';
-  if (!confirm(`Hapus provider "${p.nama || id}"?\n\nModel di agent/global yang memakai provider ini otomatis dikosongkan (ikut global).`)) return;
+  if (!(await confirmDialog(`Hapus provider "${p.nama || id}"?\n\nModel di agent/global yang memakai provider ini otomatis dikosongkan (ikut global).`))) return;
   const daftar = providers.filter((x) => x.id !== id);
 
   // Auto-bersih referensi model provider yang dihapus — kosong = ikut global;
@@ -572,19 +573,19 @@ window.hapusProvider = async function (id) {
 /** Uji koneksi — nilai form (saat edit) atau provider tersimpan (dari list) */
 window.testProviderForm = async function () {
   const { prov } = bacaFormProvider();
-  await ujiKoneksi(prov.baseUrl, prov.apiKey, prov.models[0] || prov.fallbackModel || '');
+  await ujiKoneksi(prov.baseUrl, prov.apiKey, prov.models[0] || prov.fallbackModel || '', editProv.id || '');
 };
 window.testProvider = async function (id) {
   const p = providers.find((x) => x.id === id);
   if (!p) return;
-  await ujiKoneksi(p.baseUrl, p.apiKey, (p.models || [])[0] || p.fallbackModel || '');
+  await ujiKoneksi(p.baseUrl, '', (p.models || [])[0] || p.fallbackModel || '', id);
 };
 
-async function ujiKoneksi(baseUrl, apiKey, model) {
+async function ujiKoneksi(baseUrl, apiKey, model, providerId = '') {
   if (!baseUrl) { showToast('Base URL kosong', 2000, 'warning'); return; }
   showToast('🧪 Menguji koneksi…', 3000, 'info');
   try {
-    const res = await controlApi('/api/ai-test', { baseUrl, apiKey, model });
+    const res = await controlApi('/api/rest', { aiTest: true, providerId, baseUrl, apiKey, model });
     const d = res.data || {};
     if (d.ok) {
       const models = Array.isArray(d.models) && d.models.length ? ` · ${d.models.length} model` : '';

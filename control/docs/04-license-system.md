@@ -25,9 +25,17 @@ Detail lengkap algoritma lisensi HMAC-SHA256 yang terintegrasi di Control Center
 | **Algoritma** | HMAC-SHA256 |
 | **Encoding Signature** | Base32 (6 karakter) |
 | **Format Serial** | `PREFIX-XXXX-XXXX-XX-XXXXXX` |
-| **Device-Bound** | ✅ Satu serial = satu produk = satu perangkat |
+| **Menempel ke** | **AKUN Kasol** (jalur utama sejak Fase B1) + `unit_id` perangkat; **jumlah perangkat tidak dibatasi** (2026-12-05) |
+| **Yang dibatasi** | **Jumlah pengguna** per akun — `products.max_users` (kosong = tanpa batas) |
 | **Expiry** | Fleksibel: seumur hidup, bulan, atau hari |
 | **Produk** | Tidak terbatas (registry di localStorage) |
+
+> **Jatah perangkat → batas pengguna (2026-12-05).** Serial & kode aktivasi masih
+> mengikat perangkat (device code tetap ada di serial), tetapi lisensi berjalan
+> **per akun**: satu akun boleh dipasang di berapa pun HP. `products.max_devices`
+> tinggal warisan DB (`app_my_license` membalas `max_devices: null`) dan Control
+> tidak lagi mengirim kolom itu saat Simpan produk. Yang menjaga penyalahgunaan
+> sekarang jumlah pengguna (`app_add_member` / `app_max_users`).
 
 ---
 
@@ -163,6 +171,11 @@ gratis. Aturan seragam (sinkron dengan kaki5/js/license.logic.js):
 | **Bonus admin** | Field `txAdjust` di license bisa menambah/mengurangi quota |
 | **Quota habis** | Banner overlay (bukan hard-lock) — user masih bisa input serial |
 | **Serial aktif** | `txCount = 0, txQuota = 0` (kuota tidak relevan saat berbayar) |
+
+> **Kuota = per AKUN, bukan per perangkat** (sejak lisensi berbasis akun): RPC
+> `app_my_license` membalas kuota untuk akun yang login, penyesuaian manual tetap
+> lewat `clients.tx_adjust`. Karena jumlah perangkat tidak dibatasi lagi, jumlah
+> perangkat tidak memengaruhi kuota maupun akses.
 
 ### Kapan quota di-increment?
 

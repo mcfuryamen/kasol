@@ -3,7 +3,8 @@
  * Sidebar tab switching, mobile toggle (rosok-style)
  */
 
-import { subscribe } from './app-state.js';
+import { subscribe, STATE } from './app-state.js';
+import { supabaseFetch } from './api.js';
 
 let sidebar = null;
 let sidebarOverlay = null;
@@ -18,18 +19,23 @@ const navState = { hashChangeLocked: false };
 // 'social' & 'kalender' lama melebur ke modul Grow Up (2026-10-28).
 // 'content' & 'growup' naik jadi menu langsung bottom-nav (6 item, 2026-10-28)
 // — bukan sekunder lagi, jadi item bnav-nya sendiri yang menyala.
-const SECONDARY_SCREENS = ['content', 'agents', 'settings'];
+const SECONDARY_SCREENS = ['pegawai', 'kontak', 'content', 'growup', 'agents', 'settings', 'sinkronisasi', 'bantuan'];
 let lastPrimaryScreen = 'dashboard';
 
 // Page title/subtitle mapping (moved from .page-head to topbar)
 const PAGE_META = {
-  dashboard: { title: 'Ringkasan', subtitle: 'Performa leads, katalog, dan lisensi secara real-time.' },
-  catalog: { title: 'Katalog Aplikasi', subtitle: 'Produk yang tampil di landing page. Sync otomatis ke Supabase.' },
-  content: { title: 'Konten Website', subtitle: 'Editor data situs kasirsolo.com (company). Simpan = tersinkron ke Supabase; situs menariknya saat build.' },
-  crm: { title: 'CRM', subtitle: 'Kontak, Klien, Mitra & Outreach dalam satu papan — follow-up, lisensi, komisi, kampanye.' },
-  agents: { title: 'Agent AI', subtitle: 'Draft hasil agent lokal (runner + Omniroute). Review: setujui, tolak, tandai dipakai.' },
-  growup: { title: 'Grow Up', subtitle: 'Mesin konten: antrian posting sosmed (AI + Facebook) & kalender konten manual per bulan.' },
-  settings: { title: 'Pengaturan', subtitle: 'Info usaha, konfigurasi landing, dan backup data.' },
+  dashboard: { title: 'Analitik', subtitle: 'Pantau pertumbuhan, antrean tindakan, dan kesehatan ekosistem KasirSolo.' },
+  catalog: { title: 'Katalog', subtitle: 'Kelola software, hardware, jasa layanan, lisensi, promo, dan konten blueprint.' },
+  crm: { title: 'Klien & Mitra', subtitle: 'Kelola klien, mitra, verifikasi pembayaran, lisensi, outreach, dan riwayat WhatsApp.' },
+  laporan: { title: 'Laporan', subtitle: 'Pantau pendapatan, pembayaran, pencairan, dan dompet mitra.' },
+  pegawai: { title: 'Pegawai', subtitle: 'Kelola tim internal, lowongan, kandidat, dan akses Control.' },
+  kontak: { title: 'Kontak', subtitle: 'Tinjau pesan masuk dan riwayat komunikasi WhatsApp.' },
+  content: { title: 'Konten Web', subtitle: 'Kelola konten website kasirsolo.com.' },
+  agents: { title: 'Agent AI', subtitle: 'Tinjau draft agent dan kelola provider Otak AI Global.' },
+  growup: { title: 'Grow Up', subtitle: 'Kelola antrian posting dan kalender konten.' },
+  settings: { title: 'Pengaturan', subtitle: 'Atur profil usaha, pembayaran, Otak AI Global, dan keamanan.' },
+  sinkronisasi: { title: 'Sinkronisasi', subtitle: 'Periksa status koneksi dan pembaruan data operasional.' },
+  bantuan: { title: 'Bantuan', subtitle: 'Panduan singkat untuk bekerja di setiap menu Control.' },
 };
 
 function setPageMeta(screen) {
@@ -38,6 +44,8 @@ function setPageMeta(screen) {
   const ptMobile = document.getElementById('pageTitle-mobile');
   if (pt) pt.textContent = meta.title || screen;
   if (ptMobile) ptMobile.textContent = meta.title || screen;
+  const ps = document.getElementById('pageSubtitle');
+  if (ps) ps.textContent = meta.subtitle || '';
   // Tombol kembali hanya di halaman sekunder (mobile header)
   const backBtn = document.getElementById('mhBackBtn');
   if (backBtn) backBtn.hidden = !SECONDARY_SCREENS.includes(screen);
@@ -104,7 +112,7 @@ export function initNavigation({ processInitialHash = true } = {}) {
   subscribe('isLoading', (loading) => {
     const syncStatus = document.getElementById('syncStatus');
     if (syncStatus) {
-      syncStatus.textContent = loading ? 'Memuat data…' : `Tersinkron • ${new Date().toLocaleTimeString('id-ID')}`;
+      syncStatus.textContent = loading ? 'Memuat data…' : `Siap • ${new Date().toLocaleTimeString('id-ID')}`;
     }
   });
 
@@ -113,6 +121,14 @@ export function initNavigation({ processInitialHash = true } = {}) {
     if (navState.hashChangeLocked) return;
     handleHashChange();
   });
+  initGlobalSearch();
+  initNotifications();
+  // Logout dari menu Lainnya (HP) memakai jalur logout yang sama (auth.js).
+  document.querySelectorAll('.js-logout').forEach((b) => b.addEventListener('click', () => {
+    window.closeSheet?.('sheetMoreMenu');
+    document.getElementById('logoutBtn')?.click();
+  }));
+
   // Handle initial hash after merged tab modules have registered their APIs.
   if (processInitialHash) handleHashChange();
 }
@@ -370,4 +386,242 @@ export function updateSidebarBadges({ catalog, clients, outreach, agents } = {})
     const el = document.getElementById('sideCountAgents');
     if (el) el.textContent = agents;
   }
+}
+/* =====================================================================
+   Pencarian global — hanya dari data yang SUDAH termuat di Control:
+   STATE (katalog, klien, leads) + cache halaman produksi
+   (window.__controlProdCache, diisi production-pages.js saat halaman
+   Laporan/Pegawai/Kontak/Sinkronisasi/Bantuan dibuka) + daftar menu.
+   Tidak ada data contoh; hasil kosong ditampilkan apa adanya.
+   ===================================================================== */
+const escHtml = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({
+  '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+}[c]));
+
+const PROD_TABLE_META = {
+  finance_transactions: ['Transaksi keuangan', 'laporan'],
+  hardware_stock: ['Stok hardware', 'laporan'],
+  hardware_units: ['Unit hardware', 'laporan'],
+  service_schedules: ['Jadwal jasa', 'laporan'],
+  service_bookings: ['Pemesanan jasa', 'laporan'],
+  employees: ['Pegawai', 'pegawai'],
+  job_openings: ['Lowongan', 'pegawai'],
+  job_candidates: ['Kandidat', 'pegawai'],
+  contact_inbox_messages: ['Pesan masuk', 'kontak'],
+  sync_status: ['Status sinkronisasi', 'sinkronisasi'],
+  admin_notifications: ['Notifikasi', 'sinkronisasi'],
+  help_articles: ['Artikel bantuan', 'bantuan'],
+};
+
+function searchIndex() {
+  const items = [];
+  const add = (group, title, meta, screen, tab = null) => {
+    if (!title) return;
+    items.push({ group, title: String(title), meta: String(meta || ''), screen, tab });
+  };
+  Object.entries(PAGE_META).forEach(([screen, m]) => add('Menu', m.title, m.subtitle, screen));
+  (STATE.catalog || []).forEach((a) => add('Katalog', a.name || a.title, [a.appType || a.kode_produk, a.category, a.domain].filter(Boolean).join(' · '), 'catalog'));
+  (STATE.clients || []).forEach((c) => add('Klien',
+    c.nama_usaha || c.nama_pemilik || c.unit_id,
+    [c.nama_pemilik, c.no_whatsapp, c.app_type, c.kabkota || c.provinsi, c.status].filter(Boolean).join(' · '),
+    'crm', 'klien'));
+  (STATE.leads || []).forEach((l) => add('Lead', l.name || l.nama || l.email, [l.phone || l.wa, l.email, l.status].filter(Boolean).join(' · '), 'crm', 'kontak'));
+  const cache = window.__controlProdCache || {};
+  Object.entries(PROD_TABLE_META).forEach(([table, [group, screen]]) => {
+    (cache[table] || []).forEach((r) => add(group,
+      r.title || r.name || r.description || r.subject || r.serial_number || r.customer_name || r.source || r.category,
+      [r.status, r.email || r.wa || r.customer_wa || r.contact, r.location, r.sku, r.role].filter(Boolean).join(' · '),
+      screen));
+  });
+  return items;
+}
+
+function runGlobalSearch(query) {
+  const q = query.trim().toLowerCase();
+  if (q.length < 2) return { q, results: [] };
+  const terms = q.split(/\s+/);
+  const scored = [];
+  for (const item of searchIndex()) {
+    const hay = `${item.group} ${item.title} ${item.meta}`.toLowerCase();
+    if (!terms.every((t) => hay.includes(t))) continue;
+    const score = item.title.toLowerCase().startsWith(q) ? 0 : item.title.toLowerCase().includes(q) ? 1 : 2;
+    scored.push({ item, score });
+  }
+  scored.sort((a, b) => a.score - b.score || a.item.title.localeCompare(b.item.title, 'id'));
+  return { q, results: scored.slice(0, 24).map((x) => x.item) };
+}
+
+function renderSearchResults(host, query, onPick) {
+  if (!host) return;
+  const { q, results } = runGlobalSearch(query);
+  if (q.length < 2) {
+    host.innerHTML = '<div class="gs-empty">Ketik minimal 2 huruf. Pencarian memakai data yang sudah termuat di Control.</div>';
+    return;
+  }
+  if (!results.length) {
+    host.innerHTML = `<div class="gs-empty">Tidak ada hasil untuk “${escHtml(query.trim())}” di data yang sudah termuat. Buka halaman terkait dulu agar datanya ikut tercari.</div>`;
+    return;
+  }
+  let lastGroup = '';
+  host.innerHTML = results.map((r, i) => {
+    const head = r.group !== lastGroup ? `<div class="gs-group">${escHtml(r.group)}</div>` : '';
+    lastGroup = r.group;
+    return `${head}<button type="button" class="gs-item" role="option" data-gs-idx="${i}">
+      <span class="gs-item-main"><b>${escHtml(r.title)}</b>${r.meta ? `<small>${escHtml(r.meta)}</small>` : ''}</span>
+      <span class="gs-item-go" aria-hidden="true">›</span></button>`;
+  }).join('');
+  host.querySelectorAll('.gs-item').forEach((btn) => btn.addEventListener('click', () => onPick(results[Number(btn.dataset.gsIdx)])));
+}
+
+function goToSearchResult(r) {
+  if (!r) return;
+  switchScreen(r.screen);
+  if (r.screen === 'crm' && r.tab) window.setCrmTab?.(r.tab);
+}
+
+function initGlobalSearch() {
+  const input = document.getElementById('globalSearch');
+  const results = document.getElementById('globalSearchResults');
+  const closeDesktop = () => { if (results) results.hidden = true; input?.setAttribute('aria-expanded', 'false'); };
+  if (input && results) {
+    input.addEventListener('input', () => {
+      results.hidden = false;
+      input.setAttribute('aria-expanded', 'true');
+      renderSearchResults(results, input.value, (r) => { closeDesktop(); input.value = ''; goToSearchResult(r); });
+    });
+    input.addEventListener('focus', () => {
+      if (input.value.trim().length >= 2) { results.hidden = false; renderSearchResults(results, input.value, (r) => { closeDesktop(); input.value = ''; goToSearchResult(r); }); }
+    });
+    input.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') { closeDesktop(); input.blur(); }
+      if (e.key === 'ArrowDown') { e.preventDefault(); results.querySelector('.gs-item')?.focus(); }
+      if (e.key === 'Enter') { e.preventDefault(); results.querySelector('.gs-item')?.click(); }
+    });
+    document.addEventListener('click', (e) => { if (!e.target.closest('#globalSearchWrap')) closeDesktop(); });
+  }
+  const mInput = document.getElementById('globalSearch-mobile');
+  const mResults = document.getElementById('globalSearchResults-mobile');
+  document.getElementById('globalSearchBtn-mobile')?.addEventListener('click', () => {
+    window.openSheet?.('sheetGlobalSearch');
+    renderSearchResults(mResults, mInput?.value || '', (r) => { window.closeSheet?.('sheetGlobalSearch'); goToSearchResult(r); });
+    setTimeout(() => mInput?.focus(), 60);
+  });
+  mInput?.addEventListener('input', () => renderSearchResults(mResults, mInput.value,
+    (r) => { window.closeSheet?.('sheetGlobalSearch'); goToSearchResult(r); }));
+  document.addEventListener('keydown', (e) => {
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
+      e.preventDefault();
+      if (window.innerWidth < 768) document.getElementById('globalSearchBtn-mobile')?.click();
+      else input?.focus();
+    }
+  });
+}
+
+/* =====================================================================
+   Panel notifikasi & antrean — data nyata:
+   admin_notifications + antrean verifikasi pembayaran klien
+   (STATE.clients), pesanan Ide Bisnis menunggu verifikasi,
+   pencairan mitra menunggu, pesan masuk baru, kandidat baru,
+   dan error sinkronisasi tercatat.
+   ===================================================================== */
+const notifState = { notifications: [], queues: [], loaded: false, error: false };
+
+function notifTotal() {
+  return notifState.notifications.filter((n) => !n.is_read).length
+    + notifState.queues.reduce((a, q) => a + q.count, 0);
+}
+function paintNotifBadges() {
+  const total = notifState.loaded ? notifTotal() : 0;
+  document.querySelectorAll('[data-notif-badge]').forEach((b) => {
+    b.hidden = total <= 0;
+    b.textContent = total > 99 ? '99+' : String(total);
+  });
+}
+const countRows = (res) => (res?.ok && Array.isArray(res.data) ? res.data.length : null);
+
+export async function refreshNotifications() {
+  const [notif, orders, payouts, inbox, candidates, syncErrors] = await Promise.all([
+    supabaseFetch('/rest/v1/admin_notifications?select=*&order=created_at.desc&limit=30').catch(() => null),
+    supabaseFetch('/rest/v1/ide_bisnis_orders?select=id&status=eq.menunggu_verifikasi&limit=100').catch(() => null),
+    supabaseFetch('/rest/v1/payout_requests?select=id&status=in.(menunggu,pending,baru)&limit=100').catch(() => null),
+    supabaseFetch('/rest/v1/contact_inbox_messages?select=id&status=eq.baru&limit=100').catch(() => null),
+    supabaseFetch('/rest/v1/job_candidates?select=id&status=eq.baru&limit=100').catch(() => null),
+    supabaseFetch('/rest/v1/sync_errors?select=id&limit=100').catch(() => null),
+  ]);
+  notifState.error = !notif?.ok;
+  notifState.notifications = notif?.ok && Array.isArray(notif.data) ? notif.data : [];
+  const clientVerif = (STATE.clients || []).filter((c) => c.status === 'menunggu_verifikasi').length;
+  const defs = [
+    { label: 'Pembayaran klien menunggu verifikasi', count: clientVerif, screen: 'crm', tab: 'klien' },
+    { label: 'Pesanan Ide Bisnis menunggu verifikasi', count: countRows(orders), screen: 'catalog' },
+    { label: 'Pencairan mitra menunggu', count: countRows(payouts), screen: 'laporan' },
+    { label: 'Pesan masuk belum dibaca', count: countRows(inbox), screen: 'kontak' },
+    { label: 'Kandidat baru', count: countRows(candidates), screen: 'pegawai' },
+    { label: 'Error sinkronisasi tercatat', count: countRows(syncErrors), screen: 'sinkronisasi' },
+  ];
+  // count null = tabel gagal dibaca → tidak ditampilkan sebagai angka palsu.
+  notifState.queues = defs.filter((d) => typeof d.count === 'number' && d.count > 0);
+  notifState.loaded = true;
+  paintNotifBadges();
+  return notifState;
+}
+window.refreshNotifications = refreshNotifications;
+
+function renderNotifPanel() {
+  const host = document.getElementById('notifPanel');
+  if (!host) return;
+  if (!notifState.loaded) { host.innerHTML = '<p class="muted">Memuat notifikasi…</p>'; return; }
+  const fmt = (v) => (v ? new Date(v).toLocaleString('id-ID', { dateStyle: 'medium', timeStyle: 'short' }) : '');
+  const queueHtml = notifState.queues.length
+    ? `<div class="gs-group">Antrean tindakan</div>` + notifState.queues.map((q, i) =>
+      `<button type="button" class="gs-item" data-queue-idx="${i}"><span class="gs-item-main"><b>${escHtml(q.label)}</b></span><span class="prod-chip warn">${q.count}</span></button>`).join('')
+    : '<div class="gs-empty">Tidak ada antrean tindakan saat ini.</div>';
+  const unread = notifState.notifications.filter((n) => !n.is_read).length;
+  const notifHtml = notifState.error
+    ? '<div class="gs-empty">Notifikasi administrator gagal dimuat. Periksa koneksi lalu buka panel ini lagi.</div>'
+    : notifState.notifications.length
+      ? notifState.notifications.map((n) =>
+        `<div class="notif-item${n.is_read ? '' : ' unread'}">
+           <div class="gs-item-main"><b>${escHtml(n.title || 'Notifikasi')}</b>
+           <small>${escHtml(fmt(n.created_at))}${n.body ? ' · ' + escHtml(n.body) : ''}</small></div>
+           ${n.is_read ? '' : `<button type="button" class="btn btn-ghost btn-sm" data-notif-read="${escHtml(n.id)}">Tandai dibaca</button>`}
+         </div>`).join('')
+      : '<div class="gs-empty">Belum ada notifikasi administrator.</div>';
+  host.innerHTML = `${queueHtml}
+    <div class="notif-head"><span class="gs-group">Notifikasi administrator</span>
+    ${unread ? '<button type="button" class="btn btn-ghost btn-sm" id="notifReadAll">Tandai semua dibaca</button>' : ''}</div>
+    ${notifHtml}`;
+  host.querySelectorAll('[data-queue-idx]').forEach((b) => b.addEventListener('click', () => {
+    const q = notifState.queues[Number(b.dataset.queueIdx)];
+    window.closeSheet?.('sheetNotifications');
+    switchScreen(q.screen);
+    if (q.tab) window.setCrmTab?.(q.tab);
+  }));
+  const markRead = async (ids) => {
+    const res = await supabaseFetch(`/rest/v1/admin_notifications?id=in.(${ids.map(encodeURIComponent).join(',')})`,
+      { method: 'PATCH', data: { is_read: true }, headers: { Prefer: 'return=representation' } }).catch(() => null);
+    if (res?.ok) {
+      notifState.notifications.forEach((n) => { if (ids.includes(String(n.id))) n.is_read = true; });
+      paintNotifBadges(); renderNotifPanel();
+    }
+  };
+  host.querySelectorAll('[data-notif-read]').forEach((b) =>
+    b.addEventListener('click', () => markRead([b.dataset.notifRead])));
+  host.querySelector('#notifReadAll')?.addEventListener('click', () =>
+    markRead(notifState.notifications.filter((n) => !n.is_read).map((n) => String(n.id))));
+}
+
+function initNotifications() {
+  const open = async () => {
+    window.openSheet?.('sheetNotifications');
+    renderNotifPanel();
+    await refreshNotifications();
+    renderNotifPanel();
+  };
+  document.getElementById('notifBtn')?.addEventListener('click', open);
+  document.getElementById('notifBtn-mobile')?.addEventListener('click', open);
+  // Muat badge setelah data awal masuk; gagal = badge tetap tersembunyi.
+  window.addEventListener('app:ready', () => { refreshNotifications().catch(() => {}); });
+  setTimeout(() => { refreshNotifications().catch(() => {}); }, 4000);
+  setTimeout(() => { refreshNotifications().catch(() => {}); }, 12000); // antrean klien termuat belakangan
 }

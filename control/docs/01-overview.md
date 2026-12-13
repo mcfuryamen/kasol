@@ -42,8 +42,12 @@ Control Center berfungsi sebagai **pusat kontrol** untuk owner dan tim KASIRSOLO
 ```
 control/
 ├── docs/                    # Dokumentasi (file ini)
-├── index.html              # Entry point (~430 baris, no inline styles)
-├── style.css               # Design system (~940 baris, 4-tier responsive)
+├── index.html              # Entry point (7 screen, no inline styles)
+├── style.css               # Design system, 4-tier responsive
+├── run-local → server.js   # Server dev (port 8082) + handler API same-origin
+├── vercel.json             # Vercel config (rewrites to index.html)
+├── api/                    # Serverless: rest.js (proxy + storageSign) · license.js · _receipt-path.js · _gate.js · _token.js
+├── scripts/                # build-env-loader.mjs · test-bukti-sign.mjs
 ├── js/
 │   ├── app.js              # Entry: boot, routing, screen switching
 │   ├── app-state.js        # State management (STATE, setState, getState)
@@ -52,21 +56,36 @@ control/
 │   ├── toast.js            # Toast notification system
 │   ├── auth.js             # doLogin, doLogout, checkAuth
 │   ├── navigation.js       # showScreen, sidebar/bottomnav handling
-│   ├── dashboard.js        # 6 KPI cards + bar charts + empty states
-│   ├── clients.js          # CRM: pipeline satu-tabel + UI List/Kanban (leads.js & pembelian.js dihapus)
-│   ├── catalog.js          # Card grid + actions + sheet modal (.field-grid)
-│   ├── license-ui.js       # Product registry + Generate/Verify + Reference code
+│   ├── api.js              # supabaseFetch + supabaseStorageSign
+│   ├── dashboard.js        # KPI cards + grafik + empty states
+│   ├── catalog.js          # Card grid + sheet + batas pengguna + saklar gate
+│   ├── codes.js            # Tab Kode Diskon (license_codes, code_redemptions)
+│   ├── clients.js          # CRM Klien: pipeline, lisensi, bukti, Siapkan Login
+│   ├── crm.js              # CRM 5 tab (Kontak · Klien · Mitra · Outreach · Masjid)
+│   ├── crm-whatsapp.js · outreach.js · partners.js   # percakapan & mitra
+│   ├── content.js · growup.js · sosmed.js · kalender.js  # konten website & Grow Up
+│   ├── agents.js · agent-draft*.js                  # Agent AI
 │   ├── license-core.js     # Pure HMAC-SHA256 (no DOM, no side-effects)
 │   └── settings.js         # Business/Shop forms + backup/restore/reset
-├── vercel.json             # Vercel config (rewrites to index.html)
 ├── manifest.json           # PWA manifest
-├── sw.js                   # Service Worker
+├── sw.js                   # Service Worker (CACHE_NAME kasir-control-v43)
 └── .vercelignore           # Vercel ignore rules
 ```
 
 ---
 
 ## 📐 5 Modul Utama
+
+> **Update 2026-12-06 (1.13.0):** Katalog punya **batas pengguna** per akun
+> (`products.max_users`, kosong = tanpa batas) + **saklar 🔒 kunci / 🙈 sembunyikan
+> fitur** (`products.gate`); CRM jadi **5 tab** dengan tab 🕌 **Masjid** (baca-saja);
+> detail klien dapat **riwayat bukti pembayaran** + tombol **🔐 Siapkan Login**.
+> Jatah perangkat dihapus — lihat `04-license-system.md`.
+
+> **Update 2026-11-11:** nav Control kini **7 screen** — Dashboard · Katalog ·
+> Konten Website · Grow Up · CRM · Agent AI · Pengaturan (merge CRM 2026-10-28).
+> Screen Leads & Lisensi terpisah sudah tidak ada. Daftar di bawah = struktur
+> lama sebelum merge — detail terkini: [../README.md](../README.md).
 
 ### 1. Dashboard / Overview
 
@@ -114,8 +133,9 @@ Modul untuk penerbitan lisensi device-bound:
 - **Backup/Restore**: Export/import product registry JSON
 
 > **Arah: generate + validasi via Supabase** (Lapisan Meta/CRM) — memungkinkan
-> revoke/reset lisensi terpusat. Saat ini masih offline sampai `control/` sinkron ke
-> Supabase. Detail: `04-license-system.md` & `../CLOUD-ROADMAP.md`.
+> revoke/reset lisensi terpusat. **Sudah jalan:** control/ terhubung Supabase
+> (Fase 2 selesai) + binding perangkat kini server-side via akun (app_my_license,
+> F1 2026-11-11). Detail: 04-license-system.md & ../CLOUD-ROADMAP.md.
 
 ### 5. Pengaturan
 
@@ -171,29 +191,45 @@ Form untuk mengontrol konten shop + backup:
 
 ---
 
-## 📁 Struktur File (Updated)
+## 📁 Struktur File (ringkas)
 
-```\ncontrol/\n├── docs/\n│   ├── 00-ekosistem.md\n│   ├── 01-overview.md          # (file ini)\n│   ├── 02-architecture.md\n│   ├── 03-data-schema.md\n│   ├── 04-license-system.md\n│   ├── 05-design-system.md\n│   ├── 06-product-features.md\n│   └── 07-setup-deploy.md\n├── index.html                  # Entry point, no inline styles\n├── style.css                   # Design system, 4-tier responsive\n├── js/\n│   ├── app.js                  # Entry: boot + routing\n│   ├── app-state.js            # State management\n│   ├── storage.js              # Storage abstraction\n│   ├── utils.js                # Utilities\n│   ├── toast.js                # Toast system\n│   ├── auth.js                 # Auth gate\n│   ├── navigation.js           # Screen switching\n│   ├── dashboard.js            # Dashboard module\n│   ├── clients.js              # Klien (CRM) module\n│   ├── catalog.js              # Catalog module\n│   ├── license-ui.js           # License UI module\n│   ├── license-core.js         # Pure HMAC core\n│   └── settings.js             # Settings module\n├── vercel.json\n├── manifest.json\n├── sw.js\n└── .vercelignore\n```
+Struktur lengkap ada di [`../README.md`](../README.md) §Arsitektur (sumber
+kebenaran, ikut diperbarui tiap rilis). Ringkasnya: `index.html` + `style.css` +
+`js/` (modul ESM per layar) + `api/` (proxy serverless) + `server.js`/`run-local`
+(dev) + `sw.js`/`manifest.json` (PWA). Generator serial HMAC ada di
+`js/license-core.js` — modul `js/license-ui.js` yang disebut dokumen lama
+**sudah tidak ada**.
 
 ---
 
 ## 🚀 Quick Start
 
 ```bash
-# 1. Buka di browser (butuh HTTP server untuk ESM modules)
-cd admin
-python3 -m http.server 8083
-# Buka http://127.0.0.1:8083
+# 1. Jalankan dev server (PORT RESMI app ini = 8082, dari Port Registry kasol/CONTEXT.md)
+#    API (/api/rest, /api/license) butuh runtime Vercel → jalankan dari ROOT repo:
+node control/server.js
+# Buka http://127.0.0.1:8082
+# (JANGAN `python -m http.server` — batas keras 1 jam & tanpa handler API.)
 
 # 2. Masukkan password: admin123
 
-# 3. Navigasi menggunakan bottom nav (HP) atau sidebar (Desktop)
-#    - Dashboard: 6 KPI + bar charts
-#    - Katalog: kelola aplikasi shop
-#    - Lisensi: generate/verifikasi serial
-#    - Klien: Outlet (CRM) + tab Leads (pendaftar trial)
-#    - Pengaturan: atur info usaha, shop, backup
+# 3. Navigasi lewat sidebar (Desktop) / bottom nav (HP) — 7 screen:
+#    - Dashboard: KPI + grafik
+#    - Katalog: aplikasi, kode diskon, batas pengguna, saklar kunci fitur
+#    - Konten Website · Grow Up: konten kasirsolo.com & antrian sosmed
+#    - CRM: 5 tab (Kontak · Klien · Mitra · Outreach · Masjid)
+#    - Agent AI · Pengaturan (info usaha, backup/restore)
 ```
+
+---
+
+## 🔄 Perubahan Terbaru (1.13.0 — 2026-12-06)
+
+- **👥 Batas pengguna per akun** (`products.max_users`, kosong = tanpa batas) menggantikan jatah perangkat; badge 👥 di daftar & kartu katalog, konfirmasi saat angka diturunkan, `max_devices` berhenti dikirim saat Simpan.
+- **🔒 Saklar kunci fitur per aplikasi** (halaman detail katalog, kolom jsonb `products.gate`): dua saklar per fitur — **Kunci** (butuh lisensi) & **Sembunyikan** (menu hilang); tersimpan langsung saat diklik.
+- **🕌 Tab CRM Masjid (baca-saja)**: panel Situs Masjid + Lisensi Masjid dari tabel `masjid_sites`/`masjid_website` (proxy hanya GET/HEAD).
+- **🧾 Bukti pembayaran & kredensial klien**: `storageSign` kini memverifikasi **kepemilikan path** (`bukti_url` baris `clients` non-`arsip` milik `unit_id` → kalau tidak cocok `bukti_not_owned`); helper path dipisah ke `api/_receipt-path.js`; edge function `account-register` diizinkan dari proxy untuk tombol **🔐 Siapkan Login**. Uji: `node scripts/test-bukti-sign.mjs` (34 lulus).
+- **Bump SW**: `CACHE_NAME` `kasir-control-v42` → `v43`; token `js/app.js?v=20261206a`. Detail lengkap: [`../CHANGELOG.md`](../CHANGELOG.md).
 
 ---
 

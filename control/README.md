@@ -1,6 +1,10 @@
 # 📊 Control Center Kasir Solo
 
-Dashboard internal untuk mengelola seluruh ekosistem KASIRSOLO — leads, katalog aplikasi, lisensi, dan pengaturan shoping page.
+Dashboard internal untuk mengelola seluruh ekosistem KASIRSOLO — CRM (klien/mitra/outreach), katalog & lisensi, konten web, Grow Up (sosmed), dan Agent AI.
+
+> **Nav final (2026-11-11):** Dashboard · Katalog · Konten Website · Grow Up · CRM ·
+> Agent AI · Pengaturan. Screen **Leads** & **Lisensi** terpisah sudah tidak ada
+> (`leads.js`/`license-ui.js` dihapus; fungsinya pindah ke modul di bawah).
 
 [![License](https://img.shields.io/badge/license-Proprietary-red.svg)](LICENSE)
 [![Architecture](https://img.shields.io/badge/architecture-Modular%20ESM-blue.svg)](docs/02-architecture.md)
@@ -45,24 +49,26 @@ Password: admin123
 
 ```
 control/
-├── index.html              # Entry point (~430 lines)
-├── style.css               # Design system (~940 lines)
+├── index.html              # Entry point (7 screen section)
+├── style.css               # Design system
 ├── DESIGN.md              # Formal design tokens spec
 ├── js/
 │   ├── app.js              # Entry: boot + routing
 │   ├── app-state.js        # State management
-│   ├── storage.js          # Storage abstraction (localStorage → Supabase ready)
-│   ├── utils.js            # Shared utilities
-│   ├── toast.js            # Toast notifications
+│   ├── navigation.js       # Screen switching (7 screen)
 │   ├── auth.js             # Auth gate
-│   ├── navigation.js       # Screen switching
+│   ├── storage.js          # Storage abstraction (localStorage → Supabase ready)
+│   ├── api.js + env-loader.js  # Proxy /api/rest + env dari Vercel
+│   ├── dashboard.js        # Dashboard + analytics (stageMeta/renderAnalytics)
+│   ├── catalog.js          # Katalog: produk, serial, kode diskon
+│   ├── content.js          # Konten Website (landing)
+│   ├── growup.js + growup-connector.js + sosmed.js + kalender.js  # Grow Up
+│   ├── crm.js + clients.js + partners.js + outreach.js + crm-whatsapp.js + codes.js  # CRM
+│   ├── agents.js + agent-draft.js + agent-draft-ui.js  # Agent AI
 │   ├── license-core.js     # Pure HMAC (reusable)
-│   ├── dashboard.js        # Dashboard module (6 KPI)
-│   ├── leads.js            # Leads module (5-col table)
-│   ├── catalog.js          # Catalog module (cards + sheet)
-│   ├── license-ui.js       # License module (generate/verify)
-│   └── settings.js         # Settings module (forms + backup)
-└── docs/                   # Documentation (8 files)
+│   ├── icons.js + emoji-picker.js + overlay-a11y.js + toast.js + utils.js  # util
+│   └── settings.js         # Pengaturan (forms + backup)
+└── docs/                   # Documentation (13 files: 00–12)
 ```
 
 **3-Layer Architecture:**
@@ -88,33 +94,37 @@ control/
 
 ---
 
-## 📦 5 Modul Utama
+## 📦 7 Modul Utama (nav per 2026-11-11)
 
 ### 1. 📊 Dashboard
-- **6 KPI gradient cards:** Total Leads, Deal, Aplikasi Aktif, Potensial Revenue, Lead Baru, Konversi
-- **Bar charts:** Leads per Aplikasi + Leads per Status
-- **Empty states:** semantic classes dengan `hidden` attribute
+- **KPI cards + grafik** leads/konversi/analytics (detail: `js/dashboard.js`,
+  analytics memakai `stageMeta`/`renderAnalytics` dari `clients.js`)
 
-### 2. 👥 Leads
-- **Tabel 5 kolom:** Nama/Bisnis, WhatsApp (wa.me link), Aplikasi, Tanggal, Status dropdown
-- **Toolbar:** Search real-time + Filter status
-- **Actions:** Export CSV
+### 2. 📦 Katalog
+- **Card grid responsif:** produk/registry, serial & kode diskon (`license_codes`)
+- **Sheet form:** edit/tambah produk
+- **Batas pengguna per akun** (`products.max_users`; kosong = tanpa batas) & **saklar 🔒 kunci / 🙈 sembunyikan fitur** (`products.gate`) — diatur di halaman detail, dibaca app klien lewat RPC `app_feature_gate`
 
-### 3. 📦 Katalog
-- **Card grid responsif:** 1-4 kolom (HP-Large)
-- **Card actions:** Edit (sheet modal) + Hapus (konfirmasi)
-- **Sheet form:** `.field-grid` (2 kolom tablet+)
+### 3. 🌐 Konten Website
+- Kelola konten landing page (`content.js`)
 
-### 4. 🔐 Lisensi
-- **Product registry:** Grid 3-tier responsif
-- **Generate serial:** HMAC-SHA256 + device-bound
-- **Verify serial:** Validasi HMAC + device match
-- **Reference code:** Universal JS untuk app klien
+### 4. 📈 Grow Up
+- Modul sosmed + kalender konten + konektor (**merge 2026-10-28**, lihat
+  `../docs/CRM-CONTROL-MERGE-PLAN.md` untuk konteks pemisahan menu)
 
-### 5. ⚙️ Pengaturan
-- **Info usaha:** `.field-grid` 2 kolom (tablet+)
-- **Shop config:** Hero title/desc/CTA
-- **Backup/Restore:** Export/import JSON
+### 5. 👥 CRM
+- **5 tab:** Kontak (view terpadu `crm_contacts`) · Klien · Mitra · Outreach · **Masjid** (situs & lisensi masjid — baca-saja)
+- Merge 2026-10-28 (Opsi B + tab Outreach ke-4) — rencana & status eksekusi:
+  [`../docs/CRM-CONTROL-MERGE-PLAN.md`](../docs/CRM-CONTROL-MERGE-PLAN.md)
+
+### 6. 🤖 Agent AI
+- Agent draft + UI (`agents.js`, `agent-draft*.js`) — lihat `docs/12-agent-ai.md`
+
+### 7. ⚙️ Pengaturan
+- **Info usaha / shop config / Backup-Restore:** Export-import JSON
+
+> **Catatan:** screen **Leads** (tabel 5 kolom) dan **Lisensi** terpisah sudah
+> tidak ada — lihat nav di atas.
 
 ---
 
@@ -142,50 +152,29 @@ Migrasi ke cloud dengan RLS (Row Level Security):
 
 ---
 
-## 🚢 Deploy
+## 🚢 Deploy (Alur 2-MIRROR — detail di [`../DEPLOYMENT.md`](../DEPLOYMENT.md))
 
-### Vercel (Production — admin-kasol)
+> ⚠️ **Alur lama "push branch `kasol-beta` / `kasol` langsung" sudah tidak dipakai**
+> (sejak refactor 2026-08-29). Folder kerja **tidak boleh push langsung ke GitHub**.
 
-**Strategi:** Push ke repo `kasol` (GitHub) → Vercel auto-deploy
-
-```bash
-# 1. Edit di folder produksi
-#    C:\Users\Admin\Documents\kasol\admin\
-
-# 2. Commit & push
-cd /c/Users/Admin/Documents/kasol
-git add control/
-git commit -m "admin: <deskripsi perubahan>"
-git push origin main
-
-# 3. Vercel auto-deploy (project: control, root: control/)
+```powershell
+# 1. Edit di folder produksi (WORKING TREE)
+#    C:\Users\Admin\Documents\kasol\control\
+# 2. Tes lokal
+node control/server.js 8082        # http://localhost:8082
+# 3. Rilis BETA (dari root repo folder kerja)
+.\push-beta.ps1                     # → mirror kasol-beta → GitHub BETA → ctrlbeta.vercel.app
+# 4. Tes di URL beta; stabil → rilis LIVE (dari mirror beta)
+.\push-live.ps1                     # → mirror kasol → GitHub LIVE → ctrl.kasirsolo.com
 ```
 
 **Vercel Project Settings:**
-- **Project:** `kasol` (watching repo `mcfury/kasol`, branch `main`)
+- **Project:** `control` (repo `mcfuryamen/kasol` LIVE / `mcfuryamen/kasol-beta` BETA)
 - **Root Directory:** `control/`
-- **Framework Preset:** Other
-- **Build Command:** *(leave empty)*
+- **Build Command:** `node scripts/build-env-loader.mjs` (menulis `js/env-loader.js` dari env Vercel — key Supabase tidak pernah di-commit)
 - **Output Directory:** `.`
-- **Install Command:** *(leave empty)*
-- **Domain:** admin-kasol.vercel.app
-
-### Vercel (Beta — control-beta)
-
-**Tujuan:** testing Control Center dengan data Supabase staging (kasol-beta). Deploy otomatis setiap push ke branch `kasol-beta`.
-
-```bash
-# Deploy otomatis — push ke branch kasol-beta
-git checkout kasol-beta
-# ... edit ...
-git push origin kasol-beta
-# → control-beta.vercel.app auto-deploy
-```
-
-**Vercel Project Settings:**
-- **Project:** `control-beta` (watching repo `mcfury/kasol-beta`, branch `main`)
-- **Root Directory:** `control/`
-- **Domain:** ctrlbeta.vercel.app
+- **Domain LIVE:** `ctrl.kasirsolo.com` (alias lama `admin-kasol.vercel.app`)
+- **Domain BETA:** `ctrlbeta.vercel.app`
 - **Env:** `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY`, `ADMIN_API_KEY` (tipe: sensitive)
 
 **Catatan:** Env vars tipe "sensitive" tidak bisa dibaca via Management API (hanya envelope). Untuk patch value, gunakan PATCH `/v13/projects/{id}/env` dengan field `value` + `target` saja (jangan kirim `type`).
@@ -197,9 +186,9 @@ git push origin kasol-beta
 | Aspek | Saat Ini | Rencana |
 |-------|----------|---------|
 | **Auth** | ⏸️ Password hardcoded `admin123` — **DI-SKIP sementara** (keputusan 2026-08-10). Agent jangan ubah sampai pemilik beresin (auth Supabase + RLS). JWT secret sudah di env hermes. |
-| **Data** | localStorage (local only) | Supabase (cloud, encrypted) |
+| **Data** | Supabase via proxy `/api/rest` + service-role (Fase 2 selesai); localStorage hanya untuk cache/backup lokal | Lanjutan RLS per-role |
 | **Multi-user** | Single user | RLS policies (owner write, team read) |
-| **Lisensi** | HMAC-SHA256 + device-bound | Sama, tapi validasi via cloud (status revoke terpusat) |
+| **Lisensi** | HMAC-SHA256 + device-bound; **binding perangkat kini server-side via akun** (`app_my_license`, F1 2026-11-11) | Revoke terpusat + step-up PIN |
 
 ⚠️ **Production:** Ganti password di `js/auth.js` sebelum deploy.
 
@@ -215,8 +204,13 @@ git push origin kasol-beta
 | [`docs/03-data-schema.md`](docs/03-data-schema.md) | Schema localStorage + rencana Supabase |
 | [`docs/04-license-system.md`](docs/04-license-system.md) | Algoritma HMAC-SHA256 + reference code + validasi flow |
 | [`docs/05-design-system.md`](docs/05-design-system.md) | Color palette + typography + components + responsive |
-| [`docs/06-product-features.md`](docs/06-product-features.md) | Spec detail 5 modul (Dashboard/Leads/Katalog/Lisensi/Settings) |
+| [`docs/06-product-features.md`](docs/06-product-features.md) | Spec detail modul (Dashboard/Katalog/Lisensi/Settings) |
 | [`docs/07-setup-deploy.md`](docs/07-setup-deploy.md) | Setup lokal + deploy Vercel + migrasi Supabase |
+| [`docs/08-supabase-integration.md`](docs/08-supabase-integration.md) | Integrasi Supabase Control |
+| [`docs/09-auto-license-qris.md`](docs/09-auto-license-qris.md) | Lisensi otomatis via QRIS |
+| [`docs/10-license-purchase-automation.md`](docs/10-license-purchase-automation.md) | Otomasi pembelian lisensi |
+| [`docs/11-auto-license-implementation.md`](docs/11-auto-license-implementation.md) | Implementasi lisensi otomatis |
+| [`docs/12-agent-ai.md`](docs/12-agent-ai.md) | Modul Agent AI |
 
 ---
 
@@ -239,10 +233,12 @@ export const ADMIN_PASSWORD = 'admin123';  // ← GANTI
 ### Testing Checklist
 
 - [ ] Login dengan password
-- [ ] Dashboard: 6 KPI cards + charts
-- [ ] Leads: table 5 kolom, search, filter, export CSV
-- [ ] Katalog: card grid, tambah/edit/hapus, sheet modal
-- [ ] Lisensi: product registry, generate/verify serial
+- [ ] Dashboard: KPI cards + grafik
+- [ ] Katalog: card grid, tambah/edit/hapus, kode diskon
+- [ ] Konten Website: edit konten landing
+- [ ] Grow Up: sosmed + kalender konten
+- [ ] CRM: tab Kontak/Klien/Mitra/Outreach/Masjid + deep-link `#crm?tab=…`
+- [ ] Agent AI: agent draft
 - [ ] Pengaturan: forms, backup/restore
 - [ ] Responsive: HP/Tablet/Desktop/Large
 - [ ] No console errors
@@ -284,14 +280,15 @@ export const ADMIN_PASSWORD = 'admin123';  // ← GANTI
 
 ## 🤝 Contributing
 
-**Folder produksi:** `C:\Users\Admin\Documents\kasol\admin\` (source of truth)  
-**Folder mirror:** `C:\Users\Admin\Documents\GitHub\kasol\admin\` (GitHub sync)
+**Folder produksi:** `C:\Users\Admin\Documents\kasol\` (monorepo — app di `control\`)  
+**Mirror rilis:** `C:\Users\Admin\Documents\GitHub\kasol-beta` (BETA) & `GitHub\kasol` (LIVE) —
+**bukan** untuk edit manual; diisi otomatis oleh script rilis.
 
 **Workflow:**
-1. Edit di folder produksi
-2. Test di `http://127.0.0.1:8082`
-3. Sync ke mirror: `cp -r . /c/Users/Admin/Documents/GitHub/kasol/control/`
-4. Commit dari monorepo root: `cd /c/Users/Admin/Documents/GitHub/kasol && git add control/ && git commit`
+1. Edit di folder kerja produksi (`kasol\control\`)
+2. Test di `http://localhost:8082` (`node control/server.js 8082`)
+3. Rilis via `.\push-beta.ps1` lalu `.\push-live.ps1` (lihat `../DEPLOYMENT.md`)
+4. **Jangan push langsung ke GitHub dari folder kerja** (aturan monorepo)
 
 **Commit conventions:**
 - `admin: <subject>` — general changes
@@ -309,7 +306,7 @@ Proprietary — PT Mesin Kasir Solo
 
 ## 🔗 Links
 
-- **Live (Production):** https://admin-kasol.vercel.app
+- **Live (Production):** https://ctrl.kasirsolo.com (alias lama: admin-kasol.vercel.app)
 - **Live (Beta):** https://ctrlbeta.vercel.app
 - **Shop:** `../shop/`
 - **Aplikasi Klien:** `../kaki5/`

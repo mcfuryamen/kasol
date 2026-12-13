@@ -33,6 +33,7 @@ function hasLocalStorage() {
 /**
  * Parse JSON dengan aman
  */
+const PARSE_FAILED = Symbol('parse-failed');
 function safeParse(json, fallback = null) {
   try {
     return JSON.parse(json);
@@ -96,14 +97,13 @@ export const storage = {
    * @param {*} fallback
    */
   async get(key, fallback = null) {
-    try {
-      const raw = await readRaw(STORAGE_PREFIX + key);
-      if (raw == null) return fallback;
-      return safeParse(raw, fallback);
-    } catch (error) {
-      console.warn(`Storage get failed for ${key}:`, error);
-      return fallback;
-    }
+    // Kunci belum ada = fallback. Backend error / JSON korup = THROW,
+    // supaya pemanggil tidak menampilkan fallback seolah data nyata/kosong.
+    const raw = await readRaw(STORAGE_PREFIX + key);
+    if (raw == null) return fallback;
+    const parsed = safeParse(raw, PARSE_FAILED);
+    if (parsed === PARSE_FAILED) throw new Error(`Data lokal '${key}' rusak (JSON tidak valid)`);
+    return parsed;
   },
 
   /**
@@ -123,14 +123,11 @@ export const storage = {
    * Get license products (storage key terpisah)
    */
   async getLicenseProducts() {
-    try {
-      const raw = await readRaw(LICENSE_PRODUCTS_KEY);
-      if (raw == null) return null;
-      return safeParse(raw, null);
-    } catch (error) {
-      console.warn('Storage getLicenseProducts failed:', error);
-      return null;
-    }
+    const raw = await readRaw(LICENSE_PRODUCTS_KEY);
+    if (raw == null) return null;
+    const parsed = safeParse(raw, PARSE_FAILED);
+    if (parsed === PARSE_FAILED) throw new Error('Data lokal license products rusak (JSON tidak valid)');
+    return parsed;
   },
 
   /**

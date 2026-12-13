@@ -12,6 +12,7 @@
  */
 
 import { checkAdminGate } from './_gate.js';
+import { validateProviderBaseUrl, scrubSecret } from './_ai-core.js';
 
 export default async function handler(req, res) {
   if (req.method !== 'POST') {
@@ -33,10 +34,10 @@ export default async function handler(req, res) {
     return res.status(400).json({ error: 'bad_json' });
   }
 
-  const baseUrl = String(body.baseUrl || '').replace(/\/(?:models|chat\/completions)\/?$/i, '').replace(/\/$/, '');
+  const baseUrl = validateProviderBaseUrl(body.baseUrl);
   const apiKey = String(body.apiKey || '');
   const model = String(body.model || '');
-  if (!/^https?:\/\//i.test(baseUrl)) {
+  if (!baseUrl) {
     return res.status(400).json({ error: 'bad_base_url' });
   }
 
@@ -54,7 +55,7 @@ export default async function handler(req, res) {
     });
     const ms = Date.now() - t0;
     if (!rModels.ok) {
-      const detail = (await rModels.text().catch(() => '')).slice(0, 200);
+      const detail = scrubSecret((await rModels.text().catch(() => '')).slice(0, 200), apiKey);
       return res.status(200).json({ ok: false, step: 'models', status: rModels.status, ms, detail });
     }
     let models = [];
@@ -80,7 +81,7 @@ export default async function handler(req, res) {
       });
       const chatMs = Date.now() - t1;
       if (!rChat.ok) {
-        const detail = (await rChat.text().catch(() => '')).slice(0, 200);
+        const detail = scrubSecret((await rChat.text().catch(() => '')).slice(0, 200), apiKey);
         return res.status(200).json({ ok: false, step: 'chat', status: rChat.status, ms: chatMs, detail, models });
       }
       const raw = await rChat.text();
@@ -96,7 +97,7 @@ export default async function handler(req, res) {
       ok: false,
       step: 'models',
       ms: Date.now() - t0,
-      detail: /timeout|abort/i.test(msg) ? 'timeout — provider tidak menjawab' : msg.slice(0, 200),
+      detail: /timeout|abort/i.test(msg) ? 'timeout — provider tidak menjawab' : scrubSecret(msg.slice(0, 200), apiKey),
     });
   }
 }

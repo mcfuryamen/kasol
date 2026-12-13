@@ -12,8 +12,8 @@ import { showToast } from './toast.js';
 // instance modul terpisah (module map), jadi state modul (array clients, dll)
 // tidak pernah terisi di instance itu. Cache busting sudah ditangani
 // `vercel.json` → /js/* Cache-Control: no-store + service worker network-first.
-import { stageMeta, renderAnalytics } from './clients.js';
-import { getOutreachContacts, OUTREACH_STAGES } from './outreach.js';
+import { stageMeta, renderAnalytics, getClientsLoadError } from './clients.js';
+import { getOutreachContacts, getOutreachLoadError, OUTREACH_STAGES } from './outreach.js';
 import { icon, plainLabel } from './icons.js';
 
 /**
@@ -40,14 +40,24 @@ export function initDashboard() {
  * Refresh all data
  */
 async function refreshData() {
-  const { refreshAll } = await import('./app-state.js');
-  const { storage } = await import('./storage.js');
-  const success = await refreshAll(storage);
-  if (success) {
-    showToast('Data diperbarui', 2000, 'success');
+  // Refresh Dashboard/Analitik = tarik ulang data LIVE (klien, katalog
+  // Supabase, outreach). Jalur lama refreshAll(storage) membaca katalog
+  // dari storage lokal/contoh dan menimpa katalog live -> KPI jadi Rp0.
+  const jobs = [
+    window.refreshClients?.(),
+    window.refreshCatalog?.(),
+    window.refreshOutreach?.(),
+  ].filter((j) => j !== undefined);
+  const results = await Promise.allSettled(jobs);
+  const gagal = results.some((r) => r.status === 'rejected' || r.value === false)
+    || !!getClientsLoadError() || !!getOutreachLoadError() || !!STATE.catalogError;
+  renderOverview();
+  if (gagal) {
+    showToast('Sebagian data gagal dimuat — angka yang tampil bisa basi', 3200, 'error');
   } else {
-    showToast('Gagal memuat data', 2000, 'error');
+    showToast('Data diperbarui', 2000, 'success');
   }
+  return !gagal;
 }
 window.refreshDashboard = refreshData;
 
@@ -79,6 +89,15 @@ function renderHero() {
   const aktifLisensi = (STATE.clients || []).filter((c) => c.status === 'aktif').length;
 
   const tgl = new Date().toLocaleDateString('id-ID', { weekday: 'long', day: 'numeric', month: 'long' });
+
+  if (getOutreachLoadError() && !total) {
+    host.innerHTML = `
+      <div class="db-hero-eyebrow">${escapeHtml(tgl)}</div>
+      <div class="db-hero-big">Data kampanye gagal dimuat</div>
+      <div class="db-hero-sub">Kontak outreach belum terbaca dari Supabase — ini bukan berarti kontaknya kosong.</div>
+      <button type="button" class="db-hero-cta" onclick="window.refreshDashboard()">⟳ Coba muat ulang</button>`;
+    return;
+  }
 
   if (!total) {
     host.innerHTML = `
@@ -143,6 +162,9 @@ function renderFocus() {
   const count = (k) => oc.filter((c) => c.status === k).length;
 
   const items = [];
+  if (getOutreachLoadError() || getClientsLoadError()) {
+    items.push({ ic: '⚠️', txt: '<b>Sebagian data gagal dimuat</b> — daftar fokus bisa belum lengkap', go: () => window.refreshDashboard() });
+  }
   const bales = count('bales');
   if (bales > 0) items.push({ ic: '💬', txt: `<b>${bales} kontak membalas</b> — perlu dibalas hari ini`, go: () => dbGoOutreach('bales') });
   const minat = count('minat');
@@ -179,9 +201,18 @@ function renderTiles() {
   const totalClients = clients.length;
   const aktif = clients.filter((c) => c.status === 'aktif').length;
   const aktif30 = clients.filter((c) => c.last_seen && (Date.now() - new Date(c.last_seen).getTime()) < 30 * 24 * 60 * 60 * 1000).length;
-  const potentialRevenue = clients.reduce(
-    (sum, c) => sum + (Number((STATE.catalog || []).find((p) => p.appType === c.app_type)?.price) || 0), 0
-  );
+  // Harga dari katalog live (products.price_label). Katalog gagal/kosong
+  // atau ada app_type tanpa harga -> tampil '—', BUKAN Rp0 seolah nyata.
+  const catalog = STATE.catalog || [];
+  const priceOf = (c) => {
+    const prod = catalog.find((p) => p.appType === c.app_type);
+    return prod && prod.price !== null && prod.price !== undefined && Number.isFinite(Number(prod.price))
+      ? Number(prod.price) : null;
+  };
+  const hargaTidakDiketahui = !!STATE.catalogError || !catalog.length
+    || clients.some((c) => priceOf(c) === null);
+  const potentialRevenue = hargaTidakDiketahui ? null
+    : clients.reduce((sum, c) => sum + priceOf(c), 0);
   const conv = totalClients ? ((aktif / totalClients) * 100).toFixed(1) : '0.0';
 
   const tile = (label, val, cls = '') => `
@@ -193,7 +224,7 @@ function renderTiles() {
   host.innerHTML = [
     tile('Lisensi Aktif', formatNumber(aktif), aktif > 0 ? 'green' : ''),
     tile('Aktif 30 Hari', formatNumber(aktif30), aktif30 > 0 ? 'green' : ''),
-    tile('Potensial Revenue', formatRupiah(potentialRevenue), 'orange'),
+    tile('Potensial Revenue', potentialRevenue === null ? '—' : formatRupiah(potentialRevenue), 'orange'),
     tile('Konversi', `${conv}%`),
   ].join('');
 }
@@ -210,11 +241,12 @@ function renderRecentActivity() {
     .slice(0, 5);
 
   if (recent.length === 0) {
+    const gagal = !!getClientsLoadError();
     container.innerHTML = `
       <div class="empty-state">
         <div class="empty-icon">${icon('clipboard', 34)}</div>
-        <div class="empty-title">Belum ada aktivitas</div>
-        <div class="empty-desc">Aktivitas terbaru akan muncul di sini</div>
+        <div class="empty-title">${gagal ? 'Aktivitas gagal dimuat' : 'Belum ada aktivitas'}</div>
+        <div class="empty-desc">${gagal ? 'Data klien belum terbaca dari Supabase — muat ulang untuk mencoba lagi.' : 'Aktivitas terbaru akan muncul di sini'}</div>
       </div>
     `;
     return;
@@ -226,10 +258,10 @@ function renderRecentActivity() {
         <div class="row-item" onclick="openClientAccordion('${escapeHtml(c.id)}')" data-open-client="${escapeHtml(c.id)}" role="button" tabindex="0">
           <span class="status-dot tone-${stageMeta(c.status).tone}" aria-hidden="true"></span>
           <div class="row-body">
-            <div class="row-title">${escapeHtml(c.nama_usaha || c.nama_warung || '—')}</div>
+            <div class="row-title">${escapeHtml(c.nama_usaha || c.nama_pemilik || c.device_code || '—')}</div>
             <div class="row-sub">${escapeHtml(c.app_type || '—')} • ${formatDate(c.last_seen || c.created_at)}</div>
           </div>
-          <span class="badge ${stageMeta(c.status).tone}">${statusLabel(c.status)}</span>
+          <span class="badge ${stageMeta(c.status).tone}">${escapeHtml(statusLabel(c.status))}</span>
         </div>
       `).join('')}
     </div>

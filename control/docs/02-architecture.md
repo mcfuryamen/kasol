@@ -1,6 +1,6 @@
 # Control Center — Arsitektur
 
-Modular Vanilla ESM SPA architecture dengan 5 tab navigasi, integrasi sistem lisensi HMAC-SHA256, dan design system kaki5.
+Modular Vanilla ESM SPA architecture dengan **7 screen** navigasi (sidebar desktop + bottom nav HP), integrasi sistem lisensi HMAC-SHA256, dan design system kaki5.
 
 > ⚠️ **Pipeline (2026-08-11):** tabel `leads` & `pembelian` di-DROP dari Supabase.
 > Seluruh funnel kini digarap di **satu tabel `clients`** (baru → dihubungi → tertarik →
@@ -27,16 +27,16 @@ Modular Vanilla ESM SPA architecture dengan 5 tab navigasi, integrasi sistem lis
 │  │  └── #app (main shell)                                         │   │
 │  │      ├── .sidebar (desktop: sticky 250px, dark theme)          │   │
 │  │      │   ├── .sb-brand (logo + nama)                           │   │
-│  │      │   ├── .sb-nav (5 tab links)                             │   │
+│  │      │   ├── .sb-nav (7 screen links)                          │   │
 │  │      │   └── .sb-foot (refresh + logout buttons)               │   │
 │  │      ├── .content (content area, margin-left: 250px desktop)      │   │
-│  │      │   ├── #screen-dashboard (6 KPI + charts)                │   │
-│  │      │   ├── #screen-growup (Sosmed / Kalender tabs)
-│  │      │   ├── #screen-crm (Kontak / Klien / Mitra / Outreach tabs)
-│  │      │   ├── #screen-agents (Agents / Provider tabs)                │   │
-│  │      │   ├── #screen-catalog (card grid + actions + sheet)     │   │
-│  │      │   ├── #screen-license (registry + generate/verify)      │   │
-│  │      │   └── #screen-settings (forms + backup)                 │   │
+│  │      │   ├── #screen-dashboard (KPI + grafik + analytics)      │   │
+│  │      │   ├── #screen-catalog (aplikasi + kode diskon + gate)   │   │
+│  │      │   ├── #screen-content (konten website kasirsolo.com)    │   │
+│  │      │   ├── #screen-growup (Sosmed / Kalender Konten)         │   │
+│  │      │   ├── #screen-crm (Kontak/Klien/Mitra/Outreach/Masjid)  │   │
+│  │      │   ├── #screen-agents (Agent AI + provider)              │   │
+│  │      │   └── #screen-settings (forms + backup/restore)         │   │
 │  │      ├── .bottomnav (HP: fixed bottom, 5 items)                │   │
 │  │      ├── .overlay + .sheet (modals: catalog, license)          │   │
 │  │      └── #toast (notification)                                  │   │
@@ -60,7 +60,7 @@ Modular Vanilla ESM SPA architecture dengan 5 tab navigasi, integrasi sistem lis
 │  └─────────────────────────────────────────────────────────────────┘   │
 │                                                                         │
 │  ┌─────────────────────────────────────────────────────────────────┐   │
-│  │  JAVASCRIPT (ES Modules — 12 files)                             │   │
+│  │  JAVASCRIPT (ES Modules — 30+ modul)                           │   │
 │  │                                                                 │   │
 │  │  ENTRY LAYER                                                    │   │
 │  │  ├── app.js                  # Boot, routing, screen switching │   │
@@ -79,11 +79,11 @@ Modular Vanilla ESM SPA architecture dengan 5 tab navigasi, integrasi sistem lis
 │  │  ├── license-core.js         # Pure HMAC-SHA256 (no DOM)       │   │
 │  │                                                                 │   │
 │  │  MODULE LAYER (screens)                                       │   │
-│  │  ├── dashboard.js            # 6 KPI + bar charts + empty      │   │
-│  │  ├── clients.js              # CRM pipeline + List/Kanban (leads.js dihapus) │   │
-│  │  ├── catalog.js              # Card grid + actions + sheet     │   │
-│  │  ├── license-ui.js           # Registry + generate/verify/ref  │   │
-│  │  └── settings.js             # Forms + backup/restore/reset    │   │
+│  │  ├── dashboard.js        # KPI + grafik + analytics            │   │
+│  │  ├── clients.js          # CRM klien + lisensi + bukti         │   │
+│  │  ├── catalog.js          # katalog + max pengguna + gate       │   │
+│  │  ├── crm.js              # CRM 5 tab (Kontak…Masjid)           │   │
+│  │  └── settings.js         # forms + backup/restore/reset        │   │
 │  └─────────────────────────────────────────────────────────────────┘   │
 └─────────────────────────────────────────────────────────────────────────┘
 ```
@@ -151,11 +151,13 @@ app.js (entry)
 ├── toast.js
 ├── auth.js
 ├── navigation.js
+├── api.js            (supabaseFetch + supabaseStorageSign)
 ├── license-core.js
 ├── dashboard.js
 ├── clients.js
 ├── catalog.js
-├── license-ui.js
+├── codes.js
+├── crm.js
 └── settings.js
 ```
 
@@ -171,7 +173,7 @@ import { showScreen } from './navigation.js';
 import { renderDashboard } from './dashboard.js';
 import { initClients } from './clients.js';
 import { renderCatalog, openCatalogSheet } from './catalog.js';
-import { renderLicenseScreen, openProductForm, openLicenseSheet } from './license-ui.js';
+import { renderCRM } from './crm.js';
 import { renderSettingsForm } from './settings.js';
 ```
 
@@ -179,8 +181,14 @@ import { renderSettingsForm } from './settings.js';
 
 ## 🔐 Sistem Lisensi
 
-Lisensi terintegrasi langsung di tab **Lisensi** pada Control Center.
-Algoritma yang digunakan adalah **HMAC-SHA256** (sama seperti generator universal).
+Lisensi dikelola dari **Katalog** (produk, batas pengguna, saklar fitur) dan **CRM → Klien**
+(penerbitan/verifikasi, ubah status, bukti pembayaran). Algoritma yang digunakan adalah
+**HMAC-SHA256** (`js/license-core.js`), dengan binding perangkat berbasis akun di server
+(`app_my_license`, `license_devices`).
+
+> **Jatah perangkat → batas pengguna (2026-12-05):** jumlah perangkat tidak dibatasi;
+> yang dibatasi jumlah **pengguna** per akun (`products.max_users`, kosong = tanpa batas).
+> Detail di `04-license-system.md`.
 
 ### Flow Penerbitan Lisensi
 
@@ -294,7 +302,7 @@ export async function storageGetJSON(key, fallback) {
 }
 ```
 
-**Keuntungan abstraction layer:** Hanya `storage.js` yang perlu diubah, semua module lain (`dashboard.js`, `clients.js`, `catalog.js`, `license-ui.js`, `settings.js`) tidak perlu disentuh.
+**Keuntungan abstraction layer:** Hanya `storage.js` yang perlu diubah, semua module lain (`dashboard.js`, `clients.js`, `catalog.js`, `crm.js`, `settings.js`) tidak perlu disentuh.
 
 ---
 
@@ -320,20 +328,22 @@ window.showScreen = function(screenId) {
   window.scrollTo(0, 0);
   // Trigger render if needed
   if (screenId === 'dashboard') renderDashboard();
-  if (screenId === 'klien') initClients();
   if (screenId === 'catalog') renderCatalog();
-  if (screenId === 'license') renderLicenseScreen();
+  if (screenId === 'content') renderContent();
+  if (screenId === 'crm') renderCRM();
+  if (screenId === 'growup') renderGrowUp();
+  if (screenId === 'agents') renderAgents();
   if (screenId === 'settings') renderSettingsForm();
 };
 ```
 
-Screen utama dan tab saat ini:
+Screen utama dan tab saat ini (7 screen, per 2026-11-11 + tab Masjid 1.13.0):
 | Screen | Hash | Tab |
 |--------|------|-----|
 | Dashboard | `#dashboard` | — |
-| Katalog | `#catalog` | — |
+| Katalog | `#catalog` | `software`, `hardware`, `layanan`, `kode` |
 | Konten | `#content` | — |
-| CRM | `#crm?tab=...` | `kontak`, `klien`, `mitra`, `outreach` |
+| CRM | `#crm?tab=...` | `kontak`, `klien`, `mitra`, `outreach`, `masjid` |
 | Grow Up | `#growup?tab=...` | `social`, `kalender` |
 | Agent AI | `#agents?tab=...` | `agents`, `provider` |
 | Pengaturan | `#settings` | — |

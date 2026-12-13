@@ -3,6 +3,159 @@
 Semua perubahan dicatat per tanggal, versi terbaru di atas.
 
 
+## [1.15.0] - 2026-12-11 (kode promo Ide Bisnis)
+
+- Bagian **Kode promo** di dalam produk Ide Bisnis Control, sejajar daftar
+  blueprint dan pesanan: tambah/edit/hapus kode unik, diskon persen/nominal,
+  maks diskon, minimal belanja, masa berlaku, kuota, batas per akun,
+  status aktif/nonaktif, cakupan blueprint/paket. Kontrol custom.
+- Tabel `ide_bisnis_promos` RLS default deny, awal kosong tanpa kode aktif
+  karangan; snapshot promo di pesanan (`promo_code`, `promo_discount`,
+  `amount_before_discount`, `amount` = nominal akhir).
+- Edge Function `ide-bisnis-orders` menambah aksi `validate_promo` dan
+  penerapan `promo_code` saat `create` secara atomik server-side.
+- Bump SW `kasir-control-v45` → `v46`; token `js/app.js?v=20261211c`.
+
+## [1.14.1] - 2026-12-11 (Ide Bisnis jadi produk ekosistem di katalog)
+
+- Web Ide Bisnis kini tampil sebagai satu produk **Ide Bisnis** di tab
+  Software katalog Control, sejajar produk software lain. Daftar blueprint,
+  editor harga/status per blueprint, pesanan masuk & verifikasi pembayaran,
+  dan penerbitan lisensi bundle berada di dalam detail produk itu; kartu
+  Katalog Ide Bisnis mandiri di luar daftar produk dihapus, tidak ada dua
+  tempat manajemen.
+- Bila baris `products` Ide Bisnis belum tersimpan, produknya tampil dari
+  definisi lokal UI beta berlabel **Belum tersimpan**, tanpa menulis data
+  produksi dan tanpa harga karangan; tombol **Simpan produk Ide Bisnis** di
+  detail produk menyimpannya menjadi baris `products`
+  (`app_type=idebisnis`, kode `IDB`). Harga jualan tetap per blueprint dan
+  tetap diisi nobi dari Control (draft, `null`).
+- Data tidak berubah: blueprint tetap `site_content.ide_bisnis_catalog`,
+  pesanan tetap `ide_bisnis_orders`, kontrak web sama.
+- Bump SW `kasir-control-v44` → `v45`; token `js/app.js?v=20261211b`.
+
+## [1.14.0] - 2026-12-11 (sinkronisasi lisensi kaki5 & bundle Ide Bisnis sekali bayar seumur hidup)
+
+- Katalog kaki5 menampilkan penanda eksplisit **Sekali bayar · seumur hidup**
+  tanpa field/migrasi baru dan tanpa mengubah harga/baris `products`
+  produksi. `max_devices` ditegaskan sebagai kolom warisan/legacy yang
+  diabaikan sebagai batas aktif; perangkat tidak dibatasi, pengguna mengikuti
+  `products.max_users`.
+- Kartu Katalog Ide Bisnis: paket bundle ditandai lisensi aplikasi sekali
+  bayar seumur hidup. Verifikasi pesanan `blueprint_app*` menerbitkan atau
+  mengaktifkan lisensi `licenses` untuk Akun Kasol pembeli dengan
+  `expires_at=null`, idempoten tanpa baris dobel; status lisensi tampil di
+  baris pesanan dan pesanan terverifikasi yang belum berlisensi bisa
+  diterbitkan ulang dari kartu yang sama. Pesanan ditolak/dibatalkan tidak
+  menerbitkan lisensi.
+- Bump SW `kasir-control-v43` → `v44`; token `js/app.js?v=20261211a`.
+
+## [1.13.0] - 2026-12-06 (👥 Batas pengguna, 🔒 kunci fitur katalog, 🕌 tab Masjid, 🧾 bukti & login klien)
+
+> Rilis gabungan empat pekerjaan yang menumpuk di working tree sejak 1.12.0:
+> **(1)** batas **jumlah pengguna** per akun menggantikan jatah perangkat,
+> **(2)** saklar 🔒 kunci/sembunyikan fitur per aplikasi di Katalog,
+> **(3)** tab CRM → 🕌 Masjid (baca-saja), **(4)** pengamanan link bukti
+> pembayaran + kredensial login klien.
+>
+> Soal aturan akun: **jumlah perangkat tidak dibatasi lagi** (satu akun boleh
+> dipasang di perangkat mana saja). Yang dibatasi **jumlah pengguna** — akun
+> tanpa lisensi aktif hanya untuk pemilik sendiri, akun berlisensi mengikuti
+> `products.max_users` (kosong = tanpa batas). Batas itu kini bisa diatur dari
+> layar Control, tidak lagi hanya lewat SQL.
+
+### 1. Batas pengguna per akun (Katalog) — fitur
+- **Katalog → field "👥 Maksimal Pengguna per Akun"** (menggantikan field
+  "📱 Maksimal Perangkat per Akun"):
+  - Kosong = **tanpa batas**; diisi = 1–999 orang per akun (pemilik + pegawai).
+  - Berlaku untuk SEMUA akun aplikasi itu, langsung dibaca klien tanpa
+    diterapkan satu per satu.
+  - Mengubah angka ini dimintai konfirmasi saat Simpan (menyebut jumlah lisensi
+    terdaftar + akibat naik/turun), dan field-nya dipulihkan kalau dibatalkan.
+  - Daftar & kartu katalog menampilkan badge 👥 (`maks N pengguna` /
+    `pengguna tanpa batas`) di tempat badge 📱 perangkat.
+- **Kartu Klien (detail akun)**: baris lisensi kini menampilkan badge 👥 batas
+  pengguna dari Katalog, sebagai ganti badge "📱 Maks N perangkat".
+
+### 1a. Dihapus / dirapikan (jatah perangkat)
+- Badge **"x/y dev"** di kolom Lisensi (tabel & kartu) DIHAPUS — jatah perangkat
+  sudah tidak ada, jadi angkanya tidak berarti. Jumlah perangkat tetap tampil di
+  kolom Perangkat.
+- Badge "Multi perangkat (N)" / "1 perangkat" di baris lisensi DIHAPUS.
+- Teks tombol nonaktifkan perangkat tidak lagi menyebut "bebaskan slot kuota"
+  (tombolnya kini untuk perangkat hilang/rusak, bukan kuota).
+- `max_devices` **tidak dikirim lagi** saat Simpan produk (kolomnya NOT NULL
+  default 2) — nilai lama dibiarkan apa adanya, tidak ikut berubah tiap Simpan.
+- Bump SW: `CACHE_NAME` `kasir-control-v42` → `v43`; token `js/app.js?v=20261206a`.
+
+### 1b. Catatan teknis (batas pengguna)
+- Jalur simpan sudah ada: proxy `/api/rest` membatasi **nama tabel**, bukan
+  kolom, jadi `products.max_users` bisa ditulis dari front-end tanpa ubah server.
+- Penegakan tetap di DB (`app_add_member` / `app_max_users`): tanpa lisensi aktif
+  → selalu ditolak ("hanya pemilik"), berlisensi → dibatasi `products.max_users`
+  (NULL = tanpa batas). Control Center hanya alat pengatur angkanya.
+
+
+### 2. 🔒 Saklar kunci fitur per aplikasi (Katalog → halaman detail)
+- Aplikasi yang punya pengunci fitur (saat ini **masjid**) mendapat blok
+  **"🔒 Kunci Fitur Aplikasi Ini"** di halaman detail katalog: satu baris per
+  fitur, **dua saklar** — 🔒 **Kunci** (ON: butuh lisensi, pengguna tanpa
+  lisensi melihat gate; OFF: nyala terus) dan 🙈 **Sembunyikan** (ON: menu
+  tidak tampil sama sekali di aplikasi). Tersimpan langsung begitu saklar
+  diklik, tidak perlu menekan Simpan.
+- Disimpan di kolom jsonb `products.gate` sebagai map per fitur
+  (`{"laporan.bulanan": {"lock": true, "hide": false}}`); format lama (boolean)
+  tetap terbaca. Kosong = aplikasi memakai pengunci bawaan.
+- App klien membacanya lewat RPC publik `app_feature_gate` (adm-masjid memuat
+  gate-nya saat boot), jadi mengubah saklar di sini langsung berlaku di
+  aplikasi.
+
+### 3. 🕌 Tab CRM → Masjid (baca-saja)
+- Tab kelima CRM: daftar **situs masjid** (alamat `/slug`, sudah/belum tayang,
+  terakhir tayang, status data) + daftar **lisensi masjid** (status, dibuat,
+  berlaku sampai) + tombol ⟳ Muat ulang.
+- Sumber: tabel `masjid_sites` & `masjid_website` lewat proxy. Keduanya
+  **baca-saja** — percobaan tulis (POST/PATCH/DELETE) ditolak proxy dengan
+  `read_only_table`.
+
+### 4. 🧾 Bukti pembayaran — link lebih aman
+- Tombol "Lihat Bukti Pembayaran" kini mengirim `unit_id` klien; server
+  (produksi `api/rest.js` + dev `server.js`) memakai pemeriksa bersama baru
+  `api/_receipt-path.js`: bentuk path divalidasi (path privat
+  `<unit>/<ts>-<suffix>.jpg`, URL legacy, maupun nama flat lama), prefix unit
+  harus cocok, dan path harus PERSIS nilai `bukti_url` baris `clients` aktif
+  milik unit itu (baris arsip ditolak). Traversal (`..`, `%2e%2e`, backslash),
+  URL luar, dan ekstensi aneh sudah ditolak lebih dulu.
+- Sebelumnya, siapa pun yang punya gate admin bisa meminta signed URL objek
+  apa pun di bucket `bukti`.
+- Bukti uji: `node scripts/test-bukti-sign.mjs` → **34 pemeriksaan lulus**
+  (handler asli dijalankan dengan `fetch` di-stub).
+
+### 5. 🔐 Kredensial klien: "Siapkan Login" & perbaikan data akun
+- Akun Hub yang identitasnya sudah ada tapi **belum punya kredensial login**
+  (auth user belum dibuat) kini ditandai badge **"🔐 Belum bisa login"** — akun
+  seperti itu tidak bisa masuk ke aplikasi mana pun. Tombol baru
+  **"🔐 Siapkan Login"** di detail akun membuat kredensialnya (WA + PIN 6 digit
+  yang diisi/diedit admin) lewat edge function `account-register` yang SAMA
+  dengan app klien (dipanggil server-ke-server, tanpa header Origin). PIN
+  ditampilkan sekali untuk disalin lalu diserahkan ke pelanggan; pelanggan bisa
+  menggantinya sendiri di Akun Kasol → Keamanan.
+- Akun yang lisensinya ada tapi tanpa baris instalasi `clients` tidak lagi
+  tampil "Tanpa nama · tanpa WA" — nama & nomor diambil dari identitas Hub-nya.
+- Deteksi **outlet lisensi tidak sinkron** dengan outlet akun (penyebab pesan
+  "Belum ada lisensi aktif" walau lisensinya sah) + tombol
+  "🔗 Sinkronkan outlet" di baris lisensi akun.
+- Proxy `/api/rest` kini mengizinkan edge function `account-register`
+  (parity `server.js` ↔ `api/rest.js`).
+
+### 6. 📄 Dokumentasi
+- `README.md`: nav & modul diselaraskan (7 screen; CRM kini **5 tab**), alur
+  rilis 2-mirror, tabel status.
+- `docs/01-overview.md` & `docs/11-auto-license-implementation.md`: catatan
+  pembaruan + rujukan file diperbaiki. Dua cacat file di `docs/01-overview.md`
+  dibersihkan (byte NUL dan karakter kontrol yang menimpa satu huruf) — file itu
+  tadinya terbaca git sebagai **biner** sehingga diff-nya tidak bisa ditinjau.
+
 ## [1.12.0] - 2026-10-24 (✨ Variasikan materi pakai AI — server-side, tanpa runner)
 
 > Materi 14 hari itu **kadaluarsa**. Sekarang tiap materi bisa divariasikan AI

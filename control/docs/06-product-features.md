@@ -2,6 +2,12 @@
 
 Penjelasan detail setiap modul di Control Center (modular ESM + kaki5 design system).
 
+> ⚠️ **Dokumen ini menggambarkan modul sejak era localStorage** (Leads/Lisensi masih
+> layar terpisah). Layar **terkini** = 7 screen: Dashboard · Katalog · Konten Website ·
+> Grow Up · CRM · Agent AI · Pengaturan — lihat [`../README.md`](../README.md) §"7 Modul
+> Utama". Bagian di bawah tetap dipakai sebagai rincian per-modul; perubahan 1.13.0
+> (batas pengguna, saklar fitur, tab CRM Masjid, bukti pembayaran) ada di §2b, §3b, §6.
+
 ---
 
 ## 1. Dashboard (Overview)
@@ -106,6 +112,20 @@ Nama,Alamat,WhatsApp,Aplikasi,Status,Tanggal Daftar
 - Dropdown status full-width
 - Action buttons stacked vertically
 
+### 2b. Bukti Pembayaran & 🔐 Siapkan Login Klien (1.13.0)
+
+Di **tab CRM → Klien**, kartu detail akun punya dua bagian baru:
+
+- **Riwayat bukti pembayaran** — daftar bukti transfer yang dikirim pelanggan
+  saat beli lisensi. Gambar **tidak** dibuka lewat URL Storage mentah, melainkan
+  lewat proxy bertanda tangan: `api/_receipt-path.js` menyusun path
+  (`unitId/…`) dan `supabaseStorageSign(bucket, path, unitId)` membuat link
+  berumur pendek → klien disajikan `/api/receipt?...`. Tujuannya: bucket tidak
+  perlu dibuka publik, dan satu akun tidak bisa mengintip bukti akun lain.
+- **🔐 Siapkan Login** — menyiapkan kredensial akun klien (jalur admin), dipakai
+  saat pemilik toko minta bantuan masuk. Tombol ini **mengubah data akun nyata**;
+  saat uji, jangan diklik tanpa alasan (cukup diverifikasi lewat kontrak RPC).
+
 ---
 
 ## 3. Katalog Management
@@ -176,6 +196,40 @@ Klik **Edit** pada card → buka **Sheet Modal** (`.overlay` + `.sheet`) dengan 
   <div class="empty-desc">Klik "Tambah Aplikasi" untuk memulai.</div>
 </div>
 ```
+
+### 3b. Batas Pengguna & Saklar Fitur (1.13.0)
+
+Dua kontrol katalog yang **langsung dibaca aplikasi klien** (bukan cuma data
+tampilan). Keduanya duduk di **halaman detail produk setelah kartu diklik** —
+bukan di kartu daftar (aturan pemilik 2026-11-19).
+
+**👥 Maksimal Pengguna per Akun** — field `products.max_users` (menggantikan
+"📱 Maksimal Perangkat per Akun"):
+
+| Nilai | Arti di klien |
+|---|---|
+| kosong | **tanpa batas** — akun berlisensi bebas menambah pegawai |
+| 1–999 | akun berlisensi dibatasi sebanyak itu (pemilik + pegawai); akun tanpa lisensi tetap hanya pemilik |
+
+- Daftar & kartu katalog menampilkan badge 👥 (`maks N pengguna` /
+  `pengguna tanpa batas`); badge "x/y dev" dan "Multi perangkat (N)" dihapus.
+- **Simpan angka ini dimintai konfirmasi** (menyebut jumlah lisensi terdaftar +
+  akibat naik/turun); field dipulihkan bila dibatalkan.
+- `max_devices` tidak dikirim lagi saat Simpan (kolom NOT NULL default 2 tetap
+  ada di DB sebagai warisan).
+
+**🔒 Kunci Fitur Aplikasi Ini** — blok `#catGateSec`, tersimpan di kolom jsonb
+`products.gate` sebagai map per fitur, **dua saklar per fitur**:
+
+| Saklar | ON | OFF |
+|---|---|---|
+| 🔒 **Kunci** | pengguna tanpa lisensi melihat gate (🔒) di app | fitur nyala terus, tanpa gate |
+| 🙈 **Sembunyikan** | menu fitur tidak tampil sama sekali di app | menu tampil normal |
+
+- Tersimpan **langsung saat saklar diklik** (tanpa tombol Simpan).
+- Daftar fitur per aplikasi ada di `js/catalog.js` (`GATE_FEATURES`); saat ini
+  baru `masjid` (`GATE_APP_TYPES`) yang punya daftar.
+- Klien membacanya lewat RPC `app_feature_gate`.
 
 ---
 
@@ -329,6 +383,25 @@ await storage.set('settings', newSettings);
 setState('settings', newSettings);
 showToast('Info usaha disimpan', 2000, 'success');
 ```
+
+---
+
+## 6. CRM — 5 Tab & Tab Masjid (baca-saja)
+
+Layar **CRM** (satu menu sejak merge 2026-10-28) punya 5 tab, deep-link lewat
+`#crm?tab=…`:
+
+| Tab | Isi |
+|---|---|
+| **Kontak** | View SQL terpadu `crm_contacts` (gabungan `clients` + `referral_partners`) |
+| **Klien** | Akun/outlet aplikasi klien + bukti pembayaran + Siapkan Login (§2b) |
+| **Mitra** | Mitra referral & pencairannya |
+| **Outreach** | Antrian & riwayat pendekatan calon klien (`js/outreach.js`) |
+| **🕌 Masjid** (1.13.0) | **Baca-saja** — dua panel: **Situs Masjid** (proxy daftar situs masjid) & **Lisensi Masjid** (jumlah + daftar lisensi). Tidak ada tombol tulis; refresh lewat **⟳ Muat ulang** |
+
+> Tab Masjid sengaja read-only: sumber datanya tabel masjid di Supabase, dan
+> penulisan tetap lewat aplikasi masjid/edge function-nya. Proxy read-only ada di
+> `api/rest.js` (daftar tabel diizinkan) — lihat `08-supabase-integration.md`.
 
 ---
 

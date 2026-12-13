@@ -7,6 +7,12 @@
     "check:imports": "node scripts/check-module-imports.mjs",
     "check:parity": "node scripts/check-rest-parity.mjs",
     "seed:kit": "node scripts/seed-marketing-kit.mjs",
-    "seed:kit:dry": "node scripts/seed-marketing-kit.mjs --dry-run"
+    "seed:kit:dry": "node scripts/seed-marketing-kit.mjs --dry-run",
+    "build:design": "node scripts/build-legal-content.mjs && bun build design-src/main.tsx --minify --target=browser --outfile=design/app.js && sed '/@import \"tailwindcss/d' design-src/theme.css > design/theme.css"
+  },
+  "dependencies": {
+    "react": "19.2.5",
+    "react-dom": "19.2.5",
+    "@tanstack/react-query": "5.100.10"
   }
 }

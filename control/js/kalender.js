@@ -21,6 +21,7 @@
  * =============================================================================
  */
 import { showToast } from './toast.js';
+import { confirmDialog } from './dialog.js';
 import { escapeHtml } from './utils.js';
 import { supabaseFetch, controlApi } from './api.js';
 
@@ -248,7 +249,7 @@ function renderMateri() {
     </div>
     <div class="kal-materi-list">
       ${list.length === 0
-        ? '<p class="muted">Tidak ada materi. Jalankan <code>node control/scripts/seed-marketing-kit.mjs</code> untuk mengisi bank materi dari folder marketing-kit.</p>'
+        ? '<p class="muted">Belum ada materi. Tambahkan materi konten untuk dipakai pada kalender.</p>'
         : list.map((m) => `
           <div class="kal-mat" data-mat-id="${m.id}">
             <div class="kal-mat-head">
@@ -425,7 +426,7 @@ function openRencanaSheet(plan, dateStr, materi) {
     showToast('✅ Ditandai sudah tayang', 2200, 'success');
   });
   el('krHapus')?.addEventListener('click', async () => {
-    if (!confirm('Hapus rencana ini?')) return;
+    if (!(await confirmDialog('Hapus rencana ini?'))) return;
     await supabaseFetch(`/rest/v1/social_posts?id=eq.${encodeURIComponent(p.id)}`, { method: 'DELETE' });
     closeSheet('sheetKalRencana');
     await loadPlans();

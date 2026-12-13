@@ -4,27 +4,14 @@
  */
 
 // --- Default Data ---
-export const DEFAULT_CATALOG = [
-  { id: 'retail', icon: '🛒', name: 'Kasir Retail', desc: 'Sistem kasir lengkap untuk toko retail, minimarket, dan warung. Dilengkapi manajemen stok & laporan.', price: 250000, category: 'bisnis', hot: true },
-  { id: 'konveksi', icon: '👕', name: 'Manajemen Konveksi', desc: 'Kelola produksi konveksi dari order hingga pengiriman. Tracking progress & manajemen bahan.', price: 350000, category: 'bisnis', hot: false },
-  { id: 'bengkel', icon: '🔧', name: 'Bengkel + Sparepart', desc: 'Manajemen bengkel lengkap dengan antrian service, stok sparepart, dan invoice otomatis.', price: 400000, category: 'bisnis', hot: true },
-  { id: 'masjid', icon: '🕌', name: 'Manajemen Masjid', desc: 'Kelola keuangan masjid transparan: infaq, zakat, kas, dan laporan untuk jamaah.', price: 200000, category: 'institusi', hot: false },
-  { id: 'tpa', icon: '📖', name: 'Manajemen TPA/TPQ', desc: 'Sistem manajemen TPA/TPQ untuk pencatatan santri, absensi, progres hafalan, dan laporan wali.', price: 200000, category: 'institusi', hot: false },
-  { id: 'klinik', icon: '🩺', name: 'Klinik THT', desc: 'Sistem informasi klinik THT: rekam medis, antrian pasien, kasir, dan laporan. Serba terintegrasi.', price: 500000, category: 'kesehatan', hot: false },
-  { id: 'apotek', icon: '💊', name: 'Apotek', desc: 'Manajemen apotek lengkap: stok obat, penjualan, resep, expired date tracking, dan laporan.', price: 450000, category: 'kesehatan', hot: true },
-  { id: 'dapur', icon: '🍳', name: 'Dapur SPPG', desc: 'Sistem manajemen dapur untuk institusi: perencanaan menu, stok bahan, kalkulasi porsi & laporan.', price: 300000, category: 'institusi', hot: false }
-];
-
-export const DEFAULT_SETTINGS = {
-  waNumber: '628816566935',
-  email: 'owner.kasirsolo@gmail.com',
-  addrLegal: 'Perum Graha Tiara 2 B1 Gumpang 07/01, Kartasura, Sukoharjo, Jawa Tengah 57169',
-  mapsLegal: 'https://maps.app.goo.gl/DtNwuJvY9KufJN3CA',
-  addrOps: 'Gumiring 04/04, Sidomulyo, Banjarejo, Blora, Jawa Tengah 58253',
-  mapsOps: 'https://maps.app.goo.gl/F9YMpuBUPMd1tcNWA',
-  statClients: 500,
-  statUptime: 99.9
-};
+// Katalog BUKAN data lokal: sumber kebenaran = tabel `products` Supabase
+// (dimuat catalog.js). Contoh lokal di sini pernah menimpa katalog live saat
+// refresh Analitik/Dashboard (item contoh tidak punya appType -> KPI Rp0),
+// jadi default-nya kosong jujur sampai data Supabase masuk.
+export const DEFAULT_CATALOG = [];
+// Pengaturan juga tidak dikarang di kode (angka/statistik contoh pernah
+// tampil seolah nyata); nilai nyata datang dari storage/cloud settings.js.
+export const DEFAULT_SETTINGS = {};
 
 // --- Reactive State ---
 export const STATE = {
@@ -33,6 +20,7 @@ export const STATE = {
   leads: [],
   clients: [],
   stats: { visits: 0 },
+  catalogError: null,
   licenseProducts: [],
   currentUser: null,
   isLoading: false
@@ -79,28 +67,24 @@ export function getState(key) {
 export async function initState(storage) {
   STATE.isLoading = true;
   notifyLoading(true);
-
   try {
-    const [catalog, settings, leads, stats] = await Promise.all([
-      storage.get('catalog', DEFAULT_CATALOG),
+    // Sengaja TIDAK membaca 'catalog' dari storage lokal: katalog live
+    // dimuat catalog.js dari Supabase dan tidak boleh diganti salinan/
+    // contoh lokal oleh init/refresh mana pun.
+    const [settings, leads, stats] = await Promise.all([
       storage.get('settings', DEFAULT_SETTINGS),
       storage.get('leads', []),
       storage.get('stats', { visits: 0 })
     ]);
-
-    STATE.catalog = catalog;
-    STATE.settings = { ...DEFAULT_SETTINGS, ...settings };
-    STATE.leads = leads;
-    STATE.stats = stats;
-
-    notifyLoading(false);
+    setState('settings', { ...DEFAULT_SETTINGS, ...(settings || {}) });
+    setState('leads', Array.isArray(leads) ? leads : []);
+    setState('stats', stats && typeof stats === 'object' ? stats : { visits: 0 });
+    return true;
   } catch (error) {
+    // Jujur gagal: state lama dipertahankan, bukan diganti default contoh.
     console.error('Failed to init state:', error);
-    // Fallback to defaults
-    STATE.catalog = DEFAULT_CATALOG;
-    STATE.settings = { ...DEFAULT_SETTINGS };
-    STATE.leads = [];
-    STATE.stats = { visits: 0 };
+    return false;
+  } finally {
     notifyLoading(false);
   }
 }
@@ -117,26 +101,22 @@ function notifyLoading(isLoading) {
 export async function refreshAll(storage) {
   STATE.isLoading = true;
   notifyLoading(true);
-
   try {
-    const [catalog, settings, leads, stats] = await Promise.all([
-      storage.get('catalog', DEFAULT_CATALOG),
+    // Sama seperti initState: katalog live Supabase tidak disentuh di sini.
+    const [settings, leads, stats] = await Promise.all([
       storage.get('settings', DEFAULT_SETTINGS),
       storage.get('leads', []),
       storage.get('stats', { visits: 0 })
     ]);
-
-    STATE.catalog = catalog;
-    STATE.settings = { ...DEFAULT_SETTINGS, ...settings };
-    STATE.leads = leads;
-    STATE.stats = stats;
-
-    notifyLoading(false);
+    setState('settings', { ...DEFAULT_SETTINGS, ...(settings || {}) });
+    setState('leads', Array.isArray(leads) ? leads : []);
+    setState('stats', stats && typeof stats === 'object' ? stats : { visits: 0 });
     return true;
   } catch (error) {
     console.error('Failed to refresh:', error);
-    notifyLoading(false);
     return false;
+  } finally {
+    notifyLoading(false);
   }
 }
 
@@ -144,18 +124,22 @@ export async function refreshAll(storage) {
 export async function loadLicenseProducts(storage) {
   try {
     const products = await storage.getLicenseProducts();
-    if (products) {
+    if (Array.isArray(products)) {
       STATE.licenseProducts = products;
       subscribers.get('licenseProducts')?.forEach(cb => cb(products));
     }
+    return true;
   } catch (error) {
+    // Data lama dipertahankan; kegagalan dilaporkan ke pemanggil.
     console.error('Failed to load license products:', error);
+    return false;
   }
 }
 
 export async function saveLicenseProducts(storage, products) {
   try {
-    await storage.setLicenseProducts(products);
+    const ok = await storage.setLicenseProducts(products);
+    if (!ok) return false;
     STATE.licenseProducts = products;
     subscribers.get('licenseProducts')?.forEach(cb => cb(products));
     return true;

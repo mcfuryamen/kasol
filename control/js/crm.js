@@ -36,7 +36,7 @@ let contactFilter = 'all';   // 'all' | 'klien' | 'mitra'
 let contactQuery = '';
 let contactLoadFailed = false;
 
-const CRM_TABS = ['kontak', 'klien', 'mitra', 'outreach'];
+const CRM_TABS = ['kontak', 'klien', 'mitra', 'outreach', 'masjid'];
 let activeTab = 'kontak';
 
 // Escape menutup satu flip page CRM teratas; sheet lain (mis. composer WA)
@@ -109,6 +109,7 @@ window.setCrmTab = function (tab) {
   if (changed && tab === 'klien') window.switchClientView?.();
   // Masuk tab Outreach → muat segar (pengganti screen:change 'outreach' lama)
   if (changed && tab === 'outreach') window.refreshOutreach?.();
+  if (changed && tab === 'masjid') window.refreshMasjidControl?.();
 };
 
 function bindCrmTabs() {
@@ -126,21 +127,20 @@ async function fetchContacts() {
   }
   try {
     const res = await supabaseFetch('/rest/v1/crm_contacts?select=*&order=last_seen.desc.nullslast');
-    if (!res.ok) {
+    if (!res.ok || !Array.isArray(res.data)) {
       contactLoadFailed = true;
-      contacts = [];
+      // Data lama dipertahankan; kosong karena error != kosong nyata.
       renderNotice(res.status);
       renderAll();
       return;
     }
     contactLoadFailed = false;
-    contacts = Array.isArray(res.data) ? res.data : [];
+    contacts = res.data;
     renderNotice();
     renderAll();
   } catch (e) {
     console.error('[crm] fetchContacts error:', e);
     contactLoadFailed = true;
-    contacts = [];
     renderNotice(e?.status || 0);
     renderAll();
   }
@@ -159,10 +159,10 @@ function renderNotice(status) {
   el.innerHTML = `
     <div class="hub-notice-ic" aria-hidden="true">⚠️</div>
     <div class="hub-notice-txt">
-      <strong>View crm_contacts belum ter-apply.</strong>
-      Tab Kontak butuh view SQL <span class="mono">crm_contacts</span> di Supabase
-      (HTTP ${escapeHtml(String(status || '?'))}). Tab Klien &amp; Mitra tetap jalan normal —
-      kontak terpadu muncul sendiri setelah view di-apply.
+      <strong>Kontak terpadu gagal dimuat.</strong>
+      View <span class="mono">crm_contacts</span> belum terbaca dari Supabase
+      (HTTP ${escapeHtml(String(status || '?'))}) — daftar kosong/basi di bawah
+      bukan berarti tidak ada kontak. Tab Klien &amp; Mitra tetap jalan normal.
     </div>
     <button type="button" class="btn btn-outline btn-sm" onclick="refreshContacts()">⟳ Muat ulang</button>`;
 }
@@ -216,7 +216,7 @@ function renderAll() {
 function renderStatline() {
   const host = document.getElementById('crmStatline');
   if (!host) return;
-  if (contactLoadFailed) {
+  if (contactLoadFailed && !contacts.length) {
     host.innerHTML = '<span class="oc-stat-err">⚠️ Gagal memuat data kontak</span>';
     return;
   }
@@ -224,6 +224,7 @@ function renderStatline() {
   const nMitra = contacts.filter((k) => kindsOf(k).includes('mitra')).length;
   const nDua = contacts.filter((k) => kindsOf(k).includes('klien') && kindsOf(k).includes('mitra')).length;
   host.innerHTML =
+    (contactLoadFailed ? '<span class="oc-stat-err">⚠️ Data basi — gagal muat ulang</span>' : '') +
     `<span><b>${contacts.length}</b> kontak</span>` +
     `<span>Klien <b>${nKlien}</b></span>` +
     `<span>Mitra <b>${nMitra}</b></span>` +
@@ -256,7 +257,7 @@ function renderList() {
   const empty = document.getElementById('crmEmpty');
   if (!host || !empty) return;
 
-  if (contactLoadFailed) {
+  if (contactLoadFailed && !contacts.length) {
     host.innerHTML = '';
     empty.hidden = true;
     return;
@@ -425,22 +426,24 @@ window.openCrmContact = async function (key) {
         supabaseFetch('/rest/v1/payout_requests?partner_id=eq.' + encodeURIComponent(k.partner_id) + '&order=created_at.desc&limit=5'),
       ]);
       if (!host || page.hidden) return;
-      const w = (wRes.ok && Array.isArray(wRes.data)) ? wRes.data[0] : null;
-      const pays = (pRes.ok && Array.isArray(pRes.data)) ? pRes.data : [];
+      const walletGagal = !wRes.ok || !Array.isArray(wRes.data);
+      const payoutGagal = !pRes.ok || !Array.isArray(pRes.data);
+      const w = walletGagal ? null : wRes.data[0];
+      const pays = payoutGagal ? [] : pRes.data;
       const payRows = pays.length ? pays.map((p) => `
         <div class="oc-row" style="cursor:default">
           <div class="oc-main">
-            <div class="oc-name">${esc(formatRupiah(Number(p.amount_rupiah) || 0))} <span class="mono">${Number(p.points_used) || 0} poin</span></div>
+            <div class="oc-name">${esc(formatRupiah(Number(p.amount_rupiah) || 0))}</div>
             <div class="oc-sub">${esc(formatDate(p.created_at))}</div>
           </div>
           <div class="oc-side"><span class="badge ${p.status === 'dibayar' ? 'green' : p.status === 'ditolak' ? 'red' : 'yellow'}">${esc(p.status || '?')}</span></div>
         </div>`).join('')
-        : '<div class="muted" style="padding:6px 0">Belum ada pencairan.</div>';
+        : `<div class="muted" style="padding:6px 0">${payoutGagal ? '⚠️ Riwayat pencairan gagal dimuat — bukan berarti belum ada pencairan.' : 'Belum ada pencairan.'}</div>`;
       host.innerHTML = `
         <div class="oc-sh-stats" style="border:none;padding:0">
-          <div class="oc-sh-stat"><span class="oc-sh-sl">Poin siap</span><span class="oc-sh-sv">${w ? (Number(w.points_balance) || 0).toLocaleString('id-ID') : '—'}</span></div>
-          <div class="oc-sh-stat"><span class="oc-sh-sl">Poin siklus</span><span class="oc-sh-sv">${w ? (Number(w.points_pending) || 0).toLocaleString('id-ID') : '—'}</span></div>
-          <div class="oc-sh-stat"><span class="oc-sh-sl">Saldo Rp</span><span class="oc-sh-sv">${w ? esc(formatRupiah(Number(w.rupiah_balance) || 0)) : '—'}</span></div>
+          <div class="oc-sh-stat"><span class="oc-sh-sl">Fee siap cair</span><span class="oc-sh-sv">${walletGagal ? '⚠️ gagal dimuat' : w ? esc(formatRupiah(Number(w.withdrawable) || 0)) : '—'}</span></div>
+          <div class="oc-sh-stat"><span class="oc-sh-sl">Jadwal cair</span><span class="oc-sh-sv">maks tgl 7 bln berikut</span></div>
+          <div class="oc-sh-stat"><span class="oc-sh-sl">Saldo Rp</span><span class="oc-sh-sv">${walletGagal ? '⚠️' : w ? esc(formatRupiah(Number(w.rupiah_balance) || 0)) : '—'}</span></div>
         </div>
         <div class="field-label" style="margin-top:8px">Riwayat pencairan terakhir</div>
         ${payRows}`;
@@ -473,10 +476,94 @@ window.crmGoMitra = function (partnerId = null) {
   if (partnerId) window.openPartnerDetail?.(partnerId);
 };
 
+/* =================== Status Masjid di Control (baca-saja) =================== */
+
+let masjidControlLoaded = false;
+let masjidControlBusy = false;
+
+function statusMasjidText(status) {
+  const v = String(status || '').toLowerCase();
+  if (v === 'active' || v === 'aktif' || v === 'live' || v === 'published') return 'Aktif';
+  if (v === 'expired' || v === 'kedaluwarsa') return 'Kedaluwarsa';
+  if (v === 'revoked' || v === 'dicabut') return 'Dicabut';
+  if (!v) return '—';
+  return v;
+}
+
+async function refreshMasjidControl() {
+  if (masjidControlBusy) return;
+  masjidControlBusy = true;
+  const siteHost = document.getElementById('masjidControlWebsite');
+  const licenseHost = document.getElementById('masjidControlLicenses');
+  const countHost = document.getElementById('masjidControlLicenseCount');
+  if (!siteHost || !licenseHost) { masjidControlBusy = false; return; }
+  if (!masjidControlLoaded) {
+    siteHost.innerHTML = '<p class="muted">Memuat status situs…</p>';
+    licenseHost.innerHTML = '<p class="muted">Memuat lisensi…</p>';
+  }
+  try {
+    const [sitesRes, webRes, licensesRes, productsRes] = await Promise.all([
+      supabaseFetch('/rest/v1/masjid_sites?select=id,slug,nama,outlet_ref,status,global_identity_id&order=created_at.desc'),
+      supabaseFetch('/rest/v1/masjid_website?select=slug,published_at,updated_at'),
+      supabaseFetch('/rest/v1/licenses?select=id,app_type,global_identity_id,outlet_ref,status,expires_at,created_at&app_type=eq.masjid&order=created_at.desc'),
+      supabaseFetch('/rest/v1/products?select=id,kode_produk,name&kode_produk=eq.MASJID')
+    ]);
+    const failures = [];
+    if (!sitesRes.ok) failures.push('daftar masjid');
+    if (!webRes.ok) failures.push('website');
+    if (!licensesRes.ok) failures.push('lisensi');
+    if (!productsRes.ok) failures.push('produk');
+    if (failures.length) throw new Error(`Tidak bisa memuat ${failures.join(', ')}.`);
+
+    const sites = Array.isArray(sitesRes.data) ? sitesRes.data : [];
+    const websites = Array.isArray(webRes.data) ? webRes.data : [];
+    const licenses = Array.isArray(licensesRes.data) ? licensesRes.data : [];
+    const product = (productsRes.data || [])[0];
+    const siteBySlug = new Map(sites.map((s) => [s.slug, s]));
+    const allSlugs = [...new Set([...sites.map((s) => s.slug), ...websites.map((w) => w.slug)])];
+    siteHost.innerHTML = allSlugs.length ? allSlugs.map((slug) => {
+      const site = siteBySlug.get(slug) || {};
+      const web = websites.find((w) => w.slug === slug) || {};
+      const live = !!web.published_at;
+      return `<div class="panel" style="margin-bottom:8px"><div class="panel-body">
+        <strong>${escapeHtml(site.nama || slug)}</strong>
+        <div class="muted">Alamat: <span class="mono">/${escapeHtml(slug)}</span> · Situs: ${live ? 'Sudah tayang' : 'Belum tayang'}</div>
+        <div class="muted">Terakhir tayang: ${escapeHtml(web.published_at ? formatDate(web.published_at) : '—')} · Status data: ${escapeHtml(statusMasjidText(site.status))}</div>
+      </div></div>`;
+    }).join('') : '<p class="muted">Belum ada situs Masjid.</p>';
+
+    if (countHost) countHost.textContent = `${licenses.length} lisensi`;
+    licenseHost.innerHTML = licenses.length ? licenses.map((lic) => {
+      const site = sites.find((s) => s.global_identity_id === lic.global_identity_id || (lic.outlet_ref && s.outlet_ref === lic.outlet_ref));
+      return `<div class="panel" style="margin-bottom:8px"><div class="panel-body">
+        <strong>${escapeHtml(site?.nama || 'Manajemen Masjid')}</strong>
+        <div class="muted">Status: ${escapeHtml(statusMasjidText(lic.status))} · Dibuat: ${escapeHtml(formatDate(lic.created_at))}</div>
+        <div class="muted">Berlaku sampai: ${escapeHtml(lic.expires_at ? formatDate(lic.expires_at) : 'Tidak dibatasi')}</div>
+      </div></div>`;
+    }).join('') : '<p class="muted">Belum ada lisensi Masjid.</p>';
+    if (product && product.name) siteHost.insertAdjacentHTML('beforeend', `<p class="muted">Produk: ${escapeHtml(product.name)}</p>`);
+    masjidControlLoaded = true;
+  } catch (e) {
+    const message = escapeHtml(e?.message || 'Gagal memuat data.');
+    siteHost.innerHTML = `<p class="muted" role="alert">⚠️ ${message} Data kosong di sini bukan berarti belum ada situs/lisensi.</p>`;
+    licenseHost.innerHTML = `<p class="muted" role="alert">⚠️ ${message}</p>`;
+    if (countHost) countHost.textContent = 'gagal dimuat';
+    showToast('Status Masjid gagal dimuat', 2800, 'error');
+  } finally {
+    masjidControlBusy = false;
+  }
+}
+window.refreshMasjidControl = refreshMasjidControl;
+
 /* =================== Init =================== */
 
 export async function initCrmContacts() {
   bindCrmTabs();
+  const masjidRefresh = document.getElementById('masjidControlRefresh');
+  if (masjidRefresh && masjidRefresh.dataset.bound !== '1') {
+    masjidRefresh.dataset.bound = '1';
+    masjidRefresh.addEventListener('click', () => refreshMasjidControl());
+  }
   const input = document.getElementById('crmSearch');
   if (input && input.dataset.bound !== '1') {
     input.dataset.bound = '1';

@@ -17,6 +17,7 @@
 
 import { supabaseFetch } from './api.js';
 import { showToast } from './toast.js';
+import { confirmDialog } from './dialog.js';
 import { escapeHtml } from './utils.js';
 
 const TABS = [
@@ -226,7 +227,7 @@ function listHeadline(key, item) {
 }
 
 function listHint(key) {
-  if (key === 'projects')     return 'Proyek portofolio tampil di /portfolio, preview beranda, dan halaman /kota. Slug URL dibuat otomatis dari Klien + Kota. ⚠️ Ganti URL gambar Unsplash dengan foto instalasi asli sebelum launch.';
+  if (key === 'projects')     return 'Proyek portofolio tampil di /portfolio, preview beranda, dan halaman /kota. Slug URL dibuat otomatis dari Klien + Kota. Gunakan foto instalasi asli agar portofolio meyakinkan.';
   if (key === 'testimonials') return '⚠️ Data saat ini MASIH CONTOH. Ganti dengan testimoni asli (nama + usaha nyata) sebelum situs dipasarkan.';
   if (key === 'pulseEvents')  return '⚠️ Data saat ini MASIH CONTOH. Idealnya diisi otomatis dari orders/leads riil — jangan biarkan feed palsu saat launch.';
   if (key === 'services')     return 'Kartu Jasa Digital di beranda company.';
@@ -276,13 +277,13 @@ function saveContentItem() {
   });
 }
 
-function deleteContentItem() {
+async function deleteContentItem() {
   const body = document.getElementById('contentBody');
   if (!body || !itemEdit) return;
   const { key, idx } = itemEdit;
   const arr = Array.isArray(cache[key]) ? [...cache[key]] : [];
   const name = listHeadline(key, arr[idx] || {});
-  if (!confirm(`Hapus "${name}" dari ${labelFor(key)}?\nTersimpan permanen ke Supabase.`)) return;
+  if (!(await confirmDialog(`Hapus "${name}" dari ${labelFor(key)}?\nTersimpan permanen ke Supabase.`))) return;
   arr.splice(idx, 1);
   const btn = document.querySelector('.cd-actionbar .btn-danger');
   if (btn) btn.disabled = true;

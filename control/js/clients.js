@@ -10,6 +10,7 @@
  */
 
 import { showToast } from './toast.js';
+import { confirmDialog, promptDialog } from './dialog.js';
 import { escapeHtml, formatRelativeTime, formatDate, normalizePhone } from './utils.js';
 import { STATE, setState, subscribe } from './app-state.js';
 import { supabaseFetch, supabaseStorageSign, licenseApi } from './api.js';
@@ -58,6 +59,9 @@ let hubLicenses = [];
 let hubLicenseDevices = [];
 let hubMemberships = [];
 let hubLoadError = false;    // true = tabel HUB gagal dimuat → jangan tampilkan data lisensi seolah lengkap
+let hubLoadErrorDetail = '';
+let clientsLoadError = null;
+export function getClientsLoadError() { return clientsLoadError; }
 let accounts = [];
 let clientViewMode = 'account';   // 'account' = kelompok pemilik | 'device' = baris lama
 let pageAccountKey = null;        // akun yang sedang dibuka di halaman detail
@@ -75,17 +79,65 @@ async function loadHubData() {
     supabaseFetch('/rest/v1/license_devices?order=activated_at.desc'),
     supabaseFetch('/rest/v1/app_memberships')
   ]);
-  hubIdentities = idRes.ok ? (idRes.data || []) : [];
-  hubLicenses = licRes.ok ? (licRes.data || []) : [];
-  hubLicenseDevices = devRes.ok ? (devRes.data || []) : [];
-  hubMemberships = memRes.ok ? (memRes.data || []) : [];
+  // Gagal sebagian: data lama dipertahankan (bukan dikosongkan seolah tidak
+  // ada lisensi), tapi hubLoadError menandai tampilan belum lengkap.
+  if (idRes.ok && Array.isArray(idRes.data)) hubIdentities = idRes.data;
+  if (licRes.ok && Array.isArray(licRes.data)) hubLicenses = licRes.data;
+  if (devRes.ok && Array.isArray(devRes.data)) hubLicenseDevices = devRes.data;
+  if (memRes.ok && Array.isArray(memRes.data)) hubMemberships = memRes.data;
   const gagal = [];
-  if (!idRes.ok) gagal.push('global_identities');
-  if (!licRes.ok) gagal.push('licenses');
-  if (!devRes.ok) gagal.push('license_devices');
-  if (!memRes.ok) gagal.push('app_memberships');
+  if (!idRes.ok || !Array.isArray(idRes.data)) gagal.push('global_identities');
+  if (!licRes.ok || !Array.isArray(licRes.data)) gagal.push('licenses');
+  if (!devRes.ok || !Array.isArray(devRes.data)) gagal.push('license_devices');
+  if (!memRes.ok || !Array.isArray(memRes.data)) gagal.push('app_memberships');
   hubLoadError = gagal.length > 0;
-  if (hubLoadError) console.warn('[hub] gagal memuat:', gagal.join(', '));
+  hubLoadErrorDetail = gagal.join(', ');
+  if (hubLoadError) console.warn('[hub] gagal memuat:', hubLoadErrorDetail);
+}
+
+/**
+ * Apakah akun ini SUDAH punya kredensial login (WA + PIN)?
+ * Identitas HUB (`global_identities`) bisa dibuat tanpa auth user — mis. lewat
+ * "Buat Akun Hub" atau jalur lama. Akun seperti itu TIDAK bisa masuk ke aplikasi
+ * mana pun: `signInWithPassword` gagal karena auth user-nya belum ada.
+ * `auth_user_id` yang terisi = kredensialnya sudah disiapkan.
+ */
+function loginSiap(a) {
+  return !!(a && a.identity && a.identity.auth_user_id);
+}
+
+/** Kredensial yang baru saja disiapkan (ditampilkan sekali untuk/admin). */
+let preparedLogin = null; // { key, wa, pin, nama }
+
+/**
+ * Deteksi outlet lisensi yang TIDAK sinkron dengan outlet akun (temuan F1,
+ * 2026-11-11).
+ *
+ * `app_my_license` mencocokkan lisensi lewat
+ * `licenses.outlet_ref IS NOT DISTINCT FROM <outlet membership akun>`. Bila
+ * lisensi aktif MILIK akun berada di outlet lain, app klien membalas
+ * "Belum ada lisensi aktif untuk akun ini" → pelanggan mentok di gerbang login
+ * walau lisensinya sah. Control menandainya supaya admin bisa merapikan
+ * SEBELUM pelanggan mengeluh.
+ *
+ * Sengaja konservatif:
+ *   • outlet lisensi null → dilewati (membership dibuat otomatis dari outlet
+ *     lisensi ⇒ selalu cocok by construction);
+ *   • akun TANPA membership untuk app itu → dilewati (alasan yang sama);
+ *   • akun dengan >1 outlet untuk app itu → dilewati (tidak ada satu jawaban
+ *     yang benar; salah "perbaiki" justru memindahkan lisensi ke tenant lain).
+ * @returns {{accountOutlet: string, licenseOutlet: string}|null}
+ */
+function outletMismatchFor(a, l) {
+  if (!a || !l || !l.outlet_ref) return null;
+  const outlets = Array.from(new Set(
+    a.memberships
+      .filter((m) => m.app_key === l.app_type && m.status === 'active')
+      .map((m) => m.outlet_ref || '')
+  ));
+  if (outlets.length !== 1) return null;
+  if (outlets[0] === l.outlet_ref) return null;
+  return { accountOutlet: outlets[0], licenseOutlet: String(l.outlet_ref) };
 }
 
 /** Init module — pipeline tunggal dari tabel `clients` */
@@ -164,6 +216,13 @@ export const PIPELINE_STAGES = [
   { key: 'batal', label: '❌ Batal', tone: 'red' },
 ];
 
+function assertRowUpdated(res, pesan) {
+  if (!res.ok || !Array.isArray(res.data) || !res.data.length) {
+    throw new Error(pesan + ' (HTTP ' + res.status + ')');
+  }
+  return res.data[0];
+}
+
 export function stageMeta(status) {
   if (status === 'arsip') return { key: 'arsip', label: '📦 Arsip', tone: 'gray' };
   return PIPELINE_STAGES.find((s) => s.key === status) || { key: status, label: status || 'Tanpa status', tone: 'gray' };
@@ -190,27 +249,34 @@ function sheetCtaHtml(c) {
 /** Update status pipeline klien (prev/next tab status) */
 async function updateClientStatus(id, status) {
   const prev = clients.find((c) => c.id === id);
-  if (!prev) return;
+  if (!prev || prev.status === status) return;
+  // Transisi lisensi tidak boleh lewat chip pipeline polos: 'aktif' wajib
+  // generate serial + verified_at (satu PATCH di restoreClientLicense),
+  // 'batal' dari aktif wajib cabut serial (revokeClientLicense).
+  if (status === 'aktif') { restoreClientLicense(id); return; }
+  if (status === 'batal' && (prev.status === 'aktif' || prev.license_serial)) {
+    revokeClientLicense(id); return;
+  }
   clients = clients.map((c) => c.id === id ? { ...c, status } : c);
-
   renderAll();
   refreshClientPage();
   updateSidebarBadges({ clients: clients.length });
-
   try {
-    const res = await supabaseFetch(`/rest/v1/clients?id=eq.${encodeURIComponent(id)}`, {
+    // Kondisional pada status asal: balapan admin lain tidak tertimpa diam-diam.
+    const res = await supabaseFetch(
+      `/rest/v1/clients?id=eq.${encodeURIComponent(id)}&status=eq.${encodeURIComponent(prev.status)}`, {
       method: 'PATCH',
       data: { status },
       headers: { Prefer: 'return=representation' }
     });
-    if (!res.ok) throw new Error('Failed to update status');
+    assertRowUpdated(res, 'Status klien sudah berubah di server — muat ulang');
     showToast(`Status → ${plainLabel(stageMeta(status).label)}`, 1800, 'success');
   } catch (e) {
     clients = clients.map((c) => c.id === id ? prev : c);
     renderAll();
-  refreshClientPage();
+    refreshClientPage();
     console.error(e);
-    showToast('Gagal update status', 2000, 'error');
+    showToast(e.message || 'Gagal update status', 2800, 'error');
   }
 }
 
@@ -222,7 +288,7 @@ async function updateClientStatus(id, status) {
 async function revokeClientLicense(id) {
   const c = clients.find((x) => x.id === id);
   if (!c) return;
-  const danger = confirm('Revoke lisensi untuk "' + (c.nama_usaha || c.nama_pemilik || c.device_code || 'klien ini') + '"?\n\nLisensi akan dicabut, perangkat akan terkunci, dan klien tidak bisa memakai aplikasi sampai dipulihkan. Lanjutkan?');
+  const danger = await confirmDialog('Revoke lisensi untuk "' + (c.nama_usaha || c.nama_pemilik || c.device_code || 'klien ini') + '"?\n\nLisensi akan dicabut, perangkat akan terkunci, dan klien tidak bisa memakai aplikasi sampai dipulihkan. Lanjutkan?');
   if (!danger) return;
 
   // optimistic update supaya UI langsung merespon
@@ -251,7 +317,7 @@ async function revokeClientLicense(id) {
       },
       headers: { Prefer: 'return=representation' }
     });
-    if (!res.ok) throw new Error('Failed to revoke');
+    assertRowUpdated(res, 'Gagal mencabut lisensi');
     showToast('🚫 Lisensi dicabut & perangkat terkunci', 2500, 'success');
   } catch (e) {
     // rollback
@@ -268,7 +334,7 @@ async function revokeClientLicense(id) {
 window.archiveClient = async function (id) {
   const c = clients.find((x) => x.id === id);
   if (!c) return;
-  const ok = confirm('Arsipkan "' + (c.nama_usaha || c.nama_pemilik || c.device_code || 'klien ini') + '"?\n\nKlien keluar dari pipeline aktif tapi tidak dihapus — bisa dikeluarkan dari arsip kapan saja. Lanjutkan?');
+  const ok = await confirmDialog('Arsipkan "' + (c.nama_usaha || c.nama_pemilik || c.device_code || 'klien ini') + '"?\n\nKlien keluar dari pipeline aktif tapi tidak dihapus — bisa dikeluarkan dari arsip kapan saja. Lanjutkan?');
   if (!ok) return;
 
   const prev = { ...c };
@@ -282,7 +348,7 @@ window.archiveClient = async function (id) {
       data: { status: 'arsip' },
       headers: { Prefer: 'return=representation' }
     });
-    if (!res.ok) throw new Error('Failed to archive');
+    assertRowUpdated(res, 'Gagal mengarsipkan klien');
     showToast('📦 Klien diarsipkan', 2200, 'success');
   } catch (e) {
     clients = clients.map((x) => x.id === id ? prev : x);
@@ -308,7 +374,7 @@ window.unarchiveClient = async function (id) {
       data: { status: 'baru' },
       headers: { Prefer: 'return=representation' }
     });
-    if (!res.ok) throw new Error('Failed to unarchive');
+    assertRowUpdated(res, 'Gagal mengeluarkan klien dari arsip');
     showToast('📤 Klien keluar dari arsip → Baru', 2200, 'success');
   } catch (e) {
     clients = clients.map((x) => x.id === id ? prev : x);
@@ -383,15 +449,16 @@ async function restoreClientLicense(id) {
       restored_at: now
     };
 
-    const res = await supabaseFetch(`/rest/v1/clients?id=eq.${encodeURIComponent(id)}`, {
+    // Satu PATCH kondisional = verifikasi+serial+status atomik di baris ini;
+    // bila admin lain sudah mengaktifkan, 0 baris -> gagal jujur, serial
+    // hasil generate tidak disimpan menimpa lisensi yang sudah aktif.
+    const res = await supabaseFetch(
+      `/rest/v1/clients?id=eq.${encodeURIComponent(id)}&status=neq.aktif`, {
       method: 'PATCH',
       data: patchData,
       headers: { Prefer: 'return=representation' }
     });
-
-    if (!res.ok) {
-      throw new Error('Gagal menyimpan lisensi ke Supabase (status ' + res.status + ')');
-    }
+    assertRowUpdated(res, 'Gagal menyimpan lisensi / klien sudah aktif di server');
 
     // 4) Update local state dengan data final
     clients = clients.map((x) => x.id === id ? {
@@ -428,7 +495,7 @@ async function reassignClientUnit(id) {
 
   const curUnit = row.unit_id || '';
   const curDevice = row.device_code || '';
-  const newUnit = prompt(
+  const newUnit = await promptDialog(
     'Reassign unit untuk "' + (row.nama_usaha || row.nama_pemilik || curDevice || 'klien ini') + '".\n\n'
     + 'Aturan (Opsi 3): 1 serial → 1 unit_id → 1 profil.\n'
     + 'Mengubah unit_id di sini TIDAK mengubah serial/js aktivasi.\n\n'
@@ -461,7 +528,7 @@ async function reassignClientUnit(id) {
       data: { unit_id: unit },
       headers: { Prefer: 'return=representation' }
     });
-    if (!res.ok) throw new Error('Failed to reassign');
+    assertRowUpdated(res, 'Gagal reassign unit');
     showToast('↔️ Unit ID → ' + unit, 2500, 'success');
   } catch (e) {
     // Rollback
@@ -507,7 +574,7 @@ function renderHubNotice() {
     <div class="hub-notice-ic" aria-hidden="true">⚠️</div>
     <div class="hub-notice-txt">
       <strong>Data lisensi &amp; akun tidak termuat.</strong>
-      Tabel HUB (akun/lisensi/perangkat) gagal diakses, jadi kolom Lisensi dan tombol
+      Tabel HUB (${escapeHtml(hubLoadErrorDetail || 'akun/lisensi/perangkat')}) gagal diakses, jadi kolom Lisensi dan tombol
       “Buat Akun Hub” sengaja dinonaktifkan. <b>Jangan terbitkan lisensi baru sebelum
       data termuat</b> — admin bisa melihat “belum ada lisensi” padahal lisensinya ada.
     </div>
@@ -557,6 +624,9 @@ function renderClients() {
     if (clients.length) {
       empty.querySelector('.empty-t').textContent = 'Tidak ada yang cocok';
       empty.querySelector('.empty-d').textContent = 'Ubah kata kunci atau filter app/status.';
+    } else if (clientsLoadError) {
+      empty.querySelector('.empty-t').textContent = 'Data klien gagal dimuat';
+      empty.querySelector('.empty-d').textContent = 'Ini bukan berarti belum ada klien — periksa koneksi/proxy lalu muat ulang.';
     } else {
       empty.querySelector('.empty-t').textContent = 'Belum ada klien';
       empty.querySelector('.empty-d').textContent = 'Data klien muncul otomatis saat aplikasi klien pertama kali terhubung.';
@@ -731,7 +801,18 @@ function buildAccounts() {
     let target = null;
     groups.forEach((g) => { if (!target && g.gid === l.global_identity_id) target = g; });
     if (!target) {
-      target = { key: 'gid:' + l.global_identity_id, gid: l.global_identity_id, wa: '', clients: [], licenseIds: new Set() };
+      // Akun tanpa baris instalasi `clients` (lisensi diklaim/dibuat dari
+      // Control) tetap punya identitas HUB. Ambil nama & WA dari identitas itu —
+      // tanpa ini akun berlisensi tampil "Tanpa nama · tanpa WA" sehingga tidak
+      // bisa dibedakan dari akun lain walau identitasnya lengkap.
+      const ident = identById.get(l.global_identity_id);
+      target = {
+        key: 'gid:' + l.global_identity_id,
+        gid: l.global_identity_id,
+        wa: normalizePhone((ident && ident.phone_e164) || ''),
+        clients: [],
+        licenseIds: new Set()
+      };
       groups.set(target.key, target);
     }
     groups.forEach((g) => { if (g !== target) g.licenseIds.delete(l.id); });
@@ -747,12 +828,21 @@ function buildAccounts() {
     g.clients.forEach((c) => apps.set(c.app_type, (apps.get(c.app_type) || 0) + 1));
     licenses.forEach((l) => { if (!apps.has(l.app_type)) apps.set(l.app_type, 0); });
 
-    // Nama akun harus DETERMINISTIK. Urutan `clients` berubah-ubah (last_seen),
-    // jadi "ambil yang pertama" bikin nama akun melompat tiap ada perangkat
-    // yang heartbeat — admin mengira akun berbeda. Prioritas:
-    //   1) outlet pemilik lisensi aktif (yang bayar) — paling representatif
-    //   2) nama usaha pertama, diurutkan stabil (unit_id)
-    //   3) nama pemilik → 4) nomor WA → 5) "Tanpa nama"
+    // Nama akun harus DETERMINISTIK dan SINKRON dengan Akun Kasol.
+    // Urutan `clients` berubah-ubah (last_seen), jadi "ambil yang pertama"
+    // bikin nama akun melompat tiap ada perangkat yang heartbeat. Dan
+    // nama usaha outlet (mis. "Warung mcfury pc" dari Kaki5) BUKAN nama
+    // akun — aplikasi lain (KamarKos, Masjid) menampilkan nama Akun
+    // Kasol (`global_identities.display_name`, mis. "amin maghfuri"),
+    // jadi Control harus menampilkan nama yang sama untuk WA yang sama
+    // (laporan 2026-12-11). Nama usaha tetap tampil di baris
+    // Perangkat & Outlet dan baris Usaha/outlet di detail akun.
+    // Prioritas:
+    //   1) nama Akun Kasol (identitas HUB) bila akun sudah diklaim
+    //   2) outlet pemilik lisensi aktif (yang bayar)
+    //   3) nama usaha pertama, diurutkan stabil (unit_id)
+    //   4) nama pemilik → 5) nomor WA → 6) "Tanpa nama"
+    const identity = g.gid ? (identById.get(g.gid) || null) : null;
     const byUnit = [...g.clients].sort((x, y) =>
       String(x.unit_id || '').localeCompare(String(y.unit_id || ''), 'id'));
     const activeLicenses = licenses.filter((l) => l.status === 'active');
@@ -762,7 +852,8 @@ function buildAccounts() {
       .find((c) => c && (c.nama_usaha || '').trim());
     const withUsaha = licOwner || byUnit.find((c) => (c.nama_usaha || '').trim());
     const withPemilik = byUnit.find((c) => (c.nama_pemilik || '').trim());
-    const nama = (withUsaha && withUsaha.nama_usaha)
+    const nama = (identity && (identity.display_name || '').trim())
+      || (withUsaha && withUsaha.nama_usaha)
       || (withPemilik && withPemilik.nama_pemilik)
       || g.wa
       || 'Tanpa nama';
@@ -780,9 +871,7 @@ function buildAccounts() {
       if (!c.device_code) return;
       rowsByDevice.set(c.device_code, (rowsByDevice.get(c.device_code) || 0) + 1);
     });
-    const identity = g.gid ? (identById.get(g.gid) || null) : null;
     const memberships = hubMemberships.filter((m) => m.global_identity_id === g.gid);
-
     return {
       key: g.key,
       gid: g.gid,
@@ -798,8 +887,10 @@ function buildAccounts() {
       activeDevices,
       deviceCodes,
       rowsByDevice,
-      // Jatah perangkat per lisensi (device terpakai / jatah paket)
-      deviceQuota: activeLicenses.reduce((s, l) => s + (Number(l.max_devices) || 1), 0),
+      // Catatan 2026-12-05: kuota perangkat DIHAPUS — satu akun boleh dipakai di
+      // berapa pun perangkat, jadi `deviceQuota` tidak lagi dihitung. Yang
+      // dibatasi sekarang jumlah PENGGUNA (`products.max_users`, diatur di
+      // Control > Katalog; ditegakkan `app_add_member` di DB).
       memberships,
       claimed: !!identity,
       claimable: !identity && licenses.length > 0 && !!g.wa && !hubLoadError
@@ -877,6 +968,9 @@ function renderAccounts() {
     if (accounts.length) {
       empty.querySelector('.empty-t').textContent = 'Tidak ada akun yang cocok';
       empty.querySelector('.empty-d').textContent = 'Ubah kata kunci, filter app, atau status pipeline.';
+    } else if (clientsLoadError) {
+      empty.querySelector('.empty-t').textContent = 'Data akun gagal dimuat';
+      empty.querySelector('.empty-d').textContent = 'Ini bukan berarti belum ada akun — periksa koneksi/proxy lalu muat ulang.';
     } else {
       empty.querySelector('.empty-t').textContent = 'Belum ada akun';
       empty.querySelector('.empty-d').textContent = 'Data akun muncul otomatis saat aplikasi klien pertama kali terhubung.';
@@ -891,7 +985,9 @@ function renderAccounts() {
     const appChips = a.apps.map((at) =>
       `<span class="hub-app-chip">${appIcon(at, 12)} ${escapeHtml(metaFor(at).label)}</span>`
     ).join('');
-    // Kolom Lisensi: jumlah lisensi aktif + status akun + jatah perangkat.
+    // Kolom Lisensi: jumlah lisensi aktif + status akun.
+    // Badge "x/y dev" DIHAPUS 2026-12-05 — jatah perangkat sudah tidak ada;
+    // jumlah perangkat tetap tampil di kolomnya sendiri.
     // Kolom Perangkat: JUMLAH DEVICE UNIK milik akun (device sama yang punya
     // >1 baris cloud dihitung 1 — itu satu device fisik).
     const licBadge = hubLoadError
@@ -901,11 +997,10 @@ function renderAccounts() {
         : '<span class="badge gray">Belum ada lisensi</span>');
     const acctBadge = hubLoadError ? ''
       : (a.claimed
-        ? '<span class="badge teal">🔑 Akun Hub</span>'
+        ? (loginSiap(a)
+          ? '<span class="badge teal">🔑 Akun Hub</span>'
+          : '<span class="badge amber" title="Akun ini sudah punya identitas, tapi belum punya kredensial login (WA + PIN). Buka detail → Siapkan Login.">🔐 Belum bisa login</span>')
         : (a.claimable ? '<span class="badge amber">Belum diklaim</span>' : ''));
-    const quotaBadge = (!hubLoadError && a.activeLicenses > 0)
-      ? `<span class="badge ${a.activeDevices >= a.deviceQuota ? 'amber' : 'gray'}" title="Perangkat terpakai / jatah paket">${a.activeDevices}/${a.deviceQuota} dev</span>`
-      : '';
     const devTxt = a.deviceCodes.length ? `${a.deviceCodes.length}` : '—';
     return `
       <tr data-key="${escapeHtml(a.key)}">
@@ -915,7 +1010,7 @@ function renderAccounts() {
           <div class="ct-kode">${escapeHtml(accountSubText(a))}</div>
         </td>
         <td><div class="hub-app-list">${appChips}</div></td>
-        <td>${licBadge} ${acctBadge} ${quotaBadge}</td>
+        <td>${licBadge} ${acctBadge}</td>
         <td class="ct-seen">${escapeHtml(devTxt)}</td>
         <td><span class="badge ${sm.tone}">${escapeHtml(plainLabel(sm.label))}</span></td>
         <td class="ct-actions">
@@ -1016,12 +1111,38 @@ function renderAccountPage() {
 
   // Badge status akun Hub — label SAMA dengan di daftar (belum diklaim),
   // supaya tidak terlihat seperti dua state berbeda.
+  // 🔐 "Belum bisa login" = identitas sudah ada tapi BELUM punya auth user
+  // (kredensial WA + PIN) → pelanggan tidak bisa masuk sama sekali.
   const acctBadge = a.claimed
-    ? '<span class="badge teal">🔑 Akun Hub</span>'
+    ? (loginSiap(a)
+      ? '<span class="badge teal">🔑 Akun Hub</span>'
+      : '<span class="badge amber" title="Belum punya kredensial login (WA + PIN). Gunakan tombol Siapkan Login di bawah.">🔐 Belum bisa login</span>')
     : (a.claimable ? '<span class="badge amber">Belum diklaim</span>' : '<span class="badge gray">Tanpa akun Hub</span>');
 
   const claimBtn = !a.claimed && a.claimable
     ? `<button type="button" class="btn btn-primary btn-sm" data-acct-claim="${esc(a.key)}">🔑 Buat Akun Hub</button>`
+    : '';
+
+  // Akun sudah ada identitasnya tapi belum bisa login → siapkan kredensialnya.
+  const prepareBtn = (a.claimed && !loginSiap(a) && a.wa)
+    ? `<button type="button" class="btn btn-outline btn-sm" data-acct-prepare-login="${esc(a.key)}">🔐 Siapkan Login</button>`
+    : '';
+
+  // Panel kredensial (muncul setelah "Siapkan Login" sukses) — admin menyalin
+  // lalu menyerahkannya ke pelanggan.
+  const loginPanelHtml = (preparedLogin && preparedLogin.key === a.key)
+    ? `<div class="login-creds" data-login-panel>
+         <div class="login-creds-t">🔐 Login sudah siap — serahkan ke pelanggan</div>
+         <div class="sheet-info">
+           <div class="sheet-info-r"><span class="sheet-info-l">WhatsApp</span><span class="sheet-info-v mono">${esc(preparedLogin.wa)}</span></div>
+           <div class="sheet-info-r"><span class="sheet-info-l">PIN</span><span class="sheet-info-v login-creds-pin">${esc(preparedLogin.pin)}</span></div>
+         </div>
+         <div class="login-creds-row">
+           <button type="button" class="btn btn-outline btn-sm" data-login-copy>Salin kredensial</button>
+           <button type="button" class="btn btn-outline btn-sm" data-login-hide>Sembunyikan</button>
+         </div>
+         <div class="muted" style="margin-top:8px">Pelanggan bisa mengganti PIN-nya sendiri di Akun Kasol → Keamanan.</div>
+       </div>`
     : '';
 
   // Baris lisensi per aplikasi
@@ -1033,27 +1154,72 @@ function renderAccountPage() {
     const statusTxt = l.status === 'active' ? '✅ Lisensi aktif'
       : l.status === 'expired' ? '⏰ Kedaluwarsa'
       : (l.status === 'revoked' ? '🚫 Dicabut' : 'Lisensi belum aktif');
-    // Kuota perangkat = SATU ANGKA GLOBAL di `products.max_devices` (diatur di
-    // Control > Katalog). `l.max_devices` di sini adalah MIRROR yang dijaga
-    // trigger DB — nilainya SELALU sama untuk semua akun aplikasi ini, jadi
-    // aman dipakai untuk tampilan. TIDAK ada lagi override per akun.
-    const maxDev = Number(l.max_devices) || 2;
-    const kuotaTxt = maxDev > 1 ? `Multi perangkat (${maxDev})` : '1 perangkat';
-    // Fase B1: kuota perangkat kini ditegakkan juga oleh `app_my_license`.
-    // Saat kuota penuh, admin HARUS bisa melepas slot — kalau tidak, pesan
-    // "device_limit" di klien jadi jalan buntu. Tombol ini menulis status
-    // license_devices (tabel sudah di-whitelist di api/rest.js & server.js).
-    const devHtml = devs.length
-      ? devs.map((d) => {
-          const aktif = d.status === 'active';
-          return `
-          <span class="hub-dev ${esc(d.status)}" title="${esc(aktif ? 'Perangkat aktif' : 'Perangkat nonaktif')}">
+    // Batas PENGGUNA aplikasi ini (products.max_users, diatur di Control >
+    // Katalog). null/kosong = tanpa batas. Perangkat TIDAK lagi dibatasi
+    // (2026-12-05): `l.max_devices` cuma kolom warisan yang tidak menahan apa
+    // pun, jadi tidak ditampilkan sebagai kuota.
+    const prod = catalogProductFor(l.app_type);
+    const prodMaxUsers = prod ? prod.maxUsers : undefined; // undefined = produk belum termuat
+    const penggunaBadge = !prod
+      ? ''
+      : `<span class="badge blue" title="Batas jumlah pengguna per akun. Diatur di Control > Katalog aplikasi ini.">👥 ${esc(prodMaxUsers === null || prodMaxUsers === undefined ? 'Pengguna tanpa batas' : 'Maks ' + Number(prodMaxUsers) + ' pengguna')}</span>`;
+    // F1b: outlet lisensi ≠ outlet akun → app klien tidak menemukan lisensi ini.
+    const mm = outletMismatchFor(a, l);
+    const mmBadge = mm
+      ? `<span class="badge amber" title="Lisensi terdaftar di outlet ${esc(mm.licenseOutlet)}, sedangkan akun memakai outlet ${esc(mm.accountOutlet)}. app_my_license mencocokkan lisensi lewat outlet → pelanggan bisa ditolak dengan pesan &quot;Belum ada lisensi aktif&quot; walau lisensinya aktif.">⚠ Outlet tak sinkron</span>`
+      : '';
+    const mmBtn = mm
+      ? `<button type="button" class="btn btn-outline btn-sm" data-lic-sync-outlet="${esc(l.id)}"
+               data-sync-outlet="${esc(mm.accountOutlet)}"
+               title="Samakan outlet lisensi dengan outlet akun (${esc(mm.accountOutlet)})">🔗 Sinkronkan outlet</button>`
+      : '';
+    // Catatan 2026-12-05: kuota perangkat DIHAPUS — `app_my_license` tidak lagi
+    // menolak aktivasi karena jumlah perangkat. Tombol nonaktif/aktif di sini
+    // tetap berguna untuk mematikan perangkat yang hilang/rusak (memaksa login
+    // ulang dari perangkat itu), bukan lagi untuk membebaskan slot kuota.
+    const devChip = (d) => {
+      const aktif = d.status === 'active';
+      const seen = d.last_seen || d.activated_at;
+      const title = (aktif ? 'Perangkat aktif' : 'Perangkat nonaktif')
+        + (seen ? ' · terakhir terlihat ' + formatRelativeTime(seen) : '');
+      return `
+          <span class="hub-dev ${esc(d.status)}" title="${esc(title)}">
             ${aktif ? '●' : '○'} ${esc(d.device_code)}${d.device_label ? ' · ' + esc(d.device_label) : ''}
             <button type="button" class="dev-toggle" data-lic-dev-toggle="${esc(d.id)}"
                     data-next-status="${aktif ? 'revoked' : 'active'}"
-                    title="${aktif ? 'Nonaktifkan perangkat (bebaskan slot kuota)' : 'Aktifkan kembali perangkat'}"
+                    title="${aktif ? 'Nonaktifkan perangkat ini' : 'Aktifkan kembali perangkat'}"
                     aria-label="${aktif ? 'Nonaktifkan' : 'Aktifkan'} ${esc(d.device_code)}">${aktif ? '✕' : '↺'}</button>
           </span>`;
+    };
+    // Dedupe TAMPILAN (2026-12-11): aplikasi web/preview yang kode
+    // perangkatnya acak per sesi (mis. masjid-neon-<acak16> dari
+    // localStorage yang selalu baru di browser audit/preview) melahirkan
+    // banyak baris untuk PC yang sama. Baris dengan status + label +
+    // awalan kode yang sama dilipat jadi satu chip berisi jumlah baris
+    // dan terakhir terlihat; ketuk ▾ untuk melihat/menonaktifkan per
+    // baris. Data di database TIDAK dihapus atau digabung dari sini.
+    const devGroups = new Map();
+    for (const d of devs) {
+      const code = String(d.device_code || '');
+      const prefix = code.replace(/-[0-9a-f]{8,}$/i, '');
+      const key = [d.status, d.device_label || '', prefix].join('|');
+      if (!devGroups.has(key)) {
+        devGroups.set(key, { prefix, label: d.device_label || '', status: d.status, items: [] });
+      }
+      devGroups.get(key).items.push(d);
+    }
+    const devHtml = devs.length
+      ? [...devGroups.values()].map((g) => {
+          if (g.items.length === 1) return devChip(g.items[0]);
+          const aktif = g.status === 'active';
+          const last = g.items.map((d) => d.last_seen || d.activated_at || '').sort().pop();
+          return `
+          <span class="hub-dev hub-dev-group ${esc(g.status)}" title="${esc(g.items.length + ' baris perangkat dengan awalan kode dan label yang sama — biasanya sesi dari perangkat yang sama, bukan ' + g.items.length + ' perangkat berbeda')}">
+            ${aktif ? '●' : '○'} ${esc(g.prefix)}${g.label ? ' · ' + esc(g.label) : ''} · ${g.items.length} baris${last ? ' · terakhir ' + esc(formatRelativeTime(last)) : ''}
+            <button type="button" class="dev-toggle" data-dev-group-toggle aria-expanded="false"
+                    title="Lihat ${g.items.length} baris perangkat ini"
+                    aria-label="Lihat ${g.items.length} baris perangkat ${esc(g.prefix)}">▾</button>
+          </span><span class="hub-dev-sub" hidden>${g.items.map(devChip).join('')}</span>`;
         }).join('')
       : '<span class="muted">Belum ada perangkat terdaftar</span>';
     return `
@@ -1062,17 +1228,18 @@ function renderAccountPage() {
         <div class="hub-lic-mid">
           <div class="hub-lic-meta">
             <span class="badge ${tone}">${esc(statusTxt)}</span>
-            <span class="badge ${maxDev > 1 ? 'blue' : 'gray'}">${esc(kuotaTxt)}</span>
             ${l.expires_at
               ? `<span class="badge amber">Berakhir ${esc(formatDate(l.expires_at))}</span>`
               : '<span class="badge gray">Seumur hidup</span>'}
             ${Number(l.tx_used) ? `<span class="badge gray">${Number(l.tx_used)} trx terpakai</span>` : ''}
+            ${mmBadge}
           </div>
           <div class="hub-dev-list">${devHtml}</div>
         </div>
         <div class="hub-lic-act">
-          <span class="badge blue" title="Satu angka untuk semua akun. Ubah di Control > Katalog aplikasi ini.">📱 Maks ${esc(maxDev)} perangkat</span>
-          <small class="muted" style="flex:1 0 100%;text-align:right">Dari Katalog · berlaku semua akun</small>
+          ${penggunaBadge}
+          ${mmBtn}
+          <small class="muted" style="flex:1 0 100%;text-align:right">Batas pengguna dari Katalog · berlaku semua akun</small>
         </div>
       </div>`;
   }).join('') || '<div class="muted" style="padding:var(--s3) 0">Belum ada lisensi untuk akun ini.</div>';
@@ -1125,11 +1292,26 @@ function renderAccountPage() {
       <div class="cd-sec-t">Akun</div>
       <div class="sheet-info">
         <div class="sheet-info-r"><span class="sheet-info-l">Nama</span><span class="sheet-info-v">${esc(a.nama)}</span></div>
+        ${(() => {
+          // Nama usaha/outlet per aplikasi (mis. Warung mcfury pc di Kaki5,
+          // Kos Melati di KamarKos) — bukan nama akun; nama akun di atas
+          // mengikuti Akun Kasol supaya sinkron antar-aplikasi.
+          const usaha = [...new Set(a.clients.map((c) => (c.nama_usaha || '').trim()).filter(Boolean))]
+            .filter((u) => u !== a.nama);
+          return usaha.length
+            ? `<div class="sheet-info-r"><span class="sheet-info-l">Usaha/outlet</span><span class="sheet-info-v">${esc(usaha.join(', '))}</span></div>`
+            : '';
+        })()}
         <div class="sheet-info-r"><span class="sheet-info-l">WhatsApp</span><span class="sheet-info-v">${esc(a.wa || '—')}</span></div>
         <div class="sheet-info-r"><span class="sheet-info-l">Global ID</span><span class="sheet-info-v mono">${esc(a.gid || '— belum ada akun —')}</span></div>
+        <div class="sheet-info-r"><span class="sheet-info-l">Status login</span><span class="sheet-info-v">${esc(
+          !a.claimed ? '— belum ada akun —'
+            : (loginSiap(a) ? '✅ Siap (WA + PIN)'
+              : '🔐 Belum ada kredensial — pelanggan belum bisa masuk'))}</span></div>
         <div class="sheet-info-r"><span class="sheet-info-l">Aplikasi</span><span class="sheet-info-v">${esc(a.apps.map((at) => metaFor(at).label).join(', ') || '—')}</span></div>
         <div class="sheet-info-r"><span class="sheet-info-l">Perangkat</span><span class="sheet-info-v">${esc(a.deviceCodes.join(', ') || '—')}</span></div>
       </div>
+      ${loginPanelHtml}
     </div>
 
     <div class="cd-sec">
@@ -1147,6 +1329,7 @@ function renderAccountPage() {
     <div class="cd-actionbar">
       ${a.wa ? '<button type="button" class="btn btn-primary cd-ab-btn" data-crm-wa-account="' + esc(a.key) + '">💬 Kirim Pesan</button>' : ''}
       ${claimBtn ? claimBtn.replace('btn btn-primary btn-sm', 'btn btn-primary cd-ab-btn') : ''}
+      ${prepareBtn ? prepareBtn.replace('btn btn-outline btn-sm', 'btn btn-outline cd-ab-btn') : ''}
     </div>
   `;
 
@@ -1157,7 +1340,7 @@ function renderAccountPage() {
       const acct = accounts.find((x) => x.key === el.dataset.crmWaAccount);
       if (!acct) return;
       window.openCrmWhatsApp({
-        kind: 'klien', phone: acct.wa, nama: acct.nama,
+        kind: 'klien', clientId: acct.clients[0]?.id || null, phone: acct.wa, nama: acct.nama,
         usaha: acct.nama, produk: acct.apps.map((at) => metaFor(at).label).join(', '),
         kota: acct.clients.find((c) => c.kabkota)?.kabkota || ''
       });
@@ -1169,12 +1352,58 @@ function renderAccountPage() {
     el.addEventListener('click', () => createHubAccount(el.dataset.acctClaim));
   });
 
-  // Kuota perangkat TIDAK diatur di sini lagi (2026-11-05): satu angka global
-  // per aplikasi ada di Control > Katalog (`products.max_devices`), dan trigger
-  // DB menyinkronkannya ke semua lisensi. Di kartu Klien hanya tersisa aksi
-  // lepas/pulihkan slot perangkat saat kuota penuh.
+  // Aksi: siapkan kredensial login (WA + PIN) untuk akun tanpa auth user.
+  page.querySelectorAll('[data-acct-prepare-login]').forEach((el) => {
+    el.addEventListener('click', () => window.prepareAccountLogin(el.dataset.acctPrepareLogin));
+  });
 
-  // Aksi Fase B1: lepas / pulihkan slot perangkat pada lisensi akun.
+  // Aksi: samakan outlet lisensi dengan outlet akun (F1b — cegah gerbang login
+  // klien menolak lisensi yang sebenarnya sah).
+  page.querySelectorAll('[data-lic-sync-outlet]').forEach((el) => {
+    el.addEventListener('click', () => syncLicenseOutlet(el.dataset.licSyncOutlet, el.dataset.syncOutlet));
+  });
+
+  // Panel kredensial hasil "Siapkan Login" — ditampilkan sekali supaya admin
+  // bisa menyalin lalu menyerahkannya ke pelanggan.
+  const plBox = page.querySelector('[data-login-panel]');
+  if (plBox) {
+    const copyBtn = plBox.querySelector('[data-login-copy]');
+    if (copyBtn) {
+      copyBtn.addEventListener('click', async () => {
+        const teks = `Akun Kasol\nWhatsApp: ${preparedLogin.wa}\nPIN: ${preparedLogin.pin}`;
+        try {
+          await navigator.clipboard.writeText(teks);
+          showToast('Kredensial disalin.', 2000, 'success');
+        } catch {
+          showToast('Gagal menyalin — blok teks di atas secara manual.', 3000, 'error');
+        }
+      });
+    }
+    const hideBtn = plBox.querySelector('[data-login-hide]');
+    if (hideBtn) {
+      hideBtn.addEventListener('click', () => { preparedLogin = null; renderAccountPage(); });
+    }
+  }
+
+  // Batas pengguna TIDAK diatur di sini (2026-12-05): satu angka global per
+  // aplikasi ada di Control > Katalog (`products.max_users`) dan langsung dibaca
+  // klien lewat `app_add_member`. Kuota perangkat sudah dihapus. Di kartu Klien
+  // hanya tersisa aksi nonaktif/aktifkan perangkat.
+
+  // Buka/tutup lipatan baris perangkat sejenis (dedupe tampilan di atas).
+  page.querySelectorAll('[data-dev-group-toggle]').forEach((el) => {
+    el.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const sub = el.closest('.hub-dev-group')?.nextElementSibling;
+      if (!sub) return;
+      const open = sub.hidden;
+      sub.hidden = !open;
+      el.setAttribute('aria-expanded', String(open));
+      el.textContent = open ? '▴' : '▾';
+    });
+  });
+
+  // Aksi Fase B1: nonaktifkan / aktifkan kembali perangkat pada lisensi akun.
   page.querySelectorAll('[data-lic-dev-toggle]').forEach((el) => {
     el.addEventListener('click', (e) => {
       e.stopPropagation();
@@ -1224,7 +1453,7 @@ window.createHubAccount = async function (key) {
     return;
   }
   const defaultName = a.nama || a.wa;
-  const input = prompt(
+  const input = await promptDialog(
     'Buat Akun Hub untuk ' + a.wa + '\n\n'
     + 'Nama ini yang akan tampil di aplikasi Kasol.\n'
     + 'Akun ini menggabungkan semua aplikasi milik nomor tersebut.',
@@ -1243,13 +1472,18 @@ window.createHubAccount = async function (key) {
     const found = await supabaseFetch(
       '/rest/v1/global_identities?phone_e164=eq.' + encodeURIComponent(a.wa) + '&limit=1'
     );
-    if (found.ok && found.data && found.data[0]) {
+    if (!found.ok || !Array.isArray(found.data)) {
+      throw new Error('Gagal memeriksa akun Hub yang sudah ada (HTTP ' + found.status + ')');
+    }
+    if (found.data[0]) {
       gid = found.data[0].id;
       // lengkapi nama kalau masih kosong
       if (!found.data[0].display_name) {
-        await supabaseFetch('/rest/v1/global_identities?id=eq.' + encodeURIComponent(gid), {
-          method: 'PATCH', data: { display_name: displayName }
+        const nameRes = await supabaseFetch('/rest/v1/global_identities?id=eq.' + encodeURIComponent(gid), {
+          method: 'PATCH', data: { display_name: displayName },
+          headers: { Prefer: 'return=representation' }
         });
+        assertRowUpdated(nameRes, 'Akun Hub ada, tetapi nama gagal dilengkapi');
       }
     } else {
       const ins = await supabaseFetch('/rest/v1/global_identities', {
@@ -1317,6 +1551,88 @@ window.createHubAccount = async function (key) {
 };
 
 /**
+ * Siapkan kredensial login (WA + PIN) untuk akun yang SUDAH punya identitas
+ * HUB tapi belum punya Supabase Auth user.
+ *
+ * Kenapa perlu (audit 2026-11-10): "Buat Akun Hub" hanya menulis baris
+ * `global_identities` + klaim lisensi — TIDAK pernah membuat auth user.
+ * Akun seperti itu tidak bisa masuk ke aplikasi mana pun: `signInWithPassword`
+ * untuk `<wa>@accounts.kasirsolo.local` gagal karena user-nya belum ada.
+ * Dari 17 identitas live, 12 punya kondisi ini.
+ *
+ * Cara: panggil Edge Function `account-register` — backend yang SAMA dengan
+ * app klien (mitra/kaki5), jadi auth user + tautan identity konsisten.
+ * PIN dibuat admin dan diserahkan ke pelanggan; pelanggan bisa menggantinya
+ * sendiri di Akun Kasol → Keamanan (mitra).
+ */
+window.prepareAccountLogin = async function (key) {
+  const a = accounts.find((x) => x.key === key);
+  if (!a) { showToast('Akun tidak ditemukan — muat ulang daftar', 2500, 'error'); return; }
+  if (!a.wa) {
+    showToast('Akun ini belum punya nomor WhatsApp — lengkapi di detail perangkat dulu', 3200, 'error');
+    return;
+  }
+  if (loginSiap(a)) {
+    showToast('Akun ini sudah punya kredensial login.', 2500, 'info');
+    return;
+  }
+
+  // PIN awal 6 digit. Admin boleh mengedit sebelum konfirmasi.
+  const pinAcak = String(Math.floor(100000 + Math.random() * 900000));
+  const input = await promptDialog(
+    'Siapkan login untuk ' + a.wa + '\n\n'
+    + 'Buat PIN 6 digit untuk masuk di semua aplikasi Kasol.\n'
+    + 'PIN ini yang dipakai pelanggan — serahkan lewat WhatsApp.\n'
+    + 'Pelanggan bisa menggantinya sendiri di Akun Kasol → Keamanan.',
+    pinAcak
+  );
+  if (input === null) return;
+  const pin = String(input).trim();
+  if (!/^[0-9]{6,}$/.test(pin)) {
+    showToast('PIN harus 6 digit angka.', 2500, 'error');
+    return;
+  }
+
+  const nama = (a.identity && a.identity.display_name)
+    || (a.nama && a.nama !== 'Tanpa nama' ? a.nama : a.wa);
+
+  const btn = document.querySelector('[data-acct-prepare-login]');
+  if (btn) { btn.disabled = true; btn.textContent = '⏳ Memproses…'; }
+
+  try {
+    const res = await supabaseFetch('/functions/v1/account-register', {
+      method: 'POST',
+      data: { wa: a.wa, pin, nama },
+    });
+    const body = res.data || {};
+
+    if (res.ok && body.ok) {
+      preparedLogin = { key, wa: a.wa, pin, nama };
+      await loadClients();
+      const same = accounts.find((x) => x.key === key);
+      if (same) pageAccountKey = same.key;
+      renderAccountPage();
+      showToast('🔐 Login siap — serahkan PIN ke pelanggan.', 4000, 'success');
+      return;
+    }
+    if (body.code === 'already_registered') {
+      // Auth user sudah ada (mis. pelanggan sudah daftar sendiri) → sinkronkan.
+      preparedLogin = null;
+      await loadClients();
+      renderAccountPage();
+      showToast('Akun ini sudah punya kredensial login — data diperbarui.', 3500, 'info');
+      return;
+    }
+    await loadClients();
+    renderAccountPage();
+    showToast('Gagal menyiapkan login: ' + (body.reason || body.code || res.status), 3500, 'error');
+  } catch (e) {
+    console.error('[prepareAccountLogin]', e);
+    showToast('Gagal menyiapkan login: ' + (e.message || 'unknown'), 3500, 'error');
+  }
+};
+
+/**
  * Catatan 2026-11-05: `toggleDevicePlan` & `setLicenseMaxDevices` DIHAPUS.
  * Kuota perangkat bukan lagi milik per-akun. Satu angka global ada di
  * `products.max_devices` dan diedit lewat Control > Katalog; trigger DB
@@ -1324,25 +1640,31 @@ window.createHubAccount = async function (key) {
  * Menulis ke `licenses.max_devices` kini ditimpa trigger, jadi kontrol lama
  * hanya akan membohongi admin.
  *
- * Yang TETAP di kartu Klien: daftar perangkat + tombol lepas/pulihkan slot
+ * Catatan 2026-12-05: kuota perangkat DIHAPUS TOTAL dari ekosistem — satu akun
+ * boleh dipasang di berapa pun perangkat, dan `products.max_devices` tinggal
+ * kolom warisan yang tidak menahan apa pun. Yang dibatasi sekarang jumlah
+ * PENGGUNA (`products.max_users`, juga di Katalog; ditegakkan `app_add_member`).
+ *
+ * Yang TETAP di kartu Klien: daftar perangkat + tombol nonaktif/aktifkan
  * (`setLicenseDeviceStatus`) — itu memang data per-akun.
  */
 
 /**
  * Nonaktifkan / aktifkan kembali SATU perangkat pada lisensi akun.
- * Menulis `license_devices.status` — sumber kebenaran yang dipakai
- * `app_my_license` (Fase B1) untuk menghitung kuota. Perangkat yang
- * dinonaktifkan tidak bisa masuk lagi sampai diaktifkan ulang di sini atau
- * login ulang dari perangkat itu (RPC akan 'reactivated' bila kuota cukup).
+ * Menulis `license_devices.status`. Perangkat yang dinonaktifkan tidak bisa
+ * memakai lisensi akun ini lagi sampai diaktifkan ulang di sini atau login ulang
+ * dari perangkat itu (RPC `license_activate_device`).
+ * Catatan 2026-12-05: ini BUKAN lagi soal kuota — jumlah perangkat tidak
+ * dibatasi; tombolnya untuk menendang perangkat hilang/rusak.
  */
 async function setLicenseDeviceStatus(deviceId, nextStatus) {
   const status = nextStatus === 'active' ? 'active' : 'revoked';
   const label = status === 'active' ? 'mengaktifkan kembali' : 'menonaktifkan';
   if (!deviceId) return;
-  if (!confirm(`${status === 'active' ? 'Aktifkan kembali' : 'Nonaktifkan'} perangkat ini?\n\n`
+  if (!(await confirmDialog(`${status === 'active' ? 'Aktifkan kembali' : 'Nonaktifkan'} perangkat ini?\n\n`
     + (status === 'active'
-      ? 'Perangkat akan dihitung lagi dalam kuota lisensi akun.'
-      : 'Perangkat akan berhenti memakai lisensi akun dan slot kuotanya bebas.'))) return;
+      ? 'Perangkat ini boleh memakai lisensi akun lagi.'
+      : 'Perangkat ini tidak bisa memakai lisensi akun lagi sampai diaktifkan ulang di sini atau login ulang dari perangkat itu.')))) return;
   try {
     const res = await supabaseFetch(`/rest/v1/license_devices?id=eq.${encodeURIComponent(deviceId)}`, {
       method: 'PATCH',
@@ -1353,13 +1675,51 @@ async function setLicenseDeviceStatus(deviceId, nextStatus) {
       },
       headers: { Prefer: 'return=representation' }
     });
-    if (!res.ok) throw new Error(res.status);
+    assertRowUpdated(res, 'Gagal mengubah status perangkat');
     await loadClients();
     renderAccountPage();
-    showToast(status === 'active' ? '✅ Perangkat diaktifkan kembali' : '📱 Perangkat dinonaktifkan — slot kuota bebas', 2500, 'success');
+    showToast(status === 'active' ? '✅ Perangkat diaktifkan kembali' : '📱 Perangkat dinonaktifkan', 2500, 'success');
   } catch (e) {
     console.error('[setLicenseDeviceStatus]', e);
     showToast(`Gagal ${label} perangkat`, 2500, 'error');
+  }
+}
+
+/**
+ * Samakan `licenses.outlet_ref` dengan outlet membership akun (F1b).
+ *
+ * Dipakai tombol "🔗 Sinkronkan outlet" di detail akun saat `outletMismatchFor`
+ * menemukan ketidakcocokan. Arah perbaikannya lisensi → akun (bukan akun →
+ * lisensi): outlet membership adalah outlet yang BENAR-BENAR dipakai app, dan
+ * satu outlet bisa dipakai beberapa pegawai — mengubah lisensi hanya
+ * menyentuh satu baris, mengubah membership bisa menyentuh banyak orang.
+ *
+ * Hanya menulis satu kolom: trigger `licenses_set_updated` cuma memperbarui
+ * `updated_at`; trigger kuota (`licenses_sync_device_quota`) hanya menyala saat
+ * product_id / max_devices / plan berubah, jadi kuota perangkat tidak tersentuh.
+ */
+async function syncLicenseOutlet(licenseId, accountOutlet) {
+  const a = accounts.find((x) => x.key === pageAccountKey);
+  const l = a && a.licenses.find((x) => x.id === licenseId);
+  if (!l || !accountOutlet) return;
+  if (!(await confirmDialog('Samakan outlet lisensi ini dengan outlet akun?\n\n'
+    + 'Outlet lisensi : ' + (l.outlet_ref || '—') + '\n'
+    + 'Outlet akun    : ' + accountOutlet + '\n\n'
+    + 'Setelah disamakan, app klien bisa menemukan lisensi ini. Sebelumnya app '
+    + 'membalas "Belum ada lisensi aktif" walau lisensinya aktif.'))) return;
+  try {
+    const res = await supabaseFetch(`/rest/v1/licenses?id=eq.${encodeURIComponent(licenseId)}`, {
+      method: 'PATCH',
+      data: { outlet_ref: accountOutlet },
+      headers: { Prefer: 'return=representation' }
+    });
+    assertRowUpdated(res, 'Gagal menyamakan outlet lisensi');
+    await loadClients();
+    renderAccountPage();
+    showToast('🔗 Outlet lisensi disamakan dengan outlet akun', 3000, 'success');
+  } catch (e) {
+    console.error('[syncLicenseOutlet]', e);
+    showToast('Gagal menyamakan outlet lisensi', 2500, 'error');
   }
 }
 
@@ -1500,6 +1860,39 @@ function refreshClientPage() {
   renderClientPage();
 }
 
+/**
+ * Ambil object path bucket `bukti` dari nilai `clients.bukti_url`.
+ *
+ * Mendukung dua bentuk yang hidup berdampingan (Stage 5 privacy hardening):
+ *   • path relatif privat  `<unit>/<ts>-<suffix>.jpg` (kaki5 + Rosok baru), dan
+ *   • URL legacy           `.../storage/v1/object/(public|sign)/bukti/<...>`
+ *     atau nama flat lama    `<unit>_<ts>_<suffix>.jpg`.
+ *
+ * Ini HANYA normalisasi untuk UI; validasi bentuk + kepemilikan unit tetap
+ * dilakukan ulang di server (`control/api/rest.js`) — UI tidak boleh jadi
+ * satu-satunya penjaga.
+ * @returns {string|null} object path, atau null bila bukan nilai bukti
+ */
+function buktiObjectPath(raw) {
+  let s = String(raw || '').trim();
+  if (!s || s.length > 1200) return null;
+  if (/^https?:\/\//i.test(s) || s.startsWith('/storage/v1/object/')) {
+    const marker = '/storage/v1/object/';
+    const idx = s.indexOf(marker);
+    if (idx < 0) return null;
+    s = s.slice(idx + marker.length).split('?')[0].split('#')[0];
+    try { s = decodeURIComponent(s); } catch { return null; }
+    const parts = s.split('/').filter(Boolean);
+    let head = parts.shift();
+    if (head === 'public' || head === 'sign' || head === 'authenticated') head = parts.shift();
+    if (head !== 'bukti') return null;
+    s = parts.join('/');
+  }
+  s = s.replace(/^\/+/, '');
+  if (s.startsWith('bukti/')) s = s.slice('bukti/'.length);
+  return s || null;
+}
+
 function renderClientPage() {
   const page = document.getElementById('clientDetailPage');
   if (!page || !pageClientId) return;
@@ -1520,9 +1913,11 @@ function renderClientPage() {
   else if (c.activated_at) licChips.push(`<span class="lic-chip">✓ Diaktifkan ${esc(formatDate(c.activated_at))}</span>`);
   if (c.verified_at) licChips.push(`<span class="lic-chip">🔎 Verifikasi ${esc(formatDate(c.verified_at))}</span>`);
 
-  // Bukti pembayaran (hanya saat menunggu verifikasi)
+  // Bukti pembayaran (hanya saat menunggu verifikasi). `data-bukti-unit` ikut
+  // dikirim supaya server bisa memastikan path memang milik unit ini — path
+  // relatif privat Rosok tidak punya prefix URL yang bisa diparse sendiri.
   const buktiBtn = (c.status === 'menunggu_verifikasi' && c.bukti_url)
-    ? `<button type="button" class="btn btn-outline" data-bukti="${esc(c.bukti_url)}">🧾 Lihat Bukti Pembayaran</button>` : '';
+    ? `<button type="button" class="btn btn-outline" data-bukti="${esc(c.bukti_url)}" data-bukti-unit="${esc(c.unit_id || '')}">🧾 Lihat Bukti Pembayaran</button>` : '';
 
   page.innerHTML = `
     <div class="cd-head cd-head-sticky">
@@ -1599,23 +1994,23 @@ function renderClientPage() {
     </div>
   `;
 
-  // Bukti transaksi → signed URL (bucket `bukti`)
+  // Bukti transaksi → signed URL (bucket `bukti`). Nilai bisa URL legacy
+  // maupun path relatif privat `<unit>/<ts>-<suffix>.jpg` (Rosok/kaki5).
   page.querySelectorAll('[data-bukti]').forEach((el) => {
     el.addEventListener('click', async () => {
       const raw = el.dataset.bukti;
+      const unitId = el.dataset.buktiUnit || '';
       if (!raw) return;
       try {
         el.textContent = '⏳ Membuka bukti…';
-        const marker = '/storage/v1/object/';
-        const idx = raw.indexOf(marker);
-        if (idx < 0) throw new Error('URL bukti tidak valid');
-        const tail = raw.slice(idx + marker.length);
-        const parts = tail.split('/').filter(Boolean);
-        const visibility = parts.shift();
-        const bucket = visibility === 'public' || visibility === 'sign' ? parts.shift() : visibility;
-        const objectPath = parts.join('/');
-        if (bucket !== 'bukti' || !objectPath || objectPath.includes('..')) throw new Error('Path bukti tidak valid');
-        const signed = await supabaseStorageSign(bucket, objectPath);
+        if (!unitId) throw new Error('Unit ID klien tidak ada');
+        const objectPath = buktiObjectPath(raw);
+        if (!objectPath || objectPath.includes('..') || objectPath.includes('\\')) {
+          throw new Error('Path bukti tidak valid');
+        }
+        // Server memvalidasi ulang bentuk path + prefix unit + kepemilikan
+        // baris `clients`; jangan longgarkan di sisi UI.
+        const signed = await supabaseStorageSign('bukti', objectPath, unitId);
         if (!signed.ok || !signed.data?.url) throw new Error('Gagal membuat link bukti');
         window.open(signed.data.url, '_blank', 'noopener');
       } catch (err) {
@@ -1665,8 +2060,8 @@ window.adjustTxQuota = async function (id, delta) {
       data: { tx_adjust: next },
       headers: { Prefer: 'return=representation' }
     });
-    if (!res.ok) throw new Error(res.text || res.status);
-    c.tx_adjust = next;
+    const row = assertRowUpdated(res, 'Gagal mengubah kuota');
+    c.tx_adjust = Number(row.tx_adjust) || 0;
     renderAll();
     refreshClientPage();
     showToast(next > 0 ? `Bonus kuota kini +${next}` : next < 0 ? `Kuota kini ${next} dari global` : 'Bonus kuota dihapus', 2000, 'success');
@@ -1679,15 +2074,15 @@ window.adjustTxQuota = async function (id, delta) {
 window.resetTxUsage = async function (id) {
   const c = clients.find((x) => x.id === id);
   if (!c) return;
-  if (!confirm('Reset penghitung transaksi bulan ini ke 0 untuk klien ini?')) return;
+  if (!(await confirmDialog('Reset penghitung transaksi bulan ini ke 0 untuk klien ini?'))) return;
   try {
     const res = await supabaseFetch(`/rest/v1/clients?id=eq.${encodeURIComponent(id)}`, {
       method: 'PATCH',
       data: { tx_used: 0, tx_month: null, tx_updated_at: new Date().toISOString() },
       headers: { Prefer: 'return=representation' }
     });
-    if (!res.ok) throw new Error(res.text || res.status);
-    c.tx_used = 0;
+    assertRowUpdated(res, 'Gagal reset penghitung');
+    c.tx_used = 0; c.tx_month = null;
     renderAll();
     refreshClientPage();
     showToast('Penghitung transaksi direset — kuota segar', 2200, 'success');
@@ -1737,23 +2132,35 @@ window.openClientAccordion = async function (id) {
 async function loadClients() {
   if (loadClients._inflight) return loadClients._inflight;
   const p = (async () => {
+    let ok = true;
     try {
       const res = await supabaseFetch('/rest/v1/clients?order=last_seen.desc');
-      clients = res.ok ? (res.data || []) : [];
+      if (!res.ok || !Array.isArray(res.data)) {
+        throw new Error('Gagal memuat klien (HTTP ' + res.status + ')');
+      }
+      clients = res.data;
+      clientsLoadError = null;
     } catch (e) {
-      clients = [];
+      // Pertahankan data lama; error tidak boleh tampil seperti "belum ada klien".
+      ok = false;
+      clientsLoadError = e;
       console.error('load clients', e);
+      showToast('Data klien gagal dimuat — tampilan bisa basi/kosong bukan karena tidak ada klien', 3400, 'error');
     }
-    // Data HUB (akun + lisensi). Gagal tidak boleh mematikan tab Klien.
     try {
       await loadHubData();
+      if (hubLoadError) ok = false;
     } catch (e) {
+      ok = false;
+      hubLoadError = true;
+      hubLoadErrorDetail = e.message || 'hub';
       console.error('load hub data', e);
     }
     renderAll();
     refreshClientPage();
     updateSidebarBadges({ clients: clients.length });
     setState('clients', clients);
+    return ok;
   })();
   loadClients._inflight = p;
   try { return await p; } finally { loadClients._inflight = null; }
@@ -1776,23 +2183,26 @@ export function renderAnalytics() {
   });
 
   if (!rows.length) {
-    host.innerHTML = `<div class="empty-state"><div class="empty-ic">${icon('chart', 34)}</div><div class="empty-t">Belum ada data klien</div><div class="empty-d">Data analitik muncul saat klien pertama kali terhubung.</div></div>`;
+    host.innerHTML = clientsLoadError
+      ? `<div class="empty-state"><div class="empty-ic">${icon('chart', 34)}</div><div class="empty-t">Analitik gagal dimuat</div><div class="empty-d">Data klien belum terbaca dari Supabase — angka kosong ini bukan data nyata. Muat ulang Dashboard.</div></div>`
+      : `<div class="empty-state"><div class="empty-ic">${icon('chart', 34)}</div><div class="empty-t">Belum ada data klien</div><div class="empty-d">Data analitik muncul saat klien pertama kali terhubung.</div></div>`;
     return;
   }
 
-  const priceForClient = (c) => Number((STATE.catalog || []).find((p) => p.appType === c.app_type)?.price) || 0;
-
-  // Per status pipeline
+  // Per status pipeline (tanpa revenue per status: harga katalog yang
+  // belum termuat pernah menghasilkan Rp0 yang terlihat seperti nyata;
+  // KPI revenue jujur ada di tile Dashboard).
   const perStatus = PIPELINE_STAGES.map((st) => {
     const list = rows.filter((c) => c.status === st.key);
-    return { ...st, n: list.length, rev: list.reduce((a, c) => a + priceForClient(c), 0) };
+    return { ...st, n: list.length };
   });
   const maxStage = Math.max(1, ...perStatus.map((s) => s.n));
 
-  // Per aplikasi
-  const perApp = Object.entries(APP_META).map(([at, m]) => ({
-    ...m, key: at, n: rows.filter((c) => c.app_type === at).length
-  })).filter((x) => x.n > 0);
+  // Per aplikasi: semua app_type yang benar-benar ada di data (bukan hanya
+  // 4 APP_META lama — masjid/minimarket/dll pernah hilang dari total).
+  const perApp = [...new Set(rows.map((c) => c.app_type || 'lain'))].map((at) => ({
+    ...metaFor(at), key: at, n: rows.filter((c) => (c.app_type || 'lain') === at).length
+  })).filter((x) => x.n > 0).sort((a, b) => b.n - a.n);
   const appTotal = perApp.reduce((a, x) => a + x.n, 0);
   const maxApp = Math.max(1, ...perApp.map((x) => x.n));
 

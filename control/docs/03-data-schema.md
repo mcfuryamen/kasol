@@ -199,6 +199,20 @@ CREATE TABLE products (
 CREATE UNIQUE INDEX products_kode_produk_key ON products(kode_produk);
 ```
 
+Kolom tambahan yang dipakai Control 1.13.0 (jangan dihapus):
+
+| Kolom | Tipe | Arti |
+|---|---|---|
+| `tx_quota` | `integer` | Kuota transaksi gratis/bulan untuk produk itu (dipakai klien + `clients.tx_adjust`) |
+| `max_users` | `integer NULL` | **Batas jumlah PENGGUNA per akun** (pemilik + pegawai). `NULL` = **tanpa batas**. Diatur di Katalog → field "👥 Maksimal Pengguna per Akun". Menggantikan peran `max_devices` sejak 2026-12-05. |
+| `max_devices` | `integer NOT NULL DEFAULT 2` | **Warisan** — jatah perangkat. Klien tidak lagi membacanya (`app_my_license` membalas `max_devices: null`) dan Control tidak lagi mengirimnya saat Simpan. |
+| `gate` | `jsonb NULL` | **Saklar kunci/sembunyikan fitur** per aplikasi: map per fitur → `{"lock": bool, "hide": bool}`. Contoh: `{"laporan.bulanan": {"lock": true, "hide": false}}`. Format lama (boolean) ikut dinormalkan. Saat ini hanya `masjid` yang punya daftar fitur. |
+
+> **Jatah → pengguna (2026-12-05):** penegakan ada di DB (`app_add_member`,
+> `app_max_users`): akun tanpa lisensi aktif = hanya pemilik; berlisensi =
+> dibatasi `products.max_users` (NULL = tanpa batas). Control Center hanya
+> alat pengatur angkanya; kuota perangkat sudah tidak ditegakkan di klien.
+
 > `kode_produk` ditambahkan via `supabase/migration-add-kode-produk-to-products.sql`
 > (backfill: kaki5→KK5, rosok→KSR, retail→RTL, **minimarket→MML**,
 > lainnya = upper(app_type)),
@@ -260,6 +274,11 @@ CREATE TABLE stats (
 | Users | — | `users` |
 | Businesses | — | `businesses` |
 | Licenses | — | `licenses` |
+
+> **Dipakai klien (jangan diubah dari app lain):** `products.max_users`
+> (batas pengguna per akun), `products.gate` (kunci/sembunyikan fitur),
+> `products.tx_quota` (kuota transaksi gratis), `products.tutorials` (video
+> tutorial di halaman Bantuan klien). Semuanya ditulis dari Control Center.
 
 ---
 

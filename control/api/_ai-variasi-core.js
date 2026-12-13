@@ -147,12 +147,34 @@ export function makeAiVariasiCore({ supabaseUrl, serviceKey }) {
         platform, jumlah, teksDasar, judulDasar,
       });
 
+      // 2b) persona + arahan global dari Pengaturan Agent AI
+      // (settings.agent_config) — sebelumnya diabaikan jalur ini,
+      // hanya runner lokal yang membacanya.
+      let persona = '';
+      let arahan = '';
+      try {
+        const r = await fetch(`${base}/rest/v1/settings?key=eq.agent_config&select=value&limit=1`, {
+          headers: { apikey: serviceKey, Authorization: `Bearer ${serviceKey}` },
+          signal: AbortSignal.timeout(10_000),
+        });
+        if (r.ok) {
+          const rows = await r.json().catch(() => []);
+          const cfg = rows?.[0]?.value;
+          if (cfg && typeof cfg === 'object') {
+            persona = String(cfg.persona || '').trim().slice(0, 300);
+            arahan = String(cfg.arahanGlobal || cfg.arahan || '').trim().slice(0, 1000);
+          }
+        }
+      } catch { /* config tidak terbaca: jalan dengan persona bawaan */ }
+
       // 3) panggil AI
       const out = await chatOnce({
         supabaseUrl, serviceKey,
         providerId: body.provider_id ? String(body.provider_id) : undefined,
         modelId: body.model ? String(body.model) : undefined,
-        system: 'Kamu penulis konten media sosial Indonesia yang paham UMKM. Selalu balas JSON valid, tanpa penjelasan tambahan.',
+        system: 'Kamu penulis konten media sosial Indonesia yang paham UMKM. Selalu balas JSON valid, tanpa penjelasan tambahan.'
+          + (persona ? ` Persona: ${persona}.` : '')
+          + (arahan ? ` Arahan global: ${arahan}` : ''),
         prompt,
         temperature: 0.9,
         maxTokens: 1200,
@@ -184,7 +206,7 @@ export function makeAiVariasiCore({ supabaseUrl, serviceKey }) {
           },
         };
       }
-      return { status: 200, json: { ok: true, variasi, jenis, model: out.model, provider: out.provider, ms: out.ms } };
+      return { status: 200, json: { ok: true, variasi, jenis, model: out.model, provider: out.provider, usage: out.usage ?? null, attempts: out.attempts ?? [], ms: out.ms } };
     },
   };
 }

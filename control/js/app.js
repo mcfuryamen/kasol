@@ -15,7 +15,8 @@ import { initOutreach } from './outreach.js';
 import { initAgents } from './agents.js';
 import { initKalender } from './kalender.js';
 import { initGrowup } from './growup.js'; // Grow Up = Sosmed + Kalender Konten merged (2026-10-28)
-import { initCrm } from './crm.js'; // CRM = Klien + Mitra merged (2026-10-28)
+import { initCrm } from './crm.js'; // Klien & Mitra
+import { initProductionPages } from './production-pages.js';
 import './crm-whatsapp.js'; // side-effect: CRM client/partner WhatsApp composer
 import { initToast } from './toast.js';
 import { showToast } from './toast.js';
@@ -60,7 +61,8 @@ async function bootstrap() {
     initAgents();
     initKalender();
     initGrowup(); // shell tab Grow Up (Sosmed + Kalender Konten)
-    initCrm(); // bootstrap CRM = initClients + initPartnersTab + initCrmContacts
+    initCrm();
+    initProductionPages();
 
     // Process the initial hash after merged tab APIs are registered.
     window.handleInitialNavigation?.();
@@ -68,7 +70,7 @@ async function bootstrap() {
     // Listen for app:ready (after login)
     window.addEventListener('app:ready', () => {
       // All modules already initialized, they'll render on state change
-      showToast('Dashboard siap', 1500, 'success');
+      showToast('Control siap', 1500, 'success');
     });
 
     console.log('✅ Control Center Kasir Solo initialized');
@@ -83,6 +85,7 @@ async function bootstrap() {
  * Dipanggil dari tombol ⟳ di topbar (semua modul).
  */
 window.refreshCurrentScreen = function () {
+  window.refreshNotifications?.().catch(() => {});
   const screen = getCurrentScreen();
   const btn = document.getElementById('refreshBtn');
   const prev = btn ? btn.innerHTML : '';
@@ -104,6 +107,7 @@ window.refreshCurrentScreen = function () {
     : screen === 'catalog' ? window.refreshCatalog
     : screen === 'dashboard' ? window.refreshDashboard
     : screen === 'mitra' ? window.refreshPartners
+    : ['laporan','pegawai','kontak','sinkronisasi','bantuan','settings'].includes(screen) ? () => window.refreshProductionPage?.(screen)
     : null;
   if (fn) { Promise.resolve(fn()).finally(done); }
   else { window.location.reload(); }

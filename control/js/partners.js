@@ -7,13 +7,13 @@
  *
  * Fitur (Fase A3, keputusan owner 2026-10-27):
  *   · Daftar mitra + filter status + pencarian (nama / kode / WA)
- *   · Statline: jumlah mitra, aktif, akun global ter-link (Fase A1), poin siap
+ *   · Statline: jumlah mitra, aktif, akun global ter-link, saldo fee siap cair
  *   · Detail mitra (sheet): profil, dompet, kode referral, riwayat pencairan
  *   · Aksi admin (RPC service-only via proxy):
  *       - partner_approve(approve/reject/suspend) — approve = aktif + akses
  *         portal (token 1 thn, dikembalikan sekali di response)
  *       - partner_issue_token(30/365 hari) — token mentah tampil SEKALI
- *       - referral_resolve_pending — lepas poin pending yang sudah lewat siklus
+ *       - referral_resolve_pending — RPC warisan skema lama (poin pending)
  *
  * Kontrak penting:
  *   · Token portal TIDAK PERNAH bisa diambil ulang dari DB (disimpan SHA-256).
@@ -25,13 +25,15 @@
 
 import { escapeHtml, formatDate, formatRupiah } from './utils.js';
 import { showToast } from './toast.js';
+import { confirmDialog } from './dialog.js';
 import { supabaseFetch } from './api.js';
 
 let partners = [];
-let wallets = [];   // referral_wallets (saldo poin mitra)
+let wallets = [];   // referral_wallets (saldo fee rupiah mitra)
 let payouts = [];   // payout_requests (riwayat pencairan)
 let codes = [];     // license_codes kind='referral' (kode universal mitra)
 let loaded = false;
+let loadError = null;
 let filterStatus = '';
 let filterQuery = '';
 
@@ -66,7 +68,7 @@ async function fetchPartners() {
 }
 
 async function fetchWallets() {
-  const res = await supabaseFetch('/rest/v1/referral_wallets?select=partner_id,app_type,points_balance,points_pending,points_earned,rupiah_balance,withdrawable&limit=1000');
+  const res = await supabaseFetch('/rest/v1/referral_wallets?select=partner_id,app_type,rupiah_balance,withdrawable&limit=1000');
   if (!res.ok) {
     console.error('referral_wallets fetch failed:', res.status, res.text);
     throw new Error('Gagal memuat dompet mitra (HTTP ' + res.status + ')');
@@ -75,7 +77,7 @@ async function fetchWallets() {
 }
 
 async function fetchPayouts() {
-  const res = await supabaseFetch('/rest/v1/payout_requests?select=id,partner_id,amount_rupiah,points_used,payout_type,bank_info,status,created_at&order=created_at.desc&limit=500');
+  const res = await supabaseFetch('/rest/v1/payout_requests?select=id,partner_id,amount_rupiah,payout_type,bank_info,bank_name,bank_account,account_name,status,admin_note,processed_at,paid_at,created_at&order=created_at.desc&limit=500');
   if (!res.ok) {
     console.error('payout_requests fetch failed:', res.status, res.text);
     throw new Error('Gagal memuat pencairan (HTTP ' + res.status + ')');
@@ -97,9 +99,15 @@ async function fetchAll() {
   if (host && !loaded) {
     host.innerHTML = '<div class="muted" style="padding:16px 0;text-align:center">⏳ Memuat mitra…</div>';
   }
-  await Promise.all([fetchPartners(), fetchWallets(), fetchPayouts(), fetchCodes()]);
-  loaded = true;
+  // Parsial gagal: dataset yang berhasil tetap tampil, yang gagal
+  // mempertahankan data lama + ditandai error (bukan kosong seolah nyata).
+  const results = await Promise.allSettled([fetchPartners(), fetchWallets(), fetchPayouts(), fetchCodes()]);
+  const gagal = results.filter((r) => r.status === 'rejected');
+  loadError = gagal.length ? gagal.map((r) => r.reason?.message || 'gagal memuat').join('; ') : null;
+  if (!gagal.length) loaded = true;
   renderAll();
+  if (loadError) showToast('Sebagian data mitra gagal dimuat: ' + loadError, 3600, 'error');
+  return !loadError;
 }
 
 /* =================== Helper =================== */
@@ -148,13 +156,14 @@ function renderStatline() {
   const total = partners.length;
   const aktif = partners.filter((p) => p.status === 'aktif').length;
   const linked = partners.filter((p) => p.global_identity_id).length;
-  const ready = wallets.reduce((s, w) => s + (Number(w.points_balance) || 0), 0);
+  const ready = wallets.filter((w) => w.partner_id).reduce((s, w) => s + (Number(w.withdrawable) || 0), 0);
   const pendingPayout = payouts.filter((p) => p.status === 'pending').length;
   host.innerHTML =
+    (loadError ? '<span class="oc-stat-err">⚠️ Sebagian data gagal dimuat/basi</span>' : '') +
     `<span><b>${total}</b> mitra</span>` +
     `<span>Aktif <b>${aktif}</b></span>` +
     `<span>Akun global <b>${linked}</b></span>` +
-    `<span>Poin siap <b>${ready.toLocaleString('id-ID')}</b></span>` +
+    `<span>Fee siap cair <b>${escapeHtml(formatRupiah(ready))}</b></span>` +
     `<span>Payout nunggu <b>${pendingPayout}</b></span>`;
 }
 
@@ -190,6 +199,9 @@ function renderList() {
     if (partners.length) {
       if (t) t.textContent = 'Tidak ada mitra yang cocok';
       if (d) d.textContent = 'Ubah kata kunci pencarian atau pilih filter status lain.';
+    } else if (loadError) {
+      if (t) t.textContent = 'Data mitra gagal dimuat';
+      if (d) d.textContent = 'Ini bukan berarti belum ada mitra — periksa koneksi/proxy lalu muat ulang.';
     } else {
       if (t) t.textContent = 'Belum ada mitra';
       if (d) d.textContent = 'Mitra daftar mandiri di mitra.kasirsolo.com/daftar — datanya muncul di sini.';
@@ -211,7 +223,7 @@ function renderList() {
           <div class="oc-sub"><span class="mono">${escapeHtml(displayWa(p.no_whatsapp))}</span>${p.kota ? ' · ' + escapeHtml(p.kota) : ''} · ${escapeHtml(p.registered_via || 'website')}</div>
           <div class="oc-sub">${linked
             ? `<span title="${escapeHtml(p.global_identity_id)}">Akun global ${escapeHtml(shortId(p.global_identity_id))}</span>`
-            : '<span>Akun global belum ter-link</span>'}${w ? ` · Poin siap <b>${Number(w.points_balance) || 0}</b>` : ''}</div>
+            : '<span>Akun global belum ter-link</span>'}${w ? ` · Fee siap cair <b>${escapeHtml(formatRupiah(Number(w.withdrawable) || 0))}</b>` : ''}</div>
         </div>
         <div class="oc-side">
           <span class="badge ${sm.tone}">${escapeHtml(sm.short)}</span>
@@ -258,8 +270,8 @@ function openPartnerDetail(partnerId) {
   const payoutRows = plist.length ? plist.map((pr) => `
     <div class="oc-row" style="cursor:default">
       <div class="oc-main">
-        <div class="oc-name">${escapeHtml(formatRupiah(Number(pr.amount_rupiah) || 0))} <span class="mono">${Number(pr.points_used) || 0} poin</span></div>
-        <div class="oc-sub">${escapeHtml(formatDate(pr.created_at))}${pr.bank_info ? ' · ' + escapeHtml(pr.bank_info) : ''}</div>
+        <div class="oc-name">${escapeHtml(formatRupiah(Number(pr.amount_rupiah) || 0))}</div>
+        <div class="oc-sub">${escapeHtml(formatDate(pr.created_at))} · ${escapeHtml(pr.payout_type || 'withdraw')}${(pr.bank_info || [pr.bank_name, pr.bank_account, pr.account_name].filter(Boolean).join(' ')) ? ' · ' + escapeHtml(pr.bank_info || [pr.bank_name, pr.bank_account, pr.account_name].filter(Boolean).join(' ')) : ''}${pr.paid_at ? ' · dibayar ' + escapeHtml(formatDate(pr.paid_at)) : ''}</div>
       </div>
       <div class="oc-side"><span class="badge ${pr.status === 'dibayar' ? 'green' : pr.status === 'ditolak' ? 'red' : 'yellow'}">${escapeHtml(pr.status || '?')}</span></div>
     </div>`).join('')
@@ -286,7 +298,7 @@ function openPartnerDetail(partnerId) {
       <div class="cd-sec-t">Profil &amp; Dompet</div>
       <div class="oc-sh-stats">
         <div class="oc-sh-stat"><span class="oc-sh-sl">Kode</span><span class="oc-sh-sv mono">${escapeHtml(p.code || '—')}</span></div>
-        <div class="oc-sh-stat"><span class="oc-sh-sl">Tier</span><span class="oc-sh-sv">${escapeHtml(p.tier || '—')}</span></div>
+        <div class="oc-sh-stat"><span class="oc-sh-sl">Tier bulan ini</span><span class="oc-sh-sv">dari item/bulan</span></div>
         <div class="oc-sh-stat"><span class="oc-sh-sl">Produk</span><span class="oc-sh-sv">${escapeHtml(p.produk_interest || '*')}</span></div>
         <div class="oc-sh-stat"><span class="oc-sh-sl">Terdaftar</span><span class="oc-sh-sv">${escapeHtml(formatDate(p.created_at))}</span></div>
       </div>
@@ -294,8 +306,8 @@ function openPartnerDetail(partnerId) {
         <div class="oc-sh-stat"><span class="oc-sh-sl">Akun global</span><span class="oc-sh-sv mono">${p.global_identity_id
           ? '<span title="' + escapeHtml(p.global_identity_id) + '">' + escapeHtml(shortId(p.global_identity_id)) + ' ✓</span>'
           : 'belum ter-link'}</span></div>
-        <div class="oc-sh-stat"><span class="oc-sh-sl">Poin siap</span><span class="oc-sh-sv">${w ? (Number(w.points_balance) || 0).toLocaleString('id-ID') : '—'}</span></div>
-        <div class="oc-sh-stat"><span class="oc-sh-sl">Poin siklus</span><span class="oc-sh-sv">${w ? (Number(w.points_pending) || 0).toLocaleString('id-ID') : '—'}</span></div>
+        <div class="oc-sh-stat"><span class="oc-sh-sl">Fee siap cair</span><span class="oc-sh-sv">${w ? escapeHtml(formatRupiah(Number(w.withdrawable) || 0)) : '—'}</span></div>
+        <div class="oc-sh-stat"><span class="oc-sh-sl">Jadwal cair</span><span class="oc-sh-sv">maks tgl 7 bln berikut</span></div>
         <div class="oc-sh-stat"><span class="oc-sh-sl">Saldo Rp</span><span class="oc-sh-sv">${w ? escapeHtml(formatRupiah(Number(w.rupiah_balance) || 0)) : '—'}</span></div>
       </div>
       <div class="field">
@@ -413,7 +425,7 @@ window.partnerSetStatus = async function (partnerId, action) {
     reject: `Tolak ${p.nama}? Token portal-nya dicabut.`,
     suspend: `Suspend ${p.nama}? Kode referral-nya ikut dibatalkan.`,
   };
-  if (!confirm(labels[action] || action)) return;
+  if (!(await confirmDialog(labels[action] || action))) return;
 
   try {
     const result = await callRpc('partner_approve', { p_partner_id: partnerId, p_action: action, p_note: note });
@@ -436,7 +448,7 @@ window.partnerSetStatus = async function (partnerId, action) {
 window.partnerIssueToken = async function (partnerId) {
   const p = partners.find((x) => x.id === partnerId);
   if (!p) return;
-  const days = confirm('Terbitkan token portal 30 hari? (Cancel = 365 hari)') ? 30 : 365;
+  const days = (await confirmDialog('Terbitkan token portal berapa lama?', { confirmText: '30 hari', cancelText: '365 hari' })) ? 30 : 365;
   try {
     const result = await callRpc('partner_issue_token', { p_partner_id: partnerId, p_days: days });
     if (!result?.ok) throw new Error(result?.reason || 'Gagal terbitkan token');
@@ -449,32 +461,27 @@ window.partnerIssueToken = async function (partnerId) {
 };
 
 window.partnerResolvePending = async function () {
-  if (!confirm('Lepas poin pending yang sudah lewat siklus payout? Dijalankan juga otomatis oleh cron.')) return;
+  if (!(await confirmDialog('Jalankan pelepasan saldo pending warisan skema lama? Skema baru: fee bulanan per item, cair maks tanggal 7 bulan berikutnya.'))) return;
   try {
     const result = await callRpc('referral_resolve_pending', {});
     const n = typeof result === 'object' && result !== null
       ? (result.resolved ?? result.count ?? JSON.stringify(result))
       : result;
-    showToast('Poin pending dilepas: ' + String(n), 3000, 'success');
+    showToast('Saldo pending warisan dilepas: ' + String(n), 3000, 'success');
     await fetchAll();
   } catch (e) {
     console.error('referral_resolve_pending:', e);
-    showToast(e.message || 'Gagal melepas poin pending', 3000, 'error');
+    showToast(e.message || 'Gagal melepas saldo pending warisan', 3000, 'error');
   }
 };
 
 window.refreshPartners = async function () {
-  await fetchAll();
+  return fetchAll();
 };
 
 /* =================== Init =================== */
 
 export async function initPartnersTab() {
   bindSearch();
-  try {
-    await fetchAll();
-  } catch (e) {
-    console.error('initPartnersTab:', e);
-    showToast(e.message || 'Gagal memuat data mitra', 3000, 'error');
-  }
+  await fetchAll(); // error parsial sudah ditandai + toast di fetchAll
 }

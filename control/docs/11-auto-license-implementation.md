@@ -6,12 +6,12 @@
 
 ## ✅ Yang Sudah Diimplementasi
 
-### 1. Control Center (C:\Users\Admin\Documents\kasol\admin)
+### 1. Control Center (C:\Users\Admin\Documents\kasol\control)
 - **Tab Pembelian** di halaman Klien (`index.html` + `js/clients.js`)
 - List pembelian dengan filter status (pending/aktif/ditolak)
 - Tombol Verifikasi & Aktivasi
 - Preview bukti pembayaran
-- File: `js/pembelian.js` (module baru)
+- File: `js/pembelian.js` (module baru — **2026-11-11: file sudah tidak ada; section "Pembelian & Kode" kini di dalam `js/clients.js`**)
 
 ### 2. Edge Function (C:\Users\Admin\Documents\kasol\supabase\functions)
 - **activate-license/index.ts** - Generate serial HMAC + update client

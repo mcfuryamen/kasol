@@ -172,10 +172,60 @@ Buckets: `qris` **public** (QRIS merchant), `bukti` **private** (foto bukti tran
 - `clients.bukti_url` menyimpan **path objek** (mis. `{unit_id}/{ts}.jpg`), BUKAN URL publik.
 - Karena bucket `bukti` privat, admin TIDAK bisa langsung buka via URL biasa → butuh
   **signed URL** (15 menit). Di-generate server-side lewat handler `storageSign`
-  (`control/api/rest.js` serverless & `control/server.js` local dev) memakai service_role;
-  helper `control/js/api.js` → `supabaseStorageSign()`.
+  (`api/rest.js` serverless & `server.js` local dev) memakai service_role;
+  helper `js/api.js` → `supabaseStorageSign()`.
 - Error `Bucket not found` / `Path bukti tidak valid` / `Gagal membuat link bukti`
   muncul saat bukti_url kosong atau berisi path non-objek — guard di `clients.js`.
+
+### Kepemilikan path (1.13.0) — jangan dilepas
+
+`storageSign` kini **tiga lapis**, bukan sekadar "path bentuknya benar":
+
+| Lapis | Yang diperiksa | Error bila gagal |
+|---|---|---|
+| Bentuk path | `buktiObjectPath()` menormalkan URL legacy/relatif → object path | `invalid_storage_path` |
+| Prefix unit | `buktiPathForUnit(path, unitId)` memastikan path memang milik unit yang diminta | `invalid_storage_path` |
+| **Kepemilikan baris** | path harus **persis** sama dengan `clients.bukti_url` baris **non-`arsip`** untuk `unit_id` itu (lookup service-role ke `clients`) | `bukti_not_owned` |
+
+Helper path hidup di file terpisah **`api/_receipt-path.js`** supaya server
+serverless dan `server.js` dev memakai aturan yang sama (dulu hanya ada di satu
+tempat → dev & prod bisa beda perilaku). Bucket dibatasi
+`bucket === 'bukti'` (`invalid_storage_bucket`), masa berlaku `expiresIn: 900`.
+Tanpa lapis ketiga, siapa pun yang bisa melewati gate admin bisa meminta signed URL
+objek apa pun di bucket `bukti` — jadi **jangan** melonggarkan cek ini saat merapikan.
+
+---
+
+## 🕌 Tabel Read-Only untuk Tab CRM Masjid (1.13.0)
+
+Tab **CRM → 🕌 Masjid** membaca dua tabel yang **hanya boleh GET/HEAD** lewat proxy
+(`api/rest.js` menolak POST/PATCH/DELETE untuk keduanya → `403 forbidden_table`):
+
+| Tabel | Dipakai untuk |
+|---|---|
+| `masjid_sites` | daftar situs masjid (panel "🕌 Situs Masjid") |
+| `masjid_website` | status website publik masjid (panel yang sama) |
+
+Penulisan data masjid tetap lewat aplikasi masjid / edge function-nya — Control
+hanya membaca. Kalau butuh aksi tulis dari Control, tambahkan endpoint khusus,
+jangan buka metode tulis pada tabel ini.
+
+## 🔐 Daftar Izin Proxy (`ALLOWED_REST_TABLES` / `ALLOWED_FUNCTIONS` / `ALLOWED_RPCS`)
+
+Satu-satunya pintu data Control adalah `api/rest.js`. Menambah tabel/fungsi baru
+**wajib** diedit di daftar ini (kalau tidak → `403 forbidden_table` / `forbidden_function`).
+
+| Daftar | Isi ringkas (2026-12-06) |
+|---|---|
+| Tabel | `clients`, `products`, `settings`, `site_content`, `outreach_contacts`, `agent_tasks`, `agent_outputs`, `social_posts`, `content_materials`, `global_identities`, `licenses`, `license_devices`, `app_memberships`, `license_codes`, `code_redemptions`, `referral_partners`, `referral_wallets`, `payout_requests`, `crm_whatsapp_messages`, `outreach_whatsapp_messages`, `crm_contacts`, **`masjid_sites`, `masjid_website`** (read-only) |
+| Edge Functions | `activate-license`, **`account-register`** — dipakai tombol **🔐 Siapkan Login** (jalur backend SAMA dengan app klien mitra/kaki5, jadi identitas + auth user konsisten; dipanggil server-ke-server tanpa header Origin) |
+| RPC | `license_claim_identity`, `license_activate_device`, `partner_approve`, `partner_issue_token`, `referral_resolve_pending` |
+
+> ⚠️ `server.js` (dev) membungkus respons upstream non-2xx menjadi
+> `{error:'upstream_error'}`, sedangkan `api/rest.js` produksi meneruskan body
+> upstream apa adanya. Akibatnya cabang kode tingkat pesan (mis.
+> `already_registered` dari `account-register`) tidak tampil di dev meski jalan di
+> produksi — selisih ini **belum diperbaiki** (menunggu keputusan).
 
 ---
 
@@ -188,12 +238,17 @@ Buckets: `qris` **public** (QRIS merchant), `bukti` **private** (foto bukti tran
 | `js/env-loader.js` | Load env vars publik ke `window` (SUPABASE_URL, ANON_KEY) — **STATIS & di-commit** (bukan generated at build, tanpa buildCommand)
 | `js/supabase-client.js` | Supabase REST client untuk shop (anon key) |
 | `js/api.js` | Helper `supabaseFetch()` — semua operasi data lewat Vercel Serverless `/api/rest`; plus `supabaseStorageSign()` untuk **signed URL** bukti bayar (bucket `bukti` privat) |
-| `api/rest.js` | **Vercel Serverless Proxy** — satu-satunya tempat service_role key (server-side); whitelist tabel `clients`/`products` (leads & pembelian di-drop 2026-08-11) + fn activate-license + handler `storageSign` (signed URL bukti) |
-| `js/catalog.js` | CRUD products via `supabaseFetch()` (service key di server) |
-| `js/clients.js` | **CRM Klien** — baca/tulis `clients` via `supabaseFetch()`, generate lisensi. Data dari onboarding + update profil app klien. |
+| `api/rest.js` | **Vercel Serverless Proxy** — satu-satunya tempat service_role key (server-side); whitelist tabel/fungsi/RPC (lihat daftar izin di atas) + handler `storageSign` (signed URL bukti, cek kepemilikan path) |
+| `api/_receipt-path.js` | Helper path bukti (`buktiObjectPath`, `buktiPathForUnit`) — dipakai bersama `api/rest.js` & `server.js` dev |
+| `js/catalog.js` | CRUD products via `supabaseFetch()` (service key di server) + field `max_users` & blok saklar `gate` |
+| `js/clients.js` | **CRM Klien** — baca/tulis `clients` via `supabaseFetch()`, generate lisensi, badge 👥 batas pengguna, bukti pembayaran (signed URL), tombol 🔐 Siapkan Login |
+| `js/crm.js` | **CRM** — tab Kontak (`crm_contacts`), Klien, Mitra, Outreach, dan **Masjid** (read-only `masjid_sites`/`masjid_website`) |
+| `js/codes.js` | Tab **Kode Diskon** katalog (`license_codes`, `code_redemptions`) |
 | `js/license-core.js` | Pure logic HMAC-SHA256 + Base32 (portable ke client apps) |
-| `js/license-ui.js` | UI komponen lisensi (import dari license-core) |
 | `js/settings.js` | **MASIH localStorage** — rencana migrasi ke Supabase |
+
+> `js/license-ui.js` **sudah tidak ada** (dokumen lama menyebutnya); generator
+> serial/verifikasi kini menyatu di alur katalog & `license-core.js`.
 
 ### Client App Files (kaki5, rosok, retail)
 
@@ -405,6 +460,12 @@ curl -X POST "https://api.supabase.com/v1/projects/${SUPABASE_PROJECT_REF}/datab
 - [x] **Drop `clients.harga`** (2026-08-13) — harga di-resolve dari `products.price_label` (`migration-drop-clients-harga.sql`)
 - [x] **Add `products.kode_produk`** (2026-08-13) + backfill + unique index (`migration-add-kode-produk-to-products.sql`)
 - [x] **Signed URL bukti** (`storageSign`, bucket `bukti` privat) — admin bisa lihat foto bukti
+- [x] **Bukti hanya untuk pemiliknya** (1.13.0) — cek `bukti_url` baris `clients` non-`arsip` per `unit_id` (`bukti_not_owned`); helper dipisah ke `api/_receipt-path.js`
+- [x] **Batas pengguna di Katalog** (1.13.0) — `products.max_users` (kosong = tanpa batas), badge 👥, konfirmasi saat menurunkan angka
+- [x] **Saklar kunci/sembunyikan fitur** (1.13.0) — kolom jsonb `products.gate`, dua saklar per fitur, dibaca klien via `app_feature_gate`
+- [x] **Tab CRM Masjid read-only** (1.13.0) — `masjid_sites` & `masjid_website` hanya GET/HEAD lewat proxy
+- [x] **`account-register` diizinkan dari Control** (1.13.0) — backend sama dengan app klien untuk tombol 🔐 Siapkan Login
+- [ ] **Parity dev vs produksi untuk pesan error upstream** — `server.js` membungkus non-2xx jadi `{error:'upstream_error'}`
 - [ ] **Migrate `settings` ke Supabase** (rencana)
 - [ ] **Migrate `stats` ke Supabase** (rencana)
 - [ ] **Security Hardening: Auth + RLS / Serverless Proxy** (prioritas tinggi)

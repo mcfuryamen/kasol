@@ -14,7 +14,7 @@
  */
 
 import { showToast } from './toast.js';
-import { escapeHtml, formatRelativeTime, formatDate } from './utils.js';
+import { escapeHtml, formatRelativeTime, formatDate, normalizePhone } from './utils.js';
 import { supabaseFetch } from './api.js';
 import { updateSidebarBadges } from './navigation.js';
 
@@ -22,6 +22,8 @@ let contacts = [];
 let chipFilter = ''; // '' = semua
 let sourceFilter = ''; // '' = semua sumber (klien_lama / prospek-<kota>)
 let detailId = null;
+let outreachLoadError = null;
+export function getOutreachLoadError() { return outreachLoadError; }
 
 /** Alur status kampanye — urutan = tahapan natural percakapan WA.
  *  `short` = label ringkas utk chip/pill; `label` = utk toast & sheet info. */
@@ -61,17 +63,25 @@ export function initOutreach() {
 async function loadOutreach() {
   if (loadOutreach._inflight) return loadOutreach._inflight;
   const p = (async () => {
+    let ok = true;
     try {
       const res = await supabaseFetch('/rest/v1/outreach_contacts?order=last_contact_at.desc.nullslast,nama.asc');
-      contacts = res.ok ? (res.data || []) : [];
+      if (!res.ok || !Array.isArray(res.data)) {
+        throw new Error('Gagal memuat outreach (HTTP ' + res.status + ')');
+      }
+      contacts = res.data;
+      outreachLoadError = null;
     } catch (e) {
-      contacts = [];
+      // Data lama dipertahankan; error != "belum ada kontak".
+      ok = false;
+      outreachLoadError = e;
       console.error('load outreach', e);
+      showToast('Kontak outreach gagal dimuat — tampilan bisa basi/kosong bukan karena tidak ada kontak', 3400, 'error');
     }
     renderAll();
     updateSidebarBadges({ outreach: contacts.length });
-    // beri tahu modul lain (dashboard) bahwa data kontak sudah siap
     window.dispatchEvent(new CustomEvent('outreach:data'));
+    return ok;
   })();
   loadOutreach._inflight = p;
   try { return await p; } finally { loadOutreach._inflight = null; }
@@ -156,6 +166,7 @@ function renderStatline() {
   const prog = segs.map((s) =>
     `<i data-tone="${s.tone}" style="width:${(s.n / total) * 100}%" title="${escapeHtml(s.label)} ${s.n}"></i>`).join('');
   host.innerHTML = `
+    ${outreachLoadError ? '<span class="oc-stat-err">⚠️ Gagal dimuat/basi</span>' : ''}
     <span><b>${basis.length}</b> kontak</span>
     <span class="oc-prog" aria-hidden="true">${prog}</span>
     <span>Beli <b>${beli}</b></span>
@@ -192,6 +203,9 @@ function renderList() {
     if (contacts.length) {
       empty.querySelector('.empty-t').textContent = 'Tidak ada yang cocok';
       empty.querySelector('.empty-d').textContent = 'Ubah kata kunci atau pilih chip status lain.';
+    } else if (outreachLoadError) {
+      empty.querySelector('.empty-t').textContent = 'Kontak outreach gagal dimuat';
+      empty.querySelector('.empty-d').textContent = 'Ini bukan berarti belum ada kontak — periksa koneksi/proxy lalu muat ulang.';
     } else {
       empty.querySelector('.empty-t').textContent = 'Belum ada kontak outreach';
       empty.querySelector('.empty-d').textContent = 'Impor CSV klien lama untuk memulai kampanye.';
@@ -239,14 +253,14 @@ async function patchContact(id, patch, okMsg) {
       data: patch,
       headers: { Prefer: 'return=representation' }
     });
-    if (!res.ok) throw new Error('HTTP ' + res.status);
+    if (!res.ok || !Array.isArray(res.data) || !res.data.length) throw new Error('Perubahan tidak tersimpan (HTTP ' + res.status + ')');
     if (okMsg) showToast(okMsg, 1600, 'success');
   } catch (e) {
     contacts = contacts.map((c) => c.id === id ? prev : c);
     renderAll();
     if (detailId === id) renderSheetBody(contacts.find((c) => c.id === id));
     console.error(e);
-    showToast('Gagal menyimpan perubahan', 2200, 'error');
+    showToast(e.message || 'Gagal menyimpan perubahan', 2800, 'error');
   }
 }
 
@@ -326,8 +340,15 @@ async function loadOutreachMessageHistory(id) {
   const host = document.getElementById('outreachWaHistory');
   if (!host) return;
   host.innerHTML = '<div class="crm-wa-history-loading">⏳ Memuat riwayat pesan…</div>';
-  const res = await supabaseFetch(`/rest/v1/outreach_whatsapp_messages?select=id,phone_e164,message_text,opened_whatsapp,created_at&outreach_contact_id=eq.${encodeURIComponent(id)}&order=created_at.desc&limit=50`);
-  if (!res.ok) { host.innerHTML = '<div class="crm-wa-history-error">Riwayat pesan gagal dimuat.</div>'; return; }
+  let res;
+  try {
+    res = await supabaseFetch(`/rest/v1/outreach_whatsapp_messages?select=id,phone_e164,message_text,opened_whatsapp,created_at&outreach_contact_id=eq.${encodeURIComponent(id)}&order=created_at.desc&limit=50`);
+  } catch (e) {
+    console.error('[outreach] riwayat WA', e);
+    host.innerHTML = '<div class="crm-wa-history-error">⚠️ Riwayat pesan gagal dimuat — bukan berarti belum ada pesan.</div>';
+    return;
+  }
+  if (!res.ok || !Array.isArray(res.data)) { host.innerHTML = '<div class="crm-wa-history-error">⚠️ Riwayat pesan gagal dimuat (HTTP ' + res.status + ') — bukan berarti belum ada pesan.</div>'; return; }
   const rows = Array.isArray(res.data) ? res.data : [];
   if (!rows.length) { host.innerHTML = '<div class="crm-wa-history-empty">Belum ada pesan yang dibuka dari Control.</div>'; return; }
   host.innerHTML = rows.map((row) => `<article class="crm-wa-history-item"><div class="crm-wa-history-head"><span>${escapeHtml(formatDate(row.created_at))}</span><span class="badge green">Dibuka di WhatsApp</span></div><div class="crm-wa-history-phone mono">${escapeHtml(row.phone_e164 || '')}</div><div class="crm-wa-history-text">${escapeHtml(row.message_text || '')}</div></article>`).join('');
@@ -367,7 +388,7 @@ async function isiComposerWa(c) {
         ? 'Draft AI — periksa & edit bila perlu, lalu kirim'
         : 'Draft AI disetujui — siap kirim';
     }
-  } catch { /* gagal ambil draft → jatuh ke template */ }
+  } catch (e) { console.warn('[outreach] draft AI gagal dimuat, pakai template', e); }
   // Sheet bisa saja sudah ditutup/diganti (waCtx diganti/null saat await) — batal.
   if (waCtx !== ctx || ctx.dirty) return;
   if (teks == null) {
@@ -456,18 +477,44 @@ window.sendOutreachWa = function () {
   const text = (document.getElementById('outreachWaText')?.value || '').trim();
   const historyContext = waCtx;
   if (!text) { showToast('Pesan masih kosong', 1800, 'error'); return; }
+  if (text.length > 4000) { showToast('Pesan maksimal 4.000 karakter (batas riwayat)', 2600, 'error'); return; }
+  const phone = normalizePhone(c.nomor_wa || '');
+  if (!phone || !/^62\d{8,13}$/.test(phone)) {
+    showToast('Nomor WhatsApp kontak tidak valid: ' + (c.nomor_wa || 'kosong'), 3000, 'error');
+    return;
+  }
   if (['mati', 'optout'].includes(c.status)) {
     showToast('Kontak opt-out/mati — jangan dikontak lagi', 2600, 'error');
     return;
   }
-  window.open(`https://wa.me/${c.nomor_wa}?text=${encodeURIComponent(text)}`, '_blank', 'noopener');
-  supabaseFetch('/rest/v1/outreach_whatsapp_messages', { method: 'POST', data: { outreach_contact_id: c.id, phone_e164: c.nomor_wa, message_text: text, source: 'outreach_composer', opened_whatsapp: true } })
-    .then((res) => { if (!res.ok) showToast('WhatsApp dibuka, tetapi riwayat gagal disimpan', 2800, 'warning'); });
+  window.open(`https://wa.me/${phone}?text=${encodeURIComponent(text)}`, '_blank', 'noopener');
+  supabaseFetch('/rest/v1/outreach_whatsapp_messages', {
+    method: 'POST',
+    data: { outreach_contact_id: c.id, phone_e164: phone, message_text: text, source: 'outreach_composer', opened_whatsapp: true },
+    headers: { Prefer: 'return=representation' }
+  })
+    .then((res) => {
+      if (!res.ok || !Array.isArray(res.data) || !res.data.length) {
+        showToast('WhatsApp dibuka, tetapi riwayat gagal disimpan (HTTP ' + res.status + ')', 3200, 'warning');
+      }
+    })
+    .catch((e) => {
+      console.error('[outreach] simpan riwayat WA', e);
+      showToast('WhatsApp dibuka, tetapi riwayat gagal disimpan', 3200, 'warning');
+    });
   // Draft AI yang dikirim (walau diedit) = dipakai — penanda akhir siklusnya
   if (waCtx.outputId) {
     supabaseFetch(`/rest/v1/agent_outputs?id=eq.${encodeURIComponent(waCtx.outputId)}`, {
       method: 'PATCH', data: { status: 'dipakai' },
-    }).catch(() => {});
+      headers: { Prefer: 'return=representation' },
+    }).then((res) => {
+      if (!res.ok || !Array.isArray(res.data) || !res.data.length) {
+        showToast('Pesan dibuka, tetapi draft AI gagal ditandai dipakai', 3200, 'warning');
+      }
+    }).catch((e) => {
+      console.error('[outreach] tandai draft dipakai', e);
+      showToast('Pesan dibuka, tetapi draft AI gagal ditandai dipakai', 3200, 'warning');
+    });
   }
   if (c.status === 'belum') {
     patchContact(c.id, {

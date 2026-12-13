@@ -1,0 +1,200 @@
+[
+  {
+    "key": "IB-SNACK-BOX",
+    "slug": "snack-box-rumahan",
+    "name": "Snack Box Rumahan",
+    "description": "",
+    "category": "Kuliner",
+    "modalLabel": "±Rp3 jt (contoh awal)",
+    "place": "Dari rumah",
+    "bundleApp": "kaki5",
+    "bundleLicense": "once_pay_lifetime",
+    "chapterCount": 10,
+    "packages": {
+      "blueprint": {
+        "label": "Blueprint Saja",
+        "price": null,
+        "priceBefore": null
+      },
+      "blueprint_app": {
+        "label": "Blueprint + Aplikasi",
+        "price": null,
+        "priceBefore": null
+      },
+      "blueprint_app_template": {
+        "label": "Blueprint + Aplikasi + Template Siap Pakai",
+        "price": null,
+        "priceBefore": null
+      }
+    },
+    "status": "draft",
+    "visible": false,
+    "orderIndex": 1,
+    "updatedAt": null
+  },
+  {
+    "key": "IB-DIMSUM-FROZEN",
+    "slug": "dimsum-frozen",
+    "name": "Dimsum Frozen",
+    "description": "",
+    "category": "Kuliner",
+    "modalLabel": "",
+    "place": "Dari rumah",
+    "bundleApp": "kaki5",
+    "bundleLicense": "once_pay_lifetime",
+    "chapterCount": 9,
+    "packages": {
+      "blueprint": {
+        "label": "Blueprint Saja",
+        "price": null,
+        "priceBefore": null
+      },
+      "blueprint_app": {
+        "label": "Blueprint + Aplikasi",
+        "price": null,
+        "priceBefore": null
+      },
+      "blueprint_app_template": {
+        "label": "Blueprint + Aplikasi + Template Siap Pakai",
+        "price": null,
+        "priceBefore": null
+      }
+    },
+    "status": "draft",
+    "visible": false,
+    "orderIndex": 2,
+    "updatedAt": null
+  },
+  {
+    "key": "IB-KOPI-GEROBAKAN",
+    "slug": "kopi-gerobakan",
+    "name": "Kopi Gerobakan",
+    "description": "",
+    "category": "Kuliner",
+    "modalLabel": "",
+    "place": "Gerobak / luar ruang",
+    "bundleApp": "kaki5",
+    "bundleLicense": "once_pay_lifetime",
+    "chapterCount": 8,
+    "packages": {
+      "blueprint": {
+        "label": "Blueprint Saja",
+        "price": null,
+        "priceBefore": null
+      },
+      "blueprint_app": {
+        "label": "Blueprint + Aplikasi",
+        "price": null,
+        "priceBefore": null
+      },
+      "blueprint_app_template": {
+        "label": "Blueprint + Aplikasi + Template Siap Pakai",
+        "price": null,
+        "priceBefore": null
+      }
+    },
+    "status": "draft",
+    "visible": false,
+    "orderIndex": 3,
+    "updatedAt": null
+  },
+  {
+    "key": "IB-LAUNDRY-KILOAN",
+    "slug": "laundry-kiloan",
+    "name": "Laundry Kiloan",
+    "description": "",
+    "category": "Jasa",
+    "modalLabel": "",
+    "place": "Ruko / rumah",
+    "bundleApp": "laundry",
+    "bundleLicense": "once_pay_lifetime",
+    "chapterCount": 11,
+    "packages": {
+      "blueprint": {
+        "label": "Blueprint Saja",
+        "price": null,
+        "priceBefore": null
+      },
+      "blueprint_app": {
+        "label": "Blueprint + Aplikasi",
+        "price": null,
+        "priceBefore": null
+      },
+      "blueprint_app_template": {
+        "label": "Blueprint + Aplikasi + Template Siap Pakai",
+        "price": null,
+        "priceBefore": null
+      }
+    },
+    "status": "draft",
+    "visible": false,
+    "orderIndex": 4,
+    "updatedAt": null
+  },
+  {
+    "key": "IB-TOKO-KELONTONG",
+    "slug": "toko-kelontong-modern",
+    "name": "Toko Kelontong Modern",
+    "description": "",
+    "category": "Retail",
+    "modalLabel": "",
+    "place": "Ruko / toko",
+    "bundleApp": "retail",
+    "bundleLicense": "once_pay_lifetime",
+    "chapterCount": 9,
+    "packages": {
+      "blueprint": {
+        "label": "Blueprint Saja",
+        "price": null,
+        "priceBefore": null
+      },
+      "blueprint_app": {
+        "label": "Blueprint + Aplikasi",
+        "price": null,
+        "priceBefore": null
+      },
+      "blueprint_app_template": {
+        "label": "Blueprint + Aplikasi + Template Siap Pakai",
+        "price": null,
+        "priceBefore": null
+      }
+    },
+    "status": "draft",
+    "visible": false,
+    "orderIndex": 5,
+    "updatedAt": null
+  },
+  {
+    "key": "IB-AGEN-ROSOK",
+    "slug": "agen-rosok",
+    "name": "Agen Rosok",
+    "description": "",
+    "category": "Jasa",
+    "modalLabel": "",
+    "place": "Gudang / lapangan",
+    "bundleApp": "rosok",
+    "bundleLicense": "once_pay_lifetime",
+    "chapterCount": 8,
+    "packages": {
+      "blueprint": {
+        "label": "Blueprint Saja",
+        "price": null,
+        "priceBefore": null
+      },
+      "blueprint_app": {
+        "label": "Blueprint + Aplikasi",
+        "price": null,
+        "priceBefore": null
+      },
+      "blueprint_app_template": {
+        "label": "Blueprint + Aplikasi + Template Siap Pakai",
+        "price": null,
+        "priceBefore": null
+      }
+    },
+    "status": "draft",
+    "visible": false,
+    "orderIndex": 6,
+    "updatedAt": null
+  }
+]

@@ -11,6 +11,7 @@
  */
 
 import { showToast } from './toast.js';
+import { confirmDialog } from './dialog.js';
 import { escapeHtml } from './utils.js';
 import { supabaseFetch, controlApi } from './api.js';
 import { icon } from './icons.js';
@@ -225,9 +226,9 @@ window.addEventListener('message', (ev) => {
 
 /** Putuskan koneksi (hapus token server-side). */
 async function disconnectOauth(platform) {
-  if (!confirm(platform === 'threads'
+  if (!(await confirmDialog(platform === 'threads'
     ? 'Putuskan Threads? Token akan dihapus dari server dan post Threads berhenti jalan.'
-    : 'Putuskan Facebook + Instagram? Token akan dihapus dari server dan posting otomatis berhenti.')) return;
+    : 'Putuskan Facebook + Instagram? Token akan dihapus dari server dan posting otomatis berhenti.'))) return;
   const r = await controlApi('/api/social-oauth', { action: 'disconnect', platform });
   if (r?.ok) {
     await loadOauthStatus();
@@ -591,10 +592,10 @@ async function scheduleAllToMeta() {
   const fmt = (iso) => new Date(iso).toLocaleString('id-ID', { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
   const preview = rows.slice(0, 10).map((p) => `   · ${fmt(p.scheduled_at)} — ${snippet(p.konten, 55)}`).join('\n');
   const more = rows.length > 10 ? `\n   … +${rows.length - 10} post lagi` : '';
-  if (!confirm(
+  if (!(await confirmDialog(
     `Serahkan ${rows.length} post ke scheduler Meta?\n\n${preview}${more}\n\n` +
     `Semua akan tayang sendiri di waktunya (PC boleh mati) dan muncul di kalender Business Suite.`
-  )) return;
+  ))) return;
   showToast(`🗓️ Menyerahkan ${rows.length} post ke Meta…`, 2500, 'info');
   const r = await controlApi('/api/social-fb', { action: 'schedule-remote-batch', ids: rows.map((p) => p.id) });
   const d = r?.data;
