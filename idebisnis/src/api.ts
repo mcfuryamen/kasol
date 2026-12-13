@@ -364,7 +364,7 @@ const BLUEPRINT_CONTROL: Record<
      Katalog Control produksinya belum tentu tayang, jadi harga
      tampil mengikuti Snack Box di getCatalog dan checkout tetap
      membaca katalog produksi apa adanya (requireCatalogPrice). */
-  "ayam-geprek-rumahan": { key: "IB-AYAM-GEPREK", catalogSlug: "ayam-geprek-rumahan", bundleApp: "kaki5" },
+  "ayam-geprek-rumahan": { key: "IB-AYAM-GEPREK-RUMAHAN", catalogSlug: "ayam-geprek-rumahan", bundleApp: "kaki5" },
   "es-teh-jumbo": { key: "IB-ES-TEH-JUMBO", catalogSlug: "es-teh-jumbo", bundleApp: "kaki5" },
 };
 const WEBSITE_SLUG_BY_KEY: Record<string, string> = Object.fromEntries(
@@ -416,7 +416,11 @@ function parseCatalogEntry(value: unknown): CatalogEntry | null {
       priceBefore: priceOrNull(raw.priceBefore),
     };
   }
-  const imageRaw = nullText(row.imageUrl) ?? nullText(row.image);
+  /* Poster blueprint sumber kebenaran di Supabase: image_url
+     entri katalog (bucket publik ide-bisnis/posters/<slug>.webp).
+     imageUrl/image diterima sebagai alias lama Control. */
+  const imageRaw =
+    nullText(row.image_url) ?? nullText(row.imageUrl) ?? nullText(row.image);
   return {
     key,
     slug: slugRaw,
@@ -455,11 +459,28 @@ async function fetchCatalog(): Promise<CatalogConfig> {
       value = [];
     }
   }
-  const entries = Array.isArray(value)
+  const parsed = Array.isArray(value)
     ? value
         .map(parseCatalogEntry)
         .filter((entry): entry is CatalogEntry => entry !== null)
     : [];
+  /* Anti-dobel: entri revisi optimasi (<slug>-optimasi-N) adalah
+     revisi blueprint induknya, bukan kartu kedua — di Control
+     es-teh-jumbo + es-teh-jumbo-optimasi-1 sama-sama tampil
+     sehingga web menampilkan Es Teh dua kali. Bila induknya ada,
+     entri revisi dibuang dari katalog web (isinya tetap dipakai
+     lewat pemetaan slug CMS revisi -> induk di cmsWebsiteSlug).
+     Entri dengan websiteSlug sama juga didedupe, yang pertama
+     (urutan katalog) menang. */
+  const slugsPresent = new Set(parsed.map((entry) => entry.slug));
+  const seenWebsiteSlugs = new Set<string>();
+  const entries = parsed.filter((entry) => {
+    const revision = entry.slug.match(/^(.+)-optimasi-\d+$/);
+    if (revision && slugsPresent.has(revision[1] as string)) return false;
+    if (seenWebsiteSlugs.has(entry.websiteSlug)) return false;
+    seenWebsiteSlugs.add(entry.websiteSlug);
+    return true;
+  });
   for (const entry of entries) registerDynamicControl(entry);
   entries.sort(
     (a, b) => (a.orderIndex ?? 999) - (b.orderIndex ?? 999),
@@ -1413,6 +1434,9 @@ export interface CmsContentEntry {
   slug: string;
   status: string;
   updatedAt: string | null;
+  /* Poster blueprint dari Supabase (image_url dokumen CMS /
+     meta.image_url, bucket publik ide-bisnis/posters/). */
+  imageUrl: string | null;
   chapters: CmsChapter[] | null;
   worksheet: CmsWorksheetGroup[][] | null;
   sop: CmsSopDocument[] | null;
@@ -1475,25 +1499,30 @@ function parseCmsChapters(value: unknown): CmsContentEntry["chapters"] {
       const section = asRecord(rawSection);
       const heading = cmsText(section.heading, 500);
       if (!heading) return null;
-      const paragraphs =
-        section.paragraphs === undefined
-          ? undefined
-          : (cmsTextArray(section.paragraphs, 30, 6000) ?? undefined);
-      const bullets =
-        section.bullets === undefined
-          ? undefined
-          : (cmsTextArray(section.bullets, 40, 3000) ?? undefined);
-      if (
-        (section.paragraphs !== undefined && !paragraphs) ||
-        (section.bullets !== undefined && !bullets)
-      ) {
-        return null;
-      }
+      /* Kolom opsional kosong (""/null/[] dari editor CMS) berarti
+         tidak ada, BUKAN bab rusak: sebelumnya note:"" menggugurkan
+         seluruh chapters, sehingga blueprint dinamis (tanpa konten
+         bawaan) tampil kosong di web live. */
+      const optionalArray = (
+        value: unknown,
+        maxItems: number,
+        maxLength: number,
+      ): string[] | undefined | null => {
+        if (value === undefined || value === null) return undefined;
+        if (!Array.isArray(value)) return null;
+        const cleaned = value.filter(
+          (item) => !(typeof item === "string" && !item.trim()),
+        );
+        if (cleaned.length === 0) return undefined;
+        return cmsTextArray(cleaned, maxItems, maxLength);
+      };
+      const paragraphs = optionalArray(section.paragraphs, 30, 6000);
+      const bullets = optionalArray(section.bullets, 40, 3000);
+      if (paragraphs === null || bullets === null) return null;
       const note =
-        section.note === undefined
+        section.note === undefined || section.note === null
           ? undefined
           : (cmsText(section.note, 3000) ?? undefined);
-      if (section.note !== undefined && !note) return null;
       sections.push({
         heading,
         ...(paragraphs ? { paragraphs } : {}),
@@ -1539,10 +1568,9 @@ function parseCmsWorksheet(value: unknown): CmsContentEntry["worksheet"] {
         return null;
       }
       const hint =
-        group.hint === undefined
+        group.hint === undefined || group.hint === null
           ? undefined
           : (cmsText(group.hint, 2000) ?? undefined);
-      if (group.hint !== undefined && !hint) return null;
       const fields: CmsWorksheetField[] = [];
       for (const rawField of group.fields) {
         const field = asRecord(rawField);
@@ -1560,10 +1588,9 @@ function parseCmsWorksheet(value: unknown): CmsContentEntry["worksheet"] {
           return null;
         }
         const unit =
-          field.unit === undefined
+          field.unit === undefined || field.unit === null
             ? undefined
             : (cmsText(field.unit, 60) ?? undefined);
-        if (field.unit !== undefined && !unit) return null;
         fields.push({
           key,
           label,
@@ -1629,7 +1656,14 @@ function parseCmsSop(value: unknown): CmsContentEntry["sop"] {
 
 function cmsWebsiteSlug(key: string): string | null {
   if (!key.startsWith(CMS_KEY_PREFIX)) return null;
-  const catalogSlug = key.slice(CMS_KEY_PREFIX.length).replaceAll("_", "-");
+  /* Revisi optimasi (<slug>-optimasi-N) menimpa isi blueprint
+     induknya, bukan blueprint terpisah; fetchCmsContent memilih
+     updatedAt terbaru per slug, jadi revisi yang lebih baru
+     menang atas isi induk lama. */
+  const catalogSlug = key
+    .slice(CMS_KEY_PREFIX.length)
+    .replaceAll("_", "-")
+    .replace(/-optimasi-\d+$/, "");
   if (BLUEPRINT_CONTROL[catalogSlug]) return catalogSlug;
   const match = Object.entries(BLUEPRINT_CONTROL).find(
     ([, entry]) => entry.catalogSlug === catalogSlug,
@@ -1694,10 +1728,18 @@ async function fetchCmsContent(): Promise<CmsContent> {
     /* Publik hanya yang tayang: draft tidak diteruskan ke UI. */
     if (!CMS_PUBLISHED_STATUSES.has(status)) continue;
     const content = asRecord(doc.content);
+    const meta = asRecord(doc.meta);
+    const imageRaw =
+      nullText(doc.image_url) ??
+      nullText(doc.imageUrl) ??
+      nullText(meta.image_url) ??
+      nullText(meta.imageUrl);
     const entry: CmsContentEntry = {
       slug,
       status,
       updatedAt: nullText(doc.updatedAt),
+      imageUrl:
+        imageRaw && /^https:\/\//i.test(imageRaw) ? imageRaw : null,
       chapters: parseCmsChapters(content.chapters),
       worksheet: parseCmsWorksheet(content.worksheet),
       sop: parseCmsSop(content.sop),
@@ -2851,7 +2893,7 @@ export const api = {
        jadi pembelian baru terbuka sesudah Control menayangkan
        entri Ayam Geprek. */
     for (const tampil of [
-      { key: "IB-AYAM-GEPREK", slug: "ayam-geprek-rumahan", name: "Ayam Geprek & Ayam Crispy Rumahan" },
+      { key: "IB-AYAM-GEPREK-RUMAHAN", slug: "ayam-geprek-rumahan", name: "Ayam Geprek & Ayam Crispy Rumahan" },
       { key: "IB-ES-TEH-JUMBO", slug: "es-teh-jumbo", name: "Es Teh Jumbo Gerobakan" },
     ]) {
     if (

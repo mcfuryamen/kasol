@@ -18,6 +18,8 @@ import {
 BLUEPRINTS,
 allBlueprints,
 blueprintBySlug,
+blueprintImg,
+registerCatalogImages,
 registerDynamicBlueprints,
 PACKAGES,
 SELLABLE_PACKAGES,
@@ -632,7 +634,17 @@ export function App() {
           !BLUEPRINTS.some((b) => b.slug === entry.websiteSlug),
       )
       .map(dynamicBlueprintFromCatalog);
-    const signature = registerDynamicBlueprints(dynamic);
+    /* Poster Supabase image_url katalog untuk semua blueprint
+       (bawaan maupun dinamis) menang atas gambar lokal. */
+    const imageSignature = registerCatalogImages(
+      catalogRoot.data.entries
+        .filter((entry) => entry.status === "tampil")
+        .map((entry) => ({
+          slug: entry.websiteSlug,
+          imageUrl: entry.imageUrl,
+        })),
+    );
+    const signature = `${registerDynamicBlueprints(dynamic)}|${imageSignature}`;
     if (signature !== dynamicSignatureRef.current) {
       dynamicSignatureRef.current = signature;
       setCmsRenderTick((tick) => tick + 1);
@@ -2467,7 +2479,7 @@ function BlueprintCard({
   return (
     <article className="card card-clickable" onClick={openDetail}>
       <div className="card-media">
-        <img className="card-img" src={b.img} alt={b.imgAlt} loading="lazy" draggable={false} />
+        <img className="card-img" src={blueprintImg(b)} alt={b.imgAlt} loading="lazy" draggable={false} />
         {/* Tulisan Lihat Detail di tengah gambar saat kartu di-hover
             (keputusan pemilik 2026-12-12): murni penanda visual,
             pointer-events mati supaya klik tetap membuka detail dan
@@ -3591,7 +3603,7 @@ function CompareModal({
                 </th>
                 {items.map((b) => (
                   <th key={b.slug} scope="col">
-                    <img src={b.img} alt={b.imgAlt} loading="lazy" draggable={false} />
+                    <img src={blueprintImg(b)} alt={b.imgAlt} loading="lazy" draggable={false} />
                     <span className="compare-col-title">{b.title}</span>
                     <span className="compare-col-cat">{b.category}</span>
                     <button
@@ -3949,7 +3961,7 @@ function Detail({
           </button>
           <EstimateDefinitions compact />
           <div className="detail-media">
-            <img className="detail-img" src={b.img} alt={b.imgAlt} draggable={false} />
+            <img className="detail-img" src={blueprintImg(b)} alt={b.imgAlt} draggable={false} />
             {onToggleFavorite && (
               <button
                 type="button"
@@ -4959,7 +4971,7 @@ function Learn({
           <div className="upsell">
             <img
               className="upsell-thumb"
-              src={rec.img}
+              src={blueprintImg(rec)}
               alt={rec.imgAlt}
               loading="lazy"
               draggable={false}
@@ -8259,7 +8271,7 @@ function TemplateLibrary({
       </h3>
       <p className="lead">{templateSet.intro}</p>
       <div className="template-hero">
-        <img src={b.img} alt={b.imgAlt} loading="lazy" draggable={false} />
+        <img src={blueprintImg(b)} alt={b.imgAlt} loading="lazy" draggable={false} />
         <div className="grow">
           <b>
             {templateActive
@@ -10578,7 +10590,7 @@ function Mine({
   const recCard = rec ? (
     <article className="dash-card dash-rec">
       <div className="dash-head">
-        <img className="thumb" src={rec.img} alt={rec.imgAlt} loading="lazy" draggable={false} />
+        <img className="thumb" src={blueprintImg(rec)} alt={rec.imgAlt} loading="lazy" draggable={false} />
         <h4>{rec.title}</h4>
         <span className="dash-chip wait">Ide pendamping</span>
       </div>
@@ -10924,7 +10936,7 @@ function Mine({
             return (
               <article key={o.id} className="dash-card">
                 <div className="dash-head">
-                  <img className="thumb" src={b.img} alt={b.imgAlt} loading="lazy" draggable={false} />
+                  <img className="thumb" src={blueprintImg(b)} alt={b.imgAlt} loading="lazy" draggable={false} />
                   <h4>{b.title}</h4>
                   <span className={`dash-chip ${chip.tone}`}>{chip.label}</span>
                 </div>
@@ -11079,7 +11091,7 @@ function Mine({
               return (
                 <article key={slug} className="dash-card">
                   <div className="dash-head">
-                    <img className="thumb" src={b.img} alt={b.imgAlt} loading="lazy" draggable={false} />
+                    <img className="thumb" src={blueprintImg(b)} alt={b.imgAlt} loading="lazy" draggable={false} />
                     <h4>{b.title}</h4>
                     <button
                       type="button"

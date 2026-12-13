@@ -417,9 +417,13 @@ export function worksheetFor(b: Blueprint): Record<number, WsGroup[]> {
    datang dari konten CMS tayang slug yang sama. */
 let dynamicBlueprints: Blueprint[] = [];
 export function registerDynamicBlueprints(list: Blueprint[]): string {
-  dynamicBlueprints = list.filter(
-    (b) => !BLUEPRINTS.some((known) => known.slug === b.slug),
-  );
+  const seen = new Set<string>();
+  dynamicBlueprints = list.filter((b) => {
+    if (BLUEPRINTS.some((known) => known.slug === b.slug)) return false;
+    if (seen.has(b.slug)) return false;
+    seen.add(b.slug);
+    return true;
+  });
   return dynamicBlueprints.map((b) => b.slug).join(",");
 }
 export function allBlueprints(): Blueprint[] {
@@ -427,6 +431,29 @@ export function allBlueprints(): Blueprint[] {
 }
 export function blueprintBySlug(slug: string): Blueprint | undefined {
   return allBlueprints().find((b) => b.slug === slug);
+}
+
+/* Poster blueprint sumber kebenaran di Supabase: image_url entri
+   katalog Control (bucket publik ide-bisnis/posters/<slug>.webp),
+   disusul image_url dokumen CMS tayang. Gambar lokal bawaan
+   (b.img) hanya sandaran bila Supabase belum mengisi poster —
+   poster baru cukup diupload + image_url diisi di Control/CMS,
+   tampil tanpa deploy. */
+let catalogImages: Record<string, string> = {};
+export function registerCatalogImages(
+  list: { slug: string; imageUrl: string | null }[],
+): string {
+  const next: Record<string, string> = {};
+  for (const entry of list) {
+    if (entry.imageUrl) next[entry.slug] = entry.imageUrl;
+  }
+  catalogImages = next;
+  return Object.entries(next)
+    .map(([slug, url]) => `${slug}=${url}`)
+    .join(",");
+}
+export function blueprintImg(b: Blueprint): string {
+  return catalogImages[b.slug] ?? cmsOverrideFor(b.slug)?.imageUrl ?? b.img;
 }
 
 /* Satu entri konten CMS dari aksi getCmsContent (server sudah
@@ -437,6 +464,7 @@ export interface CmsContentEntry {
   slug: string;
   status: string;
   updatedAt: string | null;
+  imageUrl?: string | null;
   chapters: Chapter[] | null;
   worksheet: WsGroup[][] | null;
   sop: TemplateDocument[] | null;
@@ -470,6 +498,7 @@ export function applyCmsContent(entries: CmsContentEntry[]): string {
        kartu muncul dari katalog, materi dari CMS tayang ini. */
     const bundledChapters = blueprint ? bundledChaptersFor(blueprint) : [];
     const override: CmsOverride = { updatedAt: entry.updatedAt };
+    if (entry.imageUrl) override.imageUrl = entry.imageUrl;
     const sopValid =
       entry.sop !== null &&
       entry.sop.length > 0 &&
@@ -518,7 +547,12 @@ export function applyCmsContent(entries: CmsContentEntry[]): string {
       });
       override.worksheet = worksheet;
     }
-    if (override.chapters || override.worksheet || override.sopDocuments) {
+    if (
+      override.imageUrl ||
+      override.chapters ||
+      override.worksheet ||
+      override.sopDocuments
+    ) {
       next[entry.slug] = override;
     }
   }

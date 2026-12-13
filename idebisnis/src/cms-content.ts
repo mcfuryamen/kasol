@@ -20,6 +20,8 @@ import type { WsGroup } from "./snack-box-worksheet";
 import type { TemplateDocument } from "./blueprint-templates";
 
 export interface CmsOverride {
+  /* Poster blueprint dari Supabase image_url dokumen CMS. */
+  imageUrl?: string;
   chapters?: Chapter[];
   worksheet?: Record<number, WsGroup[]>;
   sopDocuments?: TemplateDocument[];
