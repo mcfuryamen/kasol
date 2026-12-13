@@ -1,0 +1,3671 @@
+/* Lapisan data web Ide Bisnis (aplikasi mandiri `idebisnis` di
+   kasol-beta, porting dari website artifact ide-bisnis-kasirsolo).
+
+   Semua data produksi hidup di Supabase Control (proyek mcfury):
+   - Katalog + harga: site_content.ide_bisnis_catalog (anon SELECT).
+   - Pembayaran checkout: settings.qris_url + settings.bank_info
+     yang sudah ada di Control (anon SELECT), tidak hardcode.
+   - Login Akun Kasol: daftar lewat Edge Function account-register,
+     masuk lewat Supabase Auth (email sintetis
+     <62xx>@accounts.kasirsolo.local + PIN), profil lewat RPC
+     account_my_profile. Sesi Supabase Auth disimpan browser
+     (supabase-js) dan JWT-nya dipakai ke Edge Functions.
+   - Pesanan / bukti / promo: Edge Function ide-bisnis-orders
+     (validate_promo, create, list, upload_proof, proof_url).
+   - Progress belajar + worksheet semua blueprint + salinan edit
+     Template SOP + favorit: Edge Function ide-bisnis-learning
+     (get_state, save_worksheet, verify_checklist,
+     unverify_checklist, save_template_edit, reset_template_edit,
+     toggle_favorite bila Control menyediakannya).
+   - Konten CMS tayang: site_content.ide_bisnis_cms_* (anon
+     SELECT); draft disaring di sini, publik hanya tayang.
+   - Referral: aksi referral_stats ide-bisnis-orders + tier fee
+     bulanan per item, cap Rp300rb/item (lihat ReferralSummary).
+   - Mentor Kasol: Edge Function ai-gateway (gateway AI bersama
+     Control, konfigurasi global Pengaturan Control); belum
+     terkonfigurasi = status belum diaktifkan apa adanya. Menyimpan worksheet tidak pernah
+     menandai checklist selesai; hanya verify_checklist (tombol
+     akhir modal detail checklist) yang menandai selesai. Gerbang
+     server: bab 1-2 preview gratis berurutan, bab berbayar hanya
+     pesanan terverifikasi, simpan/reset salinan template hanya
+     pemilik paket +Template terverifikasi. Salinan edit mengikuti
+     Akun Kasol antarperangkat (tabel ide_bisnis_template_edits,
+     RLS default-deny); salinan lokal lama di perangkat ini
+     dimigrasikan/diunggah sekali saat login bila server kosong
+     untuk dokumen itu, dan tidak dihapus diam-diam bila gagal.
+   Website tidak memegang service-role key dan tidak punya database
+   lokal: harga snapshot, pemilik pesanan/progress, potongan promo,
+   dan status ditentukan server dari JWT + Katalog Control. */
+
+import {
+  SUPABASE_ANON_KEY,
+  SUPABASE_CONFIG_ERROR,
+  SUPABASE_URL,
+  supabase,
+  supabaseConfigured,
+} from "./supabase";
+
+export type PackageKey = "blueprint" | "blueprint_app" | "blueprint_app_template";
+export type BundleApp = "kaki5" | "laundry" | "retail" | "rosok";
+export type OrderStatus =
+  | "menunggu_pembayaran"
+  | "menunggu_verifikasi"
+  | "terverifikasi"
+  | "ditolak"
+  | "dibatalkan";
+
+export interface PublicOrder {
+  id: string;
+  /* Kode pesanan pendek untuk ditampilkan; id uuid penuh tetap ada. */
+  orderRef: string;
+  name: string;
+  whatsapp: string;
+  blueprintKey: string;
+  /* Slug website (untuk konten bab), dipetakan dari blueprint_key. */
+  blueprintSlug: string;
+  package: PackageKey;
+  bundleApp: BundleApp | null;
+  /* Snapshot harga katalog Control saat checkout (Rupiah): amount =
+     harga akhir yang dibayar, amountBeforeDiscount = harga sebelum
+     potongan promo, promoDiscount = potongan promo (0 tanpa promo),
+     referralDiscount = potongan kode referral 5% pembelian pertama
+     (0 tanpa referral yang lolos validasi server). Semuanya
+     ditentukan server Control, bukan hitungan browser. */
+  amount: number | null;
+  amountBeforeDiscount: number | null;
+  promoCode: string;
+  promoDiscount: number;
+  referralDiscount: number;
+  paymentMethod: "qris" | "transfer_bank" | null;
+  referralCode: string;
+  note: string;
+  status: OrderStatus;
+  createdAt: string;
+  verifiedAt: string | null;
+  /* Bukti bayar privat di bucket `bukti` Control; url adalah signed
+     URL pendek (15 menit) yang hanya diterbitkan server untuk
+     pemilik pesanan. */
+  proof: {
+    fileName: string;
+    contentType: string;
+    uploadedAt: string;
+    url: string | null;
+  } | null;
+}
+
+export interface PublicAccount {
+  name: string;
+  whatsappMasked: string;
+  referralCode: string;
+  /* Foto profil Akun Kasol dari global_identities.avatar_url
+     (bucket storage avatars, sumber kebenaran lintas aplikasi).
+     null = belum ada foto, UI fallback inisial nama. */
+  avatarUrl: string | null;
+}
+
+/* Salinan dokumen Template SOP yang disesuaikan pengguna (fitur edit
+   termasuk paket +Template). Dokumen master tidak berubah; salinan
+   hanya menimpa tampilan pemiliknya. Salinan tersimpan di server
+   Control mengikuti Akun Kasol (Edge Function ide-bisnis-learning),
+   jadi ikut antarperangkat. source "device" hanya untuk salinan
+   lokal lama yang belum berhasil dimigrasikan ke server — label UI
+   menyebut sumbernya apa adanya. */
+export interface TemplateEditContent {
+  title: string;
+  purpose: string;
+  useWhen: string;
+  sections: { heading: string; items: string[] }[];
+}
+
+export interface TemplateEdit {
+  blueprintSlug: string;
+  documentId: string;
+  content: TemplateEditContent;
+  updatedAt: string;
+  source?: "account" | "device";
+}
+
+export interface AppState {
+  account: PublicAccount | null;
+  orders: PublicOrder[];
+  /* Pesan jujur bila pesanan Control gagal dibaca; daftar kosong
+     karena gagal baca tidak disamarkan sebagai belum punya
+     pesanan, dan akses belajar tetap terkunci (aman). */
+  ordersError: string | null;
+  /* Jenis kegagalan ordersError untuk overlay Blueprint Saya:
+     "unavailable" = gangguan server/jaringan (aksi: coba lagi),
+     "relogin" = sesi perlu diperbarui (aksi: keluar & masuk lagi),
+     "other" = kegagalan lain (aksi: coba lagi). Overlay memilih
+     tombolnya dari jenis ini, bukan menebak dari teks pesan. */
+  ordersErrorKind: "unavailable" | "relogin" | "other" | null;
+  /* Sama untuk progress/worksheet dari ide-bisnis-learning. */
+  learningError: string | null;
+  progress: { blueprintSlug: string; itemKey: string; done: boolean }[];
+  worksheet: { blueprintSlug: string; fieldKey: string; value: string }[];
+  /* Salinan dokumen Template SOP akun ini dari server Control;
+     tanpa login daftar ini kosong. Menyimpan salinan baru hanya
+     untuk pemilik paket +Template terverifikasi (dicek server dari
+     pesanan Control); salinan lama tetap dikirim supaya tetap bisa
+     dilihat. Salinan lokal lama yang belum termigrasi ikut tampil
+     berlabel source "device". */
+  templateEdits: TemplateEdit[];
+  /* Slug blueprint favorit akun ini (terbaru dulu). Tanpa login
+     kosong — favorit wajib Akun Kasol. */
+  favorites: string[];
+  /* Ringkasan referral akun ini; tanpa login null. Angka hanya
+     dari Control (referral_stats), selain itu null jujur. */
+  referral: ReferralSummary | null;
+}
+
+export interface PaymentConfig {
+  reachable: boolean;
+  /* Nomor WhatsApp admin untuk konfirmasi pembayaran, dari kontak
+     situs Control yang sudah ada (site_content.site.whatsapp) —
+     tidak hardcode; kosong dilaporkan null apa adanya. */
+  adminWhatsapp: string | null;
+  qris: {
+    available: boolean;
+    imageUrl: string | null;
+    text: string | null;
+    receiverName: string | null;
+  };
+  bankTransfer: {
+    available: boolean;
+    bankName: string | null;
+    accountNumber: string | null;
+    accountName: string | null;
+  };
+}
+
+export interface CatalogPackage {
+  label: string;
+  price: number | null;
+  priceBefore: number | null;
+}
+
+export interface CatalogEntry {
+  key: string;
+  slug: string;
+  websiteSlug: string;
+  name: string;
+  description: string;
+  category: string;
+  modalLabel: string;
+  place: string;
+  imageUrl: string | null;
+  orderIndex: number | null;
+  bundleApp: string;
+  chapterCount: number | null;
+  status: string;
+  packages: Record<PackageKey, CatalogPackage>;
+}
+
+export interface CatalogConfig {
+  reachable: boolean;
+  entries: CatalogEntry[];
+}
+
+export interface PromoPreview {
+  promoCode: string;
+  discountType: string;
+  discountValue: number | null;
+  originalAmount: number;
+  discountAmount: number;
+  finalAmount: number;
+}
+
+/* Preview diskon referral: HANYA dari respons Edge Function
+   ide-bisnis-orders (aksi validate_referral, kontrak di
+   docs/kontrak-diskon-referral.md). referralDiscount dihitung
+   server (5% pembelian pertama, kode valid, bukan kode sendiri);
+   client tidak pernah menghitungnya dari harga katalog. Bila promo
+   ikut dikirim, promoDiscount/finalAmount adalah rincian gabungan
+   dari server yang sama, bukan penjumlahan tebakan client. */
+export interface ReferralPreview {
+  referralCode: string;
+  originalAmount: number;
+  referralDiscount: number;
+  promoDiscount: number;
+  finalAmount: number;
+}
+
+export interface ProofInput {
+  fileName: string;
+  contentType: "image/jpeg" | "image/png" | "image/webp";
+  dataBase64: string;
+}
+
+/* Penanda "sudah masuk" untuk UI (query key + polling). Bukan token:
+   sesi sebenarnya adalah sesi Supabase Auth di browser, dan
+   getState memvalidasinya ulang ke server setiap kali. */
+export const SESSION_MARKER = "akun-kasol";
+
+const SUPABASE_UNREACHABLE =
+  "Server Akun Kasol lagi nggak bisa dihubungi. Coba lagi sebentar ya.";
+const LOGIN_ERROR = "Nomor WhatsApp atau PIN tidak valid.";
+const SESSION_EXPIRED =
+  "Sesi masukmu sudah berakhir, jadi data akunmu belum bisa dibaca. Keluar lalu masuk lagi sekali ya — sesudah itu pesanan dan progressmu terbaca lagi.";
+const ORIGIN_NOT_ALLOWED =
+  "Alamat web ini belum diizinkan server Akun Kasol/Control (origin belum terdaftar). Hubungi admin KasirSolo ya.";
+const PROMO_INVALID_MESSAGE =
+  "Kode promo tidak bisa dipakai untuk pesanan ini. Periksa lagi kodenya, atau lanjut tanpa kode promo ya.";
+const REFERRAL_INVALID_MESSAGE =
+  "Kode referral tidak bisa dipakai untuk pesanan ini. Periksa lagi kodenya, atau lanjut tanpa kode referral ya.";
+/* Keadaan jujur sebelum Edge Function validate_referral terhubung:
+   kode tetap tercatat di pesanan, tapi harga TIDAK dipotong. */
+const REFERRAL_NOT_CONNECTED_MESSAGE =
+  "Validasi kode referral belum terhubung, jadi harga belum dipotong. Kodemu tetap tercatat di pesanan ini.";
+
+/** 08xx / 8xx / +62xx → 62xx; null bila tidak masuk akal sebagai nomor WA. */
+function normWa(input: string): string | null {
+  let v = input.replace(/\D/g, "");
+  if (v.startsWith("0")) v = `62${v.slice(1)}`;
+  else if (v.startsWith("8")) v = `62${v}`;
+  if (!/^62\d{8,13}$/.test(v)) return null;
+  return v;
+}
+
+function maskWa(wa: string): string {
+  const d = wa.replace(/\D/g, "");
+  return d.length > 7 ? `${d.slice(0, 5)}••••${d.slice(-3)}` : "••••";
+}
+
+function strField(data: Record<string, unknown>, key: string): string {
+  const value = data[key];
+  return typeof value === "string" ? value : "";
+}
+
+function asRecord(value: unknown): Record<string, unknown> {
+  return value && typeof value === "object" && !Array.isArray(value)
+    ? (value as Record<string, unknown>)
+    : {};
+}
+
+function nullText(value: unknown): string | null {
+  if (typeof value !== "string") return null;
+  const trimmed = value.trim();
+  return trimmed ? trimmed : null;
+}
+
+function priceOrNull(value: unknown): number | null {
+  if (typeof value === "number" && Number.isFinite(value) && value >= 0) {
+    return Math.round(value);
+  }
+  if (typeof value === "string" && value.trim()) {
+    const n = Number(value);
+    if (Number.isFinite(n) && n >= 0) return Math.round(n);
+  }
+  return null;
+}
+
+/** POST JSON ke Supabase; data selalu objek ({} bila badan bukan JSON). */
+async function supabasePost(
+  path: string,
+  body: Record<string, unknown>,
+  bearer?: string,
+  timeoutMs = 15000,
+): Promise<{ status: number; data: Record<string, unknown> }> {
+  if (!supabaseConfigured) throw new Error(SUPABASE_CONFIG_ERROR);
+  let res: Response;
+  try {
+    res = await fetch(`${SUPABASE_URL}${path}`, {
+      method: "POST",
+      headers: {
+        apikey: SUPABASE_ANON_KEY,
+        Authorization: `Bearer ${bearer ?? SUPABASE_ANON_KEY}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify(body),
+      signal: AbortSignal.timeout(timeoutMs),
+    });
+  } catch {
+    throw new Error(SUPABASE_UNREACHABLE);
+  }
+  const data = (await res.json().catch(() => ({}))) as Record<string, unknown>;
+  return { status: res.status, data };
+}
+
+async function supabaseGetRows(path: string): Promise<unknown[] | null> {
+  if (!supabaseConfigured) return null;
+  let res: Response;
+  try {
+    res = await fetch(`${SUPABASE_URL}${path}`, {
+      headers: {
+        apikey: SUPABASE_ANON_KEY,
+        Authorization: `Bearer ${SUPABASE_ANON_KEY}`,
+      },
+      signal: AbortSignal.timeout(15000),
+    });
+  } catch {
+    return null;
+  }
+  if (!res.ok) return null;
+  const rows = (await res.json().catch(() => null)) as unknown;
+  return Array.isArray(rows) ? rows : null;
+}
+
+/* Katalog Ide Bisnis Control: site_content.ide_bisnis_catalog
+   (kontrak control/docs/13-ide-bisnis-catalog.md). Harga snapshot
+   pesanan diambil dari sini saat checkout — tidak ada harga
+   hardcode di website. Slug katalog Control sebagian beda dari slug
+   website (mis. kopi-gerobakan vs kopi-gerobak), jadi pemetaan
+   kunci kanonik <-> slug website eksplisit per blueprint. */
+const BLUEPRINT_CONTROL: Record<
+  string,
+  { key: string; catalogSlug: string; bundleApp: BundleApp }
+> = {
+  "snack-box-rumahan": { key: "IB-SNACK-BOX", catalogSlug: "snack-box-rumahan", bundleApp: "kaki5" },
+  "dimsum-frozen": { key: "IB-DIMSUM-FROZEN", catalogSlug: "dimsum-frozen", bundleApp: "kaki5" },
+  "kopi-gerobak": { key: "IB-KOPI-GEROBAKAN", catalogSlug: "kopi-gerobakan", bundleApp: "kaki5" },
+  "laundry-kiloan": { key: "IB-LAUNDRY-KILOAN", catalogSlug: "laundry-kiloan", bundleApp: "laundry" },
+  "toko-kelontong": { key: "IB-TOKO-KELONTONG", catalogSlug: "toko-kelontong-modern", bundleApp: "retail" },
+  "rosok-lapak": { key: "IB-AGEN-ROSOK", catalogSlug: "agen-rosok", bundleApp: "rosok" },
+  /* Ayam Geprek tampil atas keputusan nobi 2026-12-12; entri
+     Katalog Control produksinya belum tentu tayang, jadi harga
+     tampil mengikuti Snack Box di getCatalog dan checkout tetap
+     membaca katalog produksi apa adanya (requireCatalogPrice). */
+  "ayam-geprek-rumahan": { key: "IB-AYAM-GEPREK", catalogSlug: "ayam-geprek-rumahan", bundleApp: "kaki5" },
+  "es-teh-jumbo": { key: "IB-ES-TEH-JUMBO", catalogSlug: "es-teh-jumbo", bundleApp: "kaki5" },
+};
+const WEBSITE_SLUG_BY_KEY: Record<string, string> = Object.fromEntries(
+  Object.entries(BLUEPRINT_CONTROL).map(([slug, entry]) => [entry.key, slug]),
+);
+
+/* Katalog dinamis (konsep artikel, keputusan pemilik 2026-12-13):
+   blueprint baru yang ditayangkan di Control tampil di web tanpa
+   pendaftaran slug manual di kode. Entri katalog tayang yang belum
+   dikenal didaftarkan di registri runtime ini saat katalog dibaca,
+   supaya checkout/promo/referral/progress memakai key + bundleApp
+   dari entri Control itu apa adanya. Slug bawaan tetap memakai
+   pemetaan eksplisit di atas (slug katalog sebagian beda). */
+const DYNAMIC_CONTROL: Record<
+  string,
+  { key: string; catalogSlug: string; bundleApp: BundleApp }
+> = {};
+function controlFor(
+  slug: string,
+): { key: string; catalogSlug: string; bundleApp: BundleApp } | undefined {
+  return BLUEPRINT_CONTROL[slug] ?? DYNAMIC_CONTROL[slug];
+}
+function registerDynamicControl(entry: CatalogEntry): void {
+  if (BLUEPRINT_CONTROL[entry.websiteSlug]) return;
+  const bundleApp = (
+    ["kaki5", "laundry", "retail", "rosok"].includes(entry.bundleApp)
+      ? entry.bundleApp
+      : "kaki5"
+  ) as BundleApp;
+  DYNAMIC_CONTROL[entry.websiteSlug] = {
+    key: entry.key,
+    catalogSlug: entry.slug || entry.websiteSlug,
+    bundleApp,
+  };
+}
+
+function parseCatalogEntry(value: unknown): CatalogEntry | null {
+  const row = asRecord(value);
+  const key = nullText(row.key);
+  const slugRaw = nullText(row.slug) ?? "";
+  if (!key || !/^[a-z0-9][a-z0-9-]{0,79}$/.test(slugRaw)) return null;
+  const packagesRaw = asRecord(row.packages);
+  const packages = {} as Record<PackageKey, CatalogPackage>;
+  for (const pkg of ["blueprint", "blueprint_app", "blueprint_app_template"] as const) {
+    const raw = asRecord(packagesRaw[pkg]);
+    packages[pkg] = {
+      label: nullText(raw.label) ?? pkg,
+      price: priceOrNull(raw.price),
+      priceBefore: priceOrNull(raw.priceBefore),
+    };
+  }
+  const imageRaw = nullText(row.imageUrl) ?? nullText(row.image);
+  return {
+    key,
+    slug: slugRaw,
+    websiteSlug: WEBSITE_SLUG_BY_KEY[key] ?? slugRaw,
+    name: nullText(row.name) ?? key,
+    description: nullText(row.description) ?? "",
+    category: nullText(row.category) ?? "Lainnya",
+    modalLabel: nullText(row.modalLabel) ?? "",
+    place: nullText(row.place) ?? "",
+    imageUrl: imageRaw && /^https:\/\//i.test(imageRaw) ? imageRaw : null,
+    orderIndex:
+      typeof row.orderIndex === "number" && Number.isFinite(row.orderIndex)
+        ? row.orderIndex
+        : null,
+    bundleApp: nullText(row.bundleApp) ?? "",
+    chapterCount:
+      typeof row.chapterCount === "number" && row.chapterCount > 0
+        ? Math.round(row.chapterCount)
+        : null,
+    status: nullText(row.status) ?? "draft",
+    packages,
+  };
+}
+
+async function fetchCatalog(): Promise<CatalogConfig> {
+  const rows = await supabaseGetRows(
+    "/rest/v1/site_content?select=key,value&key=eq.ide_bisnis_catalog",
+  );
+  if (!rows) return { reachable: false, entries: [] };
+  const first = asRecord(rows[0]);
+  let value: unknown = first.value;
+  if (typeof value === "string") {
+    try {
+      value = JSON.parse(value) as unknown;
+    } catch {
+      value = [];
+    }
+  }
+  const entries = Array.isArray(value)
+    ? value
+        .map(parseCatalogEntry)
+        .filter((entry): entry is CatalogEntry => entry !== null)
+    : [];
+  for (const entry of entries) registerDynamicControl(entry);
+  entries.sort(
+    (a, b) => (a.orderIndex ?? 999) - (b.orderIndex ?? 999),
+  );
+  return { reachable: true, entries };
+}
+
+/* Metode pembayaran checkout memakai data pembayaran Control yang
+   SUDAH ADA di tabel public.settings Supabase Control: qris_url =
+   { url } gambar QRIS dan bank_info = { bank, account_number,
+   account_name } — dibaca anon SELECT. Tidak ada data pembayaran
+   baru dan QRIS/nomor rekening TIDAK hardcode: bila baris settings
+   kosong/belum lengkap, metode itu tampil belum tersedia dan
+   ditolak saat membuat pesanan. */
+function emptyPayment(reachable: boolean): PaymentConfig {
+  return {
+    reachable,
+    adminWhatsapp: null,
+    qris: { available: false, imageUrl: null, text: null, receiverName: null },
+    bankTransfer: {
+      available: false,
+      bankName: null,
+      accountNumber: null,
+      accountName: null,
+    },
+  };
+}
+
+function settingValue(value: unknown): Record<string, unknown> {
+  if (typeof value === "string") {
+    try {
+      return asRecord(JSON.parse(value) as unknown);
+    } catch {
+      return {};
+    }
+  }
+  return asRecord(value);
+}
+
+/* Nomor WhatsApp admin dari kontak situs Control yang sudah ada
+   (site_content.site.whatsapp), dibaca anon SELECT seperti katalog —
+   tidak hardcode. Kosong/tidak valid -> null, tombol konfirmasi
+   WhatsApp tidak ditampilkan. */
+async function fetchAdminWhatsapp(): Promise<string | null> {
+  const rows = await supabaseGetRows(
+    "/rest/v1/site_content?select=value&key=eq.site",
+  );
+  if (!rows || rows.length === 0) return null;
+  const site = settingValue(asRecord(rows[0]).value);
+  const raw =
+    typeof site.whatsapp === "number"
+      ? String(site.whatsapp)
+      : nullText(site.whatsapp);
+  return normWa(raw ?? "");
+}
+
+async function fetchPaymentConfig(): Promise<PaymentConfig> {
+  const adminWhatsappPromise = fetchAdminWhatsapp();
+  const rows = await supabaseGetRows(
+    "/rest/v1/settings?key=in.(qris_url,bank_info)&select=key,value",
+  );
+  if (!rows) return { ...emptyPayment(false), adminWhatsapp: await adminWhatsappPromise };
+  const byKey = new Map<string, Record<string, unknown>>();
+  for (const row of rows) {
+    const record = asRecord(row);
+    if (typeof record.key === "string") byKey.set(record.key, settingValue(record.value));
+  }
+  const imageUrlRaw = nullText(byKey.get("qris_url")?.url);
+  const imageUrl =
+    imageUrlRaw && /^https:\/\//i.test(imageUrlRaw) ? imageUrlRaw : null;
+  const bank = byKey.get("bank_info") ?? {};
+  const bankName = nullText(bank.bank);
+  const accountNumber = nullText(
+    typeof bank.account_number === "number"
+      ? String(bank.account_number)
+      : bank.account_number,
+  );
+  const accountName = nullText(bank.account_name);
+  const bankAvailable = !!bankName && !!accountNumber && !!accountName;
+  return {
+    reachable: true,
+    adminWhatsapp: await adminWhatsappPromise,
+    // Data sebagian (belum lengkap) tidak ditampilkan sama sekali.
+    // Nama penerima QRIS tidak ada di settings, jadi tidak dikarang.
+    qris: imageUrl
+      ? { available: true, imageUrl, text: null, receiverName: null }
+      : { available: false, imageUrl: null, text: null, receiverName: null },
+    bankTransfer: bankAvailable
+      ? { available: true, bankName, accountNumber, accountName }
+      : { available: false, bankName: null, accountNumber: null, accountName: null },
+  };
+}
+
+/**
+ * Entri katalog + harga paket yang wajib bisa dibeli (status tampil,
+ * harga terisi) — pra-cek yang sama untuk checkout dan cek kode
+ * promo. Harga akhir + potongan tetap ditentukan Edge Function.
+ */
+async function requireCatalogPrice(
+  blueprintKey: string,
+  pkg: PackageKey,
+): Promise<{ entry: CatalogEntry; amount: number }> {
+  const catalog = await fetchCatalog();
+  if (!catalog.reachable) {
+    throw new Error("Katalog Control lagi nggak bisa dibaca. Coba lagi sebentar ya.");
+  }
+  const entry = catalog.entries.find((e) => e.key === blueprintKey);
+  if (!entry || entry.status !== "tampil") {
+    throw new Error(
+      "Blueprint ini belum ditampilkan untuk dijual di Katalog Control. Coba lagi nanti ya.",
+    );
+  }
+  const amount = entry.packages[pkg].price;
+  if (amount === null) {
+    throw new Error(
+      "Harga paket ini belum diisi admin di Katalog Control, jadi belum bisa checkout. Pilih paket lain atau coba lagi nanti ya.",
+    );
+  }
+  return { entry, amount };
+}
+
+/* Panggilan Edge Function Supabase Control dengan JWT sesi Akun
+   Kasol browser ini: POST /functions/v1/<nama>, header apikey anon +
+   Authorization Bearer <JWT>. Sekali 401 (JWT kedaluwarsa di tengah
+   jalan) -> refresh sesi Supabase Auth lalu ulangi sekali. */
+class EdgeFunctionError extends Error {
+  readonly status: number;
+  readonly code: string;
+  readonly data: Record<string, unknown>;
+  constructor(status: number, data: Record<string, unknown>, message: string) {
+    super(message);
+    this.status = status;
+    this.code = strField(data, "code");
+    this.data = data;
+  }
+}
+
+async function edgeFunctionPost(
+  name: string,
+  jwt: string,
+  body: Record<string, unknown>,
+  timeoutMs: number,
+): Promise<{ status: number; data: Record<string, unknown> }> {
+  let res: Response;
+  try {
+    res = await fetch(`${SUPABASE_URL}/functions/v1/${name}`, {
+      method: "POST",
+      headers: {
+        apikey: SUPABASE_ANON_KEY,
+        Authorization: `Bearer ${jwt}`,
+        "Content-Type": "application/json",
+      },
+      body: JSON.stringify(body),
+      signal: AbortSignal.timeout(timeoutMs),
+    });
+  } catch {
+    throw new Error(
+      "Server Control lagi nggak bisa dihubungi. Coba lagi sebentar ya.",
+    );
+  }
+  const data = asRecord(await res.json().catch(() => null));
+  return { status: res.status, data };
+}
+
+async function callEdgeFunction(
+  name: "ide-bisnis-orders" | "ide-bisnis-learning" | "ai-gateway",
+  body: Record<string, unknown>,
+  mapError: (code: string, data: Record<string, unknown>) => string,
+  timeoutMs = 20000,
+): Promise<Record<string, unknown>> {
+  if (!supabaseConfigured) throw new Error(SUPABASE_CONFIG_ERROR);
+  const { data: sessionData } = await supabase.auth.getSession();
+  const jwt = sessionData.session?.access_token;
+  if (!jwt) throw new Error(SESSION_EXPIRED);
+  let result = await edgeFunctionPost(name, jwt, body, timeoutMs);
+  if (result.status === 401) {
+    const { data: refreshed } = await supabase.auth.refreshSession();
+    const nextJwt = refreshed.session?.access_token;
+    if (nextJwt && nextJwt !== jwt) {
+      result = await edgeFunctionPost(name, nextJwt, body, timeoutMs);
+    }
+  }
+  if (result.status < 200 || result.status >= 300 || result.data.ok === false) {
+    throw new EdgeFunctionError(
+      result.status,
+      result.data,
+      mapError(strField(result.data, "code"), result.data),
+    );
+  }
+  return result.data;
+}
+
+/* Kode gagal ide-bisnis-orders -> pesan pengguna. Kode promo yang
+   tidak bisa dipakai selalu generik: alasan persisnya sengaja tidak
+   dibocorkan ke pembeli. Kode tak dikenal tidak ditampilkan mentah. */
+function ordersErrorMessage(code: string, fallback: string): string {
+  switch (code) {
+    case "not_signed_in":
+    case "no_session":
+    case "unauthorized":
+    case "invalid_jwt":
+    case "identity_not_found":
+      return SESSION_EXPIRED;
+    case "origin_not_allowed":
+      return ORIGIN_NOT_ALLOWED;
+    case "invalid_blueprint":
+    case "blueprint_not_found":
+      return "Blueprint ini tidak dikenal di Katalog Control.";
+    case "blueprint_not_available":
+    case "not_available":
+    case "blueprint_not_shown":
+    case "draft":
+      return "Blueprint ini belum ditampilkan untuk dijual di Katalog Control. Coba lagi nanti ya.";
+    case "invalid_package":
+    case "package_not_available":
+    case "price_not_set":
+      return "Harga paket ini belum diisi admin di Katalog Control, jadi belum bisa checkout. Pilih paket lain atau coba lagi nanti ya.";
+    case "invalid_payment_method":
+      return "Metode pembayaran ini belum tersedia di Control. Pilih metode lain ya.";
+    case "promo_invalid":
+    case "invalid_promo":
+    case "promo_not_found":
+    case "promo_expired":
+    case "promo_exhausted":
+      return PROMO_INVALID_MESSAGE;
+    case "referral_invalid":
+    case "invalid_referral":
+    case "referral_not_found":
+    case "referral_own_code":
+    case "referral_not_first_purchase":
+      return REFERRAL_INVALID_MESSAGE;
+    case "order_not_found":
+    case "not_found":
+      return "Pengajuan tidak ditemukan di akunmu.";
+    case "already_verified":
+      return "Pembayaran pengajuan ini sudah terverifikasi.";
+    case "not_uploadable":
+      return "Bukti bayar pengajuan ini sudah tidak bisa diganti.";
+    case "order_cancelled":
+    case "cancelled":
+      return "Pesanan ini sudah dibatalkan, bukti baru tidak bisa diupload.";
+    case "proof_too_large":
+    case "file_too_large":
+      return "Bukti bayar maks 5 MB. Kecilkan dulu gambarnya ya.";
+    case "invalid_proof":
+    case "proof_invalid":
+    case "unsupported_proof_type":
+      return "Bukti bayar harus gambar JPG, PNG, atau WebP.";
+    case "rate_limited":
+      return "Terlalu banyak percobaan. Tunggu sebentar lalu coba lagi ya.";
+    default:
+      return fallback;
+  }
+}
+
+function ordersErrorKindOf(e: unknown): "unavailable" | "relogin" | "other" {
+  if (e instanceof EdgeFunctionError) {
+    if (e.status >= 500) return "unavailable";
+    if (e.message === SESSION_EXPIRED) return "relogin";
+    return "other";
+  }
+  const message = e instanceof Error ? e.message : "";
+  if (message === SESSION_EXPIRED) return "relogin";
+  if (
+    message.includes("nggak bisa dihubungi") ||
+    message.includes("lagi nggak bisa dibaca")
+  ) {
+    return "unavailable";
+  }
+  return "other";
+}
+
+/* Kode gagal ide-bisnis-learning -> pesan pengguna, mengikuti
+   kontrak gerbang server (bab gratis berurutan, bab berbayar hanya
+   pesanan terverifikasi, data inti worksheet wajib penuh). */
+function learningErrorMessage(
+  code: string,
+  data: Record<string, unknown>,
+  fallback: string,
+): string {
+  switch (code) {
+    case "not_signed_in":
+    case "no_session":
+    case "unauthorized":
+    case "invalid_jwt":
+    case "identity_not_found":
+      return SESSION_EXPIRED;
+    case "origin_not_allowed":
+      return ORIGIN_NOT_ALLOWED;
+    case "not_owned":
+      return "Bab ini bagian blueprint berbayar. Aksesnya terbuka sesudah pembayaranmu terverifikasi admin di Control ya.";
+    case "template_not_owned":
+      return "Edit/sesuaikan dokumen termasuk paket Blueprint + Aplikasi + Template SOP. Pesanan paket itu untuk blueprint ini belum terverifikasi di akunmu, jadi versi sendiri belum bisa disimpan.";
+    case "checklist_locked": {
+      const prereq =
+        typeof data.prerequisite_chapter === "number"
+          ? data.prerequisite_chapter
+          : null;
+      return prereq
+        ? `Checklist Bab ${prereq} belum penuh terverifikasi. Selesaikan dulu semua checklist Bab ${prereq} lewat detail checklist-nya, baru lanjut ke bab berikutnya.`
+        : "Checklist bab sebelumnya belum penuh terverifikasi. Selesaikan dulu bab sebelumnya, baru lanjut ya.";
+    }
+    case "worksheet_incomplete":
+      return "Data inti checklist ini belum penuh. Lengkapi kolom bertanda * di detail checklist dulu, baru verifikasi selesai.";
+    case "worksheet_not_available":
+      return "Worksheet blueprint ini belum tersedia di server. Coba lagi nanti ya.";
+    case "invalid_request":
+    case "invalid_body":
+      return "Data checklist tidak valid. Muat ulang halaman lalu coba lagi ya.";
+    case "body_too_large":
+      return "Isian terlalu besar untuk disimpan sekaligus. Kecilkan dulu isianmu ya.";
+    case "rate_limited":
+      return "Terlalu banyak percobaan. Tunggu sebentar lalu coba lagi ya.";
+    default:
+      return fallback;
+  }
+}
+
+interface KasolProfile {
+  gid: string;
+  name: string;
+  wa: string;
+  referralCode: string;
+  avatarUrl: string | null;
+}
+
+/* Profil Akun Kasol dari RPC account_my_profile (JWT sesi). Retry
+   sekali bila 401 sesaat ("JWT issued at future", pola mitra). */
+async function fetchKasolProfile(accessToken: string): Promise<KasolProfile> {
+  let profile = await supabasePost("/rest/v1/rpc/account_my_profile", {}, accessToken);
+  if (profile.status === 401) {
+    await new Promise((resolve) => setTimeout(resolve, 1200));
+    profile = await supabasePost("/rest/v1/rpc/account_my_profile", {}, accessToken);
+  }
+  if (profile.data.ok !== true) {
+    const code = strField(profile.data, "code");
+    if (code === "identity_not_found" || code === "not_signed_in") {
+      throw new Error("Akun ini belum terhubung ke Akun Kasol. Hubungi admin KasirSolo ya.");
+    }
+    throw new Error(SUPABASE_UNREACHABLE);
+  }
+  const mitra = profile.data.mitra;
+  let referralCode =
+    mitra && typeof mitra === "object"
+      ? strField(mitra as Record<string, unknown>, "code")
+      : "";
+  if (!referralCode) {
+    // Kode referal otomatis tiap akun; RPC idempoten, non-fatal.
+    const ensured = await supabasePost(
+      "/rest/v1/rpc/account_ensure_referral",
+      {},
+      accessToken,
+    ).catch(() => null);
+    if (ensured?.data.ok === true) referralCode = strField(ensured.data, "code");
+  }
+  const avatarRaw = strField(profile.data, "avatar_url").trim();
+  return {
+    gid: strField(profile.data, "gid"),
+    name: strField(profile.data, "nama").trim() || "Akun Kasol",
+    wa: normWa(strField(profile.data, "wa")) ?? "",
+    referralCode,
+    /* Hanya URL https bucket avatars yang diterima; selain itu
+       fallback inisial (RPC server juga memvalidasi saat simpan). */
+    avatarUrl: /^https:\/\/[^/]+\/storage\/v1\/object\/public\/avatars\//.test(
+      avatarRaw,
+    )
+      ? avatarRaw
+      : null,
+  };
+}
+
+/* Cache profil per pengguna sesi supaya polling status pesanan
+   tidak memanggil RPC profil tiap 30 detik. */
+let profileCache: { userId: string; profile: KasolProfile } | null = null;
+
+async function currentProfile(): Promise<KasolProfile | null> {
+  const { data } = await supabase.auth.getSession();
+  const session = data.session;
+  if (!session) {
+    profileCache = null;
+    return null;
+  }
+  if (profileCache && profileCache.userId === session.user.id) {
+    return profileCache.profile;
+  }
+  const profile = await fetchKasolProfile(session.access_token);
+  profileCache = { userId: session.user.id, profile };
+  return profile;
+}
+
+/** Masuk Supabase Auth WA + PIN lalu ambil profil Akun Kasol. */
+async function kasolLogin(wa: string, pin: string): Promise<KasolProfile> {
+  if (!supabaseConfigured) throw new Error(SUPABASE_CONFIG_ERROR);
+  const { data, error } = await supabase.auth.signInWithPassword({
+    email: `${wa}@accounts.kasirsolo.local`,
+    password: pin,
+  });
+  if (error || !data.session) {
+    const status = error?.status ?? 0;
+    if (status === 429) {
+      throw new Error("Terlalu banyak percobaan masuk. Tunggu sebentar lalu coba lagi ya.");
+    }
+    if (status === 400 || status === 401 || status === 422) {
+      throw new Error(LOGIN_ERROR);
+    }
+    throw new Error(SUPABASE_UNREACHABLE);
+  }
+  try {
+    const profile = await fetchKasolProfile(data.session.access_token);
+    if (!profile.wa) profile.wa = wa;
+    profileCache = { userId: data.session.user.id, profile };
+    return profile;
+  } catch (e) {
+    // Sesi Auth tanpa profil Akun Kasol tidak ditinggalkan menggantung.
+    await supabase.auth.signOut({ scope: "local" }).catch(() => null);
+    profileCache = null;
+    throw e;
+  }
+}
+
+function publicAccount(profile: KasolProfile): PublicAccount {
+  return {
+    name: profile.name,
+    whatsappMasked: maskWa(profile.wa),
+    referralCode: profile.referralCode,
+    avatarUrl: profile.avatarUrl,
+  };
+}
+
+/* Upload bukti bayar: gambar screenshot/foto struk saja, maks 5 MB.
+   Bytes dikirim base64 ke Edge Function; tipe diverifikasi dari
+   magic bytes di sini sebelum diteruskan, dan Edge Function
+   memverifikasinya lagi sebelum masuk bucket privat `bukti`. */
+const PROOF_MAX_BYTES = 5 * 1024 * 1024;
+
+function validateProof(input: ProofInput): void {
+  let binary: string;
+  try {
+    binary = atob(input.dataBase64);
+  } catch {
+    throw new Error("File bukti bayar nggak terbaca. Coba pilih file lain ya.");
+  }
+  if (binary.length === 0 || binary.length > PROOF_MAX_BYTES) {
+    throw new Error("Bukti bayar maks 5 MB. Kecilkan dulu gambarnya ya.");
+  }
+  const b = (i: number) => binary.charCodeAt(i);
+  const isJpeg = b(0) === 0xff && b(1) === 0xd8 && b(2) === 0xff;
+  const isPng = b(0) === 0x89 && b(1) === 0x50 && b(2) === 0x4e && b(3) === 0x47;
+  const isWebp =
+    b(0) === 0x52 && b(1) === 0x49 && b(2) === 0x46 && b(3) === 0x46 &&
+    b(8) === 0x57 && b(9) === 0x45 && b(10) === 0x42 && b(11) === 0x50;
+  const matches =
+    (input.contentType === "image/jpeg" && isJpeg) ||
+    (input.contentType === "image/png" && isPng) ||
+    (input.contentType === "image/webp" && isWebp);
+  if (!matches) {
+    throw new Error("Bukti bayar harus gambar JPG, PNG, atau WebP.");
+  }
+}
+
+const ORDER_STATUSES: OrderStatus[] = [
+  "menunggu_pembayaran",
+  "menunggu_verifikasi",
+  "terverifikasi",
+  "ditolak",
+  "dibatalkan",
+];
+
+function orderStatusOrNull(value: unknown): OrderStatus | null {
+  return typeof value === "string" &&
+    (ORDER_STATUSES as string[]).includes(value)
+    ? (value as OrderStatus)
+    : null;
+}
+
+/* Baris pesanan dari Edge Function -> bentuk publik untuk pembeli
+   pemiliknya. proof_path/global_identity_id tidak ditampilkan.
+   Status tak dikenal tidak pernah membuka akses belajar: hanya
+   "terverifikasi" persis yang membuka. */
+function parseEdgeOrder(
+  value: unknown,
+  account: KasolProfile,
+  fallback: Partial<{
+    blueprintKey: string;
+    packageKey: PackageKey;
+    bundleApp: BundleApp | null;
+    amount: number | null;
+    amountBeforeDiscount: number | null;
+    promoCode: string;
+    promoDiscount: number;
+    referralDiscount: number;
+    paymentMethod: PublicOrder["paymentMethod"];
+    referralCode: string;
+    note: string;
+    status: OrderStatus;
+  }> = {},
+): PublicOrder | null {
+  const row = asRecord(value);
+  const id = nullText(row.id) ?? nullText(row.order_id) ?? nullText(row.orderId);
+  const blueprintKey =
+    nullText(row.blueprint_key) ??
+    nullText(row.blueprintKey) ??
+    fallback.blueprintKey ??
+    "";
+  const blueprintSlug =
+    WEBSITE_SLUG_BY_KEY[blueprintKey] ??
+    nullText(row.blueprint_slug) ??
+    nullText(row.blueprintSlug) ??
+    "";
+  if (!id || !blueprintSlug) return null;
+  const packageRaw = nullText(row.package_key) ?? nullText(row.packageKey) ?? nullText(row.package);
+  const packageKey: PackageKey =
+    packageRaw === "blueprint_app" || packageRaw === "blueprint_app_template"
+      ? packageRaw
+      : packageRaw === "blueprint"
+        ? "blueprint"
+        : (fallback.packageKey ?? "blueprint");
+  const bundleRaw = nullText(row.bundle_app) ?? nullText(row.bundleApp);
+  const bundleApp: BundleApp | null =
+    bundleRaw === "kaki5" ||
+    bundleRaw === "laundry" ||
+    bundleRaw === "retail" ||
+    bundleRaw === "rosok"
+      ? bundleRaw
+      : (fallback.bundleApp ?? null);
+  const methodRaw =
+    nullText(row.payment_method) ?? nullText(row.paymentMethod);
+  const paymentMethod: PublicOrder["paymentMethod"] =
+    methodRaw === "qris"
+      ? "qris"
+      : methodRaw === "transfer_bank" || methodRaw === "transfer"
+        ? "transfer_bank"
+        : (fallback.paymentMethod ?? null);
+  const createdAt =
+    nullText(row.created_at) ?? nullText(row.createdAt) ?? new Date().toISOString();
+  const proofRaw = asRecord(row.proof);
+  const proofPath =
+    nullText(row.proof_path) ?? nullText(row.proofPath) ?? nullText(proofRaw.path);
+  const proofUploadedAt =
+    nullText(row.proof_uploaded_at) ??
+    nullText(row.proofUploadedAt) ??
+    nullText(proofRaw.uploaded_at) ??
+    nullText(proofRaw.uploadedAt);
+  const hasProof =
+    !!proofPath ||
+    !!proofUploadedAt ||
+    row.has_proof === true ||
+    row.hasProof === true ||
+    Object.keys(proofRaw).length > 0;
+  const proofUrl =
+    nullText(row.proof_url) ??
+    nullText(row.proofUrl) ??
+    nullText(proofRaw.url) ??
+    nullText(proofRaw.signed_url) ??
+    nullText(proofRaw.signedUrl);
+  const ext =
+    proofPath?.split(".").pop()?.toLowerCase() ??
+    nullText(proofRaw.file_name)?.split(".").pop()?.toLowerCase() ??
+    "";
+  const amount = priceOrNull(row.amount) ?? fallback.amount ?? null;
+  const amountBeforeDiscount =
+    priceOrNull(row.amount_before_discount) ??
+    priceOrNull(row.amountBeforeDiscount) ??
+    fallback.amountBeforeDiscount ??
+    amount;
+  /* Diskon referral hanya dari field eksplisit server
+     (referral_discount) — tidak pernah diturunkan dari selisih
+     harga, supaya potongan lain tidak salah label referral. */
+  const referralDiscount =
+    priceOrNull(row.referral_discount) ??
+    priceOrNull(row.referralDiscount) ??
+    fallback.referralDiscount ??
+    0;
+  const promoDiscount =
+    priceOrNull(row.promo_discount) ??
+    priceOrNull(row.promoDiscount) ??
+    priceOrNull(row.discount_amount) ??
+    (amount !== null && amountBeforeDiscount !== null
+      ? Math.max(0, amountBeforeDiscount - amount - referralDiscount)
+      : (fallback.promoDiscount ?? 0));
+  return {
+    id,
+    orderRef:
+      nullText(row.order_ref) ??
+      nullText(row.orderRef) ??
+      `IB-${id.replace(/-/g, "").slice(0, 8).toUpperCase()}`,
+    name: nullText(row.buyer_name) ?? nullText(row.buyerName) ?? account.name,
+    whatsapp: maskWa(
+      nullText(row.buyer_wa) ?? nullText(row.buyerWa) ?? account.wa,
+    ),
+    blueprintKey,
+    blueprintSlug,
+    package: packageKey,
+    bundleApp,
+    amount,
+    amountBeforeDiscount,
+    promoCode:
+      nullText(row.promo_code) ??
+      nullText(row.promoCode) ??
+      fallback.promoCode ??
+      "",
+    promoDiscount,
+    referralDiscount,
+    paymentMethod,
+    referralCode:
+      nullText(row.referral_code) ??
+      nullText(row.referralCode) ??
+      fallback.referralCode ??
+      "",
+    note: nullText(row.note) ?? fallback.note ?? "",
+    status:
+      orderStatusOrNull(row.status) ?? fallback.status ?? "menunggu_pembayaran",
+    createdAt,
+    verifiedAt: nullText(row.verified_at) ?? nullText(row.verifiedAt),
+    proof: hasProof
+      ? {
+          fileName:
+            nullText(proofRaw.file_name) ??
+            nullText(proofRaw.fileName) ??
+            `bukti-bayar.${ext || "jpg"}`,
+          contentType:
+            nullText(proofRaw.content_type) ??
+            nullText(proofRaw.contentType) ??
+            (ext === "png"
+              ? "image/png"
+              : ext === "webp"
+                ? "image/webp"
+                : "image/jpeg"),
+          uploadedAt: proofUploadedAt ?? createdAt,
+          url: proofUrl,
+        }
+      : null,
+  };
+}
+
+/** Ambil objek pesanan dari respons Edge Function ({order} atau datar). */
+function edgeOrderRecord(data: Record<string, unknown>): unknown {
+  if (data.order && typeof data.order === "object") return data.order;
+  if (data.data && typeof data.data === "object" && !Array.isArray(data.data)) {
+    return data.data;
+  }
+  return data;
+}
+
+/* Cache signed URL bukti per pesanan: getState dipolling 30 detik,
+   jadi proof_url tidak perlu dipanggil ulang selama URL sebelumnya
+   masih segar. */
+const proofUrlCache = new Map<string, { url: string; expiresAt: number }>();
+
+async function fetchProofUrl(orderId: string): Promise<string | null> {
+  const cached = proofUrlCache.get(orderId);
+  if (cached && cached.expiresAt > Date.now()) return cached.url;
+  try {
+    const data = await callEdgeFunction(
+      "ide-bisnis-orders",
+      { action: "proof_url", order_id: orderId },
+      (code) =>
+        ordersErrorMessage(
+          code,
+          "Bukti bayar lagi nggak bisa dibuka. Coba lagi sebentar ya.",
+        ),
+    );
+    const url =
+      nullText(data.url) ??
+      nullText(data.signed_url) ??
+      nullText(data.signedUrl) ??
+      nullText(data.proof_url) ??
+      nullText(asRecord(data.proof).url);
+    if (url) {
+      proofUrlCache.set(orderId, { url, expiresAt: Date.now() + 10 * 60_000 });
+    }
+    return url;
+  } catch {
+    // URL bukti gagal diambil tidak menggagalkan daftar pesanan.
+    return null;
+  }
+}
+
+/* Kode promo dinormalkan sama seperti Edge Function Control:
+   trim + huruf besar, maks 32 karakter. */
+function normalizePromoCode(value: string): string {
+  return value.trim().toUpperCase().slice(0, 32);
+}
+
+/* --- Salinan edit dokumen Template SOP (server, mengikuti akun) ---
+   Sumber kebenaran: tabel ide_bisnis_template_edits di Supabase
+   Control lewat Edge Function ide-bisnis-learning (get_state /
+   save_template_edit / reset_template_edit, JWT Akun Kasol, gerbang
+   paket +Template terverifikasi dicek server). Isi divalidasi batas
+   yang sama dengan editor + server (judul/bagian maks 200,
+   Tujuan/Kapan maks 1.000, poin maks 2.000 huruf, maks 30 bagian x
+   60 poin, tidak ada yang kosong); baris rusak dilewati diam-diam.
+
+   Salinan lokal lama (localStorage per gid, masa sebelum penyimpanan
+   server ada) dimigrasikan sekali saat login: bila server belum
+   punya salinan dokumen itu, salinan lokal diunggah lewat
+   save_template_edit yang sama; berhasil -> salinan lokal dokumen
+   itu dibuang karena sudah pindah ke akun, gagal/ditolak gerbang ->
+   salinan lokal TIDAK dihapus diam-diam, tetap tampil berlabel
+   source "device" dan dicoba lagi pada sesi login berikutnya. */
+function templateEditsKey(gid: string): string {
+  return `idebisnis-template-edits-akun-${gid}`;
+}
+
+function parseTemplateEditContent(value: unknown): TemplateEditContent | null {
+  const row = asRecord(value);
+  const title = nullText(row.title);
+  const purpose = nullText(row.purpose);
+  const useWhen = nullText(row.useWhen);
+  if (!title || title.length > 200) return null;
+  if (!purpose || purpose.length > 1000) return null;
+  if (!useWhen || useWhen.length > 1000) return null;
+  if (!Array.isArray(row.sections) || row.sections.length < 1 || row.sections.length > 30) {
+    return null;
+  }
+  const sections: TemplateEditContent["sections"] = [];
+  for (const rawSection of row.sections) {
+    const section = asRecord(rawSection);
+    const heading = nullText(section.heading);
+    if (!heading || heading.length > 200) return null;
+    if (!Array.isArray(section.items) || section.items.length < 1 || section.items.length > 60) {
+      return null;
+    }
+    const items: string[] = [];
+    for (const rawItem of section.items) {
+      const item = nullText(rawItem);
+      if (!item || item.length > 2000) return null;
+      items.push(item);
+    }
+    sections.push({ heading, items });
+  }
+  return { title, purpose, useWhen, sections };
+}
+
+/* Salinan lokal lama per gid (hanya untuk migrasi; bukan lagi tempat
+   menyimpan salinan baru). */
+function readLocalTemplateEdits(gid: string): TemplateEdit[] {
+  try {
+    const raw = window.localStorage.getItem(templateEditsKey(gid));
+    if (!raw) return [];
+    const parsed = JSON.parse(raw) as unknown;
+    if (!Array.isArray(parsed)) return [];
+    const edits: TemplateEdit[] = [];
+    for (const value of parsed) {
+      const row = asRecord(value);
+      const blueprintSlug = nullText(row.blueprintSlug);
+      const documentId = nullText(row.documentId);
+      const updatedAt = nullText(row.updatedAt);
+      const content = parseTemplateEditContent(row.content);
+      if (!blueprintSlug || !controlFor(blueprintSlug)) continue;
+      if (!documentId || !/^[a-z0-9][a-z0-9-]{0,79}$/.test(documentId)) continue;
+      if (!content || !updatedAt) continue;
+      edits.push({ blueprintSlug, documentId, content, updatedAt, source: "device" });
+    }
+    return edits;
+  } catch {
+    return [];
+  }
+}
+
+/* Buang satu salinan lokal lama sesudah salinannya pasti ada di
+   server (migrasi berhasil / simpan eksplisit) atau sesudah pengguna
+   eksplisit mengembalikan dokumen ke asli. Best-effort: gagal buang
+   tidak menggagalkan aksi server yang sudah berhasil. */
+function pruneLocalTemplateEdit(
+  gid: string,
+  blueprintSlug: string,
+  documentId: string,
+): void {
+  try {
+    const rest = readLocalTemplateEdits(gid).filter(
+      (edit) =>
+        !(edit.blueprintSlug === blueprintSlug && edit.documentId === documentId),
+    );
+    if (rest.length === 0) {
+      window.localStorage.removeItem(templateEditsKey(gid));
+    } else {
+      window.localStorage.setItem(templateEditsKey(gid), JSON.stringify(rest));
+    }
+  } catch {
+    /* salinan lokal lama bersifat best-effort */
+  }
+}
+
+function parseServerTemplateEdit(value: unknown): TemplateEdit | null {
+  const row = asRecord(value);
+  const blueprintSlug =
+    nullText(row.website_slug) ??
+    WEBSITE_SLUG_BY_KEY[nullText(row.blueprint_key) ?? ""] ??
+    nullText(row.blueprint_slug) ??
+    "";
+  const documentId = nullText(row.document_id) ?? "";
+  const content = parseTemplateEditContent(row.content);
+  const updatedAt = nullText(row.updated_at) ?? "";
+  if (!controlFor(blueprintSlug)) return null;
+  if (!/^[a-z0-9][a-z0-9-]{0,79}$/.test(documentId)) return null;
+  if (!content || !updatedAt) return null;
+  return { blueprintSlug, documentId, content, updatedAt, source: "account" };
+}
+
+const TEMPLATE_EDIT_INVALID =
+  "Isi dokumen belum valid: judul, Tujuan, Kapan dipakai, judul bagian, dan setiap poin wajib terisi dalam batas hurufnya.";
+
+function templateEditErrorMessage(code: string, data: Record<string, unknown>, fallback: string): string {
+  if (code === "invalid_request" || code === "invalid_body") {
+    return TEMPLATE_EDIT_INVALID;
+  }
+  return learningErrorMessage(code, data, fallback);
+}
+
+/* Simpan salinan ke server; gerbang paket +Template terverifikasi
+   ditegakkan Edge Function dari pesanan Control atas nama sesi ini,
+   bukan dari klaim browser. */
+async function saveTemplateEditToServer(
+  blueprintSlug: string,
+  documentId: string,
+  content: TemplateEditContent,
+): Promise<TemplateEdit> {
+  const control = controlFor(blueprintSlug);
+  if (!control) throw new Error("Blueprint tidak dikenal.");
+  const data = await callEdgeFunction(
+    "ide-bisnis-learning",
+    {
+      action: "save_template_edit",
+      blueprint_key: control.key,
+      document_id: documentId,
+      content,
+    },
+    (code, errData) =>
+      templateEditErrorMessage(
+        code,
+        errData,
+        "Salinan dokumen gagal disimpan ke akunmu. Coba lagi sebentar ya.",
+      ),
+  );
+  const saved = parseServerTemplateEdit(data.template_edit);
+  return (
+    saved ?? {
+      blueprintSlug,
+      documentId,
+      content,
+      updatedAt: new Date().toISOString(),
+      source: "account" as const,
+    }
+  );
+}
+
+/* Migrasi salinan lokal lama dicoba sekali per dokumen per sesi
+   halaman (getState dipolling berkala, jangan unggah berulang);
+   sesi login berikutnya mencoba lagi yang belum berhasil. */
+const templateMigrationAttempted = new Set<string>();
+
+async function migrateLocalTemplateEdits(
+  gid: string,
+  serverEdits: TemplateEdit[],
+): Promise<TemplateEdit[]> {
+  const local = readLocalTemplateEdits(gid);
+  if (local.length === 0) return serverEdits;
+  const merged = [...serverEdits];
+  const serverKeys = new Set(
+    serverEdits.map((edit) => `${edit.blueprintSlug}/${edit.documentId}`),
+  );
+  for (const edit of local) {
+    const key = `${edit.blueprintSlug}/${edit.documentId}`;
+    // Server sudah punya salinan dokumen itu: salinan server yang
+    // tampil; salinan lokal lama dibiarkan apa adanya, tidak dihapus
+    // diam-diam dan tidak menimpa server.
+    if (serverKeys.has(key)) continue;
+    const attemptKey = `${gid}/${key}/${edit.updatedAt}`;
+    if (templateMigrationAttempted.has(attemptKey)) {
+      merged.push(edit);
+      continue;
+    }
+    templateMigrationAttempted.add(attemptKey);
+    try {
+      const saved = await saveTemplateEditToServer(
+        edit.blueprintSlug,
+        edit.documentId,
+        edit.content,
+      );
+      pruneLocalTemplateEdit(gid, edit.blueprintSlug, edit.documentId);
+      merged.push(saved);
+    } catch {
+      // Gagal/ditolak gerbang: salinan lokal tetap ada dan tetap
+      // tampil berlabel perangkat ini, tidak hilang diam-diam.
+      merged.push(edit);
+    }
+  }
+  return merged;
+}
+
+function assertTemplateTarget(blueprintSlug: string, documentId: string): void {
+  if (!controlFor(blueprintSlug)) {
+    throw new Error("Blueprint tidak dikenal.");
+  }
+  if (!/^[a-z0-9][a-z0-9-]{0,79}$/.test(documentId)) {
+    throw new Error("Dokumen template tidak dikenal.");
+  }
+}
+
+/* --- Konten CMS tayang (site_content.ide_bisnis_cms_*) ---
+   Porting getCmsContent preview: satu baris site_content per
+   blueprint, kunci ide_bisnis_cms_<slug katalog, garis bawah>,
+   nilai {status, content:{chapters, worksheet, sop}, updatedAt},
+   terbaca anon SELECT seperti katalog. Publik HANYA menerima
+   status tayang/tampil — draft disaring di sini sebelum sampai
+   ke applyCmsContent, dan tidak ada env mode preview draft di
+   beta (env hanya SUPABASE_URL + ANON_KEY publik). Slug yang
+   belum dikenal website juga disaring. Bentuk isi disanitasi +
+   dibatasi ukurannya; bagian rusak dilaporkan null per bagian
+   supaya klien jatuh ke konten bawaan bagian itu saja.
+   Cache memori 30 detik; gagal hubung sesudahnya menyajikan
+   salinan terakhir dengan reachable:false + stale:true. */
+export interface CmsSection {
+  heading: string;
+  paragraphs?: string[];
+  bullets?: string[];
+  note?: string;
+}
+export interface CmsChapter {
+  title: string;
+  subtitle: string;
+  summary: string;
+  sections: CmsSection[];
+  documents: string[];
+  checklist: string[];
+}
+export interface CmsWorksheetField {
+  key: string;
+  label: string;
+  type: "text" | "number" | "textarea";
+  placeholder: string;
+  unit?: string;
+  required?: boolean;
+}
+export interface CmsWorksheetGroup {
+  checklistIndex: number;
+  hint?: string;
+  competitors?: boolean;
+  fields: CmsWorksheetField[];
+}
+export interface CmsSopDocument {
+  id: string;
+  category: string;
+  title: string;
+  purpose: string;
+  useWhen: string;
+  sections: { heading: string; items: string[] }[];
+}
+export interface CmsContentEntry {
+  slug: string;
+  status: string;
+  updatedAt: string | null;
+  chapters: CmsChapter[] | null;
+  worksheet: CmsWorksheetGroup[][] | null;
+  sop: CmsSopDocument[] | null;
+}
+export interface CmsContent {
+  reachable: boolean;
+  stale: boolean;
+  /* Selalu false di beta publik: draft tidak pernah diteruskan. */
+  previewDrafts: boolean;
+  fetchedAt: string;
+  entries: CmsContentEntry[];
+}
+
+const CMS_KEY_PREFIX = "ide_bisnis_cms_";
+const CMS_PUBLISHED_STATUSES = new Set(["tayang", "tampil"]);
+const CMS_CACHE_TTL_MS = 30_000;
+
+function cmsText(value: unknown, max: number): string | null {
+  if (typeof value !== "string") return null;
+  const trimmed = value.trim();
+  if (!trimmed || trimmed.length > max) return null;
+  return trimmed;
+}
+
+function cmsTextArray(
+  value: unknown,
+  maxItems: number,
+  maxLength: number,
+): string[] | null {
+  if (!Array.isArray(value) || value.length > maxItems) return null;
+  const out: string[] = [];
+  for (const item of value) {
+    const text = cmsText(item, maxLength);
+    if (text === null) return null;
+    out.push(text);
+  }
+  return out;
+}
+
+function parseCmsChapters(value: unknown): CmsContentEntry["chapters"] {
+  if (!Array.isArray(value) || value.length === 0 || value.length > 30) {
+    return null;
+  }
+  const chapters: CmsChapter[] = [];
+  for (const raw of value) {
+    const row = asRecord(raw);
+    const title = cmsText(row.title, 300);
+    const subtitle = cmsText(row.subtitle, 500);
+    const summary = cmsText(row.summary, 3000);
+    const documents = cmsTextArray(row.documents ?? [], 20, 120);
+    const checklist = cmsTextArray(row.checklist, 30, 1000);
+    if (!title || !subtitle || !summary || !documents || !checklist) {
+      return null;
+    }
+    if (!Array.isArray(row.sections) || row.sections.length > 40) {
+      return null;
+    }
+    const sections: CmsSection[] = [];
+    for (const rawSection of row.sections) {
+      const section = asRecord(rawSection);
+      const heading = cmsText(section.heading, 500);
+      if (!heading) return null;
+      const paragraphs =
+        section.paragraphs === undefined
+          ? undefined
+          : (cmsTextArray(section.paragraphs, 30, 6000) ?? undefined);
+      const bullets =
+        section.bullets === undefined
+          ? undefined
+          : (cmsTextArray(section.bullets, 40, 3000) ?? undefined);
+      if (
+        (section.paragraphs !== undefined && !paragraphs) ||
+        (section.bullets !== undefined && !bullets)
+      ) {
+        return null;
+      }
+      const note =
+        section.note === undefined
+          ? undefined
+          : (cmsText(section.note, 3000) ?? undefined);
+      if (section.note !== undefined && !note) return null;
+      sections.push({
+        heading,
+        ...(paragraphs ? { paragraphs } : {}),
+        ...(bullets ? { bullets } : {}),
+        ...(note ? { note } : {}),
+      });
+    }
+    chapters.push({ title, subtitle, summary, sections, documents, checklist });
+  }
+  return chapters;
+}
+
+function parseCmsWorksheet(value: unknown): CmsContentEntry["worksheet"] {
+  let perChapter: unknown[];
+  if (Array.isArray(value)) {
+    perChapter = value;
+  } else if (value && typeof value === "object") {
+    const record = value as Record<string, unknown>;
+    const keys = Object.keys(record)
+      .filter((k) => /^\d+$/.test(k))
+      .sort((a, b) => Number(a) - Number(b));
+    if (keys.length === 0) return null;
+    perChapter = keys.map((k) => record[k]);
+  } else {
+    return null;
+  }
+  if (perChapter.length === 0 || perChapter.length > 30) return null;
+  const worksheet: CmsWorksheetGroup[][] = [];
+  for (const rawGroups of perChapter) {
+    if (!Array.isArray(rawGroups) || rawGroups.length > 30) return null;
+    const groups: CmsWorksheetGroup[] = [];
+    for (const rawGroup of rawGroups) {
+      const group = asRecord(rawGroup);
+      if (
+        typeof group.checklistIndex !== "number" ||
+        !Number.isInteger(group.checklistIndex) ||
+        group.checklistIndex < 0 ||
+        group.checklistIndex > 30 ||
+        !Array.isArray(group.fields) ||
+        group.fields.length === 0 ||
+        group.fields.length > 30
+      ) {
+        return null;
+      }
+      const hint =
+        group.hint === undefined
+          ? undefined
+          : (cmsText(group.hint, 2000) ?? undefined);
+      if (group.hint !== undefined && !hint) return null;
+      const fields: CmsWorksheetField[] = [];
+      for (const rawField of group.fields) {
+        const field = asRecord(rawField);
+        const key = cmsText(field.key, 80);
+        const label = cmsText(field.label, 500);
+        const type = field.type;
+        if (
+          !key ||
+          !/^[a-z0-9_]+$/.test(key) ||
+          !label ||
+          (type !== "text" && type !== "number" && type !== "textarea") ||
+          typeof field.placeholder !== "string" ||
+          field.placeholder.length > 500
+        ) {
+          return null;
+        }
+        const unit =
+          field.unit === undefined
+            ? undefined
+            : (cmsText(field.unit, 60) ?? undefined);
+        if (field.unit !== undefined && !unit) return null;
+        fields.push({
+          key,
+          label,
+          type,
+          placeholder: field.placeholder,
+          ...(unit ? { unit } : {}),
+          ...(typeof field.required === "boolean"
+            ? { required: field.required }
+            : {}),
+        });
+      }
+      groups.push({
+        checklistIndex: group.checklistIndex,
+        ...(hint ? { hint } : {}),
+        ...(typeof group.competitors === "boolean"
+          ? { competitors: group.competitors }
+          : {}),
+        fields,
+      });
+    }
+    worksheet.push(groups);
+  }
+  return worksheet;
+}
+
+function parseCmsSop(value: unknown): CmsContentEntry["sop"] {
+  if (!Array.isArray(value) || value.length === 0 || value.length > 40) {
+    return null;
+  }
+  const documents: CmsSopDocument[] = [];
+  for (const raw of value) {
+    const row = asRecord(raw);
+    const id = cmsText(row.id, 120);
+    const category = cmsText(row.category, 200);
+    const title = cmsText(row.title, 500);
+    const purpose = cmsText(row.purpose, 3000);
+    const useWhen = cmsText(row.useWhen, 3000);
+    if (
+      !id ||
+      !/^[a-z0-9-]+$/.test(id) ||
+      !category ||
+      !title ||
+      !purpose ||
+      !useWhen ||
+      !Array.isArray(row.sections) ||
+      row.sections.length === 0 ||
+      row.sections.length > 40
+    ) {
+      return null;
+    }
+    const sections: CmsSopDocument["sections"] = [];
+    for (const rawSection of row.sections) {
+      const section = asRecord(rawSection);
+      const heading = cmsText(section.heading, 500);
+      const items = cmsTextArray(section.items, 60, 4000);
+      if (!heading || !items) return null;
+      sections.push({ heading, items });
+    }
+    documents.push({ id, category, title, purpose, useWhen, sections });
+  }
+  return documents;
+}
+
+function cmsWebsiteSlug(key: string): string | null {
+  if (!key.startsWith(CMS_KEY_PREFIX)) return null;
+  const catalogSlug = key.slice(CMS_KEY_PREFIX.length).replaceAll("_", "-");
+  if (BLUEPRINT_CONTROL[catalogSlug]) return catalogSlug;
+  const match = Object.entries(BLUEPRINT_CONTROL).find(
+    ([, entry]) => entry.catalogSlug === catalogSlug,
+  );
+  if (match) return match[0];
+  /* Blueprint dinamis: slug CMS tayang apa adanya; status tayang
+     disaring pemanggil, draft tidak pernah diteruskan. */
+  return /^[a-z0-9][a-z0-9-]{0,79}$/.test(catalogSlug) ? catalogSlug : null;
+}
+
+let cmsCache: { at: number; entries: CmsContentEntry[] } | null = null;
+
+async function fetchCmsContent(): Promise<CmsContent> {
+  const now = Date.now();
+  if (cmsCache && now - cmsCache.at < CMS_CACHE_TTL_MS) {
+    return {
+      reachable: true,
+      stale: false,
+      previewDrafts: false,
+      fetchedAt: new Date(cmsCache.at).toISOString(),
+      entries: cmsCache.entries,
+    };
+  }
+  const rows = await supabaseGetRows(
+    `/rest/v1/site_content?select=key,value&key=like.${CMS_KEY_PREFIX}*`,
+  );
+  if (!rows) {
+    if (cmsCache) {
+      return {
+        reachable: false,
+        stale: true,
+        previewDrafts: false,
+        fetchedAt: new Date(cmsCache.at).toISOString(),
+        entries: cmsCache.entries,
+      };
+    }
+    return {
+      reachable: false,
+      stale: false,
+      previewDrafts: false,
+      fetchedAt: new Date(now).toISOString(),
+      entries: [],
+    };
+  }
+  const bySlug = new Map<string, CmsContentEntry>();
+  for (const rawRow of rows) {
+    const row = asRecord(rawRow);
+    const key = nullText(row.key);
+    if (!key) continue;
+    const slug = cmsWebsiteSlug(key);
+    if (!slug) continue;
+    let value: unknown = row.value;
+    if (typeof value === "string") {
+      try {
+        value = JSON.parse(value) as unknown;
+      } catch {
+        continue;
+      }
+    }
+    const doc = asRecord(value);
+    const status = nullText(doc.status)?.toLowerCase() ?? "";
+    /* Publik hanya yang tayang: draft tidak diteruskan ke UI. */
+    if (!CMS_PUBLISHED_STATUSES.has(status)) continue;
+    const content = asRecord(doc.content);
+    const entry: CmsContentEntry = {
+      slug,
+      status,
+      updatedAt: nullText(doc.updatedAt),
+      chapters: parseCmsChapters(content.chapters),
+      worksheet: parseCmsWorksheet(content.worksheet),
+      sop: parseCmsSop(content.sop),
+    };
+    const previous = bySlug.get(slug);
+    if (!previous || (entry.updatedAt ?? "") >= (previous.updatedAt ?? "")) {
+      bySlug.set(slug, entry);
+    }
+  }
+  const entries = [...bySlug.values()];
+  cmsCache = { at: now, entries };
+  return {
+    reachable: true,
+    stale: false,
+    previewDrafts: false,
+    fetchedAt: new Date(now).toISOString(),
+    entries,
+  };
+}
+
+
+/* --- Referral: tier fee + statistik dari Control ---
+   Skema keputusan pemilik 2026-12-13: diskon pemakai kode 5%
+   pembelian pertama. Fee mitra bertingkat per bulan kalender dari
+   item terverifikasi bulan itu (Bronze 1-10 item 8%, Silver
+   11-50 item 10%, Gold 51+ item 15%); persen tier final berlaku
+   ke semua item bulan itu, tier reset tiap bulan, cap
+   Rp300.000/item, pencairan mitra maksimal tanggal 7 bulan
+   berikutnya. Pengguna biasa fee 8% tetap, cap sama, pencairan
+   maksimal tanggal 14 bulan berikutnya. Minimal pencairan
+   Rp100.000. Angka per akun HANYA dari aksi referral_stats Edge
+   Function ide-bisnis-orders apa adanya — client tidak lagi
+   menghitung fee/tier sendiri dari daftar penjualan (skema
+   bulanan per item + status mitra hanya server yang tahu);
+   bila aksi belum tersedia hasilnya jujur belum tersedia —
+   saldo tidak pernah dikarang. */
+export interface ReferralSummary {
+  code: string;
+  statsAvailable: boolean;
+  verifiedSales: number | null;
+  monthItems: number | null;
+  tier: number | null;
+  tierPct: number | null;
+  nextTierAt: number | null;
+  feeAccrued: number | null;
+  feeReady: number | null;
+  feePending: number | null;
+  payoutMin: number;
+  feeCap: number;
+}
+
+const REFERRAL_FEE_CAP = 300_000;
+const REFERRAL_PAYOUT_MIN = 100_000;
+
+interface ReferralStats {
+  available: boolean;
+  verifiedSales: number | null;
+  monthItems: number | null;
+  tier: number | null;
+  tierPct: number | null;
+  nextTierAt: number | null;
+  feeAccrued: number | null;
+  feeReady: number | null;
+  feePending: number | null;
+}
+
+const REFERRAL_STATS_UNAVAILABLE: ReferralStats = {
+  available: false,
+  verifiedSales: null,
+  monthItems: null,
+  tier: null,
+  tierPct: null,
+  nextTierAt: null,
+  feeAccrued: null,
+  feeReady: null,
+  feePending: null,
+};
+
+const referralStatsCache = new Map<
+  string,
+  { stats: ReferralStats; expiresAt: number }
+>();
+
+function referralSummaryFromSales(
+  sales: { amount: number; verifiedAt: string }[],
+): ReferralStats {
+  /* Daftar penjualan saja tidak cukup menghitung fee skema baru
+     (item per pesanan, tier final bulanan, status mitra): tampilkan
+     jumlahnya, fee/tier tetap null sampai server mengirim agregat. */
+  return {
+    available: true,
+    verifiedSales: sales.length,
+    monthItems: null,
+    tier: null,
+    tierPct: null,
+    nextTierAt: null,
+    feeAccrued: null,
+    feeReady: null,
+    feePending: null,
+  };
+}
+
+async function fetchReferralStats(gid: string): Promise<ReferralStats> {
+  const cached = referralStatsCache.get(gid);
+  if (cached && cached.expiresAt > Date.now()) return cached.stats;
+  let stats: ReferralStats = REFERRAL_STATS_UNAVAILABLE;
+  try {
+    const data = await callEdgeFunction(
+      "ide-bisnis-orders",
+      { action: "referral_stats" },
+      (code) =>
+        ordersErrorMessage(
+          code,
+          "Data referral lagi nggak bisa dibaca. Coba lagi sebentar ya.",
+        ),
+    );
+    const root =
+      Object.keys(asRecord(data.referral)).length > 0
+        ? asRecord(data.referral)
+        : Object.keys(asRecord(data.referral_stats)).length > 0
+          ? asRecord(data.referral_stats)
+          : Object.keys(asRecord(data.stats)).length > 0
+            ? asRecord(data.stats)
+            : data;
+    const salesRaw = [root.sales, root.orders, root.items, data.sales].find(
+      Array.isArray,
+    );
+    if (salesRaw) {
+      const sales: { amount: number; verifiedAt: string }[] = [];
+      for (const item of salesRaw) {
+        const row = asRecord(item);
+        const status = nullText(row.status);
+        if (status && status !== "terverifikasi") continue;
+        const amount =
+          priceOrNull(row.amount) ??
+          priceOrNull(row.final_amount) ??
+          priceOrNull(row.total_amount);
+        const verifiedAt =
+          nullText(row.verified_at) ??
+          nullText(row.verifiedAt) ??
+          nullText(row.created_at);
+        if (amount !== null && amount > 0 && verifiedAt) {
+          sales.push({ amount, verifiedAt });
+        }
+      }
+      stats = referralSummaryFromSales(sales);
+    }
+    if (!stats.available) {
+      const verifiedSales =
+        priceOrNull(root.verified_sales) ??
+        priceOrNull(root.verifiedSales) ??
+        priceOrNull(root.sales_count) ??
+        priceOrNull(root.total_sales);
+      if (verifiedSales !== null) {
+        const feeAccrued =
+          priceOrNull(root.fee_accrued) ??
+          priceOrNull(root.feeAccrued) ??
+          priceOrNull(root.total_fee);
+        const feeReady =
+          priceOrNull(root.fee_ready) ??
+          priceOrNull(root.feeReady) ??
+          priceOrNull(root.payout_ready);
+        const feePending =
+          priceOrNull(root.fee_pending) ??
+          priceOrNull(root.feePending) ??
+          (feeAccrued !== null && feeReady !== null
+            ? Math.max(0, feeAccrued - feeReady)
+            : null);
+        stats = {
+          available: true,
+          verifiedSales,
+          monthItems:
+            priceOrNull(root.month_items) ??
+            priceOrNull(root.monthItems) ??
+            priceOrNull(root.items_this_month),
+          tier: priceOrNull(root.tier),
+          tierPct: priceOrNull(root.tier_pct) ?? priceOrNull(root.tierPct),
+          nextTierAt:
+            priceOrNull(root.next_tier_at) ?? priceOrNull(root.nextTierAt),
+          feeAccrued,
+          feeReady,
+          feePending,
+        };
+      }
+    }
+  } catch {
+    stats = REFERRAL_STATS_UNAVAILABLE;
+  }
+  referralStatsCache.set(gid, {
+    stats,
+    expiresAt: Date.now() + (stats.available ? 5 * 60_000 : 10 * 60_000),
+  });
+  return stats;
+}
+
+async function referralSummaryFor(
+  profile: KasolProfile,
+): Promise<ReferralSummary> {
+  const stats = await fetchReferralStats(profile.gid || profile.wa);
+  return {
+    code: profile.referralCode,
+    statsAvailable: stats.available,
+    verifiedSales: stats.verifiedSales,
+    monthItems: stats.monthItems,
+    tier: stats.tier,
+    tierPct: stats.tierPct,
+    nextTierAt: stats.nextTierAt,
+    feeAccrued: stats.feeAccrued,
+    feeReady: stats.feeReady,
+    feePending: stats.feePending,
+    payoutMin: REFERRAL_PAYOUT_MIN,
+    feeCap: REFERRAL_FEE_CAP,
+  };
+}
+
+/* --- Favorit blueprint per Akun Kasol ---
+   Jalur utama: Edge Function ide-bisnis-learning aksi
+   toggle_favorite + get_state.favorites (JWT sesi, sama seperti
+   progress/worksheet) supaya favorit mengikuti akun
+   antarperangkat. Selama aksi itu belum tersedia di Control,
+   favorit disimpan per akun (gid) di perangkat ini saja —
+   wajib login tetap ditegakkan di sini, daftar tanpa login
+   kosong, dan tidak ada favorit perangkat tanpa akun. Begitu
+   aksi server hidup, daftar server yang menang dan cermin
+   lokal diselaraskan. */
+function parseFavoriteSlugs(value: unknown): string[] | null {
+  if (!Array.isArray(value)) return null;
+  const slugs: string[] = [];
+  for (const item of value) {
+    const slug =
+      typeof item === "string"
+        ? item
+        : (nullText(asRecord(item).website_slug) ??
+          WEBSITE_SLUG_BY_KEY[nullText(asRecord(item).blueprint_key) ?? ""] ??
+          nullText(asRecord(item).blueprint_slug));
+    if (slug && controlFor(slug) && !slugs.includes(slug)) {
+      slugs.push(slug);
+    }
+  }
+  return slugs;
+}
+
+function favoritesKey(gid: string): string {
+  return `idebisnis-favorites-akun-${gid}`;
+}
+
+function readLocalFavorites(gid: string): string[] {
+  try {
+    const raw = window.localStorage.getItem(favoritesKey(gid));
+    return parseFavoriteSlugs(raw ? (JSON.parse(raw) as unknown) : []) ?? [];
+  } catch {
+    return [];
+  }
+}
+
+function writeLocalFavorites(gid: string, favorites: string[]): void {
+  try {
+    if (favorites.length === 0) {
+      window.localStorage.removeItem(favoritesKey(gid));
+    } else {
+      window.localStorage.setItem(
+        favoritesKey(gid),
+        JSON.stringify(favorites),
+      );
+    }
+  } catch {
+    /* cermin favorit perangkat bersifat best-effort */
+  }
+}
+
+
+/* --- Mentor Kasol lewat gateway AI bersama Control ---
+   Persona + konteks blueprint/bab/worksheet/SOP nempel di
+   aplikasi ini; otaknya satu di Pengaturan Control global
+   lewat Edge Function ai-gateway di Supabase Control (JWT sesi
+   Akun Kasol, apikey anon — tanpa API key AI di website, env
+   hanya SUPABASE_URL + ANON_KEY publik). Kontrak gateway sama
+   seperti preview (EXPORT-KASOL-BETA.md):
+   - {action:"status", app:"ide-bisnis", feature:"mentor"}
+       -> {ok, configured, provider, model, trial, quota}
+   - {action:"chat", app, feature, mode, blueprint_slug,
+      chapter_index, system, prompt, response_schema,
+      max_output_tokens, temperature}
+       -> {ok, provider, model, trial, answer:{...}, quota}
+   Gateway menentukan paket/kuota dari hak akun di server,
+   fallback antar-provider, dan melewati provider trial untuk
+   jalur pembeli kecuali pemilik mengizinkan. Sampai gateway +
+   konfigurasi global terpasang, status jujur "belum
+   diaktifkan" — tidak ada jawaban karangan dan tidak ada
+   model runtime seperti di preview artifact.
+   Gerbang bab di sini mengikuti akses materi (bab 1-2 preview
+   gratis wajib masuk, bab berbayar wajib pesanan terverifikasi
+   + checklist bab sebelumnya penuh dari ide-bisnis-learning);
+   kuota ditegakkan gateway. Cache pertanyaan umum tanpa data
+   personal (6 jam, memori tab ini) menghemat free tier dan
+   tidak memotong kuota gateway. */
+export type MentorMode = "tanya" | "sederhana" | "worksheet" | "sop";
+export interface MentorQuota {
+  total: number;
+  used: number;
+  remaining: number;
+}
+export interface MentorWorksheetField {
+  key: string;
+  label: string;
+  type: "text" | "number" | "textarea";
+  unit: string;
+  required: boolean;
+  value: string;
+}
+export interface MentorContext {
+  blueprintTitle: string;
+  chapterTitle: string;
+  chapterSubtitle: string;
+  chapterSummary: string;
+  chapterText: string;
+  checklist: string[];
+  templateDocs: { id: string; title: string }[];
+}
+export interface MentorStatus {
+  enabled: boolean;
+  provider: "gateway" | "runtime" | null;
+  aiProvider: string | null;
+  aiTrial: boolean;
+  aiModel: string | null;
+  access: "ok" | "login" | "locked" | "inactive" | "kuota_habis";
+  message: string;
+  quota: MentorQuota | null;
+}
+export interface MentorAnswer {
+  answer: string;
+  nextStep: string;
+  followUps: string[];
+  worksheetSuggestions: { fieldKey: string; value: string; note: string }[];
+  sop: TemplateEditContent | null;
+  quota: MentorQuota;
+  provider: "gateway" | "runtime";
+  aiProvider: string | null;
+  aiTrial: boolean;
+  aiModel: string | null;
+}
+
+const MENTOR_INACTIVE_MESSAGE =
+  "Mentor Kasol segera hadir dan belum bisa menjawab saat ini — materi, checklist, dan worksheet bab ini tetap bisa kamu kerjakan seperti biasa.";
+const AI_GATEWAY_FUNCTION = "ai-gateway";
+const AI_GATEWAY_APP = "ide-bisnis";
+
+/* Jumlah checklist per bab bawaan (sinkron chaptersFor klien +
+   CHECKLIST_COUNTS preview); struktur CMS tayang menimpanya
+   bila bab/worksheet CMS sejajar, sama seperti structureFor
+   preview. */
+const CHECKLIST_COUNTS: Record<string, number[]> = {
+  "snack-box-rumahan": [4, 4, 4, 4, 4, 4, 4, 5, 4, 4],
+  "dimsum-frozen": [5, 4, 5, 4, 5, 4, 5, 5, 4],
+  "kopi-gerobak": [5, 5, 5, 4, 4, 4, 5, 4],
+  "laundry-kiloan": [4, 4, 4, 4, 4, 4, 4, 4, 4, 4, 4],
+  "toko-kelontong": [5, 5, 5, 4, 5, 5, 4, 4, 4],
+  "rosok-lapak": [5, 5, 4, 5, 4, 4, 5, 4],
+  "ayam-geprek-rumahan": [4, 4, 4, 4, 4, 4, 4, 4, 4],
+  "es-teh-jumbo": [5, 5, 5, 5, 5, 5, 5, 5, 5],
+};
+
+function mentorProgressItemKey(
+  blueprintSlug: string,
+  chapterIdx: number,
+  itemIdx: number,
+): string {
+  const prefix = blueprintSlug === "snack-box-rumahan" ? "" : "v2-";
+  return `${prefix}bab${chapterIdx + 1}-${itemIdx + 1}`;
+}
+
+async function mentorChecklistCounts(
+  blueprintSlug: string,
+): Promise<number[] | null> {
+  const bundled = CHECKLIST_COUNTS[blueprintSlug];
+  if (!bundled) return null;
+  try {
+    const cms = await fetchCmsContent();
+    const entry = cms.entries.find((e) => e.slug === blueprintSlug);
+    if (!entry?.chapters || !entry.worksheet) return bundled;
+    const counts = entry.chapters.map((chapter) => chapter.checklist.length);
+    if (
+      entry.worksheet.length !== counts.length ||
+      counts.some((count) => count < 1) ||
+      entry.worksheet.some((groups, chapterIdx) =>
+        groups.some(
+          (group) => group.checklistIndex >= (counts[chapterIdx] ?? 0),
+        ),
+      )
+    ) {
+      return bundled;
+    }
+    return counts;
+  } catch {
+    return bundled;
+  }
+}
+
+type MentorAccess =
+  | { access: "ok"; profile: KasolProfile; message: string }
+  | { access: "login" | "locked"; profile: KasolProfile | null; message: string };
+
+async function mentorAccessFor(
+  blueprintSlug: string,
+  chapterIndex: number,
+): Promise<MentorAccess> {
+  const counts = await mentorChecklistCounts(blueprintSlug);
+  if (!counts || chapterIndex < 0 || chapterIndex >= counts.length) {
+    throw new Error("Blueprint atau bab tidak dikenal.");
+  }
+  const profile = await currentProfile().catch(() => null);
+  if (!profile) {
+    return {
+      access: "login",
+      profile: null,
+      message:
+        "Masuk Akun Kasol dulu ya — kuota Mentor AI nempel ke akunmu, dan saran worksheet-nya tersimpan di akun yang sama.",
+    };
+  }
+  if (chapterIndex < 2) return { access: "ok", profile, message: "" };
+  const control = controlFor(blueprintSlug);
+  if (!control) throw new Error("Blueprint atau bab tidak dikenal.");
+  let progress: { itemKey: string; done: boolean }[] = [];
+  try {
+    const data = await callEdgeFunction(
+      "ide-bisnis-learning",
+      { action: "get_state" },
+      (code, errData) =>
+        learningErrorMessage(
+          code,
+          errData,
+          "Progress belajarmu lagi nggak bisa dibaca, jadi akses bab ini belum bisa dipastikan. Coba lagi sebentar ya.",
+        ),
+    );
+    const rows = Array.isArray(data.progress) ? data.progress : [];
+    progress = rows.flatMap((value) => {
+      const row = asRecord(value);
+      const slug =
+        nullText(row.website_slug) ??
+        WEBSITE_SLUG_BY_KEY[nullText(row.blueprint_key) ?? ""] ??
+        nullText(row.blueprint_slug) ??
+        "";
+      const itemKey = nullText(row.item_key) ?? "";
+      return slug === blueprintSlug && itemKey
+        ? [{ itemKey, done: row.done === true }]
+        : [];
+    });
+  } catch (e) {
+    return {
+      access: "locked",
+      profile,
+      message:
+        e instanceof Error
+          ? e.message
+          : "Progress belajarmu lagi nggak bisa dibaca. Coba lagi sebentar ya.",
+    };
+  }
+  const doneSet = new Set(
+    progress.filter((row) => row.done).map((row) => row.itemKey),
+  );
+  for (let p = 0; p < chapterIndex; p++) {
+    const total = counts[p] ?? 0;
+    for (let j = 0; j < total; j++) {
+      if (!doneSet.has(mentorProgressItemKey(blueprintSlug, p, j))) {
+        return {
+          access: "locked",
+          profile,
+          message: `Bab ini masih terkunci. Selesaikan dulu semua checklist Bab ${p + 1} sampai terverifikasi, baru Mentor bisa menemani bab ini.`,
+        };
+      }
+    }
+  }
+  let entitled = false;
+  try {
+    const data = await callEdgeFunction(
+      "ide-bisnis-orders",
+      { action: "list" },
+      (code) =>
+        ordersErrorMessage(
+          code,
+          "Pesananmu lagi nggak bisa dibaca, jadi akses bab ini belum bisa dipastikan. Coba lagi sebentar ya.",
+        ),
+    );
+    const rows = Array.isArray(data.orders)
+      ? data.orders
+      : Array.isArray(data.data)
+        ? data.data
+        : [];
+    entitled = rows
+      .map((row) => parseEdgeOrder(row, profile))
+      .some(
+        (order) =>
+          order !== null &&
+          order.status === "terverifikasi" &&
+          order.blueprintSlug === blueprintSlug,
+      );
+  } catch (e) {
+    return {
+      access: "locked",
+      profile,
+      message:
+        e instanceof Error
+          ? e.message
+          : "Pesananmu lagi belum bisa ditampilkan. Coba lagi sebentar ya.",
+    };
+  }
+  if (!entitled) {
+    return {
+      access: "locked",
+      profile,
+      message:
+        "Bab ini bagian dari paket blueprint penuh. Mentor menemani bab ini sesudah pesananmu terverifikasi — bab 1–2 tetap bisa kamu tanyakan sebagai preview gratis.",
+    };
+  }
+  return { access: "ok", profile, message: "" };
+}
+
+function parseMentorQuota(value: unknown): MentorQuota | null {
+  const row = asRecord(value);
+  const total = typeof row.total === "number" ? Math.round(row.total) : NaN;
+  const used = typeof row.used === "number" ? Math.round(row.used) : NaN;
+  const remaining =
+    typeof row.remaining === "number" ? Math.round(row.remaining) : NaN;
+  if (!Number.isFinite(total) || total <= 0) return null;
+  const safeUsed = Number.isFinite(used) ? Math.max(0, used) : 0;
+  return {
+    total,
+    used: safeUsed,
+    remaining: Number.isFinite(remaining)
+      ? Math.max(0, remaining)
+      : Math.max(0, total - safeUsed),
+  };
+}
+
+function aiGatewayErrorMessage(code: string, fallback: string): string {
+  if (code === "ai_not_configured" || code === "not_configured") {
+    return MENTOR_INACTIVE_MESSAGE;
+  }
+  if (code === "quota_exceeded") {
+    return "Jatah Mentor AI untuk paketmu sudah habis. Materi, checklist, dan worksheet tetap bisa kamu kerjakan; jatah tambahan menyusul dari admin.";
+  }
+  if (code === "rate_limited") {
+    return "Kuota AI lagi penuh untuk saat ini. Kuotamu tidak terpotong — coba lagi nanti ya.";
+  }
+  if (
+    code === "not_signed_in" ||
+    code === "no_session" ||
+    code === "unauthorized" ||
+    code === "invalid_jwt" ||
+    code === "identity_not_found"
+  ) {
+    return SESSION_EXPIRED;
+  }
+  if (code === "origin_not_allowed") return ORIGIN_NOT_ALLOWED;
+  return fallback;
+}
+
+interface AiGatewayStatus {
+  configured: boolean;
+  provider: string | null;
+  model: string | null;
+  trial: boolean;
+  quota: MentorQuota | null;
+}
+
+let aiGatewayConfigCache: {
+  configured: boolean;
+  expiresAt: number;
+} | null = null;
+
+async function aiGatewayStatus(): Promise<AiGatewayStatus> {
+  if (
+    aiGatewayConfigCache &&
+    !aiGatewayConfigCache.configured &&
+    aiGatewayConfigCache.expiresAt > Date.now()
+  ) {
+    return {
+      configured: false,
+      provider: null,
+      model: null,
+      trial: false,
+      quota: null,
+    };
+  }
+  try {
+    const data = await callEdgeFunction(
+      AI_GATEWAY_FUNCTION,
+      { action: "status", app: AI_GATEWAY_APP, feature: "mentor" },
+      (code) =>
+        aiGatewayErrorMessage(code, MENTOR_INACTIVE_MESSAGE),
+      20000,
+    );
+    const status: AiGatewayStatus = {
+      configured: data.configured !== false,
+      provider: nullText(data.provider)?.slice(0, 60) ?? null,
+      model: nullText(data.model),
+      trial: data.trial === true || data.provider_trial === true,
+      quota: parseMentorQuota(data.quota),
+    };
+    aiGatewayConfigCache = {
+      configured: status.configured,
+      expiresAt: Date.now() + (status.configured ? 60_000 : 30_000),
+    };
+    return status;
+  } catch (e) {
+    /* Gateway belum ada (404) / belum terkonfigurasi / jaringan
+       sesaat: keadaan jujur "belum diaktifkan", bukan error
+       halaman dan bukan status aktif karangan. Sesi kedaluwarsa
+       diteruskan apa adanya. */
+    if (e instanceof Error && e.message === SESSION_EXPIRED) throw e;
+    aiGatewayConfigCache = {
+      configured: false,
+      expiresAt: Date.now() + 30_000,
+    };
+    return {
+      configured: false,
+      provider: null,
+      model: null,
+      trial: false,
+      quota: null,
+    };
+  }
+}
+
+const MENTOR_SYSTEM = [
+  "Kamu Mentor Kasol, persona asisten Ide Bisnis KasirSolo: pendamping belajar blueprint bisnis untuk pemula Indonesia, termasuk yang gaptek. Konteksmu blueprint, bab, worksheet, dan SOP pengguna ini.",
+  "Jawab dalam Bahasa Indonesia yang santai, jelas, dan konkret. Berangkatlah dari materi bab dan konteks blueprint yang diberikan; jangan menjawab seperti AI umum yang tidak tahu bab ini.",
+  "Jangan mengarang harga pasar, nama pesaing, atau data pribadi pengguna. Angka dari materi adalah contoh hitungan awal — sebut sebagai contoh dan arahkan pengguna menyesuaikan dengan data daerahnya. Jangan menjanjikan keuntungan atau balik modal.",
+  "Jangan pernah meminta PIN, kata sandi, nomor rekening, atau data sensitif lain. Bila pertanyaan di luar blueprint/bab ini, jawab singkat lalu arahkan kembali ke langkah bab ini.",
+  "answer: ringkas, maksimal sekitar 150 kata, paragraf pendek dan/atau poin diawali '- '. nextStep: satu langkah konkret berikutnya untuk pengguna. followUps: 2-3 pertanyaan lanjutan singkat yang bisa diketuk pengguna.",
+  "worksheetSuggestions: hanya untuk fieldKey dari daftar kolom worksheet yang diberikan, dan hanya bila saran itu benar-benar membantu mengisi kolom tersebut dari konteks bab atau data yang sudah diisi pengguna. Jangan mengarang data nyata pengguna (nama pesaing, harga pesaing, hasil wawancara): untuk kolom seperti itu beri format/contoh isian dan tulis di note bahwa itu contoh yang harus diganti data nyata. Kolom number: value hanya angka tanpa Rp/titik/koma. Bila tidak ada saran yang aman, kosongkan.",
+  "sop: hanya diisi pada mode sop; selain itu null.",
+].join("\n");
+
+function mentorModeInstruction(mode: MentorMode): string {
+  switch (mode) {
+    case "sederhana":
+      return "Mode: jelaskan lebih sederhana. Ulangi jawaban/konsep terakhir dengan bahasa sehari-hari, satu analogi dapur/warung bila membantu, tanpa istilah teknis yang tidak dijelaskan.";
+    case "worksheet":
+      return "Mode: bantu isi worksheet bab ini. Fokus pada worksheetSuggestions untuk kolom bab ini yang masih kosong atau lemah, berdasarkan materi bab dan isian yang sudah ada. answer cukup menjelaskan cara mengisinya dengan data nyata pengguna.";
+    case "sop":
+      return "Mode: buatkan SOP. Isi sop sebagai dokumen operasional siap pakai untuk bab ini (judul, tujuan, kapan dipakai, bagian-bagian bernomor dengan poin langkah konkret), mengikuti konteks blueprint dan dokumen template yang dirujuk bab ini. Pakai placeholder {{nama_usaha}}, {{wa}}, {{alamat}}, {{jam_operasional}} bila relevan. answer cukup pengantar singkat draf SOP-nya.";
+    case "tanya":
+    default:
+      return "Mode: tanya-jawab bab ini. Sertakan worksheetSuggestions hanya bila jawabanmu memang bisa langsung dimasukkan ke kolom worksheet bab ini.";
+  }
+}
+
+function buildMentorPrompt(args: {
+  mode: MentorMode;
+  question: string;
+  chapterIndex: number;
+  context: MentorContext;
+  worksheetFields: MentorWorksheetField[];
+  history: { role: "user" | "mentor"; text: string }[];
+}): string {
+  const { context } = args;
+  const lines: string[] = [
+    mentorModeInstruction(args.mode),
+    "",
+    `Blueprint: ${context.blueprintTitle}`,
+    `Bab aktif: Bab ${args.chapterIndex + 1} — ${context.chapterTitle}`,
+  ];
+  if (context.chapterSubtitle) lines.push(`Subjudul bab: ${context.chapterSubtitle}`);
+  if (context.chapterSummary) lines.push(`Ringkasan bab: ${context.chapterSummary}`);
+  if (context.chapterText) {
+    lines.push("", "Materi bab:", context.chapterText.slice(0, 6000));
+  }
+  if (context.checklist.length > 0) {
+    lines.push(
+      "",
+      "Checklist bab ini:",
+      ...context.checklist.map((item, i) => `${i + 1}. ${item}`),
+    );
+  }
+  if (context.templateDocs.length > 0) {
+    lines.push(
+      "",
+      "Dokumen Template SOP yang dirujuk bab ini:",
+      ...context.templateDocs.map((doc) => `- ${doc.title} (${doc.id})`),
+    );
+  }
+  if (args.worksheetFields.length > 0) {
+    lines.push(
+      "",
+      "Kolom worksheet bab ini (fieldKey | label | tipe | isian pengguna saat ini):",
+      ...args.worksheetFields.map(
+        (field) =>
+          `- ${field.key} | ${field.label}${field.unit ? ` (${field.unit})` : ""}${field.required ? " *" : ""} | ${field.type} | ${field.value.trim() ? field.value.trim().slice(0, 500) : "(kosong)"}`,
+      ),
+    );
+  } else {
+    lines.push(
+      "",
+      "Blueprint/bab ini tidak punya worksheet interaktif; worksheetSuggestions harus kosong.",
+    );
+  }
+  if (args.history.length > 0) {
+    lines.push(
+      "",
+      "Riwayat percakapan bab ini:",
+      ...args.history.map(
+        (turn) =>
+          `${turn.role === "user" ? "Pengguna" : "Mentor"}: ${turn.text.slice(0, 1200)}`,
+      ),
+    );
+  }
+  lines.push("", `Pertanyaan pengguna: ${args.question}`);
+  return lines.join("\n");
+}
+
+const AI_RESPONSE_SCHEMA = {
+  type: "OBJECT",
+  properties: {
+    answer: { type: "STRING" },
+    nextStep: { type: "STRING" },
+    followUps: { type: "ARRAY", items: { type: "STRING" } },
+    worksheetSuggestions: {
+      type: "ARRAY",
+      items: {
+        type: "OBJECT",
+        properties: {
+          fieldKey: { type: "STRING" },
+          value: { type: "STRING" },
+          note: { type: "STRING" },
+        },
+        required: ["fieldKey", "value", "note"],
+      },
+    },
+    sop: {
+      type: "OBJECT",
+      nullable: true,
+      properties: {
+        title: { type: "STRING" },
+        purpose: { type: "STRING" },
+        useWhen: { type: "STRING" },
+        sections: {
+          type: "ARRAY",
+          items: {
+            type: "OBJECT",
+            properties: {
+              heading: { type: "STRING" },
+              items: { type: "ARRAY", items: { type: "STRING" } },
+            },
+            required: ["heading", "items"],
+          },
+        },
+      },
+      required: ["title", "purpose", "useWhen", "sections"],
+    },
+  },
+  required: ["answer", "nextStep", "followUps", "worksheetSuggestions", "sop"],
+} as const;
+
+interface MentorAnswerBody {
+  answer: string;
+  nextStep: string;
+  followUps: string[];
+  worksheetSuggestions: { fieldKey: string; value: string; note: string }[];
+  sop: TemplateEditContent | null;
+}
+
+function parseMentorAnswerBody(value: unknown): MentorAnswerBody | null {
+  let raw: unknown = value;
+  if (typeof raw === "string") {
+    try {
+      raw = JSON.parse(raw) as unknown;
+    } catch {
+      raw = { answer: raw };
+    }
+  }
+  const row = asRecord(raw);
+  const answer = nullText(row.answer);
+  if (!answer || answer.length > 6000) return null;
+  const followUps = Array.isArray(row.followUps)
+    ? row.followUps
+        .map((item) => nullText(item))
+        .filter((item): item is string => item !== null && item.length <= 160)
+        .slice(0, 3)
+    : [];
+  const worksheetSuggestions = Array.isArray(row.worksheetSuggestions)
+    ? row.worksheetSuggestions.flatMap((item) => {
+        const suggestion = asRecord(item);
+        const fieldKey = nullText(suggestion.fieldKey);
+        const suggestionValue = nullText(suggestion.value);
+        if (!fieldKey || !/^[a-z0-9_]{1,60}$/.test(fieldKey)) return [];
+        if (!suggestionValue || suggestionValue.length > 2000) return [];
+        return [
+          {
+            fieldKey,
+            value: suggestionValue,
+            note: (nullText(suggestion.note) ?? "").slice(0, 240),
+          },
+        ];
+      })
+    : [];
+  return {
+    answer,
+    nextStep: (nullText(row.nextStep) ?? "").slice(0, 600),
+    followUps,
+    worksheetSuggestions: worksheetSuggestions.slice(0, 10),
+    sop: row.sop ? parseTemplateEditContent(row.sop) : null,
+  };
+}
+
+function cleanMentorAnswer(
+  answer: MentorAnswerBody,
+  mode: MentorMode,
+  worksheetFields: MentorWorksheetField[],
+): MentorAnswerBody {
+  const byKey = new Map(worksheetFields.map((field) => [field.key, field]));
+  const seen = new Set<string>();
+  const suggestions: MentorAnswerBody["worksheetSuggestions"] = [];
+  for (const suggestion of answer.worksheetSuggestions) {
+    const field = byKey.get(suggestion.fieldKey);
+    if (!field || seen.has(field.key)) continue;
+    let value = suggestion.value.trim();
+    if (field.type === "number") value = value.replace(/\D/g, "").slice(0, 12);
+    else if (field.type === "text") value = value.slice(0, 200);
+    else value = value.slice(0, 2000);
+    if (!value) continue;
+    seen.add(field.key);
+    suggestions.push({
+      fieldKey: field.key,
+      value,
+      note: suggestion.note.trim().slice(0, 240),
+    });
+  }
+  return {
+    answer: answer.answer.trim(),
+    nextStep: answer.nextStep.trim(),
+    followUps: answer.followUps
+      .map((item) => item.trim())
+      .filter(Boolean)
+      .slice(0, 3),
+    worksheetSuggestions: suggestions,
+    sop: mode === "sop" ? answer.sop : null,
+  };
+}
+
+const MENTOR_CACHE_TTL_MS = 6 * 60 * 60 * 1000;
+const mentorAnswerCache = new Map<
+  string,
+  {
+    expiresAt: number;
+    answer: MentorAnswerBody;
+    aiProvider: string | null;
+    aiModel: string | null;
+    aiTrial: boolean;
+  }
+>();
+
+function mentorCacheKey(args: {
+  blueprintSlug: string;
+  chapterIndex: number;
+  mode: MentorMode;
+  question: string;
+  worksheetFields: MentorWorksheetField[];
+  history: { role: "user" | "mentor"; text: string }[];
+}): string | null {
+  if (args.mode !== "tanya" && args.mode !== "sederhana") return null;
+  if (args.history.length > 0) return null;
+  if (args.worksheetFields.some((field) => field.value.trim())) return null;
+  const question = args.question.trim().toLowerCase().replace(/\s+/g, " ");
+  return `${args.blueprintSlug}:${args.chapterIndex}:${args.mode}:${question}`;
+}
+
+
+export const api = {
+  /* Akun yang sedang masuk (sesi Supabase Auth browser) + pesanan
+     miliknya dari ide-bisnis-orders + progress/worksheet dari
+     ide-bisnis-learning. Tanpa login tidak ada data pembeli yang
+     dikirim sama sekali. */
+  async getState(_args: { sessionToken?: string } = {}): Promise<AppState> {
+    void _args;
+    const empty: AppState = {
+      account: null,
+      orders: [],
+      ordersError: null,
+      ordersErrorKind: null,
+      learningError: null,
+      progress: [],
+      worksheet: [],
+      templateEdits: [],
+      favorites: [],
+      referral: null,
+    };
+    if (!supabaseConfigured) return empty;
+    let profile: KasolProfile | null;
+    try {
+      profile = await currentProfile();
+    } catch {
+      // Sesi ada tapi profil gagal dibaca: UI kembali ke belum masuk
+      // dan pengguna masuk ulang, bukan data setengah tampil.
+      return empty;
+    }
+    if (!profile) return empty;
+
+    let orders: PublicOrder[] = [];
+    let ordersError: string | null = null;
+    let ordersErrorKind: AppState["ordersErrorKind"] = null;
+    let progress: AppState["progress"] = [];
+    let worksheet: AppState["worksheet"] = [];
+    let templateEdits: TemplateEdit[] = [];
+    let learningError: string | null = null;
+    let favorites: string[] = readLocalFavorites(profile.gid || profile.wa);
+
+    const [[ordersResult, learningResult], referral] = await Promise.all([
+      Promise.allSettled([
+        callEdgeFunction(
+          "ide-bisnis-orders",
+          { action: "list" },
+          (code) =>
+            ordersErrorMessage(
+              code,
+              "Pesananmu lagi nggak bisa dibaca dari Control. Coba lagi sebentar ya.",
+            ),
+        ),
+        callEdgeFunction(
+          "ide-bisnis-learning",
+          { action: "get_state" },
+          (code, data) =>
+            learningErrorMessage(
+              code,
+              data,
+              "Progress belajarmu lagi nggak bisa dibaca dari Control. Coba lagi sebentar ya.",
+            ),
+        ),
+      ]),
+      referralSummaryFor(profile),
+    ]);
+
+    if (ordersResult.status === "fulfilled") {
+      const data = ordersResult.value;
+      const rows = Array.isArray(data.orders)
+        ? data.orders
+        : Array.isArray(data.data)
+          ? data.data
+          : [];
+      orders = rows
+        .map((row) => parseEdgeOrder(row, profile))
+        .filter((order): order is PublicOrder => order !== null)
+        .sort((a, b) => b.createdAt.localeCompare(a.createdAt));
+      orders = await Promise.all(
+        orders.map(async (order) => {
+          if (!order.proof || order.proof.url) return order;
+          const url = await fetchProofUrl(order.id);
+          return url ? { ...order, proof: { ...order.proof, url } } : order;
+        }),
+      );
+    } else {
+      ordersError =
+        ordersResult.reason instanceof Error
+          ? ordersResult.reason.message
+          : "Pesananmu lagi nggak bisa dibaca dari Control. Coba lagi sebentar ya.";
+      ordersErrorKind = ordersErrorKindOf(ordersResult.reason);
+    }
+
+    if (learningResult.status === "fulfilled") {
+      const data = learningResult.value;
+      const progressRows = Array.isArray(data.progress) ? data.progress : [];
+      progress = progressRows
+        .map((value) => {
+          const row = asRecord(value);
+          const blueprintSlug =
+            nullText(row.website_slug) ??
+            WEBSITE_SLUG_BY_KEY[nullText(row.blueprint_key) ?? ""] ??
+            nullText(row.blueprint_slug) ??
+            "";
+          const itemKey = nullText(row.item_key) ?? "";
+          if (!blueprintSlug || !itemKey) return null;
+          return { blueprintSlug, itemKey, done: row.done === true };
+        })
+        .filter(
+          (row): row is AppState["progress"][number] => row !== null,
+        );
+      const worksheetRows = Array.isArray(data.worksheet) ? data.worksheet : [];
+      worksheet = worksheetRows
+        .map((value) => {
+          const row = asRecord(value);
+          const blueprintSlug =
+            nullText(row.website_slug) ??
+            WEBSITE_SLUG_BY_KEY[nullText(row.blueprint_key) ?? ""] ??
+            nullText(row.blueprint_slug) ??
+            "";
+          const fieldKey = nullText(row.field_key) ?? "";
+          if (!blueprintSlug || !fieldKey) return null;
+          return {
+            blueprintSlug,
+            fieldKey,
+            value: typeof row.value === "string" ? row.value : "",
+          };
+        })
+        .filter(
+          (row): row is AppState["worksheet"][number] => row !== null,
+        );
+      const templateRows = Array.isArray(data.template_edits)
+        ? data.template_edits
+        : [];
+      templateEdits = templateRows
+        .map(parseServerTemplateEdit)
+        .filter((edit): edit is TemplateEdit => edit !== null);
+      // Salinan lokal lama dimigrasikan sekali saat login bila server
+      // kosong untuk dokumen itu (lihat migrateLocalTemplateEdits).
+      templateEdits = await migrateLocalTemplateEdits(profile.gid, templateEdits);
+      const serverFavorites = parseFavoriteSlugs(data.favorites);
+      if (serverFavorites) {
+        favorites = serverFavorites;
+        writeLocalFavorites(profile.gid || profile.wa, favorites);
+      }
+    } else {
+      learningError =
+        learningResult.reason instanceof Error
+          ? learningResult.reason.message
+          : "Progress belajarmu lagi nggak bisa dibaca dari Control. Coba lagi sebentar ya.";
+    }
+
+    return {
+      account: publicAccount(profile),
+      orders,
+      ordersError,
+      ordersErrorKind,
+      learningError,
+      progress,
+      worksheet,
+      // Server gagal dibaca: salinan lokal lama tetap tampil berlabel
+      // perangkat ini, bukan hilang diam-diam.
+      templateEdits:
+        learningResult.status === "fulfilled"
+          ? templateEdits
+          : readLocalTemplateEdits(profile.gid),
+      favorites,
+      referral,
+    };
+  },
+
+  /* Daftar Akun Kasol baru (account-register) lalu langsung masuk;
+     akun yang sama berlaku di kaki5/mitra. */
+  async registerAccount(args: {
+    name: string;
+    whatsapp: string;
+    pin: string;
+  }): Promise<{ token: string; account: PublicAccount }> {
+    const name = args.name.trim();
+    if (name.length < 2 || name.length > 80) {
+      throw new Error("Nama minimal 2 huruf.");
+    }
+    const wa = normWa(args.whatsapp);
+    if (!wa) throw new Error("Nomor WhatsApp nggak valid.");
+    if (!/^\d{6}$/.test(args.pin.trim())) {
+      throw new Error("PIN Akun Kasol 6 digit angka.");
+    }
+    const registered = await supabasePost("/functions/v1/account-register", {
+      wa,
+      pin: args.pin.trim(),
+      nama: name,
+    });
+    if (registered.data.ok !== true) {
+      const code = strField(registered.data, "code");
+      /* Gangguan server (termasuk Edge Function gagal start /
+         BOOT_ERROR 503): sebut apa adanya bahasa pengguna, jangan
+         tampilkan pesan teknis/Inggris mentah ke pendaftar. */
+      if (registered.status >= 500 || code === "BOOT_ERROR") {
+        throw new Error(
+          "Server pendaftaran lagi gangguan, akunmu belum dibuat. Coba lagi beberapa menit ya.",
+        );
+      }
+      if (code === "already_registered" || code === "auth_rejected") {
+        throw new Error("Nomor ini sudah punya Akun Kasol. Coba masuk ya.");
+      }
+      if (code === "origin_not_allowed") throw new Error(ORIGIN_NOT_ALLOWED);
+      if (code === "rate_limited") {
+        throw new Error(
+          "Terlalu banyak percobaan daftar. Tunggu beberapa menit lalu coba lagi ya.",
+        );
+      }
+      if (code === "invalid_wa") throw new Error("Nomor WhatsApp nggak valid.");
+      if (code === "invalid_nama") throw new Error("Nama minimal 2 huruf.");
+      if (code === "invalid_pin") throw new Error("PIN Akun Kasol 6 digit angka.");
+      /* Alasan dari server sudah bahasa pengguna (field reason);
+         tampilkan itu daripada pesan generik, dibatasi panjangnya. */
+      const reason = strField(registered.data, "reason").trim();
+      if (reason && reason.length <= 160 && !/[A-Za-z]{3,} (went|wrong|failed|error)/i.test(reason)) {
+        throw new Error(
+          reason.charAt(0).toUpperCase() + reason.slice(1) + (reason.endsWith(".") ? "" : "."),
+        );
+      }
+      throw new Error("Pendaftaran gagal. Coba lagi sebentar ya.");
+    }
+    let profile: KasolProfile;
+    try {
+      profile = await kasolLogin(wa, args.pin.trim());
+    } catch {
+      throw new Error(
+        "Akun Kasol berhasil dibuat, tapi masuk otomatis gagal. Coba masuk manual ya.",
+      );
+    }
+    if (!profile.referralCode) {
+      profile.referralCode = strField(registered.data, "referral_code");
+    }
+    return { token: SESSION_MARKER, account: publicAccount(profile) };
+  },
+
+  async loginAccount(args: {
+    whatsapp: string;
+    pin: string;
+  }): Promise<{ token: string; account: PublicAccount }> {
+    const wa = normWa(args.whatsapp);
+    if (!wa) throw new Error(LOGIN_ERROR);
+    if (!/^\d{6,12}$/.test(args.pin.trim())) {
+      throw new Error("PIN Akun Kasol minimal 6 digit angka.");
+    }
+    const profile = await kasolLogin(wa, args.pin.trim());
+    return { token: SESSION_MARKER, account: publicAccount(profile) };
+  },
+
+  /* Keluar di perangkat ini saja (scope local): sesi perangkat
+     lain tetap hidup. */
+  async logoutAccount(
+    _args: { sessionToken?: string } = {},
+  ): Promise<{ ok: boolean }> {
+    void _args;
+    profileCache = null;
+    proofUrlCache.clear();
+    referralStatsCache.clear();
+    mentorAnswerCache.clear();
+    await supabase.auth.signOut({ scope: "local" }).catch(() => null);
+    return { ok: true };
+  },
+
+  async getPaymentMethods(
+    _args: Record<string, never> = {},
+  ): Promise<PaymentConfig> {
+    void _args;
+    return fetchPaymentConfig();
+  },
+
+  async getCatalog(
+    _args: Record<string, never> = {},
+  ): Promise<CatalogConfig> {
+    void _args;
+    const catalog = await fetchCatalog();
+    /* Ayam Geprek & Ayam Crispy Rumahan ditampilkan atas
+       keputusan nobi 2026-12-12 dengan harga paket sama Snack
+       Box, sementara katalog publik produksi Control belum
+       diubah. Selama entri Control-nya belum tayang, harga
+       tampilnya mengikuti harga Snack Box yang terbaca dari
+       Control (cadangan angka keputusan nobi bila Snack Box
+       kosong). Ini hanya harga tampil: checkout tetap membaca
+       katalog produksi apa adanya lewat requireCatalogPrice,
+       jadi pembelian baru terbuka sesudah Control menayangkan
+       entri Ayam Geprek. */
+    for (const tampil of [
+      { key: "IB-AYAM-GEPREK", slug: "ayam-geprek-rumahan", name: "Ayam Geprek & Ayam Crispy Rumahan" },
+      { key: "IB-ES-TEH-JUMBO", slug: "es-teh-jumbo", name: "Es Teh Jumbo Gerobakan" },
+    ]) {
+    if (
+      catalog.reachable &&
+      !catalog.entries.some((entry) => entry.key === tampil.key)
+    ) {
+      const snack = catalog.entries.find(
+        (entry) => entry.key === "IB-SNACK-BOX",
+      );
+      const fallback: Record<PackageKey, number> = {
+        blueprint: 79000,
+        blueprint_app: 199000,
+        blueprint_app_template: 289000,
+      };
+      const packages = {} as Record<PackageKey, CatalogPackage>;
+      for (const pkg of [
+        "blueprint",
+        "blueprint_app",
+        "blueprint_app_template",
+      ] as const) {
+        packages[pkg] = {
+          label: snack?.packages[pkg].label ?? pkg,
+          price: snack?.packages[pkg].price ?? fallback[pkg],
+          priceBefore: null,
+        };
+      }
+      catalog.entries.push({
+        key: tampil.key,
+        slug: tampil.slug,
+        websiteSlug: tampil.slug,
+        name: tampil.name,
+        description: "",
+        category: "Kuliner",
+        modalLabel: "",
+        place: "",
+        imageUrl: null,
+        orderIndex: null,
+        bundleApp: "kaki5",
+        chapterCount: 9,
+        status: "tampil",
+        packages,
+      });
+    }
+    }
+    return catalog;
+  },
+
+  /* Konten materi tayang dari CMS Control (bab, worksheet,
+     dokumen SOP per blueprint); draft disaring fetchCmsContent,
+     publik hanya tayang. Di-polling klien berkala supaya
+     pembaruan CMS tampil tanpa deploy. */
+  async getCmsContent(
+    _args: Record<string, never> = {},
+  ): Promise<CmsContent> {
+    void _args;
+    return fetchCmsContent();
+  },
+
+  /* Cek kode promo lewat validate_promo; preview murni dari server
+     Control, kode tak bisa dipakai dijawab generik. */
+  async validatePromo(args: {
+    sessionToken?: string;
+    blueprintSlug: string;
+    package: PackageKey;
+    promoCode: string;
+  }): Promise<PromoPreview> {
+    const control = controlFor(args.blueprintSlug);
+    if (!control) throw new Error("Blueprint tidak dikenal.");
+    const promoCode = normalizePromoCode(args.promoCode);
+    if (!promoCode) throw new Error("Isi kode promonya dulu ya.");
+    await requireCatalogPrice(control.key, args.package);
+    let data: Record<string, unknown>;
+    try {
+      data = await callEdgeFunction(
+        "ide-bisnis-orders",
+        {
+          action: "validate_promo",
+          blueprint_key: control.key,
+          package_key: args.package,
+          promo_code: promoCode,
+        },
+        (code) =>
+          ordersErrorMessage(
+            code,
+            "Kode promo lagi nggak bisa dicek. Coba lagi sebentar ya.",
+          ),
+      );
+    } catch (e) {
+      if (
+        e instanceof EdgeFunctionError &&
+        (e.code === "promo_invalid" || e.code === "invalid_request")
+      ) {
+        throw new Error(PROMO_INVALID_MESSAGE);
+      }
+      throw e;
+    }
+    const promo = asRecord(data.promo);
+    const source = Object.keys(promo).length > 0 ? promo : data;
+    const originalAmount =
+      priceOrNull(source.original_amount) ?? priceOrNull(source.originalAmount);
+    const discountAmount =
+      priceOrNull(source.discount_amount) ?? priceOrNull(source.discountAmount);
+    const finalAmount =
+      priceOrNull(source.final_amount) ??
+      priceOrNull(source.finalAmount) ??
+      priceOrNull(source.amount);
+    if (
+      originalAmount === null ||
+      discountAmount === null ||
+      discountAmount <= 0 ||
+      finalAmount === null
+    ) {
+      throw new Error("Kode promo lagi nggak bisa dicek. Coba lagi sebentar ya.");
+    }
+    return {
+      promoCode: nullText(source.code) ?? promoCode,
+      discountType:
+        nullText(source.discount_type) ?? nullText(source.discountType) ?? "",
+      discountValue:
+        priceOrNull(source.discount_value) ?? priceOrNull(source.discountValue),
+      originalAmount,
+      discountAmount,
+      finalAmount,
+    };
+  },
+
+  /* Cek kode referral lewat validate_referral; preview murni dari
+     server Control (kontrak: docs/kontrak-diskon-referral.md).
+     Server yang memeriksa kode valid + aktif, bukan kode sendiri,
+     dan pembelian pertama, lalu menghitung referral_discount 5%.
+     Promo yang sudah terpakai ikut dikirim supaya rincian gabungan
+     (promo + referral + total akhir) tetap satu hitungan server.
+     Selama aksi ini belum terhubung di Edge Function produksi,
+     error apa pun selain "kode tidak bisa dipakai" dijawab jujur
+     sebagai belum terhubung — harga tidak dipotong client. */
+  async validateReferral(args: {
+    sessionToken?: string;
+    blueprintSlug: string;
+    package: PackageKey;
+    referralCode: string;
+    promoCode?: string;
+  }): Promise<ReferralPreview> {
+    const control = controlFor(args.blueprintSlug);
+    if (!control) throw new Error("Blueprint tidak dikenal.");
+    const referralCode = args.referralCode.trim().slice(0, 40);
+    if (!referralCode) throw new Error("Isi kode referralnya dulu ya.");
+    const profile = await currentProfile();
+    if (
+      profile?.referralCode.trim() &&
+      referralCode.toUpperCase() ===
+        profile.referralCode.trim().toUpperCase()
+    ) {
+      throw new Error(
+        "Kode referral ini milik akunmu sendiri, jadi tidak bisa dipakai untuk pesananmu sendiri. Kosongkan kolom kode referral, atau pakai kode dari orang yang mereferensikanmu ya.",
+      );
+    }
+    await requireCatalogPrice(control.key, args.package);
+    const promoCode = normalizePromoCode(args.promoCode ?? "");
+    let data: Record<string, unknown>;
+    try {
+      data = await callEdgeFunction(
+        "ide-bisnis-orders",
+        {
+          action: "validate_referral",
+          blueprint_key: control.key,
+          package_key: args.package,
+          referral_code: referralCode,
+          ...(promoCode ? { promo_code: promoCode } : {}),
+        },
+        (code) =>
+          ordersErrorMessage(code, REFERRAL_NOT_CONNECTED_MESSAGE),
+      );
+    } catch (e) {
+      if (
+        e instanceof EdgeFunctionError &&
+        (e.code === "referral_invalid" ||
+          e.code === "invalid_referral" ||
+          e.code === "referral_not_found" ||
+          e.code === "referral_own_code" ||
+          e.code === "referral_not_first_purchase")
+      ) {
+        throw new Error(REFERRAL_INVALID_MESSAGE);
+      }
+      /* Aksi belum dikenal server / respons tak terbaca = belum
+         terhubung, bukan kode pembeli yang salah. Sesi kedaluwarsa
+         dan origin tetap diteruskan apa adanya. */
+      if (
+        e instanceof Error &&
+        (e.message === SESSION_EXPIRED || e.message === ORIGIN_NOT_ALLOWED)
+      ) {
+        throw e;
+      }
+      throw new Error(REFERRAL_NOT_CONNECTED_MESSAGE);
+    }
+    const referral = asRecord(data.referral);
+    const source = Object.keys(referral).length > 0 ? referral : data;
+    const originalAmount =
+      priceOrNull(source.original_amount) ?? priceOrNull(source.originalAmount);
+    const referralDiscount =
+      priceOrNull(source.referral_discount) ??
+      priceOrNull(source.referralDiscount);
+    const finalAmount =
+      priceOrNull(source.final_amount) ??
+      priceOrNull(source.finalAmount) ??
+      priceOrNull(source.amount);
+    if (
+      originalAmount === null ||
+      referralDiscount === null ||
+      referralDiscount <= 0 ||
+      finalAmount === null
+    ) {
+      throw new Error(REFERRAL_NOT_CONNECTED_MESSAGE);
+    }
+    return {
+      referralCode:
+        nullText(source.referral_code) ??
+        nullText(source.referralCode) ??
+        nullText(source.code) ??
+        referralCode,
+      originalAmount,
+      referralDiscount,
+      promoDiscount:
+        priceOrNull(source.promo_discount) ??
+        priceOrNull(source.promoDiscount) ??
+        0,
+      finalAmount,
+    };
+  },
+
+  /* Buat pesanan lewat ide-bisnis-orders (create, termasuk
+     promo_code bila sudah terverifikasi); bukti yang dilampirkan
+     menyusul lewat upload_proof, gagal upload tidak membatalkan
+     pesanan. */
+  async createOrder(args: {
+    sessionToken?: string;
+    blueprintSlug: string;
+    package: PackageKey;
+    paymentMethod: "qris" | "transfer_bank";
+    referralCode?: string;
+    note?: string;
+    promoCode?: string;
+    proof?: ProofInput | null;
+  }): Promise<{
+    id: string;
+    orderRef: string;
+    status: OrderStatus;
+    amount: number | null;
+    amountBeforeDiscount: number | null;
+    promoCode: string;
+    promoDiscount: number;
+    referralDiscount: number;
+    proofError: string | null;
+  }> {
+    const profile = await currentProfile();
+    if (!profile) throw new Error(SESSION_EXPIRED);
+    const control = controlFor(args.blueprintSlug);
+    if (!control) throw new Error("Blueprint tidak dikenal.");
+    const referralCode = (args.referralCode ?? "").trim().slice(0, 40);
+    /* Kode referral milik sendiri tidak bisa dipakai untuk
+       pesanan sendiri — ditolak di sini sebelum diteruskan ke
+       Control (perbandingan tidak peka huruf besar/kecil). */
+    if (
+      referralCode &&
+      profile.referralCode.trim() &&
+      referralCode.toUpperCase() ===
+        profile.referralCode.trim().toUpperCase()
+    ) {
+      throw new Error(
+        "Kode referral ini milik akunmu sendiri, jadi tidak bisa dipakai untuk pesananmu sendiri. Kosongkan kolom kode referral, atau pakai kode dari orang yang mereferensikanmu ya.",
+      );
+    }
+    const note = (args.note ?? "").trim().slice(0, 300);
+    if (args.proof) validateProof(args.proof);
+    const promoCode = normalizePromoCode(args.promoCode ?? "");
+    const [{ entry, amount }, payment] = await Promise.all([
+      requireCatalogPrice(control.key, args.package),
+      fetchPaymentConfig(),
+    ]);
+    if (!payment.reachable) {
+      throw new Error(
+        "Data pembayaran dari Control lagi nggak bisa dibaca. Coba lagi sebentar ya.",
+      );
+    }
+    const methodAvailable =
+      args.paymentMethod === "qris"
+        ? payment.qris.available
+        : payment.bankTransfer.available;
+    if (!methodAvailable) {
+      throw new Error(
+        args.paymentMethod === "qris"
+          ? "QRIS belum tersedia — data QRIS belum diisi admin di Control. Pilih metode lain ya."
+          : "Transfer bank belum tersedia — data rekening belum diisi admin di Control. Pilih metode lain ya.",
+      );
+    }
+    const bundleApp: BundleApp | null =
+      args.package === "blueprint"
+        ? null
+        : (["kaki5", "laundry", "retail", "rosok"].includes(entry.bundleApp)
+            ? (entry.bundleApp as BundleApp)
+            : control.bundleApp);
+    const created = await callEdgeFunction(
+      "ide-bisnis-orders",
+      {
+        action: "create",
+        blueprint_key: control.key,
+        package_key: args.package,
+        payment_method: args.paymentMethod,
+        referral_code: referralCode,
+        note,
+        ...(promoCode ? { promo_code: promoCode } : {}),
+      },
+      (code) =>
+        ordersErrorMessage(
+          code,
+          "Pesanan gagal disimpan ke Control. Coba lagi sebentar ya.",
+        ),
+    );
+    let order = parseEdgeOrder(edgeOrderRecord(created), profile, {
+      blueprintKey: control.key,
+      packageKey: args.package,
+      bundleApp,
+      amount,
+      amountBeforeDiscount: amount,
+      promoCode,
+      promoDiscount: 0,
+      referralDiscount: 0,
+      paymentMethod: args.paymentMethod,
+      referralCode,
+      note,
+      status: "menunggu_pembayaran",
+    });
+    if (!order) {
+      throw new Error("Pesanan gagal disimpan ke Control. Coba lagi sebentar ya.");
+    }
+    let proofError: string | null = null;
+    if (args.proof) {
+      try {
+        const uploaded = await callEdgeFunction(
+          "ide-bisnis-orders",
+          {
+            action: "upload_proof",
+            order_id: order.id,
+            proof_base64: args.proof.dataBase64,
+          },
+          (code) =>
+            ordersErrorMessage(
+              code,
+              "Bukti bayar gagal diupload. Upload susulan dari Blueprint Saya ya.",
+            ),
+          60000,
+        );
+        const updated = parseEdgeOrder(edgeOrderRecord(uploaded), profile, {
+          blueprintKey: control.key,
+          packageKey: args.package,
+          bundleApp,
+          amount: order.amount,
+          amountBeforeDiscount: order.amountBeforeDiscount,
+          promoCode: order.promoCode,
+          promoDiscount: order.promoDiscount,
+          referralDiscount: order.referralDiscount,
+          paymentMethod: args.paymentMethod,
+          status: "menunggu_verifikasi",
+        });
+        if (updated && updated.id === order.id) order = updated;
+        else order = { ...order, status: "menunggu_verifikasi" };
+        proofUrlCache.delete(order.id);
+      } catch (e) {
+        proofError =
+          e instanceof Error
+            ? e.message
+            : "Bukti bayar gagal diupload. Upload susulan dari Blueprint Saya ya.";
+      }
+    }
+    return {
+      id: order.id,
+      orderRef: order.orderRef,
+      status: order.status,
+      amount: order.amount,
+      amountBeforeDiscount: order.amountBeforeDiscount,
+      promoCode: order.promoCode,
+      promoDiscount: order.promoDiscount,
+      referralDiscount: order.referralDiscount,
+      proofError,
+    };
+  },
+
+  async uploadPaymentProof(args: {
+    sessionToken?: string;
+    orderId: string;
+    proof: ProofInput;
+  }): Promise<{ ok: boolean; status: string }> {
+    const profile = await currentProfile();
+    if (!profile) throw new Error(SESSION_EXPIRED);
+    validateProof(args.proof);
+    const data = await callEdgeFunction(
+      "ide-bisnis-orders",
+      {
+        action: "upload_proof",
+        order_id: args.orderId,
+        proof_base64: args.proof.dataBase64,
+      },
+      (code) =>
+        ordersErrorMessage(
+          code,
+          "Upload bukti bayar ke Control gagal. Coba lagi sebentar ya.",
+        ),
+      60000,
+    );
+    proofUrlCache.delete(args.orderId);
+    const updated = parseEdgeOrder(edgeOrderRecord(data), profile, {
+      status: "menunggu_verifikasi",
+    });
+    return {
+      ok: true,
+      status:
+        orderStatusOrNull(data.status) ??
+        updated?.status ??
+        "menunggu_verifikasi",
+    };
+  },
+
+  /* Verifikasi / batalkan satu checklist lewat ide-bisnis-learning.
+     done=true hanya dari tombol akhir modal detail checklist dan
+     ditegakkan gerbang server; done=false tanpa gerbang. */
+  async toggleProgress(args: {
+    sessionToken?: string;
+    blueprintSlug: string;
+    itemKey: string;
+    done: boolean;
+  }): Promise<{ ok: boolean }> {
+    const control = controlFor(args.blueprintSlug);
+    if (!control) throw new Error("Blueprint tidak dikenal.");
+    await callEdgeFunction(
+      "ide-bisnis-learning",
+      {
+        action: args.done ? "verify_checklist" : "unverify_checklist",
+        blueprint_key: control.key,
+        item_key: args.itemKey,
+      },
+      (code, data) =>
+        learningErrorMessage(
+          code,
+          data,
+          args.done
+            ? "Checklist gagal diverifikasi selesai. Coba lagi sebentar ya."
+            : "Tanda selesai gagal dibatalkan. Coba lagi sebentar ya.",
+        ),
+    );
+    return { ok: true };
+  },
+
+  /* Simpan isian worksheet blueprint lewat ide-bisnis-learning
+     (semua blueprint; allowlist kolom + gerbang bab ditegakkan
+     server). Menyimpan tidak menandai checklist selesai; kolom
+     kosong menghapus baris dan mengosongkan kolom inti
+     membatalkan verifikasi item pemiliknya (server). */
+  async saveWorksheet(args: {
+    sessionToken?: string;
+    blueprintSlug: string;
+    entries: { fieldKey: string; value: string }[];
+  }): Promise<{ ok: boolean; saved: number }> {
+    const control = controlFor(args.blueprintSlug);
+    if (!control) throw new Error("Blueprint tidak dikenal.");
+    if (args.entries.length < 1 || args.entries.length > 80) {
+      throw new Error("Data worksheet tidak valid.");
+    }
+    for (const entry of args.entries) {
+      if (!/^[a-z0-9_]{1,60}$/.test(entry.fieldKey)) {
+        throw new Error("Kolom worksheet tidak valid.");
+      }
+      if (entry.value.length > 2000) {
+        throw new Error("Isian worksheet terlalu panjang (maks 2.000 karakter per kolom).");
+      }
+    }
+    const data = await callEdgeFunction(
+      "ide-bisnis-learning",
+      {
+        action: "save_worksheet",
+        blueprint_key: control.key,
+        entries: args.entries.map((entry) => ({
+          field_key: entry.fieldKey,
+          value: entry.value,
+        })),
+      },
+      (code, data) =>
+        learningErrorMessage(
+          code,
+          data,
+          "Isian worksheet gagal disimpan. Coba lagi sebentar ya.",
+        ),
+    );
+    return {
+      ok: true,
+      saved: typeof data.saved === "number" ? data.saved : 0,
+    };
+  },
+
+  /* Simpan salinan dokumen Template SOP yang disesuaikan pengguna
+     (judul, Tujuan, Kapan dipakai, judul bagian, poin-poin) per
+     blueprint+dokumen ke server mengikuti Akun Kasol, jadi ikut
+     antarperangkat. Hanya pemilik paket +Template terverifikasi
+     blueprint itu — gerbangnya ditegakkan server Edge Function dari
+     pesanan Control. Dokumen master tidak berubah. */
+  async saveTemplateEdit(args: {
+    sessionToken?: string;
+    blueprintSlug: string;
+    documentId: string;
+    content: TemplateEditContent;
+  }): Promise<{ ok: boolean; updatedAt: string }> {
+    assertTemplateTarget(args.blueprintSlug, args.documentId);
+    const content = parseTemplateEditContent(args.content);
+    if (!content) {
+      throw new Error(TEMPLATE_EDIT_INVALID);
+    }
+    const profile = await currentProfile().catch(() => null);
+    if (!profile) {
+      throw new Error("Masuk dulu dengan Akun Kasol untuk menyesuaikan dokumen.");
+    }
+    const saved = await saveTemplateEditToServer(
+      args.blueprintSlug,
+      args.documentId,
+      content,
+    );
+    // Salinan lokal lama dokumen ini sudah tergantikan salinan server
+    // hasil simpan eksplisit ini.
+    pruneLocalTemplateEdit(profile.gid, args.blueprintSlug, args.documentId);
+    return { ok: true, updatedAt: saved.updatedAt };
+  },
+
+  /* Kembalikan dokumen ke versi asli: hapus salinan akun ini untuk
+     dokumen itu di server. Gerbang paket yang sama di server. */
+  async resetTemplateEdit(args: {
+    sessionToken?: string;
+    blueprintSlug: string;
+    documentId: string;
+  }): Promise<{ ok: boolean }> {
+    assertTemplateTarget(args.blueprintSlug, args.documentId);
+    const profile = await currentProfile().catch(() => null);
+    if (!profile) {
+      throw new Error("Masuk dulu dengan Akun Kasol untuk menyesuaikan dokumen.");
+    }
+    const control = controlFor(args.blueprintSlug);
+    if (!control) throw new Error("Blueprint tidak dikenal.");
+    await callEdgeFunction(
+      "ide-bisnis-learning",
+      {
+        action: "reset_template_edit",
+        blueprint_key: control.key,
+        document_id: args.documentId,
+      },
+      (code, data) =>
+        templateEditErrorMessage(
+          code,
+          data,
+          "Dokumen gagal dikembalikan ke versi asli. Coba lagi sebentar ya.",
+        ),
+    );
+    pruneLocalTemplateEdit(profile.gid, args.blueprintSlug, args.documentId);
+    return { ok: true };
+  },
+  /* Tambah/hapus favorit blueprint akun yang sedang masuk
+     (wajib login). Jalur utama ide-bisnis-learning
+     toggle_favorite; selama aksi itu belum tersedia di
+     Control, favorit per akun disimpan di perangkat ini. */
+  async toggleFavorite(args: {
+    sessionToken?: string;
+    blueprintSlug: string;
+    favorite: boolean;
+  }): Promise<{ ok: boolean; favorite: boolean; favorites: string[] }> {
+    const control = controlFor(args.blueprintSlug);
+    if (!control) throw new Error("Blueprint tidak dikenal.");
+    const profile = await currentProfile().catch(() => null);
+    if (!profile) {
+      throw new Error(
+        "Sesi habis — masuk Akun Kasol dulu untuk menyimpan favorit ya.",
+      );
+    }
+    const gid = profile.gid || profile.wa;
+    const localNext = args.favorite
+      ? [
+          args.blueprintSlug,
+          ...readLocalFavorites(gid).filter((s) => s !== args.blueprintSlug),
+        ]
+      : readLocalFavorites(gid).filter((s) => s !== args.blueprintSlug);
+    try {
+      const data = await callEdgeFunction(
+        "ide-bisnis-learning",
+        {
+          action: "toggle_favorite",
+          blueprint_key: control.key,
+          favorite: args.favorite,
+        },
+        (code, errData) =>
+          learningErrorMessage(
+            code,
+            errData,
+            "Favorit gagal disimpan. Coba lagi sebentar ya.",
+          ),
+      );
+      const favorites = parseFavoriteSlugs(data.favorites) ?? localNext;
+      writeLocalFavorites(gid, favorites);
+      return { ok: true, favorite: args.favorite, favorites };
+    } catch (e) {
+      /* Aksi belum tersedia di Control (404 / kode tak dikenal):
+         simpan per akun di perangkat ini. Kegagalan sesi/origin/
+         rate-limit diteruskan apa adanya, tidak disamarkan. */
+      const unsupported =
+        e instanceof EdgeFunctionError &&
+        (e.status === 404 ||
+          e.code === "unknown_action" ||
+          e.code === "invalid_action" ||
+          e.code === "action_not_found" ||
+          e.code === "not_found" ||
+          e.code === "invalid_request");
+      if (!unsupported) throw e;
+      writeLocalFavorites(gid, localNext);
+      return { ok: true, favorite: args.favorite, favorites: localNext };
+    }
+  },
+
+  /* Status Mentor AI satu bab: gerbang akses bab mengikuti
+     paket/checklist, aktif lewat gateway AI bersama Control
+     atau jujur belum diaktifkan, sisa kuota akun ini. */
+  async mentorStatus(args: {
+    sessionToken?: string;
+    blueprintSlug: string;
+    chapterIndex: number;
+  }): Promise<MentorStatus> {
+    const gate = await mentorAccessFor(args.blueprintSlug, args.chapterIndex);
+    if (gate.access === "login") {
+      /* Tanpa sesi status gateway belum bisa dicek (kuota per
+         akun butuh JWT); gerbang masuk ditampilkan dulu. */
+      return {
+        enabled: true,
+        provider: null,
+        aiProvider: null,
+        aiTrial: false,
+        aiModel: null,
+        access: "login",
+        message: gate.message,
+        quota: null,
+      };
+    }
+    const gateway = await aiGatewayStatus();
+    if (!gateway.configured) {
+      return {
+        enabled: false,
+        provider: null,
+        aiProvider: null,
+        aiTrial: false,
+        aiModel: null,
+        access: "inactive",
+        message: MENTOR_INACTIVE_MESSAGE,
+        quota: gateway.quota,
+      };
+    }
+    if (gate.access === "ok" && gateway.quota && gateway.quota.remaining <= 0) {
+      return {
+        enabled: true,
+        provider: "gateway",
+        aiProvider: gateway.provider,
+        aiModel: gateway.model,
+        aiTrial: gateway.trial,
+        access: "kuota_habis",
+        message: `Jatah Mentor AI akunmu sudah habis (${gateway.quota.used} dari ${gateway.quota.total} pertanyaan terpakai). Materi, checklist, dan worksheet tetap bisa kamu kerjakan; jatah tambahan menyusul dari admin.`,
+        quota: gateway.quota,
+      };
+    }
+    return {
+      enabled: true,
+      provider: "gateway",
+      aiProvider: gateway.provider,
+      aiModel: gateway.model,
+      aiTrial: gateway.trial,
+      access: gate.access,
+      message: gate.message,
+      quota: gateway.quota,
+    };
+  },
+
+  /* Bertanya ke Mentor AI bab aktif lewat gateway Control.
+     Saran worksheet/SOP dikembalikan untuk ditinjau pengguna
+     sebelum diterapkan lewat saveWorksheet/saveTemplateEdit. */
+  async mentorAsk(args: {
+    sessionToken?: string;
+    blueprintSlug: string;
+    chapterIndex: number;
+    mode: MentorMode;
+    question: string;
+    context: MentorContext;
+    worksheetFields: MentorWorksheetField[];
+    history: { role: "user" | "mentor"; text: string }[];
+  }): Promise<MentorAnswer> {
+    const question = args.question.trim();
+    if (!question) throw new Error("Tulis pertanyaanmu dulu ya.");
+    if (question.length > 800) {
+      throw new Error("Pertanyaan maks 800 huruf ya.");
+    }
+    const gate = await mentorAccessFor(args.blueprintSlug, args.chapterIndex);
+    if (gate.access !== "ok") throw new Error(gate.message);
+    const worksheetFields = args.worksheetFields.slice(0, 40);
+    const history = args.history.slice(-8);
+    const cacheKey = mentorCacheKey({
+      blueprintSlug: args.blueprintSlug,
+      chapterIndex: args.chapterIndex,
+      mode: args.mode,
+      question,
+      worksheetFields,
+      history,
+    });
+    if (cacheKey) {
+      const cached = mentorAnswerCache.get(cacheKey);
+      if (cached && cached.expiresAt > Date.now()) {
+        const gateway = await aiGatewayStatus();
+        if (gateway.configured && gateway.quota) {
+          return {
+            ...cleanMentorAnswer(cached.answer, args.mode, worksheetFields),
+            quota: gateway.quota,
+            provider: "gateway",
+            aiProvider: cached.aiProvider ?? gateway.provider,
+            aiModel: cached.aiModel ?? gateway.model,
+            aiTrial: cached.aiTrial || gateway.trial,
+          };
+        }
+      }
+      if (cached) mentorAnswerCache.delete(cacheKey);
+    }
+    const prompt = buildMentorPrompt({
+      mode: args.mode,
+      question,
+      chapterIndex: args.chapterIndex,
+      context: args.context,
+      worksheetFields,
+      history,
+    });
+    let data: Record<string, unknown>;
+    try {
+      data = await callEdgeFunction(
+        AI_GATEWAY_FUNCTION,
+        {
+          action: "chat",
+          app: AI_GATEWAY_APP,
+          feature: "mentor",
+          mode: args.mode,
+          blueprint_slug: args.blueprintSlug,
+          chapter_index: args.chapterIndex,
+          system: MENTOR_SYSTEM,
+          prompt,
+          response_schema: AI_RESPONSE_SCHEMA,
+          max_output_tokens: args.mode === "sop" ? 2200 : 1200,
+          temperature: 0.4,
+        },
+        (code) =>
+          aiGatewayErrorMessage(
+            code,
+            "Mentor Kasol lagi nggak bisa menjawab. Kuotamu tidak terpotong — coba lagi sebentar ya.",
+          ),
+        60000,
+      );
+    } catch (e) {
+      if (e instanceof EdgeFunctionError && e.status === 404) {
+        throw new Error(MENTOR_INACTIVE_MESSAGE);
+      }
+      throw e;
+    }
+    const parsed = parseMentorAnswerBody(
+      data.answer ?? data.result ?? data.text ?? null,
+    );
+    if (!parsed) {
+      throw new Error(
+        "Jawaban Mentor AI lagi nggak rapi. Kuotamu tidak terpotong — coba tanya lagi ya.",
+      );
+    }
+    const cleaned = cleanMentorAnswer(parsed, args.mode, worksheetFields);
+    if (args.mode === "sop" && !cleaned.sop) {
+      throw new Error(
+        "Mentor AI belum berhasil menyusun draf SOP-nya. Kuotamu tidak terpotong — coba lagi ya.",
+      );
+    }
+    const aiProvider = nullText(data.provider)?.slice(0, 60) ?? null;
+    const aiModel = nullText(data.model);
+    const aiTrial = data.trial === true || data.provider_trial === true;
+    if (cacheKey) {
+      if (mentorAnswerCache.size >= 100) {
+        const oldest = mentorAnswerCache.keys().next().value;
+        if (oldest) mentorAnswerCache.delete(oldest);
+      }
+      mentorAnswerCache.set(cacheKey, {
+        expiresAt: Date.now() + MENTOR_CACHE_TTL_MS,
+        answer: cleaned,
+        aiProvider,
+        aiModel,
+        aiTrial,
+      });
+    }
+    const quota =
+      parseMentorQuota(data.quota) ??
+      (await aiGatewayStatus().catch(() => null))?.quota ?? {
+        total: 0,
+        used: 0,
+        remaining: 0,
+      };
+    return {
+      ...cleaned,
+      quota,
+      provider: "gateway",
+      aiProvider,
+      aiTrial,
+      aiModel,
+    };
+  },
+};
+
+export type ApiResponse<
+  T extends Record<string, (...args: never[]) => unknown>,
+  K extends keyof T,
+> = Awaited<ReturnType<T[K]>>;

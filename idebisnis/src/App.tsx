@@ -1,0 +1,11171 @@
+import {
+useEffect,
+useMemo,
+useRef,
+useState,
+type DragEvent as ReactDragEvent,
+type FormEvent,
+type InputHTMLAttributes,
+type KeyboardEvent as ReactKeyboardEvent,
+type PointerEvent as ReactPointerEvent,
+type ReactNode,
+} from "react";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { api, type ApiResponse } from "./api";
+import { LEGAL_PAGES, LegalPage, type LegalPageId } from "./legal";
+import { ALL_FAQS, FAQ_CATEGORIES, HOME_FAQS } from "./faq";
+import {
+BLUEPRINTS,
+allBlueprints,
+blueprintBySlug,
+registerDynamicBlueprints,
+PACKAGES,
+SELLABLE_PACKAGES,
+applyCmsContent,
+chapterCountFor,
+chapterRationaleFor,
+chaptersFor,
+modalLabel,
+worksheetFor,
+rupiah,
+type Blueprint,
+type Chapter,
+} from "./data";
+import {
+buildRecommendation,
+parseNum,
+type WsField,
+} from "./snack-box-worksheet";
+import { buildDimsumRecommendation } from "./dimsum-worksheet";
+import { buildKopiRecommendation } from "./kopi-worksheet";
+import {
+chapterTemplateDocuments,
+templateCountFor,
+templatesFor,
+type TemplateDocument,
+} from "./blueprint-templates";
+import { buildTemplatePdf } from "./template-pdf";
+/* Logo PT Mesin Kasir Solo (file dari pemilik 2026-12-12): lingkaran
+   oranye gradasi, sudut luar lingkaran transparan dari file aslinya,
+   dipakai apa adanya sebagai branding header — warna tidak diubah
+   mengikuti tema cyan-magenta. Turunan favicon/PWA di folder assets
+   yang sama, dipasang lewat index.html + branding.ts. */
+import kasirsoloLogo from "./assets/kasirsolo-logo";
+/* Ilustrasi 3D kartu Blueprint Saya di beranda (permintaan +
+   klarifikasi pemilik 2026-12-12): tiga isi paket dalam render clay
+   3D — buku materi blueprint, HP aplikasi kasir KasirSolo (generik,
+   tidak terpaku satu aplikasi bundle), dan dokumen SOP/template —
+   latar indigo + glow cyan-magenta selaras tema N2, dibuat dengan
+   media.generate_image dan disimpan sebagai aset milik artifact
+   (blueprint-package-3d.webp). Sama untuk semua blueprint karena
+   yang digambarkan isi paketnya, bukan jenis usahanya. */
+import blueprintPackage3d from "./assets/blueprint-package-3d";
+/* Avatar 3D Mentor AI halaman belajar (konsep disetujui pemilik
+   2026-12-12): maskot clay oranye khas Kasol ber-headset magenta,
+   mata cyan neon, memegang buku — dibuat media.generate_image,
+   disimpan aset milik artifact (mentor-avatar.webp 512px). */
+import mentorAvatar from "./assets/mentor-avatar";
+
+/* Batas kolom form (padanan skema aksi server preview; di beta
+   ditegakkan ulang api.ts + Edge Function Control). */
+const FIELDS = {
+  registerAccount: { name: { maxLength: 80, required: true }, pin: { maxLength: 6, required: true } },
+  loginAccount: { whatsapp: { maxLength: 20, required: true }, pin: { maxLength: 12, required: true } },
+  kodeUniversal: { code: { maxLength: 40 } },
+  createOrder: { note: { maxLength: 300 } },
+  saveTemplateEdit: { content: { title: { maxLength: 200, required: true }, purpose: { maxLength: 1000 }, useWhen: { maxLength: 1000 }, sections: { heading: { maxLength: 200, required: true }, items: { maxLength: 2000 } } } },
+  mentorAsk: { question: { maxLength: 800, required: true } },
+};
+async function fileToBase64(file: File): Promise<{ dataBase64: string; mimeType: string }> {
+  const buf = new Uint8Array(await file.arrayBuffer());
+  let bin = "";
+  for (let i = 0; i < buf.length; i += 0x8000) bin += String.fromCharCode(...buf.subarray(i, i + 0x8000));
+  return { dataBase64: btoa(bin), mimeType: file.type };
+}
+
+type State = ApiResponse<typeof api, "getState">;
+type Order = State["orders"][number];
+type Account = NonNullable<State["account"]>;
+
+const SESSION_KEY = "idebisnis-kasol-session";
+/* Simpan sesi (perbaikan 2026-12-12): token sesi perangkat disimpan
+   di DUA tempat — localStorage + cookie pihak pertama 30 hari —
+   dan dibaca dari mana pun yang masih ada, lalu ditulis balik ke
+   keduanya (saling menyembuhkan). Sebabnya: sesi terasa "tidak
+   tersimpan" bila salah satu penyimpanan dibersihkan browser /
+   tidak tersedia di konteks sematan, padahal sesi servernya masih
+   hidup 30 hari. Cookie-nya bukan HttpOnly (ditulis klien, paparan
+   sama seperti localStorage); tokennya buram dan hanya membuka
+   sesi perangkat ini. Bentuk token server 64 heksa — nilai simpanan
+   di luar bentuk itu diabaikan, bukan dikirim ke server. */
+const SESSION_COOKIE = "idebisnis_kasol_session";
+const SESSION_MAX_AGE_DAYS = 30;
+/* Di beta sesi sebenarnya adalah sesi Supabase Auth browser
+   (supabase.ts, tersimpan localStorage + cermin cookie); yang
+   disimpan di sini hanya penanda "sudah masuk" dari api.ts
+   (SESSION_MARKER) untuk query key + polling, bukan token.
+   Penanda yang sama disimpan di localStorage + cookie 30 hari
+   dan saling menyembuhkan seperti token preview. */
+const isSessionToken = (value: string | null | undefined): value is string =>
+  value === "akun-kasol";
+
+function readSessionCookie(): string {
+  try {
+    for (const part of document.cookie.split(";")) {
+      const [name, ...rest] = part.trim().split("=");
+      if (name === SESSION_COOKIE) {
+        const value = decodeURIComponent(rest.join("="));
+        return isSessionToken(value) ? value : "";
+      }
+    }
+  } catch {
+    /* cookie tidak tersedia di konteks ini */
+  }
+  return "";
+}
+
+function writeSessionCookie(token: string) {
+  try {
+    const secure = window.location.protocol === "https:" ? "; Secure" : "";
+    document.cookie = token
+      ? `${SESSION_COOKIE}=${encodeURIComponent(token)}; Path=/; Max-Age=${SESSION_MAX_AGE_DAYS * 24 * 60 * 60}; SameSite=Lax${secure}`
+      : `${SESSION_COOKIE}=; Path=/; Max-Age=0; SameSite=Lax${secure}`;
+  } catch {
+    /* cookie tidak tersedia di konteks ini */
+  }
+}
+
+/** Token tersimpan dari penyimpanan mana pun yang masih memegangnya. */
+function readStoredSessionToken(): string {
+  let fromStorage = "";
+  try {
+    const value = window.localStorage.getItem(SESSION_KEY);
+    if (isSessionToken(value)) fromStorage = value;
+  } catch {
+    /* localStorage tidak tersedia di konteks ini */
+  }
+  const token = fromStorage || readSessionCookie();
+  /* Sembuhkan penyimpanan yang kosong/berbeda supaya kunjungan
+     berikutnya tetap masuk walau salah satunya dibersihkan. */
+  if (token) persistSessionToken(token);
+  return token;
+}
+
+/** Tulis token ke kedua penyimpanan; kosong = hapus dari keduanya. */
+function persistSessionToken(token: string) {
+  try {
+    if (token) window.localStorage.setItem(SESSION_KEY, token);
+    else window.localStorage.removeItem(SESSION_KEY);
+  } catch {
+    /* localStorage tidak tersedia; cookie di bawah jadi sandaran */
+  }
+  writeSessionCookie(token);
+}
+type PackageId = (typeof PACKAGES)[number]["id"];
+type View =
+  | { name: "home"; anchor?: string }
+  | { name: "catalog"; modal?: number; q?: string }
+  | { name: "detail"; slug: string; pkg?: PackageId; tab?: "materi" | "template" }
+  | { name: "learn"; slug: string; chapter?: number }
+  | { name: "templates"; slug: string; doc?: string }
+  | { name: "checkout"; slug: string; pkg: PackageId }
+  | { name: "mine" }
+  | { name: "faq" }
+  | { name: "legal"; page: LegalPageId };
+
+const bySlug = (slug: string): Blueprint =>
+  blueprintBySlug(slug) ?? (BLUEPRINTS[0] as Blueprint);
+
+/* Blueprint dinamis dari katalog Control (konsep artikel): entri
+   berstatus tampil yang belum ada di BLUEPRINTS bawaan jadi kartu
+   dari metadata katalog apa adanya. Angka yang tidak ada di
+   katalog tampil "—" (tidak dikarang); materi/worksheet/SOP dari
+   konten CMS tayang slug yang sama. */
+function dynamicBlueprintFromCatalog(
+  entry: ApiResponse<typeof api, "getCatalog">["entries"][number],
+): Blueprint {
+  const mono = entry.name
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((w) => w[0]?.toUpperCase() ?? "")
+    .join("") || "IB";
+  const place =
+    entry.place === "Dari rumah" || entry.place === "Keliling"
+      ? entry.place
+      : "Perlu tempat";
+  return {
+    slug: entry.websiteSlug,
+    mono,
+    tile: "t2",
+    title: entry.name,
+    category: entry.category || "Lainnya",
+    tagline: entry.description || entry.name,
+    desc: entry.description || entry.name,
+    img: entry.imageUrl ?? blueprintPackage3d,
+    imgAlt: entry.name,
+    modalMin: 0,
+    modalMax: 0,
+    margin: "—",
+    bep: "—",
+    bepLabel: "Estimasi di materi",
+    balikModal: "—",
+    tempat: place,
+    waktuMulai: "—",
+    appName: entry.bundleApp || "kaki5",
+    appDesc: `Aplikasi bundle ${entry.bundleApp || "Kasol"} pendukung usaha ini.`,
+    pelanggan: "—",
+    produkInti: entry.name,
+    kanal: "—",
+    risiko: "—",
+    alat: [],
+    bahan: [],
+    calc: { bahan: 0, kemasan: 0, lain: 0, harga: 0, targetHari: 0, tetapBulan: 0, modal: 0, satuan: "unit" },
+  };
+}
+
+function packageName(id: PackageId): string {
+  return PACKAGES.find((p) => p.id === id)?.name ?? id;
+}
+
+function statusLabel(s: Order["status"]): string {
+  if (s === "terverifikasi") return "Terverifikasi";
+  if (s === "ditolak") return "Ditolak";
+  if (s === "dibatalkan") return "Dibatalkan";
+  if (s === "menunggu_pembayaran") return "Menunggu pembayaran";
+  return "Menunggu verifikasi";
+}
+
+/* Kunci progress outline bab khusus per blueprint memakai awalan v2-
+   supaya tanda selesai dari template generik 10 bab lama tidak ikut
+   menandai checklist baru yang isinya berbeda. Snack Box tidak
+   berubah strukturnya, kuncinya tetap bab<n>-<m>. Harus sama dengan
+   progressItemKey di server/src/actions.ts. */
+function progressItemKey(
+  b: Blueprint,
+  chapterIdx: number,
+  itemIdx: number,
+): string {
+  const prefix = b.slug === "snack-box-rumahan" ? "" : "v2-";
+  return `${prefix}bab${chapterIdx + 1}-${itemIdx + 1}`;
+}
+
+function progressPct(
+  b: Blueprint,
+  progress: State["progress"],
+  worksheet: State["worksheet"],
+): number {
+  const chapters = chaptersFor(b);
+  const total = chapters.reduce((n, c) => n + c.checklist.length, 0);
+  const verified = checklistGate(b, progress, worksheet).verifiedCounts.reduce(
+    (n, c) => n + c,
+    0,
+  );
+  return total ? Math.round((verified / total) * 100) : 0;
+}
+
+/* Bab yang sedang dikerjakan = bab belum-penuh paling awal menurut
+   gerbang checklist; kalau semua penuh, bab terakhir blueprint itu
+   (jumlahnya dinamis per blueprint). */
+function currentChapterNumber(
+  b: Blueprint,
+  progress: State["progress"],
+  worksheet: State["worksheet"],
+): number {
+  const chapters = chaptersFor(b);
+  const gate = checklistGate(b, progress, worksheet);
+  return gate.firstIncomplete >= 0 ? gate.firstIncomplete + 1 : chapters.length;
+}
+
+/* Gerbang berurutan step checklist & bab berbayar: verifikasi
+   checklist bab berikutnya hanya sesudah SEMUA item checklist bab
+   sebelumnya terverifikasi, dan verifikasi hanya dari tombol di akhir
+   modal detail checklist itu. Bab gratis (1–2) materinya tetap
+   terbuka dibaca sebagai preview gratis — yang terkunci step
+   checklist-nya dan bab berbayar berikutnya. Item worksheet Snack
+   Box terhitung terverifikasi hanya bila ditandai selesai DAN kolom
+   inti (*) tersimpan penuh — tanda selesai lama dengan data inti
+   bolong tidak membuka step/bab berikutnya. */
+function checklistGate(
+  b: Blueprint,
+  progress: State["progress"],
+  worksheet: State["worksheet"],
+) {
+  const chapters = chaptersFor(b);
+  const doneSet = new Set(
+    progress.filter((p) => p.blueprintSlug === b.slug && p.done).map((p) => p.itemKey),
+  );
+  const entries: Record<string, string> = {};
+  for (const row of worksheet) {
+    if (row.blueprintSlug === b.slug) entries[row.fieldKey] = row.value;
+  }
+  const itemVerified = (chapterIdx: number, itemIdx: number): boolean => {
+    if (!doneSet.has(progressItemKey(b, chapterIdx, itemIdx))) return false;
+    const group = (worksheetFor(b)[chapterIdx] ?? []).find(
+      (g) => g.checklistIndex === itemIdx,
+    );
+    return (group?.fields ?? [])
+      .filter((field) => field.required)
+      .every((field) => (entries[field.key] ?? "").trim());
+  };
+  const verifiedCounts = chapters.map(
+    (c, i) => c.checklist.filter((_, j) => itemVerified(i, j)).length,
+  );
+  const chapterFull = chapters.map(
+    (c, i) => c.checklist.length > 0 && verifiedCounts[i] === c.checklist.length,
+  );
+  /* Bab prasyarat yang mengunci bab i: bab belum-penuh paling awal
+     sebelum i; undefined berarti gerbang checklist terbuka. */
+  const prerequisiteFor = (i: number): number | undefined => {
+    for (let p = 0; p < i; p++) if (!chapterFull[p]) return p;
+    return undefined;
+  };
+  const firstIncomplete = chapterFull.findIndex((full) => !full);
+  return { doneSet, entries, itemVerified, verifiedCounts, chapterFull, prerequisiteFor, firstIncomplete };
+}
+
+/* Persen kolom worksheet terisi (semua blueprint), dari draft isian
+   yang sedang dibuka — kolom kosong tidak dihitung. */
+function worksheetFilledPct(
+  b: Blueprint,
+  entries: Record<string, string>,
+): number {
+  const fields = Object.values(worksheetFor(b)).flatMap((groups) =>
+    groups.flatMap((group) => group.fields),
+  );
+  if (fields.length === 0) return 0;
+  const filled = fields.filter((field) => (entries[field.key] ?? "").trim()).length;
+  return Math.round((filled / fields.length) * 100);
+}
+
+/* Hash routing, same screen names as the wireframe, so a refresh or a
+   shared link stays on the current page instead of bouncing to Beranda. */
+function viewToHash(v: View): string {
+  switch (v.name) {
+    case "home":
+      return "#beranda";
+    case "catalog":
+      return "#katalog";
+    case "detail":
+      return v.tab === "template"
+        ? v.pkg
+          ? `#detail/${v.slug}/${v.pkg}/template`
+          : `#detail/${v.slug}/template`
+        : v.pkg
+          ? `#detail/${v.slug}/${v.pkg}`
+          : `#detail/${v.slug}`;
+    case "learn":
+      return `#belajar/${v.slug}`;
+    case "templates":
+      return v.doc ? `#template/${v.slug}/${v.doc}` : `#template/${v.slug}`;
+    case "checkout":
+      return `#checkout/${v.slug}/${v.pkg}`;
+    case "mine":
+      return "#blueprint-saya";
+    case "faq":
+      return "#faq";
+    case "legal":
+      return `#${v.page}`;
+  }
+}
+
+/* Berbagi blueprint (keputusan pemilik 2026-12-12): tombol Bagikan
+   ikon 1:1 di kanan tombol hati pada kartu katalog dan foto halaman
+   detail membuka lembar berbagi custom. Tautan selalu menunjuk
+   domain publik idebisnis.kasirsolo.com dengan rute hash detail
+   blueprint itu — bukan alamat pratinjau yang sedang dibuka.
+   Pengguna yang masuk Akun Kasol otomatis membagikan tautan yang
+   membawa kode referralnya (?ref=MKS-… sebelum hash); yang belum
+   masuk membagikan tautan biasa tanpa kode. Kode dari tautan
+   berbagi yang dibuka pengunjung ditangkap sekali saat aplikasi
+   dimuat, disimpan di perangkat pengunjung, dan menjadi isi awal
+   kolom kode referral checkout supaya pembelian dari tautan itu
+   tercatat dengan kode pemilik tautan. */
+const PUBLIC_SITE_URL = "https://idebisnis.kasirsolo.com";
+const REFERRAL_STORAGE_KEY = "idebisnis-ref";
+
+function shareUrlFor(slug: string, referralCode: string | null): string {
+  const route = `#detail/${slug}`;
+  return referralCode
+    ? `${PUBLIC_SITE_URL}/?ref=${encodeURIComponent(referralCode)}${route}`
+    : `${PUBLIC_SITE_URL}/${route}`;
+}
+
+function capturedReferralCode(): string {
+  try {
+    return window.localStorage.getItem(REFERRAL_STORAGE_KEY) ?? "";
+  } catch {
+    return "";
+  }
+}
+
+function isPackageId(v: string | undefined): v is PackageId {
+  return PACKAGES.some((p) => p.id === v);
+}
+
+function hashToView(hash: string): View {
+  const [head, arg, arg2, arg3] = hash.replace(/^#/, "").split("/");
+  switch (head) {
+    case "katalog":
+      return { name: "catalog" };
+    case "detail":
+      /* Segmen "template" (dengan/tanpa paket di depannya) membuka
+         tab Template di detail — pengganti anchor blok template
+         lama yang sekarang hidup di panel tab itu. */
+      return {
+        name: "detail",
+        slug: arg && /^[a-z0-9][a-z0-9-]{0,79}$/.test(arg) ? arg : (BLUEPRINTS[0] as Blueprint).slug,
+        pkg: isPackageId(arg2) ? arg2 : undefined,
+        tab: arg2 === "template" || arg3 === "template" ? "template" : undefined,
+      };
+    case "belajar":
+      return { name: "learn", slug: arg && /^[a-z0-9][a-z0-9-]{0,79}$/.test(arg) ? arg : (BLUEPRINTS[0] as Blueprint).slug };
+    case "template":
+      return {
+        name: "templates",
+        slug: arg && /^[a-z0-9][a-z0-9-]{0,79}$/.test(arg) ? arg : (BLUEPRINTS[0] as Blueprint).slug,
+        doc: arg2 || undefined,
+      };
+    case "checkout":
+      return {
+        name: "checkout",
+        slug: arg && /^[a-z0-9][a-z0-9-]{0,79}$/.test(arg) ? arg : (BLUEPRINTS[0] as Blueprint).slug,
+        pkg: isPackageId(arg2) ? arg2 : "blueprint_app",
+      };
+    case "faq":
+      return { name: "faq" };
+    case "syarat":
+    case "refund":
+    case "privasi":
+      return { name: "legal", page: head };
+    case "blueprint-saya":
+    case "verifikasi":
+      // Verifikasi pembayaran sekarang di Control; hash lama mendarat
+      // di Blueprint Saya tempat status pesanan tampil.
+      return { name: "mine" };
+    default:
+      return { name: "home" };
+  }
+}
+
+/* Kalkulator HPP bukan halaman lagi: hash lama #kalkulator[/slug]
+   dialihkan membuka modal kalkulator yang sama di atas halaman
+   yang sedang dibuka, tanpa berpindah halaman. */
+function calcHash(hash: string): { slug?: string } | null {
+  const [head, arg] = hash.replace(/^#/, "").split("/");
+  if (head !== "kalkulator") return null;
+  return { slug: arg && /^[a-z0-9][a-z0-9-]{0,79}$/.test(arg) ? arg : undefined };
+}
+
+/* Scroll ke atas halaman. Yang benar-benar scroll di shell Muse bukan
+   window, melainkan wadah root [data-generated-space-root]
+   (position:fixed; overflow:auto di styles SDK) — window.scrollTo saja
+   tidak menggerakkan apa pun, jadi wadahnya yang di-scroll, window
+   tetap dipanggil sebagai cadangan. */
+function scrollPageTop() {
+  document
+    .querySelector("[data-generated-space-root]")
+    ?.scrollTo({ top: 0 });
+  window.scrollTo({ top: 0 });
+}
+
+type Theme = "light" | "dark";
+
+export function App() {
+  const [view, setView] = useState<View>(() =>
+    typeof window === "undefined" ? { name: "home" } : hashToView(window.location.hash),
+  );
+  /* Modal Kalkulator HPP: bisa dipanggil dari halaman mana pun
+     (nav/header, tombol Hitung HPP Sendiri di detail, CTA beranda,
+     footer) tanpa berpindah halaman. Komponennya tetap terpasang
+     supaya state/angka yang sudah diubah user tidak reset saat
+     modal ditutup lalu dibuka lagi. */
+  const [calcOpen, setCalcOpen] = useState<boolean>(
+    () => typeof window !== "undefined" && calcHash(window.location.hash) !== null,
+  );
+  const [calcPreset, setCalcPreset] = useState<string | undefined>(() =>
+    typeof window === "undefined" ? undefined : calcHash(window.location.hash)?.slug,
+  );
+  const openCalc = (slug?: string) => {
+    setCalcPreset(slug);
+    setCalcOpen(true);
+  };
+  const closeCalc = () => {
+    setCalcOpen(false);
+    // Hash lama #kalkulator dibersihkan supaya refresh tidak membuka
+    // modal lagi; halaman di bawahnya tetap halaman yang sama.
+    try {
+      if (calcHash(window.location.hash)) {
+        window.history.replaceState(null, "", viewToHash(view));
+      }
+    } catch {
+      /* hash persistence is best-effort */
+    }
+  };
+  /* Tema N2 neon cyan-magenta (keputusan pemilik 2026-12-11 malam):
+     gelap neon adalah default pengunjung baru; pilihan terang/gelap
+     yang tersimpan di perangkat tetap dihormati. */
+  const [theme, setTheme] = useState<Theme>(() => {
+    try {
+      return window.localStorage.getItem("idebisnis-theme") === "light" ? "light" : "dark";
+    } catch {
+      return "dark";
+    }
+  });
+
+  useEffect(() => {
+    document.documentElement.dataset.theme = theme;
+    try {
+      window.localStorage.setItem("idebisnis-theme", theme);
+    } catch {
+      /* theme persistence is best-effort */
+    }
+  }, [theme]);
+  const [token, setTokenState] = useState<string>(() => readStoredSessionToken());
+  const setToken = (next: string) => {
+    setTokenState(next);
+    persistSessionToken(next);
+  };
+  /* Masuk/keluar di tab lain ikut berlaku di tab ini (peristiwa
+     storage hanya datang dari tab lain, bukan tab sendiri). */
+  useEffect(() => {
+    const onStorage = (e: StorageEvent) => {
+      if (e.key !== SESSION_KEY && e.key !== null) return;
+      const next = isSessionToken(e.newValue) ? e.newValue : "";
+      setTokenState((current) => (current === next ? current : next));
+      writeSessionCookie(next);
+    };
+    window.addEventListener("storage", onStorage);
+    return () => window.removeEventListener("storage", onStorage);
+  }, []);
+  const state = useQuery({
+    queryKey: ["state", token],
+    queryFn: () => api.getState({ sessionToken: token }),
+    /* Status pesanan diubah admin di Control; polling berkala supaya
+       akses belajar terbuka sendiri sesudah terverifikasi tanpa
+       pembeli harus memuat ulang halaman. */
+    refetchInterval: token ? 30_000 : false,
+  });
+  /* Konten tayang Supabase CMS (aksi getCmsContent): di-polling
+     berkala supaya pembaruan materi di CMS langsung tampil tanpa
+     deploy dan tanpa memuat ulang halaman. Salinan terakhir yang
+     berhasil dimuat disimpan di perangkat dan diterapkan sejak
+     render pertama; bila CMS gagal dihubungi, versi tersimpan itu
+     (atau konten bawaan) tetap tampil dengan pemberitahuan jujur
+     di bawah header, bukan halaman kosong. Draft CMS tidak pernah
+     dikirim server ke klien. */
+  const cmsSignatureRef = useRef<string>("");
+  const [, setCmsRenderTick] = useState(0);
+  const applyCmsEntries = (
+    entries: Parameters<typeof applyCmsContent>[0],
+  ) => {
+    try {
+      const signature = applyCmsContent(entries);
+      if (signature !== cmsSignatureRef.current) {
+        cmsSignatureRef.current = signature;
+        setCmsRenderTick((tick) => tick + 1);
+      }
+    } catch {
+      /* Salinan perangkat rusak: abaikan, konten bawaan tampil. */
+      try {
+        window.localStorage.removeItem("idebisnis-cms-cache");
+      } catch {
+        /* cache cleanup is best-effort */
+      }
+    }
+  };
+  useState(() => {
+    try {
+      const raw = window.localStorage.getItem("idebisnis-cms-cache");
+      const cached: unknown = raw ? JSON.parse(raw) : null;
+      if (Array.isArray(cached)) {
+        cmsSignatureRef.current = applyCmsContent(
+          cached as Parameters<typeof applyCmsContent>[0],
+        );
+      }
+    } catch {
+      /* cache perangkat tidak terbaca: konten bawaan tampil */
+    }
+    return null;
+  });
+  const cms = useQuery({
+    queryKey: ["cms-content"],
+    queryFn: () => api.getCmsContent({}),
+    staleTime: 30_000,
+    refetchInterval: 60_000,
+  });
+  useEffect(() => {
+    if (!cms.data) return;
+    if (cms.data.reachable) {
+      applyCmsEntries(cms.data.entries);
+      try {
+        window.localStorage.setItem(
+          "idebisnis-cms-cache",
+          JSON.stringify(cms.data.entries),
+        );
+      } catch {
+        /* cache perangkat best-effort (kuota/privat) */
+      }
+    } else if (cms.data.entries.length > 0) {
+      /* Server menyajikan salinan cache terakhirnya. */
+      applyCmsEntries(cms.data.entries);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [cms.data]);
+  const cmsUnavailable =
+    cms.isError || (cms.data !== undefined && !cms.data.reachable);
+  /* Katalog dinamis: entri Control tampil yang belum dikenal jadi
+     blueprint tampil tanpa deploy (konsep artikel). */
+  const catalogRoot = useQuery({
+    queryKey: ["catalog"],
+    queryFn: () => api.getCatalog({}),
+    staleTime: 30_000,
+    refetchInterval: 60_000,
+  });
+  const dynamicSignatureRef = useRef<string>("");
+  useEffect(() => {
+    if (!catalogRoot.data?.reachable) return;
+    const dynamic = catalogRoot.data.entries
+      .filter(
+        (entry) =>
+          entry.status === "tampil" &&
+          !BLUEPRINTS.some((b) => b.slug === entry.websiteSlug),
+      )
+      .map(dynamicBlueprintFromCatalog);
+    const signature = registerDynamicBlueprints(dynamic);
+    if (signature !== dynamicSignatureRef.current) {
+      dynamicSignatureRef.current = signature;
+      setCmsRenderTick((tick) => tick + 1);
+    }
+  }, [catalogRoot.data]);
+  /* Mode preview draft CMS hanya aktif di deployment preview yang
+     menyetel IDE_BISNIS_CMS_DRAFT_PREVIEW; publik tidak pernah
+     menerima entri draft dari server. */
+  const cmsDraftPreview =
+    cms.data?.previewDrafts === true &&
+    cms.data.entries.some(
+      (entry) => entry.status !== "tayang" && entry.status !== "tampil",
+    );
+  const account = state.data?.account ?? null;
+  const orders = state.data?.orders ?? [];
+  const progress = state.data?.progress ?? [];
+  const worksheet = state.data?.worksheet ?? [];
+  /* Salinan dokumen Template SOP yang disesuaikan akun ini
+     (server, per akun+blueprint+dokumen; menyimpan hanya untuk
+     pemilik paket +Template terverifikasi); salinan lama di
+     localStorage perangkat tetap ditampilkan apa adanya. */
+  const templateEdits = state.data?.templateEdits ?? [];
+  /* Favorit blueprint milik akun yang sedang masuk (server, lewat
+     getState.favorites); tanpa login daftar ini kosong. */
+  const favoriteSlugs = state.data?.favorites ?? [];
+  /* Ringkasan referral akun (server, lewat getState.referral):
+     kode + tier fee bulanan per item (keputusan 2026-12-13) +
+     angka penjualan/fee bila Control sudah mengembalikan
+     datanya; tanpa login null. */
+  const referralSummary = state.data?.referral ?? null;
+
+  // Token tersimpan tapi sesi sudah tidak sah (kedaluwarsa/dicabut):
+  // bersihkan supaya UI kembali ke keadaan belum masuk. Hanya dari
+  // hasil ambil data yang sudah selesai untuk token ini — kegagalan
+  // jaringan sesaat tidak menghapus sesi yang tersimpan.
+  useEffect(() => {
+    if (token && state.isSuccess && !state.isFetching && !state.data.account) {
+      setToken("");
+    }
+    /* Sesi Supabase Auth masih hidup (mis. penanda perangkat
+       terhapus tapi sesi tersimpan sembuh dari cookie): pulihkan
+       penanda supaya polling + query key kembali normal. */
+    if (!token && state.isSuccess && state.data.account) {
+      setToken("akun-kasol");
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [token, state.isSuccess, state.isFetching, state.data]);
+  const activeSlugs = useMemo(
+    () => new Set(orders.filter((o) => o.status === "terverifikasi").map((o) => o.blueprintSlug)),
+    [orders],
+  );
+  const pendingSlugs = useMemo(
+    () =>
+      new Set(
+        orders
+          .filter(
+            (o) =>
+              o.status === "menunggu_pembayaran" ||
+              o.status === "menunggu_verifikasi",
+          )
+          .map((o) => o.blueprintSlug),
+      ),
+    [orders],
+  );
+  /* Perpustakaan Template SOP terbuka penuh hanya untuk blueprint
+     yang pesanan paket blueprint_app_template-nya terverifikasi di
+     Control; sebelum itu dokumen pertama tiap blueprint terbuka
+     sebagai contoh. */
+  const templateSlugs = useMemo(
+    () =>
+      new Set(
+        orders
+          .filter(
+            (o) =>
+              o.status === "terverifikasi" &&
+              o.package === "blueprint_app_template",
+          )
+          .map((o) => o.blueprintSlug),
+      ),
+    [orders],
+  );
+  const pendingTemplateSlugs = useMemo(
+    () =>
+      new Set(
+        orders
+          .filter(
+            (o) =>
+              (o.status === "menunggu_pembayaran" ||
+                o.status === "menunggu_verifikasi") &&
+              o.package === "blueprint_app_template",
+          )
+          .map((o) => o.blueprintSlug),
+      ),
+    [orders],
+  );
+
+  const go = (v: View) => {
+    setView(v);
+    const hash = viewToHash(v);
+    if (window.location.hash !== hash) {
+      try {
+        window.location.hash = hash;
+      } catch {
+        /* hash is best-effort */
+      }
+    }
+    if (v.name === "home" && v.anchor) {
+      window.setTimeout(() => {
+        document.getElementById(v.anchor as string)?.scrollIntoView({ behavior: "smooth" });
+      }, 60);
+    }
+    /* Selain lompat anchor yang memang dituju, scroll ke atas diatur
+       effect di bawah setiap view berganti. */
+  };
+
+  /* Setiap berpindah halaman otomatis scroll ke atas — termasuk lewat
+     tombol back/forward browser (hashchange) yang tidak melewati go().
+     scrollRestoration manual supaya browser tidak mengembalikan posisi
+     scroll lama sesudahnya. Satu-satunya pengecualian: lompat anchor
+     di beranda (mis. FAQ), yang memang menuju bagian itu. */
+  useEffect(() => {
+    try {
+      window.history.scrollRestoration = "manual";
+    } catch {
+      /* scroll restoration is best-effort */
+    }
+    if (view.name === "home" && view.anchor) return;
+    scrollPageTop();
+    window.requestAnimationFrame(scrollPageTop);
+  }, [view]);
+
+  useEffect(() => {
+    const onHash = () => {
+      const calc = calcHash(window.location.hash);
+      if (calc) {
+        setCalcPreset(calc.slug);
+        setCalcOpen(true);
+        return;
+      }
+      setCalcOpen(false);
+      setView((cur) => {
+        const next = hashToView(window.location.hash);
+        return viewToHash(next) === viewToHash(cur) ? cur : next;
+      });
+    };
+    window.addEventListener("hashchange", onHash);
+    return () => window.removeEventListener("hashchange", onHash);
+  }, []);
+
+  /* Pilihan paket dinamis per blueprint: klik user di detail langsung
+     jadi paket terpilih, dan pilihan yang sama terbawa ke preview,
+     checkout, dan balik lagi ke detail (tidak reset ke default). */
+  const [pkgBySlug, setPkgBySlug] = useState<Record<string, PackageId>>({});
+  const pkgFor = (slug: string, fromView?: PackageId): PackageId =>
+    pkgBySlug[slug] ?? fromView ?? "blueprint_app";
+  /* Modul perbandingan blueprint (keputusan pemilik 2026-12-11):
+     maks 3 blueprint dipilih dari tombol Bandingkan di kartu katalog
+     (dan kartu unggulan beranda, komponen kartu yang sama); pilihan
+     disimpan di perangkat supaya bertahan saat pindah
+     katalog/detail dan kembali, tray melayang + tabel perbandingan
+     membaca state yang sama. Memilih blueprint ke-4 ditolak dengan
+     toast custom, bukan diam-diam mengganti pilihan lama. */
+  const [compareSlugs, setCompareSlugs] = useState<string[]>(() => {
+    try {
+      const raw = window.localStorage.getItem("idebisnis-compare");
+      const parsed: unknown = raw ? JSON.parse(raw) : [];
+      if (!Array.isArray(parsed)) return [];
+      return parsed
+        .filter(
+          (s): s is string =>
+            typeof s === "string" && /^[a-z0-9][a-z0-9-]{0,79}$/.test(s),
+        )
+        .filter((s, i, arr) => arr.indexOf(s) === i)
+        .slice(0, 3);
+    } catch {
+      return [];
+    }
+  });
+  const [compareOpen, setCompareOpen] = useState(false);
+  const [notice, setNotice] = useState("");
+  const noticeTimer = useRef<number | undefined>(undefined);
+  useEffect(() => {
+    try {
+      window.localStorage.setItem("idebisnis-compare", JSON.stringify(compareSlugs));
+    } catch {
+      /* compare persistence is best-effort */
+    }
+  }, [compareSlugs]);
+  const showNotice = (message: string) => {
+    setNotice(message);
+    window.clearTimeout(noticeTimer.current);
+    noticeTimer.current = window.setTimeout(() => setNotice(""), 4500);
+  };
+  const toggleCompare = (slug: string) => {
+    if (compareSlugs.includes(slug)) {
+      setCompareSlugs(compareSlugs.filter((s) => s !== slug));
+      return;
+    }
+    if (compareSlugs.length >= 3) {
+      showNotice(
+        "Maksimal 3 blueprint untuk dibandingkan. Hapus salah satu pilihan dulu, baru pilih blueprint lain.",
+      );
+      return;
+    }
+    setCompareSlugs([...compareSlugs, slug]);
+  };
+  const removeCompare = (slug: string) =>
+    setCompareSlugs(compareSlugs.filter((s) => s !== slug));
+  const clearCompare = () => {
+    setCompareSlugs([]);
+    setCompareOpen(false);
+  };
+  /* Favorit blueprint (keputusan pemilik 2026-12-12): tombol hati
+     1:1 di kartu katalog (termasuk kartu unggulan beranda, komponen
+     yang sama) WAJIB login Akun Kasol dulu — klik saat belum masuk
+     membuka modal masuk, dan sesudah masuk blueprint itu otomatis
+     ditambahkan. Favorit tersimpan per akun di server (tabel
+     favorites lewat toggleFavorite/getState) dan tampil di
+     dashboard Blueprint Saya, bukan lagi di localStorage perangkat;
+     favorit perangkat lama tidak dimigrasikan ke akun mana pun dan
+     kuncinya dibersihkan supaya tidak membingungkan. */
+  const queryClient = useQueryClient();
+  useEffect(() => {
+    try {
+      window.localStorage.removeItem("idebisnis-favorites");
+    } catch {
+      /* legacy favorite cleanup is best-effort */
+    }
+  }, []);
+  type FavoriteTarget = { slug: string; favorite: boolean };
+  /* Target modal masuk karena klik favorit saat belum login. */
+  const [favoriteLoginTarget, setFavoriteLoginTarget] =
+    useState<FavoriteTarget | null>(null);
+  /* Favorit yang menunggu akun terbaca sesudah masuk dari modal,
+     lalu diterapkan otomatis oleh effect di bawah. */
+  const [pendingFavorite, setPendingFavorite] =
+    useState<FavoriteTarget | null>(null);
+  const favoriteMutation = useMutation({
+    mutationFn: (target: FavoriteTarget) =>
+      api.toggleFavorite({
+        sessionToken: token,
+        blueprintSlug: target.slug,
+        favorite: target.favorite,
+      }),
+    onMutate: async (target) => {
+      await queryClient.cancelQueries({ queryKey: ["state", token] });
+      const previous = queryClient.getQueryData<State>(["state", token]);
+      if (previous) {
+        queryClient.setQueryData<State>(["state", token], {
+          ...previous,
+          favorites: target.favorite
+            ? [target.slug, ...previous.favorites.filter((s) => s !== target.slug)]
+            : previous.favorites.filter((s) => s !== target.slug),
+        });
+      }
+      return { previous };
+    },
+    onSuccess: (res, target) => {
+      const current = queryClient.getQueryData<State>(["state", token]);
+      if (current) {
+        queryClient.setQueryData<State>(["state", token], {
+          ...current,
+          favorites: res.favorites,
+        });
+      }
+      showNotice(
+        target.favorite
+          ? `${bySlug(target.slug).title} ditambahkan ke favorit — tersimpan di Blueprint Saya.`
+          : `${bySlug(target.slug).title} dihapus dari favorit.`,
+      );
+    },
+    onError: (e, target, context) => {
+      if (context?.previous) {
+        queryClient.setQueryData<State>(["state", token], context.previous);
+      }
+      const message =
+        e instanceof Error
+          ? e.message
+          : "Favorit gagal disimpan. Coba lagi sebentar ya.";
+      if (message.includes("Sesi habis")) {
+        /* Sesi kedaluwarsa di tengah klik: minta masuk lagi, target
+           favoritnya diterapkan sesudah masuk seperti klik awal. */
+        setFavoriteLoginTarget(target);
+      } else {
+        showNotice(message);
+      }
+    },
+    onSettled: () => {
+      queryClient.invalidateQueries({ queryKey: ["state"] });
+    },
+  });
+  const toggleFavorite = (slug: string) => {
+    const target: FavoriteTarget = {
+      slug,
+      favorite: !favoriteSlugs.includes(slug),
+    };
+    if (!account) {
+      setFavoriteLoginTarget(target);
+      return;
+    }
+    /* Klik beruntun pada hati yang sama saat simpan berjalan diabaikan
+       supaya urutan simpan ke server tidak saling menimpa. */
+    if (
+      favoriteMutation.isPending &&
+      favoriteMutation.variables?.slug === slug
+    ) {
+      return;
+    }
+    favoriteMutation.mutate(target);
+  };
+  useEffect(() => {
+    if (!account || !pendingFavorite) return;
+    const target = pendingFavorite;
+    setPendingFavorite(null);
+    favoriteMutation.mutate(target);
+    // favoriteMutation berubah tiap render; effect ini hanya jalan
+    // saat akun terbaca / target pending berubah.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [account, pendingFavorite]);
+  /* Berbagi blueprint: slug yang sedang dibuka lembar baginya
+     (ShareModal di akar aplikasi, sama seperti modal masuk
+     favorit). Kode referral dibaca dari akun yang sedang masuk
+     saat modal dirender — belum masuk berarti berbagi biasa. */
+  const [shareTarget, setShareTarget] = useState<string | null>(null);
+  const openShare = (slug: string) => setShareTarget(slug);
+  /* Tangkap kode referral dari tautan berbagi yang dibuka
+     pengunjung (?ref=…): bentuknya divalidasi longgar mengikuti
+     pola kode MKS-…, lalu disimpan di perangkat supaya tetap
+     terbawa sampai checkout walau pengunjung berpindah halaman
+     dulu. Tautan tanpa kode tidak menghapus kode yang sudah
+     tertangkap sebelumnya. */
+  useEffect(() => {
+    try {
+      const ref = new URLSearchParams(window.location.search)
+        .get("ref")
+        ?.trim()
+        .toUpperCase();
+      if (ref && /^[A-Z0-9-]{3,40}$/.test(ref)) {
+        window.localStorage.setItem(REFERRAL_STORAGE_KEY, ref);
+      }
+    } catch {
+      /* referral capture is best-effort */
+    }
+  }, []);
+
+  const choosePkg = (slug: string, pkg: PackageId) => {
+    setPkgBySlug((cur) => (cur[slug] === pkg ? cur : { ...cur, [slug]: pkg }));
+    // Hash ikut pilihan terakhir (replaceState, tanpa hashchange) supaya
+    // refresh di detail/checkout mempertahankan paket terpilih user.
+    try {
+      if (view.name === "detail" || view.name === "checkout") {
+        window.history.replaceState(null, "", `#${view.name}/${slug}/${pkg}`);
+      }
+    } catch {
+      /* hash persistence is best-effort */
+    }
+  };
+
+  return (
+    <div className={`min-h-screen${compareSlugs.length > 0 ? " has-compare-tray" : ""}`}>
+      <div className="wrap">
+        <div className="site-frame">
+          <Header
+            view={view}
+            go={go}
+            account={account}
+            theme={theme}
+            onToggleTheme={() => setTheme((t) => (t === "dark" ? "light" : "dark"))}
+          />
+          {cmsDraftPreview && (
+            <div className="cms-stale-banner" role="status">
+              <span>
+                Mode preview CMS: draft yang belum tayang ikut tampil
+                di preview ini. Publik hanya melihat yang tayang.
+              </span>
+            </div>
+          )}
+          {cmsUnavailable && (
+            <div className="cms-stale-banner" role="status">
+              <span>
+                Konten terbaru belum bisa dimuat. Yang tampil versi
+                tersimpan terakhir.
+              </span>
+              <button
+                type="button"
+                className="btn btn-ghost btn-sm"
+                onClick={() => cms.refetch()}
+                aria-label="Coba muat ulang konten terbaru"
+              >
+                Coba lagi
+              </button>
+            </div>
+          )}
+          <main key={`${view.name}-${"slug" in view ? view.slug : ""}`} className="screen-anim">
+            {state.isPending ? (
+              <PageSkeleton />
+            ) : state.error ? (
+              <div className="section" style={{ textAlign: "center" }}>
+                <p style={{ color: "var(--muted)" }}>Data gagal dimuat.</p>
+                <button
+                  type="button"
+                  onClick={() => state.refetch()}
+                  className="btn btn-deep"
+                  style={{ marginTop: 12 }}
+                >
+                  Coba lagi
+                </button>
+              </div>
+            ) : view.name === "home" ? (
+              <Home go={go} onOpenCalc={() => openCalc()} account={account} orders={orders} activeSlugs={activeSlugs} compareSlugs={compareSlugs} onToggleCompare={toggleCompare} favoriteSlugs={favoriteSlugs} onToggleFavorite={toggleFavorite} onShare={openShare} />
+            ) : view.name === "catalog" ? (
+              <Catalog
+                go={go}
+                account={account}
+                activeSlugs={activeSlugs}
+                pendingSlugs={pendingSlugs}
+                initialModal={view.modal}
+                initialQ={view.q}
+                compareSlugs={compareSlugs}
+                onToggleCompare={toggleCompare}
+                favoriteSlugs={favoriteSlugs}
+                onToggleFavorite={toggleFavorite}
+                onShare={openShare}
+              />
+            ) : view.name === "detail" ? (
+              <Detail
+                key={view.slug}
+                b={bySlug(view.slug)}
+                initialTab={view.tab}
+                pkg={pkgFor(view.slug, view.pkg)}
+                onPkgChange={(pkg) => choosePkg(view.slug, pkg)}
+                go={go}
+                onOpenCalc={openCalc}
+                active={activeSlugs.has(view.slug)}
+                pending={pendingSlugs.has(view.slug)}
+                templateActive={templateSlugs.has(view.slug)}
+                pendingTemplate={pendingTemplateSlugs.has(view.slug)}
+                progress={progress}
+                worksheet={worksheet}
+                templateEdits={templateEdits}
+                favorite={favoriteSlugs.includes(view.slug)}
+                favoriteNeedsLogin={!account}
+                onToggleFavorite={toggleFavorite}
+                onShare={openShare}
+              />
+            ) : view.name === "learn" ? (
+              <Learn
+                b={bySlug(view.slug)}
+                go={go}
+                account={account}
+                token={token}
+                active={activeSlugs.has(view.slug)}
+                pending={pendingSlugs.has(view.slug)}
+                progress={progress}
+                worksheet={worksheet}
+                templateActive={templateSlugs.has(view.slug)}
+                pkg={pkgFor(view.slug)}
+                initialChapter={view.chapter}
+              />
+            ) : view.name === "templates" ? (
+              <TemplateLibrary
+                b={bySlug(view.slug)}
+                go={go}
+                account={account}
+                token={token}
+                templateActive={templateSlugs.has(view.slug)}
+                pendingTemplate={pendingTemplateSlugs.has(view.slug)}
+                initialDocId={view.doc}
+                templateEdits={templateEdits}
+              />
+            ) : view.name === "checkout" ? (
+              <Checkout
+                b={bySlug(view.slug)}
+                pkg={pkgFor(view.slug, view.pkg)}
+                go={go}
+                account={account}
+                token={token}
+                onAuth={setToken}
+              />
+            ) : view.name === "faq" ? (
+              <FaqPage go={go} />
+            ) : view.name === "legal" ? (
+              <LegalPage
+                page={view.page}
+                onBack={() => {
+                  // Kembali ke halaman sebelumnya (mis. checkout atau
+                  // footer halaman asal) lewat riwayat hash; tanpa
+                  // riwayat, mendarat di beranda.
+                  if (window.history.length > 1) window.history.back();
+                  else go({ name: "home" });
+                }}
+                onNavigate={(page) => go({ name: "legal", page })}
+              />
+            ) : view.name === "mine" ? (
+              <Mine
+                go={go}
+                account={account}
+                token={token}
+                onAuth={setToken}
+                orders={orders}
+                ordersError={state.data?.ordersError ?? null}
+                ordersErrorKind={state.data?.ordersErrorKind ?? null}
+                onRetryOrders={() => state.refetch()}
+                progress={progress}
+                worksheet={worksheet}
+                favoriteSlugs={favoriteSlugs}
+                onToggleFavorite={toggleFavorite}
+                referral={referralSummary}
+              />
+            ) : null}
+          </main>
+          <footer className="foot">
+            <span className="foot-legal">
+              <button type="button" onClick={() => go({ name: "faq" })}>FAQ</button>
+              {LEGAL_PAGES.map((item) => (
+                <span key={item.id}>
+                  {" · "}
+                  <button
+                    type="button"
+                    onClick={() => go({ name: "legal", page: item.id })}
+                  >
+                    {item.label}
+                  </button>
+                </span>
+              ))}
+            </span>
+          </footer>
+          <CalculatorModal open={calcOpen} presetSlug={calcPreset} onClose={closeCalc} go={go} />
+          {favoriteLoginTarget && (
+            <FavoriteLoginModal
+              target={favoriteLoginTarget}
+              onClose={() => setFavoriteLoginTarget(null)}
+              onAuth={(nextToken) => {
+                setToken(nextToken);
+                setPendingFavorite(favoriteLoginTarget);
+                setFavoriteLoginTarget(null);
+              }}
+              go={(v) => {
+                setFavoriteLoginTarget(null);
+                go(v);
+              }}
+            />
+          )}
+          {shareTarget && (
+            <ShareModal
+              b={bySlug(shareTarget)}
+              referralCode={account?.referralCode ? account.referralCode : null}
+              onClose={() => setShareTarget(null)}
+              onCopied={() => showNotice("Tautan blueprint disalin.")}
+            />
+          )}
+          {notice && (
+            <div className="compare-toast" role="alert">
+              <span>{notice}</span>
+              <button
+                type="button"
+                aria-label="Tutup pemberitahuan"
+                onClick={() => setNotice("")}
+              >
+                ×
+              </button>
+            </div>
+          )}
+          {compareSlugs.length > 0 && !compareOpen && (
+            <CompareTray
+              slugs={compareSlugs}
+              onRemove={removeCompare}
+              onClear={clearCompare}
+              onOpen={() => setCompareOpen(true)}
+            />
+          )}
+          <CompareModal
+            open={compareOpen}
+            slugs={compareSlugs}
+            onClose={() => setCompareOpen(false)}
+            go={go}
+          />
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function Header({
+  view,
+  go,
+  account,
+  theme,
+  onToggleTheme,
+}: {
+  view: View;
+  go: (v: View) => void;
+  account: Account | null;
+  theme: Theme;
+  onToggleTheme: () => void;
+}) {
+  /* Kalkulator Untung sengaja tidak ada di navigasi header (keputusan
+     pemilik 2026-12-11); modalnya tetap bisa dipanggil dari CTA
+     beranda, detail blueprint, dan footer. */
+  /* Ikon per menu untuk navigasi bawah mobile (keputusan pemilik
+     2026-12-12): rumah = Beranda, grid = Katalog Ide, checklist
+     langkah = Cara Kerja, orang = Blueprint Saya. Di desktop ikon
+     disembunyikan CSS, navigasi header tetap teks seperti semula. */
+  const navIcon = (paths: ReactNode) => (
+    <svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      {paths}
+    </svg>
+  );
+  const items: { label: string; short: string; icon: ReactNode; view: View; match: string[] }[] = [
+    {
+      label: "Beranda", short: "Awal", view: { name: "home" }, match: ["home"],
+      icon: navIcon(<><path d="m3 10.5 9-7.5 9 7.5" /><path d="M5 9.5V21h14V9.5" /><path d="M9.5 21v-6h5v6" /></>),
+    },
+    {
+      label: "Katalog Ide", short: "Katalog", view: { name: "catalog" }, match: ["catalog", "detail"],
+      icon: navIcon(<><rect x="3" y="3" width="7" height="7" rx="1.5" /><rect x="14" y="3" width="7" height="7" rx="1.5" /><rect x="3" y="14" width="7" height="7" rx="1.5" /><rect x="14" y="14" width="7" height="7" rx="1.5" /></>),
+    },
+    {
+      label: "Cara Kerja", short: "Cara", view: { name: "home", anchor: "cara-kerja" }, match: [],
+      icon: navIcon(<><path d="m3 6 2 2 4-4" /><path d="M13 6h8" /><path d="m3 12 2 2 4-4" /><path d="M13 12h8" /><path d="m3 18 2 2 4-4" /><path d="M13 18h8" /></>),
+    },
+    {
+      label: "Blueprint Saya", short: "Saya", view: { name: "mine" }, match: ["mine", "learn", "templates", "checkout"],
+      icon: navIcon(<><circle cx="12" cy="12" r="9" /><circle cx="12" cy="10" r="3.2" /><path d="M6 18.5c1.2-2 3.4-3 6-3s4.8 1 6 3" /></>),
+    },
+  ];
+  return (
+    <header className="nav">
+      <button type="button" className="logo" onClick={() => go({ name: "home" })} aria-label="IdeBisnis — ke Beranda">
+        <img className="logo-img" src={kasirsoloLogo} alt="Logo PT Mesin Kasir Solo" width={40} height={40} />
+        <span className="logo-text">IdeBisnis<small>by KasirSolo</small></span>
+      </button>
+      <nav aria-label="Navigasi utama" className="pb-safe">
+        {items.map((it) => (
+          <button
+            key={it.label}
+            type="button"
+            onClick={() => go(it.view)}
+            aria-label={it.label}
+            aria-current={it.match.includes(view.name) ? "page" : undefined}
+            className={it.match.includes(view.name) ? "on" : undefined}
+          >
+            <span className="nav-icon" aria-hidden="true">{it.icon}</span>
+            <span className="nav-label-full" aria-hidden="true">{it.label}</span>
+            <span className="nav-label-short" aria-hidden="true">{it.short}</span>
+          </button>
+        ))}
+      </nav>
+      <button
+        type="button"
+        className="theme-toggle tooltip-below"
+        onClick={onToggleTheme}
+        aria-pressed={theme === "dark"}
+        aria-label={theme === "dark" ? "Ganti ke tema terang" : "Ganti ke tema gelap"}
+        data-tooltip={theme === "dark" ? "Tema terang" : "Tema gelap"}
+      >
+        {theme === "dark" ? (
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
+            <circle cx="12" cy="12" r="4" />
+            <path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4" />
+          </svg>
+        ) : (
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8Z" />
+          </svg>
+        )}
+      </button>
+      <button
+        type="button"
+        className="btn btn-lime btn-sm"
+        onClick={() => go({ name: "mine" })}
+        aria-label={
+          account
+            ? `Akun Kasol ${account.name} — ke Blueprint Saya`
+            : "Masuk dengan Akun Kasol"
+        }
+      >
+        <span className="nav-cta-full" aria-hidden="true">
+          {account ? `Halo, ${account.name.split(/\s+/)[0]}` : "Masuk · Akun Kasol"}
+        </span>
+        <span className="nav-cta-short" aria-hidden="true">
+          {account ? account.name.split(/\s+/)[0] : "Masuk"}
+        </span>
+      </button>
+    </header>
+  );
+}
+
+/* Objek interaktif custom (keputusan pemilik 2026-12-11): jangan pakai
+   objek bawaan browser apa adanya — select, checkbox, radio, date/time,
+   file upload, range, search, number, details/summary, dialog, alert/
+   confirm/prompt, dan tooltip title. Fitur baru wajib memakai komponen
+   custom di bawah ini atau membuat komponen setara dengan tampilan,
+   keyboard, dan aria yang sama-sama custom. Input teks/textarea tetap
+   memakai elemen dasar untuk editing, tetapi tampilannya, fokus,
+   autofill, placeholder, dan tombol pendampingnya custom. */
+
+function SearchField({
+  value,
+  onChange,
+  placeholder,
+  ariaLabel,
+}: {
+  value: string;
+  onChange: (value: string) => void;
+  placeholder: string;
+  ariaLabel: string;
+}) {
+  const inputRef = useRef<HTMLInputElement>(null);
+  return (
+    <span className="custom-search">
+      <svg
+        className="custom-search-icon"
+        width="18"
+        height="18"
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="2"
+        strokeLinecap="round"
+        aria-hidden="true"
+      >
+        <circle cx="11" cy="11" r="7" />
+        <path d="m20 20-3.5-3.5" />
+      </svg>
+      <input
+        ref={inputRef}
+        type="text"
+        role="searchbox"
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        placeholder={placeholder}
+        aria-label={ariaLabel}
+        inputMode="search"
+        enterKeyHint="search"
+        autoComplete="off"
+        autoCorrect="off"
+        autoCapitalize="none"
+        spellCheck={false}
+      />
+      {value && (
+        <button
+          type="button"
+          className="custom-search-clear"
+          aria-label="Hapus pencarian"
+          data-tooltip="Hapus"
+          onClick={() => {
+            onChange("");
+            inputRef.current?.focus();
+          }}
+        >
+          <svg
+            width="14"
+            height="14"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2.4"
+            strokeLinecap="round"
+            aria-hidden="true"
+          >
+            <path d="M18 6 6 18M6 6l12 12" />
+          </svg>
+        </button>
+      )}
+    </span>
+  );
+}
+
+function PinField({
+  id,
+  label,
+  value,
+  onChange,
+  autoComplete,
+  inputProps,
+}: {
+  id: string;
+  label: string;
+  value: string;
+  onChange: (value: string) => void;
+  autoComplete: string;
+  inputProps?: InputHTMLAttributes<HTMLInputElement>;
+}) {
+  const [visible, setVisible] = useState(false);
+  return (
+    <>
+      <label className="field-label" htmlFor={id}>
+        {label}
+      </label>
+      <div className="custom-password">
+        <input
+          {...inputProps}
+          id={id}
+          className="input custom-password-input"
+          type={visible ? "text" : "password"}
+          inputMode="numeric"
+          autoComplete={autoComplete}
+          autoCorrect="off"
+          autoCapitalize="none"
+          spellCheck={false}
+          placeholder="••••••"
+          value={value}
+          onChange={(e) => onChange(e.target.value)}
+        />
+        <button
+          type="button"
+          className="custom-password-toggle"
+          aria-label={visible ? `Sembunyikan ${label}` : `Tampilkan ${label}`}
+          aria-pressed={visible}
+          data-tooltip={visible ? "Sembunyikan" : "Tampilkan"}
+          onClick={() => setVisible((current) => !current)}
+        >
+          {visible ? (
+            <svg
+              width="19"
+              height="19"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              aria-hidden="true"
+            >
+              <path d="M3 3l18 18" />
+              <path d="M10.6 5.1A9.8 9.8 0 0 1 12 5c5 0 8.7 4.2 10 7a13.6 13.6 0 0 1-3.1 3.7M6.6 6.9A13.3 13.3 0 0 0 2 12c1.3 2.8 5 7 10 7 1.5 0 2.9-.4 4.1-1" />
+              <path d="M9.9 9.9a3 3 0 0 0 4.2 4.2" />
+            </svg>
+          ) : (
+            <svg
+              width="19"
+              height="19"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              aria-hidden="true"
+            >
+              <path d="M2 12c1.3-2.8 5-7 10-7s8.7 4.2 10 7c-1.3 2.8-5 7-10 7S3.3 14.8 2 12Z" />
+              <circle cx="12" cy="12" r="3" />
+            </svg>
+          )}
+        </button>
+      </div>
+    </>
+  );
+}
+
+/* Akordeon FAQ auto-close: state terbuka dipegang induk (satu id atau
+   null), jadi membuka item lain otomatis menutup item sebelumnya dan
+   klik item yang terbuka menutupnya. Jawaban selalu ter-render di
+   pembungkus grid 0fr→1fr supaya buka/tutup beranimasi halus; saat
+   tertutup disembunyikan dari teknologi bantu via aria-hidden. */
+function FaqItem({
+  id,
+  question,
+  open,
+  onToggle,
+  headingLevel = 4,
+  children,
+}: {
+  id: string;
+  question: string;
+  open: boolean;
+  onToggle: () => void;
+  /* Pertanyaan sebagai heading sungguhan (struktur dokumen/SEO):
+     h4 di bawah judul FAQ beranda, h3 di bawah kategori halaman FAQ. */
+  headingLevel?: 3 | 4;
+  children: ReactNode;
+}) {
+  const Heading = headingLevel === 3 ? "h3" : "h4";
+  return (
+    <div className={`faq-item${open ? " open" : ""}`}>
+      <Heading className="faq-heading">
+        <button
+          type="button"
+          className="faq-question"
+          aria-expanded={open}
+          aria-controls={id}
+          onClick={onToggle}
+        >
+          <span>{question}</span>
+          <span className="faq-icon" aria-hidden="true">
+            <svg
+              width="17"
+              height="17"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2.4"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+            >
+              <path d="m6 9 6 6 6-6" />
+            </svg>
+          </span>
+        </button>
+      </Heading>
+      <div className="faq-answer-wrap" aria-hidden={!open}>
+        <div className="faq-answer-inner">
+          <div id={id} className="faq-answer" role="region" aria-label={question}>
+            {children}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+type CustomSelectOption = { value: string; label: string };
+
+function CustomSelect({
+  id,
+  labelId,
+  value,
+  options,
+  onChange,
+}: {
+  id: string;
+  labelId: string;
+  value: string;
+  options: CustomSelectOption[];
+  onChange: (value: string) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  const rootRef = useRef<HTMLDivElement>(null);
+  const buttonRef = useRef<HTMLButtonElement>(null);
+  const optionRefs = useRef<Array<HTMLButtonElement | null>>([]);
+  const selectedIndex = Math.max(
+    0,
+    options.findIndex((option) => option.value === value),
+  );
+  const selected = options[selectedIndex];
+
+  useEffect(() => {
+    if (!open) return;
+    const onPointerDown = (event: PointerEvent) => {
+      if (!rootRef.current?.contains(event.target as Node)) setOpen(false);
+    };
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        setOpen(false);
+        buttonRef.current?.focus();
+      }
+    };
+    document.addEventListener("pointerdown", onPointerDown);
+    document.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.removeEventListener("pointerdown", onPointerDown);
+      document.removeEventListener("keydown", onKeyDown);
+    };
+  }, [open]);
+
+  const openMenu = (focusIndex = selectedIndex) => {
+    setOpen(true);
+    window.requestAnimationFrame(() => optionRefs.current[focusIndex]?.focus());
+  };
+  const choose = (option: CustomSelectOption) => {
+    onChange(option.value);
+    setOpen(false);
+    buttonRef.current?.focus();
+  };
+  const onButtonKeyDown = (event: ReactKeyboardEvent<HTMLButtonElement>) => {
+    if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+      event.preventDefault();
+      openMenu(
+        event.key === "ArrowDown"
+          ? Math.min(options.length - 1, selectedIndex + 1)
+          : Math.max(0, selectedIndex - 1),
+      );
+    } else if (event.key === "Home" || event.key === "End") {
+      event.preventDefault();
+      openMenu(event.key === "Home" ? 0 : options.length - 1);
+    }
+  };
+  const onOptionKeyDown = (
+    event: ReactKeyboardEvent<HTMLButtonElement>,
+    index: number,
+  ) => {
+    let nextIndex: number | null = null;
+    if (event.key === "ArrowDown") nextIndex = Math.min(options.length - 1, index + 1);
+    else if (event.key === "ArrowUp") nextIndex = Math.max(0, index - 1);
+    else if (event.key === "Home") nextIndex = 0;
+    else if (event.key === "End") nextIndex = options.length - 1;
+    else if (event.key === "Tab") setOpen(false);
+    if (nextIndex !== null) {
+      event.preventDefault();
+      optionRefs.current[nextIndex]?.focus();
+    }
+  };
+
+  return (
+    <div ref={rootRef} className="custom-select">
+      <button
+        ref={buttonRef}
+        id={id}
+        type="button"
+        className="custom-select-button"
+        aria-labelledby={`${labelId} ${id}`}
+        aria-haspopup="listbox"
+        aria-expanded={open}
+        aria-controls={`${id}-listbox`}
+        onClick={() => (open ? setOpen(false) : openMenu())}
+        onKeyDown={onButtonKeyDown}
+      >
+        <span>{selected?.label ?? "Pilih"}</span>
+        <svg
+          className="custom-select-chevron"
+          width="18"
+          height="18"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="2.4"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          aria-hidden="true"
+        >
+          <path d="m6 9 6 6 6-6" />
+        </svg>
+      </button>
+      {open && (
+        <div
+          id={`${id}-listbox`}
+          className="custom-select-menu"
+          role="listbox"
+          aria-labelledby={labelId}
+        >
+          {options.map((option, index) => {
+            const isSelected = option.value === value;
+            return (
+              <button
+                key={option.value}
+                ref={(node) => {
+                  optionRefs.current[index] = node;
+                }}
+                type="button"
+                role="option"
+                aria-selected={isSelected}
+                className={`custom-select-option${isSelected ? " on" : ""}`}
+                onClick={() => choose(option)}
+                onKeyDown={(event) => onOptionKeyDown(event, index)}
+              >
+                <span>{option.label}</span>
+                {isSelected && (
+                  <svg
+                    width="17"
+                    height="17"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="2.6"
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    aria-hidden="true"
+                  >
+                    <path d="m5 12 4 4L19 6" />
+                  </svg>
+                )}
+              </button>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function CustomNumberField({
+  id,
+  label,
+  value,
+  step = 1,
+  onChange,
+}: {
+  id: string;
+  label: string;
+  value: number;
+  step?: number;
+  onChange: (value: number) => void;
+}) {
+  const [draft, setDraft] = useState<string | null>(null);
+  const display = draft ?? value.toLocaleString("id-ID");
+  const stepBy = (direction: 1 | -1) => {
+    setDraft(null);
+    onChange(Math.max(0, value + direction * step));
+  };
+  return (
+    <div>
+      <label className="field-label" htmlFor={id}>
+        {label}
+      </label>
+      <div className="custom-number">
+        <button
+          type="button"
+          className="custom-number-step"
+          aria-label={`Kurangi ${label}`}
+          data-tooltip="Kurangi"
+          onClick={() => stepBy(-1)}
+        >
+          <svg
+            width="16"
+            height="16"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2.6"
+            strokeLinecap="round"
+            aria-hidden="true"
+          >
+            <path d="M5 12h14" />
+          </svg>
+        </button>
+        <input
+          id={id}
+          className="custom-number-input"
+          type="text"
+          inputMode="numeric"
+          autoComplete="off"
+          autoCorrect="off"
+          autoCapitalize="none"
+          spellCheck={false}
+          value={display}
+          onFocus={(event) => event.currentTarget.select()}
+          onBlur={() => setDraft(null)}
+          onChange={(event) => {
+            const digits = event.target.value.replace(/\D/g, "").slice(0, 12);
+            setDraft(digits ? Number(digits).toLocaleString("id-ID") : "");
+            onChange(digits ? Number(digits) : 0);
+          }}
+        />
+        <button
+          type="button"
+          className="custom-number-step"
+          aria-label={`Tambah ${label}`}
+          data-tooltip="Tambah"
+          onClick={() => stepBy(1)}
+        >
+          <svg
+            width="16"
+            height="16"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2.6"
+            strokeLinecap="round"
+            aria-hidden="true"
+          >
+            <path d="M12 5v14M5 12h14" />
+          </svg>
+        </button>
+      </div>
+    </div>
+  );
+}
+
+/* Gerbang Akun Kasol: satu akun WA + PIN 6 digit untuk idebisnis dan
+   aplikasi Kasol lain (pola mitra). Dipakai di Blueprint Saya & Checkout. */
+function KasolLogin({
+  onAuth,
+  go,
+  narasiTertukar = false,
+}: {
+  onAuth: (token: string) => void;
+  go: (v: View) => void;
+  /* Halaman Blueprint Saya (keputusan pemilik 2026-12-13): narasi
+     form ditukar dengan kartu info pertama di kolom kiri — form
+     memakai subjudul singkat WA + PIN tanpa judul, kartu kiri
+     memakai narasi masuk yang semula di form. Pemakaian lain
+     (checkout, modal favorit) tetap narasi bawaan. */
+  narasiTertukar?: boolean;
+}) {
+  const queryClient = useQueryClient();
+  const [tab, setTab] = useState<"masuk" | "daftar">("masuk");
+  const [name, setName] = useState("");
+  const [whatsapp, setWhatsapp] = useState("");
+  const [pin, setPin] = useState("");
+  const [pin2, setPin2] = useState("");
+  const [error, setError] = useState("");
+  const auth = useMutation({
+    mutationFn: async () =>
+      tab === "daftar"
+        ? await api.registerAccount({ name: name.trim(), whatsapp: whatsapp.trim(), pin })
+        : await api.loginAccount({ whatsapp: whatsapp.trim(), pin }),
+    onSuccess: (res) => {
+      setError("");
+      onAuth(res.token);
+      queryClient.invalidateQueries({ queryKey: ["state"] });
+    },
+    onError: (e) => {
+      /* Pesan teknis/Inggris mentah (mis. "Something went wrong")
+         tidak pernah ditampilkan ke pengguna: ganti bahasa
+         pengguna yang jujur sesuai tab yang sedang dibuka. */
+      const raw = e instanceof Error ? e.message : "";
+      const message =
+        !raw ||
+        /something went wrong|failed to fetch|network|unexpected|internal server|boot_error/i.test(
+          raw,
+        )
+          ? tab === "daftar"
+            ? "Pendaftaran lagi gagal, akunmu belum dibuat. Coba lagi beberapa menit ya."
+            : "Masuk lagi gagal. Coba lagi beberapa menit ya."
+          : raw;
+      setError(message);
+      if (message.includes("sudah punya Akun Kasol")) setTab("masuk");
+    },
+  });
+  const submit = (e: FormEvent) => {
+    e.preventDefault();
+    if (tab === "daftar" && name.trim().length < 2) return setError("Isi nama lengkapmu dulu.");
+    if (whatsapp.replace(/\D/g, "").length < 9)
+      return setError("Nomor WhatsApp minimal 9 digit.");
+    if (tab === "daftar" && !/^\d{6}$/.test(pin))
+      return setError("PIN Akun Kasol 6 digit angka.");
+    if (tab === "masuk" && !/^\d{6,12}$/.test(pin))
+      return setError("PIN Akun Kasol minimal 6 digit angka.");
+    if (tab === "daftar" && pin !== pin2) return setError("Ulangi PIN-nya belum sama.");
+    setError("");
+    auth.mutate();
+  };
+  const digits = (v: string, max = 6) => v.replace(/\D/g, "").slice(0, max);
+  /* Tinggi kartu diterbitkan sebagai --auth-panel-h supaya CSS
+     sticky bisa menaruh kartu persis di tengah vertikal layar
+     (keputusan pemilik 2026-12-13), termasuk saat tab Daftar
+     membuat kartu lebih tinggi. */
+  const panelRef = useRef<HTMLFormElement>(null);
+  useEffect(() => {
+    const el = panelRef.current;
+    if (!el) return;
+    const publish = () =>
+      el.style.setProperty("--auth-panel-h", `${el.offsetHeight}px`);
+    publish();
+    const observer = new ResizeObserver(publish);
+    observer.observe(el);
+    return () => observer.disconnect();
+  }, []);
+  return (
+    <form ref={panelRef} className="panel auth-panel" onSubmit={submit} noValidate>
+      <div className="auth-tabs" role="tablist" aria-label="Masuk atau daftar Akun Kasol">
+        <button
+          type="button"
+          role="tab"
+          aria-selected={tab === "masuk"}
+          className={tab === "masuk" ? "on" : undefined}
+          onClick={() => {
+            setTab("masuk");
+            setError("");
+          }}
+        >
+          Masuk
+        </button>
+        <button
+          type="button"
+          role="tab"
+          aria-selected={tab === "daftar"}
+          className={tab === "daftar" ? "on" : undefined}
+          onClick={() => {
+            setTab("daftar");
+            setError("");
+          }}
+        >
+          Daftar
+        </button>
+      </div>
+      {tab === "masuk" && !narasiTertukar && <h4>Masuk dengan Akun Kasol</h4>}
+      <p className="sub">
+        {narasiTertukar ? (
+          <>
+            WA + PIN 6 digit membuka Blueprint Saya, favorit, checkout, dan
+            progress belajarmu.
+          </>
+        ) : (
+          <>
+            Masuk dengan nomor WA + PIN Akun Kasolmu. Blueprint, favorit, dan
+            progress belajarmu nempel ke akun ini. Sesimu tersimpan di
+            perangkat ini, jadi kamu tidak perlu masuk lagi setiap membuka
+            halaman ini.
+          </>
+        )}
+      </p>
+      {tab === "daftar" && (
+        <>
+          <label className="field-label" htmlFor="kasol-nama">
+            Nama lengkap
+          </label>
+          <input
+            id="kasol-nama"
+            className="input"
+            value={name}
+            onChange={(e) => setName(e.target.value)}
+            {...FIELDS.registerAccount.name}
+            autoComplete="name"
+            autoCorrect="off"
+            autoCapitalize="words"
+            spellCheck={false}
+            placeholder="Nama kamu"
+          />
+        </>
+      )}
+      <label className="field-label" htmlFor="kasol-wa">
+        Nomor WhatsApp
+      </label>
+      <input
+        id="kasol-wa"
+        className="input"
+        value={whatsapp}
+        onChange={(e) => setWhatsapp(e.target.value)}
+        {...FIELDS.loginAccount.whatsapp}
+        inputMode="tel"
+        autoComplete="tel"
+        autoCorrect="off"
+        autoCapitalize="none"
+        spellCheck={false}
+        placeholder="08xxxxxxxxxx"
+      />
+      {tab === "daftar" ? (
+        /* PIN + Ulangi PIN satu baris sejajar grid 2 kolom
+           (keputusan pemilik 2026-12-13). */
+        <div className="pin-grid">
+          <div>
+            <PinField
+              id="kasol-pin"
+              label="PIN 6 digit"
+              value={pin}
+              onChange={(value) => setPin(digits(value, 6))}
+              autoComplete="new-password"
+              inputProps={FIELDS.registerAccount.pin}
+            />
+          </div>
+          <div>
+            <PinField
+              id="kasol-pin2"
+              label="Ulangi PIN"
+              value={pin2}
+              onChange={(value) => setPin2(digits(value))}
+              autoComplete="new-password"
+            />
+          </div>
+        </div>
+      ) : (
+        <PinField
+          id="kasol-pin"
+          label="PIN 6 digit"
+          value={pin}
+          onChange={(value) => setPin(digits(value, 12))}
+          autoComplete="current-password"
+          inputProps={FIELDS.loginAccount.pin}
+        />
+      )}
+      {error && (
+        <p className="alert" role="alert" style={{ marginBottom: 12 }}>
+          {error}
+        </p>
+      )}
+      <button type="submit" className="btn btn-lime" style={{ width: "100%" }} disabled={auth.isPending}>
+        {auth.isPending ? "Memproses…" : tab === "masuk" ? "Masuk →" : "Daftar Akun Kasol"}
+      </button>
+      <p style={{ color: "var(--muted)", fontSize: 14, lineHeight: 1.65, margin: "12px 0 0" }}>
+        {tab === "masuk"
+          ? "Belum punya akun? Pindah ke tab Daftar."
+          : "Sudah punya Akun Kasol? Pindah ke tab Masuk."}
+      </p>
+      {tab === "daftar" && (
+        <p className="checkout-legal">
+          Dengan mendaftar, kamu menyetujui{" "}
+          <button type="button" onClick={() => go({ name: "legal", page: "syarat" })}>
+            Syarat &amp; Ketentuan
+          </button>{" "}
+          dan{" "}
+          <button type="button" onClick={() => go({ name: "legal", page: "refund" })}>
+            Kebijakan Refund
+          </button>
+          , serta memahami{" "}
+          <button type="button" onClick={() => go({ name: "legal", page: "privasi" })}>
+            Kebijakan Privasi
+          </button>
+          .
+        </p>
+      )}
+    </form>
+  );
+}
+
+/* Modal masuk karena klik favorit saat belum login (keputusan
+   pemilik 2026-12-12): favorit wajib Akun Kasol dan tersimpan di
+   dashboard Blueprint Saya. Form masuk/daftarnya komponen KasolLogin
+   yang sama dengan Blueprint Saya & checkout; sesudah masuk, target
+   favoritnya diterapkan otomatis oleh App. Menutup modal (×, ketuk
+   latar, Esc) membatalkan penambahan favorit itu. */
+function FavoriteLoginModal({
+  target,
+  onClose,
+  onAuth,
+  go,
+}: {
+  target: { slug: string; favorite: boolean };
+  onClose: () => void;
+  onAuth: (token: string) => void;
+  go: (v: View) => void;
+}) {
+  const b = bySlug(target.slug);
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") onClose();
+    };
+    document.addEventListener("keydown", onKey);
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      document.removeEventListener("keydown", onKey);
+      document.body.style.overflow = prevOverflow;
+    };
+  }, [onClose]);
+  return (
+    <div className="ws-modal-backdrop pb-safe" onClick={onClose}>
+      <div
+        className="ws-modal favorite-login-modal"
+        role="dialog"
+        aria-modal="true"
+        aria-label="Masuk Akun Kasol untuk menyimpan favorit"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="ws-modal-head">
+          <span className="eyebrow">Favorit blueprint</span>
+          <button
+            type="button"
+            className="ws-modal-close tooltip-below"
+            aria-label="Tutup masuk Akun Kasol"
+            data-tooltip="Tutup"
+            autoFocus
+            onClick={onClose}
+          >
+            ×
+          </button>
+        </div>
+        <h4>Masuk dulu untuk menyimpan favorit</h4>
+        <p className="ws-modal-status">
+          {target.favorite ? (
+            <>
+              <b>{b.title}</b> akan ditambahkan ke favoritmu dan tersimpan di
+              halaman Blueprint Saya sesudah kamu masuk.
+            </>
+          ) : (
+            <>
+              Masuk lagi untuk menghapus <b>{b.title}</b> dari favoritmu di
+              halaman Blueprint Saya.
+            </>
+          )}
+        </p>
+        <KasolLogin onAuth={onAuth} go={go} />
+      </div>
+    </div>
+  );
+}
+
+/* Definisi angka estimasi, HANYA di detail blueprint (keputusan
+   pemilik 2026-12-12: beranda, katalog, perbandingan, dan Kalkulator
+   Untung tidak menampilkannya lagi — cukup di detail). Isinya: margin kotor
+   sebelum biaya tetap & gaji pemilik; BEP detail termasuk
+   target penghasilan pemilik; BEP kalkulator dipisah biaya tetap
+   saja vs termasuk target penghasilan yang diisi sendiri; balik
+   modal detail rentang termasuk masa rintisan, kalkulator mengandaikan
+   target tercapai tiap hari. Angka sumber tidak diubah, definisinya
+   yang dibuat transparan. */
+function EstimateDefinitions({ compact = false }: { compact?: boolean }) {
+  return (
+    <div className={`estimate-defs${compact ? " compact" : ""}`}>
+      <p>
+        <b>Cara membaca angka estimasi:</b> <b>Margin kotor</b> = (harga jual −
+        HPP) ÷ harga jual, sebelum biaya tetap dan penghasilan pemilik.{" "}
+        Angka volume di detail selalu berlabel definisinya:{" "}
+        <b>BEP biaya tetap saja</b> berarti impas operasional belum termasuk
+        penghasilan pemilik, sedangkan <b>BEP + gaji pemilik</b> dan{" "}
+        <b>target sehat</b> adalah target volume per hari estimasi agar biaya
+        tetap tertutup <em>dan</em> usaha mulai memberi penghasilan pemilik.
+        Di Kalkulator Untung kedua label itu dipisah, target penghasilan
+        pemilik kamu isi sendiri. <b>Balik modal</b> di detail adalah rentang estimasi
+        termasuk masa volume naik bertahap; kalkulator menghitung modal ÷ laba
+        bulanan bila target jual tercapai tiap hari, jadi bisa terlihat lebih
+        cepat. Semua angka estimasi awal, bukan janji hasil — sesuaikan dengan
+        harga bahan dan kondisi di daerahmu.
+      </p>
+    </div>
+  );
+}
+
+/* Skeleton shell saat data awal dimuat: bentuk halaman (hero + kartu)
+   tampil lebih dulu daripada teks "Memuat…" kosong; shell statis yang
+   sama disiapkan di index.html untuk paint pertama sebelum JS jalan. */
+function PageSkeleton() {
+  return (
+    <div className="page-skeleton" role="status" aria-label="Memuat halaman">
+      <span className="sr-only">Memuat…</span>
+      <div className="skeleton-hero" aria-hidden="true">
+        <span className="skeleton-line w40" />
+        <span className="skeleton-line w85 tall" />
+        <span className="skeleton-line w70 tall" />
+        <span className="skeleton-line w60" />
+        <span className="skeleton-pill" />
+      </div>
+      <div className="skeleton-grid" aria-hidden="true">
+        {[0, 1, 2].map((i) => (
+          <div key={i} className="skeleton-card">
+            <span className="skeleton-media" />
+            <span className="skeleton-line w70" />
+            <span className="skeleton-line w90" />
+            <span className="skeleton-line w55" />
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+/* Ikon berbagi (tiga titik terhubung): dipakai tombol Bagikan di
+   kartu katalog dan foto halaman detail, serta pilihan bagikan
+   lewat perangkat di lembar berbagi. */
+function ShareIcon() {
+  return (
+    <svg
+      width="22"
+      height="22"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <circle cx="18" cy="5" r="3" />
+      <circle cx="6" cy="12" r="3" />
+      <circle cx="18" cy="19" r="3" />
+      <path d="m8.59 13.51 6.83 3.98" />
+      <path d="m15.41 6.51-6.82 3.98" />
+    </svg>
+  );
+}
+
+/* Lembar berbagi custom (keputusan pemilik 2026-12-12): terbuka
+   dari tombol Bagikan di kanan hati pada kartu katalog dan foto
+   detail. Tautan yang dibagikan tampil apa adanya; pengguna yang
+   masuk Akun Kasol membagikan tautan berkode referral miliknya
+   (disebut terang-terangan di lembar ini), yang belum masuk
+   membagikan tautan biasa dan diberi tahu bedanya. Kanalnya
+   WhatsApp, Telegram, Facebook, dan X lewat tautan berbagi resmi
+   tiap kanal, Salin Tautan lewat clipboard, plus berbagi lewat
+   perangkat bila Web Share API tersedia — semua komponen custom,
+   tanpa dialog bawaan browser. */
+function ShareModal({
+  b,
+  referralCode,
+  onClose,
+  onCopied,
+}: {
+  b: Blueprint;
+  referralCode: string | null;
+  onClose: () => void;
+  onCopied: () => void;
+}) {
+  const [copied, setCopied] = useState(false);
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") onClose();
+    };
+    document.addEventListener("keydown", onKey);
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      document.removeEventListener("keydown", onKey);
+      document.body.style.overflow = prevOverflow;
+    };
+  }, [onClose]);
+  const url = shareUrlFor(b.slug, referralCode);
+  const text = `${b.title} — ${b.tagline} Lihat blueprint usahanya di Ide Bisnis KasirSolo:`;
+  const canNativeShare =
+    typeof navigator !== "undefined" && typeof navigator.share === "function";
+  const copyLink = async () => {
+    try {
+      await navigator.clipboard.writeText(url);
+      setCopied(true);
+      onCopied();
+      window.setTimeout(() => setCopied(false), 2500);
+    } catch {
+      setCopied(false);
+    }
+  };
+  const nativeShare = async () => {
+    try {
+      await navigator.share({ title: b.title, text, url });
+      onClose();
+    } catch {
+      /* Pengguna membatalkan lembar perangkat — lembar custom
+         tetap terbuka supaya bisa memilih kanal lain. */
+    }
+  };
+  const channels: {
+    key: string;
+    badge: string;
+    badgeClass: string;
+    label: string;
+    hint: string;
+    href?: string;
+    onClick?: () => void;
+  }[] = [
+    ...(canNativeShare
+      ? [
+          {
+            key: "native",
+            badge: "",
+            badgeClass: "native",
+            label: "Bagikan lewat perangkat",
+            hint: "Buka pilihan berbagi dari perangkatmu",
+            onClick: nativeShare,
+          },
+        ]
+      : []),
+    {
+      key: "wa",
+      badge: "WA",
+      badgeClass: "wa",
+      label: "WhatsApp",
+      hint: "Kirim ke chat atau grup WhatsApp",
+      href: `https://wa.me/?text=${encodeURIComponent(`${text} ${url}`)}`,
+    },
+    {
+      key: "tg",
+      badge: "TG",
+      badgeClass: "tg",
+      label: "Telegram",
+      hint: "Kirim ke chat atau channel Telegram",
+      href: `https://t.me/share/url?url=${encodeURIComponent(url)}&text=${encodeURIComponent(text)}`,
+    },
+    {
+      key: "fb",
+      badge: "FB",
+      badgeClass: "fb",
+      label: "Facebook",
+      hint: "Bagikan ke linimasa Facebook",
+      href: `https://www.facebook.com/sharer/sharer.php?u=${encodeURIComponent(url)}`,
+    },
+    {
+      key: "x",
+      badge: "X",
+      badgeClass: "x",
+      label: "X (Twitter)",
+      hint: "Bagikan sebagai cuitan",
+      href: `https://twitter.com/intent/tweet?text=${encodeURIComponent(text)}&url=${encodeURIComponent(url)}`,
+    },
+  ];
+  return (
+    <div className="ws-modal-backdrop pb-safe" onClick={onClose}>
+      <div
+        className="ws-modal share-modal"
+        role="dialog"
+        aria-modal="true"
+        aria-label={`Bagikan blueprint ${b.title}`}
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="ws-modal-head">
+          <span className="eyebrow">Bagikan blueprint</span>
+          <button
+            type="button"
+            className="ws-modal-close tooltip-below"
+            aria-label="Tutup bagikan blueprint"
+            data-tooltip="Tutup"
+            autoFocus
+            onClick={onClose}
+          >
+            ×
+          </button>
+        </div>
+        <h4>{b.title}</h4>
+        <p className="ws-modal-status">
+          {referralCode ? (
+            <>
+              Kamu sedang masuk Akun Kasol, jadi tautan ini otomatis membawa
+              kode referralmu <b>{referralCode}</b> — pembelian lewat tautan
+              ini tercatat dengan kodemu, dan pembeli dapat diskon 5%
+              untuk pembelian pertamanya. Fee referral mitra bertingkat
+              8%, 10%, sampai 15% mengikuti item terverifikasi bulan
+              berjalan — pantau tier dan feemu di Blueprint Saya.
+            </>
+          ) : (
+            <>
+              Kamu belum masuk Akun Kasol, jadi tautan ini dibagikan tanpa
+              kode referral. Masuk dulu kalau mau berbagi dengan kode
+              referralmu.
+            </>
+          )}
+        </p>
+        <span className="share-link-box">{url}</span>
+        <div className="share-channels">
+          {channels.map((c) =>
+            c.href ? (
+              <a
+                key={c.key}
+                className="share-channel"
+                href={c.href}
+                target="_blank"
+                rel="noreferrer"
+              >
+                <span className={`share-channel-badge ${c.badgeClass}`} aria-hidden="true">
+                  {c.badge}
+                </span>
+                <span>
+                  {c.label}
+                  <small>{c.hint}</small>
+                </span>
+              </a>
+            ) : (
+              <button
+                key={c.key}
+                type="button"
+                className="share-channel"
+                onClick={c.onClick}
+              >
+                <span className={`share-channel-badge ${c.badgeClass}`} aria-hidden="true">
+                  {c.key === "native" ? <ShareIcon /> : c.badge}
+                </span>
+                <span>
+                  {c.label}
+                  <small>{c.hint}</small>
+                </span>
+              </button>
+            ),
+          )}
+          <button type="button" className="share-channel" onClick={copyLink}>
+            <span className="share-channel-badge copy" aria-hidden="true">
+              <svg
+                width="18"
+                height="18"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+              >
+                <rect x="9" y="9" width="12" height="12" rx="2" />
+                <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
+              </svg>
+            </span>
+            <span>
+              {copied ? "Tautan tersalin ✓" : "Salin Tautan"}
+              <small>
+                {copied
+                  ? "Tempel di mana saja untuk membagikan"
+                  : "Salin tautan blueprint ini"}
+              </small>
+            </span>
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/* Ikon hati favorit: outline saat belum favorit, terisi penuh saat
+   favorit — dipakai tombol hati kartu katalog dan kartu favorit di
+   dashboard Blueprint Saya. */
+function HeartIcon({ filled }: { filled?: boolean }) {
+  return (
+    <svg
+      width="22"
+      height="22"
+      viewBox="0 0 24 24"
+      fill={filled ? "currentColor" : "none"}
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <path d="M19 14c1.49-1.46 3-3.21 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.76 0-3 .5-4.5 2-1.5-1.5-2.74-2-4.5-2A5.5 5.5 0 0 0 2 8.5c0 2.3 1.5 4.05 3 5.5l7 7Z" />
+    </svg>
+  );
+}
+
+function BlueprintCard({
+  b,
+  go,
+  active,
+  pending,
+  compareSelected,
+  onToggleCompare,
+  favorite,
+  favoriteNeedsLogin,
+  onToggleFavorite,
+  onShare,
+}: {
+  b: Blueprint;
+  go: (v: View) => void;
+  active?: boolean;
+  pending?: boolean;
+  compareSelected?: boolean;
+  onToggleCompare?: (slug: string) => void;
+  favorite?: boolean;
+  /* Belum masuk Akun Kasol: klik hati membuka modal masuk dulu,
+     favoritnya baru tersimpan sesudah login. */
+  favoriteNeedsLogin?: boolean;
+  onToggleFavorite?: (slug: string) => void;
+  /* Bagikan (keputusan pemilik 2026-12-12): ikon 1:1 di kanan
+     hati membuka lembar berbagi custom; pengguna yang masuk
+     membagikan tautan berkode referralnya, yang belum masuk
+     membagikan tautan biasa. */
+  onShare?: (slug: string) => void;
+}) {
+  /* Kartu katalog dikelompokkan per konteks (keputusan pemilik
+     2026-12-11; blok estimasi usaha dan harga dihapus dari kartu
+     2026-12-12 supaya kartu tidak terlalu panjang — angka
+     modal/margin/BEP dan harga paket tetap tampil di detail
+     blueprint, angka estimasi juga di perbandingan): identitas
+     usaha, isi blueprint & pilihan paket, status akun. Seluruh kartu
+     jadi pemicu membuka detail (keputusan pemilik 2026-12-12:
+     tombol Lihat Detail dan garis kaki kartu dihapus); judul kartu
+     tombol sungguhan untuk keyboard/teknologi bantu, sedangkan hati
+     favorit, ikon Bandingkan, dan ikon Bagikan 1:1 di pojok kanan
+     bawah foto menghentikan kliknya sendiri supaya tidak ikut
+     membuka detail.
+     Kategori hanya tampil sekali (badge foto); status kepemilikan
+     terpisah dari isi produk; template & aplikasi bundle disebut
+     sebagai pilihan paket, bukan seolah sudah termasuk di semua
+     paket. Label ringkas kartu dipangkas ("bab materi", "dokumen
+     Template", "paket + Template") tanpa mengganti nama paket resmi
+     / istilah Template SOP di detail, checkout, dan perpustakaan
+     dokumen. */
+  const openDetail = () => go({ name: "detail", slug: b.slug });
+  return (
+    <article className="card card-clickable" onClick={openDetail}>
+      <div className="card-media">
+        <img className="card-img" src={b.img} alt={b.imgAlt} loading="lazy" draggable={false} />
+        {/* Tulisan Lihat Detail di tengah gambar saat kartu di-hover
+            (keputusan pemilik 2026-12-12): murni penanda visual,
+            pointer-events mati supaya klik tetap membuka detail dan
+            tombol hati/Bandingkan di atasnya tidak terganggu. */}
+        <span className="card-detail-overlay" aria-hidden="true">
+          <span className="card-detail-pill">
+            <svg
+              width="18"
+              height="18"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              aria-hidden="true"
+            >
+              <path d="M2 12c1.3-2.8 5-7 10-7s8.7 4.2 10 7c-1.3 2.8-5 7-10 7S3.3 14.8 2 12Z" />
+              <circle cx="12" cy="12" r="3" />
+            </svg>
+            Lihat Detail
+          </span>
+        </span>
+        <span className="card-badge">{b.category}</span>
+        {active && <span className="card-status-badge ok">Terverifikasi</span>}
+        {!active && pending && (
+          <span className="card-status-badge">Menunggu pembayaran/verifikasi</span>
+        )}
+        {onToggleCompare && (
+          <button
+            type="button"
+            className={`card-compare${compareSelected ? " on" : ""}`}
+            aria-pressed={!!compareSelected}
+            aria-label={
+              compareSelected
+                ? `Hapus ${b.title} dari perbandingan`
+                : `Bandingkan blueprint ${b.title}`
+            }
+            data-tooltip={compareSelected ? "Dipilih untuk dibandingkan" : "Bandingkan"}
+            onClick={(e) => {
+              e.stopPropagation();
+              onToggleCompare(b.slug);
+            }}
+          >
+            <svg
+              width="22"
+              height="22"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              aria-hidden="true"
+            >
+              <path d="M8 3 4 7l4 4" />
+              <path d="M4 7h16" />
+              <path d="m16 21 4-4-4-4" />
+              <path d="M20 17H4" />
+            </svg>
+          </button>
+        )}
+        {onToggleFavorite && (
+          <button
+            type="button"
+            className={`card-favorite${favorite ? " on" : ""}`}
+            aria-pressed={!!favorite}
+            aria-label={
+              favorite
+                ? `Hapus ${b.title} dari favorit`
+                : favoriteNeedsLogin
+                  ? `Tambahkan ${b.title} ke favorit — masuk Akun Kasol dulu`
+                  : `Tambahkan ${b.title} ke favorit`
+            }
+            aria-haspopup={favoriteNeedsLogin ? "dialog" : undefined}
+            onClick={(e) => {
+              e.stopPropagation();
+              onToggleFavorite(b.slug);
+            }}
+          >
+            <HeartIcon filled={favorite} />
+          </button>
+        )}
+        {onShare && (
+          <button
+            type="button"
+            className="card-share"
+            aria-label={`Bagikan blueprint ${b.title}`}
+            aria-haspopup="dialog"
+            data-tooltip="Bagikan"
+            onClick={(e) => {
+              e.stopPropagation();
+              onShare(b.slug);
+            }}
+          >
+            <ShareIcon />
+          </button>
+        )}
+      </div>
+      <div className="card-meta">
+        <span>{b.tempat}</span>
+        <span>Mulai {b.waktuMulai}</span>
+      </div>
+      <h4>
+        <button
+          type="button"
+          className="card-title-btn"
+          aria-label={`Lihat detail blueprint ${b.title}`}
+          onClick={(e) => {
+            e.stopPropagation();
+            openDetail();
+          }}
+        >
+          {b.title}
+        </button>
+      </h4>
+      <p>{b.tagline}</p>
+      <div className="card-block">
+        <span className="card-block-label">Isi &amp; pilihan paket</span>
+        <ul className="card-contents">
+          <li>
+            <span>{chapterCountFor(b)} bab materi</span>
+            <small>checklist &amp; progress belajar</small>
+          </li>
+          <li>
+            <span>{templateCountFor(b.slug)} dokumen Template</span>
+            <small>paket + Template</small>
+          </li>
+          <li>
+            <span>Aplikasi {b.appName}</span>
+            <small>paket bundle</small>
+          </li>
+        </ul>
+      </div>
+    </article>
+  );
+}
+
+function Home({
+  go,
+  onOpenCalc,
+  account,
+  orders,
+  activeSlugs,
+  compareSlugs,
+  onToggleCompare,
+  favoriteSlugs,
+  onToggleFavorite,
+  onShare,
+}: {
+  go: (v: View) => void;
+  onOpenCalc: () => void;
+  account: Account | null;
+  orders: Order[];
+  activeSlugs: Set<string>;
+  compareSlugs: string[];
+  onToggleCompare: (slug: string) => void;
+  favoriteSlugs: string[];
+  onToggleFavorite: (slug: string) => void;
+  onShare: (slug: string) => void;
+}) {
+  const [q, setQ] = useState("");
+  /* FAQ auto-close: hanya satu item terbuka; null = semua tertutup. */
+  const [openFaq, setOpenFaq] = useState<string | null>("faq-pdf");
+  const toggleFaq = (id: string) =>
+    setOpenFaq((current) => (current === id ? null : id));
+  const featured = BLUEPRINTS.filter((b) => b.featured).slice(0, 3);
+  const myOrder = orders.find((o) => o.status === "terverifikasi") ?? orders[0];
+  const mockB = myOrder ? bySlug(myOrder.blueprintSlug) : (BLUEPRINTS[0] as Blueprint);
+
+  const heroSearch = (e: FormEvent) => {
+    e.preventDefault();
+    go({ name: "catalog", q: q.trim() || undefined });
+  };
+
+  return (
+    <div>
+      <div className="hero">
+        <div>
+          <span className="eyebrow">Blueprint bisnis siap jalan</span>
+          <h1 className="big">
+            Punya modal, bingung mulai usaha apa? <span className="hl">Ini jalannya.</span>
+          </h1>
+          <p className="lead">
+            Bukan sekadar ide. Setiap blueprint berisi riset, hitungan modal, SOP, sampai
+            checklist eksekusi — jumlah babnya mengikuti konteks usahanya, dipelajari
+            langsung di web, nempel ke Akun Kasol kamu.
+          </p>
+          <form className="searchbar" onSubmit={heroSearch} noValidate>
+            <SearchField
+              value={q}
+              onChange={setQ}
+              placeholder="Cari ide: snack box, laundry, kopi…"
+              ariaLabel="Cari ide bisnis"
+            />
+            <button type="submit" className="btn btn-lime">
+              Cari Ide
+            </button>
+          </form>
+        </div>
+        <button
+          type="button"
+          className="mock"
+          onClick={() => go(myOrder ? { name: "learn", slug: mockB.slug } : { name: "mine" })}
+          aria-label={
+            myOrder
+              ? `Lanjut belajar ${mockB.title}`
+              : account
+                ? "Ke Blueprint Saya"
+                : "Masuk dengan Akun Kasol untuk membuka Blueprint Saya"
+          }
+        >
+          <span className="mock-head">
+            <b>Blueprint Saya</b>
+            <span>
+              {myOrder
+                ? "Akun Kasol terhubung"
+                : account
+                  ? "Sudah masuk · belum ada blueprint"
+                  : "Masuk Akun Kasol dulu"}
+            </span>
+          </span>
+          <span className="mock-art" aria-hidden="true">
+            <img src={blueprintPackage3d} alt="" loading="eager" decoding="async" />
+          </span>
+          {/* Tiga isi paket sejajar nilainya (keputusan pemilik
+              2026-12-12): Kasirsolo App selebar kartu supaya judulnya
+              muat satu baris, lalu Materi Belajar dan Template SOP berdampingan
+              dengan narasi sama panjang — tidak ada yang jomplang,
+              dan Template tampil sebagai nilai plus paket. */}
+          <span className="mock-grid">
+            <span className="mock-card mock-card--wide">
+              <b className="num">Kasirsolo App</b>
+              <span>Aplikasi pendukung usaha dari KasirSolo di paket bundle · akses belajar {myOrder?.status === "terverifikasi" ? "terbuka" : "sesudah terverifikasi"}</span>
+            </span>
+            <span className="mock-card">
+              <b className="num">Materi Belajar</b>
+              <span>{chapterCountFor(mockB)} bab: riset, hitungan, sampai eksekusi usaha</span>
+            </span>
+            <span className="mock-card">
+              <b className="num">Template SOP</b>
+              <span>{templateCountFor(mockB.slug)} dokumen siap pakai, bisa diedit &amp; unduh PDF</span>
+            </span>
+          </span>
+        </button>
+      </div>
+
+      <div className="section">
+        <span className="eyebrow">Unggulan</span>
+        <h3 className="sec">Blueprint pilihan minggu ini</h3>
+        <p className="lead">
+          Kartu menampilkan isi blueprint; angka estimasi modal, margin
+          kotor, BEP, dan harga paket ada di detail blueprint.
+        </p>
+        <div className="grid3">
+          {featured.map((b) => (
+            <BlueprintCard key={b.slug} b={b} go={go} active={activeSlugs.has(b.slug)} compareSelected={compareSlugs.includes(b.slug)} onToggleCompare={onToggleCompare} favorite={favoriteSlugs.includes(b.slug)} favoriteNeedsLogin={!account} onToggleFavorite={onToggleFavorite} onShare={onShare} />
+          ))}
+        </div>
+        <div style={{ textAlign: "center", marginTop: 20 }}>
+          <button type="button" className="btn btn-lime" onClick={() => go({ name: "catalog" })}>
+            Lihat semua katalog →
+          </button>
+        </div>
+      </div>
+
+      <div className="section" id="cara-kerja">
+        <span className="eyebrow">Cara kerja</span>
+        <h3 className="sec">Dari bingung jadi jualan, 3 langkah</h3>
+        <div className="steps">
+          <div className="step">
+            <div className="no">01</div>
+            <h4>Pilih ide sesuai modal</h4>
+            <p>
+              Mulai dari yang kamu punya, bukan ikut-ikutan orang. Saring katalog
+              berdasarkan modal dan kondisimu — bisa dari rumah atau yang perlu tempat
+              usaha. Sebelum memutuskan, coba kalkulator untungnya dulu, gratis:
+              pilihanmu berdasarkan angka, bukan tebakan atau ikut tren.
+            </p>
+          </div>
+          <div className="step">
+            <div className="no">02</div>
+            <h4>Belajar bab sesuai usaha</h4>
+            <p>
+              Nggak ada materi generik yang asal tempel. Jumlah dan isi bab mengikuti
+              jenis usahamu — riset, modal, SOP, marketing, manajemen SDM, sampai
+              target jalan. Tiap bab merujuk dokumen panduan menjalankannya, ada
+              checklist interaktif dan progress tersimpan per akun.
+            </p>
+          </div>
+          <div className="step">
+            <div className="no">03</div>
+            <h4>Jualan pakai app Kasol</h4>
+            <p>
+              Belajar saja nggak cukup, langsung jualan. Ambil paket bundle: blueprint
+              plus aplikasi Kasol pendukungnya. Template SOP menambah dokumen
+              operasional dan SDM khas usaha yang dirujuk bab materinya dan bisa
+              diedit jadi versimu. Lisensi dan aktivasi mengikuti ketentuan tiap
+              aplikasi.
+            </p>
+          </div>
+        </div>
+      </div>
+
+      <div className="section split">
+        <div>
+          <span className="eyebrow">Kenapa bukan ide mentah</span>
+          <h3 className="sec">Yang kamu beli itu sistemnya, bukan judulnya</h3>
+          <ul className="check-list">
+            <li>
+              <span className="tick">✓</span>
+              <span>
+                <b>Hitungan nyata</b> — HPP, margin, dan BEP dihitung dari harga bahan, bukan
+                janji manis.
+              </span>
+            </li>
+            <li>
+              <span className="tick">✓</span>
+              <span>
+                <b>Sistem panduan per blueprint</b> — bab materi merujuk dokumen
+                SOP dan SDM yang dipakai menjalankannya, disesuaikan konteks
+                usahanya, bukan satu template umum untuk semua bisnis.
+              </span>
+            </li>
+            <li>
+              <span className="tick">✓</span>
+              <span>
+                <b>Nempel ke akunmu</b> — blueprint, progress, dan referral tersimpan satu
+                akun, bundle aplikasinya mengikuti jenis ide.
+              </span>
+            </li>
+            <li>
+              <span className="tick">✓</span>
+              <span>
+                <b>Belajar di web</b> — tidak ada PDF yang bisa di-forward; akses terikat akunmu.
+              </span>
+            </li>
+          </ul>
+          <button
+            type="button"
+            className="btn btn-lime"
+            style={{ marginTop: 18 }}
+            aria-haspopup="dialog"
+            onClick={onOpenCalc}
+          >
+            Coba Kalkulator Untung — Gratis
+          </button>
+        </div>
+        <div id="faq" className="faq">
+          <span className="eyebrow">FAQ</span>
+          <h3 className="sec" style={{ marginBottom: 10 }}>
+            Sering ditanyakan
+          </h3>
+          {/* Beranda maksimal 5 FAQ terpenting (keputusan pemilik
+              2026-12-12); daftar lengkapnya di halaman khusus FAQ. */}
+          {HOME_FAQS.map((item) => (
+            <FaqItem
+              key={item.id}
+              id={item.id}
+              question={item.question}
+              open={openFaq === item.id}
+              onToggle={() => toggleFaq(item.id)}
+            >
+              <p>{item.short ?? item.answer[0]}</p>
+            </FaqItem>
+          ))}
+          <button
+            type="button"
+            className="btn btn-lime faq-more-btn"
+            onClick={() => go({ name: "faq" })}
+          >
+            Lihat FAQ lengkap →
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/* Halaman khusus FAQ (#faq, keputusan pemilik 2026-12-12): daftar
+   lengkap berkategori + pencarian, beranda hanya 5 terpenting.
+   Struktur disiapkan untuk SEO — satu h1, kategori h2, pertanyaan
+   h3, jawaban selalu ter-render di DOM, judul/deskripsi halaman
+   diganti selama halaman ini dibuka, dan data terstruktur FAQPage
+   (JSON-LD) dari data yang sama persis dengan yang tampil. Di
+   preview hash-routing ini fondasinya; URL publik /faq mengikuti
+   rilis web-nya. Kontak WhatsApp admin dibaca dari pengaturan yang
+   sama dengan konfirmasi pembayaran, tidak hardcode. */
+function FaqPage({ go }: { go: (v: View) => void }) {
+  const [q, setQ] = useState("");
+  const [openFaq, setOpenFaq] = useState<string | null>(
+    FAQ_CATEGORIES[0]?.items[0]?.id ?? null,
+  );
+  const toggleFaq = (id: string) =>
+    setOpenFaq((current) => (current === id ? null : id));
+  const paymentMethods = useQuery({
+    queryKey: ["payment-methods"],
+    queryFn: () => api.getPaymentMethods({}),
+    staleTime: 60_000,
+  });
+  const adminWhatsapp = paymentMethods.data?.adminWhatsapp ?? null;
+
+  useEffect(() => {
+    const prevTitle = document.title;
+    document.title =
+      "FAQ Ide Bisnis by KasirSolo — Pertanyaan yang Sering Diajukan";
+    const meta = document.querySelector('meta[name="description"]');
+    const prevDescription = meta?.getAttribute("content") ?? null;
+    meta?.setAttribute(
+      "content",
+      "Jawaban lengkap soal blueprint Ide Bisnis by KasirSolo: pilihan paket, Akun Kasol, cara bayar QRIS/transfer, verifikasi, refund, dan angka estimasi modal, margin, serta BEP.",
+    );
+    const script = document.createElement("script");
+    script.type = "application/ld+json";
+    script.dataset.faqJsonLd = "true";
+    script.textContent = JSON.stringify({
+      "@context": "https://schema.org",
+      "@type": "FAQPage",
+      mainEntity: ALL_FAQS.map((item) => ({
+        "@type": "Question",
+        name: item.question,
+        acceptedAnswer: {
+          "@type": "Answer",
+          text: item.answer.join("\n\n"),
+        },
+      })),
+    });
+    document.head.appendChild(script);
+    return () => {
+      document.title = prevTitle;
+      if (meta && prevDescription !== null)
+        meta.setAttribute("content", prevDescription);
+      script.remove();
+    };
+  }, []);
+
+  const needle = q.trim().toLowerCase();
+  const categories = FAQ_CATEGORIES.map((category) => ({
+    ...category,
+    items: needle
+      ? category.items.filter((item) =>
+          `${item.question} ${item.answer.join(" ")}`
+            .toLowerCase()
+            .includes(needle),
+        )
+      : category.items,
+  })).filter((category) => category.items.length > 0);
+  const resultCount = categories.reduce(
+    (n, category) => n + category.items.length,
+    0,
+  );
+
+  return (
+    <div className="section faq-page">
+      <button
+        type="button"
+        className="back-link"
+        onClick={() => go({ name: "home" })}
+      >
+        ← Kembali ke Beranda
+      </button>
+      <span className="eyebrow" style={{ marginTop: 12 }}>
+        FAQ
+      </span>
+      <h1 className="sec" style={{ fontSize: "clamp(24px,3.4vw,33px)" }}>
+        Pertanyaan yang sering diajukan
+      </h1>
+      <p className="lead">
+        Semua yang perlu kamu tahu sebelum memilih blueprint: isi paket,
+        Akun Kasol, cara bayar dan verifikasi, sampai cara membaca angka
+        estimasi modal, margin, dan BEP.
+      </p>
+      <div className="searchbar faq-search">
+        <SearchField
+          value={q}
+          onChange={setQ}
+          placeholder="Cari pertanyaan: refund, PIN, template…"
+          ariaLabel="Cari pertanyaan FAQ"
+        />
+      </div>
+      {!needle && (
+        <div className="chips" role="group" aria-label="Kategori FAQ">
+          {FAQ_CATEGORIES.map((category) => (
+            <button
+              key={category.id}
+              type="button"
+              className="chip"
+              aria-label={`Lompat ke kategori ${category.title}`}
+              onClick={() =>
+                document
+                  .getElementById(`faq-kategori-${category.id}`)
+                  ?.scrollIntoView({ behavior: "smooth", block: "start" })
+              }
+            >
+              {category.title}
+            </button>
+          ))}
+        </div>
+      )}
+      {needle && (
+        <p className="faq-result-count" role="status">
+          {resultCount} pertanyaan cocok dengan “{q.trim()}”
+        </p>
+      )}
+      {categories.length === 0 ? (
+        <div className="faq-empty">
+          <p>
+            Tidak ada pertanyaan yang cocok dengan “{q.trim()}”. Coba kata
+            lain, atau tanyakan langsung ke admin.
+          </p>
+          <button
+            type="button"
+            className="btn btn-ghost"
+            onClick={() => setQ("")}
+          >
+            Tampilkan semua FAQ
+          </button>
+        </div>
+      ) : (
+        categories.map((category) => (
+          <section
+            key={category.id}
+            id={`faq-kategori-${category.id}`}
+            className="faq-category"
+            aria-label={category.title}
+          >
+            <div className="faq-category-head">
+              <h2>{category.title}</h2>
+              <span>{category.items.length} pertanyaan</span>
+            </div>
+            <div className="faq">
+              {category.items.map((item) => (
+                <FaqItem
+                  key={item.id}
+                  id={item.id}
+                  question={item.question}
+                  headingLevel={3}
+                  open={openFaq === item.id}
+                  onToggle={() => toggleFaq(item.id)}
+                >
+                  {item.answer.map((paragraph) => (
+                    <p key={paragraph.slice(0, 48)}>{paragraph}</p>
+                  ))}
+                </FaqItem>
+              ))}
+            </div>
+          </section>
+        ))
+      )}
+      <section className="faq-cta" aria-label="Masih ada pertanyaan">
+        <h2>Masih ada pertanyaan?</h2>
+        <p>
+          Lihat katalog blueprint dan baca preview gratis bab awalnya, atau
+          tanyakan langsung ke admin KasirSolo.
+        </p>
+        <div className="faq-cta-btns">
+          <button
+            type="button"
+            className="btn btn-lime"
+            onClick={() => go({ name: "catalog" })}
+          >
+            Lihat Katalog Ide
+          </button>
+          {adminWhatsapp ? (
+            <a
+              className="btn btn-ghost"
+              href={`https://wa.me/${adminWhatsapp}?text=${encodeURIComponent(
+                "Halo admin KasirSolo, saya mau bertanya soal Ide Bisnis.",
+              )}`}
+              target="_blank"
+              rel="noreferrer"
+            >
+              Tanya Admin via WhatsApp
+            </a>
+          ) : (
+            <button
+              type="button"
+              className="btn btn-ghost"
+              onClick={() => go({ name: "mine" })}
+            >
+              Ke Blueprint Saya
+            </button>
+          )}
+        </div>
+      </section>
+    </div>
+  );
+}
+
+function Catalog({
+  go,
+  account,
+  activeSlugs,
+  pendingSlugs,
+  initialModal,
+  initialQ,
+  compareSlugs,
+  onToggleCompare,
+  favoriteSlugs,
+  onToggleFavorite,
+  onShare,
+}: {
+  go: (v: View) => void;
+  account: Account | null;
+  activeSlugs: Set<string>;
+  pendingSlugs: Set<string>;
+  initialModal?: number;
+  initialQ?: string;
+  compareSlugs: string[];
+  onToggleCompare: (slug: string) => void;
+  favoriteSlugs: string[];
+  onToggleFavorite: (slug: string) => void;
+  onShare: (slug: string) => void;
+}) {
+  const [q, setQ] = useState(initialQ ?? "");
+  const [modal, setModal] = useState(initialModal ?? 99);
+  const [cat, setCat] = useState("Semua");
+  const [home, setHome] = useState(false);
+  /* Filter Modal/Kategori/Tempat jadi tombol akordeon sejajar kotak
+     pencarian (keputusan pemilik 2026-12-11): satu panel terbuka pada
+     satu waktu, opsi-opsinya berbaris horizontal di bawah tombol. */
+  const [openFilter, setOpenFilter] = useState<"modal" | "kategori" | "tempat" | null>(null);
+  const catalogBlueprints = allBlueprints();
+  const categories = ["Semua", ...new Set(catalogBlueprints.map((b) => b.category))];
+  const filtered = catalogBlueprints.filter((b) => {
+    if (q && !`${b.title} ${b.category} ${b.appName}`.toLowerCase().includes(q.toLowerCase()))
+      return false;
+    if (b.modalMin > modal * 1000000) return false;
+    if (cat !== "Semua" && b.category !== cat) return false;
+    if (home && b.tempat !== "Dari rumah") return false;
+    return true;
+  });
+  /* Halaman katalog dikelompokkan per konteks (keputusan pemilik
+     2026-12-11): kepala halaman, satu baris kontrol langsung di latar
+     halaman tanpa panel pembungkus dan tanpa info jumlah hasil —
+     kotak pencarian fleksibel mengisi sisa lebar, tombol filter rata
+     kanan — lalu hasil terpisah per kategori usaha dan catatan
+     estimasi & harga. */
+  const groups = categories
+    .filter((c) => c !== "Semua")
+    .map((c) => ({ category: c, items: filtered.filter((b) => b.category === c) }))
+    .filter((g) => g.items.length > 0);
+  const hasActiveFilter = q.trim() !== "" || modal !== 99 || cat !== "Semua" || home;
+  const resetFilters = () => {
+    setQ("");
+    setModal(99);
+    setCat("Semua");
+    setHome(false);
+    setOpenFilter(null);
+  };
+  return (
+    <div className="section">
+      <span className="eyebrow">Katalog blueprint</span>
+      <h1 className="sec" style={{ fontSize: "clamp(23px,3.1vw,32px)" }}>
+        Semua blueprint ide bisnis
+      </h1>
+      <p className="lead">
+        Setiap blueprint adalah sistem panduan menjalankan usaha: bab materi yang
+        jumlah dan isinya mengikuti konteks bisnisnya, dokumen SOP &amp; SDM yang
+        dirujuk babnya, dan pilihan bundle aplikasi Kasol pendukungnya.
+      </p>
+      <div className="catalog-toolbar">
+        <div className="searchbar catalog-search">
+          <SearchField
+            value={q}
+            onChange={setQ}
+            placeholder="Cari ide: snack box, laundry, kopi…"
+            ariaLabel="Cari blueprint"
+          />
+        </div>
+        <div className="catalog-filter-btns" role="group" aria-label="Filter katalog">
+          {(
+            [
+              {
+                key: "modal",
+                label: "Modal",
+                value: modal === 99 ? "Semua" : `< Rp${modal} jt`,
+                active: modal !== 99,
+              },
+              { key: "kategori", label: "Kategori", value: cat, active: cat !== "Semua" },
+              {
+                key: "tempat",
+                label: "Tempat",
+                value: home ? "Bisa dari rumah" : "Semua",
+                active: home,
+              },
+            ] as const
+          ).map((f) => (
+            <button
+              key={f.key}
+              type="button"
+              id={`filter-btn-${f.key}`}
+              className={`filter-accordion-btn${openFilter === f.key ? " open" : ""}${f.active ? " active" : ""}`}
+              aria-expanded={openFilter === f.key}
+              aria-controls={`filter-panel-${f.key}`}
+              aria-label={`Filter ${f.label}: ${f.value}`}
+              onClick={() => setOpenFilter((cur) => (cur === f.key ? null : f.key))}
+            >
+              <span className="filter-accordion-name">{f.label}</span>
+              <span className="filter-accordion-value">{f.value}</span>
+              <svg
+                className="filter-accordion-chev"
+                width="16"
+                height="16"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2.4"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                aria-hidden="true"
+              >
+                <path d="m6 9 6 6 6-6" />
+              </svg>
+            </button>
+          ))}
+          {hasActiveFilter && (
+            <button
+              type="button"
+              className="btn btn-ghost btn-sm catalog-reset"
+              onClick={resetFilters}
+            >
+              Reset pencarian &amp; filter
+            </button>
+          )}
+        </div>
+        {openFilter && (
+          <div
+            id={`filter-panel-${openFilter}`}
+            className="filter-accordion-panel"
+            role="region"
+            aria-labelledby={`filter-btn-${openFilter}`}
+          >
+            {openFilter === "modal" &&
+              (
+                [
+                  [2, "< Rp2 jt"],
+                  [5, "< Rp5 jt"],
+                  [10, "< Rp10 jt"],
+                  [99, "Semua"],
+                ] as const
+              ).map(([value, label]) => (
+                <button
+                  key={label}
+                  type="button"
+                  className={`chip${modal === value ? " on" : ""}`}
+                  aria-pressed={modal === value}
+                  onClick={() => setModal(value)}
+                >
+                  {label}
+                </button>
+              ))}
+            {openFilter === "kategori" &&
+              categories.map((c) => (
+                <button
+                  key={c}
+                  type="button"
+                  className={`chip${cat === c ? " on" : ""}`}
+                  aria-pressed={cat === c}
+                  onClick={() => setCat(c)}
+                >
+                  {c}
+                </button>
+              ))}
+            {openFilter === "tempat" && (
+              <>
+                <button
+                  type="button"
+                  className={`chip${!home ? " on" : ""}`}
+                  aria-pressed={!home}
+                  onClick={() => setHome(false)}
+                >
+                  Semua
+                </button>
+                <button
+                  type="button"
+                  className={`chip${home ? " on" : ""}`}
+                  aria-pressed={home}
+                  onClick={() => setHome(true)}
+                >
+                  Bisa dari rumah
+                </button>
+              </>
+            )}
+          </div>
+        )}
+      </div>
+      {filtered.length === 0 ? (
+        <div className="empty">
+          <b>Tidak ada blueprint yang cocok.</b>
+          <br />
+          Coba longgarkan filter modal atau kategori.
+          <div style={{ marginTop: 16 }}>
+            <button type="button" className="btn btn-deep btn-sm" onClick={resetFilters}>
+              Reset filter
+            </button>
+          </div>
+        </div>
+      ) : (
+        groups.map((g) => (
+          <section key={g.category} className="catalog-group" aria-label={`Blueprint ${g.category}`}>
+            <div className="catalog-group-head">
+              <h4>{g.category}</h4>
+              <span>
+                {g.items.length} blueprint
+              </span>
+            </div>
+            <div className="grid3">
+              {g.items.map((b) => (
+                <BlueprintCard
+                  key={b.slug}
+                  b={b}
+                  go={go}
+                  active={activeSlugs.has(b.slug)}
+                  pending={pendingSlugs.has(b.slug)}
+                  compareSelected={compareSlugs.includes(b.slug)}
+                  onToggleCompare={onToggleCompare}
+                  favorite={favoriteSlugs.includes(b.slug)}
+                  favoriteNeedsLogin={!account}
+                  onToggleFavorite={onToggleFavorite}
+                  onShare={onShare}
+                />
+              ))}
+            </div>
+          </section>
+        ))
+      )}
+      <div className="catalog-note">
+        <p style={{ margin: 0 }}>
+          Harga tiap paket tampil di detail blueprint; harga paket yang
+          kamu pilih tercatat sebagai harga pesananmu
+          saat checkout.
+        </p>
+      </div>
+    </div>
+  );
+}
+
+/* Harga paket dibaca dari Katalog Control (site_content.
+   ide_bisnis_catalog lewat aksi getCatalog), bukan hardcode website.
+   Entri belum ada / belum tampil / harga kosong = paket belum bisa
+   dibeli; server menegakkan aturan yang sama saat checkout dan
+   menyimpan snapshot amount-nya ke pesanan. */
+type CatalogEntry = ApiResponse<typeof api, "getCatalog">["entries"][number];
+
+function useCatalogEntry(websiteSlug: string) {
+  const catalog = useQuery({
+    queryKey: ["catalog"],
+    queryFn: () => api.getCatalog({}),
+    staleTime: 30_000,
+    /* Status tampil + harga katalog Control ikut segar berkala
+       tanpa deploy/memuat ulang, pola sama konten CMS. */
+    refetchInterval: 60_000,
+  });
+  const entry: CatalogEntry | null =
+    catalog.data?.entries.find((e) => e.websiteSlug === websiteSlug) ?? null;
+  const priceFor = (pkg: PackageId): number | null =>
+    entry && entry.status === "tampil" ? entry.packages[pkg].price : null;
+  return { catalog, entry, priceFor };
+}
+
+function catalogPriceLabel(
+  catalog: ReturnType<typeof useCatalogEntry>["catalog"],
+  entry: CatalogEntry | null,
+  price: number | null,
+): string {
+  if (catalog.isPending) return "Memuat harga…";
+  if (!catalog.data?.reachable) return "Harga belum bisa ditampilkan";
+  if (!entry || entry.status !== "tampil") return "Belum ditampilkan untuk dijual";
+  if (price === null) return "Harga menyusul";
+  return rupiah(price);
+}
+
+/* Tray perbandingan melayang di bawah (keputusan pemilik
+   2026-12-11): muncul saat ada blueprint dipilih dari kartu, chip
+   nama bisa dihapus satu-satu, Hapus semua mengosongkan pilihan,
+   tombol Bandingkan (n) hanya aktif bila n>=2 — bila baru satu,
+   petunjuknya tampil di tray yang sama. Di HP tray duduk di atas
+   bottom nav; ruang scroll aman ditambah lewat .has-compare-tray
+   supaya konten bawah tidak tertutup permanen. */
+function CompareTray({
+  slugs,
+  onRemove,
+  onClear,
+  onOpen,
+}: {
+  slugs: string[];
+  onRemove: (slug: string) => void;
+  onClear: () => void;
+  onOpen: () => void;
+}) {
+  return (
+    <div
+      className="compare-tray bottom-safe-offset-5"
+      role="region"
+      aria-label="Blueprint dipilih untuk dibandingkan"
+    >
+      <div className="compare-tray-chips">
+        {slugs.map((slug) => {
+          const b = bySlug(slug);
+          return (
+            <span key={slug} className="compare-chip">
+              <span>{b.title}</span>
+              <button
+                type="button"
+                aria-label={`Hapus ${b.title} dari perbandingan`}
+                onClick={() => onRemove(slug)}
+              >
+                ×
+              </button>
+            </span>
+          );
+        })}
+      </div>
+      <div className="compare-tray-actions">
+        {slugs.length < 2 && (
+          <span className="compare-tray-hint">Pilih 1 blueprint lagi</span>
+        )}
+        <button type="button" className="btn btn-ghost btn-sm" onClick={onClear}>
+          Hapus semua
+        </button>
+        <button
+          type="button"
+          className="btn btn-lime btn-sm compare-tray-open"
+          disabled={slugs.length < 2}
+          aria-label={
+            slugs.length < 2
+              ? "Bandingkan — pilih 1 blueprint lagi dulu"
+              : `Bandingkan ${slugs.length} blueprint terpilih`
+          }
+          onClick={onOpen}
+        >
+          Bandingkan ({slugs.length})
+        </button>
+      </div>
+    </div>
+  );
+}
+
+/* Tabel perbandingan blueprint (keputusan pemilik 2026-12-11):
+   kolom per blueprint terpilih, baris dari field nyata data katalog
+   yang sama dengan detail (modal, margin, BEP, balik modal,
+   bab, dokumen Template, aplikasi bundle, kategori, tempat, waktu
+   mulai) dan harga ketiga paket dari Katalog Control — harga
+   kosong/belum tampil jujur "—" + catatan pola yang sama dengan
+   detail, tidak ada harga karangan. Di HP tabel digeser horizontal
+   dengan kolom label baris tetap terlihat (sticky).
+   Sorot perbedaan (keputusan pemilik 2026-12-11): baris yang nilai
+   tampilnya tidak sama persis di semua kolom terpilih disorot
+   (latar cyan, nilai tebal cyan, chip teks "Beda" di label);
+   baris yang sama di semua kolom tampil redup. Hanya berbeda vs
+   sama — tidak ada penanda mana yang terbaik/termenang. */
+function CompareModal({
+  open,
+  slugs,
+  onClose,
+  go,
+}: {
+  open: boolean;
+  slugs: string[];
+  onClose: () => void;
+  go: (v: View) => void;
+}) {
+  const catalog = useQuery({
+    queryKey: ["catalog"],
+    queryFn: () => api.getCatalog({}),
+    staleTime: 30_000,
+    /* Status tampil + harga katalog Control ikut segar berkala
+       tanpa deploy/memuat ulang, pola sama konten CMS. */
+    refetchInterval: 60_000,
+  });
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") onClose();
+    };
+    document.addEventListener("keydown", onKey);
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      document.removeEventListener("keydown", onKey);
+      document.body.style.overflow = prevOverflow;
+    };
+  }, [open, onClose]);
+  if (!open) return null;
+  const items = slugs.map(bySlug);
+  const entryFor = (b: Blueprint): CatalogEntry | null =>
+    catalog.data?.entries.find((e) => e.websiteSlug === b.slug) ?? null;
+  const priceCell = (b: Blueprint, pkg: PackageId) => {
+    const entry = entryFor(b);
+    const price = entry && entry.status === "tampil" ? entry.packages[pkg].price : null;
+    if (price === null) {
+      return (
+        <span className="compare-price-empty">
+          <b aria-hidden="true">—</b>
+          <small>{catalogPriceLabel(catalog, entry, null)}</small>
+        </span>
+      );
+    }
+    const before = entry?.packages[pkg].priceBefore ?? null;
+    const discounted = before !== null && before > price;
+    return (
+      <span className={`compare-price${discounted ? " has-discount" : ""}`}>
+        <span className="price-after">{rupiah(price)}</span>
+        {discounted && before !== null && (
+          <small>
+            <s>{rupiah(before)}</s>
+          </small>
+        )}
+      </span>
+    );
+  };
+  /* Kunci ternormalisasi dari nilai yang sama dengan yang
+     ditampilkan, untuk menentukan baris berbeda vs sama: harga
+     kosong ("—" + catatan) vs terisi = berbeda, harga sama tapi
+     harga coret beda juga berbeda karena tampilannya beda. */
+  const normKey = (s: string) => s.trim().replace(/\s+/g, " ").toLowerCase();
+  const priceKey = (b: Blueprint, pkg: PackageId) => {
+    const entry = entryFor(b);
+    const price = entry && entry.status === "tampil" ? entry.packages[pkg].price : null;
+    if (price === null) return `kosong:${normKey(catalogPriceLabel(catalog, entry, null))}`;
+    const before = entry?.packages[pkg].priceBefore ?? null;
+    return `harga:${price}:${before !== null && before > price ? before : ""}`;
+  };
+  const rows: {
+    label: string;
+    key: (b: Blueprint) => string;
+    value: (b: Blueprint) => ReactNode;
+  }[] = [
+    { label: "Kategori", key: (b) => normKey(b.category), value: (b) => b.category },
+    { label: "Tempat usaha", key: (b) => normKey(b.tempat), value: (b) => b.tempat },
+    { label: "Waktu mulai", key: (b) => normKey(b.waktuMulai), value: (b) => b.waktuMulai },
+    { label: "Modal (estimasi)", key: (b) => normKey(modalLabel(b)), value: (b) => modalLabel(b) },
+    { label: "Margin kotor (estimasi)", key: (b) => normKey(b.margin), value: (b) => b.margin },
+    {
+      label: "BEP / target sehat (estimasi)",
+      key: (b) => normKey(b.bep.replace("±", "")),
+      value: (b) => `${b.bep.replace("±", "")} · ${b.bepLabel}`,
+    },
+    {
+      label: "Balik modal (estimasi)",
+      key: (b) => normKey(b.balikModal),
+      value: (b) => b.balikModal,
+    },
+    {
+      label: "Bab materi",
+      key: (b) => `${chapterCountFor(b)} bab`,
+      value: (b) => `${chapterCountFor(b)} bab`,
+    },
+    {
+      label: "Dokumen Template",
+      key: (b) => `${templateCountFor(b.slug)} dokumen`,
+      value: (b) => `${templateCountFor(b.slug)} dokumen`,
+    },
+    { label: "Aplikasi bundle", key: (b) => normKey(b.appName), value: (b) => b.appName },
+    {
+      label: "Harga Blueprint Saja",
+      key: (b) => priceKey(b, "blueprint"),
+      value: (b) => priceCell(b, "blueprint"),
+    },
+    {
+      label: "Harga Blueprint + Aplikasi",
+      key: (b) => priceKey(b, "blueprint_app"),
+      value: (b) => priceCell(b, "blueprint_app"),
+    },
+    {
+      label: "Harga paket + Template (paling lengkap)",
+      key: (b) => priceKey(b, "blueprint_app_template"),
+      value: (b) => priceCell(b, "blueprint_app_template"),
+    },
+  ];
+  /* Berbeda bila tidak semua kolom bernilai sama (2 sama + 1 beda
+     tetap berbeda). */
+  const rowDiff = rows.map((row) => new Set(items.map((b) => row.key(b))).size > 1);
+  const diffCount = rowDiff.filter(Boolean).length;
+  return (
+    <div className="ws-modal-backdrop pb-safe" onClick={onClose}>
+      <div
+        className="ws-modal compare-modal"
+        role="dialog"
+        aria-modal="true"
+        aria-label="Perbandingan blueprint"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="ws-modal-head">
+          <span className="eyebrow">Perbandingan blueprint</span>
+          <button
+            type="button"
+            className="ws-modal-close tooltip-below"
+            aria-label="Tutup perbandingan"
+            data-tooltip="Tutup"
+            autoFocus
+            onClick={onClose}
+          >
+            ×
+          </button>
+        </div>
+        <h4>Bandingkan {items.length} blueprint</h4>
+        <div className="ws-modal-status">
+          <p style={{ margin: 0 }}>
+            Harga paket yang tampil adalah harga resmi dan tercatat
+            sebagai harga pesananmu saat checkout.
+          </p>
+        </div>
+        <div className="compare-legend">
+          <span className="compare-diff-chip">Beda</span>
+          <span>
+            <b>
+              {diffCount} dari {rows.length} poin berbeda
+            </b>{" "}
+            — baris bertanda Beda disorot, baris tanpa tanda sama di semua blueprint
+            terpilih.
+          </span>
+        </div>
+        <div className="compare-scroll">
+          <table className="compare-table">
+            <thead>
+              <tr>
+                <th scope="col" className="compare-label-cell">
+                  <span className="compare-sr-only">Aspek perbandingan</span>
+                </th>
+                {items.map((b) => (
+                  <th key={b.slug} scope="col">
+                    <img src={b.img} alt={b.imgAlt} loading="lazy" draggable={false} />
+                    <span className="compare-col-title">{b.title}</span>
+                    <span className="compare-col-cat">{b.category}</span>
+                    <button
+                      type="button"
+                      className="btn btn-deep btn-sm"
+                      aria-label={`Lihat detail blueprint ${b.title}`}
+                      onClick={() => {
+                        onClose();
+                        go({ name: "detail", slug: b.slug });
+                      }}
+                    >
+                      Lihat Detail
+                    </button>
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map((row, i) => (
+                <tr
+                  key={row.label}
+                  className={rowDiff[i] ? "compare-row-diff" : "compare-row-same"}
+                >
+                  <th scope="row" className="compare-label-cell">
+                    <span className="compare-label-text">{row.label}</span>
+                    {rowDiff[i] && <span className="compare-diff-chip">Beda</span>}
+                  </th>
+                  {items.map((b) => (
+                    <td key={b.slug}>{row.value(b)}</td>
+                  ))}
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+        <div className="ws-modal-foot">
+          <button type="button" className="btn btn-back" onClick={onClose}>
+            ← Kembali
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function packageDesc(id: PackageId, b: Blueprint): string {
+  if (id === "blueprint")
+    return b.slug === "snack-box-rumahan"
+      ? `${chapterCountFor(b)} bab lengkap + checklist di web.`
+      : `${chapterCountFor(b)} bab + checklist di web.`;
+  if (id === "blueprint_app")
+    /* Narasi kartu paket sengaja ringkas (keputusan pemilik
+       2026-12-11): ketentuan lisensi aplikasi bundle tidak
+       dijelaskan di kartu ini. */
+    return `Semua isi Blueprint Saja, ditambah aplikasi ${b.appName} untuk operasional usaha ini.`;
+  /* Konsep template yang disetujui pemilik 2026-12-11: template SOP
+     & dokumen operasional khusus konteks blueprint ini, dibuka di
+     web — bukan template umum dan bukan data produk/menu yang
+     terisi otomatis di aplikasi bundle. Fitur edit/sesuaikan isi
+     dokumen termasuk paket ini (keputusan pemilik 2026-12-11,
+     harga paket naik di Katalog Control), bukan add-on terpisah. */
+  return `Isi Blueprint + Aplikasi + ${templateCountFor(b.slug)} template SOP khas ${b.title}, bisa disesuaikan & diunduh PDF.`;
+}
+
+/* Label paket terpilih yang sama dipakai kartu kiri detail, panel
+   Pilih Paket, kartu kiri checkout, dan ringkasan pesanan — semuanya
+   membaca state pkg yang sama, jadi tidak ada yang tertinggal statis. */
+function selectedPackageLabel(id: PackageId, b: Blueprint): string {
+  return packageName(id).replace("Aplikasi", `Aplikasi ${b.appName}`);
+}
+
+/* Status kartu bab tab Materi tampil IKON SAJA agak besar (keputusan
+   pemilik 2026-12-11), tanpa teks status yang terlihat. Makna status
+   tetap utuh di aria-label kartu + tooltip custom (data-tooltip,
+   bukan title bawaan browser): preview = mata cyan, terkunci
+   (berurutan maupun sesudah beli) = gembok tertutup magenta redup,
+   checklist penuh = centang dalam lingkaran. Sesudah pembayaran
+   terverifikasi dan bab/dokumen terbuka penuh, ikon gembok
+   dihilangkan sama sekali — bukan diganti gembok terbuka
+   (keputusan pemilik 2026-12-12); status "Terbuka" tetap tertulis
+   di aria-label kartu, dan judul memakai ruang bekas ikon.
+   Perlakuan yang sama diterapkan ke kartu dokumen template:
+   contoh terbuka = mata cyan, paket Template SOP = gembok tertutup
+   magenta redup, menunggu verifikasi = jam, terbuka sesudah
+   terverifikasi = tanpa ikon, dan penanda dokumen yang sudah
+   disesuaikan = ikon pensil kecil. */
+type ChapterStatusKind = "preview" | "done" | "locked" | "open" | "pending";
+
+function ChapterStatusIcon({
+  kind,
+  size = 30,
+}: {
+  kind: ChapterStatusKind;
+  size?: number;
+}) {
+  if (kind === "open") return null;
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.9"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+      focusable="false"
+    >
+      {kind === "preview" ? (
+        <>
+          <path d="M2.5 12S6 5 12 5s9.5 7 9.5 7-3.5 7-9.5 7-9.5-7-9.5-7Z" />
+          <circle cx="12" cy="12" r="3.2" />
+        </>
+      ) : kind === "done" ? (
+        <>
+          <circle cx="12" cy="12" r="9" />
+          <path d="m8.3 12.4 2.6 2.6 4.8-5.2" />
+        </>
+      ) : kind === "pending" ? (
+        <>
+          <circle cx="12" cy="12" r="9" />
+          <path d="M12 7v5l3.4 2" />
+        </>
+      ) : (
+        <>
+          <rect x="4.5" y="10.5" width="15" height="10" rx="2.2" />
+          <path d="M8 10.5V7a4 4 0 0 1 8 0v3.5" />
+          <circle cx="12" cy="15.5" r="1.15" fill="currentColor" stroke="none" />
+        </>
+      )}
+    </svg>
+  );
+}
+
+/* Lencana status di kanan kartu bab/dokumen. Status "open"
+   (pembayaran sudah terverifikasi, akses terbuka penuh) tidak
+   menampilkan ikon apa pun — elemennya tidak dirender sama sekali
+   supaya judul memakai ruangnya dan kartu tidak menyisakan celah
+   kosong; label "Terbuka" tetap ada di aria-label kartu. Keadaan
+   lain tetap berikon + tooltip seperti sebelumnya. */
+function ChapterStatusBadge({
+  status,
+  size,
+}: {
+  status: { kind: ChapterStatusKind; label: string };
+  size?: number;
+}) {
+  if (status.kind === "open") return null;
+  return (
+    <span
+      className={`chapter-status-icon is-${status.kind}`}
+      data-tooltip={status.label}
+      aria-hidden="true"
+    >
+      <ChapterStatusIcon kind={status.kind} size={size} />
+    </span>
+  );
+}
+
+/* Status kartu dokumen template (tab Template detail, rujukan bab
+   di halaman belajar, daftar perpustakaan): ikon saja 30px sama
+   seperti kartu bab, label lama utuh di aria-label + tooltip.
+   Urutan penentuannya sama persis dengan teks status sebelumnya —
+   perilaku klik dan hak akses tidak berubah. */
+function templateCardStatus(
+  templateActive: boolean,
+  index: number,
+  pendingTemplate: boolean,
+): { kind: ChapterStatusKind; label: string } {
+  return templateActive
+    ? { kind: "open", label: "Terbuka" }
+    : index === 0
+      ? { kind: "preview", label: "Contoh terbuka" }
+      : pendingTemplate
+        ? { kind: "pending", label: "Menunggu verifikasi" }
+        : { kind: "locked", label: "Paket Template SOP" };
+}
+
+/* Penanda dokumen yang sudah disesuaikan pengguna: ikon pensil
+   kecil dengan tooltip, tanpa teks chip yang terlihat. Maknanya
+   juga tertulis di aria-label kartu, jadi ikon ini aria-hidden. */
+function TemplateEditedMark() {
+  return (
+    <span
+      className="template-edited-mark"
+      data-tooltip="Disesuaikan — versi kamu"
+      aria-hidden="true"
+    >
+      <svg
+        width="16"
+        height="16"
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="2"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        aria-hidden="true"
+        focusable="false"
+      >
+        <path d="M16.9 4.1a2.1 2.1 0 0 1 3 3L8.5 18.5 4 20l1.5-4.5Z" />
+        <path d="m14.5 6.5 3 3" />
+      </svg>
+    </span>
+  );
+}
+
+function Detail({
+  b,
+  initialTab,
+  pkg,
+  onPkgChange,
+  go,
+  onOpenCalc,
+  active,
+  pending,
+  templateActive,
+  pendingTemplate,
+  progress,
+  worksheet,
+  templateEdits,
+  favorite,
+  favoriteNeedsLogin,
+  onToggleFavorite,
+  onShare,
+}: {
+  b: Blueprint;
+  initialTab?: "materi" | "template";
+  pkg: PackageId;
+  onPkgChange: (pkg: PackageId) => void;
+  go: (v: View) => void;
+  onOpenCalc: (slug?: string) => void;
+  active: boolean;
+  pending: boolean;
+  templateActive: boolean;
+  pendingTemplate: boolean;
+  progress: State["progress"];
+  worksheet: State["worksheet"];
+  templateEdits: State["templateEdits"];
+  /* Favorit per Akun Kasol sama seperti kartu katalog (keputusan
+     pemilik 2026-12-12): klik hati wajib login dulu, tersimpan
+     per akun dan tampil di dashboard Blueprint Saya. */
+  favorite?: boolean;
+  favoriteNeedsLogin?: boolean;
+  onToggleFavorite?: (slug: string) => void;
+  /* Bagikan sama seperti kartu katalog (keputusan pemilik
+     2026-12-12): ikon 1:1 di kanan hati pada foto detail membuka
+     lembar berbagi yang sama. */
+  onShare?: (slug: string) => void;
+}) {
+  /* Tab Isi Blueprint (keputusan pemilik 2026-12-11): "Materi"
+     (daftar bab) default aktif, "Template" menampung blok dokumen
+     Template SOP yang dulu tampil di bawah daftar bab. Berganti
+     tab murni state lokal — tanpa reload, tanpa mengubah data.
+     initialTab dari hash (#detail/<slug>/template) membuka tab
+     Template langsung; perubahan hash saat halaman sudah terbuka
+     ikut disinkronkan. */
+  const [tab, setTab] = useState<"materi" | "template">(initialTab ?? "materi");
+  useEffect(() => {
+    if (initialTab) setTab(initialTab);
+  }, [initialTab]);
+  const chapters = chaptersFor(b);
+  const templateSet = templatesFor(b.slug);
+  /* Salinan dokumen yang sudah disesuaikan pengguna ini (akun
+     dan/atau perangkat): kartu tab Template menampilkan judul +
+     tujuan versi pengguna dengan penanda "Disesuaikan", sama
+     seperti yang dibuka di perpustakaan template. */
+  const docEdits = useMemo(
+    () => mergedTemplateEdits(b.slug, templateEdits),
+    [b.slug, templateEdits],
+  );
+  /* Narasi deskripsi Isi Blueprint (keputusan pemilik 2026-12-11):
+     narasi template digabung ke deskripsi di atas baris tab, jadi
+     satu narasi utuh yang sama di tab Materi maupun Template —
+     tab Template tidak lagi punya blok narasi sendiri. Inti
+     kekhasan set dokumen + dokumen SDM diambil dari narasi set
+     blueprint ini (blueprint-templates.ts), hanya awalan
+     "Set dokumen … / Set ini dilengkapi …" disesuaikan supaya
+     mengalir sesudah kalimat pembuka sistem panduan. */
+  const templateCoreNarrative = templateSet.coreIntro.replace(
+    /^Set dokumen .+? mengikuti /,
+    "Dokumen-dokumennya mengikuti ",
+  );
+  const templateSdmNarrative = templateSet.sdmIntro.replace(
+    /^Set ini dilengkapi /,
+    "Di dalamnya termasuk ",
+  );
+  const gate = checklistGate(b, progress, worksheet);
+  const { catalog, entry, priceFor } = useCatalogEntry(b.slug);
+  const selectedPrice = priceFor(pkg);
+  const canCheckout = selectedPrice !== null;
+  return (
+    <div className="detail-layout">
+        <div className="detail-intro">
+          <button type="button" className="back-link" onClick={() => go({ name: "catalog" })}>
+            ← Katalog Ide
+          </button>
+          <div style={{ marginTop: 10 }}>
+            <span className="eyebrow">
+              {b.category} · {b.tempat === "Dari rumah" ? "Bisa dari rumah" : b.tempat} · Paket{" "}
+              {selectedPackageLabel(pkg, b)}
+            </span>
+          </div>
+          <h1 className="big" style={{ fontSize: "clamp(25px,3.4vw,37px)" }}>
+            {b.title}
+          </h1>
+          <p className="lead">
+            {b.desc} {chapterRationaleFor(b)}
+          </p>
+          <div className="stat-grid">
+            <div className="stat">
+              <b>{modalLabel(b)}</b>
+              <span>Modal awal (estimasi)</span>
+            </div>
+            <div className="stat">
+              <b>{b.margin}</b>
+              <span>Margin kotor (estimasi)</span>
+            </div>
+            <div className="stat">
+              <b>{b.bep.replace("±", "")}</b>
+              <span>{b.bepLabel} (estimasi)</span>
+            </div>
+            <div className="stat">
+              <b>{b.balikModal}</b>
+              <span>Balik modal (estimasi)</span>
+            </div>
+          </div>
+          {/* Tombol kalkulator tepat di bawah kartu-kartu angka
+              estimasi, biru neon (keputusan pemilik 2026-12-12):
+              dulu di baris tab Isi Blueprint jauh di bawah, sekarang
+              menempel ke angka yang mau dihitung ulang sendiri. */}
+          <button
+            type="button"
+            className="btn detail-calc-btn"
+            aria-haspopup="dialog"
+            onClick={() => onOpenCalc(b.slug)}
+          >
+            <svg
+              width="20"
+              height="20"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+              strokeLinejoin="round"
+              aria-hidden="true"
+            >
+              <rect x="5" y="2.5" width="14" height="19" rx="2.5" />
+              <path d="M8.5 6.5h7" />
+              <path d="M8.5 11h.01M12 11h.01M15.5 11h.01M8.5 14.5h.01M12 14.5h.01M15.5 14.5h.01M8.5 18h.01M12 18h.01M15.5 18h.01" />
+            </svg>
+            Hitung HPP Sendiri
+          </button>
+          <EstimateDefinitions compact />
+          <div className="detail-media">
+            <img className="detail-img" src={b.img} alt={b.imgAlt} draggable={false} />
+            {onToggleFavorite && (
+              <button
+                type="button"
+                className={`card-favorite${favorite ? " on" : ""}`}
+                aria-pressed={!!favorite}
+                aria-label={
+                  favorite
+                    ? `Hapus ${b.title} dari favorit`
+                    : favoriteNeedsLogin
+                      ? `Tambahkan ${b.title} ke favorit — masuk Akun Kasol dulu`
+                      : `Tambahkan ${b.title} ke favorit`
+                }
+                aria-haspopup={favoriteNeedsLogin ? "dialog" : undefined}
+                onClick={() => onToggleFavorite(b.slug)}
+              >
+                <HeartIcon filled={favorite} />
+              </button>
+            )}
+            {onShare && (
+              <button
+                type="button"
+                className="card-share"
+                aria-label={`Bagikan blueprint ${b.title}`}
+                aria-haspopup="dialog"
+                data-tooltip="Bagikan"
+                onClick={() => onShare(b.slug)}
+              >
+                <ShareIcon />
+              </button>
+            )}
+          </div>
+        </div>
+        <div className="detail-package-panel">
+          <span className="eyebrow">Pilih paket</span>
+          <div style={{ display: "grid", gap: 8, marginTop: 10 }} role="radiogroup" aria-label="Pilihan paket">
+            {SELLABLE_PACKAGES.map((p) => {
+              const price = priceFor(p.id);
+              const before =
+                entry?.status === "tampil" ? entry.packages[p.id].priceBefore : null;
+              const discounted = before !== null && price !== null && before > price;
+              return (
+                <button
+                  key={p.id}
+                  type="button"
+                  role="radio"
+                  aria-checked={pkg === p.id}
+                  className={`pkg${pkg === p.id ? " on" : ""}`}
+                  onClick={() => onPkgChange(p.id)}
+                >
+                  <h4>
+                    <span className="pkg-title">
+                      <span className="pkg-dot" aria-hidden="true" />
+                      {p.name}
+                    </span>
+                    <span className="pkg-badges">
+                      {pkg === p.id && <em>✓ Terpilih</em>}
+                    </span>
+                  </h4>
+                  <p>{packageDesc(p.id, b)}</p>
+                  <div
+                    className={`${price !== null ? "price" : "price price-note"}${discounted ? " has-discount" : ""}`}
+                  >
+                    <span className="pkg-price-main">
+                      <span className="price-after">
+                        {catalogPriceLabel(catalog, entry, price)}
+                      </span>
+                      {discounted && before !== null ? (
+                        <small>
+                          {" "}
+                          <s>{rupiah(before)}</s>
+                        </small>
+                      ) : null}
+                    </span>
+                    {p.id === "blueprint_app_template" && (
+                      <em className="pkg-complete">Paling lengkap</em>
+                    )}
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+          {templateActive && pkg === "blueprint_app_template" ? (
+            <button
+              type="button"
+              className="btn btn-deep"
+              style={{ width: "100%", marginTop: 10 }}
+              onClick={() => go({ name: "templates", slug: b.slug })}
+            >
+              Buka Template SOP →
+            </button>
+          ) : active && pkg !== "blueprint_app_template" ? (
+            <button
+              type="button"
+              className="btn btn-deep"
+              style={{ width: "100%", marginTop: 10 }}
+              onClick={() => go({ name: "learn", slug: b.slug })}
+            >
+              Lanjut Belajar →
+            </button>
+          ) : pending && !active ? (
+            <button
+              type="button"
+              className="btn btn-deep"
+              style={{ width: "100%", marginTop: 10 }}
+              onClick={() => go({ name: "mine" })}
+            >
+              Lihat Status Pengajuan →
+            </button>
+          ) : (
+            <button
+              type="button"
+              className="btn btn-deep"
+              style={{ width: "100%", marginTop: 10 }}
+              disabled={!canCheckout}
+              onClick={() => go({ name: "checkout", slug: b.slug, pkg })}
+            >
+              {catalog.isPending
+                ? "Memuat harga…"
+                : canCheckout
+                  ? "Lanjut ke Checkout →"
+                  : "Belum bisa dibeli"}
+            </button>
+          )}
+          <p style={{ color: "var(--muted)", fontSize: 14, lineHeight: 1.65, margin: "10px 2px 0" }}>
+            Harga resmi ini tercatat sebagai harga pesananmu saat checkout. Bayar
+            manual QRIS/transfer lalu upload bukti bayarnya — admin yang
+            memverifikasi, dan akses terbuka begitu terverifikasi. Kami belum
+            menjanjikan batas waktu verifikasi tertentu; status pesananmu bisa
+            dipantau kapan pun di Blueprint Saya.
+          </p>
+        </div>
+      <div className="section detail-chapters">
+        <span className="eyebrow">Isi blueprint</span>
+        <h3 className="sec">{chapters.length} bab, disusun mengikuti cara usaha ini berjalan</h3>
+        <p className="lead">
+          Ini sistem panduan menjalankan usaha, bukan sekadar bacaan:{" "}
+          {chapters.length} bab materi menjelaskan urutan dan alasannya, lalu
+          merujuk {templateSet.documents.length} dokumen Template SOP khusus{" "}
+          {b.title} yang dipakai untuk menjalankannya. {templateCoreNarrative}
+        </p>
+        <p className="lead" style={{ marginTop: 10 }}>
+          {templateSdmNarrative} Rujukan dokumen tiap bab tertulis di bawah
+          judul bab pada tab Materi.
+        </p>
+        <div className="detail-tabs-row">
+          <div className="detail-tabs" role="tablist" aria-label="Isi blueprint">
+            {(
+              [
+                { id: "materi", label: "Materi" },
+                { id: "template", label: "Template" },
+              ] as const
+            ).map((t) => (
+              <button
+                key={t.id}
+                type="button"
+                role="tab"
+                id={`detail-tab-${t.id}`}
+                aria-selected={tab === t.id}
+                aria-controls={`detail-panel-${t.id}`}
+                tabIndex={tab === t.id ? 0 : -1}
+                className={`detail-tab${tab === t.id ? " on" : ""}`}
+                onClick={() => setTab(t.id)}
+                onKeyDown={(e) => {
+                  if (e.key !== "ArrowRight" && e.key !== "ArrowLeft" && e.key !== "Home" && e.key !== "End")
+                    return;
+                  e.preventDefault();
+                  const next =
+                    e.key === "Home"
+                      ? "materi"
+                      : e.key === "End"
+                        ? "template"
+                        : t.id === "materi"
+                          ? "template"
+                          : "materi";
+                  setTab(next);
+                  document.getElementById(`detail-tab-${next}`)?.focus();
+                }}
+              >
+                {t.label}
+              </button>
+            ))}
+          </div>
+        </div>
+        {tab === "materi" ? (
+        <div
+          className="chapter-list"
+          role="tabpanel"
+          id="detail-panel-materi"
+          aria-labelledby="detail-tab-materi"
+        >
+          {chapters.map((c, i) => {
+            const entitled = i < 2 || active;
+            const prerequisite = gate.prerequisiteFor(i);
+            /* Bab gratis (1–2) materinya selalu terbuka dibaca; gerbang
+               berurutan hanya mengunci step checklist-nya dan bab
+               berbayar berikutnya. */
+            const open = i < 2 || (active && prerequisite === undefined);
+            const status: { kind: ChapterStatusKind; label: string } =
+              i < 2 && !active
+                ? { kind: "preview", label: "Preview gratis" }
+                : gate.chapterFull[i]
+                  ? { kind: "done", label: "Checklist penuh" }
+                  : prerequisite !== undefined && i >= 2
+                    ? {
+                        kind: "locked",
+                        label: `Terkunci · selesaikan Bab ${prerequisite + 1}`,
+                      }
+                    : !entitled
+                      ? { kind: "locked", label: "Sesudah beli" }
+                      : { kind: "open", label: "Terbuka" };
+            return (
+              <button
+                key={c.title}
+                type="button"
+                className="chapter"
+                onClick={() => go({ name: "learn", slug: b.slug, chapter: i })}
+                aria-label={
+                  open
+                    ? `Buka bab ${i + 1}: ${c.title} — ${status.label}`
+                    : `Bab ${i + 1}: ${c.title} — ${status.label}`
+                }
+              >
+                <span className="no">{i + 1}</span>
+                <span className="grow">
+                  <b>{c.title}</b>
+                  <span className="sub">{c.subtitle}</span>
+                  {chapterTemplateDocuments(b.slug, c.documents).length > 0 && (
+                    <span className="chapter-docs">
+                      Dokumen panduan:{" "}
+                      {chapterTemplateDocuments(b.slug, c.documents)
+                        .map(({ doc }) => doc.title)
+                        .join(" · ")}
+                    </span>
+                  )}
+                </span>
+                <ChapterStatusBadge status={status} />
+              </button>
+            );
+          })}
+        </div>
+        ) : (
+        <div
+          role="tabpanel"
+          id="detail-panel-template"
+          aria-labelledby="detail-tab-template"
+        >
+          {/* Daftar dokumen 1 kolom memakai pola kartu bab materi
+              persis (chapter-list/chapter): nomor lingkaran, judul +
+              tujuan dokumen, kategori, status di kanan. Klik kartu
+              membuka dokumen itu di perpustakaan template; hak
+              akses tidak berubah — dokumen pertama contoh terbuka,
+              set lengkap sesudah paket template terverifikasi. */}
+          <div className="chapter-list">
+            {templateSet.documents.map((master, i) => {
+              const edit = docEdits[master.id];
+              const doc = effectiveTemplateDoc(master, edit);
+              const status = templateCardStatus(templateActive, i, pendingTemplate);
+              return (
+              <button
+                key={doc.id}
+                type="button"
+                className="chapter"
+                onClick={() => go({ name: "templates", slug: b.slug, doc: doc.id })}
+                aria-label={`Lihat template ${doc.title} — ${status.label}${edit ? " (versi kamu, sudah disesuaikan)" : ""}`}
+              >
+                <span className="no">{i + 1}</span>
+                <span className="grow">
+                  <b>{doc.title}</b>
+                  {/* Placeholder personalisasi ({{nama_usaha}} di
+                      dokumen SDM) hanya tampil di pembaca dokumen,
+                      bukan di deskripsi kartu. */}
+                  <span className="sub">
+                    {doc.purpose.replace(/\s*\{\{[^}]+\}\}/g, "")}
+                  </span>
+                  <span className="chapter-docs">
+                    {doc.category}
+                    {edit && <TemplateEditedMark />}
+                  </span>
+                </span>
+                <ChapterStatusBadge status={status} />
+              </button>
+              );
+            })}
+          </div>
+          <div style={{ display: "flex", gap: 10, flexWrap: "wrap", marginTop: 18 }}>
+            <button
+              type="button"
+              className="btn btn-lime"
+              onClick={() => go({ name: "templates", slug: b.slug })}
+            >
+              {templateActive ? "Buka Perpustakaan Template" : "Lihat Contoh Template"}
+            </button>
+            {!templateActive && (
+              <button
+                type="button"
+                className="btn btn-ghost"
+                aria-pressed={pkg === "blueprint_app_template"}
+                onClick={() => onPkgChange("blueprint_app_template")}
+              >
+                {pkg === "blueprint_app_template"
+                  ? "Paket Template SOP terpilih ✓"
+                  : "Pilih Paket Template SOP"}
+              </button>
+            )}
+          </div>
+        </div>
+        )}
+      </div>
+      {/* Bilah CTA lengket khusus HP (batch optimasi 2026-12-12):
+          paket terpilih + harga + aksi yang sama dengan panel Pilih
+          Paket, selalu terjangkau jempol di atas navigasi bawah
+          sambil membaca bab/template. Di desktop disembunyikan CSS
+          karena panel paketnya sudah sticky. */}
+      <div className="detail-sticky-cta" role="region" aria-label="Paket terpilih dan lanjut">
+        <div className="detail-sticky-price">
+          <span>{selectedPackageLabel(pkg, b)}</span>
+          <b>{catalogPriceLabel(catalog, entry, selectedPrice)}</b>
+        </div>
+        {templateActive && pkg === "blueprint_app_template" ? (
+          <button
+            type="button"
+            className="btn btn-lime"
+            aria-label="Buka Template SOP dari bilah bawah"
+            onClick={() => go({ name: "templates", slug: b.slug })}
+          >
+            Buka Template SOP →
+          </button>
+        ) : active && pkg !== "blueprint_app_template" ? (
+          <button
+            type="button"
+            className="btn btn-lime"
+            aria-label="Lanjut belajar dari bilah bawah"
+            onClick={() => go({ name: "learn", slug: b.slug })}
+          >
+            Lanjut Belajar →
+          </button>
+        ) : pending && !active ? (
+          <button
+            type="button"
+            className="btn btn-lime"
+            aria-label="Lihat status pengajuan dari bilah bawah"
+            onClick={() => go({ name: "mine" })}
+          >
+            Lihat Status →
+          </button>
+        ) : (
+          <button
+            type="button"
+            className="btn btn-lime"
+            aria-label="Lanjut ke checkout dari bilah bawah"
+            disabled={!canCheckout}
+            onClick={() => go({ name: "checkout", slug: b.slug, pkg })}
+          >
+            {catalog.isPending
+              ? "Memuat harga…"
+              : canCheckout
+                ? "Checkout →"
+                : "Belum bisa dibeli"}
+          </button>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function Learn({
+  b,
+  go,
+  account,
+  token,
+  active,
+  pending,
+  progress,
+  worksheet,
+  templateActive,
+  pkg,
+  initialChapter,
+}: {
+  b: Blueprint;
+  go: (v: View) => void;
+  account: Account | null;
+  token: string;
+  active: boolean;
+  pending: boolean;
+  progress: State["progress"];
+  worksheet: State["worksheet"];
+  templateActive: boolean;
+  pkg: PackageId;
+  initialChapter?: number;
+}) {
+  const queryClient = useQueryClient();
+  const chapters = chaptersFor(b);
+  const total = chapters.reduce((n, c) => n + c.checklist.length, 0);
+  const gate = checklistGate(b, progress, worksheet);
+  const doneSet = gate.doneSet;
+  const verifiedTotal = gate.verifiedCounts.reduce((n, c) => n + c, 0);
+  const pct = total ? Math.round((verifiedTotal / total) * 100) : 0;
+  const chapterDone = (i: number) => gate.chapterFull[i] ?? false;
+  const [chapter, setChapter] = useState(() =>
+    Math.min(
+      chapters.length - 1,
+      Math.max(
+        0,
+        initialChapter ??
+          (gate.firstIncomplete >= 0 ? gate.firstIncomplete : chapters.length - 1),
+      ),
+    ),
+  );
+  const cur = chapters[chapter] ?? (chapters[0] as (typeof chapters)[number]);
+  /* Bab gratis (1–2) materinya tetap terbuka dibaca sebagai preview
+     gratis, tidak dikunci gerbang berurutan. Yang terkunci: step
+     checklist bab ini sampai checklist bab sebelumnya penuh
+     (checklistLocked), dan materi bab berbayar berikutnya sampai
+     checklist bab-bab sebelumnya penuh + sudah beli. */
+  const entitled = chapter < 2 || active;
+  const prerequisite = gate.prerequisiteFor(chapter);
+  const unlocked = chapter < 2 || (active && prerequisite === undefined);
+  const checklistLocked = prerequisite !== undefined;
+  const curVerified = gate.verifiedCounts[chapter] ?? 0;
+  const curFull = chapterDone(chapter);
+  /* Lanjut ke bab gratis berikutnya selalu bisa (materinya terbuka);
+     ke bab berbayar hanya sesudah checklist bab ini penuh. */
+  const nextChapterOpen = chapter + 1 < 2 || curFull;
+  const rec = BLUEPRINTS.find((x) => x.slug !== b.slug && x.appName === b.appName) ??
+    BLUEPRINTS.find((x) => x.slug !== b.slug);
+
+  /* Worksheet interaktif semua blueprint: draft isian checklist,
+     disimpan per Akun Kasol lewat saveWorksheet. Draft diinisialisasi
+     dari data server saat halaman dibuka; perubahan server hanya
+     datang dari simpanan sendiri, jadi draft tidak ditimpa. */
+  const isSnack = b.slug === "snack-box-rumahan";
+  const ws = worksheetFor(b);
+  const serverEntries = useMemo(() => {
+    const map: Record<string, string> = {};
+    for (const row of worksheet) {
+      if (row.blueprintSlug === b.slug) map[row.fieldKey] = row.value;
+    }
+    return map;
+  }, [worksheet, b.slug]);
+  const [draft, setDraft] = useState<Record<string, string>>(() => ({ ...serverEntries }));
+  /* Daftar checklist tetap ringkas tertutup; klik satu item membuka
+     detailnya dalam modal wizard langkah demi langkah untuk mengisi
+     data item itu, tombol tandai selesai di langkah akhir wizard. */
+  const [openItem, setOpenItem] = useState<number | null>(null);
+  const [wizardStep, setWizardStep] = useState(0);
+  const [modalError, setModalError] = useState("");
+  const [itemMsg, setItemMsg] = useState("");
+  const reco = useMemo(() => buildRecommendation(draft), [draft]);
+
+  /* Tombol di akhir wizard modal detail: menyimpan isian item itu (worksheet
+     Snack Box) sekaligus menandai checklist selesai — trigger eksplisit
+     dari user. done=null berarti simpan perubahan saja, status selesai
+     tidak berubah. */
+  const saveItem = useMutation({
+    mutationFn: async ({ j, done }: { j: number; done: boolean | null }) => {
+      const group = (ws[chapter] ?? []).find((g) => g.checklistIndex === j);
+      if (group && group.fields.length > 0) {
+        await api.saveWorksheet({
+          sessionToken: token,
+          blueprintSlug: b.slug,
+          entries: group.fields.map((field) => ({
+            fieldKey: field.key,
+            value: (draft[field.key] ?? "").slice(0, 500),
+          })),
+        });
+      }
+      if (done !== null) {
+        await api.toggleProgress({
+          sessionToken: token,
+          blueprintSlug: b.slug,
+          itemKey: progressItemKey(b, chapter, j),
+          done,
+        });
+      }
+    },
+    onSuccess: (_data, vars) => {
+      setModalError("");
+      setOpenItem(null);
+      setItemMsg(
+        vars.done === true
+          ? "✓ Checklist terverifikasi selesai dan datanya tersimpan di Akun Kasolmu."
+          : vars.done === false
+            ? "Tanda selesai dibatalkan. Isianmu tetap tersimpan."
+            : "Perubahan tersimpan di Akun Kasolmu.",
+      );
+      queryClient.invalidateQueries({ queryKey: ["state"] });
+    },
+    onError: (error) => {
+      setModalError(
+        error instanceof Error ? error.message : "Data gagal disimpan. Coba lagi ya.",
+      );
+    },
+  });
+
+  const openGroup =
+    openItem !== null
+      ? (ws[chapter] ?? []).find((g) => g.checklistIndex === openItem)
+      : undefined;
+  const openDone =
+    openItem !== null && doneSet.has(progressItemKey(b, chapter, openItem));
+  const openRequired = openGroup?.fields.filter((field) => field.required) ?? [];
+  const openFilled = openRequired.filter(
+    (field) => (draft[field.key] ?? "").trim(),
+  ).length;
+  const openRequiredFull = openFilled === openRequired.length;
+  const openVerified =
+    openItem !== null && gate.itemVerified(chapter, openItem);
+
+  /* Langkah wizard per checklist: satu langkah per kolom isian (tabel
+     pesaing Bab 1: satu langkah per pesaing), lalu langkah terakhir
+     review + tombol tandai selesai. Item tanpa worksheet langsung
+     satu langkah akhir. */
+  const wizardSteps: { title: string; fields: WsField[] }[] = !openGroup
+    ? []
+    : openGroup.competitors
+      ? [0, 1, 2, 3, 4].map((i) => ({
+          title: `Pesaing ${i + 1}`,
+          fields: openGroup.fields.slice(i * 5, i * 5 + 5),
+        }))
+      : openGroup.fields.map((field) => ({ title: field.label, fields: [field] }));
+  const wizardTotal = wizardSteps.length + 1;
+  const wizardStepClamped = Math.min(wizardStep, wizardTotal - 1);
+  const wizardFinal = wizardStepClamped >= wizardSteps.length;
+  const currentWizardStep = wizardSteps[wizardStepClamped];
+
+  /* Gerbang per langkah wizard: langkah berikutnya (termasuk lompat
+     lewat titik langkah) hanya terbuka sesudah kolom inti (*) semua
+     langkah sebelumnya terisi. Mundur selalu boleh; langkah berisi
+     kolom opsional saja boleh dilewati kosong. */
+  const missingRequiredForStep = (stepIdx: number): WsField[] =>
+    (wizardSteps[stepIdx]?.fields ?? []).filter(
+      (field) => field.required && !(draft[field.key] ?? "").trim(),
+    );
+  const currentMissingRequired = wizardFinal
+    ? []
+    : missingRequiredForStep(wizardStepClamped);
+  const firstIncompleteWizardStep = wizardSteps.findIndex(
+    (_, i) => missingRequiredForStep(i).length > 0,
+  );
+  const canJumpToWizardStep = (target: number): boolean =>
+    target <= wizardStepClamped ||
+    firstIncompleteWizardStep === -1 ||
+    target <= firstIncompleteWizardStep;
+
+  /* Review langkah akhir dikelompokkan per awalan label ("Pesaing 1",
+     "Paket Hemat") supaya awalan tidak diulang di tiap baris dan
+     isian mudah dipindai; grup yang seluruhnya kosong diringkas
+     jadi satu baris "Belum diisi". */
+  const reviewGroups: {
+    title: string;
+    step: number;
+    rows: { field: WsField; label: string }[];
+    hideLabels: boolean;
+    empty: boolean;
+  }[] = [];
+  if (openGroup) {
+    for (const field of openGroup.fields) {
+      const sep = field.label.indexOf(" — ");
+      const prefix = sep > 0 ? field.label.slice(0, sep) : null;
+      const short = sep > 0 ? field.label.slice(sep + 3) : field.label;
+      const label = short.charAt(0).toUpperCase() + short.slice(1);
+      const last = reviewGroups[reviewGroups.length - 1];
+      if (last && ((prefix !== null && last.title === prefix) || (prefix === null && last.title === ""))) {
+        last.rows.push({ field, label });
+      } else {
+        reviewGroups.push({
+          title: prefix ?? "",
+          step: Math.max(
+            0,
+            wizardSteps.findIndex((s) => s.fields.some((f) => f.key === field.key)),
+          ),
+          rows: [{ field, label }],
+          hideLabels: false,
+          empty: false,
+        });
+      }
+    }
+    for (const group of reviewGroups) {
+      group.empty = group.rows.every(
+        (row) => !(draft[row.field.key] ?? "").trim(),
+      );
+      if (!group.title) {
+        group.title =
+          group.rows.length === 1
+            ? (group.rows[0]?.label ?? "Isianmu")
+            : "Ringkasan isian";
+        group.hideLabels = group.rows.length === 1;
+      }
+      if (openGroup.competitors) {
+        const nameRow = group.rows[0];
+        const nameValue = nameRow ? (draft[nameRow.field.key] ?? "").trim() : "";
+        if (nameRow && nameRow.field.key.endsWith("_nama") && nameValue) {
+          group.title = `${group.title} · ${nameValue}`;
+          group.rows = group.rows.slice(1);
+        }
+      }
+    }
+  }
+
+  /* Pindah bab menutup modal dan otomatis scroll ke atas (bab adalah
+     halaman sendiri); Escape menutup modal dan scroll halaman
+     dikunci selama modal terbuka. */
+  useEffect(() => {
+    setOpenItem(null);
+    setWizardStep(0);
+    setItemMsg("");
+    scrollPageTop();
+    window.requestAnimationFrame(scrollPageTop);
+  }, [chapter]);
+  useEffect(() => {
+    if (openItem === null) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setOpenItem(null);
+    };
+    document.addEventListener("keydown", onKey);
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      document.removeEventListener("keydown", onKey);
+      document.body.style.overflow = prevOverflow;
+    };
+  }, [openItem]);
+
+  /* Lanjut bab TIDAK menandai apa pun. Ke bab gratis berikutnya selalu
+     bisa (materinya preview gratis terbuka); ke bab berbayar tombol
+     ini hanya aktif sesudah semua checklist bab ini terverifikasi
+     satu-satu dari tombol di akhir detail checklist masing-masing. */
+  const goNextChapter = () => {
+    if (!unlocked || !nextChapterOpen || chapter >= chapters.length - 1) return;
+    setChapter(chapter + 1);
+  };
+
+  return (
+    <div className="learn">
+      <aside className="side">
+        <button type="button" className="back-link" onClick={() => go({ name: "detail", slug: b.slug })}>
+          ← Detail blueprint
+        </button>
+        <h4 style={{ marginTop: 10 }}>{b.title}</h4>
+        <p className="sub">
+          Mode belajar · {chapters.length} bab ·{" "}
+          {active ? "sesudah beli" : "preview gratis bab 1–2"}
+        </p>
+        <div
+          className="bar"
+          role="progressbar"
+          aria-valuenow={pct}
+          aria-valuemin={0}
+          aria-valuemax={100}
+          aria-label={`Progress belajar ${pct} persen`}
+        >
+          <i style={{ width: `${pct}%` }} />
+        </div>
+        <div className="mock-row" style={{ color: "var(--muted)" }}>
+          <span>Progress</span>
+          <span>{pct}%</span>
+        </div>
+        <div className="mock-row" style={{ color: "var(--muted)" }}>
+          <span>Data worksheet terisi</span>
+          <span>{worksheetFilledPct(b, draft)}%</span>
+        </div>
+        <div className="side-nav">
+          {chapters.map((c, i) => {
+            /* Bab gratis tidak pernah terkunci materinya; hanya bab
+               berbayar yang terkunci gerbang berurutan / belum beli. */
+            const locked =
+              i >= 2 && (gate.prerequisiteFor(i) !== undefined || !active);
+            return (
+              <button
+                key={c.title}
+                type="button"
+                className={`${i === chapter ? "on" : ""}${chapterDone(i) ? " done" : ""}${locked ? " locked" : ""}`}
+                aria-current={i === chapter ? "page" : undefined}
+                aria-label={`Bab ${i + 1}: ${c.title}${locked ? " (terkunci)" : ""}`}
+                onClick={() => setChapter(i)}
+              >
+                <span className="st">{chapterDone(i) ? "✓" : i + 1}</span>
+                {c.title}
+                {/* Status terkunci di daftar bab: ikon gembok saja,
+                    tanpa teks (maknanya tetap di aria-label tombol
+                    + tooltip ikon). */}
+                {locked && (
+                  <ChapterStatusBadge
+                    status={{ kind: "locked", label: "Terkunci" }}
+                    size={20}
+                  />
+                )}
+              </button>
+            );
+          })}
+        </div>
+        {/* Kartu Template SOP di sidebar (pindahan dari bawah navigasi
+            bab, menggantikan kartu Bundle): narasi ringkas khusus
+            kartu ini; di HP sidebar menumpuk di atas materi jadi
+            kartu ini tetap tampil sesudah daftar bab, tidak dobel. */}
+        <div className="upsell side-template" style={{ marginTop: 20 }}>
+          <div className="grow">
+            <span>Set dokumen lengkap blueprint {b.title}</span>
+          </div>
+          <button
+            type="button"
+            className="btn btn-lime btn-sm"
+            onClick={() => go({ name: "templates", slug: b.slug })}
+          >
+            Lihat dokumen
+          </button>
+        </div>
+      </aside>
+      <article className="lesson">
+        <div className="watermark" aria-hidden="true">
+          {account ? `${account.name} · idebisnis` : "akun-kasol-kamu · idebisnis"}
+        </div>
+        <span className="eyebrow" style={{ position: "relative" }}>
+          Bab {chapter + 1} · {cur.title}
+        </span>
+        {chapter < 2 && !active && (
+          <span
+            className="pill free"
+            style={{ marginLeft: 10, position: "relative", fontSize: 13 }}
+          >
+            Preview gratis
+          </span>
+        )}
+        <h3>{cur.subtitle}</h3>
+        {!account && (
+          <div className="upsell" style={{ marginTop: 0, marginBottom: 22 }}>
+            <div className="grow">
+              <b>Progress nempel ke Akun Kasol</b>
+              <span>Masuk dulu supaya checklist dan progress belajarmu tersimpan di akunmu.</span>
+            </div>
+            <button type="button" className="btn btn-lime btn-sm" onClick={() => go({ name: "mine" })}>
+              Masuk · Akun Kasol
+            </button>
+          </div>
+        )}
+        {unlocked ? (
+          <>
+            <p>{cur.summary}</p>
+            {cur.sections?.map((section) => (
+              <section key={section.heading} className="lesson-section">
+                <h4>{section.heading}</h4>
+                {section.paragraphs?.map((paragraph) => (
+                  <p key={paragraph}>{paragraph}</p>
+                ))}
+                {section.bullets && (
+                  <ul>
+                    {section.bullets.map((bullet) => (
+                      <li key={bullet}>{bullet}</li>
+                    ))}
+                  </ul>
+                )}
+                {section.note && <p className="lesson-note">{section.note}</p>}
+              </section>
+            ))}
+            <div className="sop">
+              <h5>
+                Checklist &amp; worksheet bab ini — klik item untuk membuka wizard detail
+              </h5>
+              <p className="ws-intro">
+                {checklistLocked && prerequisite !== undefined ? (
+                  <>
+                    Materi bab ini tetap terbuka dibaca
+                    {!active && " sebagai preview gratis"}. Step
+                    checklist-nya terkunci sampai semua checklist Bab{" "}
+                    {prerequisite + 1} penuh terverifikasi (
+                    {gate.verifiedCounts[prerequisite] ?? 0}/
+                    {chapters[prerequisite]?.checklist.length ?? 0}) —
+                    progresi checklist tetap berurutan.
+                  </>
+                ) : (
+                  <>
+                    {chapter === 0 ? (
+                      <>
+                        Step checklist Bab 2 terkunci sampai semua checklist
+                        bab ini penuh terverifikasi ({curVerified}/
+                        {cur.checklist.length}); materi Bab 2 tetap terbuka
+                        dibaca{!active && " sebagai preview gratis"}.
+                      </>
+                    ) : (
+                      <>
+                        Bab berbayar berikutnya terkunci sampai semua
+                        checklist bab ini penuh terverifikasi ({curVerified}/
+                        {cur.checklist.length}).
+                      </>
+                    )}{" "}
+                    Klik satu item untuk membuka detailnya dalam modal wizard
+                    {": isi datamu langkah demi langkah, "}
+                    lalu tekan tombol Simpan ceklis di akhir wizard — hanya
+                    dari situ checklist terhitung selesai.
+                  </>
+                )}
+                {!checklistLocked &&
+                  " Isianmu tersimpan nempel ke Akun Kasol dan dipakai lagi antar bab, lalu dirangkum jadi rekomendasi final personal di bab terakhir."}
+              </p>
+              {cur.checklist.map((item, j) => {
+                const key = progressItemKey(b, chapter, j);
+                const done = gate.itemVerified(chapter, j);
+                const marked = doneSet.has(key);
+                const group = (ws[chapter] ?? []).find(
+                  (g) => g.checklistIndex === j,
+                );
+                const required = group?.fields.filter((field) => field.required) ?? [];
+                const filled = required.filter(
+                  (field) => (draft[field.key] ?? "").trim(),
+                ).length;
+                const dirty = (group?.fields ?? []).some(
+                  (field) => (draft[field.key] ?? "") !== (serverEntries[field.key] ?? ""),
+                );
+                return (
+                  <button
+                    key={key}
+                    type="button"
+                    className={`task${done ? " done" : ""}`}
+                    aria-haspopup="dialog"
+                    aria-label={
+                      checklistLocked && prerequisite !== undefined
+                        ? `Checklist terkunci: ${item} — selesaikan dulu semua checklist Bab ${prerequisite + 1}`
+                        : `Buka wizard detail checklist: ${item}`
+                    }
+                    disabled={checklistLocked}
+                    onClick={() => {
+                      setModalError("");
+                      setItemMsg("");
+                      /* Checklist yang sudah terverifikasi dibuka langsung
+                         ke halaman ringkasan isian (langkah akhir wizard);
+                         dari situ user bisa Ubah per kelompok isian. */
+                      const steps = !group
+                        ? 0
+                        : group.competitors
+                          ? 5
+                          : group.fields.length;
+                      setWizardStep(done ? steps : 0);
+                      setOpenItem(j);
+                    }}
+                  >
+                    <span className="box" aria-hidden="true">✓</span>
+                    <span className="task-main">
+                      <span className="task-text">{item}</span>
+                      {group && required.length > 0 && (
+                        <span className="task-meta">
+                          Data inti {filled}/{required.length} terisi
+                          {dirty ? " · ada isian belum tersimpan" : ""}
+                        </span>
+                      )}
+                    </span>
+                    <span className={`task-chip${done ? " ok" : ""}`}>
+                      {done
+                        ? "Terverifikasi"
+                        : checklistLocked
+                          ? "Terkunci"
+                          : marked
+                            ? "Belum terverifikasi"
+                            : "Belum"}
+                    </span>
+                    <span className="task-chev" aria-hidden="true">›</span>
+                  </button>
+                );
+              })}
+              {itemMsg && (
+                <p className="ws-status ok" role="status">{itemMsg}</p>
+              )}
+              {isSnack && chapter === 0 && reco.competitors.length > 0 && (
+                <p className="lesson-note ws-insight">
+                  Dari {reco.competitors.length} pesaing yang kamu isi
+                  {reco.competitorMedian > 0 && (
+                    <>
+                      : harga tengah pasar <b>{rupiah(reco.competitorMedian)}/box</b>
+                      {reco.competitorMin > 0 &&
+                        ` (rentang ${rupiah(reco.competitorMin)}–${rupiah(reco.competitorMax)})`}
+                      . Angka ini jadi pembanding harga paketmu di Bab 2.
+                    </>
+                  )}
+                </p>
+              )}
+              {isSnack && chapter === 1 && reco.priceVsMedianPct !== null && (
+                <p className="lesson-note ws-insight">
+                  Paket Standarmu {rupiah(reco.standarHarga)}/box —{" "}
+                  {reco.priceVsMedianPct === 0
+                    ? "persis di harga tengah pesaing Bab 1"
+                    : reco.priceVsMedianPct > 0
+                      ? `${reco.priceVsMedianPct}% di atas harga tengah pesaing Bab 1 (${rupiah(reco.competitorMedian)})`
+                      : `${Math.abs(reco.priceVsMedianPct)}% di bawah harga tengah pesaing Bab 1 (${rupiah(reco.competitorMedian)})`}
+                  .{" "}
+                  {reco.priceVsMedianPct > 15
+                    ? "Di atas pasar: siapkan alasan jelas (isi lebih, antar lebih pagi, min. order lebih kecil) atau dorong Paket Hemat sebagai pintu masuk."
+                    : reco.priceVsMedianPct < -15
+                      ? "Jauh di bawah pasar: cek HPP Bab 3 dulu — kalau margin tetap sehat, ini keunggulan penetrasi; kalau tipis, kamu sedang membakar margin."
+                      : "Posisi ini masuk akal untuk bersaing — penentunya tinggal HPP dan margin di Bab 3."}
+                </p>
+              )}
+              {isSnack && chapter === 2 && reco.hpp > 0 && (
+                <p className="lesson-note ws-insight">
+                  HPP Paket Standarmu <b>{rupiah(reco.hpp)}/box</b>
+                  {reco.standarHarga > 0 && reco.marginPct !== null ? (
+                    <>
+                      {" "}vs harga jual Bab 2 {rupiah(reco.standarHarga)} → sisa{" "}
+                      <b>{rupiah(reco.marginPerBox)}/box (margin {reco.marginPct}%)</b>.
+                      {reco.marginPct < 25
+                        ? " Margin di bawah 25% itu tipis: naikkan harga, ubah isi paket, atau tekan HPP sebelum jualan."
+                        : reco.marginPct >= 35
+                          ? " Margin sehat untuk snack box rumahan."
+                          : " Margin cukup, tapi jaga harga bahan supaya tidak tergerus."}
+                      {reco.boxesPerDayNeeded !== null &&
+                        ` Untuk menutup biaya tetap + target penghasilanmu perlu ±${reco.boxesPerDayNeeded} box/hari produksi.`}
+                    </>
+                  ) : (
+                    <>. Isi harga Paket Standar di Bab 2 supaya marginnya terhitung.</>
+                  )}
+                </p>
+              )}
+            </div>
+            {chapter === chapters.length - 1 && (
+              <FinalRecommendation
+                b={b}
+                entries={draft}
+                onJumpChapter={(target) => {
+                  if (target >= 2 && gate.prerequisiteFor(target) !== undefined) return;
+                  setChapter(target);
+                }}
+              />
+            )}
+          </>
+        ) : (
+          <>
+            {prerequisite !== undefined ? (
+              <p>
+                Bab berbayar ini terkunci. Selesaikan dulu semua checklist
+                Bab {prerequisite + 1} (
+                {gate.verifiedCounts[prerequisite] ?? 0}/
+                {chapters[prerequisite]?.checklist.length ?? 0} terverifikasi) —
+                tiap item diverifikasi lewat tombol di akhir detail
+                checklist-nya. Bab ini terbuka sesudah checklist semua bab
+                sebelumnya penuh terverifikasi.
+                {!entitled &&
+                  (pending
+                    ? " Bab ini juga menunggu pembayaranmu terverifikasi admin."
+                    : " Bab ini juga bagian dari paket blueprint penuh sesudah beli.")}
+              </p>
+            ) : (
+              <p>
+                {pending
+                  ? "Pesananmu sedang menunggu pembayaran/verifikasi admin. Bab ini terbuka begitu pembayaran terverifikasi admin dan checklist bab sebelumnya penuh."
+                  : "Bab ini bagian dari paket blueprint penuh. Bab 1–2 bisa kamu baca gratis sebagai preview gratis; step checklist-nya saja yang tetap berurutan."}
+              </p>
+            )}
+            <div style={{ display: "flex", gap: 10, flexWrap: "wrap", position: "relative", marginTop: 18 }}>
+              {prerequisite !== undefined && (
+                <button
+                  type="button"
+                  className="btn btn-lime"
+                  onClick={() => setChapter(prerequisite)}
+                >
+                  Ke Bab {prerequisite + 1} — selesaikan checklist
+                </button>
+              )}
+              {!entitled && (
+                <button
+                  type="button"
+                  className={prerequisite !== undefined ? "btn btn-ghost" : "btn btn-lime"}
+                  onClick={() =>
+                    go(pending ? { name: "mine" } : { name: "checkout", slug: b.slug, pkg })
+                  }
+                >
+                  {pending ? "Lihat Status Pengajuan" : "Ajukan Pembelian"}
+                </button>
+              )}
+              {prerequisite === undefined && entitled && (
+                <button type="button" className="btn btn-ghost" onClick={() => setChapter(0)}>
+                  Baca Preview Bab 1
+                </button>
+              )}
+            </div>
+          </>
+        )}
+        <div style={{ display: "flex", gap: 10, flexWrap: "wrap", position: "relative", marginTop: 20 }}>
+          <button
+            type="button"
+            className="btn btn-back"
+            disabled={chapter === 0}
+            onClick={() => setChapter(Math.max(0, chapter - 1))}
+          >
+            ← Bab sebelumnya
+          </button>
+          {unlocked && chapter < chapters.length - 1 && (
+            <button
+              type="button"
+              className="btn btn-deep"
+              disabled={!nextChapterOpen}
+              onClick={goNextChapter}
+            >
+              {nextChapterOpen
+                ? `Lanjut ke Bab ${chapter + 2} →`
+                : "Bab berikutnya terkunci"}
+            </button>
+          )}
+          {unlocked && chapter === chapters.length - 1 && curFull && (
+            <button
+              type="button"
+              className="btn btn-deep"
+              onClick={() => go({ name: "mine" })}
+            >
+              Semua checklist selesai ✓
+            </button>
+          )}
+        </div>
+        {rec && (
+          <div className="upsell">
+            <img
+              className="upsell-thumb"
+              src={rec.img}
+              alt={rec.imgAlt}
+              loading="lazy"
+              draggable={false}
+            />
+            <div className="grow">
+              <b>Ide pendamping: {rec.title}</b>
+              <span>
+                Pelanggan yang sama, modal tambahan kecil. Blueprint-nya nyambung ke aplikasi{" "}
+                {rec.appName} yang sama.
+              </span>
+            </div>
+            <button
+              type="button"
+              className="btn btn-lime btn-sm"
+              onClick={() => go({ name: "detail", slug: rec.slug })}
+            >
+              Lihat blueprint
+            </button>
+          </div>
+        )}
+      </article>
+      {openItem !== null && cur.checklist[openItem] && (
+        <div
+          className="ws-modal-backdrop pb-safe"
+          onClick={() => {
+            if (!saveItem.isPending) setOpenItem(null);
+          }}
+        >
+          <div
+            className="ws-modal"
+            role="dialog"
+            aria-modal="true"
+            aria-label={`Wizard detail checklist: ${cur.checklist[openItem]}`}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="ws-modal-head">
+              <span className="eyebrow">
+                Bab {chapter + 1} · Checklist {openItem + 1} dari {cur.checklist.length}
+              </span>
+              <button
+                type="button"
+                className="ws-modal-close tooltip-below"
+                aria-label="Tutup detail checklist"
+                data-tooltip="Tutup"
+                autoFocus
+                disabled={saveItem.isPending}
+                onClick={() => setOpenItem(null)}
+              >
+                ×
+              </button>
+            </div>
+            <h4>{cur.checklist[openItem]}</h4>
+            <p className="ws-modal-status">
+              Status:{" "}
+              <b>
+                {openVerified
+                  ? "Terverifikasi selesai ✓"
+                  : openDone
+                    ? "Belum terverifikasi — data inti belum penuh"
+                    : "Belum selesai"}
+              </b>
+              {openRequired.length > 0 &&
+                ` · data inti ${openFilled}/${openRequired.length} terisi`}
+            </p>
+            <div className="ws-wizard-head">
+              <span>
+                Langkah {wizardStepClamped + 1} dari {wizardTotal}
+                {wizardFinal
+                  ? openVerified
+                    ? " · Ringkasan isian"
+                    : " · Selesai & simpan"
+                  : currentWizardStep
+                    ? ` · ${currentWizardStep.title}`
+                    : ""}
+              </span>
+              <div className="ws-wizard-dots" role="group" aria-label="Langkah wizard checklist">
+                {[
+                  ...wizardSteps.map((step) => step.title),
+                  openVerified ? "Ringkasan isian" : "Selesai & simpan",
+                ].map((title, i) => {
+                  const locked = !canJumpToWizardStep(i);
+                  return (
+                    <button
+                      key={`${title}-${i}`}
+                      type="button"
+                      className={`ws-wizard-dot${i === wizardStepClamped ? " on" : i < wizardStepClamped ? " done" : ""}${locked ? " locked" : ""}`}
+                      aria-label={
+                        locked
+                          ? `Langkah ${i + 1}: ${title} (terkunci — isi kolom inti langkah sebelumnya dulu)`
+                          : `Ke langkah ${i + 1}: ${title}`
+                      }
+                      aria-current={i === wizardStepClamped ? "step" : undefined}
+                      disabled={saveItem.isPending || locked}
+                      onClick={() => setWizardStep(i)}
+                    >
+                      {i < wizardStepClamped ? "✓" : i + 1}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+            <div
+              className="ws-wizard-bar"
+              role="progressbar"
+              aria-valuenow={Math.round(((wizardStepClamped + 1) / wizardTotal) * 100)}
+              aria-valuemin={0}
+              aria-valuemax={100}
+              aria-label={`Wizard checklist langkah ${wizardStepClamped + 1} dari ${wizardTotal}`}
+            >
+              <i style={{ width: `${((wizardStepClamped + 1) / wizardTotal) * 100}%` }} />
+            </div>
+            {wizardFinal ? (
+              <>
+                <h5 className="ws-wizard-title">
+                  {openVerified ? "Ringkasan isian checklist" : "Selesai & simpan"}
+                </h5>
+                {openGroup ? (
+                  <>
+                    <p className="ws-hint">
+                      {openVerified
+                        ? "Checklist ini sudah terverifikasi selesai. Ini ringkasan isianmu — klik Ubah pada kelompok yang mau diperbaiki, lalu simpan perubahannya di bawah."
+                        : "Cek lagi isianmu. Klik Ubah kalau ada yang mau diperbaiki, lalu tekan tombol Simpan ceklis di bawah untuk menyimpan dan menandai checklist ini selesai."}
+                    </p>
+                    <div className="ws-review">
+                      {reviewGroups.map((group) => (
+                        <section
+                          key={`${group.title}-${group.step}`}
+                          className="ws-review-group"
+                          aria-label={`Ringkasan isian ${group.title}`}
+                        >
+                          <div className="ws-review-head">
+                            <h6>{group.title}</h6>
+                            <button
+                              type="button"
+                              className="ws-review-edit"
+                              aria-label={`${group.empty ? "Isi" : "Ubah"} isian ${group.title}`}
+                              disabled={saveItem.isPending}
+                              onClick={() => setWizardStep(group.step)}
+                            >
+                              {group.empty ? "Isi" : "Ubah"}
+                            </button>
+                          </div>
+                          {group.empty ? (
+                            <p className="ws-review-empty">Belum diisi</p>
+                          ) : (
+                            <dl className="ws-review-rows">
+                              {group.rows.map(({ field, label }) => {
+                                const value = (draft[field.key] ?? "").trim();
+                                const wide =
+                                  field.type === "textarea" ||
+                                  value.length > 70 ||
+                                  value.includes("\n");
+                                return (
+                                  <div
+                                    key={field.key}
+                                    className={`ws-review-row${wide ? " wide" : ""}`}
+                                  >
+                                    {!group.hideLabels && (
+                                      <dt>
+                                        {label}
+                                        {field.required && (
+                                          <span className="ws-req" aria-hidden="true">
+                                            {" "}
+                                            *
+                                          </span>
+                                        )}
+                                      </dt>
+                                    )}
+                                    <dd className={value ? undefined : "empty"}>
+                                      {value ? (
+                                        <>
+                                          {field.type === "number"
+                                            ? parseNum(value).toLocaleString("id-ID")
+                                            : value}
+                                          {field.unit && (
+                                            <span className="ws-review-unit">
+                                              {" "}
+                                              {field.unit}
+                                            </span>
+                                          )}
+                                        </>
+                                      ) : (
+                                        "Belum diisi"
+                                      )}
+                                    </dd>
+                                  </div>
+                                );
+                              })}
+                            </dl>
+                          )}
+                        </section>
+                      ))}
+                    </div>
+                  </>
+                ) : (
+                  <p className="ws-hint">
+                    {openVerified
+                      ? "Checklist ini sudah terverifikasi selesai dan tercatat di Akun Kasolmu. Kalau mau mengerjakan ulang, tekan Batal ceklis di bawah."
+                      : "Kerjakan langkah ini di lapangan, lalu tekan tombol Simpan ceklis di bawah supaya progress belajarmu tercatat di Akun Kasol."}
+                  </p>
+                )}
+                {openRequired.length > 0 && !openRequiredFull && (
+                  <p className="ws-modal-note">
+                    Kolom bertanda * adalah data inti dan wajib penuh sebelum
+                    checklist ini bisa diverifikasi ({openFilled}/
+                    {openRequired.length} terisi). Lengkapi dulu lewat tombol
+                    Sebelumnya atau Ubah/Isi di kartu ringkasan — tombol
+                    Simpan ceklis aktif sesudah data intinya penuh.
+                  </p>
+                )}
+              </>
+            ) : currentWizardStep ? (
+              <>
+                {wizardStepClamped === 0 && openGroup?.hint && (
+                  <p className="ws-hint">{openGroup.hint}</p>
+                )}
+                {openGroup?.competitors && (
+                  <h5 className="ws-wizard-title">{currentWizardStep.title}</h5>
+                )}
+                {currentMissingRequired.length > 0 && (
+                  <p
+                    id="ws-step-required-note"
+                    className="ws-modal-note ws-step-note"
+                    role="status"
+                  >
+                    Isi dulu kolom inti (*) yang masih kosong untuk lanjut:{" "}
+                    <b>
+                      {currentMissingRequired
+                        .map((field) => field.label)
+                        .join(", ")}
+                    </b>
+                    .
+                    {!account &&
+                      " Masuk Akun Kasol dulu supaya kolomnya bisa diisi."}
+                  </p>
+                )}
+                <div className="ws-grid">
+                  {currentWizardStep.fields.map((field) => (
+                    <WsFieldInput
+                      key={field.key}
+                      field={field}
+                      value={draft[field.key] ?? ""}
+                      disabled={!account}
+                      invalid={Boolean(
+                        field.required && !(draft[field.key] ?? "").trim(),
+                      )}
+                      onChange={(value) =>
+                        setDraft((prev) => ({ ...prev, [field.key]: value }))
+                      }
+                    />
+                  ))}
+                </div>
+              </>
+            ) : null}
+            {modalError && (
+              <p className="ws-status err" role="alert">{modalError}</p>
+            )}
+            <div className="ws-modal-foot">
+              <button
+                type="button"
+                className="btn btn-back ws-modal-prev-btn"
+                aria-label="Sebelumnya"
+                data-tooltip="Sebelumnya"
+                disabled={wizardStepClamped === 0 || saveItem.isPending}
+                onClick={() => setWizardStep(Math.max(0, wizardStepClamped - 1))}
+              >
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                  <path d="M19 12H5M12 19l-7-7 7-7" />
+                </svg>
+              </button>
+              <span className="ws-modal-foot-spacer" />
+              {!wizardFinal ? (
+                <button
+                  type="button"
+                  className="btn btn-lime"
+                  disabled={saveItem.isPending || currentMissingRequired.length > 0}
+                  aria-describedby={
+                    currentMissingRequired.length > 0
+                      ? "ws-step-required-note"
+                      : undefined
+                  }
+                  onClick={() =>
+                    setWizardStep(Math.min(wizardTotal - 1, wizardStepClamped + 1))
+                  }
+                >
+                  {wizardStepClamped === wizardSteps.length - 1
+                    ? openVerified
+                      ? "Lanjut ke ringkasan →"
+                      : "Lanjut ke selesai →"
+                    : "Lanjut →"}
+                </button>
+              ) : !account ? (
+                <button
+                  type="button"
+                  className="btn btn-lime"
+                  onClick={() => go({ name: "mine" })}
+                >
+                  Masuk Akun Kasol untuk memverifikasi
+                </button>
+              ) : openDone ? (
+                <div className="ws-modal-foot-actions">
+                  <button
+                    type="button"
+                    className="btn btn-ghost"
+                    aria-label="Batal ceklis — batalkan tanda selesai checklist"
+                    disabled={saveItem.isPending}
+                    onClick={() => saveItem.mutate({ j: openItem, done: false })}
+                  >
+                    Batal ceklis
+                  </button>
+                  {openGroup && (
+                    <button
+                      type="button"
+                      className="btn btn-lime"
+                      aria-label={
+                        openVerified
+                          ? "Simpan ceklis — simpan perubahan checklist"
+                          : "Simpan ceklis — simpan dan verifikasi checklist"
+                      }
+                      disabled={saveItem.isPending || !openRequiredFull}
+                      onClick={() => saveItem.mutate({ j: openItem, done: null })}
+                    >
+                      {saveItem.isPending ? "Menyimpan…" : "Simpan ceklis"}
+                    </button>
+                  )}
+                </div>
+              ) : (
+                <button
+                  type="button"
+                  className="btn btn-lime"
+                  aria-label={
+                    openGroup
+                      ? "Simpan ceklis — simpan dan verifikasi checklist selesai"
+                      : "Simpan ceklis — verifikasi checklist selesai"
+                  }
+                  disabled={saveItem.isPending || !openRequiredFull}
+                  onClick={() => saveItem.mutate({ j: openItem, done: true })}
+                >
+                  {saveItem.isPending ? "Menyimpan…" : "Simpan ceklis"}
+                </button>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+      <MentorAI
+        b={b}
+        chapter={chapter}
+        cur={cur}
+        account={account}
+        token={token}
+        active={active}
+        pending={pending}
+        unlocked={unlocked}
+        checklistLocked={checklistLocked}
+        prerequisite={prerequisite}
+        draft={draft}
+        setDraft={setDraft}
+        templateActive={templateActive}
+        go={go}
+        onJumpChapter={setChapter}
+      />
+    </div>
+  );
+}
+
+/* Mentor Kasol halaman belajar Ide Bisnis (konsep visual +
+   arsitektur final pemilik 2026-12-12): persona asisten nempel di
+   aplikasi ini dengan konteks blueprint/bab/worksheet/SOP,
+   sedangkan otaknya satu di Pengaturan Control global (provider
+   Gemini/NVIDIA, API key, model, gateway, kuota) yang dibaca
+   server lewat gateway AI bersama. Tombol melayang beravatar 3D
+   khas Kasol di halaman
+   belajar, panel bottom-sheet di HP (di atas bottom nav, tidak
+   menutupnya) dan panel kanan di desktop. Kepala panel menampilkan
+   konteks bab aktif, worksheet terkait, dan sisa kuota per Akun
+   Kasol; pertanyaan cepat mengikuti bab; jawaban AI berangkat dari
+   isi bab/blueprint aktif lewat aksi server mentorAsk (gateway AI
+   Control di produksi, model runtime di preview ini, bukan jawaban
+   statis). Tombol aksi di
+   bawah jawaban benar-benar bekerja: Masukkan ke worksheet
+   menerapkan saran terpilih lewat saveWorksheet yang sama dengan
+   wizard checklist, Buatkan SOP menyusun draf dokumen yang bisa
+   disimpan ke editor Template SOP lewat saveTemplateEdit (gerbang
+   paket +Template tetap), Jelaskan lebih sederhana menanyakan ulang
+   dengan mode sederhana. Gerbang bab/paket dan kuota ditegakkan
+   server; panel hanya menampilkan keadaannya dengan jujur,
+   termasuk "Mentor AI belum diaktifkan" bila konfigurasi AI global
+   di Pengaturan Control belum terpasang. */
+type MentorMode = "tanya" | "sederhana" | "worksheet" | "sop";
+type MentorSuggestion = { fieldKey: string; value: string; note: string };
+type MentorMsg = {
+  id: number;
+  role: "user" | "mentor";
+  text: string;
+  mode?: MentorMode;
+  nextStep?: string;
+  followUps?: string[];
+  suggestions?: MentorSuggestion[];
+  sop?: TemplateEditContent | null;
+};
+type MentorAskPayload = Parameters<typeof api.mentorAsk>[0];
+
+function MentorText({ text }: { text: string }) {
+  const blocks: ReactNode[] = [];
+  let bullets: string[] = [];
+  const flushBullets = (key: string) => {
+    if (bullets.length === 0) return;
+    const items = bullets;
+    bullets = [];
+    blocks.push(
+      <ul key={key} className="mentor-bullets">
+        {items.map((item, i) => (
+          <li key={i}>{mentorInline(item)}</li>
+        ))}
+      </ul>,
+    );
+  };
+  text.split("\n").forEach((rawLine, i) => {
+    const line = rawLine.trim();
+    if (!line) {
+      flushBullets(`b-${i}`);
+      return;
+    }
+    if (line.startsWith("- ") || line.startsWith("• ")) {
+      bullets.push(line.slice(2));
+      return;
+    }
+    flushBullets(`b-${i}`);
+    blocks.push(<p key={`p-${i}`}>{mentorInline(line)}</p>);
+  });
+  flushBullets("b-end");
+  return <div className="mentor-text">{blocks}</div>;
+}
+
+function mentorInline(text: string): ReactNode {
+  const parts = text.split(/\*\*(.+?)\*\*/g);
+  if (parts.length === 1) return text;
+  return parts.map((part, i) =>
+    i % 2 === 1 ? <b key={i}>{part}</b> : <span key={i}>{part}</span>,
+  );
+}
+
+function MentorAI({
+  b,
+  chapter,
+  cur,
+  account,
+  token,
+  active,
+  pending,
+  unlocked,
+  checklistLocked,
+  prerequisite,
+  draft,
+  setDraft,
+  templateActive,
+  go,
+  onJumpChapter,
+}: {
+  b: Blueprint;
+  chapter: number;
+  cur: Chapter;
+  account: Account | null;
+  token: string;
+  active: boolean;
+  pending: boolean;
+  unlocked: boolean;
+  checklistLocked: boolean;
+  prerequisite: number | undefined;
+  draft: Record<string, string>;
+  setDraft: (
+    updater: (prev: Record<string, string>) => Record<string, string>,
+  ) => void;
+  templateActive: boolean;
+  go: (v: View) => void;
+  onJumpChapter: (chapter: number) => void;
+}) {
+  const queryClient = useQueryClient();
+  const [open, setOpen] = useState(false);
+  const [input, setInput] = useState("");
+  const [messagesByChapter, setMessagesByChapter] = useState<
+    Record<string, MentorMsg[]>
+  >({});
+  const [error, setError] = useState("");
+  const [failedPayload, setFailedPayload] = useState<MentorAskPayload | null>(
+    null,
+  );
+  const [quotaOverride, setQuotaOverride] = useState<{
+    total: number;
+    used: number;
+    remaining: number;
+    at: number;
+    token: string;
+  } | null>(null);
+  const [suggestionChoice, setSuggestionChoice] = useState<
+    Record<string, boolean>
+  >({});
+  const [actionStatus, setActionStatus] = useState<Record<number, string>>({});
+  const [sopTarget, setSopTarget] = useState<Record<number, string>>({});
+  const [sopConfirm, setSopConfirm] = useState<number | null>(null);
+  const idRef = useRef(0);
+  const fabRef = useRef<HTMLButtonElement | null>(null);
+  const inputRef = useRef<HTMLTextAreaElement | null>(null);
+  const closeRef = useRef<HTMLButtonElement | null>(null);
+  const scrollRef = useRef<HTMLDivElement | null>(null);
+
+  const threadKey = `${b.slug}:${chapter}`;
+  const messages = messagesByChapter[threadKey] ?? [];
+  const worksheetFields = (worksheetFor(b)[chapter] ?? []).flatMap(
+    (group) => group.fields,
+  );
+  const requiredFields = worksheetFields.filter((field) => field.required);
+  const filledRequired = requiredFields.filter((field) =>
+    (draft[field.key] ?? "").trim(),
+  ).length;
+  const referencedDocs = chapterTemplateDocuments(b.slug, cur.documents);
+  const sopTargetOptions =
+    referencedDocs.length > 0
+      ? referencedDocs.map(({ doc }) => ({ value: doc.id, label: doc.title }))
+      : templatesFor(b.slug).documents.map((doc) => ({
+          value: doc.id,
+          label: doc.title,
+        }));
+
+  const status = useQuery({
+    queryKey: ["mentor-status", token, b.slug, chapter],
+    queryFn: () =>
+      api.mentorStatus({
+        sessionToken: token,
+        blueprintSlug: b.slug,
+        chapterIndex: chapter,
+      }),
+    staleTime: 30_000,
+  });
+  /* Kuota sesudah tanya tampil seketika dari respons ask, lalu
+     status segar yang ter-refetch sesudahnya mengambil alih —
+     override lama tidak menutupi perubahan jatah dari admin,
+     dan tidak ikut terbawa saat akun berganti. */
+  const quota =
+    quotaOverride &&
+    quotaOverride.token === token &&
+    quotaOverride.at >= status.dataUpdatedAt
+      ? quotaOverride
+      : (status.data?.quota ?? null);
+  const access = status.data?.access;
+  const canAsk = access === "ok" && unlocked && status.data?.provider != null;
+
+  useEffect(() => {
+    setError("");
+    setFailedPayload(null);
+    setQuotaOverride(null);
+    setSopConfirm(null);
+  }, [token, b.slug]);
+
+  const ask = useMutation({
+    mutationFn: async (payload: MentorAskPayload) => api.mentorAsk(payload),
+    onSuccess: (data, payload) => {
+      setError("");
+      setFailedPayload(null);
+      setQuotaOverride({
+        ...data.quota,
+        at: Date.now(),
+        token: payload.sessionToken ?? "",
+      });
+      idRef.current += 1;
+      const msg: MentorMsg = {
+        id: idRef.current,
+        role: "mentor",
+        text: data.answer,
+        mode: payload.mode,
+        nextStep: data.nextStep,
+        followUps: data.followUps,
+        suggestions: data.worksheetSuggestions,
+        sop: data.sop,
+      };
+      const key = `${payload.blueprintSlug}:${payload.chapterIndex}`;
+      setMessagesByChapter((prev) => ({
+        ...prev,
+        [key]: [...(prev[key] ?? []), msg],
+      }));
+      queryClient.invalidateQueries({ queryKey: ["mentor-status"] });
+    },
+    onError: (err, payload) => {
+      setError(
+        err instanceof Error
+          ? err.message
+          : "Mentor AI lagi nggak bisa menjawab. Coba lagi sebentar ya.",
+      );
+      setFailedPayload(payload);
+      queryClient.invalidateQueries({ queryKey: ["mentor-status"] });
+    },
+  });
+
+  const applyWorksheet = useMutation({
+    mutationFn: async (vars: {
+      msgId: number;
+      entries: { fieldKey: string; value: string }[];
+    }) =>
+      api.saveWorksheet({
+        sessionToken: token,
+        blueprintSlug: b.slug,
+        entries: vars.entries,
+      }),
+    onSuccess: (_data, vars) => {
+      setDraft((prev) => {
+        const next = { ...prev };
+        for (const entry of vars.entries) next[entry.fieldKey] = entry.value;
+        return next;
+      });
+      setActionStatus((prev) => ({
+        ...prev,
+        [vars.msgId]: `✓ ${vars.entries.length} kolom worksheet tersimpan di Akun Kasolmu. Cek lagi isinya di checklist bab ini ya.`,
+      }));
+      queryClient.invalidateQueries({ queryKey: ["state"] });
+    },
+    onError: (err, vars) => {
+      setActionStatus((prev) => ({
+        ...prev,
+        [vars.msgId]:
+          err instanceof Error
+            ? err.message
+            : "Saran worksheet gagal disimpan. Coba lagi ya.",
+      }));
+    },
+  });
+
+  const saveSop = useMutation({
+    mutationFn: async (vars: {
+      msgId: number;
+      documentId: string;
+      content: TemplateEditContent;
+    }) =>
+      api.saveTemplateEdit({
+        sessionToken: token,
+        blueprintSlug: b.slug,
+        documentId: vars.documentId,
+        content: vars.content,
+      }),
+    onSuccess: (_data, vars) => {
+      setSopConfirm(null);
+      const title =
+        sopTargetOptions.find((option) => option.value === vars.documentId)
+          ?.label ?? "dokumen template";
+      setActionStatus((prev) => ({
+        ...prev,
+        [vars.msgId]: `✓ Draf SOP tersimpan sebagai versi kamu di “${title}”. Dokumen aslinya tidak berubah dan bisa dikembalikan ke asli kapan pun.`,
+      }));
+      queryClient.invalidateQueries({ queryKey: ["state"] });
+    },
+    onError: (err, vars) => {
+      setSopConfirm(null);
+      setActionStatus((prev) => ({
+        ...prev,
+        [vars.msgId]:
+          err instanceof Error
+            ? err.message
+            : "Draf SOP gagal disimpan. Coba lagi ya.",
+      }));
+    },
+  });
+
+  const buildPayload = (
+    question: string,
+    mode: MentorMode,
+  ): MentorAskPayload => {
+    const chapterText = (cur.sections ?? [])
+      .map((section) =>
+        [
+          section.heading,
+          ...(section.paragraphs ?? []),
+          ...(section.bullets ?? []).map((bullet) => `- ${bullet}`),
+          ...(section.note ? [section.note] : []),
+        ].join("\n"),
+      )
+      .join("\n\n")
+      .slice(0, 6000);
+    return {
+      sessionToken: token,
+      blueprintSlug: b.slug,
+      chapterIndex: chapter,
+      mode,
+      question,
+      context: {
+        blueprintTitle: b.title,
+        chapterTitle: cur.title,
+        chapterSubtitle: cur.subtitle,
+        chapterSummary: cur.summary,
+        chapterText,
+        checklist: cur.checklist,
+        templateDocs: referencedDocs.map(({ doc }) => ({
+          id: doc.id,
+          title: doc.title,
+        })),
+      },
+      worksheetFields: worksheetFields.map((field) => ({
+        key: field.key,
+        label: field.label,
+        type: field.type,
+        unit: field.unit ?? "",
+        required: field.required ?? false,
+        value: draft[field.key] ?? "",
+      })),
+      history: messages.slice(-4).map((msg) => ({
+        role: msg.role,
+        text: msg.text.slice(0, 1200),
+      })),
+    };
+  };
+
+  const send = (question: string, mode: MentorMode) => {
+    const trimmed = question.trim();
+    if (!trimmed || !canAsk || ask.isPending) return;
+    idRef.current += 1;
+    const userMsg: MentorMsg = {
+      id: idRef.current,
+      role: "user",
+      text: trimmed,
+      mode,
+    };
+    setMessagesByChapter((prev) => ({
+      ...prev,
+      [threadKey]: [...(prev[threadKey] ?? []), userMsg],
+    }));
+    setError("");
+    setFailedPayload(null);
+    ask.mutate(buildPayload(trimmed, mode));
+  };
+
+  const quickQuestions: { label: string; mode: MentorMode }[] = [
+    {
+      label: `Jelaskan inti Bab ${chapter + 1} ini dengan bahasa sederhana`,
+      mode: "tanya" as MentorMode,
+    },
+    ...(cur.checklist[0]
+      ? [
+          {
+            label: `Bantu aku mengerjakan checklist pertama: ${cur.checklist[0]}`,
+            mode: "tanya" as MentorMode,
+          },
+        ]
+      : []),
+    ...(worksheetFields.length > 0
+      ? [
+          {
+            label: "Bantu aku mengisi worksheet bab ini — mulai dari kolom mana?",
+            mode: "worksheet" as MentorMode,
+          },
+        ]
+      : []),
+    ...(referencedDocs[0]
+      ? [
+          {
+            label: `Dokumen SOP apa yang dipakai di bab ini dan kapan kupakai?`,
+            mode: "tanya" as MentorMode,
+          },
+        ]
+      : [
+          {
+            label: `Apa kesalahan paling sering di bab ${cur.title}?`,
+            mode: "tanya" as MentorMode,
+          },
+        ]),
+  ].slice(0, 4);
+
+  const lastMentorId = [...messages]
+    .reverse()
+    .find((msg) => msg.role === "mentor")?.id;
+
+  const openPanel = () => setOpen(true);
+  const closePanel = () => {
+    setOpen(false);
+    window.requestAnimationFrame(() => fabRef.current?.focus());
+  };
+
+  useEffect(() => {
+    if (!open) return;
+    const target = canAsk ? inputRef.current : closeRef.current;
+    window.requestAnimationFrame(() => target?.focus());
+    // Fokus hanya saat panel dibuka, bukan tiap status berubah.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open]);
+
+  useEffect(() => {
+    const el = scrollRef.current;
+    /* Panel baru dibuka mulai dari atas (konteks + gerbang/sapaan);
+       sesudah ada percakapan, ikuti pesan terakhir. */
+    if (el && open && (messages.length > 0 || ask.isPending)) {
+      el.scrollTop = el.scrollHeight;
+    }
+  }, [messages.length, ask.isPending, open, chapter]);
+
+  const suggestionSelected = (msg: MentorMsg, suggestion: MentorSuggestion) => {
+    const key = `${msg.id}:${suggestion.fieldKey}`;
+    const chosen = suggestionChoice[key];
+    if (chosen !== undefined) return chosen;
+    return !(draft[suggestion.fieldKey] ?? "").trim();
+  };
+
+  const copySop = async (msg: MentorMsg) => {
+    if (!msg.sop) return;
+    const lines = [
+      msg.sop.title,
+      "",
+      `Tujuan: ${msg.sop.purpose}`,
+      `Kapan dipakai: ${msg.sop.useWhen}`,
+      ...msg.sop.sections.flatMap((section, si) => [
+        "",
+        `${si + 1}. ${section.heading}`,
+        ...section.items.map((item, ii) => `${si + 1}.${ii + 1} ${item}`),
+      ]),
+    ];
+    try {
+      await navigator.clipboard.writeText(lines.join("\n"));
+      setActionStatus((prev) => ({
+        ...prev,
+        [msg.id]: "✓ Draf SOP tersalin. Tempel di catatanmu ya.",
+      }));
+    } catch {
+      setActionStatus((prev) => ({
+        ...prev,
+        [msg.id]: "Gagal menyalin dari browser ini.",
+      }));
+    }
+  };
+
+  return (
+    <>
+      <button
+        ref={fabRef}
+        type="button"
+        className="mentor-fab"
+        aria-haspopup="dialog"
+        aria-expanded={open}
+        aria-label={
+          open
+            ? "Tutup Mentor Kasol"
+            : `Buka Mentor Kasol${status.data && status.data.provider !== "gateway" ? " (segera hadir)" : ""} — tanya soal Bab ${chapter + 1} ${cur.title}`
+        }
+        onClick={() => (open ? closePanel() : openPanel())}
+      >
+        <img src={mentorAvatar} alt="" draggable={false} />
+        <span className="mentor-fab-label">
+          Mentor Kasol
+          {status.data && status.data.provider !== "gateway" && (
+            <small className="mentor-fab-soon">Segera hadir</small>
+          )}
+        </span>
+        {quota && account && (
+          <span
+            className="mentor-fab-quota"
+            aria-label={`Sisa kuota ${quota.remaining} dari ${quota.total}`}
+          >
+            {quota.remaining}
+          </span>
+        )}
+      </button>
+      {open && (
+        <section
+          className="mentor-panel"
+          role="dialog"
+          aria-label={`Mentor Kasol — Bab ${chapter + 1} ${cur.title}`}
+          onKeyDown={(e) => {
+            if (e.key === "Escape") closePanel();
+          }}
+        >
+          <div className="mentor-head">
+            <img
+              className="mentor-head-avatar"
+              src={mentorAvatar}
+              alt="Avatar Mentor Kasol"
+              draggable={false}
+            />
+            <div className="mentor-head-main">
+              <b>Mentor Kasol</b>
+              <span>
+                {status.isPending
+                  ? "Memeriksa status Mentor…"
+                  : status.data?.access === "login"
+                    ? status.data?.provider === "gateway"
+                      ? "Aktif · masuk untuk memakai Mentor"
+                      : "Masuk untuk memakai Mentor"
+                    : status.data?.provider === "gateway"
+                      ? "Aktif · siap menemani belajarmu"
+                      : status.data?.enabled
+                        ? "Segera hadir · kamu bisa mencobanya lebih dulu"
+                        : "Segera hadir · belum diaktifkan"}
+              </span>
+            </div>
+            <button
+              ref={closeRef}
+              type="button"
+              className="mentor-close"
+              aria-label="Tutup Mentor Kasol"
+              onClick={closePanel}
+            >
+              ×
+            </button>
+          </div>
+          <div className="mentor-context" aria-label="Konteks Mentor Kasol">
+            <span className="mentor-chip mentor-chip-bab">
+              Bab {chapter + 1} · {cur.title}
+            </span>
+            <span className="mentor-chip">
+              {worksheetFields.length > 0
+                ? `Worksheet bab ini · ${filledRequired}/${requiredFields.length} kolom inti terisi`
+                : `Checklist bab ini · ${cur.checklist.length} langkah`}
+            </span>
+            <span
+              className={`mentor-chip mentor-chip-quota${
+                quota && quota.remaining <= Math.max(2, quota.total * 0.2)
+                  ? " mentor-chip-warn"
+                  : ""
+              }`}
+            >
+              {quota && account
+                ? `Sisa kuota ${quota.remaining}/${quota.total}${
+                    quota.remaining <= Math.max(2, quota.total * 0.2)
+                      ? " · mendekati limit"
+                      : ""
+                  }`
+                : "Kuota nempel Akun Kasol"}
+            </span>
+            {status.data?.provider === "gateway" && status.data.aiProvider && (
+              <span className="mentor-chip">
+                Otak AI: {status.data.aiProvider}
+                {status.data.aiModel ? ` · ${status.data.aiModel}` : ""}
+                {status.data.aiTrial ? " · provider trial" : ""}
+              </span>
+            )}
+          </div>
+          <div className="mentor-scroll" ref={scrollRef}>
+            {status.isPending ? (
+              <p className="mentor-note" role="status">
+                Memeriksa status Mentor dan kuotamu…
+              </p>
+            ) : status.error ? (
+              <div className="mentor-gate" role="alert">
+                <b>Mentor lagi belum bisa dibuka</b>
+                <p>Coba lagi sebentar ya — materi bab ini tetap bisa dibaca.</p>
+                <button
+                  type="button"
+                  className="btn btn-ghost btn-sm"
+                  onClick={() => status.refetch()}
+                >
+                  Coba lagi
+                </button>
+              </div>
+            ) : access !== "ok" ? (
+              <div className="mentor-gate">
+                <b>
+                  {access === "inactive"
+                    ? "Mentor Kasol — Segera hadir"
+                    : access === "login"
+                      ? "Masuk dulu ya"
+                      : access === "kuota_habis"
+                        ? "Kuota Mentor habis"
+                        : "Bab ini masih terkunci"}
+                </b>
+                <p>{status.data?.message}</p>
+                <div className="mentor-gate-actions">
+                  {access === "login" && (
+                    <button
+                      type="button"
+                      className="btn btn-lime btn-sm"
+                      onClick={() => go({ name: "mine" })}
+                    >
+                      Masuk · Akun Kasol
+                    </button>
+                  )}
+                  {access === "locked" && prerequisite !== undefined && (
+                    <button
+                      type="button"
+                      className="btn btn-lime btn-sm"
+                      onClick={() => onJumpChapter(prerequisite)}
+                    >
+                      Ke Bab {prerequisite + 1}
+                    </button>
+                  )}
+                  {access === "locked" && !active && (
+                    <button
+                      type="button"
+                      className="btn btn-ghost btn-sm"
+                      onClick={() =>
+                        go(
+                          pending
+                            ? { name: "mine" }
+                            : { name: "checkout", slug: b.slug, pkg: "blueprint_app" },
+                        )
+                      }
+                    >
+                      {pending ? "Lihat Status Pengajuan" : "Ajukan Pembelian"}
+                    </button>
+                  )}
+                </div>
+              </div>
+            ) : messages.length === 0 ? (
+              <div className="mentor-empty">
+                <p>
+                  Halo{account ? `, ${account.name.split(" ")[0]}` : ""}! Aku
+                  menemani <b>Bab {chapter + 1} · {cur.title}</b> blueprint{" "}
+                  {b.title}. Tanya apa saja soal bab ini, atau ketuk
+                  pertanyaan cepat di bawah.
+                </p>
+                {status.data?.provider !== "gateway" && (
+                  <p className="mentor-empty-sub">
+                    Mentor Kasol resmi <b>segera hadir</b> untuk semua
+                    pembeli — di sini kamu sudah bisa mencobanya lebih dulu.
+                  </p>
+                )}
+                <p className="mentor-empty-sub">
+                  Tiap pertanyaan memakai 1 kuota
+                  {quota ? ` (sisa ${quota.remaining} dari ${quota.total})` : ""}.
+                  Jawabanku berangkat dari materi bab ini
+                  {worksheetFields.length > 0
+                    ? " dan isian worksheet-mu"
+                    : ""}
+                  .
+                </p>
+              </div>
+            ) : null}
+
+            {messages.length === 0 && canAsk && (
+              <div
+                className="mentor-quick"
+                role="group"
+                aria-label={`Pertanyaan cepat Bab ${chapter + 1}`}
+              >
+                {quickQuestions.map((quick) => (
+                  <button
+                    key={quick.label}
+                    type="button"
+                    className="mentor-quick-btn"
+                    disabled={!canAsk || ask.isPending}
+                    onClick={() => send(quick.label, quick.mode)}
+                  >
+                    {quick.label}
+                  </button>
+                ))}
+              </div>
+            )}
+
+            <div className="mentor-messages" role="log" aria-live="polite" aria-label="Percakapan dengan Mentor Kasol">
+              {messages.map((msg) =>
+                msg.role === "user" ? (
+                  <div key={msg.id} className="mentor-msg user">
+                    <p>{msg.text}</p>
+                  </div>
+                ) : (
+                  <div key={msg.id} className="mentor-msg mentor">
+                    <MentorText text={msg.text} />
+                    {msg.nextStep && (
+                      <p className="mentor-next">
+                        <b>Langkah berikutnya:</b> {msg.nextStep}
+                      </p>
+                    )}
+
+                    {msg.suggestions && msg.suggestions.length > 0 && (
+                      <div
+                        className="mentor-action-card"
+                        id={`mentor-suggestions-${msg.id}`}
+                      >
+                        <b>Saran isian worksheet</b>
+                        <p className="mentor-action-sub">
+                          Periksa dulu sebelum diterapkan. Kolom yang sudah
+                          terisi tidak dipilih otomatis.
+                        </p>
+                        {msg.suggestions.map((suggestion) => {
+                          const field = worksheetFields.find(
+                            (item) => item.key === suggestion.fieldKey,
+                          );
+                          const oldValue = (draft[suggestion.fieldKey] ?? "").trim();
+                          const selected = suggestionSelected(msg, suggestion);
+                          const format = (value: string) =>
+                            field?.type === "number"
+                              ? parseNum(value).toLocaleString("id-ID")
+                              : value;
+                          return (
+                            <button
+                              key={suggestion.fieldKey}
+                              type="button"
+                              className={`mentor-suggestion${selected ? " on" : ""}`}
+                              aria-pressed={selected}
+                              aria-label={`${selected ? "Batalkan" : "Pilih"} saran kolom ${field?.label ?? suggestion.fieldKey}`}
+                              onClick={() =>
+                                setSuggestionChoice((prev) => ({
+                                  ...prev,
+                                  [`${msg.id}:${suggestion.fieldKey}`]: !selected,
+                                }))
+                              }
+                            >
+                              <span className="mentor-check" aria-hidden="true">
+                                {selected ? "✓" : ""}
+                              </span>
+                              <span className="mentor-suggestion-main">
+                                <b>
+                                  {field?.label ?? suggestion.fieldKey}
+                                  {field?.unit ? ` (${field.unit})` : ""}
+                                </b>
+                                <span>
+                                  {oldValue
+                                    ? `${format(oldValue)} → ${format(suggestion.value)}`
+                                    : format(suggestion.value)}
+                                </span>
+                                {suggestion.note && (
+                                  <small>{suggestion.note}</small>
+                                )}
+                              </span>
+                            </button>
+                          );
+                        })}
+                        {checklistLocked && prerequisite !== undefined ? (
+                          <p className="mentor-action-sub">
+                            Checklist bab ini masih terkunci sampai Bab{" "}
+                            {prerequisite + 1} penuh — saran ini bisa
+                            diterapkan sesudahnya.
+                          </p>
+                        ) : (
+                          <button
+                            type="button"
+                            className="btn btn-lime btn-sm mentor-apply"
+                            disabled={
+                              applyWorksheet.isPending ||
+                              !msg.suggestions.some((suggestion) =>
+                                suggestionSelected(msg, suggestion),
+                              )
+                            }
+                            onClick={() =>
+                              applyWorksheet.mutate({
+                                msgId: msg.id,
+                                entries: (msg.suggestions ?? [])
+                                  .filter((suggestion) =>
+                                    suggestionSelected(msg, suggestion),
+                                  )
+                                  .map((suggestion) => ({
+                                    fieldKey: suggestion.fieldKey,
+                                    value: suggestion.value,
+                                  })),
+                              })
+                            }
+                          >
+                            {applyWorksheet.isPending
+                              ? "Menyimpan…"
+                              : "Masukkan ke worksheet"}
+                          </button>
+                        )}
+                      </div>
+                    )}
+
+                    {msg.sop && (
+                      <div
+                        className="mentor-action-card"
+                        id={`mentor-sop-${msg.id}`}
+                      >
+                        <b>Draf SOP: {msg.sop.title}</b>
+                        <p className="mentor-action-sub">
+                          <b>Tujuan:</b> {msg.sop.purpose}
+                        </p>
+                        <p className="mentor-action-sub">
+                          <b>Kapan dipakai:</b> {msg.sop.useWhen}
+                        </p>
+                        {msg.sop.sections.map((section, si) => (
+                          <div key={si} className="mentor-sop-section">
+                            <b>
+                              {si + 1}. {section.heading}
+                            </b>
+                            <ol>
+                              {section.items.map((item, ii) => (
+                                <li key={ii}>{item}</li>
+                              ))}
+                            </ol>
+                          </div>
+                        ))}
+                        {templateActive ? (
+                          <>
+                            <span
+                              id={`mentor-sop-target-label-${msg.id}`}
+                              className="mentor-action-sub"
+                            >
+                              Simpan sebagai versi kamu di dokumen:
+                            </span>
+                            <CustomSelect
+                              id={`mentor-sop-target-${msg.id}`}
+                              labelId={`mentor-sop-target-label-${msg.id}`}
+                              value={
+                                sopTarget[msg.id] ??
+                                sopTargetOptions[0]?.value ??
+                                ""
+                              }
+                              options={sopTargetOptions}
+                              onChange={(value) =>
+                                setSopTarget((prev) => ({
+                                  ...prev,
+                                  [msg.id]: value,
+                                }))
+                              }
+                            />
+                            {sopConfirm === msg.id ? (
+                              <div className="mentor-confirm">
+                                <p>
+                                  Draf ini mengganti versi kamu untuk dokumen
+                                  terpilih. Dokumen aslinya tidak berubah dan
+                                  bisa dikembalikan ke asli kapan pun. Lanjut?
+                                </p>
+                                <div className="mentor-gate-actions">
+                                  <button
+                                    type="button"
+                                    className="btn btn-lime btn-sm"
+                                    disabled={saveSop.isPending || !msg.sop}
+                                    onClick={() =>
+                                      msg.sop &&
+                                      saveSop.mutate({
+                                        msgId: msg.id,
+                                        documentId:
+                                          sopTarget[msg.id] ??
+                                          sopTargetOptions[0]?.value ??
+                                          "",
+                                        content: msg.sop,
+                                      })
+                                    }
+                                  >
+                                    {saveSop.isPending
+                                      ? "Menyimpan…"
+                                      : "Ya, simpan SOP"}
+                                  </button>
+                                  <button
+                                    type="button"
+                                    className="btn btn-ghost btn-sm"
+                                    disabled={saveSop.isPending}
+                                    onClick={() => setSopConfirm(null)}
+                                  >
+                                    Batal
+                                  </button>
+                                </div>
+                              </div>
+                            ) : (
+                              <button
+                                type="button"
+                                className="btn btn-lime btn-sm mentor-apply"
+                                onClick={() => setSopConfirm(msg.id)}
+                              >
+                                Simpan ke Template SOP
+                              </button>
+                            )}
+                          </>
+                        ) : (
+                          <>
+                            <p className="mentor-action-sub">
+                              Menyimpan draf ini sebagai versi kamu di editor
+                              dokumen termasuk paket Blueprint + Aplikasi +
+                              Template SOP. Drafnya tetap bisa kamu salin
+                              sekarang.
+                            </p>
+                            <div className="mentor-gate-actions">
+                              <button
+                                type="button"
+                                className="btn btn-ghost btn-sm"
+                                onClick={() => copySop(msg)}
+                              >
+                                Salin draf SOP
+                              </button>
+                              <button
+                                type="button"
+                                className="btn btn-lime btn-sm"
+                                onClick={() =>
+                                  go({
+                                    name: "checkout",
+                                    slug: b.slug,
+                                    pkg: "blueprint_app_template",
+                                  })
+                                }
+                              >
+                                Ambil Paket Template SOP
+                              </button>
+                            </div>
+                          </>
+                        )}
+                      </div>
+                    )}
+
+                    {actionStatus[msg.id] && (
+                      <p className="mentor-action-status" role="status">
+                        {actionStatus[msg.id]}
+                      </p>
+                    )}
+
+                    {msg.id === lastMentorId && (
+                      <>
+                        <div
+                          className="mentor-actions"
+                          role="group"
+                          aria-label="Aksi dari jawaban Mentor"
+                        >
+                          {worksheetFields.length > 0 ? (
+                            <button
+                              type="button"
+                              className="mentor-action-btn"
+                              disabled={!canAsk || ask.isPending}
+                              onClick={() => {
+                                if (msg.suggestions && msg.suggestions.length > 0) {
+                                  document
+                                    .getElementById(`mentor-suggestions-${msg.id}`)
+                                    ?.scrollIntoView({
+                                      behavior: "smooth",
+                                      block: "nearest",
+                                    });
+                                  return;
+                                }
+                                send(
+                                  "Bantu isi worksheet bab ini dari materi bab dan data yang sudah kuisi. Beri saran isian untuk kolom yang masih kosong atau lemah.",
+                                  "worksheet",
+                                );
+                              }}
+                            >
+                              Masukkan ke worksheet
+                              {!(msg.suggestions && msg.suggestions.length > 0) && (
+                                <small>1 kuota</small>
+                              )}
+                            </button>
+                          ) : (
+                            <button
+                              type="button"
+                              className="mentor-action-btn"
+                              disabled
+                              aria-label="Masukkan ke worksheet — bab ini tidak punya kolom worksheet"
+                            >
+                              Masukkan ke worksheet
+                              <small>tanpa worksheet</small>
+                            </button>
+                          )}
+                          <button
+                            type="button"
+                            className="mentor-action-btn"
+                            disabled={!canAsk || ask.isPending}
+                            onClick={() => {
+                              if (msg.sop) {
+                                document
+                                  .getElementById(`mentor-sop-${msg.id}`)
+                                  ?.scrollIntoView({
+                                    behavior: "smooth",
+                                    block: "nearest",
+                                  });
+                                return;
+                              }
+                              send(
+                                `Buatkan SOP siap pakai untuk Bab ${chapter + 1} ${cur.title} blueprint ${b.title}, mengikuti materi bab ini${referencedDocs[0] ? ` dan dokumen ${referencedDocs[0].doc.title}` : ""}.`,
+                                "sop",
+                              );
+                            }}
+                          >
+                            Buatkan SOP
+                            {!msg.sop && <small>1 kuota</small>}
+                          </button>
+                          <button
+                            type="button"
+                            className="mentor-action-btn"
+                            disabled={!canAsk || ask.isPending}
+                            onClick={() =>
+                              send(
+                                "Jelaskan jawaban terakhirmu lebih sederhana dengan bahasa sehari-hari.",
+                                "sederhana",
+                              )
+                            }
+                          >
+                            Jelaskan lebih sederhana
+                            <small>1 kuota</small>
+                          </button>
+                        </div>
+                        {msg.followUps && msg.followUps.length > 0 && (
+                          <div
+                            className="mentor-quick mentor-followups"
+                            role="group"
+                            aria-label="Pertanyaan lanjutan dari Mentor"
+                          >
+                            {msg.followUps.map((followUp) => (
+                              <button
+                                key={followUp}
+                                type="button"
+                                className="mentor-quick-btn"
+                                disabled={!canAsk || ask.isPending}
+                                onClick={() => send(followUp, "tanya")}
+                              >
+                                {followUp}
+                              </button>
+                            ))}
+                          </div>
+                        )}
+                      </>
+                    )}
+                  </div>
+                ),
+              )}
+              {ask.isPending && (
+                <div className="mentor-msg mentor mentor-thinking" role="status">
+                  <span>Mentor lagi mikir</span>
+                  <span className="mentor-dots" aria-hidden="true">
+                    <i />
+                    <i />
+                    <i />
+                  </span>
+                </div>
+              )}
+            </div>
+            {error && (
+              <div className="mentor-error" role="alert">
+                <p>{error}</p>
+                {failedPayload && (
+                  <button
+                    type="button"
+                    className="btn btn-ghost btn-sm"
+                    disabled={ask.isPending}
+                    onClick={() => {
+                      setError("");
+                      ask.mutate(failedPayload);
+                    }}
+                  >
+                    Coba lagi
+                  </button>
+                )}
+              </div>
+            )}
+          </div>
+          <form
+            className="mentor-form"
+            onSubmit={(e) => {
+              e.preventDefault();
+              if (!input.trim()) return;
+              send(input, "tanya");
+              setInput("");
+            }}
+          >
+            <label className="mentor-sr" htmlFor="mentor-question">
+              Tanya Mentor Kasol soal Bab {chapter + 1}
+            </label>
+            <textarea
+              ref={inputRef}
+              id="mentor-question"
+              className="mentor-input"
+              rows={2}
+              placeholder={
+                canAsk
+                  ? `Tanya soal Bab ${chapter + 1}…`
+                  : access === "inactive"
+                    ? "Mentor Kasol segera hadir"
+                    : access === "login"
+                      ? "Masuk Akun Kasol dulu ya"
+                      : access === "kuota_habis"
+                        ? "Kuota Mentor habis"
+                        : "Mentor terkunci untuk bab ini"
+              }
+              value={input}
+              disabled={!canAsk || ask.isPending}
+              onChange={(e) => setInput(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" && !e.shiftKey) {
+                  e.preventDefault();
+                  if (input.trim() && canAsk && !ask.isPending) {
+                    send(input, "tanya");
+                    setInput("");
+                  }
+                }
+              }}
+              maxLength={FIELDS.mentorAsk.question.maxLength}
+            />
+            <button
+              type="submit"
+              className="mentor-send"
+              aria-label="Kirim pertanyaan ke Mentor Kasol"
+              disabled={!canAsk || ask.isPending || !input.trim()}
+            >
+              {ask.isPending ? "…" : "Kirim"}
+            </button>
+          </form>
+          <p className="mentor-privacy">
+            Pertanyaan + konteks bab &amp; worksheet dikirim ke layanan AI
+            untuk dijawab. Jangan tulis PIN atau data sensitif.
+            {input.length > 600 &&
+              ` ${input.length}/${FIELDS.mentorAsk.question.maxLength} huruf.`}
+          </p>
+        </section>
+      )}
+    </>
+  );
+}
+
+function WsFieldInput({
+  field,
+  value,
+  disabled,
+  invalid,
+  onChange,
+}: {
+  field: WsField;
+  value: string;
+  disabled: boolean;
+  invalid: boolean;
+  onChange: (value: string) => void;
+}) {
+  const id = `ws-${field.key}`;
+  const label = field.unit ? `${field.label} (${field.unit})` : field.label;
+  const display =
+    field.type === "number" && value
+      ? parseNum(value).toLocaleString("id-ID")
+      : value;
+  return (
+    <div
+      className={`ws-field${field.type === "textarea" ? " wide" : ""}${invalid ? " ws-field-invalid" : ""}`}
+    >
+      <label htmlFor={id}>
+        {label}
+        {field.required && (
+          <span className="ws-req" aria-hidden="true">
+            {" "}
+            *
+          </span>
+        )}
+      </label>
+      {field.type === "textarea" ? (
+        <textarea
+          id={id}
+          className={`input ws-input${invalid ? " ws-input-invalid" : ""}`}
+          aria-invalid={invalid || undefined}
+          aria-describedby={invalid ? "ws-step-required-note" : undefined}
+          rows={3}
+          maxLength={2000}
+          autoComplete="off"
+          autoCorrect="off"
+          spellCheck={false}
+          placeholder={field.placeholder}
+          value={value}
+          disabled={disabled}
+          onChange={(e) => onChange(e.target.value)}
+        />
+      ) : (
+        <input
+          id={id}
+          className={`input ws-input${invalid ? " ws-input-invalid" : ""}`}
+          aria-invalid={invalid || undefined}
+          aria-describedby={invalid ? "ws-step-required-note" : undefined}
+          type="text"
+          inputMode={field.type === "number" ? "numeric" : undefined}
+          maxLength={field.type === "number" ? 15 : 200}
+          autoComplete="off"
+          autoCorrect="off"
+          spellCheck={false}
+          placeholder={field.placeholder}
+          value={display}
+          disabled={disabled}
+          onChange={(e) =>
+            onChange(
+              field.type === "number"
+                ? e.target.value.replace(/\D/g, "").slice(0, 12)
+                : e.target.value,
+            )
+          }
+        />
+      )}
+    </div>
+  );
+}
+
+/* Rekomendasi final personal di bab terakhir Snack Box: dihitung deterministik dari
+   isian worksheet user sendiri (pesaing Bab 1, paket Bab 2, modal &
+   HPP Bab 3, target pembeli, kapasitas) — bukan angka contoh. */
+
+/* Rekomendasi final lima blueprint perdalan (2026-12-12): dihitung
+   deterministik dari isian worksheet pengguna — rumus paket Dimsum
+   (buildDimsumRecommendation) dan Kopi (buildKopiRecommendation),
+   hitungan langsung dari field inti Laundry/Kelontong/Rosok. Dua
+   label BEP selalu tampil terpisah: biaya tetap saja vs termasuk
+   target penghasilan pemilik. Kolom belum terisi ditampilkan apa
+   adanya, tidak diganti angka contoh. */
+function GenericFinalRecommendation({
+  b,
+  entries,
+  onJumpChapter,
+}: {
+  b: Blueprint;
+  entries: Record<string, string>;
+  onJumpChapter: (chapter: number) => void;
+}) {
+  const num = (key: string) => parseNum(entries[key]);
+  const txt = (key: string) => (entries[key] ?? "").trim();
+  const ws = worksheetFor(b);
+  const allFields = Object.values(ws).flatMap((groups) =>
+    groups.flatMap((group) => group.fields),
+  );
+  const filledCount = allFields.filter((f) => txt(f.key)).length;
+  const filledPct = allFields.length
+    ? Math.round((filledCount / allFields.length) * 100)
+    : 0;
+  const incompleteChapters = Object.entries(ws)
+    .filter(([, groups]) =>
+      groups.some((group) =>
+        group.fields.some((f) => f.required && !txt(f.key)),
+      ),
+    )
+    .map(([chapter]) => Number(chapter) + 1);
+  const rows: { label: string; value: string }[] = [];
+  const warnings: string[] = [];
+  const rp = (n: number | null | undefined) =>
+    n !== null && n !== undefined && n > 0 ? rupiah(n) : null;
+
+  if (b.slug === "dimsum-frozen") {
+    const r = buildDimsumRecommendation({
+      hppBahanBatch: num("hpp_bahan_batch"),
+      hppLainBatch: num("hpp_lain_batch"),
+      upahHelperBatch: num("upah_helper_batch"),
+      hasilPcsBatch: num("hasil_pcs_batch"),
+      isiPorsiPcs: num("isi_porsi_pcs") || 5,
+      isiPackPcs: num("isi_pack_pcs") || 10,
+      hppSausKemasanPorsi: num("hpp_saus_kemasan_porsi"),
+      hppKemasanPack: num("hpp_kemasan_pack"),
+      hargaPorsiKukus: num("harga_porsi_kukus"),
+      hargaPackEcer: num("harga_pack_ecer"),
+      hargaPackReseller: num("harga_pack_reseller"),
+      biayaTetapBulan: num("biaya_tetap_bulan_dimsum"),
+      listrikFreezerBulan: num("listrik_freezer_bulan"),
+      targetPenghasilanBulan: num("target_penghasilan_dimsum"),
+      hariOperasionalBulan: num("hari_operasional_bulan") || 24,
+      kapasitasFreezerPack: num("kapasitas_freezer_pack"),
+      stokMaksPack: num("stok_maks_pack"),
+      umurSimpanHari: num("umur_simpan_hari"),
+      kapasitasBatchPcsPerHari: num("kapasitas_batch_pcs"),
+      targetResellerAktif: num("target_reseller_aktif"),
+      modalFreezerAlat: num("modal_freezer_alat"),
+      modalWajib: num("modal_wajib_dimsum"),
+      danaCadangan: num("dana_cadangan_dimsum"),
+      pesaingHargaPorsi: num("pesaing_harga_porsi"),
+      pesaingHargaPack: num("pesaing_harga_pack"),
+      persenPcsGagal: num("persen_pcs_gagal"),
+    });
+    rows.push(
+      { label: "HPP versimu", value: rp(r.hppPorsi) ? `${rp(r.hppPorsi)}/porsi kukus · ${rp(r.hppPack) ?? "-"}/pack frozen` : "Isi HPP batch & hasil pcs di worksheet dulu" },
+      { label: "Sisa per penjualan", value: r.sisaPorsi !== null ? `Kukus ${rupiah(r.sisaPorsi)}/porsi (${r.marginPorsiPct ?? "-"}%) · pack reseller ${r.sisaPackReseller !== null ? rupiah(r.sisaPackReseller) : "-"} (${r.marginPackResellerPct ?? "-"}%)` : "Belum terhitung" },
+      { label: "BEP biaya tetap saja", value: r.impasBiayaTetapKukusPerBulan !== null ? `±${r.impasBiayaTetapKukusPerBulan} porsi/bulan jalur kukus (belum termasuk penghasilan pemilik)` : "Isi biaya tetap & HPP dulu" },
+      { label: "BEP + target penghasilan pemilik", value: r.impasPlusPenghasilanKukusPerBulan !== null ? `±${r.impasPlusPenghasilanKukusPerBulan} porsi/bulan kukus (±${r.impasPlusPenghasilanKukusPerHari ?? "-"}/hari) atau ±${r.impasPlusPenghasilanResellerPerBulan ?? "-"} pack/bulan reseller` : "Isi target penghasilan dulu" },
+      { label: "Modal realistis versimu", value: rp(r.totalModal) ?? "Belum diisi" },
+    );
+    warnings.push(...r.peringatan);
+  } else if (b.slug === "kopi-gerobak") {
+    const r = buildKopiRecommendation(entries);
+    rows.push(
+      { label: "HPP & sisa per cup", value: r.hppPerCup !== null ? `HPP ${rupiah(r.hppPerCup)}/cup · sisa ${r.sisaPerCup !== null ? rupiah(r.sisaPerCup) : "-"} (${r.marginKotorPersen ?? "-"}%)` : "Isi HPP cup di worksheet dulu" },
+      { label: "BEP biaya tetap saja", value: r.bepBiayaTetapCupPerHari !== null ? `±${r.bepBiayaTetapCupPerHari} cup/hari jualan (belum termasuk penghasilan pemilik)` : "Isi biaya tetap & HPP dulu" },
+      { label: "Target jualan sehat + penghasilan pemilik", value: r.targetSehatCupPerHari !== null ? `±${r.targetSehatCupPerHari} cup/hari (termasuk cadangan waste/hari sepi)` : "Isi target penghasilan dulu" },
+      { label: "Modal realistis versimu", value: rp(r.modalTotal) ?? "Belum diisi" },
+      { label: "Balik modal skenario ramai", value: r.balikModalBulanSkenarioRamai !== null ? `±${r.balikModalBulanSkenarioRamai} bulan sesudah penghasilan pemilik, bila skenario ramai tercapai terus` : "Isi skenario cup/hari dulu" },
+    );
+    warnings.push(...r.catatan);
+  } else if (b.slug === "laundry-kiloan") {
+    const hpp = num("hpp_bahan_kg") + num("hpp_kemasan_kg") + num("hpp_lain_kg");
+    const harga = num("harga_reguler");
+    const sisa = harga > 0 && hpp > 0 ? harga - hpp : 0;
+    const tetap = num("biaya_tetap_bulan_laundry");
+    const target = num("target_penghasilan_laundry");
+    const hari = num("hari_operasional_laundry") || 30;
+    const bep = (extra: number) =>
+      sisa > 0 && tetap > 0 ? Math.ceil((tetap + extra) / hari / sisa) : null;
+    rows.push(
+      { label: "HPP & sisa per kg", value: hpp > 0 ? `HPP ${rupiah(hpp)}/kg${sisa > 0 ? ` · sisa ${rupiah(sisa)}/kg (${Math.round((sisa / harga) * 100)}%)` : ""}` : "Isi HPP per kg di worksheet dulu" },
+      { label: "BEP biaya tetap saja", value: bep(0) !== null ? `±${bep(0)} kg/hari (belum termasuk penghasilan pemilik)` : "Isi biaya tetap, harga, & HPP dulu" },
+      { label: "BEP + target penghasilan pemilik", value: bep(target) !== null && target > 0 ? `±${bep(target)} kg/hari` : "Isi target penghasilan dulu" },
+      { label: "Kapasitas mesinmu", value: num("kapasitas_kg_hari") > 0 ? `${num("kapasitas_kg_hari")} kg/hari` : "Belum diisi" },
+      { label: "Modal realistis versimu", value: rp(num("modal_mesin_wajib") + num("modal_instalasi_stok")) ?? "Belum diisi" },
+    );
+    if (bep(target) !== null && num("kapasitas_kg_hari") > 0 && (bep(target) ?? 0) > num("kapasitas_kg_hari")) {
+      warnings.push("Target BEP + penghasilan pemilik di atas kapasitas mesinmu — naikkan harga, tambah mesin/shift, atau turunkan target penghasilan awal.");
+    }
+  } else if (b.slug === "toko-kelontong") {
+    rows.push(
+      { label: "Margin campuran tokomu", value: num("margin_campuran_toko") > 0 ? `${num("margin_campuran_toko")}% rata-rata tertimbang` : "Isi margin campuran Bab 3 dulu" },
+      { label: "BEP biaya tetap saja", value: rp(num("bep_biaya_tetap")) ? `±${rp(num("bep_biaya_tetap"))} omzet/hari (belum termasuk penghasilan pemilik)` : "Isi titik impas Bab 3 dulu" },
+      { label: "BEP + target penghasilan pemilik", value: rp(num("bep_penghasilan_pemilik")) ? `±${rp(num("bep_penghasilan_pemilik"))} omzet/hari` : "Isi titik impas + penghasilan Bab 3 dulu" },
+      { label: "Target transaksi hari ke-90", value: num("target_transaksi_harian") > 0 ? `${num("target_transaksi_harian")} transaksi/hari` : "Belum diisi di bab terakhir" },
+      { label: "Modal realistis versimu", value: rp(num("modal_total")) ?? "Belum diisi" },
+    );
+  } else if (b.slug === "rosok-lapak") {
+    const sisa = num("sisa_rata_rata_per_kg");
+    rows.push(
+      { label: "Sisa rata-rata per kg", value: sisa > 0 ? `${rupiah(sisa)}/kg rata-rata tertimbang campuran` : "Isi sisa rata-rata per kg di worksheet dulu" },
+      { label: "Target kilo masuk harian", value: num("target_kilo_masuk_harian") > 0 ? `${num("target_kilo_masuk_harian")} kg/hari` : "Belum diisi" },
+      { label: "BEP dua label versimu", value: txt("bep_dua_label_sendiri") || "Isi BEP dua label di bab terakhir (biaya tetap saja vs + gaji pemilik)" },
+      { label: "Skenario balik modal versimu", value: txt("skenario_balik_modal_sendiri") || "Belum diisi di bab terakhir" },
+      { label: "Modal tunai berputar", value: rp(num("modal_tunai_berputar")) ?? "Belum diisi" },
+    );
+  } else if (b.slug === "ayam-geprek-rumahan") {
+    const harga = num("geprek_menu_standar_harga");
+    const hpp =
+      num("geprek_hpp_bahan") + num("geprek_hpp_kemasan") + num("geprek_hpp_lain");
+    const sisa = harga > 0 && hpp > 0 ? harga - hpp : 0;
+    const hari = num("geprek_hari_jualan") || 26;
+    const bep = (tambahan: number) =>
+      sisa > 0 && num("geprek_biaya_tetap_bulan") > 0
+        ? Math.ceil((num("geprek_biaya_tetap_bulan") + tambahan) / sisa / hari)
+        : null;
+    const modal =
+      num("geprek_modal_alat") +
+      num("geprek_modal_stok_awal") +
+      num("geprek_dana_cadangan");
+    rows.push(
+      { label: "HPP & sisa per porsi", value: hpp > 0 ? `HPP ${rupiah(hpp)}/porsi${sisa > 0 ? ` · sisa ${rupiah(sisa)}/porsi (${Math.round((sisa / harga) * 100)}%)` : ""}` : "Isi HPP per porsi di Bab 3 dulu" },
+      { label: "BEP biaya tetap saja", value: bep(0) !== null ? `±${bep(0)} porsi/hari (belum termasuk penghasilan pemilik)` : "Isi biaya tetap, harga, & HPP dulu" },
+      { label: "BEP + gaji pemilik", value: bep(num("geprek_target_penghasilan")) !== null && num("geprek_target_penghasilan") > 0 ? `±${bep(num("geprek_target_penghasilan"))} porsi/hari untuk target penghasilan ${rupiah(num("geprek_target_penghasilan"))}/bulan` : "Isi target penghasilan pemilik di Bab 3 dulu" },
+      { label: "Modal awal versimu", value: modal > 0 ? rupiah(modal) : "Belum diisi di Bab 3" },
+      { label: "Target hari ke-90", value: num("geprek_target_90") > 0 ? `${num("geprek_target_90")} porsi/hari` : "Belum diisi di bab terakhir" },
+    );
+    if (harga > 0 && hpp > 0 && sisa / harga < 0.25) {
+      warnings.push("Margin per porsi di bawah 25% itu tipis untuk harga ayam dan cabai yang naik-turun — naikkan harga, ubah ukuran potongan secara terbuka, atau tekan HPP sebelum jualan.");
+    }
+  } else if (b.slug === "es-teh-jumbo") {
+    const harga = num("harga_original");
+    const hpp = num("hpp_bahan") + num("hpp_kemasan") + num("hpp_lain");
+    const sisa = harga > 0 && hpp > 0 ? harga - hpp : 0;
+    /* 26 hari jualan/bulan, sama dengan contoh hitungan materi. */
+    const bep = (tambahan: number) =>
+      sisa > 0 && num("tetap_bulan") > 0
+        ? Math.ceil((num("tetap_bulan") + tambahan) / sisa / 26)
+        : null;
+    rows.push(
+      { label: "HPP & sisa per cup", value: hpp > 0 ? `HPP ${rupiah(hpp)}/cup${sisa > 0 ? ` · sisa ${rupiah(sisa)}/cup (${Math.round((sisa / harga) * 100)}%)` : ""}` : "Isi HPP per cup di Bab 3 dulu" },
+      { label: "BEP biaya tetap saja", value: bep(0) !== null ? `±${bep(0)} cup/hari (26 hari jualan, belum termasuk penghasilan pemilik)` : "Isi biaya tetap, harga, & HPP dulu" },
+      { label: "BEP + gaji pemilik", value: bep(num("target_pemilik")) !== null && num("target_pemilik") > 0 ? `±${bep(num("target_pemilik"))} cup/hari untuk target penghasilan ${rupiah(num("target_pemilik"))}/bulan` : "Isi target penghasilan pemilik di Bab 3 dulu" },
+      { label: "Modal awal versimu", value: rp(num("modal_total")) ?? "Belum diisi di Bab 3" },
+      { label: "Target cup/hari versimu", value: num("target_cup_hari") > 0 ? `${num("target_cup_hari")} cup/hari` : "Belum diisi di Bab 3" },
+    );
+    if (bep(num("target_pemilik")) !== null && num("target_cup_hari") > 0 && (bep(num("target_pemilik")) ?? 0) > num("target_cup_hari")) {
+      warnings.push("Target cup/hari versimu masih di bawah BEP + gaji pemilik — titik mangkal, jam jualan, harga, atau HPP perlu diubah sebelum mulai.");
+    }
+  }
+
+  return (
+    <section className="reco" aria-label="Rekomendasi final personal">
+      <span className="eyebrow">Rekomendasi final personalmu</span>
+      <h4>Rencana implementasi dari datamu sendiri</h4>
+      <p className="reco-sub">
+        Dihitung dari isian worksheet-mu di bab-bab sebelumnya — bukan angka
+        contoh. Makin lengkap datanya, makin tajam rekomendasinya. Simpan dulu
+        isian tiap bab supaya tidak hilang.
+      </p>
+      <div
+        className="bar"
+        role="progressbar"
+        aria-valuenow={filledPct}
+        aria-valuemin={0}
+        aria-valuemax={100}
+        aria-label={`Data worksheet terisi ${filledPct} persen`}
+      >
+        <i style={{ width: `${filledPct}%` }} />
+      </div>
+      <div className="mock-row" style={{ color: "var(--muted)" }}>
+        <span>Data terisi</span>
+        <span>
+          {filledCount}/{allFields.length} kolom · {filledPct}%
+        </span>
+      </div>
+      {incompleteChapters.length > 0 && (
+        <p className="reco-gaps">
+          Kolom inti belum lengkap di:{" "}
+          {incompleteChapters.map((bab) => (
+            <button
+              key={bab}
+              type="button"
+              className="reco-jump"
+              onClick={() => onJumpChapter(bab - 1)}
+            >
+              Bab {bab}
+            </button>
+          ))}
+        </p>
+      )}
+      <div className="reco-rows">
+        {rows.map((row) => (
+          <div className="reco-row" key={row.label}>
+            <span>{row.label}</span>
+            <b>{row.value}</b>
+          </div>
+        ))}
+      </div>
+      {warnings.length > 0 && (
+        <ul className="reco-steps">
+          {warnings.map((warning) => (
+            <li key={warning}>{warning}</li>
+          ))}
+        </ul>
+      )}
+      <p className="reco-note">
+        Rekomendasi ini alat bantu keputusan dari data yang kamu masukkan —
+        sesuaikan lagi dengan harga dan tanggapan pembeli nyata di lapangan.
+      </p>
+    </section>
+  );
+}
+
+function FinalRecommendation({
+  b,
+  entries,
+  onJumpChapter,
+}: {
+  b: Blueprint;
+  entries: Record<string, string>;
+  onJumpChapter: (chapter: number) => void;
+}) {
+  if (b.slug !== "snack-box-rumahan") {
+    return (
+      <GenericFinalRecommendation
+        b={b}
+        entries={entries}
+        onJumpChapter={onJumpChapter}
+      />
+    );
+  }
+  const r = buildRecommendation(entries);
+  const text = (key: string) => (entries[key] ?? "").trim();
+  const firstLines = (key: string, n: number) =>
+    text(key)
+      .split("\n")
+      .map((line) => line.trim())
+      .filter(Boolean)
+      .slice(0, n);
+  const buyers = firstLines("calon_pembeli", 3);
+  const contacts = firstLines("kontak_pertama", 3);
+  const minOrder = parseNum(entries["min_order"]);
+  const dp = parseNum(entries["dp_persen"]);
+  const hasCore = r.competitors.length > 0 || r.standarHarga > 0 || r.hpp > 0;
+
+  const paketAndalan = (() => {
+    if (!r.standarHarga) return "Isi harga Paket Standar di Bab 2 dulu supaya paket andalan bisa ditentukan.";
+    const isi = text("paket_standar_isi");
+    const base = `Paket Standar${isi ? ` (${isi})` : ""} di ${rupiah(r.standarHarga)}/box`;
+    if (r.marginPct !== null && r.marginPct < 25) {
+      return `${base} marginnya hanya ${r.marginPct}% — terlalu tipis untuk diandalkan. Naikkan harga, ubah isi, atau tekan HPP (Bab 3) sebelum mendorong volume.`;
+    }
+    if (r.priceVsMedianPct !== null && r.priceVsMedianPct > 15) {
+      return `${base} berada ${r.priceVsMedianPct}% di atas harga tengah pesaing. Jadikan Paket Hemat pintu masuk, dan jual Standar lewat keunggulanmu${text("celah_pasar") ? `: ${text("celah_pasar")}` : " (isi lebih / antar lebih pagi / min. order lebih kecil)"}.`;
+    }
+    if (r.priceVsMedianPct !== null && r.priceVsMedianPct < -15 && r.marginPct !== null && r.marginPct >= 30) {
+      return `${base} lebih murah dari pasar dengan margin ${r.marginPct}% yang tetap sehat — pakai sebagai keunggulan penetrasi, atau naikkan sedikit untuk ruang promo ongkir.`;
+    }
+    return `${base} jadi andalan${r.marginPct !== null ? ` dengan margin ${r.marginPct}%` : ""}${r.priceVsMedianPct !== null ? " dan posisi harga yang masuk akal dibanding pesaing" : ""}. Dorong paket ini di katalog dan penawaran pertama.`;
+  })();
+
+  const langkah: string[] = [
+    r.competitors.length >= 5
+      ? `Minggu 1 — Kunci menu & resep gram; patokan pasarmu ${rupiah(r.competitorMin)}–${rupiah(r.competitorMax)}/box dari ${r.competitors.length} pesaing yang kamu catat.`
+      : "Minggu 1 — Lengkapi daftar 5 pesaing di Bab 1 dan kunci menu 4–6 item, lalu uji produksi 50 box.",
+    buyers.length
+      ? `Minggu 2 — Antar tester ke calon terdekatmu: ${buyers.join("; ")}. Tawarkan Paket Standar${r.standarHarga ? ` ${rupiah(r.standarHarga)}/box` : ""}${minOrder ? `, min. ${minOrder} box` : ""}${dp ? `, DP ${dp}%` : ""}.`
+      : "Minggu 2 — Petakan 10 calon pembeli radius 5 km (Bab 1), antar tester ke 3–4 yang paling potensial, catat tindak lanjutnya.",
+    r.boxesPerDayNeeded !== null
+      ? `Minggu 3 — Kejar pesanan pertama menuju target ±${r.boxesPerDayNeeded} box/hari produksi${r.kapasitasHarian ? ` (kapasitas jujurmu ${r.kapasitasHarian} box/hari)` : ""}; rekap kas dan bandingkan HPP rencana vs nyata.`
+      : "Minggu 3 — Jalankan pesanan pertama dengan SOP Bab 5–6, foto hasil, minta testimoni, dan rekap kas.",
+    contacts.length
+      ? `Minggu 4 — Tindak lanjuti kontak pertamamu (${contacts.join("; ")}) dan ingatkan pelanggan acara rutin menjelang jadwalnya; review KPI lalu tetapkan target bulan kedua.`
+      : "Minggu 4 — Tindak lanjuti semua penerima tester, ingatkan pelanggan rutin, review KPI mingguan, dan tetapkan target bulan kedua.",
+  ];
+
+  return (
+    <section className="reco" aria-label="Rekomendasi final personal">
+      <span className="eyebrow">Rekomendasi final personalmu</span>
+      <h4>Rencana implementasi dari datamu sendiri</h4>
+      <p className="reco-sub">
+        Dihitung dari isian worksheet-mu di bab-bab sebelumnya — bukan angka contoh. Makin lengkap
+        datanya, makin tajam rekomendasinya. Simpan dulu isian tiap bab supaya tidak hilang.
+      </p>
+      <div
+        className="bar"
+        role="progressbar"
+        aria-valuenow={r.filledPct}
+        aria-valuemin={0}
+        aria-valuemax={100}
+        aria-label={`Data worksheet terisi ${r.filledPct} persen`}
+      >
+        <i style={{ width: `${r.filledPct}%` }} />
+      </div>
+      <div className="mock-row" style={{ color: "var(--muted)" }}>
+        <span>Data terisi</span>
+        <span>
+          {r.filledCount}/{r.totalCount} kolom · {r.filledPct}%
+        </span>
+      </div>
+      {r.incompleteChapters.length > 0 && (
+        <p className="reco-gaps">
+          Kolom inti belum lengkap di:{" "}
+          {r.incompleteChapters.map((bab) => (
+            <button
+              key={bab}
+              type="button"
+              className="reco-jump"
+              onClick={() => onJumpChapter(bab - 1)}
+            >
+              Bab {bab}
+            </button>
+          ))}
+        </p>
+      )}
+      {!hasCore ? (
+        <p className="lesson-note">
+          Rekomendasi belum bisa dihitung: isi dulu daftar pesaing di Bab 1, paket &amp;
+          harga di Bab 2, dan HPP di Bab 3. Begitu tiga itu terisi, posisi harga, paket
+          andalan, modal, dan target box/hari versimu muncul di sini.
+        </p>
+      ) : (
+        <>
+          <div className="reco-rows">
+            <div className="reco-row">
+              <span>Posisi harga vs pesaing</span>
+              <b>
+                {r.competitorMedian > 0
+                  ? `Pasar ${rupiah(r.competitorMin)}–${rupiah(r.competitorMax)}, tengah ${rupiah(r.competitorMedian)}/box`
+                  : "Belum ada harga pesaing (Bab 1)"}
+                {r.priceVsMedianPct !== null &&
+                  ` · Standarmu ${r.priceVsMedianPct > 0 ? "+" : ""}${r.priceVsMedianPct}% dari tengah pasar`}
+              </b>
+            </div>
+            <div className="reco-row">
+              <span>Paket andalan</span>
+              <b>{paketAndalan}</b>
+            </div>
+            <div className="reco-row">
+              <span>Modal realistis versimu</span>
+              <b>
+                {r.totalModal > 0
+                  ? `${rupiah(r.totalModal)} (alat + kemasan awal + bahan uji + cadangan)`
+                  : "Belum diisi di Bab 3"}
+                {parseNum(entries["batas_modal_uji"]) > 0 &&
+                  ` · batas modal uji ${rupiah(parseNum(entries["batas_modal_uji"]))}`}
+              </b>
+            </div>
+            <div className="reco-row">
+              <span>HPP &amp; margin Standar</span>
+              <b>
+                {r.hpp > 0
+                  ? `HPP ${rupiah(r.hpp)}/box${r.marginPct !== null ? ` · sisa ${rupiah(r.marginPerBox)}/box (${r.marginPct}%)` : ""}`
+                  : "Belum diisi di Bab 3"}
+              </b>
+            </div>
+            <div className="reco-row">
+              <span>Target box/hari</span>
+              <b>
+                {r.boxesPerDayNeeded !== null
+                  ? `±${r.boxesPerDayNeeded} box/hari produksi untuk biaya tetap + target penghasilanmu`
+                  : "Isi biaya tetap, target penghasilan, dan HPP di Bab 3"}
+                {r.kapasitasHarian > 0 &&
+                  (r.boxesPerDayNeeded !== null && r.boxesPerDayNeeded > r.kapasitasHarian
+                    ? ` · di atas kapasitas jujurmu ${r.kapasitasHarian} box/hari — perlu helper, hari produksi lebih banyak, atau harga lebih tinggi`
+                    : ` · kapasitas jujurmu ${r.kapasitasHarian} box/hari`)}
+              </b>
+            </div>
+            <div className="reco-row">
+              <span>Target pembeli terdekat</span>
+              <b>
+                {buyers.length
+                  ? buyers.join(" · ")
+                  : "Belum dipetakan di Bab 1"}
+              </b>
+            </div>
+            <div className="reco-row">
+              <span>Aturan ordermu</span>
+              <b>
+                {[
+                  minOrder ? `Min. ${minOrder} box` : null,
+                  dp ? `DP ${dp}%` : null,
+                  text("aturan_ongkir") || null,
+                ]
+                  .filter(Boolean)
+                  .join(" · ") || "Belum ditetapkan di Bab 2"}
+              </b>
+            </div>
+            {text("celah_pasar") && (
+              <div className="reco-row">
+                <span>Celah pasar yang kamu ambil</span>
+                <b>{text("celah_pasar")}</b>
+              </div>
+            )}
+          </div>
+          <h5 className="reco-steps-title">Langkah 30 hari versimu</h5>
+          <ol className="reco-steps">
+            {langkah.map((step) => (
+              <li key={step}>{step}</li>
+            ))}
+          </ol>
+          <p className="reco-note">
+            Rekomendasi ini alat bantu keputusan dari data yang kamu masukkan — sesuaikan
+            lagi dengan harga bahan dan tanggapan pembeli nyata di lapangan.
+          </p>
+        </>
+      )}
+    </section>
+  );
+}
+
+function Slider({
+  id,
+  label,
+  value,
+  min,
+  max,
+  step,
+  onChange,
+}: {
+  id: string;
+  label: string;
+  value: number;
+  min: number;
+  max: number;
+  step: number;
+  onChange: (n: number) => void;
+}) {
+  const trackRef = useRef<HTMLDivElement>(null);
+  const draggingRef = useRef(false);
+  const effectiveMax = Math.max(max, value);
+  const pct =
+    effectiveMax > min
+      ? Math.min(100, Math.max(0, ((value - min) / (effectiveMax - min)) * 100))
+      : 0;
+  const clampSnap = (next: number) => {
+    const snapped = Math.round((next - min) / step) * step + min;
+    return Math.min(effectiveMax, Math.max(min, snapped));
+  };
+  const setFromClientX = (clientX: number) => {
+    const rect = trackRef.current?.getBoundingClientRect();
+    if (!rect || rect.width === 0) return;
+    const ratio = Math.min(1, Math.max(0, (clientX - rect.left) / rect.width));
+    onChange(clampSnap(min + ratio * (effectiveMax - min)));
+  };
+  const onPointerDown = (event: ReactPointerEvent<HTMLDivElement>) => {
+    draggingRef.current = true;
+    event.currentTarget.setPointerCapture(event.pointerId);
+    event.currentTarget.focus();
+    setFromClientX(event.clientX);
+  };
+  const onPointerMove = (event: ReactPointerEvent<HTMLDivElement>) => {
+    if (draggingRef.current) setFromClientX(event.clientX);
+  };
+  const stopDragging = (event: ReactPointerEvent<HTMLDivElement>) => {
+    draggingRef.current = false;
+    if (event.currentTarget.hasPointerCapture(event.pointerId)) {
+      event.currentTarget.releasePointerCapture(event.pointerId);
+    }
+  };
+  const onKeyDown = (event: ReactKeyboardEvent<HTMLDivElement>) => {
+    let next: number | null = null;
+    if (event.key === "ArrowRight" || event.key === "ArrowUp") next = value + step;
+    else if (event.key === "ArrowLeft" || event.key === "ArrowDown") next = value - step;
+    else if (event.key === "PageUp") next = value + step * 10;
+    else if (event.key === "PageDown") next = value - step * 10;
+    else if (event.key === "Home") next = min;
+    else if (event.key === "End") next = effectiveMax;
+    if (next !== null) {
+      event.preventDefault();
+      onChange(clampSnap(next));
+    }
+  };
+  return (
+    <div className="field">
+      <div className="field-label-row">
+        <span id={`${id}-label`}>{label}</span>
+        <span className="slider-value" aria-hidden="true">
+          {rupiah(value)}
+        </span>
+      </div>
+      <div
+        ref={trackRef}
+        id={id}
+        className="custom-slider"
+        role="slider"
+        tabIndex={0}
+        aria-labelledby={`${id}-label`}
+        aria-valuemin={min}
+        aria-valuemax={effectiveMax}
+        aria-valuenow={value}
+        aria-valuetext={`${label}: ${rupiah(value)}`}
+        onPointerDown={onPointerDown}
+        onPointerMove={onPointerMove}
+        onPointerUp={stopDragging}
+        onPointerCancel={stopDragging}
+        onKeyDown={onKeyDown}
+      >
+        <span className="custom-slider-track" aria-hidden="true">
+          <span className="custom-slider-fill" style={{ width: `${pct}%` }} />
+        </span>
+        <span
+          className="custom-slider-thumb"
+          style={{ left: `${pct}%` }}
+          aria-hidden="true"
+        />
+      </div>
+    </div>
+  );
+}
+
+/* Kalkulator HPP sebagai modal satu kolom di atas halaman mana pun
+   (bukan halaman terpisah; keputusan pemilik 2026-12-12): modal
+   utama hanya menampilkan kartu ringkasan BEP, sedangkan kartu
+   custom BEP (preset + slider + angka) menjadi sub-modal yang
+   dibuka tombol tepat di bawah ringkasan. Komponen selalu terpasang
+   di App; saat tertutup hanya tampilannya yang hilang, state preset
+   + angka custom user tetap tersimpan untuk pembukaan berikutnya.
+   Dibuka dari detail blueprint (presetSlug) presetnya mengikuti
+   blueprint itu; dibuka dari nav/CTA tanpa preset, angka terakhir
+   user dipertahankan. */
+function CalculatorModal({
+  open,
+  presetSlug,
+  onClose,
+  go,
+}: {
+  open: boolean;
+  presetSlug?: string;
+  onClose: () => void;
+  go: (v: View) => void;
+}) {
+  const [slug, setSlug] = useState<string>((BLUEPRINTS[0] as Blueprint).slug);
+  const [vals, setVals] = useState({ ...(BLUEPRINTS[0] as Blueprint).calc });
+  /* Target penghasilan pemilik diisi sendiri (default 0 = belum
+     diisi, tidak dikarang dari preset): memisahkan BEP biaya tetap
+     saja dari BEP termasuk gaji pemilik seperti label detail,
+     dan laba/balik modal sesudah target itu. */
+  const [targetPenghasilan, setTargetPenghasilan] = useState(0);
+  const [customOpen, setCustomOpen] = useState(false);
+  const customButtonRef = useRef<HTMLButtonElement>(null);
+  const b = bySlug(slug);
+  const applyPreset = (s: string) => {
+    setSlug(s);
+    setVals({ ...bySlug(s).calc });
+  };
+  useEffect(() => {
+    if (open && presetSlug && presetSlug !== slug) applyPreset(presetSlug);
+    // Hanya saat modal dibuka / preset pemanggil berubah; ganti preset
+    // manual di dalam modal tidak boleh ditimpa efek ini.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, presetSlug]);
+  const closeCustom = () => {
+    setCustomOpen(false);
+    customButtonRef.current?.focus();
+  };
+  useEffect(() => {
+    if (!open) {
+      setCustomOpen(false);
+      return;
+    }
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key !== "Escape") return;
+      /* Dropdown preset yang sedang terbuka menelan Escape-nya
+         sendiri; sub-modal dan modal utama tidak ikut tertutup. */
+      if (
+        document.querySelector(
+          '.calc-custom-modal .custom-select-button[aria-expanded="true"]',
+        )
+      ) {
+        return;
+      }
+      if (customOpen) closeCustom();
+      else onClose();
+    };
+    document.addEventListener("keydown", onKey);
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      document.removeEventListener("keydown", onKey);
+      document.body.style.overflow = prevOverflow;
+    };
+    // closeCustom hanya memakai setter + ref yang stabil.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, onClose, customOpen]);
+  const set = (k: keyof typeof vals) => (n: number) => setVals((v) => ({ ...v, [k]: n }));
+  const tetapHari = Math.round(vals.tetapBulan / 30);
+  const hpp = vals.bahan + vals.kemasan + vals.lain;
+  const untung = vals.harga - hpp;
+  const marginPct = vals.harga > 0 ? Math.round((untung / vals.harga) * 100) : 0;
+  const bepHari = untung > 0 ? Math.ceil(tetapHari / untung) : 0;
+  const bepGajiHari =
+    untung > 0 && targetPenghasilan > 0
+      ? Math.ceil((vals.tetapBulan + targetPenghasilan) / 30 / untung)
+      : 0;
+  const labaBulan = untung * vals.targetHari * 30 - vals.tetapBulan;
+  const labaSesudahGaji = labaBulan - targetPenghasilan;
+  const balikDasar = targetPenghasilan > 0 ? labaSesudahGaji : labaBulan;
+  const balik = balikDasar > 0 ? vals.modal / balikDasar : 0;
+  if (!open) return null;
+  return (
+    <>
+    <div className="calc-modal-backdrop pb-safe" onClick={onClose}>
+      <div
+        className="calc-modal"
+        role="dialog"
+        aria-modal="true"
+        aria-label="Kalkulator Untung — hitung HPP, margin, dan titik impas"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="ws-modal-head">
+          <span className="eyebrow">Gratis · Tanpa login</span>
+          <button
+            type="button"
+            className="ws-modal-close tooltip-below"
+            aria-label="Tutup kalkulator"
+            data-tooltip="Tutup"
+            autoFocus
+            onClick={onClose}
+          >
+            ×
+          </button>
+        </div>
+        <h3 className="sec" style={{ fontSize: "clamp(26px,3.2vw,34px)" }}>
+          Kalkulator Untung
+        </h3>
+        <p className="lead">
+          Ini ringkasan BEP dari angka yang sedang dipakai. Ganti angkanya
+          lewat tombol Atur Custom BEP di bawah ringkasan.
+        </p>
+        <div className="calc">
+          <div className="result">
+            <div className="result-head">
+              <span>Ringkasan BEP</span>
+              <b>{b.title}</b>
+            </div>
+            <div className="row">
+              <span>HPP per {vals.satuan}</span>
+              <b>{rupiah(hpp)}</b>
+            </div>
+            <div className="row">
+              <span>Untung per {vals.satuan}</span>
+              <b>
+                {untung < 0 ? "−" : ""}
+                {rupiah(Math.abs(untung))}
+              </b>
+            </div>
+            <div className="row big">
+              <span>Margin kotor</span>
+              <b>{marginPct}%</b>
+            </div>
+            <div className="row">
+              <span>BEP biaya tetap saja</span>
+              <b>{untung > 0 ? `${bepHari.toLocaleString("id-ID")} ${vals.satuan}/hari` : "Tidak impas"}</b>
+            </div>
+            <div className="row">
+              <span>BEP + gaji pemilik</span>
+              <b>
+                {untung <= 0
+                  ? "Tidak impas"
+                  : targetPenghasilan > 0
+                    ? `${bepGajiHari.toLocaleString("id-ID")} ${vals.satuan}/hari`
+                    : "Isi target dulu"}
+              </b>
+            </div>
+            <div className="row">
+              <span>Estimasi laba / bulan (sebelum gaji pemilik)</span>
+              <b>
+                {labaBulan < 0 ? "−" : ""}
+                {rupiah(Math.abs(labaBulan))}
+              </b>
+            </div>
+            {targetPenghasilan > 0 && (
+              <div className="row">
+                <span>Laba sesudah target penghasilan pemilik</span>
+                <b>
+                  {labaSesudahGaji < 0 ? "−" : ""}
+                  {rupiah(Math.abs(labaSesudahGaji))}
+                </b>
+              </div>
+            )}
+            <div className="row">
+              <span>
+                Perkiraan balik modal (target tercapai tiap hari
+                {targetPenghasilan > 0 ? ", sesudah gaji pemilik" : ", sebelum gaji pemilik"})
+              </span>
+              <b>{balik > 0 ? `±${balik.toFixed(1).replace(".", ",")} bulan` : "Belum balik"}</b>
+            </div>
+          </div>
+          <button
+            ref={customButtonRef}
+            type="button"
+            className="btn calc-custom-btn"
+            aria-haspopup="dialog"
+            aria-expanded={customOpen}
+            onClick={() => setCustomOpen(true)}
+          >
+            <svg
+              width="20"
+              height="20"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+              aria-hidden="true"
+            >
+              <path d="M4 7h9M17 7h3M4 12h3M11 12h9M4 17h11M19 17h1" />
+              <circle cx="15" cy="7" r="2" />
+              <circle cx="9" cy="12" r="2" />
+              <circle cx="17" cy="17" r="2" />
+            </svg>
+            Atur Custom BEP
+          </button>
+          {untung <= 0 && (
+            <p className="alert" role="alert" style={{ marginTop: 14 }}>
+              Harga jual belum menutup HPP — naikkan harga jual atau tekan biaya bahan/kemasan.
+            </p>
+          )}
+          <div className="upsell soft">
+            <div className="grow">
+              <b>Angkanya masuk?</b>
+              <span>
+                Blueprint {b.title} membedah hitungan ini sampai ke supplier dan SOP-nya.
+              </span>
+            </div>
+            <button
+              type="button"
+              className="btn btn-deep btn-sm"
+              onClick={() => {
+                onClose();
+                go({ name: "detail", slug: b.slug });
+              }}
+            >
+              Lihat blueprint →
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+    {customOpen && (
+      <div
+        className="calc-custom-backdrop pb-safe"
+        onClick={(e) => {
+          e.stopPropagation();
+          closeCustom();
+        }}
+      >
+        <div
+          className="calc-custom-modal"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Custom BEP — atur angka kalkulator"
+          onClick={(e) => e.stopPropagation()}
+        >
+          <div className="ws-modal-head">
+            <span className="eyebrow">Custom BEP</span>
+            <button
+              type="button"
+              className="ws-modal-close tooltip-below"
+              aria-label="Tutup custom BEP"
+              data-tooltip="Tutup"
+              autoFocus
+              onClick={closeCustom}
+            >
+              ×
+            </button>
+          </div>
+          <h4 className="calc-custom-title">Atur angka BEP-mu</h4>
+          <p className="calc-custom-lead">
+            Geser angkanya sesuai harga bahan di daerahmu. Ringkasan BEP
+            langsung berubah mengikuti angka yang kamu atur di sini.
+          </p>
+          <div className="calc-custom-form">
+            <span id="preset-label" className="field-label">
+              Contoh dari blueprint
+            </span>
+            <CustomSelect
+              id="preset"
+              labelId="preset-label"
+              value={slug}
+              options={BLUEPRINTS.map((x) => ({ value: x.slug, label: x.title }))}
+              onChange={applyPreset}
+            />
+            <Slider id="i-bahan" label={`Biaya bahan per ${vals.satuan}`} value={vals.bahan} min={0} max={30000} step={250} onChange={set("bahan")} />
+            <Slider id="i-kemasan" label={`Kemasan per ${vals.satuan}`} value={vals.kemasan} min={0} max={5000} step={100} onChange={set("kemasan")} />
+            <Slider id="i-ops" label={`Operasional per ${vals.satuan}`} value={vals.lain} min={0} max={6000} step={100} onChange={set("lain")} />
+            <Slider id="i-jual" label={`Harga jual per ${vals.satuan}`} value={vals.harga} min={0} max={60000} step={500} onChange={set("harga")} />
+            <Slider
+              id="i-tetap"
+              label="Biaya tetap per hari (sewa, listrik, dll)"
+              value={tetapHari}
+              min={0}
+              max={500000}
+              step={5000}
+              onChange={(n) => setVals((v) => ({ ...v, tetapBulan: n * 30 }))}
+            />
+            <div className="custom-number-grid">
+              <CustomNumberField
+                id="i-target"
+                label={`Target jual / hari (${vals.satuan})`}
+                value={vals.targetHari}
+                step={1}
+                onChange={set("targetHari")}
+              />
+              <CustomNumberField
+                id="i-modal"
+                label="Modal awal (Rp)"
+                value={vals.modal}
+                step={100000}
+                onChange={set("modal")}
+              />
+              <CustomNumberField
+                id="i-target-penghasilan"
+                label="Target penghasilan pemilik / bulan (Rp, opsional)"
+                value={targetPenghasilan}
+                step={100000}
+                onChange={setTargetPenghasilan}
+              />
+            </div>
+            <p className="calc-preset-note">
+              Angka preset adalah contoh awal dari blueprint terpilih, bukan janji
+              hasil. Biaya operasional per {vals.satuan} termasuk upah helper/karyawan
+              per {vals.satuan} bila ada; penghasilanmu sendiri diisi terpisah di
+              target penghasilan pemilik.
+            </p>
+          </div>
+          <div className="calc-custom-foot">
+            <div className="calc-custom-live" aria-live="polite">
+              <span>Margin kotor <b>{marginPct}%</b></span>
+              <span>
+                BEP{" "}
+                <b>
+                  {untung > 0
+                    ? `${bepHari.toLocaleString("id-ID")} ${vals.satuan}/hari`
+                    : "Tidak impas"}
+                </b>
+              </span>
+            </div>
+            <button type="button" className="btn btn-lime" onClick={closeCustom}>
+              Lihat Ringkasan BEP
+            </button>
+          </div>
+        </div>
+      </div>
+    )}
+  </>
+  );
+}
+
+/* Upload bukti bayar custom (keputusan pemilik 2026-12-11: file upload
+   bawaan browser tidak dipakai apa adanya) — area dropzone + tombol
+   pilih file sendiri, preview gambar, ganti/hapus; input file asli
+   disembunyikan dan hanya dipicu komponen ini. Gambar JPG/PNG/WebP
+   maks 5 MB, sama dengan batas server. */
+const PROOF_MAX_BYTES = 5 * 1024 * 1024;
+const PROOF_TYPES = ["image/jpeg", "image/png", "image/webp"];
+
+function proofSizeLabel(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(1).replace(".", ",")} MB`;
+}
+
+function ProofUpload({
+  id,
+  file,
+  onChange,
+  existing,
+  compact = false,
+}: {
+  id: string;
+  file: File | null;
+  onChange: (file: File | null) => void;
+  /* Bukti yang sudah tersimpan di server (Blueprint Saya). */
+  existing?: Order["proof"];
+  compact?: boolean;
+}) {
+  const inputRef = useRef<HTMLInputElement>(null);
+  const [error, setError] = useState("");
+  const [dragging, setDragging] = useState(false);
+  const [preview, setPreview] = useState("");
+  useEffect(() => {
+    if (!file) {
+      setPreview("");
+      return;
+    }
+    const url = URL.createObjectURL(file);
+    setPreview(url);
+    return () => URL.revokeObjectURL(url);
+  }, [file]);
+  const pick = (candidate: File | undefined) => {
+    if (!candidate) return;
+    if (!PROOF_TYPES.includes(candidate.type)) {
+      setError("Bukti bayar harus gambar JPG, PNG, atau WebP — screenshot struknya ya.");
+      return;
+    }
+    if (candidate.size > PROOF_MAX_BYTES) {
+      setError(
+        `File-nya ${proofSizeLabel(candidate.size)}, maks 5 MB. Kecilkan dulu gambarnya ya.`,
+      );
+      return;
+    }
+    setError("");
+    onChange(candidate);
+  };
+  const onDrop = (e: ReactDragEvent) => {
+    e.preventDefault();
+    setDragging(false);
+    pick(e.dataTransfer.files?.[0]);
+  };
+  const shown = file
+    ? { name: file.name, meta: `${proofSizeLabel(file.size)} · siap diupload`, url: preview, saved: false }
+    : existing
+      ? {
+          name: existing.fileName,
+          meta: `sudah terupload ✓ · ${new Date(existing.uploadedAt).toLocaleDateString("id-ID", { day: "numeric", month: "short", year: "numeric" })}`,
+          url: existing.url,
+          saved: true,
+        }
+      : null;
+  return (
+    <div className={`proof-upload${compact ? " compact" : ""}`}>
+      <input
+        ref={inputRef}
+        id={id}
+        type="file"
+        accept="image/jpeg,image/png,image/webp"
+        className="proof-input"
+        aria-label="Pilih file bukti bayar"
+        onChange={(e) => {
+          pick(e.target.files?.[0]);
+          e.target.value = "";
+        }}
+      />
+      {shown ? (
+        <div className="proof-file">
+          {shown.url ? (
+            <img
+              className="proof-thumb"
+              src={shown.url}
+              alt="Preview bukti bayar"
+              draggable={false}
+            />
+          ) : null}
+          <span className="proof-meta">
+            <b>{shown.name}</b>
+            <span>{shown.meta}</span>
+          </span>
+          <span className="proof-actions">
+            <button
+              type="button"
+              className="pay-copy"
+              onClick={() => inputRef.current?.click()}
+            >
+              Ganti
+            </button>
+            {file && (
+              <button
+                type="button"
+                className="pay-copy"
+                onClick={() => {
+                  setError("");
+                  onChange(null);
+                }}
+              >
+                Hapus
+              </button>
+            )}
+          </span>
+        </div>
+      ) : (
+        <button
+          type="button"
+          className={`proof-drop${dragging ? " dragging" : ""}`}
+          onClick={() => inputRef.current?.click()}
+          onDragOver={(e) => {
+            e.preventDefault();
+            setDragging(true);
+          }}
+          onDragLeave={() => setDragging(false)}
+          onDrop={onDrop}
+          aria-describedby={`${id}-hint`}
+        >
+          <span className="proof-drop-icon" aria-hidden="true">
+            ↑
+          </span>
+          <b>Upload bukti bayar</b>
+          <span id={`${id}-hint`}>
+            Ketuk untuk pilih screenshot struk, atau seret gambarnya ke sini · JPG/PNG/WebP
+            maks 5 MB
+          </span>
+        </button>
+      )}
+      {error && (
+        <p className="alert" role="alert" style={{ marginTop: 10 }}>
+          {error}
+        </p>
+      )}
+    </div>
+  );
+}
+
+async function proofPayload(file: File) {
+  const { dataBase64, mimeType } = await fileToBase64(file);
+  return {
+    fileName: file.name,
+    contentType: mimeType as "image/jpeg" | "image/png" | "image/webp",
+    dataBase64,
+  };
+}
+
+/* Perpustakaan Template SOP per blueprint (konsep disetujui pemilik
+   2026-12-11): dokumen SOP & operasional di luar aplikasi bundle,
+   set-nya berbeda mengikuti konteks tiap usaha
+   (client/src/blueprint-templates.ts). Set lengkap terbuka sesudah
+   pesanan paket blueprint_app_template terverifikasi di Control;
+   dokumen pertama selalu terbuka sebagai contoh. Personalisasi nama
+   usaha/WA/alamat/jam menggantikan placeholder di dokumen dan
+   tersimpan di perangkat ini.
+
+   Sesuaikan isi dokumen (permintaan pemilik 2026-12-11): yang
+   diedit adalah SALINAN milik pengguna per akun+blueprint+dokumen
+   (tabel template_edits lewat aksi saveTemplateEdit/
+   resetTemplateEdit, mengikuti jalur akun/progress yang sama) —
+   dokumen master tidak pernah berubah untuk pengguna lain dan
+   selalu bisa dikembalikan ke asli. Fitur edit ini DIKUTKAN paket
+   +Template (keputusan pemilik 2026-12-11, harga paket naik di
+   Katalog Control — bukan add-on/kunci terpisah): tombol
+   "Sesuaikan dokumen" di pembaca hanya aktif untuk pemilik paket
+   blueprint_app_template terverifikasi blueprint ini
+   (templateActive, termasuk pembeli lama sebelum harga naik);
+   pengguna lain — termasuk yang membuka dokumen contoh — melihat
+   tombol edit terkunci + keterangan di dalam preview dokumen,
+   dokumen contohnya tetap bisa dibaca/dipersonalisasi/disalin/
+   diunduh. Kartu template di tab Template tidak berubah:
+   terkunci/terbuka tetap ikut paketan, tanpa label editor. Server
+   menegakkan hak yang sama di save/reset. Salinan edit lama di
+   perangkat (localStorage, dari masa dokumen contoh boleh dicoba
+   edit) tidak dihapus diam-diam: tetap bisa dilihat/disalin/
+   diunduh dan dikembalikan ke asli, edit lanjutannya terkunci
+   sampai punya paketnya. Versi pengguna yang sama tampil di
+   pembaca, daftar tab Template detail, rujukan dokumen bab
+   materi, salin teks, dan PDF. */
+interface TemplateProfile {
+  businessName: string;
+  whatsapp: string;
+  address: string;
+  hours: string;
+}
+
+function fillTemplateText(text: string, profile: TemplateProfile): string {
+  return text
+    .replaceAll("{{nama_usaha}}", profile.businessName.trim() || "[nama usaha]")
+    .replaceAll("{{wa}}", profile.whatsapp.trim() || "[no. WA]")
+    .replaceAll("{{alamat}}", profile.address.trim() || "[alamat/area layanan]")
+    .replaceAll(
+      "{{jam_operasional}}",
+      profile.hours.trim() || "[jam operasional]",
+    );
+}
+
+/* Isi salinan edit pengguna: struktur dokumen master tanpa
+   id/category (kategori tetap dari master). Penomoran bagian/poin
+   tidak disimpan — selalu diturunkan dari urutan array, jadi
+   tambah/hapus/geser tidak pernah mengacaukan nomor. */
+type TemplateEditContent = State["templateEdits"][number]["content"];
+
+interface TemplateEdit {
+  content: TemplateEditContent;
+  updatedAt: string;
+  /* "account" = tersimpan mengikuti Akun Kasol (server);
+     "device" = salinan dokumen contoh di localStorage perangkat
+     ini. Label penyimpanan di UI mengikuti sumber ini persis. */
+  source: "account" | "device";
+}
+
+function isTemplateEditContent(value: unknown): value is TemplateEditContent {
+  if (!value || typeof value !== "object") return false;
+  const v = value as Record<string, unknown>;
+  if (
+    typeof v.title !== "string" ||
+    typeof v.purpose !== "string" ||
+    typeof v.useWhen !== "string" ||
+    !Array.isArray(v.sections)
+  ) {
+    return false;
+  }
+  return v.sections.every((section) => {
+    if (!section || typeof section !== "object") return false;
+    const s = section as Record<string, unknown>;
+    return (
+      typeof s.heading === "string" &&
+      Array.isArray(s.items) &&
+      s.items.every((item) => typeof item === "string")
+    );
+  });
+}
+
+type LocalTemplateEdits = Record<
+  string,
+  { content: TemplateEditContent; updatedAt: string }
+>;
+
+function templateEditsStorageKey(slug: string): string {
+  return `idebisnis-template-edits-${slug}`;
+}
+
+function readLocalTemplateEdits(slug: string): LocalTemplateEdits {
+  try {
+    const raw = window.localStorage.getItem(templateEditsStorageKey(slug));
+    if (!raw) return {};
+    const parsed: unknown = JSON.parse(raw);
+    if (!parsed || typeof parsed !== "object") return {};
+    const out: LocalTemplateEdits = {};
+    for (const [docId, edit] of Object.entries(
+      parsed as Record<string, unknown>,
+    )) {
+      if (!edit || typeof edit !== "object") continue;
+      const e = edit as Record<string, unknown>;
+      if (isTemplateEditContent(e.content) && typeof e.updatedAt === "string") {
+        out[docId] = { content: e.content, updatedAt: e.updatedAt };
+      }
+    }
+    return out;
+  } catch {
+    return {};
+  }
+}
+
+function writeLocalTemplateEdits(slug: string, edits: LocalTemplateEdits): void {
+  try {
+    if (Object.keys(edits).length === 0) {
+      window.localStorage.removeItem(templateEditsStorageKey(slug));
+    } else {
+      window.localStorage.setItem(
+        templateEditsStorageKey(slug),
+        JSON.stringify(edits),
+      );
+    }
+  } catch {
+    /* salinan edit di perangkat bersifat best-effort */
+  }
+}
+
+/* Gabungan salinan perangkat + akun untuk satu blueprint; salinan
+   akun menang bila dua-duanya ada. Salinan perangkat adalah sisa
+   masa dokumen contoh boleh dicoba edit — tetap ditampilkan,
+   tidak dihapus diam-diam, edit lanjutannya ikut gerbang paket. */
+function mergedTemplateEdits(
+  slug: string,
+  serverEdits: State["templateEdits"],
+  localEdits: LocalTemplateEdits = readLocalTemplateEdits(slug),
+): Record<string, TemplateEdit> {
+  const out: Record<string, TemplateEdit> = {};
+  for (const [docId, edit] of Object.entries(localEdits)) {
+    out[docId] = { ...edit, source: "device" };
+  }
+  for (const edit of serverEdits) {
+    if (edit.blueprintSlug !== slug) continue;
+    out[edit.documentId] = {
+      content: edit.content,
+      updatedAt: edit.updatedAt,
+      source: edit.source ?? "account",
+    };
+  }
+  return out;
+}
+
+/* Dokumen yang benar-benar ditampilkan/disalin/diunduh: salinan
+   pengguna bila ada, selain itu dokumen master apa adanya. */
+function effectiveTemplateDoc(
+  master: TemplateDocument,
+  edit: TemplateEdit | undefined,
+): TemplateDocument {
+  if (!edit) return master;
+  return {
+    ...master,
+    title: edit.content.title,
+    purpose: edit.content.purpose,
+    useWhen: edit.content.useWhen,
+    sections: edit.content.sections,
+  };
+}
+
+function formatTemplateEditDate(iso: string): string {
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) return "";
+  return date.toLocaleDateString("id-ID", {
+    day: "numeric",
+    month: "long",
+    year: "numeric",
+  });
+}
+
+/* Standar dokumen Template SOP (keputusan pemilik 2026-12-11,
+   berlaku semua dokumen semua blueprint): kop nomor dokumen +
+   kategori, judul, Tujuan dokumen, Kapan dipakai, lalu bagian
+   bernomor 1, 2, ... dengan poin bertingkat 1.1, 1.2, ... — sama
+   di pembaca web, salin teks, dan unduhan PDF. */
+function templatePlainText(
+  b: Blueprint,
+  doc: TemplateDocument,
+  profile: TemplateProfile,
+  index: number,
+  total: number,
+): string {
+  const lines = [
+    `Dokumen ${index + 1} dari ${total} · ${doc.category}`,
+    fillTemplateText(doc.title, profile),
+    `${b.title} · Ide Bisnis Kasirsolo`,
+    "",
+    "Tujuan dokumen",
+    fillTemplateText(doc.purpose, profile),
+    "",
+    "Kapan dipakai",
+    fillTemplateText(doc.useWhen, profile),
+  ];
+  doc.sections.forEach((section, si) => {
+    lines.push("", `${si + 1}. ${section.heading}`);
+    section.items.forEach((item, ii) => {
+      lines.push(`${si + 1}.${ii + 1} ${fillTemplateText(item, profile)}`);
+    });
+  });
+  return lines.join("\n");
+}
+
+interface TemplateConfirm {
+  title: string;
+  body: string;
+  confirmLabel: string;
+  danger?: boolean;
+  action: () => void;
+}
+
+function TemplateLibrary({
+  b,
+  go,
+  account,
+  token,
+  templateActive,
+  pendingTemplate,
+  initialDocId,
+  templateEdits,
+}: {
+  b: Blueprint;
+  go: (v: View) => void;
+  account: Account | null;
+  token: string;
+  templateActive: boolean;
+  pendingTemplate: boolean;
+  initialDocId?: string;
+  templateEdits: State["templateEdits"];
+}) {
+  const queryClient = useQueryClient();
+  const templateSet = templatesFor(b.slug);
+  /* Rujukan dokumen dari bab materi/detail membuka dokumen itu
+     langsung (#template/<slug>/<docId>), bukan selalu dokumen
+     pertama; id tak dikenal jatuh ke dokumen contoh pertama. */
+  const [selectedId, setSelectedId] = useState(() =>
+    initialDocId &&
+    templateSet.documents.some((doc) => doc.id === initialDocId)
+      ? initialDocId
+      : (templateSet.documents[0]?.id ?? ""),
+  );
+  useEffect(() => {
+    if (
+      initialDocId &&
+      templateSet.documents.some((doc) => doc.id === initialDocId)
+    ) {
+      setSelectedId(initialDocId);
+    }
+  }, [initialDocId, templateSet]);
+  const [copyStatus, setCopyStatus] = useState("");
+  const profileKey = `idebisnis-template-profile-${b.slug}`;
+  const [profile, setProfile] = useState<TemplateProfile>(() => {
+    const empty: TemplateProfile = {
+      businessName: "",
+      whatsapp: "",
+      address: "",
+      hours: "",
+    };
+    try {
+      const raw = window.localStorage.getItem(profileKey);
+      if (!raw) return empty;
+      const parsed = JSON.parse(raw) as Partial<TemplateProfile>;
+      return {
+        businessName: typeof parsed.businessName === "string" ? parsed.businessName : "",
+        whatsapp: typeof parsed.whatsapp === "string" ? parsed.whatsapp : "",
+        address: typeof parsed.address === "string" ? parsed.address : "",
+        hours: typeof parsed.hours === "string" ? parsed.hours : "",
+      };
+    } catch {
+      return empty;
+    }
+  });
+  useEffect(() => {
+    try {
+      window.localStorage.setItem(profileKey, JSON.stringify(profile));
+    } catch {
+      /* personalisasi template bersifat best-effort di perangkat ini */
+    }
+  }, [profile, profileKey]);
+
+  /* Salinan edit pengguna: akun (server, pemilik paket +Template)
+     + salinan lama perangkat yang tetap ditampilkan. State lokal
+     perangkat supaya mengembalikan salinan lama ke asli langsung
+     tampil tanpa reload. */
+  const [localEdits, setLocalEdits] = useState<LocalTemplateEdits>(() =>
+    readLocalTemplateEdits(b.slug),
+  );
+  const edits = useMemo(
+    () => mergedTemplateEdits(b.slug, templateEdits, localEdits),
+    [b.slug, templateEdits, localEdits],
+  );
+  const removeLocalEdit = (docId: string) => {
+    setLocalEdits((cur) => {
+      if (!cur[docId]) return cur;
+      const next = { ...cur };
+      delete next[docId];
+      writeLocalTemplateEdits(b.slug, next);
+      return next;
+    });
+  };
+
+  const selectedIndex = Math.max(
+    0,
+    templateSet.documents.findIndex((doc) => doc.id === selectedId),
+  );
+  const master =
+    templateSet.documents[selectedIndex] ??
+    (templateSet.documents[0] as TemplateDocument);
+  const selectedEdit = edits[master.id];
+  const selected = effectiveTemplateDoc(master, selectedEdit);
+  const selectedUnlocked = templateActive || selectedIndex === 0;
+
+  /* Editor terstruktur: draft salinan dokumen terpilih. Nomor
+     bagian/poin tidak ikut di draft — diturunkan dari urutan. */
+  const [draft, setDraft] = useState<TemplateEditContent | null>(null);
+  const [draftDocId, setDraftDocId] = useState("");
+  const [draftBase, setDraftBase] = useState("");
+  const [editError, setEditError] = useState("");
+  const [invalidFields, setInvalidFields] = useState<ReadonlySet<string>>(
+    new Set(),
+  );
+  const [confirm, setConfirm] = useState<TemplateConfirm | null>(null);
+  const [focusKey, setFocusKey] = useState("");
+  const readerRef = useRef<HTMLElement | null>(null);
+  const editing = draft !== null;
+  const draftDirty = editing && JSON.stringify(draft) !== draftBase;
+
+  useEffect(() => {
+    if (!focusKey) return;
+    const el = document.querySelector<HTMLElement>(
+      `[data-edit-focus="${focusKey}"]`,
+    );
+    if (el) {
+      el.focus();
+      if (el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement) {
+        const end = el.value.length;
+        try {
+          el.setSelectionRange(end, end);
+        } catch {
+          /* sebagian input tidak mendukung selection range */
+        }
+      }
+    }
+    setFocusKey("");
+  }, [focusKey, draft]);
+
+  useEffect(() => {
+    if (!confirm) return;
+    const onKey = (e: globalThis.KeyboardEvent) => {
+      if (e.key === "Escape") setConfirm(null);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [confirm]);
+
+  const openEditor = () => {
+    /* Editor hanya untuk pemilik paket +Template terverifikasi;
+       tombolnya memang terkunci untuk pengguna lain, ini penjaga
+       kedua supaya draft tidak pernah terbuka tanpa hak. */
+    if (!templateActive) return;
+    const initial: TemplateEditContent = {
+      title: selected.title,
+      purpose: selected.purpose,
+      useWhen: selected.useWhen,
+      sections: selected.sections.map((section) => ({
+        heading: section.heading,
+        items: [...section.items],
+      })),
+    };
+    setDraft(initial);
+    setDraftDocId(master.id);
+    setDraftBase(JSON.stringify(initial));
+    setEditError("");
+    setInvalidFields(new Set());
+    setCopyStatus("");
+    window.requestAnimationFrame(() => {
+      readerRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+    });
+  };
+
+  const closeEditor = () => {
+    setDraft(null);
+    setDraftDocId("");
+    setEditError("");
+    setInvalidFields(new Set());
+  };
+
+  /* Dokumen terpilih berganti dari luar editor (hash/back browser)
+     saat draft terbuka: draft milik dokumen lama ditutup supaya
+     tidak pernah tersimpan menimpa dokumen lain. */
+  useEffect(() => {
+    if (draft && draftDocId !== master.id) closeEditor();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [draft, draftDocId, master.id]);
+
+  /* Hak paket hilang di tengah edit (mis. status pesanan berubah):
+     editor ditutup, server pun akan menolak simpannya. */
+  useEffect(() => {
+    if (draft && !templateActive) closeEditor();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [draft, templateActive]);
+
+  /* Pindah dokumen / kembali ke detail saat draft berubah belum
+     disimpan: tanya dulu lewat dialog custom, jangan hilang diam-diam. */
+  const leaveEditor = (action: () => void) => {
+    if (!draftDirty) {
+      closeEditor();
+      action();
+      return;
+    }
+    setConfirm({
+      title: "Buang perubahan?",
+      body: "Perubahan yang belum disimpan akan hilang. Dokumen tetap seperti sebelum kamu edit.",
+      confirmLabel: "Ya, buang perubahan",
+      danger: true,
+      action: () => {
+        closeEditor();
+        action();
+      },
+    });
+  };
+
+  const updateDraft = (
+    fn: (cur: TemplateEditContent) => TemplateEditContent,
+  ) => {
+    setDraft((cur) => (cur ? fn(cur) : cur));
+  };
+  const patchSection = (
+    si: number,
+    fn: (section: TemplateEditContent["sections"][number]) =>
+      TemplateEditContent["sections"][number],
+  ) =>
+    updateDraft((cur) => ({
+      ...cur,
+      sections: cur.sections.map((section, i) =>
+        i === si ? fn(section) : section,
+      ),
+    }));
+  const moveInList = <T,>(list: T[], index: number, dir: -1 | 1): T[] => {
+    const target = index + dir;
+    if (target < 0 || target >= list.length) return list;
+    const next = [...list];
+    const [moved] = next.splice(index, 1);
+    if (moved === undefined) return list;
+    next.splice(target, 0, moved);
+    return next;
+  };
+
+  const saveEdit = useMutation({
+    mutationFn: async (vars: {
+      documentId: string;
+      content: TemplateEditContent;
+    }) =>
+      api.saveTemplateEdit({
+        sessionToken: token,
+        blueprintSlug: b.slug,
+        documentId: vars.documentId,
+        content: vars.content,
+      }),
+    onSuccess: async (_data, vars) => {
+      /* Salinan akun jadi satu-satunya sumber; salinan perangkat
+         dokumen ini dibuang supaya tidak dobel. */
+      removeLocalEdit(vars.documentId);
+      await queryClient.invalidateQueries({ queryKey: ["state"] });
+      closeEditor();
+      setCopyStatus("Versi kamu tersimpan di akunmu ✓");
+    },
+    onError: (error) => {
+      setEditError(
+        error instanceof Error
+          ? error.message
+          : "Gagal menyimpan. Coba lagi ya.",
+      );
+    },
+  });
+
+  const resetEdit = useMutation({
+    mutationFn: async (documentId: string) =>
+      api.resetTemplateEdit({
+        sessionToken: token,
+        blueprintSlug: b.slug,
+        documentId,
+      }),
+    onSuccess: async (_data, documentId) => {
+      removeLocalEdit(documentId);
+      await queryClient.invalidateQueries({ queryKey: ["state"] });
+      closeEditor();
+      setCopyStatus("Dokumen kembali ke versi asli ✓");
+    },
+    onError: (error) => {
+      setEditError(
+        error instanceof Error
+          ? error.message
+          : "Gagal mengembalikan ke dokumen asli. Coba lagi ya.",
+      );
+    },
+  });
+
+  const handleSave = () => {
+    if (!draft) return;
+    const cleaned: TemplateEditContent = {
+      title: draft.title.trim(),
+      purpose: draft.purpose.trim(),
+      useWhen: draft.useWhen.trim(),
+      sections: draft.sections.map((section) => ({
+        heading: section.heading.trim(),
+        items: section.items.map((item) => item.trim()),
+      })),
+    };
+    const invalid = new Set<string>();
+    let message = "";
+    const flag = (key: string, msg: string) => {
+      invalid.add(key);
+      if (!message) message = msg;
+    };
+    if (!cleaned.title) flag("title", "Judul dokumen masih kosong — isi dulu ya.");
+    if (!cleaned.purpose)
+      flag("purpose", "Blok Tujuan dokumen masih kosong — isi dulu ya.");
+    if (!cleaned.useWhen)
+      flag("useWhen", "Blok Kapan dipakai masih kosong — isi dulu ya.");
+    if (cleaned.sections.length === 0) {
+      message =
+        message ||
+        "Dokumennya belum punya bagian — tambah bagian dulu pakai tombol + Tambah bagian.";
+    }
+    cleaned.sections.forEach((section, si) => {
+      if (!section.heading)
+        flag(
+          `heading-${si}`,
+          `Judul bagian ${si + 1} masih kosong — isi, atau hapus bagiannya.`,
+        );
+      if (section.items.length === 0) {
+        message =
+          message ||
+          `Bagian ${si + 1} belum punya poin — tambah poin, atau hapus bagiannya.`;
+      }
+      section.items.forEach((item, ii) => {
+        if (!item)
+          flag(
+            `item-${si}-${ii}`,
+            `Poin ${si + 1}.${ii + 1} masih kosong — isi, atau hapus poinnya pakai tombol Hapus.`,
+          );
+      });
+    });
+    setInvalidFields(invalid);
+    if (message) {
+      setEditError(message);
+      const first = [...invalid][0];
+      if (first) setFocusKey(first);
+      return;
+    }
+    setEditError("");
+    /* Simpan hanya jalur akun pemilik paket +Template terverifikasi
+       (server menegakkan hak yang sama); tidak ada lagi simpan
+       lokal untuk dokumen contoh tanpa paket. */
+    if (!templateActive || !account || !token) {
+      setEditError(
+        "Edit dokumen termasuk paket Blueprint + Aplikasi + Template SOP — versi sendiri hanya bisa disimpan sesudah paket itu terverifikasi di akunmu.",
+      );
+      return;
+    }
+    saveEdit.mutate({ documentId: master.id, content: cleaned });
+  };
+
+  const handleCancel = () => {
+    if (!draftDirty) {
+      closeEditor();
+      return;
+    }
+    setConfirm({
+      title: "Buang perubahan?",
+      body: "Perubahan yang belum disimpan akan hilang. Dokumen tetap seperti sebelum kamu edit.",
+      confirmLabel: "Ya, buang perubahan",
+      danger: true,
+      action: closeEditor,
+    });
+  };
+
+  const askReset = () => {
+    setConfirm({
+      title: "Kembalikan ke dokumen asli?",
+      body: `Salinan versi kamu untuk “${selected.title}” dihapus dan isinya kembali persis seperti dokumen asli. Tindakan ini tidak bisa dibatalkan.`,
+      confirmLabel: "Ya, kembalikan ke asli",
+      danger: true,
+      action: () => {
+        if (selectedEdit?.source === "account" && account && token) {
+          resetEdit.mutate(master.id);
+        } else {
+          removeLocalEdit(master.id);
+          closeEditor();
+          setCopyStatus("Dokumen kembali ke versi asli ✓");
+        }
+      },
+    });
+  };
+
+  const copySelected = async () => {
+    try {
+      await navigator.clipboard.writeText(
+        templatePlainText(
+          b,
+          selected,
+          profile,
+          selectedIndex,
+          templateSet.documents.length,
+        ),
+      );
+      setCopyStatus(`“${selected.title}” tersalin ✓`);
+    } catch {
+      setCopyStatus(
+        "Gagal menyalin dari browser ini — pakai tombol Unduh PDF saja ya.",
+      );
+    }
+  };
+  const downloadSelected = () => {
+    const blob = buildTemplatePdf({
+      kicker: `Dokumen ${selectedIndex + 1} dari ${templateSet.documents.length} · ${selected.category}`,
+      title: fillTemplateText(selected.title, profile),
+      subtitle: `${b.title} · Ide Bisnis Kasirsolo`,
+      purpose: fillTemplateText(selected.purpose, profile),
+      useWhen: fillTemplateText(selected.useWhen, profile),
+      sections: selected.sections.map((section) => ({
+        heading: section.heading,
+        items: section.items.map((item) => fillTemplateText(item, profile)),
+      })),
+      footer: `Ide Bisnis Kasirsolo · ${b.title}`,
+    });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement("a");
+    link.href = url;
+    link.download = `${b.slug}-${selected.id}.pdf`;
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+    setCopyStatus(`“${selected.title}” diunduh sebagai PDF ✓`);
+  };
+
+  const profileFields: {
+    key: keyof TemplateProfile;
+    label: string;
+    placeholder: string;
+    autoComplete: string;
+  }[] = [
+    {
+      key: "businessName",
+      label: "Nama usaha",
+      placeholder: `Mis. ${b.title} Berkah`,
+      autoComplete: "organization",
+    },
+    {
+      key: "whatsapp",
+      label: "No. WhatsApp usaha",
+      placeholder: "Mis. 08xxxxxxxxxx",
+      autoComplete: "tel",
+    },
+    {
+      key: "address",
+      label: "Alamat / area layanan",
+      placeholder: "Mis. Jl. Melati No. 1, Solo / antar se-Kecamatan Laweyan",
+      autoComplete: "street-address",
+    },
+    {
+      key: "hours",
+      label: "Jam operasional",
+      placeholder: "Mis. 08.00–20.00 WIB",
+      autoComplete: "off",
+    },
+  ];
+
+  const invalidClass = (key: string) =>
+    invalidFields.has(key) ? " ws-input-invalid" : "";
+
+  return (
+    <div className="section template-page">
+      <button
+        type="button"
+        className="back-link"
+        onClick={() =>
+          leaveEditor(() => go({ name: "detail", slug: b.slug }))
+        }
+      >
+        ← Detail {b.title}
+      </button>
+      <div style={{ marginTop: 10 }}>
+        <span className="eyebrow">
+          Template SOP · {b.title} · {templateSet.documents.length} dokumen
+        </span>
+      </div>
+      <h3 className="sec" style={{ fontSize: "clamp(23px,3.1vw,32px)" }}>
+        {templateSet.headline}
+      </h3>
+      <p className="lead">{templateSet.intro}</p>
+      <div className="template-hero">
+        <img src={b.img} alt={b.imgAlt} loading="lazy" draggable={false} />
+        <div className="grow">
+          <b>
+            {templateActive
+              ? "Set lengkap terbuka untuk akunmu ✓"
+              : pendingTemplate
+                ? "Pesanan paket Template SOP-mu menunggu verifikasi"
+                : "Dokumen pertama terbuka sebagai contoh"}
+          </b>
+          <span>
+            {templateActive
+              ? `Semua ${templateSet.documents.length} dokumen ${b.title} bisa dibaca, disesuaikan isinya, disalin, dan diunduh sebagai PDF per dokumen dari halaman ini — fitur edit dokumennya termasuk paket +Template-mu. Salinan hasil editmu tersimpan di akunmu, dokumen aslinya tidak berubah.`
+              : pendingTemplate
+                ? "Sesudah admin memverifikasi pembayaranmu, seluruh dokumen di halaman ini terbuka untuk akunmu, termasuk fitur edit dokumennya. Dokumen contoh pertama sudah bisa kamu baca, personalisasi, salin, dan unduh."
+                : `Set lengkap ${templateSet.documents.length} dokumen termasuk paket Blueprint + Aplikasi + Template SOP dan terbuka sesudah pesanan terverifikasi admin — termasuk fitur edit dokumennya untuk menyimpan versi sendiri. Dokumen contoh pertama bisa kamu baca, personalisasi, salin, dan unduh.`}
+          </span>
+        </div>
+        {!templateActive && (
+          <button
+            type="button"
+            className="btn btn-lime"
+            onClick={() =>
+              leaveEditor(() =>
+                go(
+                  pendingTemplate
+                    ? { name: "mine" }
+                    : { name: "checkout", slug: b.slug, pkg: "blueprint_app_template" },
+                ),
+              )
+            }
+          >
+            {pendingTemplate
+              ? "Lihat Status Pengajuan"
+              : account
+                ? "Ambil Paket Template SOP"
+                : "Masuk & Ambil Paket Template SOP"}
+          </button>
+        )}
+      </div>
+
+      <div className="panel template-profile">
+        <h4>Personalisasi dokumen</h4>
+        <p className="sub">
+          Isi sekali, nama usaha, WA, alamat, dan jam operasionalmu langsung
+          menggantikan placeholder di semua dokumen {b.title} — termasuk
+          salinan hasil editmu, saat disalin atau diunduh sebagai PDF. Isian
+          ini tersimpan di perangkat ini.
+        </p>
+        <div className="template-profile-grid">
+          {profileFields.map((field) => (
+            <div key={field.key}>
+              <label
+                className="field-label"
+                htmlFor={`template-profile-${b.slug}-${field.key}`}
+              >
+                {field.label}
+              </label>
+              <input
+                id={`template-profile-${b.slug}-${field.key}`}
+                className="input"
+                value={profile[field.key]}
+                placeholder={field.placeholder}
+                autoComplete={field.autoComplete}
+                onChange={(e) =>
+                  setProfile((cur) => ({ ...cur, [field.key]: e.target.value }))
+                }
+              />
+            </div>
+          ))}
+        </div>
+      </div>
+
+      <div className="template-layout">
+        <div
+          className="template-list"
+          role="listbox"
+          aria-label={`Daftar template SOP ${b.title}`}
+        >
+          {templateSet.documents.map((docMaster, i) => {
+            const edit = edits[docMaster.id];
+            const doc = effectiveTemplateDoc(docMaster, edit);
+            const status = templateCardStatus(templateActive, i, pendingTemplate);
+            return (
+              <button
+                key={doc.id}
+                type="button"
+                role="option"
+                aria-selected={doc.id === master.id}
+                aria-label={`${doc.title} — ${status.label}${edit ? " (versi kamu, sudah disesuaikan)" : ""}`}
+                className={`template-list-item${doc.id === master.id ? " on" : ""}`}
+                onClick={() =>
+                  leaveEditor(() => {
+                    setSelectedId(doc.id);
+                    setCopyStatus("");
+                  })
+                }
+              >
+                <span className="template-list-no" aria-hidden="true">
+                  {i + 1}
+                </span>
+                <span className="grow">
+                  <span className="template-list-catrow">
+                    <span className="template-preview-cat">{doc.category}</span>
+                    {edit && <TemplateEditedMark />}
+                  </span>
+                  <b>{doc.title}</b>
+                </span>
+                <ChapterStatusBadge status={status} />
+              </button>
+            );
+          })}
+        </div>
+
+        <article
+          className="template-reader"
+          aria-live="polite"
+          ref={readerRef}
+        >
+          <span className="eyebrow">
+            Dokumen {selectedIndex + 1} dari {templateSet.documents.length} ·{" "}
+            {selected.category}
+          </span>
+          {editing && draft ? (
+            <div className="template-editor">
+              <h4>Sesuaikan dokumen</h4>
+              <p className="template-editor-sub">
+                Yang kamu ubah adalah salinan milikmu — dokumen asli tidak
+                berubah, dan kapan pun bisa dikembalikan ke asli. Tambah poin
+                yang belum ada, hapus yang tidak perlu, geser urutannya;
+                penomoran bagian dan poin menyesuaikan otomatis.
+              </p>
+              <p className="template-editor-hint">
+                Tulis <code>{"{{nama_usaha}}"}</code>, <code>{"{{wa}}"}</code>,{" "}
+                <code>{"{{alamat}}"}</code>, atau{" "}
+                <code>{"{{jam_operasional}}"}</code> di mana pun di dalam teks,
+                nanti otomatis diganti isian Personalisasi dokumen di atas.
+              </p>
+
+              <label
+                className="field-label"
+                htmlFor={`template-edit-title-${b.slug}`}
+              >
+                Judul dokumen
+              </label>
+              <input
+                id={`template-edit-title-${b.slug}`}
+                className={`input${invalidClass("title")}`}
+                data-edit-focus="title"
+                aria-invalid={invalidFields.has("title") || undefined}
+                value={draft.title}
+                onChange={(e) =>
+                  updateDraft((cur) => ({ ...cur, title: e.target.value }))
+                }
+                {...FIELDS.saveTemplateEdit.content.title}
+              />
+              <label
+                className="field-label"
+                htmlFor={`template-edit-purpose-${b.slug}`}
+              >
+                Tujuan dokumen
+              </label>
+              <textarea
+                id={`template-edit-purpose-${b.slug}`}
+                className={`input template-edit-textarea${invalidClass("purpose")}`}
+                data-edit-focus="purpose"
+                aria-invalid={invalidFields.has("purpose") || undefined}
+                rows={3}
+                maxLength={FIELDS.saveTemplateEdit.content.purpose.maxLength}
+                value={draft.purpose}
+                onChange={(e) =>
+                  updateDraft((cur) => ({ ...cur, purpose: e.target.value }))
+                }
+              />
+              <label
+                className="field-label"
+                htmlFor={`template-edit-usewhen-${b.slug}`}
+              >
+                Kapan dipakai
+              </label>
+              <textarea
+                id={`template-edit-usewhen-${b.slug}`}
+                className={`input template-edit-textarea${invalidClass("useWhen")}`}
+                data-edit-focus="useWhen"
+                aria-invalid={invalidFields.has("useWhen") || undefined}
+                rows={2}
+                maxLength={FIELDS.saveTemplateEdit.content.useWhen.maxLength}
+                value={draft.useWhen}
+                onChange={(e) =>
+                  updateDraft((cur) => ({ ...cur, useWhen: e.target.value }))
+                }
+              />
+
+              {draft.sections.map((section, si) => (
+                <section
+                  key={si}
+                  className="template-edit-section"
+                  aria-label={`Bagian ${si + 1}`}
+                >
+                  <div className="template-edit-section-head">
+                    <span className="template-section-no" aria-hidden="true">
+                      {si + 1}
+                    </span>
+                    <input
+                      className={`input template-edit-heading${invalidClass(`heading-${si}`)}`}
+                      data-edit-focus={`heading-${si}`}
+                      aria-label={`Judul bagian ${si + 1}`}
+                      aria-invalid={
+                        invalidFields.has(`heading-${si}`) || undefined
+                      }
+                      placeholder="Judul bagian"
+                      value={section.heading}
+                      onChange={(e) =>
+                        patchSection(si, (cur) => ({
+                          ...cur,
+                          heading: e.target.value,
+                        }))
+                      }
+                      {...FIELDS.saveTemplateEdit.content.sections.heading}
+                    />
+                    <div className="template-edit-tools">
+                      <button
+                        type="button"
+                        className="template-edit-tool"
+                        aria-label={`Geser bagian ${si + 1} ke atas`}
+                        disabled={si === 0}
+                        onClick={() =>
+                          updateDraft((cur) => ({
+                            ...cur,
+                            sections: moveInList(cur.sections, si, -1),
+                          }))
+                        }
+                      >
+                        ↑
+                      </button>
+                      <button
+                        type="button"
+                        className="template-edit-tool"
+                        aria-label={`Geser bagian ${si + 1} ke bawah`}
+                        disabled={si === draft.sections.length - 1}
+                        onClick={() =>
+                          updateDraft((cur) => ({
+                            ...cur,
+                            sections: moveInList(cur.sections, si, 1),
+                          }))
+                        }
+                      >
+                        ↓
+                      </button>
+                      <button
+                        type="button"
+                        className="template-edit-tool danger"
+                        aria-label={`Hapus bagian ${si + 1}`}
+                        onClick={() =>
+                          updateDraft((cur) => ({
+                            ...cur,
+                            sections: cur.sections.filter(
+                              (_, i) => i !== si,
+                            ),
+                          }))
+                        }
+                      >
+                        Hapus
+                      </button>
+                    </div>
+                  </div>
+                  <ol className="template-edit-items">
+                    {section.items.map((item, ii) => (
+                      <li key={ii} className="template-edit-item">
+                        <span className="template-item-no" aria-hidden="true">
+                          {si + 1}.{ii + 1}
+                        </span>
+                        <textarea
+                          className={`input template-edit-textarea${invalidClass(`item-${si}-${ii}`)}`}
+                          data-edit-focus={`item-${si}-${ii}`}
+                          aria-label={`Poin ${si + 1}.${ii + 1}`}
+                          aria-invalid={
+                            invalidFields.has(`item-${si}-${ii}`) || undefined
+                          }
+                          placeholder="Tulis poinnya di sini"
+                          rows={2}
+                          maxLength={
+                            FIELDS.saveTemplateEdit.content.sections.items
+                              .maxLength
+                          }
+                          value={item}
+                          onChange={(e) =>
+                            patchSection(si, (cur) => ({
+                              ...cur,
+                              items: cur.items.map((text, i) =>
+                                i === ii ? e.target.value : text,
+                              ),
+                            }))
+                          }
+                        />
+                        <div className="template-edit-tools">
+                          <button
+                            type="button"
+                            className="template-edit-tool"
+                            aria-label={`Geser poin ${si + 1}.${ii + 1} ke atas`}
+                            disabled={ii === 0}
+                            onClick={() =>
+                              patchSection(si, (cur) => ({
+                                ...cur,
+                                items: moveInList(cur.items, ii, -1),
+                              }))
+                            }
+                          >
+                            ↑
+                          </button>
+                          <button
+                            type="button"
+                            className="template-edit-tool"
+                            aria-label={`Geser poin ${si + 1}.${ii + 1} ke bawah`}
+                            disabled={ii === section.items.length - 1}
+                            onClick={() =>
+                              patchSection(si, (cur) => ({
+                                ...cur,
+                                items: moveInList(cur.items, ii, 1),
+                              }))
+                            }
+                          >
+                            ↓
+                          </button>
+                          <button
+                            type="button"
+                            className="template-edit-tool danger"
+                            aria-label={`Hapus poin ${si + 1}.${ii + 1}`}
+                            onClick={() =>
+                              patchSection(si, (cur) => ({
+                                ...cur,
+                                items: cur.items.filter((_, i) => i !== ii),
+                              }))
+                            }
+                          >
+                            Hapus
+                          </button>
+                        </div>
+                      </li>
+                    ))}
+                  </ol>
+                  <button
+                    type="button"
+                    className="btn btn-ghost btn-sm template-add-btn"
+                    disabled={section.items.length >= 60}
+                    onClick={() => {
+                      patchSection(si, (cur) => ({
+                        ...cur,
+                        items: [...cur.items, ""],
+                      }));
+                      setFocusKey(`item-${si}-${section.items.length}`);
+                    }}
+                  >
+                    + Tambah poin
+                  </button>
+                </section>
+              ))}
+
+              <button
+                type="button"
+                className="btn btn-ghost template-add-section"
+                disabled={draft.sections.length >= 30}
+                onClick={() => {
+                  updateDraft((cur) => ({
+                    ...cur,
+                    sections: [
+                      ...cur.sections,
+                      { heading: "", items: [""] },
+                    ],
+                  }));
+                  setFocusKey(`heading-${draft.sections.length}`);
+                }}
+              >
+                + Tambah bagian
+              </button>
+
+              {editError && (
+                <p className="ws-status err" role="alert">
+                  {editError}
+                </p>
+              )}
+              <div className="template-actions template-editor-actions">
+                <button
+                  type="button"
+                  className="btn btn-lime"
+                  onClick={handleSave}
+                  disabled={saveEdit.isPending}
+                >
+                  {saveEdit.isPending ? "Menyimpan…" : "Simpan"}
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-ghost"
+                  onClick={handleCancel}
+                  disabled={saveEdit.isPending}
+                >
+                  Batal
+                </button>
+                {selectedEdit && (
+                  <button
+                    type="button"
+                    className="btn btn-ghost template-reset-btn"
+                    onClick={askReset}
+                    disabled={resetEdit.isPending}
+                  >
+                    {resetEdit.isPending
+                      ? "Mengembalikan…"
+                      : "Kembalikan ke dokumen asli"}
+                  </button>
+                )}
+              </div>
+              <p className="template-editor-storage">
+                Salinan hasil edit tersimpan mengikuti akunmu — fitur edit
+                ini termasuk paket +Template-mu.
+              </p>
+            </div>
+          ) : (
+            <>
+              <h4>{fillTemplateText(selected.title, profile)}</h4>
+              {selectedEdit && selectedUnlocked && (
+                <p className="template-edited-banner" role="status">
+                  <span className="template-edited-chip">Versi kamu</span>
+                  <span>
+                    Disesuaikan {formatTemplateEditDate(selectedEdit.updatedAt)}{" "}
+                    ·{" "}
+                    {selectedEdit.source === "account"
+                      ? "tersimpan di akunmu"
+                      : "tersimpan di perangkat ini"}
+                    . Dokumen asli tidak berubah.
+                    {!templateActive &&
+                      " Versi ini tetap bisa kamu baca, salin, dan unduh; edit lanjutannya terkunci sampai paket +Template blueprint ini terverifikasi di akunmu."}
+                  </span>
+                </p>
+              )}
+              <div className="template-reader-meta">
+                <div>
+                  <span className="template-reader-meta-label">Tujuan dokumen</span>
+                  <p>{fillTemplateText(selected.purpose, profile)}</p>
+                </div>
+                <div>
+                  <span className="template-reader-meta-label">Kapan dipakai</span>
+                  <p>{fillTemplateText(selected.useWhen, profile)}</p>
+                </div>
+              </div>
+              {selectedUnlocked ? (
+                <>
+                  {!templateActive && selectedIndex === 0 && (
+                    <p className="alert" role="status">
+                      Ini contoh dokumen pertama {b.title}. Set lengkapnya berisi{" "}
+                      {templateSet.documents.length} dokumen khusus usaha ini.
+                      Contoh ini bisa kamu baca, personalisasi, salin, dan
+                      unduh; edit isinya termasuk paket +Template.
+                    </p>
+                  )}
+                  {selected.sections.map((section, si) => (
+                    <section key={si} className="template-section">
+                      <h5>
+                        <span className="template-section-no" aria-hidden="true">
+                          {si + 1}
+                        </span>
+                        {section.heading}
+                      </h5>
+                      <ol>
+                        {section.items.map((item, ii) => (
+                          <li key={ii}>
+                            <span className="template-item-no" aria-hidden="true">
+                              {si + 1}.{ii + 1}
+                            </span>
+                            <span className="template-item-text">
+                              {fillTemplateText(item, profile)}
+                            </span>
+                          </li>
+                        ))}
+                      </ol>
+                    </section>
+                  ))}
+                  <div className="template-actions">
+                    <button
+                      type="button"
+                      className="btn btn-lime"
+                      onClick={copySelected}
+                    >
+                      Salin Dokumen
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn-ghost"
+                      onClick={downloadSelected}
+                    >
+                      Unduh PDF
+                    </button>
+                    {templateActive ? (
+                      <button
+                        type="button"
+                        className="btn btn-ghost"
+                        onClick={openEditor}
+                      >
+                        ✎ Sesuaikan dokumen
+                      </button>
+                    ) : (
+                      /* Gerbang editor ikut paket +Template: tombolnya
+                         tetap kelihatan di preview dokumen tapi
+                         terkunci, dengan keterangan di bawahnya.
+                         Kartu template tidak diberi label editor. */
+                      <button
+                        type="button"
+                        className="btn btn-ghost"
+                        disabled
+                        aria-describedby="template-edit-locked-note"
+                      >
+                        🔒 Sesuaikan dokumen
+                      </button>
+                    )}
+                    {selectedEdit &&
+                      (templateActive || selectedEdit.source === "device") && (
+                        <button
+                          type="button"
+                          className="btn btn-ghost template-reset-btn"
+                          onClick={askReset}
+                          disabled={resetEdit.isPending}
+                        >
+                          {resetEdit.isPending
+                            ? "Mengembalikan…"
+                            : "Kembalikan ke dokumen asli"}
+                        </button>
+                      )}
+                  </div>
+                  {!templateActive && (
+                    <p
+                      className="template-edit-locked-note"
+                      id="template-edit-locked-note"
+                      role="status"
+                    >
+                      {pendingTemplate
+                        ? "Fitur edit dokumen termasuk paket +Template-mu — terbuka begitu pembayaranmu terverifikasi admin. Tambah/hapus poin, simpan versi sendiri di akunmu, unduh PDF versi editmu."
+                        : "Fitur edit dokumen termasuk paket Blueprint + Aplikasi + Template SOP: tambah/hapus poin, simpan versi sendiri di akunmu, unduh PDF versi editmu. Dokumen contoh ini tetap bisa dibaca, dipersonalisasi, disalin, dan diunduh."}
+                    </p>
+                  )}
+                  {copyStatus && (
+                    <p className="ws-status ok" role="status" style={{ marginTop: 12 }}>
+                      {copyStatus}
+                    </p>
+                  )}
+                  {editError && (
+                    <p className="ws-status err" role="alert" style={{ marginTop: 12 }}>
+                      {editError}
+                    </p>
+                  )}
+                </>
+              ) : (
+                <div className="template-locked">
+                  <b>Dokumen ini termasuk paket Template SOP</b>
+                  <p>
+                    {pendingTemplate
+                      ? "Pesananmu sudah tercatat dan menunggu verifikasi admin. Dokumen ini — termasuk fitur editnya untuk menyimpan versi sendiri — terbuka begitu statusnya terverifikasi."
+                      : `Ambil paket Blueprint + Aplikasi + Template SOP untuk membuka seluruh ${templateSet.documents.length} dokumen ${b.title} beserta fitur edit dokumennya, bukan template umum untuk semua bisnis.`}
+                  </p>
+                  <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
+                    <button
+                      type="button"
+                      className="btn btn-lime"
+                      onClick={() =>
+                        go(
+                          pendingTemplate
+                            ? { name: "mine" }
+                            : {
+                                name: "checkout",
+                                slug: b.slug,
+                                pkg: "blueprint_app_template",
+                              },
+                        )
+                      }
+                    >
+                      {pendingTemplate
+                        ? "Lihat Status Pengajuan"
+                        : "Ambil Paket Template SOP"}
+                    </button>
+                    <button
+                      type="button"
+                      className="btn btn-ghost"
+                      onClick={() =>
+                        setSelectedId(templateSet.documents[0]?.id ?? master.id)
+                      }
+                    >
+                      Baca Contoh Terbuka
+                    </button>
+                  </div>
+                </div>
+              )}
+            </>
+          )}
+        </article>
+      </div>
+
+      {confirm && (
+        <div
+          className="ws-modal-backdrop pb-safe"
+          onClick={() => setConfirm(null)}
+        >
+          <div
+            className="ws-modal template-confirm-modal"
+            role="alertdialog"
+            aria-modal="true"
+            aria-label={confirm.title}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <h4 style={{ marginTop: 22 }}>{confirm.title}</h4>
+            <p className="ws-modal-status">{confirm.body}</p>
+            <div className="template-confirm-actions">
+              <button
+                type="button"
+                className="btn btn-ghost"
+                autoFocus
+                onClick={() => setConfirm(null)}
+              >
+                Tidak jadi
+              </button>
+              <button
+                type="button"
+                className={`btn ${confirm.danger ? "btn-logout" : "btn-lime"}`}
+                onClick={() => {
+                  const action = confirm.action;
+                  setConfirm(null);
+                  action();
+                }}
+              >
+                {confirm.confirmLabel}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function Checkout({
+  b,
+  pkg,
+  go,
+  account,
+  token,
+  onAuth,
+}: {
+  b: Blueprint;
+  pkg: PackageId;
+  go: (v: View) => void;
+  account: Account | null;
+  token: string;
+  onAuth: (token: string) => void;
+}) {
+  const queryClient = useQueryClient();
+  const [payment, setPayment] = useState<"qris" | "transfer_bank">("qris");
+  /* Satu form kode universal (referral / promo / diskon), sama
+     seperti form bersama semua aplikasi Kasir Solo: satu kolom,
+     satu tombol Pakai kode. Kode referral dari tautan berbagi
+     (?ref=…, ditangkap App dan disimpan di perangkat) menjadi isi
+     awal kolom ini. Kode bisa dipakai berurutan — mis. promo lalu
+     referral — dan yang terpakai tampil sebagai daftar di bawah
+     kolom; transaksi create tetap mengirim promo_code +
+     referral_code terpisah ke server seperti sebelumnya.
+     Jenis kode dikenali dari awalan referral MKS-; selain itu
+     diperiksa sebagai kode promo/diskon. Preview potongan HANYA
+     dari respons server (validatePromo / validateReferral),
+     tidak pernah dihitung browser, dan terikat paket yang dicek. */
+  const [codeInput, setCodeInput] = useState(() => capturedReferralCode());
+  const [codeError, setCodeError] = useState("");
+  const [promoApplied, setPromoApplied] = useState<
+    (ApiResponse<typeof api, "validatePromo"> & { pkg: PackageId }) | null
+  >(null);
+  const [referralApplied, setReferralApplied] = useState<
+    | (ApiResponse<typeof api, "validateReferral"> & {
+        pkg: PackageId;
+        promoCodeUsed: string;
+      })
+    | null
+  >(null);
+  const [note, setNote] = useState("");
+  const [error, setError] = useState("");
+  const [done, setDone] = useState(false);
+  const [doneOrderRef, setDoneOrderRef] = useState("");
+  const [doneStatus, setDoneStatus] = useState<Order["status"] | "">("");
+  const [doneAmount, setDoneAmount] = useState<number | null>(null);
+  const [doneAmountBefore, setDoneAmountBefore] = useState<number | null>(null);
+  const [donePromoCode, setDonePromoCode] = useState("");
+  const [donePromoDiscount, setDonePromoDiscount] = useState(0);
+  const [doneReferralDiscount, setDoneReferralDiscount] = useState(0);
+  const [copied, setCopied] = useState("");
+  /* QRIS + rekening dibaca dari data pembayaran Control yang sudah ada
+     (tabel settings Supabase: qris_url + bank_info, lewat aksi
+     getPaymentMethods), bukan hardcode website. Metode yang belum
+     terisi tampil belum tersedia dan tidak bisa dipilih. */
+  const paymentMethods = useQuery({
+    queryKey: ["payment-methods"],
+    queryFn: () => api.getPaymentMethods({}),
+    staleTime: 60_000,
+  });
+  const payCfg = paymentMethods.data;
+  const { catalog, entry, priceFor } = useCatalogEntry(b.slug);
+  const selectedPrice = priceFor(pkg);
+  const canCheckout = selectedPrice !== null;
+  const qrisAvailable = payCfg?.qris.available ?? false;
+  const transferAvailable = payCfg?.bankTransfer.available ?? false;
+  const anyPaymentAvailable = qrisAvailable || transferAvailable;
+  const selectedAvailable = payment === "qris" ? qrisAvailable : transferAvailable;
+  useEffect(() => {
+    if (!payCfg) return;
+    if (payment === "qris" && !qrisAvailable && transferAvailable) setPayment("transfer_bank");
+    if (payment === "transfer_bank" && !transferAvailable && qrisAvailable) setPayment("qris");
+  }, [payCfg, payment, qrisAvailable, transferAvailable]);
+  const copyText = async (key: string, value: string) => {
+    try {
+      await navigator.clipboard.writeText(value);
+      setCopied(key);
+      window.setTimeout(() => setCopied((c) => (c === key ? "" : c)), 2000);
+    } catch {
+      setCopied("");
+    }
+  };
+  /* Preview kode hanya berlaku untuk paket yang dicek; ganti paket
+     membatalkan preview (kode terpakai kembali ke kolom supaya
+     tinggal tekan Pakai kode lagi). */
+  useEffect(() => {
+    if (
+      (promoApplied && promoApplied.pkg !== pkg) ||
+      (referralApplied && referralApplied.pkg !== pkg)
+    ) {
+      const codes = [
+        promoApplied?.promoCode,
+        referralApplied?.referralCode,
+      ].filter(Boolean) as string[];
+      setPromoApplied(null);
+      setReferralApplied(null);
+      if (codes.length > 0) {
+        setCodeInput(codes[0] ?? "");
+        setCodeError(
+          `Paket berubah — tekan Pakai kode lagi untuk mengecek ulang ${codes.join(" dan ")} pada paket ini.`,
+        );
+      }
+    }
+  }, [pkg, promoApplied, referralApplied]);
+
+  const isReferralCode = (code: string) =>
+    code.trim().toUpperCase().startsWith("MKS-");
+
+  /* Satu tombol Pakai kode untuk semua jenis kode. Promo yang
+     berubah sesudah referral terpakai membuat rincian referral
+     dicek ulang otomatis dengan promo terbaru (basis diskon
+     referral 5% = harga sesudah promo, satu hitungan server),
+     jadi total tidak pernah menjumlahkan dua basis berbeda dan
+     pembeli tidak perlu menekan Pakai dua kali. */
+  const applyCode = useMutation({
+    mutationFn: async (rawCode: string) => {
+      const code = rawCode.trim().toUpperCase();
+      if (isReferralCode(code)) {
+        const result = await api.validateReferral({
+          sessionToken: token,
+          blueprintSlug: b.slug,
+          package: pkg,
+          referralCode: code,
+          promoCode: promoApplied?.promoCode ?? "",
+        });
+        return { kind: "referral" as const, result };
+      }
+      const promo = await api.validatePromo({
+        sessionToken: token,
+        blueprintSlug: b.slug,
+        package: pkg,
+        promoCode: code,
+      });
+      let referral = null;
+      let referralNote = "";
+      if (referralApplied) {
+        try {
+          referral = await api.validateReferral({
+            sessionToken: token,
+            blueprintSlug: b.slug,
+            package: pkg,
+            referralCode: referralApplied.referralCode,
+            promoCode: promo.promoCode,
+          });
+        } catch (e) {
+          referralNote =
+            e instanceof Error
+              ? e.message
+              : "Kode referral perlu dicek ulang untuk total terbaru.";
+        }
+      }
+      return { kind: "promo" as const, result: promo, referral, referralNote };
+    },
+    onSuccess: (outcome) => {
+      setCodeInput("");
+      if (outcome.kind === "referral") {
+        setReferralApplied({
+          ...outcome.result,
+          pkg,
+          promoCodeUsed: promoApplied?.promoCode ?? "",
+        });
+        setCodeError("");
+      } else {
+        setPromoApplied({ ...outcome.result, pkg });
+        if (referralApplied) {
+          if (outcome.referral) {
+            setReferralApplied({
+              ...outcome.referral,
+              pkg,
+              promoCodeUsed: outcome.result.promoCode,
+            });
+            setCodeError("");
+          } else {
+            setReferralApplied(null);
+            setCodeError(outcome.referralNote);
+          }
+        } else {
+          setCodeError("");
+        }
+      }
+    },
+    /* Pesan dari server sudah generik untuk kode yang tidak bisa
+       dipakai — alasannya tidak dibocorkan ke pembeli. Kode yang
+       sudah terpakai sebelumnya tidak ikut dibatalkan. */
+    onError: (e) => {
+      setCodeError(
+        e instanceof Error
+          ? e.message
+          : "Kode tidak bisa dipakai untuk pesanan ini. Periksa lagi kodenya, atau lanjut tanpa kode ya.",
+      );
+    },
+  });
+  const submitCode = () => {
+    const code = codeInput.trim().toUpperCase();
+    if (!code || applyCode.isPending) return;
+    if (
+      (promoApplied && code === promoApplied.promoCode.toUpperCase()) ||
+      (referralApplied &&
+        code === referralApplied.referralCode.trim().toUpperCase())
+    ) {
+      setCodeError("Kode itu sudah terpakai di pesanan ini.");
+      return;
+    }
+    setCodeError("");
+    applyCode.mutate(code);
+  };
+
+  /* Hapus promo sesudah referral terpakai: rincian referral dicek
+     ulang otomatis tanpa promo; gagal cek = referral ikut lepas
+     dengan pesan jujur, total kembali harga paket. */
+  const removePromo = useMutation({
+    mutationFn: async () => {
+      if (!referralApplied) return null;
+      return api.validateReferral({
+        sessionToken: token,
+        blueprintSlug: b.slug,
+        package: pkg,
+        referralCode: referralApplied.referralCode,
+        promoCode: "",
+      });
+    },
+    onSuccess: (referral) => {
+      setPromoApplied(null);
+      if (referral) {
+        setReferralApplied({ ...referral, pkg, promoCodeUsed: "" });
+        setCodeError("");
+      }
+    },
+    onError: (e) => {
+      setPromoApplied(null);
+      setReferralApplied(null);
+      setCodeError(
+        e instanceof Error
+          ? e.message
+          : "Kode referral perlu dicek ulang untuk total terbaru.",
+      );
+    },
+  });
+
+  const create = useMutation({
+    mutationFn: async () =>
+      api.createOrder({
+        sessionToken: token,
+        blueprintSlug: b.slug,
+        package: pkg,
+        paymentMethod: payment,
+        referralCode: referralApplied?.referralCode ?? "",
+        note: note.trim(),
+        promoCode: promoApplied?.promoCode ?? "",
+        /* Bukti bayar diupload sesudah pesanan dibuat, dari dashboard
+           Blueprint Saya (keputusan pemilik 2026-12-12) — checkout
+           tidak lagi punya dropzone upload. */
+        proof: null,
+      }),
+    onSuccess: (result) => {
+      queryClient.invalidateQueries({ queryKey: ["state"] });
+      setDoneOrderRef(result.orderRef);
+      setDoneStatus(result.status);
+      setDoneAmount(result.amount);
+      setDoneAmountBefore(result.amountBeforeDiscount);
+      setDonePromoCode(result.promoCode);
+      setDonePromoDiscount(result.promoDiscount);
+      setDoneReferralDiscount(result.referralDiscount);
+      setDone(true);
+    },
+    onError: (e) => {
+      const message = e instanceof Error ? e.message : "Pengajuan gagal. Coba lagi.";
+      setError(message);
+      /* Kode promo yang ternyata sudah tidak bisa dipakai saat create
+         (mis. kuota habis di antara preview dan checkout) membatalkan
+         preview-nya: pembeli bisa cek ulang atau lanjut tanpa promo,
+         pesanan harga penuh tidak dibuat diam-diam. */
+      if (message.startsWith("Kode promo tidak bisa dipakai")) {
+        setPromoApplied(null);
+        setCodeError(message);
+      }
+      if (message.startsWith("Kode referral tidak bisa dipakai")) {
+        setReferralApplied(null);
+        setCodeError(message);
+      }
+    },
+  });
+  const submit = (e: FormEvent) => {
+    e.preventDefault();
+    if (!account) return setError("Masuk dengan Akun Kasol dulu ya.");
+    /* Kode terisi tapi belum dicek tidak boleh diam-diam diabaikan:
+       pembeli mengira dapat diskon padahal tidak. */
+    if (codeInput.trim()) {
+      setCodeError(
+        "Kode belum dipakai — tekan Pakai kode untuk mengeceknya, atau kosongkan kolomnya kalau lanjut tanpa kode.",
+      );
+      return;
+    }
+    setError("");
+    create.mutate();
+  };
+
+  if (done) {
+    return (
+      <div className="section" style={{ maxWidth: 640, margin: "0 auto", textAlign: "center" }}>
+        <span
+          style={{
+            margin: "0 auto",
+            display: "grid",
+            placeItems: "center",
+            width: 56,
+            height: 56,
+            borderRadius: "50%",
+            background: "var(--lime)",
+            color: "var(--lime-ink)",
+            fontSize: 26,
+            fontWeight: 800,
+          }}
+        >
+          ✓
+        </span>
+        <h3 className="sec" style={{ marginTop: 16 }}>
+          Pesanan tercatat
+        </h3>
+        <p className="lead" style={{ margin: "0 auto" }}>
+          {b.title} · {packageName(pkg)}
+          {doneOrderRef ? (
+            <>
+              {" "}· kode pesanan <b style={{ color: "var(--ink)" }}>{doneOrderRef}</b>
+            </>
+          ) : null}
+          .{" "}
+          {(donePromoDiscount > 0 || doneReferralDiscount > 0) &&
+          doneAmountBefore !== null ? (
+            <>
+              {" "}· harga sebelum diskon{" "}
+              <b style={{ color: "var(--ink)" }}>{rupiah(doneAmountBefore)}</b>
+              {donePromoDiscount > 0 ? (
+                <>
+                  {" "}· potongan promo{donePromoCode ? ` ${donePromoCode}` : ""}{" "}
+                  <b className="promo-discount-text">
+                    −{rupiah(donePromoDiscount)}
+                  </b>
+                </>
+              ) : null}
+              {doneReferralDiscount > 0 ? (
+                <>
+                  {" "}· diskon referral 5%{" "}
+                  <b className="promo-discount-text">
+                    −{rupiah(doneReferralDiscount)}
+                  </b>
+                </>
+              ) : null}
+            </>
+          ) : null}
+          {doneAmount !== null ? <> · total <b style={{ color: "var(--ink)" }}>{rupiah(doneAmount)}</b></> : null}
+          {doneStatus ? <> · status <b style={{ color: "var(--ink)" }}>{statusLabel(doneStatus)}</b></> : null}
+          .{" "}
+          {`Bayar ${payment === "qris" ? "QRIS" : "transfer bank"} sesuai total di atas, lalu upload bukti bayarnya di halaman Blueprint Saya.`}{" "}
+          Admin memverifikasi manual sesudah bukti bayarmu terupload — kami belum
+          menjanjikan batas waktu verifikasi tertentu, statusnya bisa kamu pantau
+          di Blueprint Saya. Sesudah terverifikasi, bab berbayarnya
+          terbuka berurutan di Blueprint Saya sesudah checklist tiap bab penuh terverifikasi
+          {pkg === "blueprint_app_template"
+            ? `, dan ${templateCountFor(b.slug)} template SOP khusus ${b.title} terbuka penuh di perpustakaan templatenya — termasuk fitur edit dokumennya untuk menyimpan versi sendiri`
+            : ""}
+          .
+        </p>
+        <div style={{ display: "flex", gap: 10, justifyContent: "center", flexWrap: "wrap", marginTop: 24 }}>
+          <button type="button" className="btn btn-deep" onClick={() => go({ name: "mine" })}>
+            Ke Blueprint Saya
+          </button>
+          <button type="button" className="btn btn-ghost" onClick={() => go({ name: "learn", slug: b.slug })}>
+            Preview gratis bab 1–2
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  const isi =
+    pkg === "blueprint"
+      ? b.slug === "snack-box-rumahan"
+        ? `${chapterCountFor(b)} bab lengkap + checklist di web`
+        : `${chapterCountFor(b)} bab + checklist di web`
+      : pkg === "blueprint_app"
+        ? `${chapterCountFor(b)} bab + checklist + aplikasi ${b.appName}`
+        : `Isi Blueprint + Aplikasi + ${templateCountFor(b.slug)} template SOP khas ${b.title}, bisa disesuaikan & diunduh PDF`;
+
+  if (!account) {
+    return (
+      <div className="section account-page">
+        <button type="button" className="back-link" onClick={() => go({ name: "detail", slug: b.slug })}>
+          ← {b.title}
+        </button>
+        <div style={{ marginTop: 8 }}>
+          <span className="eyebrow">Checkout · Akun Kasol</span>
+        </div>
+        {/* Halaman masuk checkout ikut kolom sempit account-page
+            (keputusan pemilik 2026-12-13), sama dengan login
+            Blueprint Saya. */}
+        <h1 className="sec" style={{ fontSize: "clamp(23px,3.1vw,32px)" }}>
+          Masuk dulu, blueprintnya nempel ke akunmu
+        </h1>
+        <p className="lead" style={{ marginBottom: 26 }}>
+          Pembelian {b.title} paket {selectedPackageLabel(pkg, b)} dicatat atas Akun
+          Kasolmu, jadi akses belajar terbuka untuk akun yang sama di semua
+          perangkat sesudah terverifikasi.
+        </p>
+        <div className="cols" style={{ marginTop: 0 }}>
+          <KasolLogin onAuth={onAuth} go={go} />
+          <div className="panel">
+            <h4>Ringkasan pesanan</h4>
+            <p className="sub">{b.title}</p>
+            <div className="summary-row">
+              <span>Paket</span>
+              <b>{selectedPackageLabel(pkg, b)}</b>
+            </div>
+            <div className="summary-row">
+              <span>Isi</span>
+              <b>{isi}</b>
+            </div>
+            <div className="summary-row">
+              <span>Harga</span>
+              <b className={selectedPrice !== null ? "summary-price" : undefined}>
+                {catalogPriceLabel(catalog, entry, selectedPrice)}
+              </b>
+            </div>
+            <p style={{ color: "var(--muted)", fontSize: 13, lineHeight: 1.65, margin: "12px 0 0" }}>
+              Sesudah masuk, kamu langsung lanjut ke pembayaran di
+              halaman ini.
+            </p>
+            <p className="checkout-legal" style={{ marginTop: 12 }}>
+              Dengan membuat pesanan, kamu menyetujui{" "}
+              <button type="button" className="legal-link" onClick={() => go({ name: "legal", page: "syarat" })}>Syarat &amp; Ketentuan</button>{" "}
+              dan{" "}
+              <button type="button" className="legal-link" onClick={() => go({ name: "legal", page: "refund" })}>Kebijakan Refund</button>,
+              serta memahami{" "}
+              <button type="button" className="legal-link" onClick={() => go({ name: "legal", page: "privasi" })}>Kebijakan Privasi</button>.
+            </p>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="section">
+      <button type="button" className="back-link" onClick={() => go({ name: "detail", slug: b.slug })}>
+        ← {b.title}
+      </button>
+      <div style={{ marginTop: 8 }}>
+        <span className="eyebrow">Checkout</span>
+      </div>
+      <h1 className="sec" style={{ fontSize: "clamp(23px,3.1vw,32px)" }}>
+        Selesaikan pembelian
+      </h1>
+      <div className="flow">
+        <span className="fstep on">
+          <span className="fdot">1</span>Akun Kasol
+        </span>
+        <span className="fline" />
+        <span className="fstep on">
+          <span className="fdot">2</span>Bayar
+        </span>
+      </div>
+      <form onSubmit={submit} className="cols" noValidate>
+        <div style={{ display: "grid", gap: 18 }}>
+          <div className="panel">
+            <h4>Akun Kasol terhubung</h4>
+            <p className="sub" style={{ marginBottom: 0 }}>
+              Pembelian ini dicatat atas <b style={{ color: "var(--ink)" }}>{account.name}</b>{" "}
+              · WA {account.whatsappMasked}. Akses belajar terbuka untuk akun
+              ini sesudah admin memverifikasi pembayaran.
+            </p>
+          </div>
+          {!catalog.isPending && !canCheckout && (
+            <p className="alert" role="alert" style={{ margin: 0 }}>
+              {!catalog.data?.reachable
+                ? "Harganya lagi belum bisa ditampilkan. Coba lagi sebentar ya."
+                : !entry || entry.status !== "tampil"
+                  ? "Blueprint ini belum ditampilkan untuk dijual, jadi checkout belum dibuka."
+                  : "Harga paket terpilih belum tersedia. Kembali ke detail untuk memilih paket lain, atau coba lagi nanti."}
+            </p>
+          )}
+          {/* Satu form kode universal: referral / promo / diskon
+              dalam satu kolom, sama seperti aplikasi Kasir Solo
+              lain. Form promo dan referral terpisah yang lama
+              sudah dibuang; kode terpakai tampil sebagai daftar
+              dan tetap dikirim terpisah ke server saat create. */}
+          <div className="panel">
+            <h4>Kode referral / promo / diskon</h4>
+            <p className="sub">
+              Punya kode referral? Pakai di pembelian pertama dan dapat
+              diskon 5%. Kode promo/diskon berlaku sesuai ketentuan kode
+              itu. Kode bisa dipakai berurutan, misalnya promo lalu
+              referral — potongannya dicek langsung untuk paket terpilih
+              dan ringkasan pesanan langsung menyesuaikan.
+            </p>
+            <label className="field-label" htmlFor="kode-universal">
+              Kode referral / promo / diskon (opsional)
+            </label>
+            <div className="promo-row">
+              <input
+                id="kode-universal"
+                className="input promo-input"
+                value={codeInput}
+                onChange={(e) => {
+                  setCodeInput(e.target.value.toUpperCase());
+                  setCodeError("");
+                }}
+                onKeyDown={(e) => {
+                  /* Enter di kolom kode = Pakai kode, bukan membuat pesanan. */
+                  if (e.key === "Enter") {
+                    e.preventDefault();
+                    submitCode();
+                  }
+                }}
+                {...FIELDS.kodeUniversal.code}
+                autoComplete="off"
+                autoCorrect="off"
+                autoCapitalize="characters"
+                spellCheck={false}
+                placeholder="Masukkan kode"
+                aria-describedby={codeError ? "kode-universal-error" : undefined}
+                aria-invalid={codeError ? true : undefined}
+              />
+              <button
+                type="button"
+                className="btn btn-deep promo-apply"
+                disabled={!codeInput.trim() || applyCode.isPending || !canCheckout}
+                onClick={submitCode}
+              >
+                {applyCode.isPending ? "Mengecek…" : "Pakai kode"}
+              </button>
+            </div>
+            {account?.referralCode &&
+              codeInput.trim() !== "" &&
+              codeInput.trim().toUpperCase() ===
+                account.referralCode.trim().toUpperCase() && (
+                <p className="proof-note ref-own-hint" role="note">
+                  Ini kode referral milikmu sendiri — tidak bisa dipakai
+                  untuk pesananmu sendiri. Kosongkan saja kolomnya ya.
+                </p>
+              )}
+            {promoApplied && (
+              <p className="promo-applied" role="status">
+                <span>
+                  Promo <b>{promoApplied.promoCode}</b> terpakai ✓ — potongan{" "}
+                  <b className="promo-discount-text">
+                    −{rupiah(promoApplied.discountAmount)}
+                  </b>{" "}
+                  dari {rupiah(promoApplied.originalAmount)}.
+                </span>
+                <button
+                  type="button"
+                  className="pay-copy promo-remove"
+                  disabled={removePromo.isPending}
+                  onClick={() => removePromo.mutate()}
+                >
+                  {removePromo.isPending ? "Mengecek ulang…" : "Hapus promo"}
+                </button>
+              </p>
+            )}
+            {referralApplied && (
+              <p className="promo-applied" role="status">
+                <span>
+                  Kode referral <b>{referralApplied.referralCode}</b> terpakai
+                  ✓ — diskon referral 5%{" "}
+                  <b className="promo-discount-text">
+                    −{rupiah(referralApplied.referralDiscount)}
+                  </b>{" "}
+                  dari {rupiah(referralApplied.originalAmount)}, total bayar{" "}
+                  <b>{rupiah(referralApplied.finalAmount)}</b>.
+                </span>
+                <button
+                  type="button"
+                  className="pay-copy promo-remove"
+                  onClick={() => {
+                    setReferralApplied(null);
+                    setCodeError("");
+                  }}
+                >
+                  Hapus kode
+                </button>
+              </p>
+            )}
+            {codeError ? (
+              <p
+                className="alert"
+                role="alert"
+                id="kode-universal-error"
+                style={{ marginTop: 12 }}
+              >
+                {codeError}
+              </p>
+            ) : (
+              !promoApplied &&
+              !referralApplied && (
+                <p className="proof-note">
+                  Kosongkan saja kalau tidak punya kode — harga paket tetap
+                  seperti di ringkasan.
+                </p>
+              )
+            )}
+          </div>
+          <div className="panel">
+            <h4>Metode pembayaran</h4>
+            <p className="sub">
+              Bayar ke QRIS/rekening di bawah ini, buat pesanannya, lalu
+              upload bukti bayarnya di halaman Blueprint Saya — sesudah
+              pembayaranmu terverifikasi, blueprint langsung terbuka.
+            </p>
+            {paymentMethods.isPending ? (
+              <p className="sub" aria-live="polite">
+                Memuat data pembayaran…
+              </p>
+            ) : !payCfg?.reachable ? (
+              <p className="alert" role="alert">
+                Tujuan pembayarannya lagi belum bisa ditampilkan.{" "}
+                <button
+                  type="button"
+                  className="pay-retry"
+                  onClick={() => paymentMethods.refetch()}
+                >
+                  Coba lagi
+                </button>
+              </p>
+            ) : !anyPaymentAvailable ? (
+              <p className="alert" role="alert">
+                Pembayaran lagi belum tersedia, jadi pesanan belum bisa dibuat.
+                Coba lagi nanti ya.
+              </p>
+            ) : null}
+            <div className="pay-tabs" role="tablist" aria-label="Metode pembayaran">
+              <button
+                type="button"
+                role="tab"
+                id="pay-tab-qris"
+                aria-selected={payment === "qris"}
+                aria-controls="pay-panel"
+                className={`pay-tab${payment === "qris" ? " on" : ""}`}
+                disabled={!qrisAvailable}
+                onClick={() => setPayment("qris")}
+              >
+                QRIS{!qrisAvailable && payCfg?.reachable ? " · belum tersedia" : ""}
+              </button>
+              <button
+                type="button"
+                role="tab"
+                id="pay-tab-transfer"
+                aria-selected={payment === "transfer_bank"}
+                aria-controls="pay-panel"
+                className={`pay-tab${payment === "transfer_bank" ? " on" : ""}`}
+                disabled={!transferAvailable}
+                onClick={() => setPayment("transfer_bank")}
+              >
+                Transfer bank
+                {!transferAvailable && payCfg?.reachable ? " · belum tersedia" : ""}
+              </button>
+            </div>
+            <div
+              className="pay-detail"
+              role="tabpanel"
+              id="pay-panel"
+              aria-labelledby={payment === "qris" ? "pay-tab-qris" : "pay-tab-transfer"}
+            >
+              {payment === "qris" ? (
+                qrisAvailable && payCfg ? (
+                  <>
+                    {payCfg.qris.imageUrl ? (
+                      <img
+                        className="pay-qr"
+                        src={payCfg.qris.imageUrl}
+                        alt="QRIS pembayaran Ide Bisnis"
+                        loading="lazy"
+                      />
+                    ) : null}
+                    <p className="pay-detail-line">
+                      Scan dari e-wallet / m-banking apa pun
+                      {payCfg.qris.receiverName ? (
+                        <>
+                          {" "}· a.n. <b>{payCfg.qris.receiverName}</b>
+                        </>
+                      ) : null}
+                    </p>
+                    {payCfg.qris.text ? (
+                      <>
+                        <p className="pay-detail-line">
+                          Teks QRIS: <code className="pay-code">{payCfg.qris.text}</code>
+                        </p>
+                        <button
+                          type="button"
+                          className="pay-copy"
+                          onClick={() => copyText("qris", payCfg.qris.text ?? "")}
+                        >
+                          {copied === "qris" ? "Tersalin ✓" : "Salin teks QRIS"}
+                        </button>
+                      </>
+                    ) : null}
+                  </>
+                ) : (
+                  <p className="pay-detail-line">
+                    QRIS lagi belum tersedia. Pilih metode lain ya.
+                  </p>
+                )
+              ) : transferAvailable && payCfg ? (
+                <>
+                  <p className="pay-detail-line">
+                    {payCfg.bankTransfer.bankName} · a.n.{" "}
+                    <b>{payCfg.bankTransfer.accountName}</b>
+                  </p>
+                  <p className="pay-account">{payCfg.bankTransfer.accountNumber}</p>
+                  <button
+                    type="button"
+                    className="pay-copy"
+                    onClick={() =>
+                      copyText("rekening", payCfg.bankTransfer.accountNumber ?? "")
+                    }
+                  >
+                    {copied === "rekening" ? "Tersalin ✓" : "Salin nomor rekening"}
+                  </button>
+                </>
+              ) : (
+                <p className="pay-detail-line">
+                  Transfer bank lagi belum tersedia. Pilih metode lain ya.
+                </p>
+              )}
+            </div>
+            <p className="proof-note">
+              Sudah bayar? Upload bukti bayarnya di halaman Blueprint Saya sesudah
+              pesanan dibuat — statusnya langsung menunggu verifikasi admin.
+            </p>
+            <label className="field-label" htmlFor="catatan">
+              Catatan (opsional)
+            </label>
+            <input
+              id="catatan"
+              className="input"
+              style={{ marginBottom: 0 }}
+              value={note}
+              onChange={(e) => setNote(e.target.value)}
+              {...FIELDS.createOrder.note}
+              autoComplete="off"
+              autoCorrect="off"
+              spellCheck={false}
+              placeholder="Mis. sudah punya akun kaki5"
+            />
+          </div>
+        </div>
+        <div className="panel" style={{ position: "sticky", top: 16 }}>
+          <h4>Ringkasan pesanan</h4>
+          <p className="sub">{b.title}</p>
+          <div className="summary-row">
+            <span>Paket</span>
+            <b>{selectedPackageLabel(pkg, b)}</b>
+          </div>
+          <div className="summary-row">
+            <span>Isi</span>
+            <b>{isi}</b>
+          </div>
+          {referralApplied ? (
+            <>
+              <div className="summary-row">
+                <span>Harga sebelum diskon</span>
+                <b>{rupiah(referralApplied.originalAmount)}</b>
+              </div>
+              {referralApplied.promoDiscount > 0 ? (
+                <div className="summary-row">
+                  <span>
+                    Potongan promo
+                    {promoApplied ? ` · ${promoApplied.promoCode}` : ""}
+                  </span>
+                  <b className="promo-discount-text">
+                    −{rupiah(referralApplied.promoDiscount)}
+                  </b>
+                </div>
+              ) : null}
+              <div className="summary-row">
+                <span>Diskon referral 5% · {referralApplied.referralCode}</span>
+                <b className="promo-discount-text">
+                  −{rupiah(referralApplied.referralDiscount)}
+                </b>
+              </div>
+              <div className="summary-row">
+                <span>Total bayar</span>
+                <b className="summary-price">
+                  {rupiah(referralApplied.finalAmount)}
+                </b>
+              </div>
+            </>
+          ) : promoApplied ? (
+            <>
+              <div className="summary-row">
+                <span>Harga sebelum diskon</span>
+                <b>{rupiah(promoApplied.originalAmount)}</b>
+              </div>
+              <div className="summary-row">
+                <span>Potongan promo · {promoApplied.promoCode}</span>
+                <b className="promo-discount-text">
+                  −{rupiah(promoApplied.discountAmount)}
+                </b>
+              </div>
+              <div className="summary-row">
+                <span>Total bayar</span>
+                <b className="summary-price">{rupiah(promoApplied.finalAmount)}</b>
+              </div>
+            </>
+          ) : (
+            <div className="summary-row">
+              <span>Harga</span>
+              <b className={selectedPrice !== null ? "summary-price" : undefined}>
+                {catalogPriceLabel(catalog, entry, selectedPrice)}
+              </b>
+            </div>
+          )}
+          <div className="summary-row">
+            <span>Metode bayar</span>
+            <b>
+              {!payCfg
+                ? "Memuat…"
+                : !payCfg.reachable
+                  ? "Belum bisa ditampilkan"
+                  : !anyPaymentAvailable
+                    ? "Belum tersedia"
+                    : payment === "qris"
+                      ? "QRIS"
+                      : `${payCfg.bankTransfer.bankName} · ${payCfg.bankTransfer.accountNumber}`}
+            </b>
+          </div>
+          <div className="summary-row">
+            <span>Bukti bayar</span>
+            <b>Upload di Blueprint Saya</b>
+          </div>
+          <div className="summary-row">
+            <span>Akses belajar</span>
+            <b>Terbuka sesudah terverifikasi admin</b>
+          </div>
+          {pkg !== "blueprint" && (
+            <div className="summary-row">
+              <span>Lisensi bundle {b.appName}</span>
+              <b>Mengikuti ketentuan aplikasi {b.appName}</b>
+            </div>
+          )}
+          {error && (
+            <p className="alert" role="alert" style={{ marginTop: 14 }}>
+              {error}
+            </p>
+          )}
+          <button
+            type="submit"
+            className="btn btn-lime"
+            style={{ width: "100%", marginTop: 18 }}
+            disabled={create.isPending || !selectedAvailable || !canCheckout}
+          >
+            {create.isPending
+              ? "Mengirim…"
+              : catalog.isPending || !payCfg
+                ? "Memuat katalog & pembayaran…"
+                : !canCheckout
+                  ? "Belum bisa dibeli"
+                  : !anyPaymentAvailable
+                    ? "Pembayaran belum tersedia"
+                    : "Buat Pesanan & Bayar →"}
+          </button>
+          <div className="checkout-certainty">
+            <p>
+              <b>Sesudah bayar:</b> upload bukti bayar di Blueprint Saya, admin
+              memverifikasi manual. Kami belum menjanjikan batas waktu verifikasi
+              tertentu — status pesananmu bisa dipantau kapan pun di Blueprint
+              Saya, dan akses terbuka begitu terverifikasi.
+            </p>
+            <p>
+              <b>Refund ringkas:</b> sesudah akses terbuka pada dasarnya tidak
+              dapat dikembalikan. Keadaan seperti pembayaran dobel/kelebihan
+              bayar, akses gagal dibuka dan tidak teratasi, atau kesalahan
+              penagihan kami dapat diajukan via WhatsApp admin dengan kode
+              pesanan dan ditinjau per kasus.
+            </p>
+          </div>
+          <p style={{ color: "var(--muted)", fontSize: 14, lineHeight: 1.65, margin: "12px 0 0" }}>
+            {pkg === "blueprint"
+              ? "Paket ini tidak termasuk lisensi aplikasi. Total di atas adalah harga yang tercatat untuk pesananmu."
+              : `Total di atas adalah harga yang tercatat untuk pesananmu. Lisensi dan aktivasi ${b.appName} mengikuti ketentuan aplikasi tersebut.${pkg === "blueprint_app_template" ? ` Template SOP ${b.title} dibuka di web sesudah terverifikasi, termasuk fitur edit dokumennya — tambah/hapus poin, simpan versi sendiri di akunmu, unduh PDF versi editmu; data produk/menu di ${b.appName} tetap kamu isi sendiri di aplikasinya.` : ""}`}
+          </p>
+          <p className="checkout-legal">
+            Dengan membuat pesanan, kamu menyetujui{" "}
+            <button
+              type="button"
+              onClick={() => go({ name: "legal", page: "syarat" })}
+            >
+              Syarat &amp; Ketentuan
+            </button>{" "}
+            dan{" "}
+            <button
+              type="button"
+              onClick={() => go({ name: "legal", page: "refund" })}
+            >
+              Kebijakan Refund
+            </button>
+            , serta memahami{" "}
+            <button
+              type="button"
+              onClick={() => go({ name: "legal", page: "privasi" })}
+            >
+              Kebijakan Privasi
+            </button>
+            .
+          </p>
+        </div>
+      </form>
+    </div>
+  );
+}
+
+/* Tombol smart bukti bayar di kartu Blueprint Saya (keputusan pemilik
+   2026-12-11, posisi 2026-12-13): area upload besar di kartu diganti
+   satu tombol di blok kiri baris aksi yang label + warnanya berubah
+   mengikuti konteks pesanan (Upload bukti bayar / Bukti terkirim /
+   Bukti terverifikasi); detail konfirmasi bayar (status, upload/ganti
+   bukti) dibuka sebagai modal. Pola tombol smart yang sama dengan
+   kaki5 purchase.js. */
+function proofSmartState(order: Order): {
+  label: string;
+  tone: "need" | "sent" | "rejected" | "done";
+  aria: string;
+} {
+  const title = bySlug(order.blueprintSlug).title;
+  if (order.status === "terverifikasi") {
+    return order.proof
+      ? {
+          label: "Bukti terverifikasi ✓",
+          tone: "done",
+          aria: `Lihat detail pembayaran ${title} yang sudah terverifikasi`,
+        }
+      : {
+          label: "Pembayaran terverifikasi ✓",
+          tone: "done",
+          aria: `Lihat detail pembayaran ${title} yang sudah terverifikasi`,
+        };
+  }
+  if (order.status === "dibatalkan") {
+    return {
+      label: "Pesanan dibatalkan",
+      tone: "rejected",
+      aria: `Lihat detail pesanan ${title} yang dibatalkan`,
+    };
+  }
+  if (order.status === "ditolak") {
+    return {
+      label: order.proof ? "Upload ulang bukti" : "Upload bukti bayar",
+      tone: "rejected",
+      aria: `Pesanan ${title} ditolak — buka konfirmasi pembayaran untuk upload bukti baru`,
+    };
+  }
+  return order.proof
+    ? {
+        label: "Bukti terkirim ✓",
+        tone: "sent",
+        aria: `Bukti bayar ${title} sudah terkirim — lihat detail konfirmasi pembayaran`,
+      }
+    : {
+        label: "Upload bukti bayar",
+        tone: "need",
+        aria: `Upload bukti bayar ${title} untuk konfirmasi pembayaran`,
+      };
+}
+
+/* Chip status + satu baris status ringkas di kartu Blueprint Saya
+   (rapikan layout 2026-12-12): chip di kanan judul, baris status di
+   atas tombol aksi. Label mengikuti status pesanan nyata; baris
+   status menyebut langkah berikutnya tanpa narasi panjang. */
+function orderChip(order: Order): {
+  label: string;
+  tone: "ok" | "wait" | "need" | "off";
+  line: string;
+} {
+  if (order.status === "terverifikasi") {
+    return { label: "Akses terbuka", tone: "ok", line: "Pembayaran terverifikasi." };
+  }
+  if (order.status === "dibatalkan") {
+    return { label: "Dibatalkan", tone: "off", line: "Pesanan ini sudah dibatalkan." };
+  }
+  if (order.status === "ditolak") {
+    return {
+      label: "Ditolak",
+      tone: "off",
+      line: "Upload bukti baru untuk verifikasi ulang.",
+    };
+  }
+  if (order.status === "menunggu_pembayaran") {
+    return {
+      label: "Menunggu pembayaran",
+      tone: "need",
+      line: order.proof
+        ? "Bukti terkirim — menunggu verifikasi admin."
+        : "Belum ada bukti bayar — upload untuk verifikasi.",
+    };
+  }
+  return {
+    label: "Menunggu verifikasi",
+    tone: "wait",
+    line: order.proof
+      ? "Bukti terkirim — menunggu verifikasi admin."
+      : "Menunggu verifikasi admin.",
+  };
+}
+
+function PaymentConfirmModal({
+  order,
+  accountName,
+  token,
+  onClose,
+}: {
+  order: Order;
+  accountName: string;
+  token: string;
+  onClose: () => void;
+}) {
+  const queryClient = useQueryClient();
+  const b = bySlug(order.blueprintSlug);
+  const [file, setFile] = useState<File | null>(null);
+  const [error, setError] = useState("");
+  const [saved, setSaved] = useState(false);
+  const verified = order.status === "terverifikasi";
+  const cancelled = order.status === "dibatalkan";
+  /* Koreksi pemilik 2026-12-11: tujuan pembayaran (gambar QRIS /
+     nomor rekening) tidak ditampilkan lagi di modal ini untuk metode
+     apa pun — cukup metode pembayarannya saja. Tujuan pembayaran
+     tetap tampil di halaman checkout saat pengguna mau bayar.
+     Sebagai gantinya ada tombol Konfirmasi via WhatsApp ke nomor
+     admin dari kontak situs (site_content.site.whatsapp lewat aksi
+     getPaymentMethods) dengan pesan terisi otomatis dari field
+     pesanan yang nyata; tombol disembunyikan sesudah terverifikasi/
+     dibatalkan, dan nonaktif jujur bila nomor admin belum ada. */
+  const paymentMethods = useQuery({
+    queryKey: ["payment-methods"],
+    queryFn: () => api.getPaymentMethods({}),
+    enabled: !verified && !cancelled,
+  });
+  const adminWhatsapp = paymentMethods.data?.adminWhatsapp ?? null;
+  const waMessage =
+    `Halo admin, saya ${accountName} sudah membayar blueprint ${b.title} ` +
+    `paket ${packageName(order.package)}` +
+    (order.amount !== null ? ` sebesar ${rupiah(order.amount)}` : "") +
+    `. Kode pesanan: ${order.orderRef}. ` +
+    (order.proof || saved
+      ? "Bukti bayar sudah saya upload di halaman Blueprint Saya. "
+      : "Bukti bayar saya upload di halaman Blueprint Saya. ") +
+    "Mohon diverifikasi, terima kasih.";
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") onClose();
+    };
+    document.addEventListener("keydown", onKey);
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      document.removeEventListener("keydown", onKey);
+      document.body.style.overflow = prevOverflow;
+    };
+  }, [onClose]);
+  const upload = useMutation({
+    mutationFn: async () => {
+      if (!file) throw new Error("Pilih file bukti bayar dulu ya.");
+      return api.uploadPaymentProof({
+        sessionToken: token,
+        orderId: order.id,
+        proof: await proofPayload(file),
+      });
+    },
+    onSuccess: () => {
+      setFile(null);
+      setError("");
+      setSaved(true);
+      queryClient.invalidateQueries({ queryKey: ["state"] });
+    },
+    onError: (e) =>
+      setError(e instanceof Error ? e.message : "Upload bukti gagal. Coba lagi."),
+  });
+  return (
+    <div className="ws-modal-backdrop pb-safe" onClick={onClose}>
+      <div
+        className={`ws-modal pay-modal${!verified && !cancelled ? " has-foot" : ""}`}
+        role="dialog"
+        aria-modal="true"
+        aria-label={`Detail konfirmasi pembayaran ${b.title}`}
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div className="ws-modal-head">
+          <span className="eyebrow">Konfirmasi pembayaran</span>
+          <button
+            type="button"
+            className="ws-modal-close tooltip-below"
+            aria-label="Tutup detail konfirmasi pembayaran"
+            data-tooltip="Tutup"
+            autoFocus
+            onClick={onClose}
+          >
+            ×
+          </button>
+        </div>
+        <h4>{b.title}</h4>
+        <div className="summary-row">
+          <span>Kode pesanan</span>
+          <b>{order.orderRef}</b>
+        </div>
+        <div className="summary-row">
+          <span>Paket</span>
+          <b>{packageName(order.package)}</b>
+        </div>
+        {(order.promoDiscount > 0 || order.referralDiscount > 0) &&
+        order.amountBeforeDiscount !== null ? (
+          <>
+            <div className="summary-row">
+              <span>Harga sebelum diskon</span>
+              <b>{rupiah(order.amountBeforeDiscount)}</b>
+            </div>
+            {order.promoDiscount > 0 ? (
+              <div className="summary-row">
+                <span>Potongan promo{order.promoCode ? ` · ${order.promoCode}` : ""}</span>
+                <b className="promo-discount-text">−{rupiah(order.promoDiscount)}</b>
+              </div>
+            ) : null}
+            {order.referralDiscount > 0 ? (
+              <div className="summary-row">
+                <span>
+                  Diskon referral 5%
+                  {order.referralCode ? ` · ${order.referralCode}` : ""}
+                </span>
+                <b className="promo-discount-text">
+                  −{rupiah(order.referralDiscount)}
+                </b>
+              </div>
+            ) : null}
+          </>
+        ) : null}
+        <div className="summary-row">
+          <span>Total pesanan</span>
+          <b>{order.amount !== null ? rupiah(order.amount) : "Belum terkonfirmasi"}</b>
+        </div>
+        {order.bundleApp && (
+          <div className="summary-row">
+            <span>Bundle aplikasi</span>
+            <b>{order.bundleApp} · lisensi mengikuti ketentuan aplikasinya</b>
+          </div>
+        )}
+        <div className="summary-row">
+          <span>Metode pembayaran</span>
+          <b>{order.paymentMethod === "qris" ? "QRIS" : "Transfer bank"}</b>
+        </div>
+        <div className="summary-row">
+          <span>Status</span>
+          <b>{statusLabel(order.status)}</b>
+        </div>
+        <div className="summary-row">
+          <span>Diajukan</span>
+          <b>
+            {new Date(order.createdAt).toLocaleDateString("id-ID", {
+              day: "numeric",
+              month: "short",
+              year: "numeric",
+            })}
+          </b>
+        </div>
+        <span className="field-label" style={{ marginTop: 16 }}>
+          Bukti bayar
+        </span>
+        {verified || cancelled ? (
+          order.proof ? (
+            <p className="proof-status">
+              {verified ? "Bukti bayar terverifikasi ✓" : "Bukti bayar tersimpan"} ·{" "}
+              {order.proof.fileName}
+              {order.proof.url ? (
+                <>
+                  {" "}·{" "}
+                  <a href={order.proof.url} target="_blank" rel="noreferrer">
+                    Lihat bukti
+                  </a>
+                </>
+              ) : null}
+            </p>
+          ) : (
+            <p className="proof-status">
+              {verified
+                ? "Pembayaran pesanan ini sudah terverifikasi admin."
+                : "Pesanan ini sudah dibatalkan."}
+            </p>
+          )
+        ) : (
+          <>
+            <ProofUpload
+              id={`bukti-${order.id}`}
+              file={file}
+              onChange={(f) => {
+                setFile(f);
+                setSaved(false);
+              }}
+              existing={order.proof}
+              compact
+            />
+            {order.status === "ditolak" && !file && (
+              <p className="proof-note">
+                Pesanan ini ditolak admin. Upload bukti bayar baru — pesanan
+                kembali menunggu verifikasi sesudah bukti masuk.
+              </p>
+            )}
+            {!order.proof && !file && order.status !== "ditolak" && (
+              <p className="proof-note">
+                Pesanan ini belum ada bukti bayarnya. Upload screenshot struk{" "}
+                {order.paymentMethod === "qris" ? "QRIS" : "transfer"}-mu biar
+                admin bisa memverifikasinya.
+              </p>
+            )}
+              {saved && !file && (
+              <p className="proof-status" role="status">
+                Bukti bayar tersimpan ✓ — menunggu verifikasi admin.
+              </p>
+            )}
+            {error && (
+              <p className="alert" role="alert" style={{ marginTop: 10 }}>
+                {error}
+              </p>
+            )}
+          </>
+        )}
+        {!verified && !cancelled && (
+          <div className="pay-modal-foot">
+            {adminWhatsapp ? (
+              <a
+                className="btn btn-wa"
+                href={`https://wa.me/${adminWhatsapp}?text=${encodeURIComponent(waMessage)}`}
+                target="_blank"
+                rel="noreferrer"
+                aria-label={`Konfirmasi pembayaran ${b.title} via WhatsApp ke admin`}
+              >
+                <svg
+                  width="20"
+                  height="20"
+                  viewBox="0 0 24 24"
+                  fill="currentColor"
+                  aria-hidden="true"
+                  focusable="false"
+                >
+                  <path d="M17.472 14.382c-.297-.149-1.758-.867-2.03-.967-.273-.099-.471-.148-.67.15-.197.297-.767.966-.94 1.164-.173.199-.347.223-.644.075-.297-.15-1.255-.463-2.39-1.475-.883-.788-1.48-1.761-1.653-2.059-.173-.297-.018-.458.13-.606.134-.133.298-.347.446-.52.149-.174.198-.298.298-.497.099-.198.05-.371-.025-.52-.075-.149-.669-1.612-.916-2.207-.242-.579-.487-.5-.669-.51-.173-.008-.371-.01-.57-.01-.198 0-.52.074-.792.372-.272.297-1.04 1.016-1.04 2.479 0 1.462 1.065 2.875 1.213 3.074.149.198 2.096 3.2 5.077 4.487.709.306 1.262.489 1.694.625.712.227 1.36.195 1.871.118.571-.085 1.758-.719 2.006-1.413.248-.694.248-1.289.173-1.413-.074-.124-.272-.198-.57-.347m-5.421 7.403h-.004a9.87 9.87 0 0 1-5.031-1.378l-.361-.214-3.741.982.998-3.648-.235-.374a9.86 9.86 0 0 1-1.51-5.26c.001-5.45 4.436-9.884 9.888-9.884 2.64 0 5.122 1.034 6.988 2.898a9.825 9.825 0 0 1 2.893 6.994c-.003 5.45-4.437 9.884-9.885 9.884m8.413-18.297A11.815 11.815 0 0 0 12.05 0C5.495 0 .16 5.335.157 11.892c0 2.002.547 1.998.9 3.01l-.586 2.135 2.335-.612a11.854 11.854 0 0 0 10.683 2.09h.005c6.554 0 11.89-5.336 11.893-11.893a11.821 11.821 0 0 0-3.48-8.413Z" />
+                </svg>
+                Konfirmasi via WhatsApp
+              </a>
+            ) : (
+              <>
+                <button type="button" className="btn btn-wa" disabled>
+                  Konfirmasi via WhatsApp
+                </button>
+                <p className="proof-note" aria-live="polite">
+                  {paymentMethods.isPending
+                    ? "Memuat nomor WhatsApp admin…"
+                    : "Nomor WhatsApp admin belum tersedia — bukti bayarmu tetap bisa diupload di sini untuk diverifikasi admin."}
+                </p>
+              </>
+            )}
+            {/* Tanpa tombol Tutup bawah (keputusan pemilik 2026-12-12):
+                menutup modal lewat × di header, ketuk latar, atau Esc.
+                Footer sticky: tombol WhatsApp (dan Kirim bukti bayar
+                saat ada file) selalu terlihat utuh di bawah area
+                scroll modal, tidak terpotong tepi bawah. */}
+            {file && (
+              <button
+                type="button"
+                className="btn btn-deep btn-sm pay-upload-btn"
+                disabled={upload.isPending}
+                onClick={() => upload.mutate()}
+              >
+                {upload.isPending
+                  ? "Mengupload…"
+                  : order.proof
+                    ? "Simpan bukti baru"
+                    : "Kirim bukti bayar"}
+              </button>
+            )}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+/* Kartu program referral di dashboard Blueprint Saya (keputusan
+   pemilik 2026-12-13): diskon pemakai kode 5% pembelian pertama;
+   fee mitra bertingkat per bulan kalender dari item terverifikasi
+   bulan itu — Bronze 1–10 item 8%, Silver 11–50 item 10%, Gold
+   51+ item 15% — persen tier final berlaku ke semua item bulan
+   itu, tier reset tiap bulan, cap Rp300.000 per item, pencairan
+   mitra maksimal tanggal 7 bulan berikutnya. Pengguna biasa yang
+   belum jadi mitra fee-nya 8% tetap, cap sama, pencairan maksimal
+   tanggal 14 bulan berikutnya. Minimal pencairan Rp100.000, kode
+   sendiri tidak bisa dipakai (ditegakkan server). Kode referral selalu tampil
+   dan mudah disalin; angka penjualan/fee hanya tampil bila server
+   sudah membacanya dari Control (statsAvailable) — selain itu
+   kartunya jujur menyatakan datanya belum terbaca, bukan nol. */
+const REFERRAL_TIER_ROWS = [
+  { tier: 1, name: "Bronze", range: "1–10 item/bulan", pct: 8 },
+  { tier: 2, name: "Silver", range: "11–50 item/bulan", pct: 10 },
+  { tier: 3, name: "Gold", range: "51+ item/bulan", pct: 15 },
+] as const;
+
+function ReferralCard({
+  referral,
+}: {
+  referral: NonNullable<State["referral"]>;
+}) {
+  const [copied, setCopied] = useState<"code" | "link" | null>(null);
+  const copy = async (kind: "code" | "link", value: string) => {
+    try {
+      await navigator.clipboard.writeText(value);
+      setCopied(kind);
+      window.setTimeout(() => setCopied(null), 2500);
+    } catch {
+      setCopied(null);
+    }
+  };
+  const link = `${PUBLIC_SITE_URL}/?ref=${encodeURIComponent(referral.code)}`;
+  const sales = referral.verifiedSales;
+  const monthItems = referral.monthItems;
+  const tierStart =
+    referral.tier === 3 ? 51 : referral.tier === 2 ? 11 : 0;
+  const progressPct =
+    monthItems !== null && referral.nextTierAt !== null
+      ? Math.min(
+          100,
+          Math.round(
+            ((monthItems - tierStart) / (referral.nextTierAt - tierStart)) *
+              100,
+          ),
+        )
+      : null;
+  const readyForPayout =
+    referral.feeReady !== null && referral.feeReady >= referral.payoutMin;
+  return (
+    <section className="ref-card" aria-label="Program referral saya">
+      <div className="ref-head">
+        <span className="ref-head-icon" aria-hidden="true">
+          <svg
+            viewBox="0 0 24 24"
+            width="22"
+            height="22"
+            fill="none"
+            stroke="currentColor"
+            strokeWidth="2"
+            strokeLinecap="round"
+            strokeLinejoin="round"
+          >
+            <line x1="19" y1="5" x2="5" y2="19" />
+            <circle cx="6.5" cy="6.5" r="2.5" />
+            <circle cx="17.5" cy="17.5" r="2.5" />
+          </svg>
+        </span>
+        <h4>Program Referral</h4>
+        {referral.statsAvailable && referral.tier !== null ? (
+          <span className="ref-tier-badge">
+            Tier {referral.tier} · Fee {referral.tierPct}%
+          </span>
+        ) : (
+          <span className="ref-tier-badge">Fee 8% · 10% · 15%</span>
+        )}
+      </div>
+      <p className="ref-lead">
+        Bagikan blueprint dengan kodemu — pembeli dapat diskon 5% untuk
+        pembelian pertamanya, dan setiap item terverifikasi yang memakai
+        kodemu menghasilkan fee untukmu.
+      </p>
+      <div className="ref-code-row">
+        <span className="ref-code" aria-label={`Kode referral kamu ${referral.code}`}>
+          {referral.code}
+        </span>
+        <div className="ref-code-actions">
+          <button
+            type="button"
+            className="btn btn-deep btn-sm"
+            onClick={() => void copy("code", referral.code)}
+          >
+            {copied === "code" ? "Kode tersalin ✓" : "Salin kode"}
+          </button>
+          <button
+            type="button"
+            className="btn btn-ghost btn-sm"
+            onClick={() => void copy("link", link)}
+          >
+            {copied === "link" ? "Tautan tersalin ✓" : "Salin tautan referral"}
+          </button>
+        </div>
+      </div>
+      <div className="ref-tiers" role="list" aria-label="Tingkatan fee referral">
+        {REFERRAL_TIER_ROWS.map((row) => (
+          <div
+            key={row.tier}
+            role="listitem"
+            className={`ref-tier${
+              referral.statsAvailable && referral.tier === row.tier
+                ? " active"
+                : ""
+            }`}
+          >
+            <span className="ref-tier-name">
+              {row.name}
+              {referral.statsAvailable && referral.tier === row.tier
+                ? " · tier kamu"
+                : ""}
+            </span>
+            <b className="ref-tier-pct">{row.pct}%</b>
+            <span className="ref-tier-range">{row.range} terverifikasi</span>
+          </div>
+        ))}
+      </div>
+      {referral.statsAvailable && sales !== null ? (
+        <>
+          {referral.nextTierAt !== null && progressPct !== null && monthItems !== null ? (
+            <div className="ref-progress">
+              <div className="ref-progress-row">
+                <span>
+                  {monthItems} dari {referral.nextTierAt} item bulan ini
+                  menuju tier berikutnya
+                </span>
+                <b>{progressPct}%</b>
+              </div>
+              <div
+                className="bar"
+                role="progressbar"
+                aria-valuenow={progressPct}
+                aria-valuemin={0}
+                aria-valuemax={100}
+                aria-label={`Progress menuju tier berikutnya ${progressPct} persen`}
+              >
+                <i style={{ width: `${progressPct}%` }} />
+              </div>
+            </div>
+          ) : (
+            <p className="ref-note">
+              Tier bulan ini ditentukan item terverifikasi bulan berjalan;
+              persen tier finalnya berlaku ke semua item bulan ini.
+            </p>
+          )}
+          <div className="ref-stats">
+            <div className="ref-stat">
+              <span>Penjualan terverifikasi</span>
+              <b>{sales}</b>
+            </div>
+            <div className="ref-stat">
+              <span>Fee terkumpul</span>
+              <b>{referral.feeAccrued !== null ? rupiah(referral.feeAccrued) : "—"}</b>
+            </div>
+            <div className="ref-stat">
+              <span>Fee belum siap cair</span>
+              <b>{referral.feePending !== null ? rupiah(referral.feePending) : "—"}</b>
+            </div>
+          </div>
+          <div className="ref-fee-hero">
+            <span>Fee siap cair</span>
+            <b className="ref-fee-value">
+              {referral.feeReady !== null ? rupiah(referral.feeReady) : "—"}
+            </b>
+            <p>
+              {referral.feeReady === null
+                ? "Rincian fee siap cair lagi belum bisa ditampilkan."
+                : readyForPayout
+                  ? `Sudah mencapai minimal pencairan ${rupiah(referral.payoutMin)} — ajukan dari portal mitra, cair maksimal tanggal 7 bulan berikutnya untuk mitra (tanggal 14 untuk pengguna biasa).`
+                  : `Pencairan diajukan dari portal mitra bila fee siap sudah mencapai minimal ${rupiah(referral.payoutMin)}.`}
+            </p>
+          </div>
+        </>
+      ) : (
+        <div className="ref-unavailable" role="note">
+          <b>Angka penjualan & fee referralmu lagi belum bisa ditampilkan.</b>
+          <p>
+            Jumlah penjualan, tier kamu saat ini, dan fee-mu akan tampil
+            di sini — kosongnya angka ini bukan berarti nol. Kodemu tetap
+            aktif: pembelian terverifikasi lewat kodemu tetap tercatat
+            dan fee-nya tetap dihitung untukmu.
+          </p>
+        </div>
+      )}
+      <ul className="ref-rules">
+        <li>Pembeli yang memakai kodemu dapat diskon 5% pembelian pertama.</li>
+        <li>
+          Tier mitra dihitung ulang tiap bulan dari item terverifikasi bulan
+          itu; persen tier final berlaku ke semua item bulan tersebut.
+        </li>
+        <li>Fee maksimal {rupiah(referral.feeCap)} per item.</li>
+        <li>
+          Pencairan dari portal mitra, minimal {rupiah(referral.payoutMin)},
+          maksimal tanggal 7 bulan berikutnya untuk mitra dan tanggal 14
+          untuk pengguna biasa (fee pengguna biasa 8% tetap).
+        </li>
+        <li>Kode referral tidak bisa dipakai untuk pesananmu sendiri.</li>
+      </ul>
+    </section>
+  );
+}
+
+function PercentIcon() {
+  return (
+    <svg
+      width="20"
+      height="20"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <line x1="19" y1="5" x2="5" y2="19" />
+      <circle cx="6.5" cy="6.5" r="2.5" />
+      <circle cx="17.5" cy="17.5" r="2.5" />
+    </svg>
+  );
+}
+
+function BookIcon() {
+  return (
+    <svg
+      width="22"
+      height="22"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <path d="M2 3h6a4 4 0 0 1 4 4v14a3 3 0 0 0-3-3H2z" />
+      <path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z" />
+    </svg>
+  );
+}
+
+function OrdersAlertIcon() {
+  return (
+    <svg
+      width="26"
+      height="26"
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <path d="M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z" />
+      <line x1="12" y1="9" x2="12" y2="13" />
+      <line x1="12" y1="17" x2="12.01" y2="17" />
+    </svg>
+  );
+}
+
+/* Avatar Akun Kasol: foto profil dari global_identities.avatar_url
+   (bucket avatars, disinkronkan server dari RPC account_my_profile)
+   bila ada; belum ada foto / foto gagal dimuat → fallback inisial
+   nama. Kegagalan diikat ke URL-nya supaya foto baru hasil sinkron
+   berkala tetap dicoba tampil. */
+function AccountAvatar({ account }: { account: Account }) {
+  const [failedUrl, setFailedUrl] = useState<string | null>(null);
+  const initial = account.name.trim().charAt(0).toUpperCase() || "A";
+  return (
+    <span className="account-avatar" aria-hidden="true">
+      {account.avatarUrl && failedUrl !== account.avatarUrl ? (
+        <img
+          src={account.avatarUrl}
+          alt=""
+          loading="lazy"
+          draggable={false}
+          onError={() => setFailedUrl(account.avatarUrl)}
+        />
+      ) : (
+        initial
+      )}
+    </span>
+  );
+}
+
+function Mine({
+  go,
+  account,
+  token,
+  onAuth,
+  orders,
+  ordersError,
+  ordersErrorKind,
+  onRetryOrders,
+  progress,
+  worksheet,
+  favoriteSlugs,
+  onToggleFavorite,
+  referral,
+}: {
+  go: (v: View) => void;
+  account: Account | null;
+  token: string;
+  onAuth: (token: string) => void;
+  orders: Order[];
+  ordersError: string | null;
+  ordersErrorKind: State["ordersErrorKind"];
+  onRetryOrders: () => Promise<unknown>;
+  progress: State["progress"];
+  worksheet: State["worksheet"];
+  favoriteSlugs: string[];
+  onToggleFavorite: (slug: string) => void;
+  referral: State["referral"];
+}) {
+  const queryClient = useQueryClient();
+  /* Tab kategori Blueprint Saya (keputusan pemilik 2026-12-12):
+     Blueprint Milikku / Favorit / Referral — satu kategori tampil
+     sekali waktu, hitungan tiap kategori jadi lencana di tabnya. */
+  const [mineTab, setMineTab] = useState<"milikku" | "favorit" | "referral">(
+    "milikku",
+  );
+  /* Pesanan yang detail konfirmasi bayarnya sedang dibuka (modal). */
+  const [payOrderId, setPayOrderId] = useState<string | null>(null);
+  const payOrder = orders.find((o) => o.id === payOrderId) ?? null;
+  /* Overlay pesanan belum terbaca (keputusan pemilik 2026-12-13):
+     kegagalan membaca pesanan dari server tampil sebagai overlay
+     di atas Blueprint Saya, bukan hanya bar peringatan inline.
+     Ditutup pengguna = tidak muncul lagi untuk kegagalan yang
+     sama (polling 30 detik tidak membukanya ulang); begitu data
+     pulih overlay hilang sendiri, dan kegagalan berikutnya
+     sesudah pulih menampilkannya lagi. Bar inline tetap ada
+     sesudah overlay ditutup supaya statusnya tidak tersembunyi. */
+  const ordersErrorKey =
+    ordersError && orders.length === 0
+      ? `${ordersErrorKind ?? "other"}:${ordersError}`
+      : null;
+  const [dismissedOrdersErrorKey, setDismissedOrdersErrorKey] = useState<
+    string | null
+  >(null);
+  const showOrdersOverlay =
+    ordersErrorKey !== null && dismissedOrdersErrorKey !== ordersErrorKey;
+  /* Data pulih = episode kegagalan selesai: lupakan penutupan
+     overlay, supaya kegagalan yang sama di kemudian hari
+     menampilkannya lagi. */
+  useEffect(() => {
+    if (ordersErrorKey === null && dismissedOrdersErrorKey !== null) {
+      setDismissedOrdersErrorKey(null);
+    }
+  }, [ordersErrorKey, dismissedOrdersErrorKey]);
+  const [retryingOrders, setRetryingOrders] = useState(false);
+  const retryOrders = async () => {
+    if (retryingOrders) return;
+    setRetryingOrders(true);
+    try {
+      await onRetryOrders();
+    } finally {
+      setRetryingOrders(false);
+    }
+  };
+  useEffect(() => {
+    if (!showOrdersOverlay) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setDismissedOrdersErrorKey(ordersErrorKey);
+    };
+    document.addEventListener("keydown", onKey);
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      document.removeEventListener("keydown", onKey);
+      document.body.style.overflow = prevOverflow;
+    };
+  }, [showOrdersOverlay, ordersErrorKey]);
+  const logout = useMutation({
+    mutationFn: () => api.logoutAccount({ sessionToken: token }),
+    onSuccess: () => {
+      onAuth("");
+      queryClient.invalidateQueries({ queryKey: ["state"] });
+    },
+    onError: () => {
+      onAuth("");
+      queryClient.invalidateQueries({ queryKey: ["state"] });
+    },
+  });
+  const owned = new Set(orders.map((o) => o.blueprintSlug));
+  const rec = BLUEPRINTS.find((b) => !owned.has(b.slug));
+  /* Kartu rekomendasi/ide pendamping bagian sendiri (keputusan
+     pemilik 2026-12-13): tidak lagi tercampur di grid Blueprint
+     Milikku, selalu selebar kolom di bawah daftar milikmu. */
+  const recCard = rec ? (
+    <article className="dash-card dash-rec">
+      <div className="dash-head">
+        <img className="thumb" src={rec.img} alt={rec.imgAlt} loading="lazy" draggable={false} />
+        <h4>{rec.title}</h4>
+        <span className="dash-chip wait">Ide pendamping</span>
+      </div>
+      <p className="dash-tagline">{rec.tagline}</p>
+      <div className="dash-actions">
+        <button
+          type="button"
+          className="btn btn-mine-primary dash-primary"
+          onClick={() => go({ name: "detail", slug: rec.slug })}
+        >
+          Lihat Blueprint
+        </button>
+      </div>
+    </article>
+  ) : null;
+
+  if (!account) {
+    return (
+      <div className="section account-page">
+        {/* Grid 2 kolom termasuk area judul (keputusan pemilik
+            2026-12-12): judul + deskripsi tetap di kolom kiri,
+            kartu info di bawahnya, form masuk bertukar ke kolom
+            kanan. Di layar sempit urutannya judul → form → info. */}
+        <div className="mine-login-grid">
+          <div className="mine-login-intro">
+            <span className="eyebrow">Blueprint Saya · Akun Kasol</span>
+            <h3 className="sec" style={{ fontSize: "clamp(23px,3.1vw,32px)" }}>
+              Masuk untuk membuka blueprintmu
+            </h3>
+            <p className="lead">
+              Blueprint yang kamu beli, favoritmu, dan progress belajar tersimpan di
+              akunmu — masuk dengan nomor WA dan PIN 6 digit.
+            </p>
+          </div>
+          <KasolLogin onAuth={onAuth} go={go} narasiTertukar />
+          <div className="mine-login-notes">
+            {/* Narasi ditukar dengan form kanan (keputusan pemilik
+                2026-12-13): kartu ini memakai narasi masuk yang
+                semula di form, form memakai subjudul singkat
+                WA + PIN tanpa judul. */}
+            <div className="step">
+              <h4>Masuk dengan Akun Kasol</h4>
+              <p>
+                Masuk dengan nomor WA + PIN Akun Kasolmu. Blueprint, favorit,
+                dan progress belajarmu nempel ke akun ini. Sesimu tersimpan di
+                perangkat ini, jadi kamu tidak perlu masuk lagi setiap membuka
+                halaman ini.
+              </p>
+            </div>
+            <div className="step">
+              <h4>Progress tidak hilang</h4>
+              <p>Checklist tiap bab tersimpan per akun, lanjut belajar dari perangkat mana pun.</p>
+            </div>
+            <div className="step">
+              <h4>Bundle mengikuti jenis ide</h4>
+              <p>Aplikasi bundle mengikuti jenis ide bisnisnya. Lisensi dan aktivasinya mengikuti ketentuan masing-masing aplikasi.</p>
+            </div>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="section account-page mine-dash">
+      {/* Rombak dashboard Blueprint Saya (keputusan pemilik
+          2026-12-13): kepala ringkas satu baris — avatar, sapaan,
+          nomor WA, tombol Keluar outline — bukan lagi eyebrow +
+          judul besar + bar akun full area bertumpuk. Di bawahnya
+          rel kiri sticky (ringkasan, tab vertikal, rekomendasi
+          terpisah) dan daftar isi di kolom utama; di HP relnya
+          melebur jadi urutan ringkasan → tab sebaris → isi →
+          rekomendasi. */}
+      <header className="mine-head">
+        <AccountAvatar account={account} />
+        <div className="mine-head-text">
+          <h3>Halo, {account.name.split(/\s+/)[0]} — lanjut belajar yuk</h3>
+          <p>
+            {account.name} · WA {account.whatsappMasked} · Akun Kasol terhubung
+          </p>
+        </div>
+        <button
+          type="button"
+          className="btn btn-mine-logout btn-sm"
+          disabled={logout.isPending}
+          onClick={() => logout.mutate()}
+        >
+          {logout.isPending ? "Keluar…" : "Keluar"}
+        </button>
+      </header>
+      <div className="mine-layout">
+        <aside className="mine-rail" aria-label="Ringkasan dan kategori blueprint saya">
+        {/* Ringkasan sekilas (rapikan 2026-12-12): angka nyata dari
+            pesanan + favorit akun ini; bila pesanan belum terbaca,
+            angkanya "—", bukan nol karangan. */}
+        <div className="mine-summary" aria-label="Ringkasan blueprint saya">
+          <div className="mine-stat">
+            <b>
+              {ordersError && orders.length === 0
+                ? "—"
+                : new Set(
+                    orders
+                      .filter((o) => o.status === "terverifikasi")
+                      .map((o) => o.blueprintSlug),
+                  ).size}
+            </b>
+            <span>Blueprint dimiliki</span>
+          </div>
+          <div className="mine-stat">
+            <b>
+              {ordersError && orders.length === 0
+                ? "—"
+                : orders.filter(
+                    (o) =>
+                      o.status === "menunggu_pembayaran" ||
+                      o.status === "menunggu_verifikasi",
+                  ).length}
+            </b>
+            <span>Menunggu verifikasi</span>
+          </div>
+          <div className="mine-stat">
+            <b>{favoriteSlugs.length}</b>
+            <span>Favorit tersimpan</span>
+          </div>
+        </div>
+        {/* Tab kategori (keputusan pemilik 2026-12-12): Blueprint
+            Milikku, Favorit, Referral. Komponen custom pola tab
+            detail — ikon + label + lencana hitungan; di HP tiga tab
+            tetap sebaris membagi lebar sama rata. */}
+        <div className="mine-tabs" role="tablist" aria-label="Kategori blueprint saya">
+          {(
+            [
+              {
+                id: "milikku",
+                label: "Blueprint Milikku",
+                icon: <BookIcon />,
+                count:
+                  ordersError && orders.length === 0 ? null : orders.length,
+              },
+              {
+                id: "favorit",
+                label: "Favorit",
+                icon: <HeartIcon filled={mineTab === "favorit"} />,
+                count: favoriteSlugs.length,
+              },
+              {
+                id: "referral",
+                label: "Referral",
+                icon: <PercentIcon />,
+                count: null,
+              },
+            ] as const
+          ).map((tab) => (
+            <button
+              key={tab.id}
+              type="button"
+              role="tab"
+              id={`mine-tab-${tab.id}`}
+              aria-selected={mineTab === tab.id}
+              aria-controls={`mine-panel-${tab.id}`}
+              className={`mine-tab${mineTab === tab.id ? " on" : ""}`}
+              onClick={() => setMineTab(tab.id)}
+            >
+              <span className="mine-tab-icon" aria-hidden="true">
+                {tab.icon}
+              </span>
+              <span className="mine-tab-label">{tab.label}</span>
+              {tab.count !== null && (
+                <span className="mine-tab-count">{tab.count}</span>
+              )}
+            </button>
+          ))}
+        </div>
+        {rec && (
+          <section className="mine-rec-section" aria-labelledby="mine-rec-title">
+            <div className="mine-rec-head">
+              <h4 id="mine-rec-title">Rekomendasi ide pendamping</h4>
+              <p>Belum kamu miliki — satu pilihan lain dari katalog untuk kamu pertimbangkan.</p>
+            </div>
+            {recCard}
+          </section>
+        )}
+        </aside>
+        <div className="mine-main">
+      {ordersError && (
+        <div className="alert orders-alert" role="alert">
+          <p>
+            {ordersError} Akses belajar tetap terkunci sampai status pesananmu
+            terbaca terverifikasi.
+          </p>
+          {ordersErrorKind === "relogin" ? (
+            <button
+              type="button"
+              className="btn btn-mine-logout btn-sm"
+              disabled={logout.isPending}
+              onClick={() => logout.mutate()}
+            >
+              {logout.isPending ? "Keluar…" : "Keluar & masuk lagi"}
+            </button>
+          ) : (
+            <button
+              type="button"
+              className="btn btn-mine-ghost btn-sm"
+              disabled={retryingOrders}
+              onClick={() => void retryOrders()}
+            >
+              {retryingOrders ? "Mencoba lagi…" : "Coba lagi"}
+            </button>
+          )}
+        </div>
+      )}
+      {showOrdersOverlay && ordersError && (
+        <div
+          className="ws-modal-backdrop pb-safe"
+          onClick={() => setDismissedOrdersErrorKey(ordersErrorKey)}
+        >
+          <div
+            className="ws-modal orders-overlay"
+            role="alertdialog"
+            aria-modal="true"
+            aria-labelledby="orders-overlay-title"
+            aria-describedby="orders-overlay-desc"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="ws-modal-head">
+              <span className="eyebrow">Blueprint Saya</span>
+              <button
+                type="button"
+                className="ws-modal-close tooltip-below"
+                aria-label="Tutup pemberitahuan pesanan"
+                data-tooltip="Tutup"
+                onClick={() => setDismissedOrdersErrorKey(ordersErrorKey)}
+              >
+                ×
+              </button>
+            </div>
+            <div className="orders-overlay-body">
+              <span className="orders-overlay-icon" aria-hidden="true">
+                <OrdersAlertIcon />
+              </span>
+              <h4 id="orders-overlay-title">
+                {ordersErrorKind === "relogin"
+                  ? "Sesi masukmu perlu diperbarui"
+                  : "Pesananmu belum bisa ditampilkan"}
+              </h4>
+              <p id="orders-overlay-desc" className="ws-modal-status">
+                {ordersError} Akses belajar tetap terkunci sampai status
+                pesananmu terbaca terverifikasi — favorit dan katalog tetap
+                bisa kamu buka.
+              </p>
+              <div className="orders-overlay-actions">
+                {ordersErrorKind === "relogin" ? (
+                  <button
+                    type="button"
+                    className="btn btn-mine-logout"
+                    disabled={logout.isPending}
+                    onClick={() => logout.mutate()}
+                  >
+                    {logout.isPending ? "Keluar…" : "Keluar & masuk lagi"}
+                  </button>
+                ) : (
+                  <button
+                    type="button"
+                    className="btn btn-mine-primary"
+                    disabled={retryingOrders}
+                    onClick={() => void retryOrders()}
+                  >
+                    {retryingOrders && (
+                      <span className="orders-overlay-spinner" aria-hidden="true" />
+                    )}
+                    {retryingOrders ? "Mencoba lagi…" : "Coba lagi"}
+                  </button>
+                )}
+                <button
+                  type="button"
+                  className="btn btn-mine-ghost"
+                  onClick={() => {
+                    setDismissedOrdersErrorKey(ordersErrorKey);
+                    go({ name: "catalog" });
+                  }}
+                >
+                  Jelajahi Katalog
+                </button>
+              </div>
+              <button
+                type="button"
+                className="orders-overlay-dismiss"
+                onClick={() => setDismissedOrdersErrorKey(ordersErrorKey)}
+              >
+                Nanti saja, lihat halaman ini
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+      {mineTab === "milikku" && (
+      <section
+        className="mine-section"
+        role="tabpanel"
+        id="mine-panel-milikku"
+        aria-labelledby="mine-tab-milikku"
+      >
+      {orders.length === 0 && ordersError ? (
+        <div className="mine-empty">
+          <p>
+            <b>Daftar blueprintmu lagi belum bisa ditampilkan.</b> Coba
+            lagi sebentar lagi ya.
+          </p>
+          <div className="mine-empty-actions">
+            <button
+              type="button"
+              className="btn btn-mine-primary btn-sm"
+              disabled={retryingOrders}
+              onClick={() => void retryOrders()}
+            >
+              {retryingOrders ? "Mencoba lagi…" : "Coba lagi"}
+            </button>
+            <button type="button" className="btn btn-mine-ghost btn-sm" onClick={() => go({ name: "catalog" })}>
+              Jelajahi Katalog
+            </button>
+          </div>
+        </div>
+      ) : orders.length === 0 ? (
+        <div className="mine-empty">
+          <p>
+            <b>Belum ada blueprint.</b> Jelajahi katalog, baca preview
+            gratis bab 1–2, dan ajukan pembelian blueprint yang cocok
+            dengan modalmu.
+          </p>
+          <button type="button" className="btn btn-mine-ghost btn-sm" onClick={() => go({ name: "catalog" })}>
+            Jelajahi Katalog
+          </button>
+        </div>
+      ) : (
+        <div className="mine-grid mine-grid-owned">
+          {orders.map((o) => {
+            const b = bySlug(o.blueprintSlug);
+            const pct = progressPct(b, progress, worksheet);
+            const chapter = currentChapterNumber(b, progress, worksheet);
+            const chip = orderChip(o);
+            const smart = proofSmartState(o);
+            const hasTemplate = o.package === "blueprint_app_template";
+            return (
+              <article key={o.id} className="dash-card">
+                <div className="dash-head">
+                  <img className="thumb" src={b.img} alt={b.imgAlt} loading="lazy" draggable={false} />
+                  <h4>{b.title}</h4>
+                  <span className={`dash-chip ${chip.tone}`}>{chip.label}</span>
+                </div>
+                <div className="dash-meta">
+                  <span className="dash-pkg">
+                    {packageName(o.package)}
+                    {o.promoDiscount > 0 && o.amountBeforeDiscount !== null && (
+                      <span className="dash-promo">
+                        Promo{o.promoCode ? ` ${o.promoCode}` : ""}{" "}
+                        <span className="promo-discount-text">
+                          −{rupiah(o.promoDiscount)}
+                        </span>{" "}
+                        dari {rupiah(o.amountBeforeDiscount)}
+                      </span>
+                    )}
+                    {o.referralDiscount > 0 && (
+                      <span className="dash-promo">
+                        Diskon referral 5%{" "}
+                        <span className="promo-discount-text">
+                          −{rupiah(o.referralDiscount)}
+                        </span>
+                      </span>
+                    )}
+                  </span>
+                  {o.amount !== null && (
+                    <b className="dash-price">{rupiah(o.amount)}</b>
+                  )}
+                </div>
+                <div className="dash-progress">
+                  <div className="dash-progress-row">
+                    <span>
+                      Bab {chapter} dari {chapterCountFor(b)}
+                      {chaptersFor(b)[chapter - 1]?.title
+                        ? ` · ${chaptersFor(b)[chapter - 1]?.title}`
+                        : ""}
+                    </span>
+                    <b>{pct}%</b>
+                  </div>
+                  <div
+                    className="bar"
+                    role="progressbar"
+                    aria-valuenow={pct}
+                    aria-valuemin={0}
+                    aria-valuemax={100}
+                    aria-label={`Progress ${b.title} ${pct} persen`}
+                  >
+                    <i style={{ width: `${pct}%` }} />
+                  </div>
+                </div>
+                <p className={`dash-status ${chip.tone}`}>
+                  <i aria-hidden="true" />
+                  <span>{chip.line}</span>
+                  <span className="dash-order">
+                    {o.orderRef} ·{" "}
+                    {new Date(o.createdAt).toLocaleDateString("id-ID", {
+                      day: "numeric",
+                      month: "short",
+                      year: "numeric",
+                    })}
+                  </span>
+                </p>
+                {/* Susunan tombol kartu (keputusan pemilik
+                    2026-12-13): blok kiri = tombol upload/
+                    terverifikasi (smart bukti bayar); blok kanan =
+                    Lihat Dokumen (template) di kiri dan Lihat
+                    Materi (lanjut belajar/preview) di kanan.
+                    Tanpa paket template, Lihat Materi mengisi
+                    blok kanan sendirian. */}
+                <div className="dash-actions dash-actions-owned">
+                  <div className="dash-action-block dash-block-left">
+                    <button
+                      type="button"
+                      className={`btn btn-smart ${smart.tone}`}
+                      aria-label={smart.aria}
+                      aria-haspopup="dialog"
+                      onClick={() => setPayOrderId(o.id)}
+                    >
+                      {smart.label}
+                    </button>
+                  </div>
+                  <div className="dash-action-block dash-block-right">
+                    {hasTemplate && (
+                      <button
+                        type="button"
+                        className="btn btn-mine-ghost"
+                        aria-label={
+                          o.status === "terverifikasi"
+                            ? `Lihat dokumen Template SOP ${b.title} (${templateCountFor(b.slug)} dokumen)`
+                            : `Lihat contoh dokumen Template SOP ${b.title}`
+                        }
+                        onClick={() => go({ name: "templates", slug: b.slug })}
+                      >
+                        Lihat Dokumen
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      className="btn btn-mine-primary dash-primary"
+                      aria-label={
+                        o.status === "terverifikasi"
+                          ? `Lihat materi ${b.title}`
+                          : `Baca preview materi ${b.title}`
+                      }
+                      onClick={() => go({ name: "learn", slug: b.slug })}
+                    >
+                      Lihat Materi →
+                    </button>
+                  </div>
+                </div>
+              </article>
+            );
+          })}
+        </div>
+      )}
+      </section>
+      )}
+      {/* Favorit akun (keputusan pemilik 2026-12-12): klik hati di
+          kartu katalog wajib login dan datanya tersimpan di dashboard
+          ini, kini di tab Favorit. Kartu favorit bisa dibuka
+          detailnya / lanjut belajar bila sudah terverifikasi, dan
+          dihapus dari sini lewat hati yang sama. */}
+      {mineTab === "favorit" && (
+      <section
+        className="mine-section"
+        role="tabpanel"
+        id="mine-panel-favorit"
+        aria-labelledby="mine-tab-favorit"
+      >
+        {favoriteSlugs.length === 0 ? (
+          <div className="mine-empty">
+            <p>
+              <b>Belum ada favorit.</b> Ketuk ikon hati di kartu katalog,
+              blueprintnya tersimpan di sini untuk kamu buka lagi kapan pun.
+            </p>
+            <button
+              type="button"
+              className="btn btn-mine-ghost btn-sm"
+              onClick={() => go({ name: "catalog" })}
+            >
+              Jelajahi Katalog
+            </button>
+          </div>
+        ) : (
+          <div className="mine-grid">
+            {favoriteSlugs.map((slug) => {
+              const b = bySlug(slug);
+              const order = orders.find((o) => o.blueprintSlug === slug);
+              const verified = order?.status === "terverifikasi";
+              const pendingOrder =
+                order?.status === "menunggu_pembayaran" ||
+                order?.status === "menunggu_verifikasi";
+              return (
+                <article key={slug} className="dash-card">
+                  <div className="dash-head">
+                    <img className="thumb" src={b.img} alt={b.imgAlt} loading="lazy" draggable={false} />
+                    <h4>{b.title}</h4>
+                    <button
+                      type="button"
+                      className="card-favorite on dash-favorite"
+                      aria-pressed={true}
+                      aria-label={`Hapus ${b.title} dari favorit`}
+                      onClick={() => onToggleFavorite(slug)}
+                    >
+                      <HeartIcon filled />
+                    </button>
+                  </div>
+                  <p className="dash-tagline">{b.tagline}</p>
+                  <div className="fav-meta">
+                    <span
+                      className={`dash-chip ${verified ? "ok" : pendingOrder ? "wait" : ""}`}
+                    >
+                      {verified
+                        ? "Terverifikasi"
+                        : pendingOrder
+                          ? "Menunggu pembayaran/verifikasi"
+                          : "Belum dimiliki"}
+                    </span>
+                    <span>
+                      {chapterCountFor(b)} bab materi ·{" "}
+                      {templateCountFor(b.slug)} dokumen Template
+                    </span>
+                  </div>
+                  <div className="dash-actions">
+                    <button
+                      type="button"
+                      className="btn btn-mine-primary dash-primary"
+                      aria-label={
+                        verified
+                          ? `Lihat materi ${b.title}`
+                          : `Lihat detail blueprint ${b.title}`
+                      }
+                      onClick={() =>
+                        go(
+                          verified
+                            ? { name: "learn", slug: b.slug }
+                            : { name: "detail", slug: b.slug },
+                        )
+                      }
+                    >
+                      {verified ? "Lihat Materi →" : "Lihat Detail"}
+                    </button>
+                  </div>
+                </article>
+              );
+            })}
+          </div>
+        )}
+      </section>
+      )}
+      {/* Kartu program referral (skema pemilik 2026-12-13) di
+          tab Referral: kode + tier fee bulanan per item + angka
+          penjualan/fee dari getState.referral. */}
+      {mineTab === "referral" && (
+        <section
+          className="mine-section mine-section-referral"
+          role="tabpanel"
+          id="mine-panel-referral"
+          aria-labelledby="mine-tab-referral"
+        >
+          {referral ? (
+            <ReferralCard referral={referral} />
+          ) : (
+            <div className="mine-empty">
+              <p>
+                <b>Program referralmu lagi belum bisa ditampilkan.</b>{" "}
+                Coba muat ulang halamannya sebentar lagi ya.
+              </p>
+            </div>
+          )}
+        </section>
+      )}
+        </div>
+      </div>
+      {payOrder && (
+        <PaymentConfirmModal
+          order={payOrder}
+          accountName={account?.name ?? ""}
+          token={token}
+          onClose={() => setPayOrderId(null)}
+        />
+      )}
+    </div>
+  );
+}
