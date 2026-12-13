@@ -481,6 +481,7 @@ export interface EffectiveEstimate {
   bep: string;
   bepLabel: string;
   balikModal: string;
+  waktuMulai: string;
 }
 export function estimateFor(b: Blueprint): EffectiveEstimate {
   const src = catalogEstimates[b.slug] ?? cmsOverrideFor(b.slug)?.estimate;
@@ -492,6 +493,7 @@ export function estimateFor(b: Blueprint): EffectiveEstimate {
     bep: src?.bep ?? b.bep,
     bepLabel: src?.bepLabel ?? b.bepLabel,
     balikModal: src?.balikModal ?? b.balikModal,
+    waktuMulai: src?.waktuMulai ?? b.waktuMulai,
   };
 }
 

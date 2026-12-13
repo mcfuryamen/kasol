@@ -189,6 +189,7 @@ export interface BlueprintEstimate {
   bep: string | null;
   bepLabel: string | null;
   balikModal: string | null;
+  waktuMulai: string | null;
   modalMin: number | null;
   modalMax: number | null;
 }
@@ -444,13 +445,16 @@ function parseBlueprintEstimate(...sources: unknown[]): BlueprintEstimate | null
     return null;
   };
   const rows = sources.map(asRecord);
-  const nested = rows.flatMap((r) => [asRecord(r.estimate), asRecord(r.estimates), asRecord(r.estimasi), r]);
+  const nested = rows.flatMap((r) => [asRecord(r.estimate), asRecord(r.estimates), asRecord(r.estimasi), asRecord(r.blueprint), r]);
   const estimate: BlueprintEstimate = {
     modal: pickText(...nested.flatMap((r) => [r.modal, r.modalLabel, r.modalEstimate, r.modal_estimate])),
     margin: pickText(...nested.flatMap((r) => [r.margin, r.marginEstimate, r.margin_estimate])),
     bep: pickText(...nested.flatMap((r) => [r.bep, r.bepEstimate, r.bep_estimate])),
     bepLabel: pickText(...nested.flatMap((r) => [r.bepLabel, r.bep_label])),
     balikModal: pickText(...nested.flatMap((r) => [r.balikModal, r.balik_modal, r.balikModalEstimate, r.balik_modal_estimate, r.payback])),
+    /* Waktu mulai (field Mulai Control): katalog/CMS Supabase
+       waktuMulai, termasuk content.blueprint.waktuMulai. */
+    waktuMulai: pickText(...nested.flatMap((r) => [r.waktuMulai, r.waktu_mulai, r.mulai, r.startTime, r.start_time])),
     modalMin: pickNum(...nested.map((r) => r.modalMin)),
     modalMax: pickNum(...nested.map((r) => r.modalMax)),
   };

@@ -25,6 +25,7 @@ export interface CmsEstimate {
   bep: string | null;
   bepLabel: string | null;
   balikModal: string | null;
+  waktuMulai: string | null;
   modalMin: number | null;
   modalMax: number | null;
 }
