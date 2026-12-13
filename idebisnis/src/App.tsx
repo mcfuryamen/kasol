@@ -553,6 +553,84 @@ function scrollPageTop() {
   window.scrollTo({ top: 0 });
 }
 
+/* Posisi scroll halaman saat ini dari wadah yang benar-benar
+   scroll (root shell Muse bila ada, selain itu window), dan
+   pemulihannya — dipakai tumpukan riwayat internal supaya tombol
+   kembali mendarat di posisi persis halaman sebelumnya dibuka,
+   bukan selalu di atas/beranda (keputusan pemilik 2026-12-13). */
+function pageScrollY(): number {
+  const root = document.querySelector("[data-generated-space-root]");
+  if (root && root.scrollTop > 0) return root.scrollTop;
+  return window.scrollY || document.documentElement.scrollTop || 0;
+}
+function restorePageScroll(top: number) {
+  document
+    .querySelector("[data-generated-space-root]")
+    ?.scrollTo({ top });
+  window.scrollTo({ top });
+}
+
+/* State halaman yang bertahan selama sesi aplikasi (filter katalog,
+   tab detail/Blueprint Saya, bab belajar, dokumen template, FAQ):
+   komponen halaman lepas saat pindah halaman, jadi tanpa cache ini
+   tombol kembali mendarat di halaman yang sama tetapi filter/tabnya
+   reset. Cache modul (bukan localStorage) — segar lagi sesudah muat
+   ulang penuh, dan isian form/PIN tidak ikut disimpan. Penanda
+   "from*" mencatat nilai eksplisit yang membuka halaman itu
+   (pencarian hero, tab/dokumen/bab dari tautan) supaya kembali ke
+   halaman yang sama memakai state terakhir pengguna, sedangkan
+   membuka dengan nilai eksplisit yang berbeda memulai dari nilai
+   baru itu. */
+const pageStateCache: {
+  catalog: {
+    q: string;
+    modal: number;
+    cat: string;
+    home: boolean;
+    freeOnly: boolean;
+    fromQ?: string;
+    fromModal?: number;
+  } | null;
+  detailTab: Record<string, { tab: "materi" | "template"; fromTab?: string }>;
+  learnChapter: Record<string, { chapter: number; fromChapter?: number }>;
+  templateDoc: Record<string, { docId: string; fromDoc?: string }>;
+  mineTab: "milikku" | "favorit" | "referral";
+  homeFaq: string | null;
+  faq: { q: string; openFaq: string | null | undefined };
+} = {
+  catalog: null,
+  detailTab: {},
+  learnChapter: {},
+  templateDoc: {},
+  mineTab: "milikku",
+  homeFaq: "faq-pdf",
+  faq: { q: "", openFaq: undefined },
+};
+
+/* Akordeon (filter katalog + FAQ) menutup saat klik/sentuh di luar
+   areanya (keputusan pemilik 2026-12-13): pointerdown di dokumen,
+   klik di dalam area terbuka (opsi/jawaban/tombolnya sendiri)
+   tidak menutup, pindah ke akordeon lain tetap jalan lewat klik
+   tombolnya. */
+function useCloseOnOutsidePointer(
+  active: boolean,
+  isInside: (target: EventTarget | null) => boolean,
+  onClose: () => void,
+) {
+  const insideRef = useRef(isInside);
+  insideRef.current = isInside;
+  const closeRef = useRef(onClose);
+  closeRef.current = onClose;
+  useEffect(() => {
+    if (!active) return;
+    const onPointerDown = (event: PointerEvent) => {
+      if (!insideRef.current(event.target)) closeRef.current();
+    };
+    document.addEventListener("pointerdown", onPointerDown);
+    return () => document.removeEventListener("pointerdown", onPointerDown);
+  }, [active]);
+}
+
 type Theme = "light" | "dark";
 
 export function App() {
@@ -845,13 +923,20 @@ export function App() {
      luar (tumpukan kosong) jatuh aman ke halaman induknya.
      Tombol back/forward browser (hashchange) menjaga tumpukan
      yang sama tetap sinkron. */
-  const viewStackRef = useRef<View[]>([]);
+  const viewStackRef = useRef<{ view: View; scrollY: number }[]>([]);
   const viewRef = useRef<View>(view);
-  const navigate = (v: View, push: boolean) => {
+  /* Scroll yang harus dipulihkan sesudah halaman tujuan ter-render
+     (tombol kembali / back browser); null = halaman baru, ke atas. */
+  const pendingScrollRef = useRef<number | null>(null);
+  const navigate = (v: View, push: boolean, restoreScrollY?: number) => {
     const cur = viewRef.current;
     if (push && viewToHash(v) !== viewToHash(cur)) {
-      viewStackRef.current = [...viewStackRef.current.slice(-49), cur];
+      viewStackRef.current = [
+        ...viewStackRef.current.slice(-49),
+        { view: cur, scrollY: pageScrollY() },
+      ];
     }
+    pendingScrollRef.current = restoreScrollY ?? null;
     viewRef.current = v;
     setView(v);
     const hash = viewToHash(v);
@@ -862,7 +947,7 @@ export function App() {
         /* hash is best-effort */
       }
     }
-    if (v.name === "home" && v.anchor) {
+    if (v.name === "home" && v.anchor && restoreScrollY === undefined) {
       window.setTimeout(() => {
         document.getElementById(v.anchor as string)?.scrollIntoView({ behavior: "smooth" });
       }, 60);
@@ -876,8 +961,10 @@ export function App() {
     const prev = stack[stack.length - 1];
     if (prev) {
       viewStackRef.current = stack.slice(0, -1);
-      navigate(prev, false);
+      navigate(prev.view, false, prev.scrollY);
     } else {
+      /* Mendarat langsung dari tautan luar: tumpukan kosong, jatuh
+         aman ke halaman induknya. */
       navigate(fallback, false);
     }
   };
@@ -893,7 +980,20 @@ export function App() {
     } catch {
       /* scroll restoration is best-effort */
     }
-    if (view.name === "home" && view.anchor) return;
+    if (view.name === "home" && view.anchor && pendingScrollRef.current === null)
+      return;
+    const restore = pendingScrollRef.current;
+    pendingScrollRef.current = null;
+    if (restore !== null && restore > 0) {
+      /* Kembali ke halaman sebelumnya: posisi scroll persis saat
+         halaman itu ditinggalkan. Diulang sesudah frame berikutnya
+         + jeda singkat karena konten (gambar/kartu katalog) bisa
+         baru selesai layout sesudah render pertama. */
+      restorePageScroll(restore);
+      window.requestAnimationFrame(() => restorePageScroll(restore));
+      const timer = window.setTimeout(() => restorePageScroll(restore), 90);
+      return () => window.clearTimeout(timer);
+    }
     scrollPageTop();
     window.requestAnimationFrame(scrollPageTop);
   }, [view]);
@@ -912,13 +1012,19 @@ export function App() {
       if (viewToHash(next) === viewToHash(cur)) return;
       const stack = viewStackRef.current;
       const top = stack[stack.length - 1];
-      if (top && viewToHash(top) === viewToHash(next)) {
-        /* Back browser ke halaman asal: tumpukan ikut mundur. */
+      if (top && viewToHash(top.view) === viewToHash(next)) {
+        /* Back browser ke halaman asal: tumpukan ikut mundur dan
+           scroll halaman asal dipulihkan seperti tombol kembali. */
         viewStackRef.current = stack.slice(0, -1);
+        pendingScrollRef.current = top.scrollY;
       } else {
         /* Forward browser / hash diubah manual: halaman asal
            ditumpuk supaya tombol kembali tetap ke sana. */
-        viewStackRef.current = [...stack.slice(-49), cur];
+        viewStackRef.current = [
+          ...stack.slice(-49),
+          { view: cur, scrollY: pageScrollY() },
+        ];
+        pendingScrollRef.current = null;
       }
       viewRef.current = next;
       setView(next);
@@ -1686,7 +1792,7 @@ function FaqItem({
 }) {
   const Heading = headingLevel === 3 ? "h3" : "h4";
   return (
-    <div className={`faq-item${open ? " open" : ""}`}>
+    <div className={`faq-item${open ? " open" : ""}`} data-faq-item={id}>
       <Heading className="faq-heading">
         <button
           type="button"
@@ -2841,11 +2947,55 @@ function Home({
   onShare: (slug: string) => void;
 }) {
   const [q, setQ] = useState("");
-  /* FAQ auto-close: hanya satu item terbuka; null = semua tertutup. */
-  const [openFaq, setOpenFaq] = useState<string | null>("faq-pdf");
+  /* FAQ auto-close: hanya satu item terbuka; null = semua tertutup.
+     State bertahan di cache halaman supaya kembali ke beranda
+     mendarat seperti ditinggalkan. */
+  const [openFaq, setOpenFaqState] = useState<string | null>(
+    pageStateCache.homeFaq,
+  );
+  const setOpenFaq = (next: string | null) => {
+    pageStateCache.homeFaq = next;
+    setOpenFaqState(next);
+  };
   const toggleFaq = (id: string) =>
-    setOpenFaq((current) => (current === id ? null : id));
-  const featured = BLUEPRINTS.filter((b) => b.featured).slice(0, 3);
+    setOpenFaq(openFaq === id ? null : id);
+  /* Klik/sentuh di luar item FAQ yang terbuka menutupnya; klik
+     jawaban di dalamnya tidak. */
+  useCloseOnOutsidePointer(
+    openFaq !== null,
+    (target) =>
+      target instanceof Element &&
+      target.closest(`[data-faq-item="${openFaq}"]`) !== null,
+    () => setOpenFaq(null),
+  );
+  /* Unggulan beranda (keputusan pemilik 2026-12-13): tepat satu
+     kartu gratis + dua berbayar. Gratis/berbayar dibaca dari
+     katalog Control yang sama dengan kartu (harga Blueprint Saja
+     kosong = gratis); urutan calon = unggulan ditandai dulu, lalu
+     katalog lain, dan kartu gratis tampil pertama. Selama katalog
+     belum termuat tampil unggulan bawaan, lalu komposisinya
+     menyesuaikan begitu data katalog tiba. */
+  const homeCatalog = useQuery({
+    queryKey: ["catalog"],
+    queryFn: () => api.getCatalog({}),
+    staleTime: 30_000,
+    refetchInterval: 60_000,
+  });
+  const featured = (() => {
+    const flagged = BLUEPRINTS.filter((b) => b.featured);
+    if (!homeCatalog.data?.reachable) return flagged.slice(0, 3);
+    const pool = [
+      ...flagged,
+      ...allBlueprints().filter((b) => !flagged.some((f) => f.slug === b.slug)),
+    ];
+    const entryFor = (slug: string) =>
+      homeCatalog.data?.entries.find((e) => e.websiteSlug === slug) ?? null;
+    const free = pool.find((b) => isFreeBlueprint(entryFor(b.slug)));
+    const paid = pool
+      .filter((b) => b.slug !== free?.slug && !isFreeBlueprint(entryFor(b.slug)))
+      .slice(0, free ? 2 : 3);
+    return free ? [free, ...paid] : paid;
+  })();
   const myOrder = orders.find((o) => o.status === "terverifikasi") ?? orders[0];
   const mockB = myOrder ? bySlug(myOrder.blueprintSlug) : (BLUEPRINTS[0] as Blueprint);
 
@@ -2955,7 +3105,8 @@ function Home({
             <p>
               Mulai dari yang kamu punya, bukan ikut-ikutan orang. Saring katalog
               berdasarkan modal dan kondisimu — bisa dari rumah atau yang perlu tempat
-              usaha. Sebelum memutuskan, coba kalkulator untungnya dulu, gratis:
+              usaha. Sebelum memutuskan, coba kalkulator untungnya dulu,{" "}
+              <span className="free-text">gratis</span>:
               pilihanmu berdasarkan angka, bukan tebakan atau ikut tren.
             </p>
           </div>
@@ -3019,7 +3170,7 @@ function Home({
           </ul>
           <button
             type="button"
-            className="btn btn-lime"
+            className="btn btn-lime btn-free"
             style={{ marginTop: 18 }}
             aria-haspopup="dialog"
             onClick={onOpenCalc}
@@ -3074,12 +3225,29 @@ function FaqPage({
   go: (v: View) => void;
   goBack: (fallback: View) => void;
 }) {
-  const [q, setQ] = useState("");
-  const [openFaq, setOpenFaq] = useState<string | null>(
-    FAQ_CATEGORIES[0]?.items[0]?.id ?? null,
+  const [q, setQState] = useState(pageStateCache.faq.q);
+  const setQ = (next: string) => {
+    pageStateCache.faq.q = next;
+    setQState(next);
+  };
+  const [openFaq, setOpenFaqState] = useState<string | null>(
+    pageStateCache.faq.openFaq ?? FAQ_CATEGORIES[0]?.items[0]?.id ?? null,
   );
+  const setOpenFaq = (next: string | null) => {
+    pageStateCache.faq.openFaq = next;
+    setOpenFaqState(next);
+  };
   const toggleFaq = (id: string) =>
-    setOpenFaq((current) => (current === id ? null : id));
+    setOpenFaq(openFaq === id ? null : id);
+  /* Klik/sentuh di luar item FAQ yang terbuka menutupnya; klik
+     jawaban di dalamnya tidak. */
+  useCloseOnOutsidePointer(
+    openFaq !== null,
+    (target) =>
+      target instanceof Element &&
+      target.closest(`[data-faq-item="${openFaq}"]`) !== null,
+    () => setOpenFaq(null),
+  );
   const paymentMethods = useQuery({
     queryKey: ["payment-methods"],
     queryFn: () => api.getPaymentMethods({}),
@@ -3237,7 +3405,8 @@ function FaqPage({
       <section className="faq-cta" aria-label="Masih ada pertanyaan">
         <h2>Masih ada pertanyaan?</h2>
         <p>
-          Lihat katalog blueprint dan baca preview gratis bab awalnya, atau
+          Lihat katalog blueprint dan baca preview{" "}
+          <span className="free-text">gratis</span> bab awalnya, atau
           tanyakan langsung ke admin KasirSolo.
         </p>
         <div className="faq-cta-btns">
@@ -3299,11 +3468,44 @@ function Catalog({
   onToggleFavorite: (slug: string) => void;
   onShare: (slug: string) => void;
 }) {
-  const [q, setQ] = useState(initialQ ?? "");
-  const [modal, setModal] = useState(initialModal ?? 99);
-  const [cat, setCat] = useState("Semua");
-  const [home, setHome] = useState(false);
-  const [freeOnly, setFreeOnly] = useState(false);
+  /* Filter bertahan di cache halaman: kembali dari detail ke
+     katalog mendarat dengan pencarian + filter persis seperti
+     ditinggalkan. Pencarian eksplisit baru dari beranda (kata
+     berbeda dari yang membuka katalog terakhir) memulai segar. */
+  const [initialFilter] = useState(() => {
+    const cached = pageStateCache.catalog;
+    const explicitNew =
+      (initialQ !== undefined && cached?.fromQ !== initialQ) ||
+      (initialModal !== undefined && cached?.fromModal !== initialModal);
+    const start =
+      cached && !explicitNew
+        ? cached
+        : {
+            q: initialQ ?? "",
+            modal: initialModal ?? 99,
+            cat: "Semua",
+            home: false,
+            freeOnly: false,
+            fromQ: initialQ,
+            fromModal: initialModal,
+          };
+    pageStateCache.catalog = { ...start };
+    return start;
+  });
+  const [q, setQState] = useState(initialFilter.q);
+  const [modal, setModalState] = useState(initialFilter.modal);
+  const [cat, setCatState] = useState(initialFilter.cat);
+  const [home, setHomeState] = useState(initialFilter.home);
+  const [freeOnly, setFreeOnlyState] = useState(initialFilter.freeOnly);
+  const cacheFilter = (patch: Partial<typeof initialFilter>) => {
+    if (pageStateCache.catalog)
+      pageStateCache.catalog = { ...pageStateCache.catalog, ...patch };
+  };
+  const setQ = (next: string) => { cacheFilter({ q: next }); setQState(next); };
+  const setModal = (next: number) => { cacheFilter({ modal: next }); setModalState(next); };
+  const setCat = (next: string) => { cacheFilter({ cat: next }); setCatState(next); };
+  const setHome = (next: boolean) => { cacheFilter({ home: next }); setHomeState(next); };
+  const setFreeOnly = (next: boolean) => { cacheFilter({ freeOnly: next }); setFreeOnlyState(next); };
   const catalogQuery = useQuery({
     queryKey: ["catalog"],
     queryFn: () => api.getCatalog({}),
@@ -3317,6 +3519,16 @@ function Catalog({
      pencarian (keputusan pemilik 2026-12-11): satu panel terbuka pada
      satu waktu, opsi-opsinya berbaris horizontal di bawah tombol. */
   const [openFilter, setOpenFilter] = useState<"modal" | "kategori" | "tempat" | "materi" | null>(null);
+  /* Klik/sentuh di luar area akordeon filter (tombol + panel opsi)
+     menutup panelnya; klik opsi di dalam tidak menutup, dan pindah
+     ke filter lain tetap jalan. */
+  useCloseOnOutsidePointer(
+    openFilter !== null,
+    (target) =>
+      target instanceof Element &&
+      target.closest(".catalog-filter-btns, .filter-accordion-panel") !== null,
+    () => setOpenFilter(null),
+  );
   const catalogBlueprints = allBlueprints();
   const categories = ["Semua", ...new Set(catalogBlueprints.map((b) => b.category))];
   /* Urutan default katalog: gratis dulu, lalu harga paket
@@ -3334,17 +3546,15 @@ function Catalog({
     if (freeOnly && !isFreeBlueprint(entryFor(b.slug))) return false;
     return true;
   });
-  /* Halaman katalog dikelompokkan per konteks (keputusan pemilik
-     2026-12-11): kepala halaman, satu baris kontrol langsung di latar
-     halaman tanpa panel pembungkus dan tanpa info jumlah hasil —
-     kotak pencarian fleksibel mengisi sisa lebar, tombol filter rata
-     kanan — lalu hasil terpisah per kategori usaha dan catatan
-     estimasi & harga. */
-  const groups = [...new Set(filtered.map((b) => b.category))].map((c) => ({
-    category: c,
-    items: filtered.filter((b) => b.category === c),
-  }));
-  const hasActiveFilter = q.trim() !== "" || modal !== 99 || cat !== "Semua" || home || freeOnly;
+  /* Hasil katalog satu grid rata mengikuti urutan default gratis
+     dulu lalu termurah (keputusan pemilik 2026-12-13) — TIDAK
+     dikelompokkan per kategori, karena grup kategori mengacak
+     urutan harga itu (gratis/termurah harus benar-benar di atas).
+     Kategori tetap jadi filter + badge foto kartu. */
+  /* Tombol besar Reset pencarian & filter dihapus (keputusan
+     pemilik 2026-12-13): tiap filter aktif punya X kecil sendiri
+     dan pencarian punya X sendiri. resetFilters hanya tersisa di
+     keadaan hasil kosong. */
   const resetFilters = () => {
     setQ("");
     setModal(99);
@@ -3379,61 +3589,101 @@ function Catalog({
               {
                 key: "modal",
                 label: "Modal",
-                value: modal === 99 ? "Semua" : `< Rp${modal} jt`,
+                value: modal === 99 ? "" : `< Rp${modal} jt`,
+                ariaValue: modal === 99 ? "Semua" : `< Rp${modal} jt`,
                 active: modal !== 99,
+                reset: () => setModal(99),
               },
-              { key: "kategori", label: "Kategori", value: cat, active: cat !== "Semua" },
+              {
+                key: "kategori",
+                label: "Kategori",
+                value: cat === "Semua" ? "" : cat,
+                ariaValue: cat,
+                active: cat !== "Semua",
+                reset: () => setCat("Semua"),
+              },
               {
                 key: "tempat",
                 label: "Tempat",
-                value: home ? "Bisa dari rumah" : "Semua",
+                value: home ? "Dari rumah" : "",
+                ariaValue: home ? "Bisa dari rumah" : "Semua",
                 active: home,
+                reset: () => setHome(false),
               },
               {
                 key: "materi",
                 label: "Materi",
-                value: freeOnly ? "Materi gratis" : "Semua",
+                value: freeOnly ? "Gratis" : "",
+                ariaValue: freeOnly ? "Materi gratis" : "Semua materi",
                 active: freeOnly,
+                reset: () => setFreeOnly(false),
               },
             ] as const
           ).map((f) => (
-            <button
-              key={f.key}
-              type="button"
-              id={`filter-btn-${f.key}`}
-              className={`filter-accordion-btn${openFilter === f.key ? " open" : ""}${f.active ? " active" : ""}`}
-              aria-expanded={openFilter === f.key}
-              aria-controls={`filter-panel-${f.key}`}
-              aria-label={`Filter ${f.label}: ${f.value}`}
-              onClick={() => setOpenFilter((cur) => (cur === f.key ? null : f.key))}
-            >
-              <span className="filter-accordion-name">{f.label}</span>
-              <span className="filter-accordion-value">{f.value}</span>
-              <svg
-                className="filter-accordion-chev"
-                width="16"
-                height="16"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2.4"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                aria-hidden="true"
+            /* Label "Semua" disembunyikan dari tombol (keputusan
+               pemilik 2026-12-13): tombol hanya Modal/Kategori/
+               Tempat/Materi, nilainya tampil hanya saat filter
+               aktif. X kecil di pojok kanan atas mereset filter
+               itu saja, tanpa membuka/menutup akordeonnya. */
+            <span key={f.key} className="filter-accordion-wrap">
+              <button
+                type="button"
+                id={`filter-btn-${f.key}`}
+                className={`filter-accordion-btn${openFilter === f.key ? " open" : ""}${f.active ? " active" : ""}${f.key === "materi" && f.active ? " is-free" : ""}`}
+                aria-expanded={openFilter === f.key}
+                aria-controls={`filter-panel-${f.key}`}
+                aria-label={`Filter ${f.label}: ${f.ariaValue}`}
+                onClick={() => setOpenFilter((cur) => (cur === f.key ? null : f.key))}
               >
-                <path d="m6 9 6 6 6-6" />
-              </svg>
-            </button>
+                <span className="filter-accordion-name">{f.label}</span>
+                {f.active && (
+                  <span
+                    className={`filter-accordion-value${f.key === "materi" ? " free-text" : ""}`}
+                  >
+                    {f.value}
+                  </span>
+                )}
+                <svg
+                  className="filter-accordion-chev"
+                  width="14"
+                  height="14"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2.4"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  aria-hidden="true"
+                >
+                  <path d="m6 9 6 6 6-6" />
+                </svg>
+              </button>
+              {f.active && (
+                <button
+                  type="button"
+                  className="filter-reset-x"
+                  aria-label={`Reset filter ${f.label}`}
+                  onClick={(e) => {
+                    e.stopPropagation();
+                    f.reset();
+                  }}
+                >
+                  <svg
+                    width="11"
+                    height="11"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="3"
+                    strokeLinecap="round"
+                    aria-hidden="true"
+                  >
+                    <path d="M18 6 6 18M6 6l12 12" />
+                  </svg>
+                </button>
+              )}
+            </span>
           ))}
-          {hasActiveFilter && (
-            <button
-              type="button"
-              className="btn btn-ghost btn-sm catalog-reset"
-              onClick={resetFilters}
-            >
-              Reset pencarian &amp; filter
-            </button>
-          )}
         </div>
         {openFilter && (
           <div
@@ -3485,11 +3735,11 @@ function Catalog({
                 </button>
                 <button
                   type="button"
-                  className={`chip${freeOnly ? " on" : ""}`}
+                  className={`chip chip-free${freeOnly ? " on" : ""}`}
                   aria-pressed={freeOnly}
                   onClick={() => setFreeOnly(true)}
                 >
-                  Materi gratis · {freeCount}
+                  Materi <span className="free-text">gratis</span> · {freeCount}
                 </button>
               </>
             )}
@@ -3528,16 +3778,8 @@ function Catalog({
           </div>
         </div>
       ) : (
-        groups.map((g) => (
-          <section key={g.category} className="catalog-group" aria-label={`Blueprint ${g.category}`}>
-            <div className="catalog-group-head">
-              <h4>{g.category}</h4>
-              <span>
-                {g.items.length} blueprint
-              </span>
-            </div>
-            <div className="grid3">
-              {g.items.map((b) => (
+        <div className="grid3">
+              {filtered.map((b) => (
                 <BlueprintCard
                   key={b.slug}
                   b={b}
@@ -3552,9 +3794,7 @@ function Catalog({
                   onShare={onShare}
                 />
               ))}
-            </div>
-          </section>
-        ))
+        </div>
       )}
       <div className="catalog-note">
         <p style={{ margin: 0 }}>
@@ -3737,7 +3977,15 @@ function CompareModal({
       return (
         <span className="compare-price-empty">
           <b aria-hidden="true">—</b>
-          <small>{catalogPriceLabel(catalog, entry, null, pkg)}</small>
+          <small
+            className={
+              catalogPriceLabel(catalog, entry, null, pkg) === "Gratis"
+                ? "is-free"
+                : undefined
+            }
+          >
+            {catalogPriceLabel(catalog, entry, null, pkg)}
+          </small>
         </span>
       );
     }
@@ -3986,17 +4234,13 @@ function selectedPackageLabel(
 /* Status kartu bab tab Materi tampil IKON SAJA agak besar (keputusan
    pemilik 2026-12-11), tanpa teks status yang terlihat. Makna status
    tetap utuh di aria-label kartu + tooltip custom (data-tooltip,
-   bukan title bawaan browser): preview = mata cyan, terkunci
-   (berurutan maupun sesudah beli) = gembok tertutup magenta redup,
-   checklist penuh = centang dalam lingkaran. Sesudah pembayaran
-   terverifikasi dan bab/dokumen terbuka penuh, ikon gembok
-   dihilangkan sama sekali — bukan diganti gembok terbuka
-   (keputusan pemilik 2026-12-12); status "Terbuka" tetap tertulis
-   di aria-label kartu, dan judul memakai ruang bekas ikon.
-   Perlakuan yang sama diterapkan ke kartu dokumen template:
-   contoh terbuka = mata cyan, paket Template SOP = gembok tertutup
-   magenta redup, menunggu verifikasi = jam, terbuka sesudah
-   terverifikasi = tanpa ikon, dan penanda dokumen yang sudah
+   bukan title bawaan browser). Ikonnya (keputusan pemilik
+   2026-12-13): materi gratis/terverifikasi/preview gratis/contoh
+   template yang terbuka = gembok TERBUKA hijau, terkunci
+   (berurutan maupun sesudah beli) = gembok tertutup magenta,
+   menunggu verifikasi = jam, checklist penuh = centang dalam
+   lingkaran. Perlakuan yang sama di kartu dokumen template dan
+   daftar bab halaman belajar; penanda dokumen yang sudah
    disesuaikan = ikon pensil kecil. */
 type ChapterStatusKind = "preview" | "done" | "locked" | "open" | "pending";
 
@@ -4007,7 +4251,6 @@ function ChapterStatusIcon({
   kind: ChapterStatusKind;
   size?: number;
 }) {
-  if (kind === "open") return null;
   return (
     <svg
       width={size}
@@ -4021,10 +4264,13 @@ function ChapterStatusIcon({
       aria-hidden="true"
       focusable="false"
     >
-      {kind === "preview" ? (
+      {kind === "preview" || kind === "open" ? (
+        /* Gembok terbuka: belenggu terangkat miring ke kanan atas,
+           jelas beda dari gembok tertutup yang belenggunya rapat. */
         <>
-          <path d="M2.5 12S6 5 12 5s9.5 7 9.5 7-3.5 7-9.5 7-9.5-7-9.5-7Z" />
-          <circle cx="12" cy="12" r="3.2" />
+          <rect x="4.5" y="10.5" width="15" height="10" rx="2.2" />
+          <path d="M8 10.5V7.2a4 4 0 0 1 7.7-1.5" />
+          <circle cx="12" cy="15.5" r="1.15" fill="currentColor" stroke="none" />
         </>
       ) : kind === "done" ? (
         <>
@@ -4047,12 +4293,8 @@ function ChapterStatusIcon({
   );
 }
 
-/* Lencana status di kanan kartu bab/dokumen. Status "open"
-   (pembayaran sudah terverifikasi, akses terbuka penuh) tidak
-   menampilkan ikon apa pun — elemennya tidak dirender sama sekali
-   supaya judul memakai ruangnya dan kartu tidak menyisakan celah
-   kosong; label "Terbuka" tetap ada di aria-label kartu. Keadaan
-   lain tetap berikon + tooltip seperti sebelumnya. */
+/* Lencana status di kanan kartu bab/dokumen: semua keadaan
+   berikon + tooltip, termasuk terbuka (gembok terbuka hijau). */
 function ChapterStatusBadge({
   status,
   size,
@@ -4060,7 +4302,6 @@ function ChapterStatusBadge({
   status: { kind: ChapterStatusKind; label: string };
   size?: number;
 }) {
-  if (status.kind === "open") return null;
   return (
     <span
       className={`chapter-status-icon is-${status.kind}`}
@@ -4172,10 +4413,24 @@ function Detail({
      initialTab dari hash (#detail/<slug>/template) membuka tab
      Template langsung; perubahan hash saat halaman sudah terbuka
      ikut disinkronkan. */
-  const [tab, setTab] = useState<"materi" | "template">(initialTab ?? "materi");
-  useEffect(() => {
-    if (initialTab) setTab(initialTab);
-  }, [initialTab]);
+  /* Tab bertahan di cache halaman per blueprint: kembali dari
+     belajar/template/checkout ke detail mendarat di tab yang sama.
+     Tab eksplisit baru dari tautan (#detail/<slug>/template yang
+     berbeda dari pembuka terakhir) tetap menang. */
+  const [tab, setTabState] = useState<"materi" | "template">(() => {
+    const cached = pageStateCache.detailTab[b.slug];
+    const start =
+      cached && (initialTab === undefined || cached.fromTab === initialTab)
+        ? cached.tab
+        : (initialTab ?? "materi");
+    pageStateCache.detailTab[b.slug] = { tab: start, fromTab: initialTab };
+    return start;
+  });
+  const setTab = (next: "materi" | "template") => {
+    const cached = pageStateCache.detailTab[b.slug];
+    pageStateCache.detailTab[b.slug] = { tab: next, fromTab: cached?.fromTab };
+    setTabState(next);
+  };
   const chapters = chaptersFor(b);
   const templateSet = templatesFor(b.slug);
   /* Salinan dokumen yang sudah disesuaikan pengguna ini (akun
@@ -4337,7 +4592,9 @@ function Detail({
                     className={`${price !== null ? "price" : "price price-note"}${discounted ? " has-discount" : ""}`}
                   >
                     <span className="pkg-price-main">
-                      <span className="price-after">
+                      <span
+                        className={`price-after${catalogPriceLabel(catalog, entry, price, p.id) === "Gratis" ? " is-free" : ""}`}
+                      >
                         {catalogPriceLabel(catalog, entry, price, p.id)}
                       </span>
                       {discounted && before !== null ? (
@@ -4367,7 +4624,7 @@ function Detail({
           ) : active && pkg !== "blueprint_app_template" ? (
             <button
               type="button"
-              className="btn btn-deep"
+              className={`btn btn-deep${freeBlueprint && pkg === "blueprint" ? " btn-free" : ""}`}
               style={{ width: "100%", marginTop: 10 }}
               onClick={() => go({ name: "learn", slug: b.slug })}
             >
@@ -4398,8 +4655,13 @@ function Detail({
             </button>
           )}
           <p style={{ color: "var(--muted)", fontSize: 14, lineHeight: 1.65, margin: "10px 2px 0" }}>
-            {freeBlueprint && pkg === "blueprint"
-              ? "Materi blueprint ini gratis: semua bab terbuka tanpa checkout dan tanpa pembayaran. Paket lain yang harganya terisi tetap bisa dibeli."
+            {freeBlueprint && pkg === "blueprint" ? (
+              <>
+                Materi blueprint ini <span className="free-text">gratis</span>:
+                semua bab terbuka tanpa checkout dan tanpa pembayaran. Paket
+                lain yang harganya terisi tetap bisa dibeli.
+              </>
+            )
               : "Harga resmi ini tercatat sebagai harga pesananmu saat checkout. Bayar manual QRIS/transfer lalu upload bukti bayarnya — admin yang memverifikasi, dan akses terbuka begitu terverifikasi. Kami belum menjanjikan batas waktu verifikasi tertentu; status pesananmu bisa dipantau kapan pun di Blueprint Saya."}
           </p>
         </div>
@@ -4463,51 +4725,90 @@ function Detail({
           aria-labelledby="detail-tab-materi"
         >
           {chapters.map((c, i) => {
-            const entitled = i < 2 || active;
             const prerequisite = gate.prerequisiteFor(i);
-            /* Bab gratis (1–2) materinya selalu terbuka dibaca; gerbang
-               berurutan hanya mengunci step checklist-nya dan bab
-               berbayar berikutnya. */
+            const guideDocs = chapterTemplateDocuments(b.slug, c.documents);
+            /* Gembok menyesuaikan paket terpilih, tidak dipukul rata
+               (keputusan pemilik 2026-12-13): hak Materi dan hak
+               dokumen panduan SOP dipisah. Blueprint gratis/paket
+               terverifikasi membuka bab, tetapi dokumen selain
+               contoh hanya terbuka oleh paket +Template
+               terverifikasi — memilih paket +Template menampilkan
+               dua gembok berlabel Materi/SOP, paket lain hanya
+               gembok Materi. */
             const open = i < 2 || active;
-            const status: { kind: ChapterStatusKind; label: string } =
-              i < 2 && !active
-                ? { kind: "preview", label: "Preview gratis" }
-                : gate.chapterFull[i]
-                  ? { kind: "done", label: "Checklist penuh" }
-                  : prerequisite !== undefined && i >= 2 && !active
+            const materialStatus: { kind: ChapterStatusKind; label: string } =
+              gate.chapterFull[i]
+                ? { kind: "done", label: "Materi terbuka · checklist penuh" }
+                : i < 2 && !active
+                  ? { kind: "preview", label: "Materi preview gratis terbuka" }
+                  : active
                     ? {
-                        kind: "locked",
-                        label: `Terkunci · selesaikan Bab ${prerequisite + 1}`,
+                        kind: "open",
+                        label: freeBlueprint
+                          ? "Materi gratis terbuka"
+                          : "Materi terbuka · paket terverifikasi",
                       }
-                    : !entitled
-                      ? { kind: "locked", label: "Sesudah beli" }
-                      : { kind: "open", label: "Terbuka" };
+                    : pending
+                      ? {
+                          kind: "pending",
+                          label: "Materi menunggu verifikasi paket",
+                        }
+                      : prerequisite !== undefined
+                        ? {
+                            kind: "locked",
+                            label: `Materi terkunci · selesaikan Bab ${prerequisite + 1}`,
+                          }
+                        : { kind: "locked", label: "Materi terkunci · sesudah beli paket" };
+            const guideStatus: { kind: ChapterStatusKind; label: string } | null =
+              pkg !== "blueprint_app_template" || guideDocs.length === 0
+                ? null
+                : templateActive
+                  ? {
+                      kind: "open",
+                      label: "Dokumen panduan terbuka · paket +Template terverifikasi",
+                    }
+                  : guideDocs.every(({ index }) => index === 0)
+                    ? { kind: "preview", label: "Dokumen panduan contoh terbuka" }
+                    : pendingTemplate
+                      ? {
+                          kind: "pending",
+                          label: "Dokumen panduan menunggu verifikasi paket +Template",
+                        }
+                      : {
+                          kind: "locked",
+                          label: "Dokumen panduan terkunci · paket +Template",
+                        };
             return (
               <button
                 key={c.title}
                 type="button"
                 className="chapter"
                 onClick={() => go({ name: "learn", slug: b.slug, chapter: i })}
-                aria-label={
-                  open
-                    ? `Buka bab ${i + 1}: ${c.title} — ${status.label}`
-                    : `Bab ${i + 1}: ${c.title} — ${status.label}`
-                }
+                aria-label={`${open ? "Buka bab" : "Bab"} ${i + 1}: ${c.title} — ${materialStatus.label}${guideStatus ? `; ${guideStatus.label}` : ""}`}
               >
                 <span className="no">{i + 1}</span>
                 <span className="grow">
                   <b>{c.title}</b>
                   <span className="sub">{c.subtitle}</span>
-                  {chapterTemplateDocuments(b.slug, c.documents).length > 0 && (
+                  {guideDocs.length > 0 && (
                     <span className="chapter-docs">
                       Dokumen panduan:{" "}
-                      {chapterTemplateDocuments(b.slug, c.documents)
-                        .map(({ doc }) => doc.title)
-                        .join(" · ")}
+                      {guideDocs.map(({ doc }) => doc.title).join(" · ")}
                     </span>
                   )}
                 </span>
-                <ChapterStatusBadge status={status} />
+                <span className="chapter-status-stack" aria-hidden="true">
+                  <span className="chapter-status-pair">
+                    <span>Materi</span>
+                    <ChapterStatusBadge status={materialStatus} size={24} />
+                  </span>
+                  {guideStatus && (
+                    <span className="chapter-status-pair">
+                      <span>SOP</span>
+                      <ChapterStatusBadge status={guideStatus} size={24} />
+                    </span>
+                  )}
+                </span>
               </button>
             );
           })}
@@ -4588,7 +4889,15 @@ function Detail({
       <div className="detail-sticky-cta" role="region" aria-label="Paket terpilih dan lanjut">
         <div className="detail-sticky-price">
           <span>{selectedPackageLabel(pkg, b, entry)}</span>
-          <b>{catalogPriceLabel(catalog, entry, selectedPrice, pkg)}</b>
+          <b
+            className={
+              catalogPriceLabel(catalog, entry, selectedPrice, pkg) === "Gratis"
+                ? "is-free"
+                : undefined
+            }
+          >
+            {catalogPriceLabel(catalog, entry, selectedPrice, pkg)}
+          </b>
         </div>
         {templateActive && pkg === "blueprint_app_template" ? (
           <button
@@ -4602,7 +4911,7 @@ function Detail({
         ) : active && pkg !== "blueprint_app_template" ? (
           <button
             type="button"
-            className="btn btn-lime"
+            className={`btn btn-lime${freeBlueprint && pkg === "blueprint" ? " btn-free" : ""}`}
             aria-label="Lanjut belajar dari bilah bawah"
             onClick={() => go({ name: "learn", slug: b.slug })}
           >
@@ -4672,16 +4981,32 @@ function Learn({
   const verifiedTotal = gate.verifiedCounts.reduce((n, c) => n + c, 0);
   const pct = total ? Math.round((verifiedTotal / total) * 100) : 0;
   const chapterDone = (i: number) => gate.chapterFull[i] ?? false;
-  const [chapter, setChapter] = useState(() =>
-    Math.min(
-      chapters.length - 1,
-      Math.max(
-        0,
-        initialChapter ??
-          (gate.firstIncomplete >= 0 ? gate.firstIncomplete : chapters.length - 1),
-      ),
-    ),
-  );
+  /* Bab bertahan di cache halaman per blueprint: kembali dari
+     template/detail ke belajar mendarat di bab yang sama. Bab
+     eksplisit baru dari kartu bab detail tetap menang. */
+  const [chapter, setChapterState] = useState(() => {
+    const cached = pageStateCache.learnChapter[b.slug];
+    const start =
+      cached &&
+      (initialChapter === undefined || cached.fromChapter === initialChapter)
+        ? cached.chapter
+        : (initialChapter ??
+          (gate.firstIncomplete >= 0 ? gate.firstIncomplete : chapters.length - 1));
+    const clamped = Math.min(chapters.length - 1, Math.max(0, start));
+    pageStateCache.learnChapter[b.slug] = {
+      chapter: clamped,
+      fromChapter: initialChapter,
+    };
+    return clamped;
+  });
+  const setChapter = (next: number) => {
+    const cached = pageStateCache.learnChapter[b.slug];
+    pageStateCache.learnChapter[b.slug] = {
+      chapter: next,
+      fromChapter: cached?.fromChapter,
+    };
+    setChapterState(next);
+  };
   const cur = chapters[chapter] ?? (chapters[0] as (typeof chapters)[number]);
   /* Bab gratis (1–2) materinya tetap terbuka dibaca sebagai preview
      gratis, tidak dikunci gerbang berurutan. Yang terkunci: step
@@ -4876,10 +5201,17 @@ function Learn({
   /* Pindah bab menutup modal dan otomatis scroll ke atas (bab adalah
      halaman sendiri); Escape menutup modal dan scroll halaman
      dikunci selama modal terbuka. */
+  const chapterMountedRef = useRef(false);
   useEffect(() => {
     setOpenItem(null);
     setWizardStep(0);
     setItemMsg("");
+    /* Render pertama bukan pindah bab: scroll diatur tumpukan
+       riwayat (halaman baru ke atas, kembali ke posisi semula). */
+    if (!chapterMountedRef.current) {
+      chapterMountedRef.current = true;
+      return;
+    }
     scrollPageTop();
     window.requestAnimationFrame(scrollPageTop);
   }, [chapter]);
@@ -4915,7 +5247,13 @@ function Learn({
         <h4 style={{ marginTop: 10 }}>{b.title}</h4>
         <p className="sub">
           Mode belajar · {chapters.length} bab ·{" "}
-          {active ? "sesudah beli" : "preview gratis bab 1–2"}
+          {active ? (
+            "sesudah beli"
+          ) : (
+            <>
+              preview <span className="free-text">gratis</span> bab 1–2
+            </>
+          )}
         </p>
         <div
           className="bar"
@@ -4951,12 +5289,23 @@ function Learn({
               >
                 <span className="st">{chapterDone(i) ? "✓" : i + 1}</span>
                 {c.title}
-                {/* Status terkunci di daftar bab: ikon gembok saja,
-                    tanpa teks (maknanya tetap di aria-label tombol
-                    + tooltip ikon). */}
-                {locked && (
+                {/* Status di daftar bab: ikon saja, tanpa teks
+                    (maknanya tetap di aria-label tombol + tooltip
+                    ikon). Terkunci = gembok tertutup magenta;
+                    terbuka/preview gratis = gembok terbuka hijau;
+                    checklist penuh sudah centang di lingkaran nomor. */}
+                {locked ? (
                   <ChapterStatusBadge
                     status={{ kind: "locked", label: "Terkunci" }}
+                    size={20}
+                  />
+                ) : chapterDone(i) ? null : (
+                  <ChapterStatusBadge
+                    status={
+                      i < 2 && !active
+                        ? { kind: "preview", label: "Preview gratis" }
+                        : { kind: "open", label: "Terbuka" }
+                    }
                     size={20}
                   />
                 )}
@@ -4993,7 +5342,7 @@ function Learn({
             className="pill free"
             style={{ marginLeft: 10, position: "relative", fontSize: 13 }}
           >
-            Preview gratis
+            Preview <span className="free-text">gratis</span>
           </span>
         )}
         <h3>{cur.subtitle}</h3>
@@ -5035,7 +5384,14 @@ function Learn({
                 {checklistLocked && prerequisite !== undefined ? (
                   <>
                     Materi bab ini tetap terbuka dibaca
-                    {!active && " sebagai preview gratis"}. Step
+                    {!active && (
+                      <>
+                        {" "}
+                        sebagai preview{" "}
+                        <span className="free-text">gratis</span>
+                      </>
+                    )}
+                    . Step
                     checklist-nya terkunci sampai semua checklist Bab{" "}
                     {prerequisite + 1} penuh terverifikasi (
                     {gate.verifiedCounts[prerequisite] ?? 0}/
@@ -5049,7 +5405,15 @@ function Learn({
                         Step checklist Bab 2 terkunci sampai semua checklist
                         bab ini penuh terverifikasi ({curVerified}/
                         {cur.checklist.length}); materi Bab 2 tetap terbuka
-                        dibaca{!active && " sebagai preview gratis"}.
+                        dibaca
+                        {!active && (
+                          <>
+                            {" "}
+                            sebagai preview{" "}
+                            <span className="free-text">gratis</span>
+                          </>
+                        )}
+                        .
                       </>
                     ) : (
                       <>
@@ -5215,7 +5579,15 @@ function Learn({
               <p>
                 {pending
                   ? "Pesananmu sedang menunggu pembayaran/verifikasi admin. Bab ini terbuka begitu pembayaran terverifikasi admin dan checklist bab sebelumnya penuh."
-                  : "Bab ini bagian dari paket blueprint penuh. Bab 1–2 bisa kamu baca gratis sebagai preview gratis; step checklist-nya saja yang tetap berurutan."}
+                  : (
+                      <>
+                        Bab ini bagian dari paket blueprint penuh. Bab 1–2
+                        bisa kamu baca <span className="free-text">gratis</span>{" "}
+                        sebagai preview{" "}
+                        <span className="free-text">gratis</span>; step
+                        checklist-nya saja yang tetap berurutan.
+                      </>
+                    )}
               </p>
             )}
             <div style={{ display: "flex", gap: 10, flexWrap: "wrap", position: "relative", marginTop: 18 }}>
@@ -8201,7 +8573,9 @@ function CalculatorModal({
         onClick={(e) => e.stopPropagation()}
       >
         <div className="ws-modal-head">
-          <span className="eyebrow">Gratis · Tanpa login</span>
+          <span className="eyebrow">
+            <span className="free-text">Gratis</span> · Tanpa login
+          </span>
           <button
             type="button"
             className="ws-modal-close tooltip-below"
@@ -8854,20 +9228,31 @@ function TemplateLibrary({
   /* Rujukan dokumen dari bab materi/detail membuka dokumen itu
      langsung (#template/<slug>/<docId>), bukan selalu dokumen
      pertama; id tak dikenal jatuh ke dokumen contoh pertama. */
-  const [selectedId, setSelectedId] = useState(() =>
-    initialDocId &&
-    templateSet.documents.some((doc) => doc.id === initialDocId)
-      ? initialDocId
-      : (templateSet.documents[0]?.id ?? ""),
-  );
-  useEffect(() => {
-    if (
-      initialDocId &&
-      templateSet.documents.some((doc) => doc.id === initialDocId)
-    ) {
-      setSelectedId(initialDocId);
-    }
-  }, [initialDocId, templateSet]);
+  /* Dokumen terpilih bertahan di cache halaman per blueprint:
+     kembali ke perpustakaan mendarat di dokumen yang sama.
+     Dokumen eksplisit baru dari rujukan bab/detail tetap menang. */
+  const [selectedId, setSelectedIdState] = useState(() => {
+    const cached = pageStateCache.templateDoc[b.slug];
+    const valid = (id: string | undefined) =>
+      id !== undefined && templateSet.documents.some((doc) => doc.id === id);
+    const start =
+      cached && valid(cached.docId) &&
+      (initialDocId === undefined || cached.fromDoc === initialDocId)
+        ? cached.docId
+        : valid(initialDocId)
+          ? (initialDocId as string)
+          : (templateSet.documents[0]?.id ?? "");
+    pageStateCache.templateDoc[b.slug] = { docId: start, fromDoc: initialDocId };
+    return start;
+  });
+  const setSelectedId = (next: string) => {
+    const cached = pageStateCache.templateDoc[b.slug];
+    pageStateCache.templateDoc[b.slug] = {
+      docId: next,
+      fromDoc: cached?.fromDoc,
+    };
+    setSelectedIdState(next);
+  };
   const [copyStatus, setCopyStatus] = useState("");
   const profileKey = `idebisnis-template-profile-${b.slug}`;
   const [profile, setProfile] = useState<TemplateProfile>(() => {
@@ -10322,7 +10707,7 @@ function Checkout({
             Ke Blueprint Saya
           </button>
           <button type="button" className="btn btn-ghost" onClick={() => go({ name: "learn", slug: b.slug })}>
-            Preview gratis bab 1–2
+            Preview <span className="free-text">gratis</span> bab 1–2
           </button>
         </div>
       </div>
@@ -10377,7 +10762,16 @@ function Checkout({
             </div>
             <div className="summary-row">
               <span>Harga</span>
-              <b className={selectedPrice !== null ? "summary-price" : undefined}>
+              <b
+                className={
+                  catalogPriceLabel(catalog, entry, selectedPrice, pkg) ===
+                  "Gratis"
+                    ? "is-free"
+                    : selectedPrice !== null
+                      ? "summary-price"
+                      : undefined
+                }
+              >
                 {catalogPriceLabel(catalog, entry, selectedPrice, pkg)}
               </b>
             </div>
@@ -10764,7 +11158,16 @@ function Checkout({
           ) : (
             <div className="summary-row">
               <span>Harga</span>
-              <b className={selectedPrice !== null ? "summary-price" : undefined}>
+              <b
+                className={
+                  catalogPriceLabel(catalog, entry, selectedPrice, pkg) ===
+                  "Gratis"
+                    ? "is-free"
+                    : selectedPrice !== null
+                      ? "summary-price"
+                      : undefined
+                }
+              >
                 {catalogPriceLabel(catalog, entry, selectedPrice, pkg)}
               </b>
             </div>
@@ -11575,9 +11978,13 @@ function Mine({
   /* Tab kategori Blueprint Saya (keputusan pemilik 2026-12-12):
      Blueprint Milikku / Favorit / Referral — satu kategori tampil
      sekali waktu, hitungan tiap kategori jadi lencana di tabnya. */
-  const [mineTab, setMineTab] = useState<"milikku" | "favorit" | "referral">(
-    "milikku",
-  );
+  const [mineTab, setMineTabState] = useState<
+    "milikku" | "favorit" | "referral"
+  >(pageStateCache.mineTab);
+  const setMineTab = (next: "milikku" | "favorit" | "referral") => {
+    pageStateCache.mineTab = next;
+    setMineTabState(next);
+  };
   /* Pesanan yang detail konfirmasi bayarnya sedang dibuka (modal). */
   const [payOrderId, setPayOrderId] = useState<string | null>(null);
   const payOrder = orders.find((o) => o.id === payOrderId) ?? null;
@@ -11650,7 +12057,13 @@ function Mine({
       <div className="dash-head">
         <img className="thumb" src={blueprintImg(rec)} alt={rec.imgAlt} loading="lazy" draggable={false} />
         <h4>{rec.title}</h4>
-        <span className="dash-chip wait">Ide pendamping</span>
+        {isFreeBlueprint(
+          catalog.data?.entries.find((e) => e.websiteSlug === rec.slug) ?? null,
+        ) ? (
+          <span className="dash-chip free">Gratis</span>
+        ) : (
+          <span className="dash-chip wait">Ide pendamping</span>
+        )}
       </div>
       <p className="dash-tagline">{rec.tagline}</p>
       <div className="dash-actions">
@@ -11940,8 +12353,9 @@ function Mine({
       ) : orders.length === 0 ? (
         <div className="mine-empty">
           <p>
-            <b>Belum ada blueprint.</b> Jelajahi katalog, baca preview
-            gratis bab 1–2, dan ajukan pembelian blueprint yang cocok
+            <b>Belum ada blueprint.</b> Jelajahi katalog, baca preview{" "}
+            <span className="free-text">gratis</span> bab 1–2, dan ajukan
+            pembelian blueprint yang cocok
             dengan modalmu.
           </p>
           <button type="button" className="btn btn-mine-ghost btn-sm" onClick={() => go({ name: "catalog" })}>
@@ -12117,6 +12531,10 @@ function Mine({
               const pendingOrder =
                 order?.status === "menunggu_pembayaran" ||
                 order?.status === "menunggu_verifikasi";
+              const freeBlueprint = isFreeBlueprint(
+                catalog.data?.entries.find((e) => e.websiteSlug === slug) ??
+                  null,
+              );
               return (
                 <article key={slug} className="dash-card">
                   <div className="dash-head">
@@ -12135,13 +12553,15 @@ function Mine({
                   <p className="dash-tagline">{b.tagline}</p>
                   <div className="fav-meta">
                     <span
-                      className={`dash-chip ${verified ? "ok" : pendingOrder ? "wait" : ""}`}
+                      className={`dash-chip ${freeBlueprint && !verified && !pendingOrder ? "free" : verified ? "ok" : pendingOrder ? "wait" : ""}`}
                     >
                       {verified
                         ? "Terverifikasi"
                         : pendingOrder
                           ? "Menunggu pembayaran/verifikasi"
-                          : "Belum dimiliki"}
+                          : freeBlueprint
+                            ? "Gratis"
+                            : "Belum dimiliki"}
                     </span>
                     <span>
                       {chapterCountFor(b)} bab materi ·{" "}

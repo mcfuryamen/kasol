@@ -12,6 +12,8 @@
   "dependencies": {
     "@supabase/supabase-js": "^2.118.0",
     "@tanstack/react-query": "5.100.10",
+    "@vercel/analytics": "^2.0.1",
+    "@vercel/speed-insights": "^2.1.1",
     "react": "^19.2.5",
     "react-dom": "^19.2.5"
   },
