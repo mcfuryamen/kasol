@@ -24,6 +24,10 @@ import {
   type BlueprintEstimate,
   blueprintChapterCount,
   blueprintImageUrl,
+  blueprintMaterialAccess,
+  blueprintMaterialAccessLabel,
+  blueprintPackageIsFree,
+  blueprintPackagePrice,
   blueprintPublicKey,
   blueprintSyncIssues,
   publicChapterCount,
@@ -4060,8 +4064,9 @@ type BlueprintItem = {
 };
 
 const PACKAGE_ORDER = ["blueprint", "blueprint_app", "blueprint_app_template"];
-/* Paket baku bila harga blueprint belum diatur (draft / baru tayang
-   di luar katalog): editor harga tetap menyediakan tiga paket ini. */
+/* Paket baku bila harga blueprint kosong (draft / baru tayang di luar
+   katalog): harga kosong berarti gratis, editor tetap menyediakan
+   tiga paket ini untuk diisi bila ingin berbayar. */
 const DEFAULT_BLUEPRINT_PACKAGES: Record<string, Row> = {
   blueprint: { label: "Blueprint Saja", price: null, priceBefore: null },
   blueprint_app: { label: "Blueprint + Aplikasi", price: null, priceBefore: null },
@@ -4078,14 +4083,14 @@ const packageEntries = (packages: Record<string, Row>): [string, Row][] => {
   return keys.map((k) => [k, packages[k] ?? {}]);
 };
 const blueprintPriceSummary = (item: BlueprintItem): string => {
-  const prices = packageEntries(item.packages)
-    .map(([, pkg]) => pkg.price)
-    .filter((v) => v !== null && v !== undefined && s(v) !== "")
-    .map(n);
-  if (prices.length === 0) return "Harga paket belum diatur";
+  const entries = packageEntries(
+    Object.keys(item.packages).length > 0 ? item.packages : DEFAULT_BLUEPRINT_PACKAGES,
+  );
+  const prices = entries.map(([, pkg]) => blueprintPackageIsFree(pkg) ? 0 : blueprintPackagePrice(pkg)!);
   const lo = Math.min(...prices);
   const hi = Math.max(...prices);
-  return lo === hi ? rp(lo) : `${rp(lo)} – ${rp(hi)}`;
+  const label = (v: number) => v === 0 ? "Gratis" : rp(v);
+  return lo === hi ? label(lo) : `${label(lo)} – ${label(hi)}`;
 };
 
 function buildBlueprintItems(d: Bootstrap): BlueprintItem[] {
@@ -4209,13 +4214,16 @@ function buildBlueprintItems(d: Bootstrap): BlueprintItem[] {
         for (const [pkgKey, catalogPkg] of Object.entries(existing.packages)) {
           const metaPkg = (pricingPackages[pkgKey] ?? {}) as Row;
           const catalogPrice = (catalogPkg as Row)?.price;
+          /* Paket katalog yang sudah ada dengan harga kosong adalah
+             pilihan gratis yang disengaja; jangan hidupkan lagi harga
+             lama dari meta.pricing. Meta hanya mengisi paket yang
+             belum ada di katalog. */
           merged[pkgKey] = {
             ...metaPkg,
             ...(catalogPkg as Row),
-            price: catalogPrice === null || catalogPrice === undefined
-              || s(catalogPrice) === ""
-              ? metaPkg.price ?? null
-              : catalogPrice,
+            price: Object.prototype.hasOwnProperty.call(catalogPkg as Row, "price")
+              ? catalogPrice ?? null
+              : metaPkg.price ?? null,
           };
         }
         existing.packages = merged;
@@ -4525,8 +4533,10 @@ function BlueprintPackagePriceInline({
       await queryClient.invalidateQueries({ queryKey: ["control-bootstrap"] })
         .catch(() => undefined);
       const fieldLabel = field === "price" ? "Harga" : "Harga coret";
-      pushToast("success", nextValue === null
-        ? `${fieldLabel} ${label} ${item.name} dikosongkan.`
+      pushToast("success", nextValue === null || nextValue === 0
+        ? field === "price"
+          ? `${label} ${item.name} sekarang gratis${packageKey === "blueprint" ? " — materi bisa dibuka" : ""}.`
+          : `${fieldLabel} ${label} ${item.name} dikosongkan.`
         : `${fieldLabel} ${label} ${item.name} tersimpan: ${rp(nextValue)}.`);
     } finally {
       onSavingFieldChange(null);
@@ -4551,10 +4561,10 @@ function BlueprintPackagePriceInline({
       />
       {priceBefore !== null && <span aria-hidden="true">→</span>}
       <InlineEditText
-        value={price === null ? "" : s(price)}
-        display={price === null ? undefined : rp(price)}
-        emptyLabel="Harga belum diatur"
-        placeholder="cth. 79.000"
+        value={price === null || price === 0 ? "" : s(price)}
+        display={price === null || price === 0 ? undefined : rp(price)}
+        emptyLabel={packageKey === "blueprint" ? "Gratis · materi bisa dibuka" : "Gratis"}
+        placeholder="Kosong = gratis"
         ariaLabel={`harga ${label} ${item.name}`}
         maxLength={20}
         inputMode="numeric"
@@ -4582,6 +4592,14 @@ function BlueprintCatalogCard({
       title="Katalog & harga"
       rows={[
         ["Katalog", item.inCatalog ? "Masuk katalog" : "Belum masuk katalog"],
+        ["Akses materi", (
+          <span
+            key="akses-materi"
+            className={`chip ${blueprintMaterialAccess(item.packages) === "gratis" ? "green" : "grey"}`}
+          >
+            {blueprintMaterialAccessLabel(item.packages)}
+          </span>
+        )],
         ...priceEntries.map(([k, pkg]) => [
           s(pkg.label) || titleCase(k),
           <BlueprintPackagePriceInline
@@ -4969,8 +4987,10 @@ function BlueprintStatusButtons({ item }: { item: BlueprintItem }) {
       await queryClient.invalidateQueries({ queryKey: ["control-bootstrap"] });
       void queryClient.invalidateQueries({ queryKey: ["blueprint-cms", item.slug] });
       pushToast("success", status === "tayang"
-        ? `${item.name} sudah tayang dan bisa dibeli di web Ide Bisnis.`
-        : `${item.name} kembali jadi draft — hanya tampil di Control, belum bisa dibeli.`);
+        ? blueprintMaterialAccess(item.packages) === "gratis"
+          ? `${item.name} sudah tayang — gratis, materi bisa dibuka di web Ide Bisnis.`
+          : `${item.name} sudah tayang dan bisa dibeli di web Ide Bisnis.`
+        : `${item.name} kembali jadi draft — hanya tampil di Control.`);
     },
     onError: (e, status) => {
       pushToast("error", `${status === "tayang" ? "Tayangkan" : "Jadikan draft"} gagal: ${
@@ -5048,6 +5068,9 @@ function openBlueprintDetail(ctx: Ctx, slug: string) {
                 </span>
                 {item.bundleApp && <span className="chip blue">Bundle {item.bundleApp}</span>}
                 {item.category && <span className="chip grey">{item.category}</span>}
+                {blueprintMaterialAccess(item.packages) === "gratis" && (
+                  <span className="chip green">Gratis · materi terbuka</span>
+                )}
                 {item.syncIssues.length > 0 && <span className="chip amber">Perlu sinkron</span>}
               </>
             )}
@@ -5094,7 +5117,7 @@ function openBlueprintDetail(ctx: Ctx, slug: string) {
           </div>
           {!item.inCatalog && item.status !== "tayang" && (
             <p className="cd-note">
-              Blueprint draft ini hanya tampil di Control dan belum bisa dibeli.
+              Blueprint draft ini hanya tampil di Control dan belum tampil di web.
               Ia tampil di sini supaya tidak hilang dari pengelolaan.
             </p>
           )}
@@ -5192,6 +5215,9 @@ function BlueprintList({ ctx, items }: { ctx: Ctx; items: BlueprintItem[] }) {
                   {blueprintPriceSummary(item)}
                 </span>
               </span>
+              {blueprintMaterialAccess(item.packages) === "gratis" && (
+                <span className="chip green">Gratis</span>
+              )}
               {item.syncIssues.length > 0 && (
                 <span className="chip amber">Perlu sinkron</span>
               )}

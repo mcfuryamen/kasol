@@ -81,6 +81,32 @@ export function withBlueprintCategory<T extends BlueprintRow>(entry: T, category
   return next as T;
 }
 
+/** Harga paket blueprint: kosong/null/0 berarti GRATIS, bukan
+    "belum diatur". Paket Blueprint Saja yang gratis membuka akses
+    materi; paket aplikasi/template boleh tetap berbayar sebagai
+    peningkatan. Nilai negatif/teks bukan angka dianggap kosong
+    supaya label akses tidak mengarang harga. */
+export function blueprintPackagePrice(pkg: unknown): number | null {
+  const raw = row(pkg).price;
+  if (raw === null || raw === undefined || text(raw) === "") return null;
+  const value = typeof raw === "number" ? raw : Number(text(raw).replace(/[^0-9.-]/g, ""));
+  return Number.isFinite(value) && value > 0 ? value : null;
+}
+export function blueprintPackageIsFree(pkg: unknown): boolean {
+  return blueprintPackagePrice(pkg) === null;
+}
+export type BlueprintMaterialAccess = "gratis" | "berbayar";
+export function blueprintMaterialAccess(packages: unknown): BlueprintMaterialAccess {
+  const pkgs = row(packages);
+  const base = pkgs.blueprint;
+  return blueprintPackageIsFree(base) ? "gratis" : "berbayar";
+}
+export function blueprintMaterialAccessLabel(packages: unknown): string {
+  return blueprintMaterialAccess(packages) === "gratis"
+    ? "Gratis · materi bisa dibuka"
+    : "Berbayar · materi sesudah pembayaran terverifikasi";
+}
+
 /** Estimasi usaha blueprint (modal, margin, BEP, balik modal).
     Kanonis di meta.estimate dokumen CMS, disalin ke estimate entri
     katalog + terbitan web. Nilai teks tampilan (mis. "Rp1,85–4 jt",

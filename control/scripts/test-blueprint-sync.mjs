@@ -10,6 +10,10 @@ import {
   blueprintEstimate,
   blueprintChapterCount,
   blueprintImageUrl,
+  blueprintMaterialAccess,
+  blueprintMaterialAccessLabel,
+  blueprintPackageIsFree,
+  blueprintPackagePrice,
   blueprintSyncIssues,
   publishableContentError,
   revisionBaseSlug,
@@ -148,6 +152,24 @@ assert.equal(blueprintChapterCount({ counts: { chapters: 9 } }, { chapterCount: 
 assert.equal(blueprintChapterCount({}, { chapterCount: 0 }, { content: full }), 1);
 assert.equal(blueprintChapterCount({ chapterCount: "10" }), 10);
 assert.equal(blueprintChapterCount({}, { chapterCount: 0 }, null), 0);
+
+// Harga kosong/null/0 = gratis; paket dasar gratis membuka materi,
+// paket peningkatan boleh tetap berbayar.
+assert.equal(blueprintPackagePrice({ price: null }), null);
+assert.equal(blueprintPackagePrice({ price: "" }), null);
+assert.equal(blueprintPackagePrice({ price: 0 }), null);
+assert.equal(blueprintPackagePrice({ price: 79000 }), 79000);
+assert.equal(blueprintPackageIsFree({}), true);
+assert.equal(blueprintMaterialAccess({}), "gratis");
+assert.equal(blueprintMaterialAccess({
+  blueprint: { price: null }, blueprint_app: { price: 199000 },
+}), "gratis");
+assert.equal(blueprintMaterialAccess({ blueprint: { price: 79000 } }), "berbayar");
+assert.equal(blueprintMaterialAccess({ blueprint_app: { price: 199000 } }), "gratis");
+assert.equal(
+  blueprintMaterialAccessLabel({ blueprint: { price: null } }),
+  "Gratis · materi bisa dibuka",
+);
 
 console.log("blueprint-sync: semua lolos");
 

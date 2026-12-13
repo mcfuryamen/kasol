@@ -1099,7 +1099,9 @@ async function saveBlueprintCms(args: {
      entri katalog) wajib MEMBUAT entri katalognya dari
      meta.pricing, kalau tidak blueprint tayang di Control tapi
      tidak pernah nongol di web. Entri yang sudah ada: status/
-     visible mengikuti editor, harga kosong diisi meta.pricing. */
+     visible mengikuti editor. Harga kosong berarti gratis dan tidak
+     dihidupkan lagi dari meta.pricing; meta hanya mengisi paket yang
+     belum ada di katalog. */
   const pricing = (oldMeta.pricing ?? {}) as Row;
   const pricingPackages = (pricing.packages ?? {}) as Record<string, Row>;
   const counts = (oldMeta.counts ?? {}) as Row;
@@ -1123,9 +1125,8 @@ async function saveBlueprintCms(args: {
       const oldPkgs = (e.packages ?? {}) as Record<string, Row>;
       const packages: Record<string, Row> = { ...oldPkgs };
       for (const [pkgKey, metaPkg] of Object.entries(pricingPackages)) {
-        const cur = (oldPkgs[pkgKey] ?? {}) as Row;
-        if (cur.price === null || cur.price === undefined || cur.price === "") {
-          packages[pkgKey] = { ...metaPkg, ...cur, price: metaPkg.price ?? null };
+        if (!Object.prototype.hasOwnProperty.call(oldPkgs, pkgKey)) {
+          packages[pkgKey] = { ...metaPkg, price: metaPkg.price ?? null };
         }
       }
       const { duplicateOf: _duplicateOf, ...restEntry } = e;
