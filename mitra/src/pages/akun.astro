@@ -143,7 +143,7 @@ const eyeSvg = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strok
           <div class="stat-grid">
             <div class="card stat-card"><span class="n" id="statFeeReady">—</span><span class="l">Fee siap dicairkan</span></div>
             <div class="card stat-card"><span class="n" id="statSales">—</span><span class="l">Item terverifikasi bulan ini</span></div>
-            <div class="card stat-card"><span class="n" id="statReferral">—</span><span class="l">Referral</span></div>
+            <div class="card stat-card"><span class="n" id="statReferral">—</span><span class="l">Referral tercatat</span></div>
             <div class="card stat-card"><span class="n" id="statLisensi">—</span><span class="l">Lisensi aktif</span></div>
           </div>
           <div class="card">
@@ -820,7 +820,7 @@ const eyeSvg = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strok
         const gabung = await jadiMitra({});
         if (gabung.ok && gabung.code) kodeSaya = gabung.code;
       }
-      $('statReferral')!.textContent = String(ring?.referrals ?? 0);
+      $('statReferral')!.textContent = String(Math.max(ring?.referrals ?? 0, ide?.orders?.length ?? 0, ide?.itemsThisMonth ?? 0));
       $('dompetSaldo')!.textContent = rp(ring?.rupiahBalance ?? 0);
       renderProfil();
       renderKode();
