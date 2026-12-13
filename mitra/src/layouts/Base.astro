@@ -146,7 +146,7 @@ const ogImage = new URL('/icon-512.png', Astro.site);
         { k: ['daftar', 'jadi mitra', 'gabung', 'mulai'], a: 'Daftar cukup nama lengkap, nomor WhatsApp, dan PIN 6 digit. Nggak sampai semenit kamu langsung dapat kode referral sendiri.', link: ['Daftar jadi mitra', '/akun?mode=daftar'] },
         { k: ['tier', 'bronze', 'silver', 'gold', 'persen', 'fee', 'komisi'], a: 'Tier mitra dari jumlah item terverifikasi sebulan: Bronze 8% untuk 1–10 item, Silver 10% untuk 11–50 item, Gold 15% untuk 51 item ke atas. Persen tier final berlaku untuk semua item bulan itu, fee maksimal Rp300.000 per item. Pengguna biasa tetap Bronze 8%.' },
         { k: ['cair', 'pencairan', 'payout', 'tarik', 'rekening'], a: 'Fee bulan ini cair bulan berikutnya: mitra maksimal tanggal 7, pengguna biasa maksimal tanggal 14. Diajukan dari halaman Dompet, minimal Rp100.000, atau saldo fee dipakai membeli lisensi.' },
-        { k: ['kode saya', 'kode referral', 'berlaku untuk'], a: 'Satu kode berlaku untuk semua produk dan jasa Kasir Solo. Temanmu memasukkan kodemu di form kode referral pada aplikasi pilihannya saat membeli, dan dia dapat diskon 5% pembelian pertama.', link: ['Lihat katalog', '/r'] },
+        { k: ['kode saya', 'kode referral', 'berlaku untuk'], a: 'Satu kode berlaku untuk semua produk dan jasa Kasir Solo. Temanmu memasukkan kodemu di form kode referral pada aplikasi pilihannya saat membeli, dan dia dapat diskon 5% pembelian pertama.', link: ['Lihat katalog', '/katalog'] },
         { k: ['modal', 'stok'], a: 'Tidak perlu modal atau stok. Kamu cukup membagikan kode referralmu; pembelian dan pengiriman diurus Kasir Solo.' },
         { k: ['sendiri', 'beli sendiri'], a: 'Beli memakai kode sendiri tidak menghasilkan fee. Kode referral untuk merekomendasikan ke orang lain.' },
         { k: ['refund', 'batal', 'kembali'], a: 'Bila item yang menghasilkan fee dibatalkan atau direfund, fee terkait dibatalkan. Fee bulan ini dicairkan bulan berikutnya, mitra maksimal tanggal 7 dan pengguna biasa maksimal tanggal 14.', link: ['Kebijakan Refund', '/refund'] },
@@ -155,17 +155,17 @@ const ogImage = new URL('/icon-512.png', Astro.site);
         { k: ['syarat', 'ketentuan', 'aturan'], a: 'Aturan main program ada di Syarat & Ketentuan, termasuk tier fee, pencairan, dan larangan spam.', link: ['Syarat & Ketentuan', '/syarat'] },
         { k: ['diskon', 'teman'], a: 'Teman yang memakai kodemu dapat diskon 5% pembelian pertama, dan kamu dapat fee per item yang terverifikasi.' },
         // Konteks ekosistem kasol (dari repo proyek ekosistem Kasir Solo)
-        { k: ['aplikasi apa', 'produk apa', 'jual apa', 'katalog'], a: 'Ekosistem Kasir Solo punya aplikasi untuk berbagai usaha: Kasir Rosok, Kasir Kaki5, Kasir Retail, Minimarket, Kasir Laundry, TPA, Masjid, Ide Bisnis, KamarKos, dan Kadesa. Di portal ini katalog hanya menampilkan aplikasi yang sudah tayang, lengkap dengan harga dan tautan belinya.', link: ['Lihat katalog', '/r'] },
-        { k: ['rosok'], a: 'Kasir Rosok aplikasi kasir untuk usaha rosok/besi tua dan barang bekas: timbang, harga per kilo, transaksi, dan laporan. Detail dan harga terkininya ada di katalog.', link: ['Lihat katalog', '/r'] },
-        { k: ['kaki5', 'kaki lima', 'warung', 'kedai'], a: 'Kasir Kaki5 aplikasi kasir untuk warung dan usaha kuliner kaki lima: menu, pesanan, pembayaran, dan laporan penjualan. Detail dan harga terkininya ada di katalog.', link: ['Lihat katalog', '/r'] },
-        { k: ['retail', 'toko', 'minimarket', 'kelontong'], a: 'Untuk toko dan minimarket ada Kasir Retail dan Minimarket Kasir Solo: produk, stok, kasir, dan laporan. Yang sudah tayang tampil di katalog beserta harganya.', link: ['Lihat katalog', '/r'] },
-        { k: ['laundry'], a: 'Kasir Laundry untuk usaha laundry: order kiloan/satuan, status cucian, pembayaran, dan laporan. Status tayang dan harganya mengikuti katalog.', link: ['Lihat katalog', '/r'] },
-        { k: ['masjid'], a: 'Aplikasi Masjid membantu pengurus mengelola kas, jadwal, jamaah, zakat, dan wakaf. Status tayang dan detailnya mengikuti katalog.', link: ['Lihat katalog', '/r'] },
+        { k: ['aplikasi apa', 'produk apa', 'jual apa', 'katalog'], a: 'Katalog memisahkan aplikasi yang sudah tayang dan yang masih dalam pengembangan, lengkap dengan harga dan tautan belinya.', link: ['Lihat katalog', '/katalog'] },
+        { k: ['rosok'], a: 'Kasir Rosok aplikasi kasir untuk usaha rosok/besi tua dan barang bekas: timbang, harga per kilo, transaksi, dan laporan. Detail dan harga terkininya ada di katalog.', link: ['Lihat katalog', '/katalog'] },
+        { k: ['kaki5', 'kaki lima', 'warung', 'kedai'], a: 'Kasir Kaki5 aplikasi kasir untuk warung dan usaha kuliner kaki lima: menu, pesanan, pembayaran, dan laporan penjualan. Detail dan harga terkininya ada di katalog.', link: ['Lihat katalog', '/katalog'] },
+        { k: ['retail', 'toko', 'minimarket', 'kelontong'], a: 'Untuk toko dan minimarket ada Kasir Retail dan Minimarket Kasir Solo: produk, stok, kasir, dan laporan. Yang sudah tayang tampil di katalog beserta harganya.', link: ['Lihat katalog', '/katalog'] },
+        { k: ['laundry'], a: 'Kasir Laundry untuk usaha laundry: order kiloan/satuan, status cucian, pembayaran, dan laporan. Status tayang dan harganya mengikuti katalog.', link: ['Lihat katalog', '/katalog'] },
+        { k: ['masjid'], a: 'Aplikasi Masjid membantu pengurus mengelola kas, jadwal, jamaah, zakat, dan wakaf. Status tayang dan detailnya mengikuti katalog.', link: ['Lihat katalog', '/katalog'] },
         { k: ['ide bisnis', 'blueprint'], a: 'Ide Bisnis berisi blueprint usaha siap jalan — materi langkah demi langkah, template SOP, dan kalkulator untung — bisa dibundel dengan aplikasi kasir yang cocok. Pembelian dan belajarnya di idebisnis.kasirsolo.com.' },
         { k: ['kamarkos', 'kos'], a: 'KamarKos aplikasi kelola kos untuk pemilik dan penjaga: kamar, penghuni, tagihan, bukti pembayaran, dan komplain. Status tayangnya mengikuti katalog.' },
         { k: ['kadesa', 'kepala desa'], a: 'Kadesa aplikasi personal untuk calon kepala desa dan tim intinya: agenda, program, dan tugas tim. Status tayangnya mengikuti katalog.' },
         { k: ['lisensi', 'aktivasi', 'kode aktivasi', 'perangkat'], a: 'Aplikasi dan lisensimu tampil di menu Aplikasi pada dashboard sesudah masuk. Dari sana kamu juga bisa membuat kode aktivasi untuk menghubungkan perangkat ke akunmu.' },
-        { k: ['beli', 'harga', 'order', 'pesan'], a: 'Harga dan tautan beli tiap aplikasi ada di katalog — yang tampil hanya yang sudah tayang. Jangan lupa, pakai kode referral mitra untuk diskon 5% pembelian pertama.', link: ['Lihat katalog', '/r'] },
+        { k: ['beli', 'harga', 'order', 'pesan'], a: 'Harga dan tautan beli tiap aplikasi ada di katalog, dipisah antara yang sudah tayang dan yang masih dalam pengembangan. Jangan lupa, pakai kode referral mitra untuk diskon 5% pembelian pertama.', link: ['Lihat katalog', '/katalog'] },
         { k: ['akun kasol', 'satu akun', 'login aplikasi'], a: 'Satu Akun Kasol (nama lengkap, nomor WhatsApp, PIN) dipakai masuk ke semua aplikasi Kasir Solo. Nama usaha diisi di masing-masing aplikasi, bukan di nama akun.' },
         { k: ['offline', 'internet', 'tanpa internet'], a: 'Sebagian aplikasi Kasir Solo dirancang bisa jalan offline untuk transaksi harian, sebagian berbasis cloud untuk sinkronisasi. Keterangan tiap aplikasi ada di katalog dan halaman aplikasinya.' },
       ];
@@ -199,23 +199,83 @@ const ogImage = new URL('/icon-512.png', Astro.site);
           }, 34);
         }, 520);
       }
-      function aAnswer(q: string) {
-        const s = q.toLowerCase();
-        const hitung = s.match(/(\d+)\s*(item|penjualan|pesanan|order)/);
-        const nilai = s.match(/(?:rata-rata|senilai|harga|sebesar)?\s*rp?\s*([\d.,]+)\s*(ribu|rb|juta|jt)?/g);
-        if ((s.includes('hitung') || hitung) && hitung) {
-          const n = parseInt(hitung[1], 10);
-          let avg = 500000;
-          const m = s.match(/([\d.,]+)\s*(ribu|rb|juta|jt)/);
-          if (m) avg = parseFloat(m[1].replace(/\./g, '').replace(',', '.')) * (m[2].startsWith('j') ? 1000000 : 1000);
-          const pct = n <= 10 ? 8 : n <= 50 ? 10 : 15;
-          const total = n * Math.min((avg * pct) / 100, 300000);
-          aSay(`Perkiraan fee ${n} item sebulan rata-rata ${rpA(avg)}: ${rpA(total)} (tier ${pct}% berlaku untuk semua item bulan itu, fee per item maks Rp300.000, cair bulan berikutnya maksimal tanggal 7 untuk mitra). Angka pastinya mengikuti item terverifikasi.`);
+      let aTopik = '';
+      type ProdukRingkas = { name: string; status: string; price_label: string | null };
+      let aKatalogCache: ProdukRingkas[] | null = null;
+      async function aKatalog(): Promise<ProdukRingkas[]> {
+        if (aKatalogCache) return aKatalogCache;
+        try {
+          const { ambilKatalog } = await import('../lib/katalog');
+          const { produk } = await ambilKatalog(false);
+          aKatalogCache = produk.map((x) => ({ name: x.name, status: x.status, price_label: x.priceLabel }));
+          return aKatalogCache;
+        } catch { return []; }
+      }
+      const aBarisProduk = (x: ProdukRingkas) =>
+        `${x.name}: ${x.status === 'live' ? 'sudah tayang' : 'dalam pengembangan'}${x.price_label ? ', ' + x.price_label : ', harga belum tercantum'}`;
+      async function aAnswer(q: string) {
+        const s = q.toLowerCase().trim();
+        // Sapaan
+        if (/^(halo|hai|hei|selamat (pagi|siang|sore|malam)|pagi|siang|sore|malam|assalamu)/.test(s)) {
+          aSay('Halo juga! Mau tanya soal tier fee, pencairan, kode referral, atau aplikasi Kasir Solo yang mana?');
           return;
         }
-        const found = KB.find((e) => e.k.some((k) => s.includes(k)));
-        if (found) aSay(found.a, false, found.link);
-        else aSay('Maaf, aku belum bisa menjawab itu. Coba tanya soal tier, fee, pencairan, atau kode referral — atau lihat halaman FAQ dan hubungi admin Kasir Solo.', false, ['Lihat FAQ', '/faq']);
+        // Hitung fee: jumlah item + rata-rata harga (Rp500.000 / 500 ribu / 1,5 juta)
+        const hitung = s.match(/(\d+)\s*(item|penjualan|pesanan|order)/);
+        if (hitung) {
+          const n = parseInt(hitung[1], 10);
+          let avg = 500000;
+          let avgDariTanya = false;
+          const mSatuan = s.match(/([\d.,]+)\s*(ribu|rb|juta|jt)\b/);
+          const mRp = s.match(/rp\s*([\d.]+)/);
+          if (mSatuan) {
+            avg = parseFloat(mSatuan[1].replace(/\./g, '').replace(',', '.')) * (mSatuan[2].startsWith('j') ? 1000000 : 1000);
+            avgDariTanya = true;
+          } else if (mRp) {
+            avg = parseInt(mRp[1].replace(/\./g, ''), 10);
+            avgDariTanya = true;
+          }
+          const tier = n <= 10 ? { nama: 'Bronze', pct: 8 } : n <= 50 ? { nama: 'Silver', pct: 10 } : { nama: 'Gold', pct: 15 };
+          const perItem = Math.min((avg * tier.pct) / 100, 300000);
+          const total = n * perItem;
+          aSay(`Perkiraan fee ${n} item sebulan rata-rata ${rpA(avg)}${avgDariTanya ? '' : ' (contoh rata-rata, sebutkan harga itemmu untuk hitungan lain)'}: ${rpA(total)}. ${n} item masuk tier ${tier.nama} ${tier.pct}%, persen itu berlaku untuk semua item bulan itu, fee per item ${rpA(perItem)} (maks Rp300.000 per item). Cair bulan berikutnya maksimal tanggal 7 untuk mitra, tanggal 14 untuk pengguna biasa. Angka pastinya mengikuti item terverifikasi.`);
+          return;
+        }
+        // Harga/status/daftar aplikasi: jawab dari katalog Supabase, bukan kalengan.
+        const tanyaKatalog =
+          /(harga|berapa|tayang|tersedia|status|aplikasi apa|produk apa|daftar aplikasi|katalog)/.test(s) &&
+          /(rosok|kaki5|kaki lima|retail|minimarket|laundry|masjid|ide bisnis|kamarkos|aplikasi|produk|katalog)/.test(s);
+        if (tanyaKatalog) {
+          const daftar = await aKatalog();
+          if (!daftar.length) {
+            aSay('Katalognya belum bisa kumuat barusan, jadi aku nggak mau mengarang harga. Coba tanya lagi sebentar lagi, atau buka katalognya langsung.', false, ['Lihat katalog', '/katalog']);
+            return;
+          }
+          // Kata khas produk saja (buang kata umum seperti kasir/harga/aplikasi)
+          // supaya "harga Kasir Rosok" tidak ikut menarik Kasir Kaki5 dkk.
+          const umum = new Set(['kasir', 'harga', 'berapa', 'aplikasi', 'produk', 'sudah', 'tayang', 'status', 'yang', 'solo', 'katalog', 'tersedia', 'dalam', 'pengembangan']);
+          const kata = s.split(/[^a-z0-9]+/).filter((w) => w.length > 2 && !umum.has(w));
+          const cocok = daftar.filter((x) => {
+            const nama = x.name.toLowerCase();
+            return kata.some((w) => nama.split(/[^a-z0-9]+/).includes(w) || nama.includes(w));
+          });
+          if (cocok.length) {
+            aSay(cocok.map(aBarisProduk).join('. ') + '. Pakai kode referral mitra untuk diskon 5% pembelian pertama.', false, ['Lihat katalog', '/katalog']);
+          } else {
+            const tayang = daftar.filter((x) => x.status === 'live');
+            const kembang = daftar.filter((x) => x.status !== 'live');
+            const bagian: string[] = [];
+            if (tayang.length) bagian.push('Sudah tayang: ' + tayang.map(aBarisProduk).join('; ') + '.');
+            if (kembang.length) bagian.push('Dalam pengembangan: ' + kembang.map((x) => x.name).join(', ') + '.');
+            aSay(bagian.join(' ') + ' Pakai kode referral mitra untuk diskon 5% pembelian pertama.', false, ['Lihat katalog', '/katalog']);
+          }
+          return;
+        }
+        const skor = KB.map((e) => ({ e, n: e.k.reduce((a, k) => a + (s.includes(k) ? k.length : 0), 0) })).sort((a, b) => b.n - a.n);
+        const found = skor[0]?.n > 0 ? skor[0].e : undefined;
+        if (found) { aTopik = found.k[0]; aSay(found.a, false, found.link); }
+        else if (aTopik && /(itu|tadi|lanjut|terus|gimana|bagaimana)/.test(s)) aSay('Soal ' + aTopik + ' tadi: detail lengkapnya ada di FAQ. Kalau maksudmu beda, sebutkan kata kuncinya ya, misalnya fee, cair, atau kode.', false, ['Lihat FAQ', '/faq']);
+        else aSay('Aku belum nemu jawabannya dari data program. Coba tanya soal tier, fee, pencairan, kode referral, atau nama aplikasinya — atau lihat FAQ dan hubungi admin Kasir Solo.', false, ['Lihat FAQ', '/faq']);
       }
       if (aBtn && aPanel) {
         let greeted = false;
@@ -223,7 +283,7 @@ const ogImage = new URL('/icon-512.png', Astro.site);
         chips.forEach((c) => {
           const b = document.createElement('button');
           b.type = 'button'; b.textContent = c;
-          b.addEventListener('click', () => { aSay(c, true); aAnswer(c); });
+          b.addEventListener('click', () => { aSay(c, true); void aAnswer(c); });
           aChips?.appendChild(b);
         });
         const toggle = (open: boolean) => {
@@ -234,7 +294,7 @@ const ogImage = new URL('/icon-512.png', Astro.site);
         };
         aBtn.addEventListener('click', () => toggle(aPanel.hidden));
         document.getElementById('asistenClose')?.addEventListener('click', () => toggle(false));
-        const send = () => { const v = aText.value.trim(); if (!v) return; aText.value = ''; aSay(v, true); aAnswer(v); };
+        const send = () => { const v = aText.value.trim(); if (!v) return; aText.value = ''; aSay(v, true); void aAnswer(v); };
         document.getElementById('asistenSend')?.addEventListener('click', send);
         aText?.addEventListener('keydown', (e) => { if (e.key === 'Enter') send(); });
       }
