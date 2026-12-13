@@ -32,8 +32,10 @@ import type { WsGroup } from "./snack-box-worksheet";
 import {
 cmsOverrideFor,
 replaceCmsOverrides,
+type CmsEstimate,
 type CmsOverride,
 } from "./cms-content";
+export type { CmsEstimate as BlueprintEstimate };
 import type { TemplateDocument } from "./blueprint-templates";
 import {
 CHAPTER_RATIONALE,
@@ -456,6 +458,43 @@ export function blueprintImg(b: Blueprint): string {
   return catalogImages[b.slug] ?? cmsOverrideFor(b.slug)?.imageUrl ?? b.img;
 }
 
+/* Estimasi usaha sumber kebenaran di Supabase: estimate katalog
+   Control menang, disusul estimate terbitan CMS, terakhir angka
+   bawaan blueprint (sandaran luring). Diisi dari Control tanpa
+   deploy; blueprint dinamis tidak lagi tampil "—". */
+let catalogEstimates: Record<string, CmsEstimate> = {};
+export function registerCatalogEstimates(
+  list: { slug: string; estimate: CmsEstimate | null }[],
+): string {
+  const next: Record<string, CmsEstimate> = {};
+  for (const entry of list) {
+    if (entry.estimate) next[entry.slug] = entry.estimate;
+  }
+  catalogEstimates = next;
+  return JSON.stringify(next);
+}
+export interface EffectiveEstimate {
+  modal: string;
+  modalMin: number;
+  modalMax: number;
+  margin: string;
+  bep: string;
+  bepLabel: string;
+  balikModal: string;
+}
+export function estimateFor(b: Blueprint): EffectiveEstimate {
+  const src = catalogEstimates[b.slug] ?? cmsOverrideFor(b.slug)?.estimate;
+  return {
+    modal: src?.modal ?? "",
+    modalMin: src?.modalMin ?? b.modalMin,
+    modalMax: src?.modalMax ?? b.modalMax,
+    margin: src?.margin ?? b.margin,
+    bep: src?.bep ?? b.bep,
+    bepLabel: src?.bepLabel ?? b.bepLabel,
+    balikModal: src?.balikModal ?? b.balikModal,
+  };
+}
+
 /* Satu entri konten CMS dari aksi getCmsContent (server sudah
    menyaring status tayang + slug dikenal + bentuk isi; entri
    draft hanya sampai di deployment preview yang menyetel mode
@@ -465,6 +504,7 @@ export interface CmsContentEntry {
   status: string;
   updatedAt: string | null;
   imageUrl?: string | null;
+  estimate?: CmsEstimate | null;
   chapters: Chapter[] | null;
   worksheet: WsGroup[][] | null;
   sop: TemplateDocument[] | null;
@@ -499,6 +539,7 @@ export function applyCmsContent(entries: CmsContentEntry[]): string {
     const bundledChapters = blueprint ? bundledChaptersFor(blueprint) : [];
     const override: CmsOverride = { updatedAt: entry.updatedAt };
     if (entry.imageUrl) override.imageUrl = entry.imageUrl;
+    if (entry.estimate) override.estimate = entry.estimate;
     const sopValid =
       entry.sop !== null &&
       entry.sop.length > 0 &&
@@ -549,6 +590,7 @@ export function applyCmsContent(entries: CmsContentEntry[]): string {
     }
     if (
       override.imageUrl ||
+      override.estimate ||
       override.chapters ||
       override.worksheet ||
       override.sopDocuments
@@ -642,7 +684,10 @@ export function rupiah(n: number): string {
 }
 
 export function modalLabel(b: Blueprint): string {
-  if (!b.modalMin && !b.modalMax) return "—";
+  const estimate = estimateFor(b);
+  if (estimate.modal) return estimate.modal;
+  if (!estimate.modalMin && !estimate.modalMax) return "—";
+  b = { ...b, modalMin: estimate.modalMin, modalMax: estimate.modalMax };
   const jt = (n: number) =>
     n >= 1000000
       ? `${(n / 1000000).toLocaleString("id-ID", { maximumFractionDigits: 1 })} jt`

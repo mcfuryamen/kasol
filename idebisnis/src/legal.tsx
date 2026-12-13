@@ -46,7 +46,7 @@ const LEGAL_CONTENT: Record<
         heading: "1. Produk yang dijual",
         paragraphs: [
           "Ide Bisnis by KasirSolo menjual produk digital berupa blueprint bisnis: materi bab belajar di web, checklist dan worksheet, serta Kalkulator Untung untuk menghitung estimasi modal, HPP, margin, dan titik balik modal (BEP). Blueprint adalah sistem panduan menjalankan bisnis — materi menjelaskan urutannya, dokumennya menjadi alat kerjanya.",
-          "Bab awal tiap blueprint dapat dibaca sebagai preview gratis. Bab dan fitur selebihnya terbuka sesuai paket yang kamu beli dan sesudah pembayaran terverifikasi.",
+          "Bab awal tiap blueprint dapat dibaca sebagai preview gratis. Bab dan fitur selebihnya terbuka sesuai paket yang kamu beli dan sesudah pembayaran terverifikasi. Layanan ini juga menyediakan Asisten Ide Bisnis di semua halaman dan Mentor Kasol di halaman belajar untuk membantu memilih blueprint dan memahami materi; keduanya dipakai sesudah masuk Akun Kasol dengan kuota pertanyaan per akun, dan jawabannya adalah bantuan penjelasan, bukan jaminan hasil usaha.",
         ],
         bullets: [
           "Blueprint Saja: materi bab, checklist, dan worksheet blueprint tersebut di web.",
@@ -94,7 +94,7 @@ const LEGAL_CONTENT: Record<
       {
         heading: "7. Estimasi bukan jaminan hasil",
         paragraphs: [
-          "Angka modal, margin, BEP, balik modal, dan contoh hitungan lain di katalog, materi, worksheet, dan Kalkulator Untung adalah estimasi awal untuk membantumu merencanakan usaha. Angka tersebut bukan janji atau jaminan hasil usaha. Hasil usahamu bergantung pada lokasi, harga bahan, cara menjalankan usaha, dan kondisi pasar di tempatmu, dan keputusan usaha tetap menjadi tanggung jawabmu.",
+          "Angka modal, margin, BEP, balik modal, dan contoh hitungan lain di katalog, materi, worksheet, Kalkulator Untung, serta jawaban Asisten Ide Bisnis dan Mentor Kasol adalah estimasi awal untuk membantumu merencanakan usaha. Angka dan jawaban tersebut bukan janji atau jaminan hasil usaha. Hasil usahamu bergantung pada lokasi, harga bahan, cara menjalankan usaha, dan kondisi pasar di tempatmu, dan keputusan usaha tetap menjadi tanggung jawabmu.",
         ],
       },
       {
@@ -171,7 +171,7 @@ const LEGAL_CONTENT: Record<
           "Bukti bayar: gambar bukti pembayaran yang kamu upload.",
           "Data belajar: progress checklist, isian worksheet, dan salinan dokumen Template SOP yang kamu sesuaikan.",
           "Data afiliasi/referral: kode referralmu, penjualan produk atau jasa KasirSolo yang terhubung dengan kodemu dan status verifikasinya, serta catatan fee/komisi dan pencairannya di portal mitra.",
-          "Data Mentor Kasol: pertanyaan yang kamu kirim ke Mentor AI di halaman belajar, beserta konteks bab dan isian worksheet yang relevan untuk menjawabnya. Isi pertanyaan dan jawaban tidak disimpan sebagai riwayat; yang dicatat hanya hitungan pemakaian kuota.",
+          "Data Asisten dan Mentor: pertanyaan yang kamu kirim ke Asisten Ide Bisnis di halaman mana pun beserta konteks halaman dan katalog publiknya, dan pertanyaan ke Mentor Kasol di halaman belajar beserta konteks bab dan isian worksheet yang relevan untuk menjawabnya. Isi pertanyaan dan jawaban tidak disimpan sebagai riwayat; yang dicatat hanya hitungan pemakaian kuota.",
           "Data di perangkatmu: pilihan tema terang/gelap, sesi masuk, pilihan blueprint yang dibandingkan, dan isian personalisasi dokumen (nama usaha, nomor WA, alamat, jam operasional) yang tersimpan di penyimpanan lokal browser perangkatmu.",
         ],
       },
@@ -181,7 +181,7 @@ const LEGAL_CONTENT: Record<
           "Membuat dan mengamankan akunmu, serta membuka akses sesuai paket yang terverifikasi.",
           "Memproses pesanan dan memverifikasi pembayaran manualmu.",
           "Menyimpan progress belajar, worksheet, dan salinan dokumenmu supaya mengikuti akunmu antarperangkat.",
-          "Menjawab pertanyaanmu lewat Mentor Kasol berdasarkan materi bab yang sedang kamu pelajari, termasuk menyusun saran isian worksheet dan draf SOP yang kamu minta.",
+          "Menjawab pertanyaanmu lewat Asisten Ide Bisnis berdasarkan halaman dan katalog yang sedang kamu lihat, dan lewat Mentor Kasol berdasarkan materi bab yang sedang kamu pelajari, termasuk menyusun saran isian worksheet dan draf SOP yang kamu minta.",
           "Menghitung fee/komisi afiliasi/referralmu dari penjualan terverifikasi, mengakumulasikannya di portal mitra, dan memproses pencairannya dari portal tersebut.",
           "Menghubungi kamu terkait pesanan atau akunmu, misalnya lewat WhatsApp bila kamu mengonfirmasi pembayaran atau mengajukan pertanyaan.",
           "Menjaga keamanan layanan dan menyelesaikan perselisihan terkait pesanan.",
@@ -198,8 +198,8 @@ const LEGAL_CONTENT: Record<
       {
         heading: "4. Pihak yang memproses data",
         paragraphs: [
-          "Untuk menjalankan layanan ini, data diproses memakai layanan pihak ketiga secukupnya: penyedia basis data dan penyimpanan privat untuk akun dan bukti bayarmu, penyedia hosting untuk web ini, WhatsApp (Meta) bila kamu menghubungi admin atau mengonfirmasi pembayaran lewat WhatsApp, serta penyedia layanan AI khusus untuk menjawab pertanyaan Mentor Kasol yang kamu kirim. Pembayaran QRIS dan transfer bank diproses oleh bank atau penyedia pembayaran yang kamu pakai. Data afiliasi/referral dan penghasilanmu juga diproses di portal mitra KasirSolo, tempat penghasilan itu terakumulasi dan dicairkan.",
-          "Jangan menulis PIN, kata sandi, nomor rekening, atau data sensitif lain ke Mentor Kasol — Mentor tidak pernah membutuhkannya.",
+          "Untuk menjalankan layanan ini, data diproses memakai layanan pihak ketiga secukupnya: penyedia basis data dan penyimpanan privat untuk akun dan bukti bayarmu, penyedia hosting untuk web ini, WhatsApp (Meta) bila kamu menghubungi admin atau mengonfirmasi pembayaran lewat WhatsApp, serta penyedia layanan AI khusus untuk menjawab pertanyaan Asisten Ide Bisnis dan Mentor Kasol yang kamu kirim. Pembayaran QRIS dan transfer bank diproses oleh bank atau penyedia pembayaran yang kamu pakai. Data afiliasi/referral dan penghasilanmu juga diproses di portal mitra KasirSolo, tempat penghasilan itu terakumulasi dan dicairkan.",
+          "Jangan menulis PIN, kata sandi, nomor rekening, atau data sensitif lain ke Asisten Ide Bisnis atau Mentor Kasol — keduanya tidak pernah membutuhkannya.",
           "Pihak-pihak tersebut memproses data hanya untuk menjalankan layanan di atas, sesuai ketentuan masing-masing.",
         ],
       },

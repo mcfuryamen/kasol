@@ -14,14 +14,14 @@
 
 @theme {
   --text-xs: 12px; --text-xs--line-height: 16px;
-  --text-sm: 14px; --text-sm--line-height: 20px;
-  --text-base: 16px; --text-base--line-height: 24px;
-  --text-lg: 18px; --text-lg--line-height: 28px;
-  --text-xl: 20px; --text-xl--line-height: 28px;
-  --text-2xl: 24px; --text-2xl--line-height: 32px;
-  --text-3xl: 30px; --text-3xl--line-height: 36px;
-  --text-4xl: 36px; --text-4xl--line-height: 40px;
-  --text-5xl: 48px; --text-5xl--line-height: 52px;
+  --text-sm: 13px; --text-sm--line-height: 18px;
+  --text-base: 14px; --text-base--line-height: 21px;
+  --text-lg: 16px; --text-lg--line-height: 24px;
+  --text-xl: 18px; --text-xl--line-height: 25px;
+  --text-2xl: 21px; --text-2xl--line-height: 28px;
+  --text-3xl: 26px; --text-3xl--line-height: 32px;
+  --text-4xl: 31px; --text-4xl--line-height: 36px;
+  --text-5xl: 40px; --text-5xl--line-height: 44px;
   --font-sans: "Plus Jakarta Sans", system-ui, -apple-system, sans-serif;
   --font-serif: "Plus Jakarta Sans", system-ui, sans-serif;
 }
@@ -4321,4 +4321,459 @@ html, body { overflow-x: clip; }
   .account-page .cols:has(> .auth-panel) > .auth-panel {
     top: max(76px, calc(50dvh - var(--auth-panel-h, 460px) / 2));
   }
+}
+
+/* ===== Skala teks padat + Asisten semua halaman (keputusan
+   pemilik 2026-12-13) =====
+   Semua ukuran teks dikecilkan proporsional dari lapisan padat
+   sebelumnya: font dasar 15px -> 14px, judul besar clamp
+   dipangkas, lead/kartu/step/FAQ/detail/belajar/panel asisten
+   mengikuti, padding + jarak dirapatkan. Teks isi penting tidak
+   di bawah 12px (label kecil yang sudah 11-12px dibiarkan),
+   input form tetap 16px anti-zoom iOS, target sentuh tombol
+   ikon 1:1 tetap aspect-ratio 1 + flex none (guardrail di atas
+   tidak ditimpa), elemen sebaris tetap sama tinggi (toolbar
+   katalog pencarian = filter, baris aksi kartu milikku). */
+body { font-size: 14px; line-height: 1.55; }
+.wrap { padding-inline: 16px; }
+.section { padding: 24px 0 4px; }
+.eyebrow { padding: 3px 9px; }
+h1.big, h2.big { font-size: clamp(27px, 3.3vw, 40px); margin: 10px 0 8px; }
+h1.sec, h3.sec { font-size: clamp(20px, 2.3vw, 26px); margin: 8px 0 6px; }
+.lead { font-size: 14px; line-height: 1.55; }
+
+/* Header + tombol */
+.nav { padding: 6px 9px 6px 14px; gap: 9px; }
+.logo { font-size: 18px; }
+.logo-img { width: 32px; height: 32px; }
+.nav nav button { font-size: 13px; padding: 6px 10px; }
+.btn { padding: 8px 16px; font-size: 13.5px; }
+.btn-sm { padding: 6px 13px; font-size: 12.5px; }
+
+/* Hero + pencarian + kartu Blueprint Saya */
+.hero { gap: 18px; margin-top: 14px; padding: 22px 24px 20px; border-radius: 20px; }
+.searchbar { margin-top: 16px; padding: 4px 4px 4px 14px; }
+.chips { margin-top: 10px; }
+.chip { padding: 6px 11px; font-size: 12.5px; }
+.mock { padding: 14px; border-radius: 17px; }
+.mock-head b { font-size: 15px; }
+.mock-art { margin-top: 10px; }
+.mock-grid { gap: 7px; margin-top: 10px; }
+.mock-grid .mock-card { padding: 9px 10px; }
+.mock-grid b.num { font-size: 17px; }
+
+/* Kartu katalog */
+.grid3 { gap: 12px; margin-top: 16px; }
+.card { padding: 10px; border-radius: 17px; }
+.card-meta { padding: 10px 4px 0; }
+.card h4 { margin: 5px 4px 3px; font-size: 16.5px; }
+.card p { font-size: 13px; line-height: 1.5; }
+.card-block { margin-top: 10px; }
+.card-contents { padding: 1px 10px; }
+.card-contents li { padding: 6px 0; font-size: 13px; }
+
+/* Langkah, keunggulan, FAQ */
+.steps { gap: 10px; margin-top: 16px; }
+.step { padding: 14px; border-radius: 17px; }
+.step .no { width: 32px; height: 32px; margin-bottom: 10px; font-size: 12.5px; }
+.step h4 { font-size: 15px; margin-bottom: 4px; }
+.step p { font-size: 13px; line-height: 1.55; }
+.split { gap: 22px; }
+.check-list { margin-top: 13px; gap: 7px; }
+.check-list li { gap: 9px; padding: 10px 12px; font-size: 13.5px; line-height: 1.5; }
+.faq { gap: 7px; }
+.faq-item { padding: 0 14px; border-radius: 13px; }
+.faq-question { padding: 11px 0; font-size: 14px; }
+.faq-answer p { margin-bottom: 11px; font-size: 13.5px; line-height: 1.6; }
+.faq-search { margin-top: 14px; }
+.faq-result-count { margin-top: 10px; font-size: 13px; }
+.faq-category { margin-top: 20px; }
+.faq-category-head { padding-bottom: 7px; margin-bottom: 10px; }
+.faq-category-head h2 { font-size: 17px; }
+.faq-empty { margin-top: 16px; padding: 14px; font-size: 14px; }
+.faq-cta { margin-top: 22px; padding: 14px; }
+.faq-cta-btns { margin-top: 11px; }
+
+/* Katalog: pencarian + filter tetap satu tinggi persis */
+.catalog-toolbar { margin-top: 16px; gap: 8px; }
+.catalog-toolbar .catalog-search { height: 48px; min-height: 48px; padding: 4px 14px; }
+.catalog-toolbar .catalog-filter-btns { gap: 8px; }
+.catalog-toolbar .filter-accordion-btn { height: 48px; min-height: 48px; padding: 6px 10px; }
+.catalog-group { margin-top: 20px; }
+.catalog-group-head { padding-bottom: 7px; }
+.catalog-group-head h4 { font-size: 17px; }
+.catalog-group .grid3 { margin-top: 11px; }
+.catalog-note { margin-top: 18px; padding: 10px 12px; line-height: 1.55; }
+.filter-accordion-panel { padding: 8px; }
+.empty { padding: 28px 16px; margin-top: 16px; font-size: 14.5px; }
+
+/* Detail blueprint */
+.detail-layout { padding: 16px 0 4px; column-gap: 22px; }
+.detail-chapters { padding-top: 16px; }
+.detail-media { margin-top: 14px; }
+.stat-grid { gap: 7px; margin-top: 14px; }
+.stat { padding: 10px; border-radius: 13px; }
+.stat b { font-size: 16px; }
+.pkg { padding: 9px 11px; border-radius: 12px; }
+.pkg .price { font-size: 17px; }
+.detail-tabs-row { margin-top: 14px; }
+.detail-tab { padding: 7px 16px; font-size: 13px; }
+.detail-calc-btn { margin-top: 8px; padding: 9px 16px; font-size: 13.5px; }
+.estimate-defs { margin-top: 9px; padding: 9px 11px; }
+.estimate-defs p { font-size: 13px; line-height: 1.55; }
+.chapter-list { gap: 7px; margin-top: 14px; }
+.chapter { gap: 11px; padding: 10px 13px; border-radius: 13px; }
+.chapter .no { width: 30px; height: 30px; font-size: 13px; }
+.chapter b { font-size: 14px; }
+
+/* Belajar + template SOP */
+.learn { gap: 14px; padding-top: 16px; }
+.side { padding: 14px; border-radius: 17px; }
+.side h4 { font-size: 16px; }
+.side .sub { margin-bottom: 10px; }
+.side-nav { margin-top: 10px; }
+.side-nav button { padding: 7px 9px; gap: 8px; font-size: 13px; }
+.lesson { padding: 20px; border-radius: 17px; }
+.lesson h3 { font-size: 23px; margin: 10px 0 8px; }
+.lesson p { font-size: 14px; line-height: 1.65; }
+.lesson-section { margin-top: 17px; }
+.lesson-section h4 { font-size: 15.5px; margin-bottom: 6px; }
+.lesson-section ul { line-height: 1.6; font-size: 14px; }
+.sop { margin: 17px 0; gap: 7px; }
+.task { gap: 9px; padding: 10px 12px; font-size: 13.5px; }
+.upsell { margin-top: 14px; padding: 12px 14px; gap: 11px; }
+.template-hero { margin-top: 16px; padding: 12px 14px; gap: 11px; }
+.template-profile { margin-top: 13px; }
+.template-layout { gap: 13px; margin-top: 16px; }
+.template-list { gap: 7px; }
+.template-list-item { padding: 9px 11px; gap: 8px; font-size: 13px; }
+.template-reader { padding: 18px; border-radius: 17px; }
+.template-reader h4 { font-size: 20px; margin: 8px 0 6px; }
+.template-section { margin-top: 16px; font-size: 13.5px; line-height: 1.6; }
+.template-actions { margin-top: 16px; }
+
+/* Kalkulator, panel, formulir, pembayaran */
+.calc { gap: 9px; margin-top: 10px; }
+.calc .result .row { padding: 7px 0; }
+.calc .result .row b { font-size: 16px; }
+.calc .result .row.big b { font-size: 27px; }
+.result { padding: 6px 18px; border-radius: 17px; }
+.result-head { padding-top: 10px; }
+.result .row { padding: 9px 0; }
+.result .row b { font-size: 17px; }
+.result .row.big b { font-size: 32px; }
+.cols { gap: 14px; margin-top: 16px; }
+.panel { padding: 16px; border-radius: 17px; }
+.panel h4 { font-size: 15.5px; }
+.panel .sub { margin-bottom: 11px; line-height: 1.5; }
+.input { padding: 10px 12px; margin-bottom: 9px; }
+.field { margin-bottom: 11px; }
+.custom-select { margin-bottom: 11px; }
+.custom-select-button { min-height: 44px; padding: 8px 12px; font-size: 14px; }
+.custom-select-option { padding: 8px 10px; font-size: 13.5px; }
+.pay-opt { padding: 10px 13px; margin-bottom: 7px; font-size: 13.5px; }
+.pay-detail { padding: 11px 13px; font-size: 13.5px; }
+.pay-tab { padding: 7px 11px; font-size: 13px; }
+.proof-drop { padding: 13px 12px; font-size: 13.5px; }
+.summary-row { padding: 7px 0; font-size: 13.5px; }
+.flow { margin: 14px 0 2px; }
+.alert { padding: 9px 11px; font-size: 13.5px; }
+.checkout-certainty { margin-top: 9px; padding: 9px 11px; }
+.checkout-certainty p { font-size: 13px; line-height: 1.55; }
+.calc-preset-note { margin-top: 10px; font-size: 13px; line-height: 1.55; }
+.checkout-legal { font-size: 12.5px; line-height: 1.55; }
+
+/* Blueprint Saya, referral, akun */
+.mine-dash { padding-top: 22px; }
+.mine-head { gap: 11px; padding-bottom: 13px; }
+.mine-head .account-avatar { width: 42px; height: 42px; font-size: 17px; }
+.mine-head-text h3 { font-size: clamp(18px, 2.3vw, 23px); }
+.mine-head-text p { font-size: 13px; line-height: 1.5; }
+.mine-layout { gap: 14px; margin-top: 14px; }
+.mine-rail { gap: 10px; }
+.mine-dash .mine-stat { padding: 8px 2px; }
+.mine-dash .mine-stat b { font-size: 18px; }
+.mine-dash .mine-stat span { font-size: 13px; }
+.mine-dash .mine-tab { min-height: 44px; padding: 8px 12px; font-size: 13.5px; }
+.mine-dash .mine-rec-section { padding: 13px; }
+.mine-dash .mine-rec-head h4 { font-size: 15px; }
+.mine-dash .mine-rec-head p { font-size: 12.5px; }
+.mine-dash .dash-rec .thumb { width: 50px; height: 50px; }
+.mine-dash .dash-rec .dash-head h4 { font-size: 15.5px; }
+.mine-dash .mine-main .dash-card { padding: 13px; gap: 9px; }
+.mine-dash .mine-main .dash-card .thumb { width: 64px; height: 64px; }
+.mine-dash .mine-main .dash-head h4 { font-size: 17px; }
+.mine-grid { gap: 10px; }
+.dash-card { gap: 9px; padding: 12px; }
+.mine-summary { gap: 7px; }
+.mine-stat { padding: 9px 11px; }
+.mine-stat b { font-size: 18px; }
+.mine-section { margin-top: 11px; }
+.ref-card { margin-top: 17px; padding: 14px; }
+.ref-head h4 { font-size: 17px; }
+.ref-lead { margin-top: 7px; line-height: 1.5; font-size: 13.5px; }
+.auth-tabs { margin-bottom: 11px; }
+.auth-tabs button { padding: 7px 11px; font-size: 13.5px; }
+.account-bar { gap: 9px; padding: 9px 12px; }
+.account-avatar { width: 36px; height: 36px; font-size: 15px; }
+.account-page { padding-top: 28px; }
+
+/* Modal, worksheet, rekomendasi, banding */
+.ws-modal { padding: 0 15px; }
+.ws-modal-head { margin: 0 -15px; padding: 14px 15px 5px; }
+.ws-modal h4 { font-size: 17px; margin: 3px 0 5px; }
+.ws-modal-status { margin-bottom: 8px; line-height: 1.5; font-size: 13.5px; }
+.ws-modal-foot { margin: 11px -15px 0; padding: 10px 15px; }
+.ws-wizard-bar { margin-bottom: 11px; }
+.ws-wizard-title { font-size: 14.5px; margin-bottom: 7px; }
+.ws-review { gap: 7px; margin-bottom: 9px; }
+.ws-review-group { padding: 9px 11px; font-size: 13px; }
+.ws-modal-note { padding: 8px 10px; margin-bottom: 9px; line-height: 1.5; font-size: 13px; }
+.ws-input { margin-bottom: 9px; }
+.reco { margin-top: 17px; padding: 15px; }
+.reco h4 { font-size: 18px; margin: 6px 0 5px; }
+.reco-row { padding: 8px 0; font-size: 13.5px; }
+.compare-table th, .compare-table td { padding: 9px 11px; font-size: 13px; }
+.calc-modal { padding: 0 15px 15px; }
+.calc-custom-modal { padding: 0 15px; }
+.calc-custom-title { font-size: 18px; margin: 8px 0 4px; }
+.calc-custom-lead { line-height: 1.5; margin-bottom: 11px; font-size: 13.5px; }
+.calc-custom-foot { margin: 11px -15px 0; padding: 10px 15px calc(11px + var(--twsa-safe-area-inset-bottom, 0px)); }
+.calc-custom-btn { padding: 9px 16px; font-size: 13.5px; }
+.share-channel { padding: 9px 11px; font-size: 13.5px; }
+
+/* Legal */
+.legal-eyebrow { margin: 14px 0 5px; font-size: 12px; }
+.legal-title { font-size: clamp(24px, 4.2vw, 34px); }
+.legal-effective { margin-top: 6px; font-size: 13px; }
+.legal-intro { margin-top: 14px; font-size: 14px; line-height: 1.65; }
+.legal-section { margin-top: 22px; }
+.legal-section h3 { margin-bottom: 8px; font-size: 16.5px; }
+.legal-section p, .legal-section ul { margin-bottom: 10px; font-size: 13.5px; line-height: 1.65; }
+.legal-section li { margin-bottom: 6px; }
+.legal-contact { margin-top: 26px; padding: 14px 16px 4px; }
+.legal-nav { gap: 8px; margin-top: 20px; }
+.legal-nav button { font-size: 13px; padding: 8px 14px; }
+
+/* Mentor / Asisten: kepala panel chip konteks + kuota sebaris,
+   chip worksheet/keterangan di bawahnya */
+.mentor-fab { min-height: 52px; padding: 5px 15px 5px 5px; gap: 8px; font-size: 14px; }
+.mentor-fab img { width: 42px; height: 42px; }
+.mentor-panel { width: min(420px, calc(100vw - 28px)); border-radius: 22px; }
+.mentor-head { gap: 10px; padding: 13px 14px 10px; }
+.mentor-head-avatar { width: 46px; height: 46px; }
+.mentor-head-main b { font-size: 16px; }
+.mentor-head-main span { font-size: 12.5px; line-height: 1.4; }
+.mentor-close { width: 40px; height: 40px; font-size: 18px; }
+.mentor-context { display: grid; gap: 6px; padding: 10px 14px 2px; }
+.mentor-context-row { display: flex; align-items: flex-start; gap: 6px; }
+.mentor-context-row .mentor-chip-bab { flex: 1 1 auto; min-width: 0; }
+.mentor-context-row .mentor-chip-quota { flex: 0 0 auto; white-space: nowrap; }
+.mentor-chip { font-size: 12px; line-height: 1.35; padding: 4px 9px; }
+.mentor-chip-sub { justify-self: start; max-width: 100%; }
+.mentor-scroll { padding: 11px 14px 13px; gap: 10px; }
+.mentor-note { font-size: 13.5px; line-height: 1.55; }
+.mentor-gate, .mentor-empty { padding: 13px; border-radius: 15px; font-size: 13.5px; }
+.mentor-gate p, .mentor-empty p { font-size: 13.5px; line-height: 1.6; margin-top: 5px; }
+.mentor-gate-actions { gap: 7px; margin-top: 11px; }
+.mentor-quick { gap: 7px; }
+.mentor-quick-btn { padding: 10px 12px; font-size: 13px; line-height: 1.45; min-height: 44px; border-radius: 14px; }
+.mentor-messages { gap: 10px; }
+.mentor-msg { padding: 9px 12px; font-size: 13.5px; line-height: 1.55; border-radius: 14px; }
+.mentor-text { gap: 6px; }
+.mentor-bullets { padding-left: 17px; gap: 4px; }
+.mentor-next { margin-top: 9px !important; padding: 8px 10px; font-size: 13px; }
+.mentor-actions { gap: 7px; margin-top: 10px; }
+.mentor-action-btn { min-height: 42px; padding: 7px 12px; font-size: 12.5px; }
+.mentor-action-card { margin-top: 10px; padding: 11px; gap: 7px; }
+.mentor-action-card > b { font-size: 14px; }
+.mentor-action-sub { font-size: 12.5px; line-height: 1.55; }
+.mentor-suggestion { padding: 9px 10px; min-height: 48px; gap: 9px; }
+.mentor-suggestion-main { font-size: 13px; line-height: 1.45; }
+.mentor-sop-section { font-size: 13px; line-height: 1.55; }
+.mentor-confirm { padding: 10px 12px; font-size: 13px; line-height: 1.55; }
+.mentor-action-status { margin-top: 9px !important; font-size: 12.5px; line-height: 1.55; }
+.mentor-error { padding: 11px 13px; font-size: 13px; line-height: 1.55; gap: 8px; }
+.mentor-form { gap: 7px; padding: 10px 14px 5px; }
+.mentor-input { min-height: 48px; padding: 10px 12px; font-size: 14.5px; line-height: 1.45; border-radius: 14px; }
+.mentor-send { min-width: 68px; min-height: 48px; font-size: 14px; padding: 0 15px; border-radius: 14px; }
+.mentor-privacy { padding: 5px 14px calc(11px + var(--twsa-safe-area-inset-bottom, 0px)); font-size: 11.5px; line-height: 1.45; }
+
+/* Skeleton + banner */
+.page-skeleton { padding: 16px 0 4px; }
+.skeleton-hero { gap: 9px; padding: 19px 18px; }
+.skeleton-grid { gap: 11px; margin-top: 13px; }
+.skeleton-card { gap: 8px; padding: 11px; }
+.cms-stale-banner { margin-top: 10px; padding: 8px 12px; font-size: 13px; }
+
+@media (max-width: 900px) {
+  .wrap { padding-inline: 12px; }
+  .nav { padding: 7px 9px 7px 12px; }
+  .logo { font-size: 17px; }
+  .logo-img { width: 30px; height: 30px; }
+  .nav > .btn { padding: 7px 12px; font-size: 12.5px; }
+  .nav nav button { min-height: 48px; font-size: 11.5px; }
+  .section { padding: 20px 0 2px; }
+  .hero { padding: 16px 14px; gap: 14px; margin-top: 11px; }
+  .grid3, .steps { gap: 10px; }
+  .searchbar { padding: 7px; }
+  .lesson { padding: 15px 13px; }
+  .template-reader { padding: 14px 12px; }
+  .stat { padding: 9px; }
+  .chapter { padding: 9px 11px; }
+  .skeleton-hero { padding: 16px 13px; }
+  .mentor-fab { right: 12px; min-height: 50px; padding-right: 13px; }
+  .mentor-panel { left: 8px; right: 8px; }
+}
+@media (max-width: 760px) {
+  .catalog-toolbar .catalog-search { height: 44px; min-height: 44px; }
+  .catalog-toolbar .filter-accordion-btn { height: 44px; min-height: 44px; }
+  .catalog-toolbar .filter-accordion-name { font-size: 12.5px; }
+  .catalog-toolbar .filter-accordion-value { font-size: 11.5px; }
+}
+@media (max-width: 560px) {
+  .hero { padding: 15px 12px; }
+  h1.big, h2.big { font-size: clamp(25px, 7.4vw, 30px); }
+  .result { padding: 5px 14px; }
+  .result .row b { font-size: 15.5px; }
+  .result .row.big b { font-size: 29px; }
+  .faq-cta { padding: 12px; }
+  .legal-section h3 { font-size: 15.5px; }
+  .legal-section p, .legal-section ul { font-size: 13.5px; }
+  .legal-contact { padding: 13px 13px 4px; }
+  .mock-grid b.num { font-size: 15px; }
+  .mock-grid .mock-card { padding: 8px 9px; }
+  .mine-dash { padding-top: 16px; }
+  .mine-head { gap: 9px; padding-bottom: 11px; }
+  .mine-head .account-avatar { width: 38px; height: 38px; font-size: 16px; }
+  .mine-dash .mine-stat b { font-size: 17px; }
+  .mine-dash .mine-main .dash-card .thumb { width: 54px; height: 54px; }
+}
+
+/* Asisten di halaman detail HP duduk di atas sticky CTA bawah
+   (bukan menutup tombol belinya); baki banding yang tampil
+   bersamaan menaikkannya lebih tinggi lagi. */
+@media (max-width: 900px) {
+  .has-detail-cta .mentor-fab {
+    bottom: calc(78px + var(--foot-h) + 88px + var(--twsa-safe-area-inset-bottom, 0px));
+  }
+  .has-detail-cta .mentor-panel {
+    bottom: calc(78px + var(--foot-h) + 86px + var(--twsa-safe-area-inset-bottom, 0px));
+    max-height: calc(100dvh - 324px);
+  }
+  .has-detail-cta.has-compare-tray .mentor-fab {
+    bottom: calc(78px + var(--foot-h) + 284px + var(--twsa-safe-area-inset-bottom, 0px));
+  }
+}
+
+/* ===== Batch porting preview 2026-12-13 =====
+   Grid katalog, halaman login kartu saja, mata PIN ramping, dan
+   chip kuota di kepala panel. Blok terakhir supaya menang atas
+   lapisan breakpoint lama. */
+
+/* Grid katalog blueprint (keputusan pemilik 2026-12-13): HP
+   paling kecil 2 kolom kartu kecil, lebar sampai tablet 3 kolom
+   (641–1180px, termasuk HP landscape), tablet landscape
+   951–1180px 4 kolom, desktop tetap 3 kolom. */
+.grid3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+@media (min-width: 641px) and (max-width: 1180px) {
+  .grid3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+@media (min-width: 951px) and (max-width: 1180px) and (orientation: landscape) {
+  .grid3 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}
+@media (max-width: 640px) {
+  .grid3 { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  .grid3 .card { padding: 8px; border-radius: 16px; min-width: 0; }
+  .grid3 .card-img { border-radius: 12px; }
+  .grid3 .card-badge {
+    left: 7px; top: 7px; font-size: 10px; padding: 3px 8px;
+    max-width: calc(100% - 14px); overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  }
+  .grid3 .card-status-badge {
+    right: 7px; top: 30px; font-size: 9.5px; padding: 3px 7px;
+    max-width: calc(100% - 14px);
+  }
+  /* Ikon bandingkan/hati/bagikan 1:1 mengecil supaya bertiga
+     muat di foto kartu kecil tanpa overflow. */
+  .grid3 .card-compare, .grid3 .card-favorite, .grid3 .card-share {
+    width: 34px; height: 34px; min-height: 34px; bottom: 7px; border-radius: 11px;
+  }
+  .grid3 .card-share { right: 6px; }
+  .grid3 .card-favorite { right: 44px; }
+  .grid3 .card-compare { right: 82px; }
+  .grid3 .card-compare svg, .grid3 .card-favorite svg, .grid3 .card-share svg {
+    width: 18px; height: 18px;
+  }
+  .grid3 .card-meta {
+    padding: 9px 3px 0; font-size: 10px; gap: 4px 8px; flex-wrap: wrap;
+  }
+  .grid3 .card h4 { margin: 5px 3px 3px; font-size: 15px; line-height: 1.25; }
+  .grid3 .card p { margin: 0 3px; font-size: 12.5px; line-height: 1.5; }
+  .grid3 .card-block { margin-top: 9px; }
+  .grid3 .card-block-label { margin: 0 3px 5px; font-size: 10px; }
+  .grid3 .card-contents { padding: 1px 9px; border-radius: 11px; }
+  .grid3 .card-contents li {
+    flex-direction: column; align-items: flex-start; gap: 0;
+    padding: 6px 0; font-size: 12.5px; line-height: 1.4;
+  }
+  .grid3 .card-contents small { text-align: left; font-size: 11px; }
+}
+@media (max-width: 380px) {
+  .grid3 { gap: 8px; }
+  .grid3 .card-compare, .grid3 .card-favorite, .grid3 .card-share {
+    width: 32px; height: 32px; min-height: 32px; bottom: 6px; border-radius: 10px;
+  }
+  .grid3 .card-share { right: 5px; }
+  .grid3 .card-favorite { right: 41px; }
+  .grid3 .card-compare { right: 77px; }
+}
+
+/* Halaman login: hanya kartu Masuk/Daftar terpusat di tengah
+   layar (header/footer/Asisten tidak dirender). */
+.is-login-page .wrap { padding-bottom: calc(20px + var(--twsa-safe-area-inset-bottom, 0px)); }
+.is-login-page .wrap > .site-frame { min-height: calc(100dvh - 20px); }
+.is-login-page .site-frame > main { display: flex; }
+.login-only-page {
+  flex: 1 0 auto; width: 100%;
+  display: grid; place-items: center; align-content: center;
+  padding: 24px 0;
+}
+.login-only-page .auth-panel {
+  width: min(480px, 100%); margin-inline: auto;
+  position: static; align-self: center;
+}
+
+/* Mata PIN ramping (keputusan pemilik 2026-12-13): tanpa
+   lingkaran putih yang menutupi ikon saat disentuh/fokus —
+   tombol transparan di semua keadaan, ikon mata/mata-coret
+   tetap terlihat; fokus keyboard ditandai garis aksen tipis. */
+.custom-password-input { padding-right: 44px; }
+.custom-password-toggle {
+  right: 4px; width: 34px; height: 34px; min-height: 34px;
+  border: 0; border-radius: 10px;
+  background: transparent; color: var(--muted);
+  -webkit-tap-highlight-color: transparent;
+}
+.custom-password-toggle::after { content: none; }
+.custom-password-toggle:hover,
+.custom-password-toggle:active,
+.custom-password-toggle:focus {
+  background: transparent; border-color: transparent;
+  color: var(--accent-ink); box-shadow: none;
+}
+.custom-password-toggle:focus-visible {
+  background: transparent;
+  outline: 2px solid var(--accent-ink); outline-offset: 1px;
+}
+.custom-password-toggle[aria-pressed="true"] {
+  background: transparent; color: var(--accent-ink);
+}
+
+/* Chip sisa kuota di kepala panel, di bawah judul — tidak
+   tumpang tindih dengan tombol tutup di HP. */
+.mentor-head { align-items: flex-start; }
+.mentor-head-main .mentor-chip-quota {
+  justify-self: start; max-width: 100%;
+  margin: 3px 0 2px; white-space: normal; text-align: left;
 }

@@ -183,6 +183,16 @@ export interface CatalogPackage {
   priceBefore: number | null;
 }
 
+export interface BlueprintEstimate {
+  modal: string | null;
+  margin: string | null;
+  bep: string | null;
+  bepLabel: string | null;
+  balikModal: string | null;
+  modalMin: number | null;
+  modalMax: number | null;
+}
+
 export interface CatalogEntry {
   key: string;
   slug: string;
@@ -191,6 +201,7 @@ export interface CatalogEntry {
   description: string;
   category: string;
   modalLabel: string;
+  estimate: BlueprintEstimate | null;
   place: string;
   imageUrl: string | null;
   orderIndex: number | null;
@@ -371,6 +382,21 @@ const WEBSITE_SLUG_BY_KEY: Record<string, string> = Object.fromEntries(
   Object.entries(BLUEPRINT_CONTROL).map(([slug, entry]) => [entry.key, slug]),
 );
 
+/* Slug pesanan/progress dari server bisa berupa slug katalog
+   (kopi-gerobakan, toko-kelontong-modern, agen-rosok) atau slug
+   revisi optimasi, sedangkan slug web beda. Normalisasi selalu ke
+   slug web supaya pesanan terverifikasi benar-benar membuka materi
+   blueprint yang sama — tanpa ini activeSlugs tidak pernah cocok
+   dan materi tetap terkunci walau pembayaran sudah terverifikasi. */
+const WEBSITE_SLUG_BY_CATALOG_SLUG: Record<string, string> = Object.fromEntries(
+  Object.entries(BLUEPRINT_CONTROL).map(([slug, entry]) => [entry.catalogSlug, slug]),
+);
+function websiteSlugFor(key: string | null, slugRaw: string | null): string {
+  if (key && WEBSITE_SLUG_BY_KEY[key]) return WEBSITE_SLUG_BY_KEY[key] as string;
+  const slug = (slugRaw ?? "").trim().replace(/-optimasi-\d+$/, "");
+  return WEBSITE_SLUG_BY_CATALOG_SLUG[slug] ?? slug;
+}
+
 /* Katalog dinamis (konsep artikel, keputusan pemilik 2026-12-13):
    blueprint baru yang ditayangkan di Control tampil di web tanpa
    pendaftaran slug manual di kode. Entri katalog tayang yang belum
@@ -401,6 +427,36 @@ function registerDynamicControl(entry: CatalogEntry): void {
   };
 }
 
+/* Estimasi usaha dari Supabase: kanonis estimate {modal,margin,bep,
+   balikModal} (field modal Control), bentuk rinci estimates
+   {modalMin,modalMax,modalLabel,...} untuk filter modal web.
+   Keduanya dibaca supaya data lama/baru sama-sama tampil. */
+function parseBlueprintEstimate(...sources: unknown[]): BlueprintEstimate | null {
+  const pickText = (...values: unknown[]): string | null => {
+    for (const v of values) { const t = nullText(v); if (t) return t; }
+    return null;
+  };
+  const pickNum = (...values: unknown[]): number | null => {
+    for (const v of values) {
+      const n = typeof v === "number" ? v : typeof v === "string" ? Number(v) : NaN;
+      if (Number.isFinite(n) && n > 0) return n;
+    }
+    return null;
+  };
+  const rows = sources.map(asRecord);
+  const nested = rows.flatMap((r) => [asRecord(r.estimate), asRecord(r.estimates), asRecord(r.estimasi), r]);
+  const estimate: BlueprintEstimate = {
+    modal: pickText(...nested.flatMap((r) => [r.modal, r.modalLabel, r.modalEstimate, r.modal_estimate])),
+    margin: pickText(...nested.flatMap((r) => [r.margin, r.marginEstimate, r.margin_estimate])),
+    bep: pickText(...nested.flatMap((r) => [r.bep, r.bepEstimate, r.bep_estimate])),
+    bepLabel: pickText(...nested.flatMap((r) => [r.bepLabel, r.bep_label])),
+    balikModal: pickText(...nested.flatMap((r) => [r.balikModal, r.balik_modal, r.balikModalEstimate, r.balik_modal_estimate, r.payback])),
+    modalMin: pickNum(...nested.map((r) => r.modalMin)),
+    modalMax: pickNum(...nested.map((r) => r.modalMax)),
+  };
+  return Object.values(estimate).some((v) => v !== null) ? estimate : null;
+}
+
 function parseCatalogEntry(value: unknown): CatalogEntry | null {
   const row = asRecord(value);
   const key = nullText(row.key);
@@ -428,7 +484,8 @@ function parseCatalogEntry(value: unknown): CatalogEntry | null {
     name: nullText(row.name) ?? key,
     description: nullText(row.description) ?? "",
     category: nullText(row.category) ?? "Lainnya",
-    modalLabel: nullText(row.modalLabel) ?? "",
+    modalLabel: nullText(row.modalLabel) ?? parseBlueprintEstimate(row)?.modal ?? "",
+    estimate: parseBlueprintEstimate(row),
     place: nullText(row.place) ?? "",
     imageUrl: imageRaw && /^https:\/\//i.test(imageRaw) ? imageRaw : null,
     orderIndex:
@@ -594,7 +651,9 @@ async function requireCatalogPrice(
     );
   }
   const amount = entry.packages[pkg].price;
-  if (amount === null) {
+  /* Harga kosong (null/0) = paket tidak dijual untuk blueprint
+     ini (mis. blueprint tanpa aplikasi), bukan harga Rp0. */
+  if (amount === null || amount <= 0) {
     throw new Error(
       "Harga paket ini belum diisi admin di Katalog Control, jadi belum bisa checkout. Pilih paket lain atau coba lagi nanti ya.",
     );
@@ -985,11 +1044,12 @@ function parseEdgeOrder(
     nullText(row.blueprintKey) ??
     fallback.blueprintKey ??
     "";
-  const blueprintSlug =
-    WEBSITE_SLUG_BY_KEY[blueprintKey] ??
-    nullText(row.blueprint_slug) ??
-    nullText(row.blueprintSlug) ??
-    "";
+  const blueprintSlug = websiteSlugFor(
+    blueprintKey,
+    nullText(row.website_slug) ??
+      nullText(row.blueprint_slug) ??
+      nullText(row.blueprintSlug),
+  );
   if (!id || !blueprintSlug) return null;
   const packageRaw = nullText(row.package_key) ?? nullText(row.packageKey) ?? nullText(row.package);
   const packageKey: PackageKey =
@@ -1268,10 +1328,10 @@ function pruneLocalTemplateEdit(
 function parseServerTemplateEdit(value: unknown): TemplateEdit | null {
   const row = asRecord(value);
   const blueprintSlug =
-    nullText(row.website_slug) ??
-    WEBSITE_SLUG_BY_KEY[nullText(row.blueprint_key) ?? ""] ??
-    nullText(row.blueprint_slug) ??
-    "";
+    websiteSlugFor(
+      nullText(row.blueprint_key),
+      nullText(row.website_slug) ?? nullText(row.blueprint_slug),
+    );
   const documentId = nullText(row.document_id) ?? "";
   const content = parseTemplateEditContent(row.content);
   const updatedAt = nullText(row.updated_at) ?? "";
@@ -1437,6 +1497,7 @@ export interface CmsContentEntry {
   /* Poster blueprint dari Supabase (image_url dokumen CMS /
      meta.image_url, bucket publik ide-bisnis/posters/). */
   imageUrl: string | null;
+  estimate: BlueprintEstimate | null;
   chapters: CmsChapter[] | null;
   worksheet: CmsWorksheetGroup[][] | null;
   sop: CmsSopDocument[] | null;
@@ -1740,6 +1801,7 @@ async function fetchCmsContent(): Promise<CmsContent> {
       updatedAt: nullText(doc.updatedAt),
       imageUrl:
         imageRaw && /^https:\/\//i.test(imageRaw) ? imageRaw : null,
+      estimate: parseBlueprintEstimate(doc, meta, content),
       chapters: parseCmsChapters(content.chapters),
       worksheet: parseCmsWorksheet(content.worksheet),
       sop: parseCmsSop(content.sop),
@@ -1972,9 +2034,11 @@ function parseFavoriteSlugs(value: unknown): string[] | null {
     const slug =
       typeof item === "string"
         ? item
-        : (nullText(asRecord(item).website_slug) ??
-          WEBSITE_SLUG_BY_KEY[nullText(asRecord(item).blueprint_key) ?? ""] ??
-          nullText(asRecord(item).blueprint_slug));
+        : websiteSlugFor(
+            nullText(asRecord(item).blueprint_key),
+            nullText(asRecord(item).website_slug) ??
+              nullText(asRecord(item).blueprint_slug),
+          );
     if (slug && controlFor(slug) && !slugs.includes(slug)) {
       slugs.push(slug);
     }
@@ -2082,6 +2146,35 @@ export interface MentorAnswer {
   aiModel: string | null;
 }
 
+/* Asisten Ide Bisnis di luar halaman belajar (keputusan pemilik
+   2026-12-13): persona + panel yang sama dengan Mentor Kasol,
+   konteksnya halaman yang sedang dibuka + metadata katalog publik
+   (judul, kategori, harga paket dari Katalog Control, estimasi,
+   jumlah bab) — isi bab berbayar tidak pernah ikut terkirim.
+   Jalur + kuotanya sama persis dengan Mentor: Edge Function
+   ai-gateway feature "mentor", jadi sisa kuota yang tampil di
+   semua halaman adalah jatah yang sama per Akun Kasol. Nama
+   provider/model tidak dikembalikan ke UI untuk ditampilkan. */
+export interface AssistantContext {
+  /* Label halaman saat ini, mis. "Katalog Ide" / "Detail Snack Box Rumahan". */
+  pageLabel: string;
+  /* Baris konteks publik halaman + katalog, disusun App dari data
+     yang sudah dimuat (katalog Control); harga tidak hardcode. */
+  lines: string[];
+}
+export interface AssistantStatus {
+  enabled: boolean;
+  access: "ok" | "login" | "inactive" | "kuota_habis";
+  message: string;
+  quota: MentorQuota | null;
+}
+export interface AssistantAnswer {
+  answer: string;
+  nextStep: string;
+  followUps: string[];
+  quota: MentorQuota;
+}
+
 const MENTOR_INACTIVE_MESSAGE =
   "Mentor Kasol segera hadir dan belum bisa menjawab saat ini — materi, checklist, dan worksheet bab ini tetap bisa kamu kerjakan seperti biasa.";
 const AI_GATEWAY_FUNCTION = "ai-gateway";
@@ -2101,15 +2194,6 @@ const CHECKLIST_COUNTS: Record<string, number[]> = {
   "ayam-geprek-rumahan": [4, 4, 4, 4, 4, 4, 4, 4, 4],
   "es-teh-jumbo": [5, 5, 5, 5, 5, 5, 5, 5, 5],
 };
-
-function mentorProgressItemKey(
-  blueprintSlug: string,
-  chapterIdx: number,
-  itemIdx: number,
-): string {
-  const prefix = blueprintSlug === "snack-box-rumahan" ? "" : "v2-";
-  return `${prefix}bab${chapterIdx + 1}-${itemIdx + 1}`;
-}
 
 async function mentorChecklistCounts(
   blueprintSlug: string,
@@ -2162,56 +2246,9 @@ async function mentorAccessFor(
   if (chapterIndex < 2) return { access: "ok", profile, message: "" };
   const control = controlFor(blueprintSlug);
   if (!control) throw new Error("Blueprint atau bab tidak dikenal.");
-  let progress: { itemKey: string; done: boolean }[] = [];
-  try {
-    const data = await callEdgeFunction(
-      "ide-bisnis-learning",
-      { action: "get_state" },
-      (code, errData) =>
-        learningErrorMessage(
-          code,
-          errData,
-          "Progress belajarmu lagi nggak bisa dibaca, jadi akses bab ini belum bisa dipastikan. Coba lagi sebentar ya.",
-        ),
-    );
-    const rows = Array.isArray(data.progress) ? data.progress : [];
-    progress = rows.flatMap((value) => {
-      const row = asRecord(value);
-      const slug =
-        nullText(row.website_slug) ??
-        WEBSITE_SLUG_BY_KEY[nullText(row.blueprint_key) ?? ""] ??
-        nullText(row.blueprint_slug) ??
-        "";
-      const itemKey = nullText(row.item_key) ?? "";
-      return slug === blueprintSlug && itemKey
-        ? [{ itemKey, done: row.done === true }]
-        : [];
-    });
-  } catch (e) {
-    return {
-      access: "locked",
-      profile,
-      message:
-        e instanceof Error
-          ? e.message
-          : "Progress belajarmu lagi nggak bisa dibaca. Coba lagi sebentar ya.",
-    };
-  }
-  const doneSet = new Set(
-    progress.filter((row) => row.done).map((row) => row.itemKey),
-  );
-  for (let p = 0; p < chapterIndex; p++) {
-    const total = counts[p] ?? 0;
-    for (let j = 0; j < total; j++) {
-      if (!doneSet.has(mentorProgressItemKey(blueprintSlug, p, j))) {
-        return {
-          access: "locked",
-          profile,
-          message: `Bab ini masih terkunci. Selesaikan dulu semua checklist Bab ${p + 1} sampai terverifikasi, baru Mentor bisa menemani bab ini.`,
-        };
-      }
-    }
-  }
+  /* Pembayaran terverifikasi membuka semua materi bab, jadi Mentor
+     tidak lagi dikunci gerbang checklist berurutan; checklist tetap
+     berurutan hanya untuk pengerjaan worksheet-nya. */
   let entitled = false;
   try {
     const data = await callEdgeFunction(
@@ -2279,7 +2316,7 @@ function aiGatewayErrorMessage(code: string, fallback: string): string {
     return MENTOR_INACTIVE_MESSAGE;
   }
   if (code === "quota_exceeded") {
-    return "Jatah Mentor AI untuk paketmu sudah habis. Materi, checklist, dan worksheet tetap bisa kamu kerjakan; jatah tambahan menyusul dari admin.";
+    return "Jatah Asisten + Mentor AI akunmu sudah habis. Materi, checklist, dan worksheet tetap bisa kamu kerjakan; jatah tambahan menyusul dari admin.";
   }
   if (code === "rate_limited") {
     return "Kuota AI lagi penuh untuk saat ini. Kuotamu tidak terpotong — coba lagi nanti ya.";
@@ -2444,6 +2481,41 @@ function buildMentorPrompt(args: {
       ...args.history.map(
         (turn) =>
           `${turn.role === "user" ? "Pengguna" : "Mentor"}: ${turn.text.slice(0, 1200)}`,
+      ),
+    );
+  }
+  lines.push("", `Pertanyaan pengguna: ${args.question}`);
+  return lines.join("\n");
+}
+
+const ASSISTANT_SYSTEM = [
+  "Kamu Asisten Ide Bisnis KasirSolo: pendamping calon pembeli dan pembeli blueprint bisnis untuk pemula Indonesia, termasuk yang gaptek. Konteksmu halaman Ide Bisnis yang sedang dibuka pengguna dan katalog blueprint publik yang diberikan.",
+  "Jawab dalam Bahasa Indonesia yang santai, jelas, dan konkret, berangkat dari konteks halaman dan katalog yang diberikan. Bantu pengguna memilih blueprint/paket, memahami estimasi, cara membeli dan membayar, preview gratis, Template SOP, dan langkah berikutnya di web ini.",
+  "Harga paket HANYA dari baris katalog yang diberikan; jangan mengarang atau mengingat harga dari luar konteks. Bila harga blueprint yang ditanya belum tampil di konteks, katakan harganya belum tampil dan arahkan melihat halaman detailnya. Jangan menyebut nomor rekening, QRIS, atau tujuan pembayaran apa pun — itu hanya tampil di halaman checkout.",
+  "Kamu tidak punya isi bab berbayar dan tidak boleh mengarangnya. Untuk isi materi, arahkan ke preview gratis Bab 1-2 di halaman detail/belajar; sesudah pembayaran terverifikasi semua materi terbuka dan Mentor Kasol menemani di halaman belajar.",
+  "Angka modal, margin, BEP, dan balik modal adalah estimasi awal, bukan janji hasil — sebut sebagai estimasi dan arahkan menyesuaikan dengan kondisi daerahnya, misalnya lewat Kalkulator Untung. Jangan menjanjikan keuntungan.",
+  "Jangan pernah meminta PIN, kata sandi, nomor rekening, kode pesanan, atau data sensitif lain. Bila pertanyaan di luar Ide Bisnis/blueprint, jawab singkat lalu arahkan kembali ke pilihan blueprint atau halaman yang sedang dibuka.",
+  "answer: ringkas, maksimal sekitar 150 kata, paragraf pendek dan/atau poin diawali '- '. nextStep: satu langkah konkret berikutnya di web ini. followUps: 2-3 pertanyaan lanjutan singkat yang bisa diketuk pengguna. worksheetSuggestions selalu kosong dan sop selalu null.",
+].join("\n");
+
+function buildAssistantPrompt(args: {
+  question: string;
+  context: AssistantContext;
+  history: { role: "user" | "mentor"; text: string }[];
+}): string {
+  const lines: string[] = [
+    `Halaman yang sedang dibuka pengguna: ${args.context.pageLabel}`,
+    "",
+    "Konteks halaman + katalog publik (satu-satunya sumber harga/estimasi):",
+    ...args.context.lines.slice(0, 60).map((line) => `- ${line.slice(0, 400)}`),
+  ];
+  if (args.history.length > 0) {
+    lines.push(
+      "",
+      "Riwayat percakapan asisten ini:",
+      ...args.history.map(
+        (turn) =>
+          `${turn.role === "user" ? "Pengguna" : "Asisten"}: ${turn.text.slice(0, 1200)}`,
       ),
     );
   }
@@ -2705,10 +2777,10 @@ export const api = {
         .map((value) => {
           const row = asRecord(value);
           const blueprintSlug =
-            nullText(row.website_slug) ??
-            WEBSITE_SLUG_BY_KEY[nullText(row.blueprint_key) ?? ""] ??
-            nullText(row.blueprint_slug) ??
-            "";
+            websiteSlugFor(
+              nullText(row.blueprint_key),
+              nullText(row.website_slug) ?? nullText(row.blueprint_slug),
+            );
           const itemKey = nullText(row.item_key) ?? "";
           if (!blueprintSlug || !itemKey) return null;
           return { blueprintSlug, itemKey, done: row.done === true };
@@ -2721,10 +2793,10 @@ export const api = {
         .map((value) => {
           const row = asRecord(value);
           const blueprintSlug =
-            nullText(row.website_slug) ??
-            WEBSITE_SLUG_BY_KEY[nullText(row.blueprint_key) ?? ""] ??
-            nullText(row.blueprint_slug) ??
-            "";
+            websiteSlugFor(
+              nullText(row.blueprint_key),
+              nullText(row.website_slug) ?? nullText(row.blueprint_slug),
+            );
           const fieldKey = nullText(row.field_key) ?? "";
           if (!blueprintSlug || !fieldKey) return null;
           return {
@@ -2777,7 +2849,7 @@ export const api = {
   },
 
   /* Daftar Akun Kasol baru (account-register) lalu langsung masuk;
-     akun yang sama berlaku di kaki5/mitra. */
+     akun yang sama berlaku di aplikasi Kasol lain dan mitra. */
   async registerAccount(args: {
     name: string;
     whatsapp: string;
@@ -2928,6 +3000,7 @@ export const api = {
         description: "",
         category: "Kuliner",
         modalLabel: "",
+        estimate: null,
         place: "",
         imageUrl: null,
         orderIndex: null,
@@ -3703,6 +3776,126 @@ export const api = {
       aiProvider,
       aiTrial,
       aiModel,
+    };
+  },
+
+  /* Status Asisten Ide Bisnis (di luar halaman belajar): wajib
+     masuk Akun Kasol karena kuotanya nempel akun — jatah yang
+     sama dengan Mentor Kasol (gateway feature "mentor"). Tanpa
+     sesi gerbang masuk ditampilkan dulu; status gateway baru
+     bisa dicek sesudah ada JWT sesi. */
+  async assistantStatus(_args: {
+    sessionToken?: string;
+  } = {}): Promise<AssistantStatus> {
+    void _args;
+    const profile = await currentProfile().catch(() => null);
+    if (!profile) {
+      return {
+        enabled: true,
+        access: "login",
+        message:
+          "Masuk Akun Kasol dulu ya — kuota Asisten nempel ke akunmu, sama seperti Mentor Kasol di halaman belajar.",
+        quota: null,
+      };
+    }
+    const gateway = await aiGatewayStatus();
+    if (!gateway.configured) {
+      return {
+        enabled: false,
+        access: "inactive",
+        message:
+          "Asisten Ide Bisnis segera hadir dan belum bisa menjawab saat ini — katalog, preview gratis, dan halaman lain tetap bisa kamu pakai seperti biasa.",
+        quota: gateway.quota,
+      };
+    }
+    if (gateway.quota && gateway.quota.remaining <= 0) {
+      return {
+        enabled: true,
+        access: "kuota_habis",
+        message: `Jatah Asisten + Mentor AI akunmu sudah habis (${gateway.quota.used} dari ${gateway.quota.total} pertanyaan terpakai). Katalog dan materi tetap bisa kamu pakai; jatah tambahan menyusul dari admin.`,
+        quota: gateway.quota,
+      };
+    }
+    return { enabled: true, access: "ok", message: "", quota: gateway.quota };
+  },
+
+  /* Bertanya ke Asisten Ide Bisnis lewat gateway yang sama
+     dengan Mentor. Konteks yang dikirim hanya metadata publik
+     halaman + katalog dari App; tidak ada isi bab berbayar,
+     worksheet, atau data pembayaran di jalur ini. */
+  async assistantAsk(args: {
+    sessionToken?: string;
+    question: string;
+    context: AssistantContext;
+    history: { role: "user" | "mentor"; text: string }[];
+  }): Promise<AssistantAnswer> {
+    const question = args.question.trim();
+    if (!question) throw new Error("Tulis pertanyaanmu dulu ya.");
+    if (question.length > 800) {
+      throw new Error("Pertanyaan maks 800 huruf ya.");
+    }
+    const profile = await currentProfile().catch(() => null);
+    if (!profile) {
+      throw new Error(
+        "Masuk Akun Kasol dulu ya — kuota Asisten nempel ke akunmu.",
+      );
+    }
+    const prompt = buildAssistantPrompt({
+      question,
+      context: args.context,
+      history: args.history.slice(-8),
+    });
+    let data: Record<string, unknown>;
+    try {
+      data = await callEdgeFunction(
+        AI_GATEWAY_FUNCTION,
+        {
+          action: "chat",
+          app: AI_GATEWAY_APP,
+          feature: "mentor",
+          mode: "tanya",
+          system: ASSISTANT_SYSTEM,
+          prompt,
+          response_schema: AI_RESPONSE_SCHEMA,
+          max_output_tokens: 1200,
+          temperature: 0.4,
+        },
+        (code) =>
+          aiGatewayErrorMessage(
+            code,
+            "Asisten Ide Bisnis lagi nggak bisa menjawab. Kuotamu tidak terpotong — coba lagi sebentar ya.",
+          ),
+        60000,
+      );
+    } catch (e) {
+      if (e instanceof EdgeFunctionError && e.status === 404) {
+        throw new Error(
+          "Asisten Ide Bisnis segera hadir dan belum bisa menjawab saat ini.",
+        );
+      }
+      throw e;
+    }
+    const parsed = parseMentorAnswerBody(
+      data.answer ?? data.result ?? data.text ?? null,
+    );
+    if (!parsed) {
+      throw new Error(
+        "Jawaban Asisten lagi nggak rapi. Kuotamu tidak terpotong — coba tanya lagi ya.",
+      );
+    }
+    const cleaned = cleanMentorAnswer(parsed, "tanya", []);
+    const quota =
+      parseMentorQuota(data.quota) ??
+      (await aiGatewayStatus().catch(() => null))?.quota ?? {
+        total: 0,
+        used: 0,
+        remaining: 0,
+      };
+    return {
+      answer: cleaned.answer,
+      nextStep: cleaned.nextStep,
+      followUps: cleaned.followUps,
+      quota,
     };
   },
 };

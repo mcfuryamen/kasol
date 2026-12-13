@@ -19,9 +19,21 @@ import type { Chapter } from "./blueprint-chapters";
 import type { WsGroup } from "./snack-box-worksheet";
 import type { TemplateDocument } from "./blueprint-templates";
 
+export interface CmsEstimate {
+  modal: string | null;
+  margin: string | null;
+  bep: string | null;
+  bepLabel: string | null;
+  balikModal: string | null;
+  modalMin: number | null;
+  modalMax: number | null;
+}
+
 export interface CmsOverride {
   /* Poster blueprint dari Supabase image_url dokumen CMS. */
   imageUrl?: string;
+  /* Estimasi usaha dari Supabase (estimate/estimates terbitan CMS). */
+  estimate?: CmsEstimate;
   chapters?: Chapter[];
   worksheet?: Record<number, WsGroup[]>;
   sopDocuments?: TemplateDocument[];

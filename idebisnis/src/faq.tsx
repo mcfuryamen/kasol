@@ -146,7 +146,7 @@ export const FAQ_CATEGORIES: FaqCategory[] = [
         question: "Progress belajar dan isian worksheet tersimpan di mana?",
         answer: [
           "Progress checklist, isian worksheet, dan salinan dokumen Template SOP yang kamu sesuaikan tersimpan mengikuti akunmu, jadi bisa dilanjutkan antarperangkat sesudah masuk dengan Akun Kasol yang sama.",
-          "Materi dibuka berurutan: checklist bab harus terverifikasi dulu sebelum bab berikutnya terbuka, supaya langkahmu tidak melompat dan hitungan worksheet-nya lengkap.",
+          "Sesudah pembayaran terverifikasi semua materi bab terbuka dibaca. Checklist dan worksheet-nya saja yang dikerjakan berurutan, supaya langkahmu tidak melompat dan hitungannya lengkap.",
         ],
       },
     ],
@@ -242,16 +242,16 @@ export const FAQ_CATEGORIES: FaqCategory[] = [
         id: "faq-gaptek",
         question: "Saya gaptek dan belum pernah usaha, bisa ikut?",
         answer: [
-          "Bisa. Bab awal tiap blueprint gratis dibaca tanpa bayar, materi dibuka berurutan bab demi bab dengan checklist yang menuntun langkah berikutnya, dan dokumen templatenya bisa dipersonalisasi, disalin, dan diunduh PDF.",
-          "Mentor AI pendamping belajar sedang disiapkan dan akan tampil sebagai \"Segera hadir\" sampai benar-benar aktif — materi, checklist, dan worksheet-nya sudah bisa kamu kerjakan sekarang.",
+          "Bisa. Bab awal tiap blueprint gratis dibaca tanpa bayar, semua materi terbuka sesudah pembayaran terverifikasi, dengan checklist berurutan yang menuntun langkah berikutnya, dan dokumen templatenya bisa dipersonalisasi, disalin, dan diunduh PDF.",
+          "Ada Asisten Ide Bisnis di semua halaman untuk bantu memilih blueprint dan paket, dan Mentor Kasol di halaman belajar untuk menemani bab yang sedang kamu kerjakan. Keduanya aktif dan bisa dipakai sesudah masuk Akun Kasol.",
         ],
       },
       {
         id: "faq-mentor",
-        question: "Mentor AI-nya sudah bisa dipakai?",
+        question: "Asisten dan Mentor AI-nya sudah bisa dipakai?",
         answer: [
-          "Mentor Kasol, pendamping belajar AI di halaman belajar, saat ini masih berlabel \"Segera hadir\" sampai benar-benar aktif. Selama masa itu materi bab, checklist, dan worksheet tetap bisa kamu kerjakan seperti biasa.",
-          "Bila nanti aktif, pertanyaan yang kamu kirim ke Mentor beserta konteks babnya dipakai untuk menjawab pertanyaanmu; isi pertanyaan dan jawaban tidak disimpan sebagai riwayat, yang dicatat hanya hitungan pemakaian kuota. Jangan pernah menulis PIN atau data sensitif lain ke Mentor.",
+          "Sudah aktif. Asisten Ide Bisnis tampil di semua halaman untuk membantu memilih blueprint, memahami paket dan estimasi, serta langkah membeli; Mentor Kasol menemani di halaman belajar dengan konteks bab dan worksheet yang sedang kamu kerjakan.",
+          "Keduanya wajib masuk Akun Kasol dulu karena kuotanya nempel akun: satu jatah yang sama 100 pertanyaan per akun per bulan untuk Asisten + Mentor, dan sisa kuotamu tampil di panelnya. Pertanyaan beserta konteks halaman atau babnya dipakai untuk menjawab pertanyaanmu; isi pertanyaan dan jawaban tidak disimpan sebagai riwayat, yang dicatat hanya hitungan pemakaian kuota. Jangan pernah menulis PIN atau data sensitif lain ke Asisten atau Mentor.",
         ],
       },
       {
