@@ -1,0 +1,125 @@
+---
+/**
+ * Katalog — `/r` dan `/r/<kode>` (rewrite Vercel/middleware dev ke ?code=).
+ * Identitas aplikasi dari Supabase (status tayang saja), tanpa form kode
+ * referral: setiap aplikasi sudah membawa form input kode sendiri.
+ * Kode yang terbawa link tampil sebagai chip yang bisa disalin.
+ */
+import Base from '../layouts/Base.astro';
+---
+
+<Base
+  title="Katalog — Kasir Solo Program Mitra"
+  description="Pilih aplikasi Kasir Solo. Yang sudah tayang dan yang masih dalam pengembangan dipisah kategorinya. Pakai kode referral temanmu untuk diskon 5% pembelian pertama."
+>
+  <section class="katalog-head">
+    <div class="container">
+      <span class="kicker">Kode referral mitra</span>
+      <h1>Kamu dapat diskon 5% pembelian pertama</h1>
+      <p>
+        Pakai kode dari temanmu ini buat beli produk atau jasa Kasir Solo lebih
+        murah. Satu kode berlaku untuk semua produk dan jasa Kasir Solo.
+      </p>
+      <div class="kode-chip-row" id="kodeRow" hidden>
+        <div class="kode-chip">
+          <span>Kode referral kamu:</span>
+          <code class="mono" id="kodeText">—</code>
+          <button class="btn btn-ghost" type="button" id="kodeCopy" style="min-height:38px">Salin kode</button>
+          <span class="muted">Masukkan kode ini di form kode referral pada aplikasi pilihanmu.</span>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <div class="container katalog-area">
+      <h2 style="font-size:22px;font-weight:800">Pilih aplikasinya</h2>
+      <div class="katalog-state" id="katalogState">
+        <p>Memuat katalog…</p>
+      </div>
+      <div id="katalogGrid" hidden></div>
+    </div>
+  </section>
+
+  <div class="toast" id="toast" hidden></div>
+
+  <script>
+    import { ambilKatalog, type ProdukKatalog } from '../lib/katalog';
+
+    const stateEl = document.getElementById('katalogState')!;
+    const gridEl = document.getElementById('katalogGrid')!;
+    const toastEl = document.getElementById('toast')!;
+
+    // Kode terbawa link /r/<kode> → chip salin (tanpa form klaim).
+    const kode = (new URLSearchParams(location.search).get('code') || '').trim().toUpperCase();
+    if (kode) {
+      document.getElementById('kodeRow')!.hidden = false;
+      document.getElementById('kodeText')!.textContent = kode;
+      document.getElementById('kodeCopy')!.addEventListener('click', async () => {
+        try {
+          await navigator.clipboard.writeText(kode);
+          tampilToast('Kode referral disalin.');
+        } catch {
+          tampilToast('Gagal menyalin. Salin manual ya: ' + kode);
+        }
+      });
+    }
+
+    let toastTimer: ReturnType<typeof setTimeout> | undefined;
+    function tampilToast(pesan: string) {
+      toastEl.textContent = pesan;
+      toastEl.hidden = false;
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => (toastEl.hidden = true), 2600);
+    }
+
+    const esc = (s: string) =>
+      s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
+
+    function kartu(p: ProdukKatalog): string {
+      const harga = p.priceLabel
+        ? `<div class="app-price">${p.priceBeforeLabel ? `<s>${esc(p.priceBeforeLabel)}</s>` : ''}<strong>${esc(p.priceLabel)}</strong></div>`
+        : '';
+      const tombol = p.status !== 'live'
+        ? `<button class="btn btn-ghost btn-block" type="button" disabled>Dalam pengembangan</button>`
+        : p.url
+          ? `<a class="btn btn-primary btn-block" href="${esc(p.url)}" target="_blank" rel="noopener">Lihat &amp; beli</a>`
+          : `<button class="btn btn-ghost btn-block" type="button" disabled>Belum tersedia</button>`;
+      const ikon = p.icon
+        ? `<span class="app-ico" aria-hidden="true">${esc(p.icon)}</span>`
+        : `<span class="app-ico" aria-hidden="true">${esc(p.name.slice(0, 1) || 'K')}</span>`;
+      return `<article class="app-card">
+        <div class="app-card-top">${ikon}<h3>${esc(p.name)}</h3>${harga}</div>
+        <p class="app-desc">${esc(p.description || p.tagline)}</p>
+        ${tombol}
+      </article>`;
+    }
+
+    async function muat() {
+      stateEl.hidden = false;
+      gridEl.hidden = true;
+      stateEl.innerHTML = '<p>Memuat katalog…</p>';
+      try {
+        const { produk } = await ambilKatalog(false);
+        if (!produk.length) {
+          stateEl.innerHTML =
+            '<p>Belum ada aplikasi yang tayang saat ini.</p><button class="btn btn-ghost" type="button" id="katalogRetry">Coba lagi</button>';
+        } else {
+          const tayang = produk.filter((p) => p.status === 'live');
+          const pengembangan = produk.filter((p) => p.status !== 'live');
+          const seksi = (judul: string, daftar: ProdukKatalog[]) => daftar.length
+            ? `<h3 class="katalog-kategori">${judul}</h3><div class="katalog-grid">${daftar.map(kartu).join('')}</div>` : '';
+          gridEl.innerHTML = seksi('Sudah tayang', tayang) + seksi('Dalam pengembangan', pengembangan);
+          stateEl.hidden = true;
+          gridEl.hidden = false;
+          return;
+        }
+      } catch {
+        stateEl.innerHTML =
+          '<p>Katalog belum bisa dimuat. Periksa koneksimu lalu coba lagi.</p><button class="btn btn-ghost" type="button" id="katalogRetry">Coba lagi</button>';
+      }
+      document.getElementById('katalogRetry')?.addEventListener('click', muat);
+    }
+    muat();
+  </script>
+</Base>

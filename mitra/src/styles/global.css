@@ -775,3 +775,10 @@ html[data-theme='dark'] :focus-visible { outline-color: #00e5ff; }
 @media (max-width: 760px) { .faq-grid { columns: 1; } }
 
 .katalog-kategori { font-size:18px; font-weight:800; margin:26px 0 14px; }
+
+/* Blok kiri kalkulator selalu putih, mode gelap/terang sama */
+.calc-form { background: #fff; color: #1b2434; }
+.calc-form label, .calc-form .hint, .calc-form p { color: #1b2434; }
+.calc-form input { background: #fff; color: #1b2434; border-color: #d7deea; }
+.calc-form .preset-btn { background: #fff; color: #5b6b82; border-color: #d7deea; }
+.calc-form .preset-btn:hover, .calc-form .preset-btn.active { background: #fdeadd; color: #c2410c; border-color: transparent; }

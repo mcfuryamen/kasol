@@ -741,7 +741,7 @@ const eyeSvg = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strok
       $('appCount')!.textContent = `${baris.length} aplikasi`;
       el.innerHTML = baris.length
         ? baris.join('')
-        : '<p class="muted">Belum ada aplikasi di akun ini. Lihat katalog untuk memilih aplikasi yang sudah tayang.</p><a class="btn btn-primary" href="/r" style="margin-top:12px">Lihat katalog</a>';
+        : '<p class="muted">Belum ada aplikasi di akun ini. Lihat katalog untuk memilih aplikasi yang sudah tayang.</p><a class="btn btn-primary" href="/katalog" style="margin-top:12px">Lihat katalog</a>';
 
       el.querySelectorAll<HTMLButtonElement>('[data-aktivasi]').forEach((btn) =>
         btn.addEventListener('click', async () => {

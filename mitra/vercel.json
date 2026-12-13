@@ -2,12 +2,6 @@
   "git": {
     "deploymentEnabled": false
   },
-  "rewrites": [
-    {
-      "source": "/r/:code",
-      "destination": "/r?code=:code"
-    }
-  ],
   "headers": [
     {
       "source": "/(.*)",
@@ -37,6 +31,18 @@
           "value": "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src 'self' https://fonts.gstatic.com; img-src 'self' data: https://*.supabase.co; connect-src 'self' https://*.supabase.co https://www.emsifa.com https://raw.githubusercontent.com; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; upgrade-insecure-requests"
         }
       ]
+    }
+  ],
+  "redirects": [
+    {
+      "source": "/r",
+      "destination": "/katalog",
+      "permanent": false
+    },
+    {
+      "source": "/r/:code",
+      "destination": "/katalog?code=:code",
+      "permanent": false
     }
   ]
 }
