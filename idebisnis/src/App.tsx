@@ -261,6 +261,28 @@ function availablePackages(entry: PackageCatalogEntry) {
   return SELLABLE_PACKAGES.filter((pkg) => !isPackageHidden(entry, pkg.id));
 }
 
+/* Harga Blueprint Saja kosong (null/0) di katalog Control yang
+   tampil = blueprint GRATIS (keputusan pemilik 2026-12-13): semua
+   bab materi terbuka seperti pesanan terverifikasi, tanpa checkout.
+   Paket aplikasi/template yang harganya terisi tetap berbayar;
+   yang kosong tetap tidak tampil (paket terhapus/dikosongkan). */
+function isFreeBlueprint(entry: PackageCatalogEntry): boolean {
+  if (!entry || entry.status !== "tampil") return false;
+  const price = entry.packages.blueprint.price;
+  return price === null || price <= 0;
+}
+
+/* Harga termurah untuk urutan katalog default (gratis dulu, lalu
+   termurah): gratis = 0, selain itu harga positif terkecil dari
+   paket yang dijual; belum ada harga = paling belakang. */
+function cheapestPrice(entry: PackageCatalogEntry): number {
+  if (isFreeBlueprint(entry)) return 0;
+  if (!entry || entry.status !== "tampil") return Number.POSITIVE_INFINITY;
+  const prices = SELLABLE_PACKAGES.map((pkg) => entry.packages[pkg.id].price)
+    .filter((price): price is number => price !== null && price > 0);
+  return prices.length ? Math.min(...prices) : Number.POSITIVE_INFINITY;
+}
+
 /* Paket terpilih yang ternyata tidak dijual untuk blueprint ini
    (mis. tautan checkout paket aplikasi untuk blueprint tanpa
    aplikasi) turun ke paket tersedia di bawahnya — tidak pernah
@@ -757,10 +779,17 @@ export function App() {
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [token, state.isSuccess, state.isFetching, state.data]);
-  const activeSlugs = useMemo(
-    () => new Set(orders.filter((o) => o.status === "terverifikasi").map((o) => o.blueprintSlug)),
-    [orders],
-  );
+  const activeSlugs = useMemo(() => {
+    const slugs = new Set(
+      orders.filter((o) => o.status === "terverifikasi").map((o) => o.blueprintSlug),
+    );
+    /* Blueprint gratis (harga Blueprint Saja kosong di katalog
+       tampil) materinya terbuka semua seperti terverifikasi. */
+    for (const entry of catalogRoot.data?.entries ?? []) {
+      if (isFreeBlueprint(entry)) slugs.add(entry.websiteSlug);
+    }
+    return slugs;
+  }, [orders, catalogRoot.data]);
   const pendingSlugs = useMemo(
     () =>
       new Set(
@@ -2667,10 +2696,13 @@ function BlueprintCard({
           </span>
         </span>
         <span className="card-badge">{b.category}</span>
-        {active && <span className="card-status-badge ok">Terverifikasi</span>}
-        {!active && pending && (
+        {isFreeBlueprint(entry) ? (
+          <span className="card-status-badge free">Gratis</span>
+        ) : active ? (
+          <span className="card-status-badge ok">Terverifikasi</span>
+        ) : pending ? (
           <span className="card-status-badge">Menunggu pembayaran/verifikasi</span>
-        )}
+        ) : null}
         {onToggleCompare && (
           <button
             type="button"
@@ -3271,18 +3303,35 @@ function Catalog({
   const [modal, setModal] = useState(initialModal ?? 99);
   const [cat, setCat] = useState("Semua");
   const [home, setHome] = useState(false);
+  const [freeOnly, setFreeOnly] = useState(false);
+  const catalogQuery = useQuery({
+    queryKey: ["catalog"],
+    queryFn: () => api.getCatalog({}),
+    staleTime: 30_000,
+    refetchInterval: 60_000,
+  });
+  const entryFor = (slug: string) =>
+    catalogQuery.data?.entries.find((e) => e.websiteSlug === slug) ?? null;
+  const freeCount = allBlueprints().filter((b) => isFreeBlueprint(entryFor(b.slug))).length;
   /* Filter Modal/Kategori/Tempat jadi tombol akordeon sejajar kotak
      pencarian (keputusan pemilik 2026-12-11): satu panel terbuka pada
      satu waktu, opsi-opsinya berbaris horizontal di bawah tombol. */
-  const [openFilter, setOpenFilter] = useState<"modal" | "kategori" | "tempat" | null>(null);
+  const [openFilter, setOpenFilter] = useState<"modal" | "kategori" | "tempat" | "materi" | null>(null);
   const catalogBlueprints = allBlueprints();
   const categories = ["Semua", ...new Set(catalogBlueprints.map((b) => b.category))];
-  const filtered = catalogBlueprints.filter((b) => {
+  /* Urutan default katalog: gratis dulu, lalu harga paket
+     termurah (keputusan pemilik 2026-12-13); seri = urutan asal. */
+  const sortedBlueprints = catalogBlueprints
+    .map((b, i) => ({ b, i, price: cheapestPrice(entryFor(b.slug)) }))
+    .sort((a, z) => a.price - z.price || a.i - z.i)
+    .map(({ b }) => b);
+  const filtered = sortedBlueprints.filter((b) => {
     if (q && !`${b.title} ${b.category} ${b.appName}`.toLowerCase().includes(q.toLowerCase()))
       return false;
     if (estimateFor(b).modalMin > modal * 1000000) return false;
     if (cat !== "Semua" && b.category !== cat) return false;
     if (home && b.tempat !== "Dari rumah") return false;
+    if (freeOnly && !isFreeBlueprint(entryFor(b.slug))) return false;
     return true;
   });
   /* Halaman katalog dikelompokkan per konteks (keputusan pemilik
@@ -3291,16 +3340,17 @@ function Catalog({
      kotak pencarian fleksibel mengisi sisa lebar, tombol filter rata
      kanan — lalu hasil terpisah per kategori usaha dan catatan
      estimasi & harga. */
-  const groups = categories
-    .filter((c) => c !== "Semua")
-    .map((c) => ({ category: c, items: filtered.filter((b) => b.category === c) }))
-    .filter((g) => g.items.length > 0);
-  const hasActiveFilter = q.trim() !== "" || modal !== 99 || cat !== "Semua" || home;
+  const groups = [...new Set(filtered.map((b) => b.category))].map((c) => ({
+    category: c,
+    items: filtered.filter((b) => b.category === c),
+  }));
+  const hasActiveFilter = q.trim() !== "" || modal !== 99 || cat !== "Semua" || home || freeOnly;
   const resetFilters = () => {
     setQ("");
     setModal(99);
     setCat("Semua");
     setHome(false);
+    setFreeOnly(false);
     setOpenFilter(null);
   };
   return (
@@ -3338,6 +3388,12 @@ function Catalog({
                 label: "Tempat",
                 value: home ? "Bisa dari rumah" : "Semua",
                 active: home,
+              },
+              {
+                key: "materi",
+                label: "Materi",
+                value: freeOnly ? "Materi gratis" : "Semua",
+                active: freeOnly,
               },
             ] as const
           ).map((f) => (
@@ -3417,6 +3473,26 @@ function Catalog({
                   {c}
                 </button>
               ))}
+            {openFilter === "materi" && (
+              <>
+                <button
+                  type="button"
+                  className={`chip${!freeOnly ? " on" : ""}`}
+                  aria-pressed={!freeOnly}
+                  onClick={() => setFreeOnly(false)}
+                >
+                  Semua materi
+                </button>
+                <button
+                  type="button"
+                  className={`chip${freeOnly ? " on" : ""}`}
+                  aria-pressed={freeOnly}
+                  onClick={() => setFreeOnly(true)}
+                >
+                  Materi gratis · {freeCount}
+                </button>
+              </>
+            )}
             {openFilter === "tempat" && (
               <>
                 <button
@@ -3521,11 +3597,13 @@ function catalogPriceLabel(
   catalog: ReturnType<typeof useCatalogEntry>["catalog"],
   entry: CatalogEntry | null,
   price: number | null,
+  pkg?: PackageId,
 ): string {
   if (catalog.isPending) return "Memuat harga…";
   if (!catalog.data?.reachable) return "Harga belum bisa ditampilkan";
   if (!entry || entry.status !== "tampil") return "Belum ditampilkan untuk dijual";
-  if (price === null || price <= 0) return "Harga menyusul";
+  if (price === null || price <= 0)
+    return pkg === "blueprint" && isFreeBlueprint(entry) ? "Gratis" : "Harga menyusul";
   return rupiah(price);
 }
 
@@ -3659,7 +3737,7 @@ function CompareModal({
       return (
         <span className="compare-price-empty">
           <b aria-hidden="true">—</b>
-          <small>{catalogPriceLabel(catalog, entry, null)}</small>
+          <small>{catalogPriceLabel(catalog, entry, null, pkg)}</small>
         </span>
       );
     }
@@ -3686,7 +3764,7 @@ function CompareModal({
     if (isPackageHidden(entry, pkg)) return "tidak-dijual";
     const rawPrice = entry && entry.status === "tampil" ? entry.packages[pkg].price : null;
     const price = rawPrice !== null && rawPrice > 0 ? rawPrice : null;
-    if (price === null) return `kosong:${normKey(catalogPriceLabel(catalog, entry, null))}`;
+    if (price === null) return `kosong:${normKey(catalogPriceLabel(catalog, entry, null, pkg))}`;
     const before = entry?.packages[pkg].priceBefore ?? null;
     return `harga:${price}:${before !== null && before > price ? before : ""}`;
   };
@@ -4129,6 +4207,7 @@ function Detail({
   const pkg = effectivePackage(entry, requestedPkg);
   const selectedPrice = priceFor(pkg);
   const canCheckout = selectedPrice !== null;
+  const freeBlueprint = isFreeBlueprint(entry);
   return (
     <div className="detail-layout">
         <div className="detail-intro">
@@ -4259,7 +4338,7 @@ function Detail({
                   >
                     <span className="pkg-price-main">
                       <span className="price-after">
-                        {catalogPriceLabel(catalog, entry, price)}
+                        {catalogPriceLabel(catalog, entry, price, p.id)}
                       </span>
                       {discounted && before !== null ? (
                         <small>
@@ -4292,7 +4371,7 @@ function Detail({
               style={{ width: "100%", marginTop: 10 }}
               onClick={() => go({ name: "learn", slug: b.slug })}
             >
-              Lanjut Belajar →
+              {freeBlueprint && pkg === "blueprint" ? "Buka Materi Gratis →" : "Lanjut Belajar →"}
             </button>
           ) : pending && !active ? (
             <button
@@ -4319,11 +4398,9 @@ function Detail({
             </button>
           )}
           <p style={{ color: "var(--muted)", fontSize: 14, lineHeight: 1.65, margin: "10px 2px 0" }}>
-            Harga resmi ini tercatat sebagai harga pesananmu saat checkout. Bayar
-            manual QRIS/transfer lalu upload bukti bayarnya — admin yang
-            memverifikasi, dan akses terbuka begitu terverifikasi. Kami belum
-            menjanjikan batas waktu verifikasi tertentu; status pesananmu bisa
-            dipantau kapan pun di Blueprint Saya.
+            {freeBlueprint && pkg === "blueprint"
+              ? "Materi blueprint ini gratis: semua bab terbuka tanpa checkout dan tanpa pembayaran. Paket lain yang harganya terisi tetap bisa dibeli."
+              : "Harga resmi ini tercatat sebagai harga pesananmu saat checkout. Bayar manual QRIS/transfer lalu upload bukti bayarnya — admin yang memverifikasi, dan akses terbuka begitu terverifikasi. Kami belum menjanjikan batas waktu verifikasi tertentu; status pesananmu bisa dipantau kapan pun di Blueprint Saya."}
           </p>
         </div>
       <div className="section detail-chapters">
@@ -4511,7 +4588,7 @@ function Detail({
       <div className="detail-sticky-cta" role="region" aria-label="Paket terpilih dan lanjut">
         <div className="detail-sticky-price">
           <span>{selectedPackageLabel(pkg, b, entry)}</span>
-          <b>{catalogPriceLabel(catalog, entry, selectedPrice)}</b>
+          <b>{catalogPriceLabel(catalog, entry, selectedPrice, pkg)}</b>
         </div>
         {templateActive && pkg === "blueprint_app_template" ? (
           <button
@@ -4529,7 +4606,7 @@ function Detail({
             aria-label="Lanjut belajar dari bilah bawah"
             onClick={() => go({ name: "learn", slug: b.slug })}
           >
-            Lanjut Belajar →
+            {freeBlueprint && pkg === "blueprint" ? "Buka Materi Gratis →" : "Lanjut Belajar →"}
           </button>
         ) : pending && !active ? (
           <button
@@ -10301,7 +10378,7 @@ function Checkout({
             <div className="summary-row">
               <span>Harga</span>
               <b className={selectedPrice !== null ? "summary-price" : undefined}>
-                {catalogPriceLabel(catalog, entry, selectedPrice)}
+                {catalogPriceLabel(catalog, entry, selectedPrice, pkg)}
               </b>
             </div>
             <p style={{ color: "var(--muted)", fontSize: 13, lineHeight: 1.65, margin: "12px 0 0" }}>
@@ -10688,7 +10765,7 @@ function Checkout({
             <div className="summary-row">
               <span>Harga</span>
               <b className={selectedPrice !== null ? "summary-price" : undefined}>
-                {catalogPriceLabel(catalog, entry, selectedPrice)}
+                {catalogPriceLabel(catalog, entry, selectedPrice, pkg)}
               </b>
             </div>
           )}

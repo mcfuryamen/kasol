@@ -2244,6 +2244,18 @@ async function mentorAccessFor(
     };
   }
   if (chapterIndex < 2) return { access: "ok", profile, message: "" };
+  /* Blueprint gratis (harga Blueprint Saja kosong di katalog
+     tampil): semua bab terbuka, Mentor ikut terbuka. */
+  try {
+    const catalog = await fetchCatalog();
+    const entry = catalog.entries.find((e) => e.websiteSlug === blueprintSlug);
+    const price = entry?.packages.blueprint.price;
+    if (entry?.status === "tampil" && (price === null || price === undefined || price <= 0)) {
+      return { access: "ok", profile, message: "" };
+    }
+  } catch {
+    /* katalog gagal dibaca: lanjut cek pesanan terverifikasi */
+  }
   const control = controlFor(blueprintSlug);
   if (!control) throw new Error("Blueprint atau bab tidak dikenal.");
   /* Pembayaran terverifikasi membuka semua materi bab, jadi Mentor

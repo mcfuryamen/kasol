@@ -409,6 +409,7 @@ h1.sec, h3.sec { font-weight: 800; font-size: clamp(26px, 3vw, 36px); line-heigh
   box-shadow: 0 4px 14px rgba(24, 16, 90, .18);
 }
 .card-status-badge.ok { background: #dcfce7; color: #166534; }
+.card-status-badge.free { background: #16a34a; color: #fff; }
 /* Tombol favorit hati 1:1 di pojok kanan bawah foto kartu
    (keputusan pemilik 2026-12-12), wajib login Akun Kasol dan
    tersimpan per akun di dashboard Blueprint Saya. Belum
