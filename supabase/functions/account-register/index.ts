@@ -6,8 +6,11 @@
 //   POST /functions/v1/account-register
 //   body  { wa: string, pin: string, nama: string }
 //   201   { ok: true, gid, wa, nama, licenses_attached }
-//   400   { ok: false, code: 'invalid_wa'|'invalid_pin'|'invalid_nama', reason }
-//   409   { ok: false, code: 'already_registered', reason }  → suruh MASUK
+//   400   { ok: false, code: 'invalid_wa'|'invalid_pin'|'weak_pin'|'invalid_nama', reason }
+//   409   { ok: false, code: 'registration_conflict', reason }  // generik
+//        anti-enumerasi (2026-12-14): nomor sudah terdaftar / auth menolak
+//        dijawab sama persis; klien lama yang membaca 'already_registered'
+//        jatuh ke pesan gagal generik sampai patch klien diterapkan.
 //   429   { ok: false, code: 'rate_limited', reason }
 //   500   { ok: false, code: 'server_error' }
 //
@@ -36,6 +39,10 @@ const SB_SERVICE = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') || '';
 // karena secret di-rotate/tertimpa (fix 2026-11-09: Daftar dari rosok diblokir
 // CORS sebab origin-nya belum ada di secret, padahal fungsi gagal-closed).
 const BASELINE_ORIGINS = [
+  // ide bisnis
+  'https://idebisnis.kasirsolo.com',
+  'http://localhost:13133',
+  'http://127.0.0.1:13133',
   // mitra (Akun Kasol)
   'https://mitra.kasirsolo.com',
   'https://mitrabeta.vercel.app',
@@ -177,6 +184,59 @@ function rateLimited(ip: string): boolean {
   return arr.length > 5;
 }
 
+// Sinkron dengan supabase/functions/ai-gateway/logic.ts isWeakPin
+// (disalin: deploy Edge Function per folder).
+const COMMON_WEAK_PINS = new Set([
+  "123456", "654321", "123123", "112233", "121212", "123321", "111222",
+  "000000", "123654", "112211", "123443", "111111", "222222", "333333",
+  "444444", "555555", "666666", "777777", "888888", "999999", "102030",
+  "11223344", "12345678", "87654321", "11111111", "00000000",
+]);
+
+/**
+ * PIN lemah yang ditolak saat daftar/ganti PIN: semua digit sama,
+ * pola berulang (periode 1-3), deret naik/turun, daftar umum, dan
+ * PIN yang sama dengan potongan nomor WA sendiri.
+ */
+function isWeakPin(pin: string, wa = ""): boolean {
+  if (!/^[0-9]{6,12}$/.test(pin)) return true;
+  if (COMMON_WEAK_PINS.has(pin)) return true;
+  const digits = pin.split("").map(Number);
+  if (digits.every((d) => d === digits[0])) return true;
+  for (const period of [1, 2, 3]) {
+    if (pin.length % period === 0 && pin.length > period) {
+      const unit = pin.slice(0, period);
+      if (unit.repeat(pin.length / period) === pin) return true;
+    }
+  }
+  const ascending = digits.every((d, i) => i === 0 || d === digits[i - 1] + 1);
+  const descending = digits.every((d, i) => i === 0 || d === digits[i - 1] - 1);
+  if (ascending || descending) return true;
+  // Deret panjang di dalam PIN lebih panjang, mis. 912345 / 543210.
+  let runUp = 1;
+  let runDown = 1;
+  for (let i = 1; i < digits.length; i += 1) {
+    runUp = digits[i] === digits[i - 1] + 1 ? runUp + 1 : 1;
+    runDown = digits[i] === digits[i - 1] - 1 ? runDown + 1 : 1;
+    if (runUp >= 5 || runDown >= 5) return true;
+  }
+  const waDigits = wa.replace(/[^0-9]/g, "");
+  if (waDigits && (waDigits.endsWith(pin) || waDigits.startsWith(pin))) return true;
+  return false;
+}
+
+// Jawaban konflik pendaftaran yang seragam (anti-enumerasi): status, kode,
+// dan pesan sama untuk semua sebab konflik, plus jeda kecil supaya waktu
+// respons tidak membedakan jalur cepat (prepare) dari jalur lambat (Auth).
+async function conflict(origin: string | null): Promise<Response> {
+  await new Promise((r) => setTimeout(r, 300 + Math.floor(Math.random() * 300)));
+  return json({
+    ok: false,
+    code: 'registration_conflict',
+    reason: 'pendaftaran dengan nomor ini tidak bisa dilanjutkan. Kalau kamu sudah punya Akun Kasol, coba masuk ya.',
+  }, 409, origin);
+}
+
 Deno.serve(async (req) => {
   const origin = req.headers.get('origin');
 
@@ -221,8 +281,11 @@ Deno.serve(async (req) => {
 
   if (!wa) return json({ ok: false, code: 'invalid_wa', reason: 'nomor WhatsApp nggak valid' }, 400, origin);
   if (nama.length < 2) return json({ ok: false, code: 'invalid_nama', reason: 'nama minimal 2 huruf' }, 400, origin);
-  if (!/^[0-9]{6,}$/.test(pin)) {
+  if (!/^[0-9]{6,12}$/.test(pin)) {
     return json({ ok: false, code: 'invalid_pin', reason: `PIN minimal ${MIN_PIN} digit angka` }, 400, origin);
+  }
+  if (isWeakPin(pin, wa)) {
+    return json({ ok: false, code: 'weak_pin', reason: 'PIN itu terlalu mudah ditebak. Pilih 6 digit lain yang tidak berurutan atau berulang ya.' }, 400, origin);
   }
 
   let createdAuthId: string | null = null;
@@ -232,9 +295,7 @@ Deno.serve(async (req) => {
       { p_wa: wa, p_nama: nama },
     );
     if (!prep?.ok) {
-      if (prep?.code === 'already_registered') {
-        return json({ ok: false, code: 'already_registered', reason: 'nomor ini sudah punya akun. Coba masuk ya.' }, 409, origin);
-      }
+      if (prep?.code === 'already_registered') return conflict(origin);
       return json({ ok: false, code: prep?.code || 'prepare_failed', reason: prep?.reason || '' }, 400, origin);
     }
 
@@ -250,7 +311,7 @@ Deno.serve(async (req) => {
       createdAuthId = null;
       // Balapan: nomor terdaftar di antara prepare & bind.
       if (bind?.code === 'already_bound' || bind?.code === 'auth_user_taken') {
-        return json({ ok: false, code: 'already_registered', reason: 'nomor ini sudah punya akun. Coba masuk ya.' }, 409, origin);
+        return conflict(origin);
       }
       return json({ ok: false, code: bind?.code || 'bind_failed' }, 500, origin);
     }
@@ -285,8 +346,9 @@ Deno.serve(async (req) => {
     if (createdAuthId) await deleteAuthUser(createdAuthId);
     const status = (e as Error & { status?: number }).status;
     if (status === 422 || status === 400) {
-      // Supabase Auth menolak (mis. email sudah dipakai / PIN lemah).
-      return json({ ok: false, code: 'auth_rejected', reason: 'nomor ini sudah punya akun atau PIN tidak memenuhi syarat. Coba masuk ya.' }, 409, origin);
+      // Supabase Auth menolak (mis. email sudah dipakai): jawaban sama
+      // persis dengan konflik lain, tidak membocorkan keberadaan akun.
+      return conflict(origin);
     }
     return json({ ok: false, code: 'server_error' }, 500, origin);
   }

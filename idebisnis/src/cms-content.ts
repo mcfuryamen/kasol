@@ -1,19 +1,16 @@
 /* Konten tayang dari Supabase CMS (site_content.ide_bisnis_cms_*)
-   yang dibaca server lewat aksi getCmsContent dan di-polling klien
-   berkala, supaya pembaruan materi di CMS langsung tampil tanpa
-   deploy, termasuk perubahan struktur (bab/checklist/kolom/
-   dokumen baru). Modul ini hanya registri override di memori: isi
-   yang masuk ke sini sudah divalidasi konsistensi internalnya di
-   data.ts (worksheet sejajar bab, kunci kolom unik), dan gerbang
-   server menurunkan struktur efektif dari entri CMS yang sama,
-   jadi yang tampil dan yang ditegakkan selalu sinkron.
-
-   Publik hanya menerima konten berstatus tayang dari server;
-   draft hanya masuk registri ini di deployment preview yang
-   menyetel IDE_BISNIS_CMS_DRAFT_PREVIEW, berlabel mode preview.
-   Blueprint yang belum dikenal website (slug belum
-   terdaftar) juga disaring server, jadi draf blueprint baru tidak
-   bocor ke katalog publik lewat jalur CMS. */
+   yang dibaca klien berkala. Keamanan isi berbayar (2026-12-14):
+   salinan publik itu HANYA metadata + preview Bab 1-2 +
+   worksheet Bab 1-2 + 1 dokumen SOP contoh (migrasi lockdown
+   memangkasnya di server, trigger menjaga publish berikutnya,
+   dan applyCmsContent di data.ts memangkas lagi apa pun yang
+   diterima jalur publik). Isi lengkap Bab 3+/SOP lengkap hanya
+   datang dari Edge Function ide-bisnis-learning aksi
+   get_paid_content sesudah JWT valid + pesanan terverifikasi
+   paket yang sesuai / blueprint gratis katalog tampil, masuk
+   registri berbayar di bawah. Draft tidak pernah masuk kedua
+   registri: publik hanya status tayang/tampil, server menolak
+   draft untuk semua orang. */
 
 import type { Chapter } from "./blueprint-chapters";
 import type { WsGroup } from "./snack-box-worksheet";
@@ -74,15 +71,88 @@ export interface CmsOverride {
 
 let overrides: Record<string, CmsOverride> = {};
 
+/* Registri isi lengkap dari server (get_paid_content): hanya
+   terisi sesudah JWT valid + entitlement terverifikasi/gratis,
+   dan menang atas salinan publik terpangkas. Polling CMS publik
+   (replaceCmsOverrides) tidak pernah menghapus registri ini;
+   logout wajib clearPaidOverrides supaya isi berbayar tidak
+   tertinggal untuk pengguna berikutnya di perangkat yang sama. */
+let paidOverrides: Record<string, CmsOverride> = {};
+
 export function cmsOverrideFor(slug: string): CmsOverride | undefined {
-  return overrides[slug];
+  const pub = overrides[slug];
+  const paid = paidOverrides[slug];
+  if (!paid) return pub;
+  if (!pub) return paid;
+  return { ...pub, ...paid };
 }
 
-/* Ganti seluruh registri dengan hasil fetch CMS terakhir yang
-   berhasil: entri yang dicabut dari CMS (status kembali draft
-   atau baris dihapus) otomatis kembali ke konten bawaan. */
+export function registerPaidOverride(
+  slug: string,
+  override: CmsOverride,
+): void {
+  paidOverrides = { ...paidOverrides, [slug]: override };
+}
+
+export function clearPaidOverrides(): void {
+  paidOverrides = {};
+}
+
+export function hasPaidContent(slug: string): boolean {
+  return Boolean(paidOverrides[slug]?.chapters?.length);
+}
+
+/* Ganti seluruh registri publik dengan hasil fetch CMS terakhir
+   yang berhasil: entri yang dicabut dari CMS (status kembali
+   draft atau baris dihapus) otomatis kembali ke konten bawaan
+   preview. Registri berbayar tidak disentuh di sini. */
 export function replaceCmsOverrides(
   next: Record<string, CmsOverride>,
 ): void {
   overrides = next;
+}
+
+/* --- Pemangkasan publik (pertahanan berlapis) ---
+   Salinan publik site_content sesudah migrasi lockdown sudah
+   terpangkas di server, tetapi klien tetap memangkas apa pun
+   yang diterima jalur publik: Bab 3+ hanya metadata
+   (judul/subjudul/ringkasan/rujukan dokumen/jumlah checklist),
+   worksheet hanya Bab 1-2, SOP hanya 1 dokumen contoh lengkap
+   + metadata sisanya. Isi lengkap hanya boleh masuk lewat
+   registri berbayar di atas. */
+export const FREE_PREVIEW_CHAPTERS = 2;
+
+export function pruneChaptersForPublic(chapters: Chapter[]): Chapter[] {
+  return chapters.map((chapter, index) =>
+    index < FREE_PREVIEW_CHAPTERS
+      ? chapter
+      : {
+          title: chapter.title,
+          subtitle: chapter.subtitle,
+          summary: chapter.summary,
+          sections: [],
+          documents: chapter.documents,
+          checklist: [],
+          checklistCount:
+            chapter.checklistCount ?? chapter.checklist.length,
+        },
+  );
+}
+
+export function pruneWorksheetForPublic(
+  worksheet: Record<number, WsGroup[]>,
+): Record<number, WsGroup[]> {
+  const out: Record<number, WsGroup[]> = {};
+  for (const [key, groups] of Object.entries(worksheet)) {
+    out[Number(key)] = Number(key) < FREE_PREVIEW_CHAPTERS ? groups : [];
+  }
+  return out;
+}
+
+export function pruneSopForPublic(
+  documents: TemplateDocument[],
+): TemplateDocument[] {
+  return documents.map((doc, index) =>
+    index === 0 ? doc : { ...doc, sections: [] },
+  );
 }

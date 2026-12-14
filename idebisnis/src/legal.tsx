@@ -173,6 +173,7 @@ const LEGAL_CONTENT: Record<
           "Data afiliasi/referral: kode referralmu, penjualan produk atau jasa KasirSolo yang terhubung dengan kodemu dan status verifikasinya, serta catatan fee/komisi dan pencairannya di portal mitra.",
           "Data Asisten dan Mentor: pertanyaan yang kamu kirim ke Asisten Ide Bisnis di halaman mana pun beserta konteks halaman dan katalog publiknya, dan pertanyaan ke Mentor Kasol di halaman belajar beserta konteks bab dan isian worksheet yang relevan untuk menjawabnya. Isi pertanyaan dan jawaban tidak disimpan sebagai riwayat; yang dicatat hanya hitungan pemakaian kuota.",
           "Data di perangkatmu: pilihan tema terang/gelap, sesi masuk, pilihan blueprint yang dibandingkan, dan isian personalisasi dokumen (nama usaha, nomor WA, alamat, jam operasional) yang tersimpan di penyimpanan lokal browser perangkatmu.",
+          "Sinyal keamanan perangkat: ID perangkat acak yang dibuat web ini di browsermu dan alamat IP koneksimu, dipakai dalam bentuk hash (bukan bentuk aslinya) untuk pencegahan penyalahgunaan referral, misalnya fee referral ke akun sendiri. Sinyal ini disimpan maksimal 180 hari.",
         ],
       },
       {
@@ -184,7 +185,7 @@ const LEGAL_CONTENT: Record<
           "Menjawab pertanyaanmu lewat Asisten Ide Bisnis berdasarkan halaman dan katalog yang sedang kamu lihat, dan lewat Mentor Kasol berdasarkan materi bab yang sedang kamu pelajari, termasuk menyusun saran isian worksheet dan draf SOP yang kamu minta.",
           "Menghitung fee/komisi afiliasi/referralmu dari penjualan terverifikasi, mengakumulasikannya di portal mitra, dan memproses pencairannya dari portal tersebut.",
           "Menghubungi kamu terkait pesanan atau akunmu, misalnya lewat WhatsApp bila kamu mengonfirmasi pembayaran atau mengajukan pertanyaan.",
-          "Menjaga keamanan layanan dan menyelesaikan perselisihan terkait pesanan.",
+          "Menjaga keamanan layanan, mencegah penyalahgunaan referral (ID perangkat dan IP dalam bentuk hash, disimpan maksimal 180 hari), dan menyelesaikan perselisihan terkait pesanan.",
         ],
         bulletsFirst: true,
         paragraphs: ["Data pribadimu tidak dijual kepada pihak lain."],

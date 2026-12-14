@@ -32,6 +32,9 @@ ES_TEH_JUMBO_WORKSHEET,
 import type { WsGroup } from "./snack-box-worksheet";
 import {
 cmsOverrideFor,
+pruneChaptersForPublic,
+pruneSopForPublic,
+pruneWorksheetForPublic,
 replaceCmsOverrides,
 type CmsCalcPreset,
 type CmsEstimate,
@@ -192,10 +195,9 @@ export const BLUEPRINTS: Blueprint[] = [
        Angka kartu + preset kalkulator dari usulan kartu di kepala
        es-teh-jumbo-draft.ts (estimasi bersyarat, aritmetika
        konsisten kartu-materi-kalkulator di sana). Harga paket
-       dari Katalog Control; selama entri Control-nya belum
-       tayang, harga tampil mengikuti Snack Box seperti Ayam
-       Geprek (getCatalog) dan checkout tetap ditegakkan server
-       membaca katalog produksi apa adanya. */
+       hanya dari entri Katalog Control nyata tiga-status;
+       tanpa entri itu kartu tidak tampil sebagai dijual dan
+       tidak ada harga fallback (keamanan katalog 2026-12-14). */
     slug: "es-teh-jumbo",
     mono: "ET",
     tile: "t2",
@@ -224,10 +226,10 @@ export const BLUEPRINTS: Blueprint[] = [
     calc: { bahan: 1000, kemasan: 550, lain: 150, harga: 4000, targetHari: 80, tetapBulan: 900000, modal: 5500000, satuan: "cup" },
   },
   {
-    /* Ditampilkan di web preview atas keputusan nobi 2026-12-12
-       dengan harga paket sama Snack Box; katalog publik produksi
-       Control belum diubah, jadi pembelian tetap menunggu entri
-       Control-nya tayang (checkout ditegakkan server). Materi,
+    /* Kartu bawaan Ayam Geprek: tampil sebagai dijual hanya
+       bila entri Katalog Control nyatanya lolos tiga status,
+       harga dari entri itu apa adanya — tidak ada harga
+       fallback mengikuti blueprint lain. Materi,
        worksheet, dan Template SOP dari draft CMS
        ayam-geprek-rumahan di ayam-geprek-draft.ts. */
     slug: "ayam-geprek-rumahan",
@@ -637,14 +639,29 @@ export function applyCmsContent(entries: CmsContentEntry[]): string {
       entry.sop !== null &&
       entry.sop.length > 0 &&
       new Set(entry.sop.map((doc) => doc.id)).size === entry.sop.length;
-    if (sopValid && entry.sop) override.sopDocuments = entry.sop;
+    /* Jalur publik tidak pernah menyimpan SOP lengkap: hanya
+       1 dokumen contoh + metadata, apa pun yang dikirim server
+       publik (salinan lama sebelum migrasi lockdown pun
+       terpangkas di sini). Set lengkap hanya registri berbayar. */
+    if (sopValid && entry.sop)
+      override.sopDocuments = pruneSopForPublic(entry.sop);
     void blueprint;
     /* Rujukan dokumen yang belum dikenal dilewati chapterTemplate-
        Documents dengan aman, jadi tidak menggagalkan babnya. */
+    /* Bentuk publik terpangkas sah: Bab 3+ checklist kosong
+       dengan checklistCount terisi; Bab 1-2 preview wajib
+       checklist nyata. Bentuk lama lengkap juga diterima lalu
+       dipangkas di bawah sebelum disimpan. */
     const chaptersValid =
       entry.chapters !== null &&
       entry.chapters.length > 0 &&
-      entry.chapters.every((chapter) => chapter.checklist.length > 0);
+      entry.chapters.every(
+        (chapter, index) =>
+          index < 2
+            ? chapter.checklist.length > 0
+            : chapter.checklist.length > 0 ||
+              (chapter.checklistCount ?? 0) > 0,
+      );
     const effectiveChapters =
       chaptersValid && entry.chapters ? entry.chapters : bundledChapters;
     const seenKeys = new Set<string>();
@@ -652,8 +669,11 @@ export function applyCmsContent(entries: CmsContentEntry[]): string {
       entry.worksheet !== null &&
       entry.worksheet.length === effectiveChapters.length &&
       entry.worksheet.every((groups, chapterIdx) => {
+        const effectiveChapter = effectiveChapters[chapterIdx];
         const checklistCount =
-          effectiveChapters[chapterIdx]?.checklist.length ?? 0;
+          effectiveChapter?.checklist.length ||
+          effectiveChapter?.checklistCount ||
+          0;
         const seenGroups = new Set<number>();
         return groups.every((group) => {
           if (
@@ -672,14 +692,14 @@ export function applyCmsContent(entries: CmsContentEntry[]): string {
         });
       });
     if (chaptersValid && entry.chapters && worksheetValid) {
-      override.chapters = entry.chapters;
+      override.chapters = pruneChaptersForPublic(entry.chapters);
     }
     if (worksheetValid && entry.worksheet) {
       const worksheet: Record<number, WsGroup[]> = {};
       entry.worksheet.forEach((groups, chapterIdx) => {
         worksheet[chapterIdx] = groups;
       });
-      override.worksheet = worksheet;
+      override.worksheet = pruneWorksheetForPublic(worksheet);
     }
     if (
       override.description ||
@@ -719,10 +739,8 @@ export function calcFor(b: Blueprint): CalcPreset {
   return cmsOverrideFor(b.slug)?.calc ?? b.calc;
 }
 
-/* Ayam Geprek & Ayam Crispy Rumahan ditampilkan di web preview
-   atas keputusan nobi 2026-12-12 (harga paket sama Snack Box).
-   Katalog publik produksi Control tidak diubah dari sini;
-   pembelian tetap menunggu entri Control-nya tayang. */
+/* Draf Ayam Geprek untuk rujukan internal; kartu publiknya
+   hanya tampil dari entri katalog Control tiga-status. */
 export const DRAFT_BLUEPRINTS = [
   {
     ...AYAM_GEPREK_DRAFT,
@@ -751,6 +769,13 @@ export function chapterCountFor(b: Blueprint): number {
   return chaptersFor(b).length;
 }
 
+/* Jumlah item checklist satu bab pada permukaan apa pun: bab
+   terkunci checklist-nya kosong di klien, jumlahnya metadata
+   checklistCount; bab terbuka memakai checklist nyata. */
+export function checklistCountFor(chapter: Chapter): number {
+  return chapter.checklist.length || chapter.checklistCount || 0;
+}
+
 export function chapterRationaleFor(b: Blueprint): string {
   return (
     CHAPTER_RATIONALE[b.slug as BlueprintSlug] ??
@@ -768,6 +793,11 @@ export const PACKAGES = [
     id: "blueprint_app" as const,
     name: "Blueprint + Aplikasi",
     desc: "Semua isi Blueprint Saja, ditambah aplikasi Kasol pendukung yang sesuai jenis usahanya.",
+  },
+  {
+    id: "blueprint_template" as const,
+    name: "Blueprint + Template SOP",
+    desc: "Semua isi Blueprint Saja, ditambah template SOP, dokumen operasional & SDM khusus jenis usaha ini di web — termasuk fitur edit dokumennya. Tanpa lisensi aplikasi.",
   },
   {
     id: "blueprint_app_template" as const,

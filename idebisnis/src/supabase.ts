@@ -39,14 +39,23 @@ export const SUPABASE_CONFIG_ERROR =
    database lokal untuk progress/worksheet.
    Sesi tersimpan (porting perbaikan preview 2026-12-12): nilai
    sesi supabase-js disimpan di DUA tempat — localStorage +
-   cookie pihak pertama 30 hari (dipecah per 2.800 huruf karena
-   batas ukuran cookie) — dan dibaca dari mana pun yang masih
-   ada, lalu ditulis balik ke keduanya (saling menyembuhkan
-   bila salah satu penyimpanan dibersihkan browser). Cookie-nya
+   cookie pihak pertama (dipecah per 2.800 huruf karena batas
+   ukuran cookie) — dan dibaca dari mana pun yang masih ada,
+   lalu ditulis balik ke keduanya (saling menyembuhkan bila
+   salah satu penyimpanan dibersihkan browser). Cookie-nya
    bukan HttpOnly (ditulis klien, paparan sama seperti
-   localStorage sesi supabase-js pada umumnya). */
+   localStorage sesi supabase-js pada umumnya), host-only
+   (tanpa atribut Domain: tidak bocor ke subdomain lain),
+   SameSite=Lax, Secure di https.
+   Hardening 2026-12-14: umur sesi dibatasi 7 hari sejak pertama
+   tersimpan di perangkat ini (cookie cermin ikut 7 hari);
+   lewat itu sesi dibuang dan pengguna masuk lagi dengan PIN.
+   Batas server (timebox/inactivity Supabase Auth) diatur di
+   dashboard — lihat control/docs/ide-bisnis-ai-auth-hardening.md. */
 const SESSION_COOKIE_PREFIX = "idebisnis_kasol_auth_";
-const SESSION_COOKIE_MAX_AGE = 30 * 24 * 60 * 60;
+const SESSION_MAX_AGE_MS = 7 * 24 * 60 * 60 * 1000;
+const SESSION_COOKIE_MAX_AGE = Math.floor(SESSION_MAX_AGE_MS / 1000);
+const SESSION_SINCE_KEY = "idebisnis-kasol-auth-since";
 const SESSION_CHUNK = 2800;
 
 function readSessionCookies(): string | null {
@@ -97,6 +106,44 @@ function writeSessionCookies(value: string | null): void {
 }
 
 const AUTH_STORAGE_KEY = "idebisnis-kasol-auth";
+
+/* Cap waktu sesi pertama tersimpan di perangkat ini. Refresh token
+   berputar tiap dipakai, jadi tanpa cap ini sesi bisa hidup tanpa
+   batas; cap membuat umur sesi maksimal SESSION_MAX_AGE_MS. */
+function sessionExpired(): boolean {
+  try {
+    const since = Number(window.localStorage.getItem(SESSION_SINCE_KEY));
+    if (!Number.isFinite(since) || since <= 0) {
+      window.localStorage.setItem(SESSION_SINCE_KEY, String(Date.now()));
+      return false;
+    }
+    return Date.now() - since > SESSION_MAX_AGE_MS;
+  } catch {
+    return false;
+  }
+}
+
+function clearSessionSince(): void {
+  try {
+    window.localStorage.removeItem(SESSION_SINCE_KEY);
+  } catch {
+    /* localStorage tidak tersedia */
+  }
+}
+
+/** Buang sesi tersimpan di perangkat ini (localStorage + cookie cermin).
+ *  Dipakai jalur keluar sesudah signOut server, termasuk bila signOut
+ *  gagal jaringan — sisa token lokal tidak ditinggalkan. */
+export function clearStoredSession(): void {
+  try {
+    window.localStorage.removeItem(AUTH_STORAGE_KEY);
+  } catch {
+    /* localStorage tidak tersedia */
+  }
+  clearSessionSince();
+  writeSessionCookies(null);
+}
+
 const dualSessionStorage = {
   getItem(key: string): string | null {
     if (key !== AUTH_STORAGE_KEY) {
@@ -105,6 +152,10 @@ const dualSessionStorage = {
       } catch {
         return null;
       }
+    }
+    if (sessionExpired()) {
+      clearStoredSession();
+      return null;
     }
     let fromStorage: string | null = null;
     try {
@@ -127,6 +178,15 @@ const dualSessionStorage = {
     return fromCookie;
   },
   setItem(key: string, value: string): void {
+    if (key === AUTH_STORAGE_KEY && sessionExpired()) {
+      // Sesi baru sesudah sesi lama kedaluwarsa: cap mulai dari sekarang,
+      // bukan mewarisi cap sesi lama yang akan langsung membuangnya.
+      try {
+        window.localStorage.setItem(SESSION_SINCE_KEY, String(Date.now()));
+      } catch {
+        /* localStorage tidak tersedia */
+      }
+    }
     try {
       window.localStorage.setItem(key, value);
     } catch {
@@ -140,7 +200,10 @@ const dualSessionStorage = {
     } catch {
       /* localStorage tidak tersedia */
     }
-    if (key === AUTH_STORAGE_KEY) writeSessionCookies(null);
+    if (key === AUTH_STORAGE_KEY) {
+      clearSessionSince();
+      writeSessionCookies(null);
+    }
   },
 };
 

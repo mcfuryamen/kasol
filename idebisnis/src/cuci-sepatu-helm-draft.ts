@@ -1,3 +1,10 @@
+/* PERINGATAN KEAMANAN ISI (2026-12-14): blueprint ini BELUM
+   publik. File ini berisi isi lengkap draft dan SENGAJA tidak
+   diimpor data.ts/App.tsx — jangan impor ke bundle publik.
+   Publikasi wajib lewat CMS privat ide_bisnis_cms_documents
+   (published) + katalog tampil; klien hanya menerima preview
+   Bab 1-2 + 1 contoh SOP, isi lengkap dari Edge Function
+   ide-bisnis-learning get_paid_content untuk yang berhak. */
 /* DRAF LENGKAP Jasa Cuci Sepatu, Helm & Tas — siap builder (2026-12-12).
    Slug usulan: cuci-sepatu-helm. Bundle aplikasi laundry (satuan).
    Belum terpasang ke preview/App/repo dan belum publik. Builder:

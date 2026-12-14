@@ -16,8 +16,18 @@ Skema berlaku sejak migrasi `referral-tier-bulanan.migration.sql` diterapkan
 - User biasa (punya kode, bukan mitra terdaftar): Bronze tetap 8%.
 - Cair mitra maks tanggal 7, user biasa maks tanggal 14 bulan berikutnya;
   minimum cair Rp100.000; saldo tunai atau beli lisensi.
-- Referral + promo bertumpuk: **ambil diskon terbesar, tidak digabung**
-  (keputusan implementasi 13 Des 2026, menunggu konfirmasi nobi).
+- Referral + promo **boleh ditumpuk** (keputusan nobi 2026-12-14,
+  menggantikan ambil-terbesar): basis diskon referral = harga sesudah
+  promo. Pembeli diberi pilihan visual di tiap aplikasi/layanan
+  (tumpuk keduanya / promo saja / referral saja); pilihan pembeli
+  yang dikirim ke server.
+- Atribusi otomatis (keputusan nobi 2026-12-14): pengunjung lewat
+  tautan undangan (`?ref=MKS-…`) otomatis membawa kode pengundang
+  sampai checkout di semua produk Kasir Solo, tanpa ketik manual.
+  Atribusi berlaku **30 hari sejak klik terakhir**; tautan undangan
+  lain menggantikan yang lama (klik terakhir menang). Diskon 5%
+  hanya pembelian pertama; pembelian berikutnya dalam masa atribusi
+  kode tetap tercatat supaya fee pengundang tetap jalan.
 - Fee tetap masuk pada pembelian berikutnya; yang hanya pembelian pertama
   adalah diskon pemakai kode.
 
@@ -61,12 +71,12 @@ Respons sukses (contoh pembelian pertama Rp29.000):
 {
   "ok": true, "valid": true, "kind": "referral", "reason": null,
   "referral_code": "MKS-F36FB9", "promo_code": null,
-  "owner_name": "amin maghfuri", "is_mitra": true,
+  "is_mitra": true,
   "is_first_purchase": true, "amount": 29000,
   "referral_discount": 1450, "referral_discount_pct": 5,
   "promo_discount": 0, "promo_valid": false, "promo_reason": null,
   "discount_amount": 1450, "discount_source": "referral",
-  "stacking": "largest_only", "final_amount": 27550,
+  "stacking": "stacked", "final_amount": 27550,
   "fee_eligible": true
 }
 ```
@@ -79,7 +89,7 @@ discount_amount:0, fee_eligible:true`.
 
 Validator hanya pratinjau. Saat membuat pesanan, server aplikasi wajib
 memvalidasi ulang dalam transaksi pembuatan pesanan (Ide Bisnis:
-`ide_bisnis_create_order_v2`, service-role saja) dan menyimpan
+`ide_bisnis_create_order_v3`, service-role saja) dan menyimpan
 `referral_code`, `promo_code`, `discount_amount`/`discount_source`,
 `amount_before_discount`, `amount` final.
 
@@ -173,5 +183,12 @@ Idempoten per `(app_type, order_ref, item_ref)`. Respons berisi
 
 Edge Function `ide-bisnis-orders` v9: aksi `validate_code`
 (`{action:"validate_code",blueprint_key,package_key,referral_code?,promo_code?}`)
-dan `create` memakai `ide_bisnis_create_order_v2`. JWT Akun Kasol wajib,
+dan `create` memakai `ide_bisnis_create_order_v3`. JWT Akun Kasol wajib,
 gid dari sesi, harga dari katalog Control.
+
+
+Catatan batch keamanan 14 Des 2026: promo+referral ditumpuk
+(promo dulu, referral 5% pembelian pertama dari sisa) di validator,
+preview checkout, dan pembuatan pesanan — kontraknya sama
+(`stacking: "stacked"`). Validator tidak lagi mengembalikan
+`owner_name`/`owner_gid`.

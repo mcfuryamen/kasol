@@ -2361,7 +2361,7 @@ button.chapter:hover { border-color: var(--accent); }
   .catalog-search { flex: 1 1 100%; max-width: none; }
 }
 
-/* Mode gelap neon N2 = DEFAULT (keputusan pemilik 2026-12-11 malam):
+/* Mode gelap neon N2 (default terang sejak keputusan pemilik 2026-12-14):
    latar gradasi radial ungu sangat gelap ke nyaris hitam kebiruan,
    aksen cyan neon #00e5ff, CTA magenta neon #ff2e9e teks putih
    dengan glow. Toggle di header mengganti ke pasangan terang;
@@ -5306,8 +5306,6 @@ h1.sec, h3.sec { font-size: clamp(20px, 2.3vw, 26px); margin: 8px 0 6px; }
   margin: 0; color: var(--muted);
   font-size: 14.5px; line-height: 1.6;
 }
-.catalog-head-lead + .catalog-head-lead { margin-top: 7px; }
-.catalog-head-lead-mobile { display: none; }
 .catalog-head-lead b { color: var(--accent-ink); white-space: nowrap; }
 /* Teks Daftar/Masuk di deskripsi kepala katalog: pink magenta
    dan tautan ke halaman masuk/daftar yang sama dengan tombol
@@ -5336,8 +5334,6 @@ h1.sec, h3.sec { font-size: clamp(20px, 2.3vw, 26px); margin: 8px 0 6px; }
 @media (max-width: 640px) {
   .catalog-head { gap: 10px; }
   .catalog-head-lead { font-size: 13.5px; line-height: 1.55; }
-  .catalog-head-lead-desktop { display: none; }
-  .catalog-head-lead-mobile { display: block; }
   .catalog-mitra-art { width: 100%; justify-self: stretch; }
 }
 
@@ -5763,4 +5759,61 @@ h1.sec, h3.sec { font-size: clamp(20px, 2.3vw, 26px); margin: 8px 0 6px; }
   .learn-chapter-list button.done .st { background: var(--accent); color: var(--on-accent); }
   .learn-chapter-title { flex: 1 1 auto; min-width: 0; }
   .learn-chapter-docs { width: 100%; justify-content: center; }
+}
+
+/* Kartu pilihan katalog mobile: swipe horisontal snap
+   (keputusan pemilik 2026-12-14). Desktop tetap grid 3 kolom;
+   indikator titik hanya mobile. */
+.catalog-pinned-dots { display: none; }
+@media (max-width: 900px) {
+  .catalog-pinned-track {
+    display: flex; gap: 12px; margin-top: 16px;
+    overflow-x: auto; overflow-y: hidden;
+    scroll-snap-type: x mandatory;
+    scroll-padding-left: 2px;
+    -webkit-overflow-scrolling: touch;
+    scrollbar-width: none;
+    padding: 2px 2px 6px;
+  }
+  .catalog-pinned-track::-webkit-scrollbar { display: none; }
+  .catalog-pinned-track > * {
+    flex: 0 0 82%; max-width: 340px;
+    scroll-snap-align: start; scroll-snap-stop: always;
+  }
+  .catalog-pinned-dots {
+    display: flex; justify-content: center; gap: 7px; margin-top: 4px;
+  }
+  .catalog-pinned-dots button {
+    flex: 0 0 auto; width: 8px; height: 8px; min-height: 8px;
+    padding: 0; border: 0; border-radius: 999px;
+    background: var(--line); cursor: pointer; font-family: inherit;
+    transition: width .18s ease, background .18s ease;
+  }
+  .catalog-pinned-dots button.on { width: 22px; background: #ff2e9e; }
+}
+
+/* Modal Asisten/Mentor mobile layar penuh (keputusan pemilik
+   2026-12-14): memenuhi seluruh area konten, kepala/isi/kotak
+   ketik/tutup rapi. Desktop panel kanan tetap. */
+@media (max-width: 900px) {
+  .mentor-panel,
+  .has-detail-cta .mentor-panel,
+  .has-compare-tray .mentor-panel {
+    top: 0; left: 0; right: 0; bottom: 0;
+    width: auto; max-height: none; height: 100dvh;
+    border: 0; border-radius: 0;
+    z-index: 90;
+  }
+  .mentor-head {
+    padding-top: calc(13px + env(safe-area-inset-top, 0px));
+    flex: 0 0 auto;
+  }
+  .mentor-context { flex: 0 0 auto; }
+  .mentor-scroll { flex: 1 1 auto; min-height: 0; }
+  .mentor-form { flex: 0 0 auto; }
+  .mentor-close { min-height: 40px; }
+  .mentor-privacy {
+    flex: 0 0 auto;
+    padding-bottom: calc(11px + env(safe-area-inset-bottom, 0px));
+  }
 }

@@ -252,7 +252,7 @@ export async function masuk(wa, pin) {
  * backend SAMA dengan situs mitra (auth user + global_identities + auto-taut
  * lisensi lama + kode referral). Hanya anon key; service role tetap di server.
  * Setelah sukses, pemanggil (account.ui.js) menjalankan masuk() untuk sesi.
- * Kontrak respons: 201 {ok,gid,...} / 400 invalid_* / 409 already_registered /
+ * Kontrak respons: 201 {ok,gid,...} / 400 invalid_* / 409 registration_conflict/weak_pin /
  * 429 rate_limited / 500 server_error (docs/ACCOUNT-KASOL.md).
  */
 export async function daftarAkun({ wa, pin, nama }) {
@@ -275,10 +275,12 @@ export async function daftarAkun({ wa, pin, nama }) {
     if (!res.ok || !data.ok) {
       return {
         ok: false,
-        code: String(data.code || (res.status === 409 ? 'already_registered' : 'failed')),
-        reason: String(data.reason || (res.status === 409
-          ? 'Nomor ini sudah punya akun. Coba masuk ya.'
-          : 'Pendaftaran gagal. Coba lagi sebentar.')),
+        code: String(data.code || (res.status === 409 ? 'registration_conflict' : 'failed')),
+        reason: String(data.code === 'weak_pin'
+          ? 'PIN itu terlalu mudah ditebak. Pilih 6 digit lain yang tidak berurutan atau berulang ya.'
+          : data.code === 'registration_conflict' || res.status === 409
+            ? 'Pendaftaran dengan nomor ini tidak bisa dilanjutkan. Kalau kamu sudah punya Akun Kasol, coba masuk ya.'
+            : data.reason || 'Pendaftaran gagal. Coba lagi sebentar.'),
       };
     }
     return { ok: true, licensesAttached: Number(data.licenses_attached || 0), referralCode: data.referral_code ?? null };
@@ -354,6 +356,60 @@ export async function hapusPegawai(memberId) {
     if (error) return { ok: false, code: 'rpc' };
     return data || { ok: false, code: 'empty' };
   } catch { return { ok: false, code: 'network' }; }
+}
+
+/**
+ * Ubah NAMA pegawai (v225). Nomor WhatsApp TIDAK bisa diubah — nomor itu kunci
+ * login; ganti nomor = hapus lalu tambah pegawai baru.
+ * Server: RPC app_update_member (owner-only, scope outlet aktif) → menulis
+ * global_identities.display_name, sumber yang sama dengan app_list_members.
+ */
+export async function ubahNamaPegawai(memberId, nama) {
+  const sb = client(); if (!sb) return { ok: false, code: 'offline', reason: 'Perlu koneksi internet.' };
+  const nm = String(nama || '').trim();
+  if (nm.length < 2) return { ok: false, code: 'invalid_nama', reason: 'Nama minimal 2 huruf.' };
+  try {
+    const { data, error } = await sb.rpc('app_update_member', { p_member_id: memberId, p_nama: nm });
+    if (error) return { ok: false, code: 'rpc', reason: error.message };
+    return data || { ok: false, code: 'empty' };
+  } catch { return { ok: false, code: 'network', reason: 'Gagal menghubungi server.' }; }
+}
+
+/**
+ * Atur / ganti PIN pegawai (v225) — PIN = password akun login pegawai, jadi
+ * TIDAK bisa ditulis dari klien (butuh service_role + Admin API Supabase).
+ * Jalur satu-satunya = Edge Function `account-set-member-pin` dengan JWT sesi
+ * PEMILIK yang sedang login (server memverifikasi owner + mengaitkan auth user).
+ * Kontrak: 200 {ok,wa,gid,created} | 401 no_session | 403 forbidden |
+ * 404 not_found | 400 invalid_pin | 409 auth_rejected | 429 | 500.
+ */
+export async function aturPinPegawai(memberId, pin) {
+  const url = window.KASIRSOLO_SUPABASE_URL;
+  const key = window.KASIRSOLO_SUPABASE_ANON_KEY;
+  if (!ready() || !url || !key) return { ok: false, code: 'not_ready', reason: 'Akun belum tersedia di perangkat ini.' };
+  const pinv = String(pin || '').trim();
+  if (!/^[0-9]{6,}$/.test(pinv)) return { ok: false, code: 'invalid_pin', reason: 'PIN minimal 6 digit angka.' };
+  const s = await sesi();
+  const token = s?.access_token;
+  if (!token) return { ok: false, code: 'no_session', reason: 'Sesi pemilik tidak ditemukan. Masuk lagi dulu.' };
+  try {
+    const res = await fetch(`${String(url).replace(/\/$/, '')}/functions/v1/account-set-member-pin`, {
+      method: 'POST',
+      headers: { apikey: key, Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ member_id: memberId, pin: pinv }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (!res.ok || !data.ok) {
+      return {
+        ok: false,
+        code: String(data.code || 'failed'),
+        reason: String(data.reason || 'Gagal menyimpan PIN. Coba lagi.'),
+      };
+    }
+    return { ok: true, created: !!data.created };
+  } catch {
+    return { ok: false, code: 'network', reason: 'Gagal menghubungi server. Periksa koneksi.' };
+  }
 }
 
 // ── Peran & izin ────────────────────────────────────────────────────────────

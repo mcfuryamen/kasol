@@ -11,7 +11,15 @@ type PointerEvent as ReactPointerEvent,
 type ReactNode,
 } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { api, type ApiResponse } from "./api";
+import {
+  api,
+  catalogBlueprintIsFree,
+  captureReferralAttribution,
+  catalogEntryIsSellable,
+  clearPaidContent,
+  resolveReferralAttribution,
+  type ApiResponse,
+} from "./api";
 import { LEGAL_PAGES, LegalPage, type LegalPageId } from "./legal";
 import { ALL_FAQS, FAQ_CATEGORIES, HOME_FAQS } from "./faq";
 import {
@@ -29,6 +37,7 @@ PACKAGES,
 SELLABLE_PACKAGES,
 applyCmsContent,
 chapterCountFor,
+checklistCountFor,
 chapterRationaleFor,
 estimateFor,
 calcFor,
@@ -114,22 +123,22 @@ type Account = NonNullable<State["account"]>;
 
 const SESSION_KEY = "idebisnis-kasol-session";
 /* Simpan sesi (perbaikan 2026-12-12): token sesi perangkat disimpan
-   di DUA tempat — localStorage + cookie pihak pertama 30 hari —
+   di DUA tempat — localStorage + cookie pihak pertama 7 hari —
    dan dibaca dari mana pun yang masih ada, lalu ditulis balik ke
    keduanya (saling menyembuhkan). Sebabnya: sesi terasa "tidak
    tersimpan" bila salah satu penyimpanan dibersihkan browser /
    tidak tersedia di konteks sematan, padahal sesi servernya masih
-   hidup 30 hari. Cookie-nya bukan HttpOnly (ditulis klien, paparan
+   hidup 7 hari. Cookie-nya bukan HttpOnly (ditulis klien, paparan
    sama seperti localStorage); tokennya buram dan hanya membuka
    sesi perangkat ini. Bentuk token server 64 heksa — nilai simpanan
    di luar bentuk itu diabaikan, bukan dikirim ke server. */
 const SESSION_COOKIE = "idebisnis_kasol_session";
-const SESSION_MAX_AGE_DAYS = 30;
+const SESSION_MAX_AGE_DAYS = 7;
 /* Di beta sesi sebenarnya adalah sesi Supabase Auth browser
    (supabase.ts, tersimpan localStorage + cermin cookie); yang
    disimpan di sini hanya penanda "sudah masuk" dari api.ts
    (SESSION_MARKER) untuk query key + polling, bukan token.
-   Penanda yang sama disimpan di localStorage + cookie 30 hari
+   Penanda yang sama disimpan di localStorage + cookie 7 hari
    dan saling menyembuhkan seperti token preview. */
 const isSessionToken = (value: string | null | undefined): value is string =>
   value === "akun-kasol";
@@ -265,7 +274,12 @@ function packageName(id: PackageId): string {
    tetap tampil dengan label harga apa adanya seperti sebelumnya. */
 type PackageCatalogEntry = {
   status: string;
-  packages: Record<PackageId, { price: number | null }>;
+  visible?: boolean | null;
+  active?: boolean | null;
+  packages: Record<
+    PackageId,
+    { price: number | null; free?: boolean | null }
+  >;
 } | null;
 
 function isPackageHidden(
@@ -273,24 +287,38 @@ function isPackageHidden(
   id: PackageId,
 ): boolean {
   if (id === "blueprint") return false;
-  if (!entry || entry.status !== "tampil") return false;
+  if (!entry) return false;
+  /* Entri ada tapi tidak lolos tiga status: paket aplikasi/
+     template tidak ditawarkan. Entri belum terbaca bukan
+     penanda (paket tetap tampil dengan label harga apa adanya). */
+  if (!catalogEntryIsSellable(entry)) return true;
   const price = entry.packages[id].price;
   return price === null || price <= 0;
 }
+
+/* Paket template yang dijual blueprint ini: blueprint_template
+   (tanpa aplikasi) bila harganya ada, selain itu
+   blueprint_app_template. Kontrak package key kanonis. */
+function templatePackageFor(entry: PackageCatalogEntry): PackageId {
+  return entry && !isPackageHidden(entry, "blueprint_template")
+    ? "blueprint_template"
+    : "blueprint_app_template";
+}
+const isTemplatePkg = (id: string) =>
+  id === "blueprint_template" || id === "blueprint_app_template";
 
 function availablePackages(entry: PackageCatalogEntry) {
   return SELLABLE_PACKAGES.filter((pkg) => !isPackageHidden(entry, pkg.id));
 }
 
-/* Harga Blueprint Saja kosong (null/0) di katalog Control yang
-   tampil = blueprint GRATIS (keputusan pemilik 2026-12-13): semua
-   bab materi terbuka seperti pesanan terverifikasi, tanpa checkout.
-   Paket aplikasi/template yang harganya terisi tetap berbayar;
-   yang kosong tetap tidak tampil (paket terhapus/dikosongkan). */
+/* Gratis = penanda eksplisit packages.blueprint.free=true +
+   harga kosong + tiga status valid (catalogBlueprintIsFree di
+   api.ts; fallback harga kosong=gratis dicabut sesudah backfill
+   2026-12-14). Semua bab materi terbuka seperti pesanan
+   terverifikasi, tanpa checkout. Harga kosong tanpa free=true =
+   harga belum diatur, bukan gratis. */
 function isFreeBlueprint(entry: PackageCatalogEntry): boolean {
-  if (!entry || entry.status !== "tampil") return false;
-  const price = entry.packages.blueprint.price;
-  return price === null || price <= 0;
+  return catalogBlueprintIsFree(entry);
 }
 
 /* Harga termurah untuk urutan katalog default (gratis dulu, lalu
@@ -298,7 +326,7 @@ function isFreeBlueprint(entry: PackageCatalogEntry): boolean {
    paket yang dijual; belum ada harga = paling belakang. */
 function cheapestPrice(entry: PackageCatalogEntry): number {
   if (isFreeBlueprint(entry)) return 0;
-  if (!entry || entry.status !== "tampil") return Number.POSITIVE_INFINITY;
+  if (!catalogEntryIsSellable(entry)) return Number.POSITIVE_INFINITY;
   const prices = SELLABLE_PACKAGES.map((pkg) => entry.packages[pkg.id].price)
     .filter((price): price is number => price !== null && price > 0);
   return prices.length ? Math.min(...prices) : Number.POSITIVE_INFINITY;
@@ -313,11 +341,16 @@ function effectivePackage(
   requested: PackageId,
 ): PackageId {
   if (!isPackageHidden(entry, requested)) return requested;
+  if (requested === "blueprint_app_template") {
+    if (!isPackageHidden(entry, "blueprint_template"))
+      return "blueprint_template";
+    if (!isPackageHidden(entry, "blueprint_app")) return "blueprint_app";
+  }
   if (
-    requested === "blueprint_app_template" &&
-    !isPackageHidden(entry, "blueprint_app")
+    requested === "blueprint_template" &&
+    !isPackageHidden(entry, templatePackageFor(entry))
   )
-    return "blueprint_app";
+    return "blueprint_app_template";
   return "blueprint";
 }
 
@@ -333,12 +366,33 @@ function packageNameFor(
   return packageName(id);
 }
 
-function statusLabel(s: Order["status"]): string {
+function statusLabel(
+  s: Order["status"],
+  cancelReason?: string | null,
+): string {
   if (s === "terverifikasi") return "Terverifikasi";
   if (s === "ditolak") return "Ditolak";
-  if (s === "dibatalkan") return "Dibatalkan";
+  if (s === "dibatalkan")
+    return cancelReason === "kedaluwarsa_otomatis"
+      ? "Kedaluwarsa — buat pesanan baru"
+      : "Dibatalkan";
   if (s === "menunggu_pembayaran") return "Menunggu pembayaran";
   return "Menunggu verifikasi";
+}
+
+/* "Bayar sebelum <tanggal jam>" dari expires_at server (48 jam);
+   null untuk pesanan lama tanpa kolom itu. */
+function payBeforeLabel(expiresAt: string | null): string | null {
+  if (!expiresAt) return null;
+  const date = new Date(expiresAt);
+  if (Number.isNaN(date.getTime())) return null;
+  return `Bayar sebelum ${date.toLocaleString("id-ID", {
+    day: "numeric",
+    month: "short",
+    year: "numeric",
+    hour: "2-digit",
+    minute: "2-digit",
+  })}`;
 }
 
 /* Kunci progress outline bab khusus per blueprint memakai awalan v2-
@@ -361,7 +415,7 @@ function progressPct(
   worksheet: State["worksheet"],
 ): number {
   const chapters = chaptersFor(b);
-  const total = chapters.reduce((n, c) => n + c.checklist.length, 0);
+  const total = chapters.reduce((n, c) => n + checklistCountFor(c), 0);
   const verified = checklistGate(b, progress, worksheet).verifiedCounts.reduce(
     (n, c) => n + c,
     0,
@@ -417,7 +471,7 @@ function checklistGate(
     (c, i) => c.checklist.filter((_, j) => itemVerified(i, j)).length,
   );
   const chapterFull = chapters.map(
-    (c, i) => c.checklist.length > 0 && verifiedCounts[i] === c.checklist.length,
+    (c, i) => checklistCountFor(c) > 0 && verifiedCounts[i] === checklistCountFor(c),
   );
   /* Bab prasyarat yang mengunci bab i: bab belum-penuh paling awal
      sebelum i; undefined berarti gerbang checklist terbuka. */
@@ -569,17 +623,16 @@ function writeReferralAttribution(attr: ReferralAttribution | null): void {
     /* penyimpanan atribusi best-effort */
   }
   try {
-    /* Cookie pihak pertama 30 hari sebagai cermin localStorage:
-       di domain Kasir Solo dibagikan ke subdomain produk lain,
-       di pratinjau/localhost tetap host yang sama. */
-    const host = window.location.hostname;
-    const domain = host.endsWith(".kasirsolo.com") || host === "kasirsolo.com"
-      ? "; Domain=.kasirsolo.com"
-      : "";
+    /* Cookie pihak pertama 30 hari sebagai cermin localStorage,
+       HOST-ONLY (tanpa Domain): atribusi tidak bocor terbaca
+       subdomain lain; kode tetap terbawa lewat URL referral.
+       Cookie lama ber-domain .kasirsolo.com dihapus sekali
+       tulis supaya tidak tertinggal. */
     const secure = window.location.protocol === "https:" ? "; Secure" : "";
+    document.cookie = `${REFERRAL_STORAGE_KEY}=; Max-Age=0; Path=/; Domain=.kasirsolo.com; SameSite=Lax${secure}`;
     document.cookie = attr
-      ? `${REFERRAL_STORAGE_KEY}=${encodeURIComponent(JSON.stringify(attr))}; Max-Age=${Math.floor(REFERRAL_TTL_MS / 1000)}; Path=/${domain}; SameSite=Lax${secure}`
-      : `${REFERRAL_STORAGE_KEY}=; Max-Age=0; Path=/${domain}; SameSite=Lax${secure}`;
+      ? `${REFERRAL_STORAGE_KEY}=${encodeURIComponent(JSON.stringify(attr))}; Max-Age=${Math.floor(REFERRAL_TTL_MS / 1000)}; Path=/; SameSite=Lax${secure}`
+      : `${REFERRAL_STORAGE_KEY}=; Max-Age=0; Path=/; SameSite=Lax${secure}`;
   } catch {
     /* cookie atribusi best-effort */
   }
@@ -631,6 +684,9 @@ function captureReferralFromUrl(): ReferralAttribution | null {
   const now = Date.now();
   const attr = { code, capturedAt: now, expiresAt: now + REFERRAL_TTL_MS };
   writeReferralAttribution(attr);
+  /* Server ikut mencatat (klik terakhir menang, 30 hari) supaya
+     atribusi selamat lintas perangkat sesudah daftar/login. */
+  void captureReferralAttribution(code);
   return attr;
 }
 
@@ -823,14 +879,14 @@ export function App() {
       /* hash persistence is best-effort */
     }
   };
-  /* Tema N2 neon cyan-magenta (keputusan pemilik 2026-12-11 malam):
-     gelap neon adalah default pengunjung baru; pilihan terang/gelap
-     yang tersimpan di perangkat tetap dihormati. */
+  /* Tema N2 neon cyan-magenta: terang adalah default saat buka web
+     (keputusan pemilik 2026-12-14); pilihan toggle yang tersimpan
+     di perangkat tetap dihormati. */
   const [theme, setTheme] = useState<Theme>(() => {
     try {
-      return window.localStorage.getItem("idebisnis-theme") === "light" ? "light" : "dark";
+      return window.localStorage.getItem("idebisnis-theme") === "dark" ? "dark" : "light";
     } catch {
-      return "dark";
+      return "light";
     }
   });
 
@@ -844,6 +900,9 @@ export function App() {
   }, [theme]);
   const [token, setTokenState] = useState<string>(() => readStoredSessionToken());
   const setToken = (next: string) => {
+    /* Keluar: isi berbayar di memori dibuang seketika, tidak
+       menunggu polling berikutnya. */
+    if (!next) clearPaidContent();
     setTokenState(next);
     persistSessionToken(next);
   };
@@ -853,6 +912,7 @@ export function App() {
     const onStorage = (e: StorageEvent) => {
       if (e.key !== SESSION_KEY && e.key !== null) return;
       const next = isSessionToken(e.newValue) ? e.newValue : "";
+      if (!next) clearPaidContent();
       setTokenState((current) => (current === next ? current : next));
       writeSessionCookie(next);
     };
@@ -949,7 +1009,7 @@ export function App() {
     const dynamic = catalogRoot.data.entries
       .filter(
         (entry) =>
-          entry.status === "tampil" &&
+          catalogEntryIsSellable(entry) &&
           !BLUEPRINTS.some((b) => b.slug === entry.websiteSlug),
       )
       .map(dynamicBlueprintFromCatalog);
@@ -957,7 +1017,7 @@ export function App() {
        (bawaan maupun dinamis) menang atas gambar lokal. */
     const imageSignature = registerCatalogImages(
       catalogRoot.data.entries
-        .filter((entry) => entry.status === "tampil")
+        .filter((entry) => catalogEntryIsSellable(entry))
         .map((entry) => ({
           slug: entry.websiteSlug,
           imageUrl: entry.imageUrl,
@@ -965,7 +1025,7 @@ export function App() {
     );
     const descriptionSignature = registerCatalogDescriptions(
       catalogRoot.data.entries
-        .filter((entry) => entry.status === "tampil")
+        .filter((entry) => catalogEntryIsSellable(entry))
         .map((entry) => ({
           slug: entry.websiteSlug,
           description: entry.description,
@@ -973,7 +1033,7 @@ export function App() {
     );
     const estimateSignature = registerCatalogEstimates(
       catalogRoot.data.entries
-        .filter((entry) => entry.status === "tampil")
+        .filter((entry) => catalogEntryIsSellable(entry))
         .map((entry) => ({ slug: entry.websiteSlug, estimate: entry.estimate })),
     );
     const signature = `${registerDynamicBlueprints(dynamic)}|${imageSignature}|${estimateSignature}|${descriptionSignature}`;
@@ -1035,6 +1095,79 @@ export function App() {
     }
     return slugs;
   }, [orders, catalogRoot.data]);
+  /* Isi lengkap dari server (lockdown isi berbayar): sesudah
+     activeSlugs terbentuk dan akun ada, ambil getPaidContent
+     tiap slug aktif SEKALI per akun, lalu render ulang supaya
+     chaptersFor/templatesFor menampilkan isi lengkap. Logout /
+     ganti akun membuang registri berbayar + daftar ambilnya.
+     Penolakan entitlement (403/404) dibiarkan: preview publik
+     tetap tampil. Gagal jaringan boleh dicoba lagi polling
+     berikutnya. */
+  const paidAccountRef = useRef<string>("");
+  const paidFetchedRef = useRef<Set<string>>(new Set());
+  const accountKey = account
+    ? `${account.referralCode}|${account.whatsappMasked}`
+    : "";
+  useEffect(() => {
+    if (paidAccountRef.current !== accountKey) {
+      paidAccountRef.current = accountKey;
+      paidFetchedRef.current = new Set();
+      clearPaidContent();
+      setCmsRenderTick((tick) => tick + 1);
+    }
+    if (!account) return;
+    for (const slug of activeSlugs) {
+      if (paidFetchedRef.current.has(slug)) continue;
+      paidFetchedRef.current.add(slug);
+      api
+        .getPaidContent({ sessionToken: token, blueprintSlug: slug })
+        .then((result) => {
+          if (result.entitled && paidAccountRef.current === accountKey) {
+            setCmsRenderTick((tick) => tick + 1);
+          }
+        })
+        .catch(() => {
+          /* Gagal sesaat: lepas tanda supaya polling berikutnya
+             mencoba lagi; preview publik tetap tampil. */
+          if (paidAccountRef.current === accountKey) {
+            paidFetchedRef.current.delete(slug);
+          }
+        });
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [accountKey, activeSlugs]);
+  /* Atribusi referral server: sesudah login, resolve mengikat
+     klik ?ref= perangkat ini ke akun dan mengembalikan kode
+     aktifnya. Klik terakhir menang: salinan server yang lebih
+     baru menggantikan cache lokal; yang lebih lama tidak. */
+  const resolvedAccountRef = useRef<string>("");
+  useEffect(() => {
+    if (!account || resolvedAccountRef.current === accountKey) return;
+    resolvedAccountRef.current = accountKey;
+    void resolveReferralAttribution().then((server) => {
+      if (!server || resolvedAccountRef.current !== accountKey) return;
+      const local = readReferralAttribution();
+      if (!local || server.capturedAt >= local.capturedAt) {
+        writeReferralAttribution(server);
+      }
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [accountKey]);
+  /* Ajakan ganti PIN lemah (sinyal account-login disimpan
+     KasolLogin di sessionStorage): banner sekali tampil per
+     sesi tab, bisa ditutup. Alur ganti PIN sendiri belum ada —
+     pesannya jujur mengarahkan hubungi admin. */
+  const [weakPinNotice, setWeakPinNotice] = useState(false);
+  useEffect(() => {
+    try {
+      if (account && window.sessionStorage.getItem("idebisnis-weak-pin")) {
+        setWeakPinNotice(true);
+      }
+      if (!account) setWeakPinNotice(false);
+    } catch {
+      /* sessionStorage best-effort */
+    }
+  }, [accountKey]);
   const pendingSlugs = useMemo(
     () =>
       new Set(
@@ -1059,7 +1192,7 @@ export function App() {
           .filter(
             (o) =>
               o.status === "terverifikasi" &&
-              o.package === "blueprint_app_template",
+              isTemplatePkg(o.package),
           )
           .map((o) => o.blueprintSlug),
       ),
@@ -1073,7 +1206,7 @@ export function App() {
             (o) =>
               (o.status === "menunggu_pembayaran" ||
                 o.status === "menunggu_verifikasi") &&
-              o.package === "blueprint_app_template",
+              isTemplatePkg(o.package),
           )
           .map((o) => o.blueprintSlug),
       ),
@@ -1485,6 +1618,29 @@ export function App() {
                 aria-label="Coba muat ulang konten terbaru"
               >
                 Coba lagi
+              </button>
+            </div>
+          )}
+          {weakPinNotice && account && (
+            <div className="cms-stale-banner" role="alert">
+              <span>
+                PIN Akun Kasolmu terlalu mudah ditebak. Demi keamanan,
+                ganti PIN-mu ya — hubungi admin KasirSolo untuk
+                dibantu menggantinya.
+              </span>
+              <button
+                type="button"
+                className="btn btn-ghost btn-sm"
+                onClick={() => {
+                  setWeakPinNotice(false);
+                  try {
+                    window.sessionStorage.removeItem("idebisnis-weak-pin");
+                  } catch {
+                    /* best-effort */
+                  }
+                }}
+              >
+                Mengerti
               </button>
             </div>
           )}
@@ -2371,6 +2527,15 @@ function KasolLogin({
     onSuccess: (res) => {
       setError("");
       try {
+        if (res.weakPin) {
+          window.sessionStorage.setItem("idebisnis-weak-pin", "1");
+        } else {
+          window.sessionStorage.removeItem("idebisnis-weak-pin");
+        }
+      } catch {
+        /* penyimpanan sesi best-effort */
+      }
+      try {
         window.sessionStorage.removeItem("idebisnis-auth-tab");
       } catch {
         /* penyimpanan sesi best-effort */
@@ -2393,7 +2558,11 @@ function KasolLogin({
             : "Masuk lagi gagal. Coba lagi beberapa menit ya."
           : raw;
       setError(message);
-      if (message.includes("sudah punya Akun Kasol")) setTab("masuk");
+      if (
+        message.includes("sudah punya Akun Kasol") ||
+        message.includes("tidak bisa dilanjutkan")
+      )
+        setTab("masuk");
     },
   });
   const submit = (e: FormEvent) => {
@@ -3162,7 +3331,7 @@ function BlueprintCard({
   const appPackageHidden = isPackageHidden(entry, "blueprint_app");
   const templatePackageHidden = isPackageHidden(
     entry,
-    "blueprint_app_template",
+    templatePackageFor(entry),
   );
   const isBuiltinBlueprint = BLUEPRINTS.some((x) => x.slug === b.slug);
   const appName = appPackageHidden
@@ -3365,7 +3534,7 @@ function pinnedBlueprintsFromCatalog(
   if (!catalog?.reachable) return { items: [], slugs: [...HAMPERS_NATAL_SLUGS] };
   const marked = catalog.entries
     .map((entry, i) => ({ entry, i }))
-    .filter(({ entry }) => entry.status === "tampil" && entry.featured)
+    .filter(({ entry }) => catalogEntryIsSellable(entry) && entry.featured)
     .sort(
       (a, z) =>
         (a.entry.featuredOrder ?? a.entry.orderIndex ?? 999) -
@@ -3377,7 +3546,7 @@ function pinnedBlueprintsFromCatalog(
   const slugs = marked.length > 0 ? marked : [...HAMPERS_NATAL_SLUGS];
   const items = slugs.flatMap((slug) => {
     const entry = catalog.entries.find((e) => e.websiteSlug === slug);
-    if (!entry || entry.status !== "tampil") return [];
+    if (!catalogEntryIsSellable(entry)) return [];
     return [
       allBlueprints().find((b) => b.slug === slug) ??
         dynamicBlueprintFromCatalog(entry),
@@ -4004,6 +4173,22 @@ function Catalog({
      tetap tampil semua halaman/filter; lainnya tanpa duplikat. */
   const pinnedSelection = pinnedBlueprintsFromCatalog(catalogQuery.data);
   const pinnedHampers = pinnedSelection.items;
+  /* Mobile: kartu pilihan swipe horisontal snap + indikator titik;
+     desktop tetap grid 3 kolom (CSS). */
+  const pinnedTrackRef = useRef<HTMLDivElement | null>(null);
+  const [pinnedIndex, setPinnedIndex] = useState(0);
+  const onPinnedScroll = () => {
+    const el = pinnedTrackRef.current;
+    if (!el || el.clientWidth === 0) return;
+    const card = el.children[0] as HTMLElement | undefined;
+    const step = card ? card.offsetWidth + 12 : el.clientWidth;
+    setPinnedIndex(Math.max(0, Math.min(pinnedHampers.length - 1, Math.round(el.scrollLeft / step))));
+  };
+  const goPinned = (i: number) => {
+    const el = pinnedTrackRef.current;
+    const card = el?.children[i] as HTMLElement | undefined;
+    if (el && card) el.scrollTo({ left: card.offsetLeft - el.offsetLeft, behavior: "smooth" });
+  };
   /* Filter Modal/Kategori/Tempat jadi tombol akordeon sejajar kotak
      pencarian (keputusan pemilik 2026-12-11): satu panel terbuka pada
      satu waktu, opsi-opsinya berbaris horizontal di bawah tombol. */
@@ -4018,7 +4203,15 @@ function Catalog({
       target.closest(".catalog-filter-btns, .filter-accordion-panel") !== null,
     () => setOpenFilter(null),
   );
-  const catalogBlueprints = allBlueprints();
+  /* Kartu hanya blueprint berentri katalog tiga-status valid
+     (fetchCatalog sudah menyaring entri; di sini kartu bawaan
+     tanpa entri nyata ikut disaring — tidak ada lagi kartu
+     sintetis Ayam/Es Teh berharga fallback). Katalog tidak
+     terjangkau: kartu bawaan tetap tampil dengan label harga
+     jujur "belum bisa ditampilkan", bukan katalog kosong. */
+  const catalogBlueprints = catalogQuery.data?.reachable
+    ? allBlueprints().filter((b) => catalogEntryIsSellable(entryFor(b.slug)))
+    : allBlueprints();
   const categories = ["Semua", ...new Set(catalogBlueprints.map((b) => b.category))];
   /* Urutan default katalog: gratis dulu, lalu harga paket
      termurah (keputusan pemilik 2026-12-13); seri = urutan asal. */
@@ -4113,7 +4306,10 @@ function Catalog({
           <h1 className="sec catalog-head-title">
             Bagikan blueprint, dapat fee
           </h1>
-          <p className="catalog-head-lead catalog-head-lead-mobile">
+          {/* Deskripsi ringkas sama desktop+mobile (revisi pemilik
+              2026-12-14 malam): satu paragraf pendek, Daftar/Masuk
+              pink tautan, fee jelas. */}
+          <p className="catalog-head-lead">
             Panduan usaha siap jalan: bab materi, SOP &amp; SDM, dan
             pilihan paket. Bab 1–2 <span className="free-text">gratis</span>{" "}
             sebelum membeli.{" "}
@@ -4126,27 +4322,6 @@ function Catalog({
               Daftar/Masuk
             </button>{" "}
             dapat kode referral, fee <b>8–15%</b> per item terverifikasi.
-          </p>
-          <p className="catalog-head-lead catalog-head-lead-desktop">
-            Blueprint adalah sistem panduan usaha: bab materi sesuai
-            bisnisnya, SOP &amp; SDM yang dirujuk babnya, plus pilihan
-            paket — termasuk aplikasi Kasol bila memakai. Preview Bab
-            1–2 <span className="free-text">gratis</span>, katalog urut{" "}
-            <span className="free-text">gratis</span> lalu termurah.
-          </p>
-          <p className="catalog-head-lead catalog-head-lead-desktop">
-            Daftar/masuk lewat tombol{" "}
-            <button
-              type="button"
-              className="catalog-head-auth-link"
-              onClick={() => go({ name: "mine" })}
-              aria-label="Daftar atau masuk dengan Akun Kasol"
-            >
-              Daftar/Masuk
-            </button>{" "}
-            di pojok kanan atas untuk langsung dapat kode referral. Link
-            bagikanmu selalu berkode, fee <b>8–15%</b> per item
-            terverifikasi, pantau penghasilan di dashboard mitra.
           </p>
         </div>
         <img
@@ -4162,7 +4337,27 @@ function Catalog({
           halaman/filter kartu lainnya tidak memindahkannya. */}
       {pinnedHampers.length > 0 && (
         <div className="catalog-pinned" aria-label="Kartu pilihan">
-          <div className="grid3">{pinnedHampers.map(renderCatalogCard)}</div>
+          <div
+            className="grid3 catalog-pinned-track"
+            ref={pinnedTrackRef}
+            onScroll={onPinnedScroll}
+          >
+            {pinnedHampers.map(renderCatalogCard)}
+          </div>
+          {pinnedHampers.length > 1 && (
+            <div className="catalog-pinned-dots" aria-label="Indikator kartu pilihan">
+              {pinnedHampers.map((b, i) => (
+                <button
+                  key={b.slug}
+                  type="button"
+                  className={i === pinnedIndex ? "on" : ""}
+                  aria-label={`Kartu pilihan ${i + 1}: ${b.title}`}
+                  aria-current={i === pinnedIndex || undefined}
+                  onClick={() => goPinned(i)}
+                />
+              ))}
+            </div>
+          )}
         </div>
       )}
       <div className="catalog-toolbar">
@@ -4440,7 +4635,7 @@ function useCatalogEntry(websiteSlug: string) {
   const entry: CatalogEntry | null =
     catalog.data?.entries.find((e) => e.websiteSlug === websiteSlug) ?? null;
   const priceFor = (pkg: PackageId): number | null => {
-    if (!entry || entry.status !== "tampil") return null;
+    if (!catalogEntryIsSellable(entry)) return null;
     const price = entry.packages[pkg].price;
     return price !== null && price > 0 ? price : null;
   };
@@ -4455,7 +4650,7 @@ function catalogPriceLabel(
 ): string {
   if (catalog.isPending) return "Memuat harga…";
   if (!catalog.data?.reachable) return "Harga belum bisa ditampilkan";
-  if (!entry || entry.status !== "tampil") return "Belum ditampilkan untuk dijual";
+  if (!catalogEntryIsSellable(entry)) return "Belum ditampilkan untuk dijual";
   if (price === null || price <= 0)
     return pkg === "blueprint" && isFreeBlueprint(entry) ? "Gratis" : "Harga menyusul";
   return rupiah(price);
@@ -4585,7 +4780,7 @@ function CompareModal({
         </span>
       );
     }
-    const rawPrice = entry && entry.status === "tampil" ? entry.packages[pkg].price : null;
+    const rawPrice = catalogEntryIsSellable(entry) && entry ? entry.packages[pkg].price : null;
     const price = rawPrice !== null && rawPrice > 0 ? rawPrice : null;
     if (price === null) {
       return (
@@ -4624,7 +4819,7 @@ function CompareModal({
   const priceKey = (b: Blueprint, pkg: PackageId) => {
     const entry = entryFor(b);
     if (isPackageHidden(entry, pkg)) return "tidak-dijual";
-    const rawPrice = entry && entry.status === "tampil" ? entry.packages[pkg].price : null;
+    const rawPrice = catalogEntryIsSellable(entry) && entry ? entry.packages[pkg].price : null;
     const price = rawPrice !== null && rawPrice > 0 ? rawPrice : null;
     if (price === null) return `kosong:${normKey(catalogPriceLabel(catalog, entry, null, pkg))}`;
     const before = entry?.packages[pkg].priceBefore ?? null;
@@ -4693,7 +4888,7 @@ function CompareModal({
           },
         ]),
     ...(items.every((b) =>
-      isPackageHidden(entryFor(b), "blueprint_app_template"),
+      isPackageHidden(entryFor(b), templatePackageFor(entryFor(b))),
     )
       ? []
       : [
@@ -4703,8 +4898,8 @@ function CompareModal({
             )
               ? "Harga Blueprint + Template SOP"
               : "Harga paket + Template (paling lengkap)",
-            key: (b: Blueprint) => priceKey(b, "blueprint_app_template"),
-            value: (b: Blueprint) => priceCell(b, "blueprint_app_template"),
+            key: (b: Blueprint) => priceKey(b, templatePackageFor(entryFor(b))),
+            value: (b: Blueprint) => priceCell(b, templatePackageFor(entryFor(b))),
           },
         ]),
   ];
@@ -5054,14 +5249,14 @@ function useDetailSeo(b: Blueprint, entry: CatalogEntry | null) {
     fallbackImage,
   );
   const isFallbackImage = image === fallbackImage;
-  const unavailable = entry !== null && entry.status !== "tampil";
+  const unavailable = entry !== null && !catalogEntryIsSellable(entry);
   const robots = unavailable
     ? "noindex, nofollow"
     : (cmsSeo?.robots ??
       catalogSeo?.robots ??
       "index, follow, max-image-preview:large, max-snippet:-1");
   const offers =
-    entry && entry.status === "tampil"
+    catalogEntryIsSellable(entry) && entry
       ? availablePackages(entry).flatMap((pkg) => {
           const price = entry.packages[pkg.id].price;
           const effectivePrice =
@@ -5603,7 +5798,7 @@ function Detail({
             <ul className="detail-fit-list">
               <li><span>Materi</span><b>{chapters.length} bab</b></li>
               <li><span>Aplikasi</span><b>{isPackageHidden(entry, "blueprint_app") ? "-" : b.appName}</b></li>
-              <li><span>Template</span><b>{isPackageHidden(entry, "blueprint_app_template") ? "-" : `${templateSet.documents.length} dokumen`}</b></li>
+              <li><span>Template</span><b>{isPackageHidden(entry, templatePackageFor(entry)) ? "-" : `${templateSet.documents.length} dokumen`}</b></li>
               <li><span>Estimasi modal</span><b>{modalLabel(b)}</b></li>
             </ul>
             <p className="lead" style={{ marginTop: 10 }}>
@@ -5677,7 +5872,7 @@ function Detail({
                           }
                         : { kind: "locked", label: "Materi terkunci · sesudah beli paket" };
             const guideStatus: { kind: ChapterStatusKind; label: string } | null =
-              pkg !== "blueprint_app_template" || guideDocs.length === 0
+              !isTemplatePkg(pkg) || guideDocs.length === 0
                 ? null
                 : templateActive
                   ? {
@@ -5797,14 +5992,14 @@ function Detail({
             >
               {templateActive ? "Buka Perpustakaan Template" : "Lihat Contoh Template"}
             </button>
-            {!templateActive && !isPackageHidden(entry, "blueprint_app_template") && (
+            {!templateActive && !isPackageHidden(entry, templatePackageFor(entry)) && (
               <button
                 type="button"
                 className="btn btn-ghost"
-                aria-pressed={pkg === "blueprint_app_template"}
-                onClick={() => onPkgChange("blueprint_app_template")}
+                aria-pressed={isTemplatePkg(pkg)}
+                onClick={() => onPkgChange(templatePackageFor(entry))}
               >
-                {pkg === "blueprint_app_template"
+                {isTemplatePkg(pkg)
                   ? "Paket Template SOP terpilih ✓"
                   : "Pilih Paket Template SOP"}
               </button>
@@ -5825,7 +6020,7 @@ function Detail({
               <span className="tick" aria-hidden="true">✓</span>
               <span>{chapters.length} bab materi langkah demi langkah</span>
             </li>
-            {!isPackageHidden(entry, "blueprint_app_template") ? (
+            {!isPackageHidden(entry, templatePackageFor(entry)) ? (
               <li>
                 <span className="tick" aria-hidden="true">✓</span>
                 <span>
@@ -5851,7 +6046,7 @@ function Detail({
             {availablePackages(entry).map((p) => {
               const price = priceFor(p.id);
               const before =
-                entry?.status === "tampil" ? entry.packages[p.id].priceBefore : null;
+                catalogEntryIsSellable(entry) && entry ? entry.packages[p.id].priceBefore : null;
               const discounted = before !== null && price !== null && before > price;
               return (
                 <button
@@ -5888,7 +6083,7 @@ function Detail({
                         </small>
                       ) : null}
                     </span>
-                    {p.id === "blueprint_app_template" && (
+                    {isTemplatePkg(p.id) && (
                       <em className="pkg-complete">Paling lengkap</em>
                     )}
                   </div>
@@ -5899,7 +6094,7 @@ function Detail({
           {/* Preview Bab 1–2 aksi pertama sebelum beli (usulan
               2026-12-14); pemilik paket aktif tetap Lanjut Belajar,
               blueprint gratis tetap Buka Materi Gratis. */}
-          {templateActive && pkg === "blueprint_app_template" ? (
+          {templateActive && isTemplatePkg(pkg) ? (
             <button
               type="button"
               className="btn btn-deep"
@@ -5908,7 +6103,7 @@ function Detail({
             >
               Buka Template SOP →
             </button>
-          ) : active && pkg !== "blueprint_app_template" ? (
+          ) : active && !isTemplatePkg(pkg) ? (
             <button
               type="button"
               className={`btn btn-deep${freeBlueprint && pkg === "blueprint" ? " btn-free" : ""}`}
@@ -5970,7 +6165,7 @@ function Detail({
             {catalogPriceLabel(catalog, entry, selectedPrice, pkg)}
           </b>
         </div>
-        {templateActive && pkg === "blueprint_app_template" ? (
+        {templateActive && isTemplatePkg(pkg) ? (
           <button
             type="button"
             className="btn btn-lime"
@@ -5979,7 +6174,7 @@ function Detail({
           >
             Buka Template SOP →
           </button>
-        ) : active && pkg !== "blueprint_app_template" ? (
+        ) : active && !isTemplatePkg(pkg) ? (
           <button
             type="button"
             className={`btn btn-lime${freeBlueprint && pkg === "blueprint" ? " btn-free" : ""}`}
@@ -6046,7 +6241,7 @@ function Learn({
 }) {
   const queryClient = useQueryClient();
   const chapters = chaptersFor(b);
-  const total = chapters.reduce((n, c) => n + c.checklist.length, 0);
+  const total = chapters.reduce((n, c) => n + checklistCountFor(c), 0);
   const gate = checklistGate(b, progress, worksheet);
   const doneSet = gate.doneSet;
   const verifiedTotal = gate.verifiedCounts.reduce((n, c) => n + c, 0);
@@ -6561,7 +6756,7 @@ function Learn({
                     checklist-nya terkunci sampai semua checklist Bab{" "}
                     {prerequisite + 1} penuh terverifikasi (
                     {gate.verifiedCounts[prerequisite] ?? 0}/
-                    {chapters[prerequisite]?.checklist.length ?? 0}) —
+                    {chapters[prerequisite] ? checklistCountFor(chapters[prerequisite]) : 0}) —
                     progresi checklist tetap berurutan.
                   </>
                 ) : (
@@ -6570,7 +6765,7 @@ function Learn({
                       <>
                         Step checklist Bab 2 terkunci sampai semua checklist
                         bab ini penuh terverifikasi ({curVerified}/
-                        {cur.checklist.length}); materi Bab 2 tetap terbuka
+                        {checklistCountFor(cur)}); materi Bab 2 tetap terbuka
                         dibaca
                         {!active && (
                           <>
@@ -6585,7 +6780,7 @@ function Learn({
                       <>
                         {active
                           ? "Semua materi bab sudah terbuka karena pembayaranmu terverifikasi; checklist-nya saja yang tetap berurutan."
-                          : `Bab berbayar berikutnya terkunci sampai pembayaran terverifikasi dan semua checklist bab ini penuh (${curVerified}/${cur.checklist.length}).`}
+                          : `Bab berbayar berikutnya terkunci sampai pembayaran terverifikasi dan semua checklist bab ini penuh (${curVerified}/${checklistCountFor(cur)}).`}
                       </>
                     )}{" "}
                     Klik satu item untuk membuka detailnya dalam modal wizard
@@ -6732,7 +6927,7 @@ function Learn({
                 Bab berbayar ini terkunci. Selesaikan dulu semua checklist
                 Bab {prerequisite + 1} (
                 {gate.verifiedCounts[prerequisite] ?? 0}/
-                {chapters[prerequisite]?.checklist.length ?? 0} terverifikasi) —
+                {chapters[prerequisite] ? checklistCountFor(chapters[prerequisite]) : 0} terverifikasi) —
                 tiap item diverifikasi lewat tombol di akhir detail
                 checklist-nya. Bab ini terbuka sesudah checklist semua bab
                 sebelumnya penuh terverifikasi.
@@ -6858,7 +7053,7 @@ function Learn({
           >
             <div className="ws-modal-head">
               <span className="eyebrow">
-                Bab {chapter + 1} · Checklist {openItem + 1} dari {cur.checklist.length}
+                Bab {chapter + 1} · Checklist {openItem + 1} dari {checklistCountFor(cur)}
               </span>
               <button
                 type="button"
@@ -7756,7 +7951,7 @@ function MentorAI({
             <span className="mentor-chip mentor-chip-sub">
               {worksheetFields.length > 0
                 ? `Worksheet bab ini · ${filledRequired}/${requiredFields.length} kolom inti terisi`
-                : `Checklist bab ini · ${cur.checklist.length} langkah`}
+                : `Checklist bab ini · ${checklistCountFor(cur)} langkah`}
             </span>
           </div>
           <div className="mentor-scroll" ref={scrollRef}>
@@ -8076,7 +8271,7 @@ function MentorAI({
                             <p className="mentor-action-sub">
                               Menyimpan draf ini sebagai versi kamu di editor
                               dokumen termasuk paket{" "}
-                              {packageNameFor(catalogEntry, "blueprint_app_template")}.
+                              {packageNameFor(catalogEntry, templatePackageFor(catalogEntry))}.
                               Drafnya tetap bisa kamu salin sekarang.
                             </p>
                             <div className="mentor-gate-actions">
@@ -8087,7 +8282,7 @@ function MentorAI({
                               >
                                 Salin draf SOP
                               </button>
-                              {!isPackageHidden(catalogEntry, "blueprint_app_template") && (
+                              {!isPackageHidden(catalogEntry, templatePackageFor(catalogEntry)) && (
                                 <button
                                   type="button"
                                   className="btn btn-lime btn-sm"
@@ -8095,7 +8290,7 @@ function MentorAI({
                                     go({
                                       name: "checkout",
                                       slug: b.slug,
-                                      pkg: "blueprint_app_template",
+                                      pkg: templatePackageFor(catalogEntry),
                                     })
                                   }
                                 >
@@ -8346,7 +8541,7 @@ function assistantPageContext(args: {
   const { view, account, orders } = args;
   const entryFor = (slug: string) =>
     args.catalogEntries.find(
-      (entry) => entry.websiteSlug === slug && entry.status === "tampil",
+      (entry) => entry.websiteSlug === slug && catalogEntryIsSellable(entry),
     ) ?? null;
   const priceLine = (b: Blueprint): string => {
     const entry = entryFor(b.slug);
@@ -8500,7 +8695,7 @@ function assistantPageContext(args: {
               `Pesanan pengguna ini: ${orders
                 .map(
                   (order) =>
-                    `${blueprintBySlug(order.blueprintSlug)?.title ?? "blueprint"} paket ${packageNameFor(entryFor(order.blueprintSlug), order.package)} status ${statusLabel(order.status)}`,
+                    `${blueprintBySlug(order.blueprintSlug)?.title ?? "blueprint"} paket ${packageNameFor(entryFor(order.blueprintSlug), order.package)} status ${statusLabel(order.status, order.cancelReason)}`,
                 )
                 .join("; ")}.`,
             ];
@@ -10391,8 +10586,8 @@ function TemplateLibrary({
 }) {
   const queryClient = useQueryClient();
   const { entry } = useCatalogEntry(b.slug);
-  const templatePkgName = packageNameFor(entry, "blueprint_app_template");
-  const templateSellable = !isPackageHidden(entry, "blueprint_app_template");
+  const templatePkgName = packageNameFor(entry, templatePackageFor(entry));
+  const templateSellable = !isPackageHidden(entry, templatePackageFor(entry));
   const templateSet = templatesFor(b.slug);
   /* Rujukan dokumen dari bab materi/detail membuka dokumen itu
      langsung (#template/<slug>/<docId>), bukan selalu dokumen
@@ -10483,7 +10678,14 @@ function TemplateLibrary({
     (templateSet.documents[0] as TemplateDocument);
   const selectedEdit = edits[master.id];
   const selected = effectiveTemplateDoc(master, selectedEdit);
-  const selectedUnlocked = templateActive || selectedIndex === 0;
+  /* sections [] = metadata terkunci bentuk publik terpangkas:
+     tampil terkunci walau paket +Template aktif tetapi isi
+     lengkap server belum termuat. Contoh pertama terbuka
+     karena sections-nya terisi di salinan publik. Salinan edit
+     pengguna sendiri tetap bisa dibaca. */
+  const selectedUnlocked =
+    selected.sections.length > 0 &&
+    (templateActive || selectedIndex === 0 || Boolean(selectedEdit));
 
   /* Editor terstruktur: draft salinan dokumen terpilih. Nomor
      bagian/poin tidak ikut di draft — diturunkan dari urutan. */
@@ -10888,7 +11090,7 @@ function TemplateLibrary({
                 go(
                   pendingTemplate
                     ? { name: "mine" }
-                    : { name: "checkout", slug: b.slug, pkg: "blueprint_app_template" },
+                    : { name: "checkout", slug: b.slug, pkg: templatePackageFor(entry) },
                 ),
               )
             }
@@ -11414,9 +11616,11 @@ function TemplateLibrary({
                 <div className="template-locked">
                   <b>Dokumen ini termasuk paket Template SOP</b>
                   <p>
-                    {pendingTemplate
-                      ? "Pesananmu sudah tercatat dan menunggu verifikasi admin. Dokumen ini — termasuk fitur editnya untuk menyimpan versi sendiri — terbuka begitu statusnya terverifikasi."
-                      : `Ambil paket ${templatePkgName} untuk membuka seluruh ${templateSet.documents.length} dokumen ${b.title} beserta fitur edit dokumennya, bukan template umum untuk semua bisnis.`}
+                    {templateActive
+                      ? "Isi lengkap dokumen ini sedang dimuat dari server untuk akunmu. Tunggu sebentar lalu buka lagi dokumen ini ya."
+                      : pendingTemplate
+                        ? "Pesananmu sudah tercatat dan menunggu verifikasi admin. Dokumen ini — termasuk fitur editnya untuk menyimpan versi sendiri — terbuka begitu statusnya terverifikasi."
+                        : `Ambil paket ${templatePkgName} untuk membuka seluruh ${templateSet.documents.length} dokumen ${b.title} beserta fitur edit dokumennya, bukan template umum untuk semua bisnis.`}
                   </p>
                   <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
                     {(pendingTemplate || templateSellable) && (
@@ -11430,7 +11634,7 @@ function TemplateLibrary({
                             : {
                                 name: "checkout",
                                 slug: b.slug,
-                                pkg: "blueprint_app_template",
+                                pkg: templatePackageFor(entry),
                               },
                         )
                       }
@@ -11566,6 +11770,24 @@ function Checkout({
   const [donePromoDiscount, setDonePromoDiscount] = useState(0);
   const [doneReferralDiscount, setDoneReferralDiscount] = useState(0);
   const [doneUniqueCode, setDoneUniqueCode] = useState<number | null>(null);
+  const [doneExpiresAt, setDoneExpiresAt] = useState<string | null>(null);
+  /* Kunci idempotensi stabil per sesi checkout: dibuat saat
+     checkout pertama dipakai, sama untuk retry klik/gagal
+     jaringan, diganti hanya bila isi checkout berubah
+     (blueprint/paket/metode/promo/referral). */
+  const idempotencyRef = useRef<{ key: string; fingerprint: string }>({
+    key: "",
+    fingerprint: "",
+  });
+  const idempotencyKeyFor = (fingerprint: string): string => {
+    if (
+      !idempotencyRef.current.key ||
+      idempotencyRef.current.fingerprint !== fingerprint
+    ) {
+      idempotencyRef.current = { key: crypto.randomUUID(), fingerprint };
+    }
+    return idempotencyRef.current.key;
+  };
   const [donePayable, setDonePayable] = useState<number | null>(null);
   const [copied, setCopied] = useState("");
   /* QRIS + rekening dibaca dari data pembayaran Control yang sudah ada
@@ -11896,29 +12118,35 @@ function Checkout({
   });
 
   const create = useMutation({
-    mutationFn: async () =>
-      api.createOrder({
+    mutationFn: async () => {
+      const referralCode =
+        discountChoice === "promo"
+          ? ""
+          : (referralApplied?.referralCode ??
+            (useAttribution &&
+            attribution &&
+            !attributionIsOwn &&
+            !attributionRejected
+              ? attribution.code
+              : ""));
+      const promoCode = promoApplied?.promoCode ?? "";
+      return api.createOrder({
         sessionToken: token,
         blueprintSlug: b.slug,
         package: pkg,
         paymentMethod: payment,
-        referralCode:
-          discountChoice === "promo"
-            ? ""
-            : (referralApplied?.referralCode ??
-              (useAttribution &&
-              attribution &&
-              !attributionIsOwn &&
-              !attributionRejected
-                ? attribution.code
-                : "")),
+        referralCode,
         note: note.trim(),
-        promoCode: promoApplied?.promoCode ?? "",
+        promoCode,
+        idempotencyKey: idempotencyKeyFor(
+          [b.slug, pkg, payment, promoCode, referralCode].join("|"),
+        ),
         /* Bukti bayar diupload sesudah pesanan dibuat, dari dashboard
            Blueprint Saya (keputusan pemilik 2026-12-12) — checkout
            tidak lagi punya dropzone upload. */
         proof: null,
-      }),
+      });
+    },
     onSuccess: (result) => {
       queryClient.invalidateQueries({ queryKey: ["state"] });
       setDoneOrderRef(result.orderRef);
@@ -11930,6 +12158,7 @@ function Checkout({
       setDoneReferralDiscount(result.referralDiscount);
       setDoneUniqueCode(result.uniqueCode);
       setDonePayable(result.payableAmount ?? result.amount);
+      setDoneExpiresAt(result.expiresAt);
       setDone(true);
     },
     onError: (e) => {
@@ -12025,6 +12254,7 @@ function Checkout({
           ) : null}
           {donePayable !== null ? <> · total bayar persis <b style={{ color: "var(--ink)" }}>{rupiah(donePayable)}</b></> : null}
           {doneStatus ? <> · status <b style={{ color: "var(--ink)" }}>{statusLabel(doneStatus)}</b></> : null}
+          {payBeforeLabel(doneExpiresAt) ? <> · <b style={{ color: "var(--ink)" }}>{payBeforeLabel(doneExpiresAt)}</b></> : null}
           .{" "}
           {`Bayar ${payment === "qris" ? "QRIS" : "transfer bank"} persis sesuai total bayar di atas${doneUniqueCode !== null ? " (termasuk kode unik 3 digitnya, jangan dibulatkan)" : ""}, lalu upload bukti bayarnya di halaman Blueprint Saya.`}{" "}
           {doneUniqueCode !== null
@@ -12034,7 +12264,7 @@ function Checkout({
           menjanjikan batas waktu verifikasi tertentu, statusnya bisa kamu pantau
           di Blueprint Saya. Sesudah terverifikasi, bab berbayarnya
           terbuka semua di Blueprint Saya; checklist-nya saja yang dikerjakan berurutan
-          {pkg === "blueprint_app_template"
+          {isTemplatePkg(pkg)
             ? `, dan ${templateCountFor(b.slug)} template SOP khusus ${b.title} terbuka penuh di perpustakaan templatenya — termasuk fitur edit dokumennya untuk menyimpan versi sendiri`
             : ""}
           .
@@ -12183,7 +12413,7 @@ function Checkout({
             <p className="alert" role="alert" style={{ margin: 0 }}>
               {!catalog.data?.reachable
                 ? "Harganya lagi belum bisa ditampilkan. Coba lagi sebentar ya."
-                : !entry || entry.status !== "tampil"
+                : !catalogEntryIsSellable(entry)
                   ? "Blueprint ini belum ditampilkan untuk dijual, jadi checkout belum dibuka."
                   : "Harga paket terpilih belum tersedia. Kembali ke detail untuk memilih paket lain, atau coba lagi nanti."}
             </p>
@@ -12714,8 +12944,8 @@ function Checkout({
           </div>
           <p style={{ color: "var(--muted)", fontSize: 14, lineHeight: 1.65, margin: "12px 0 0" }}>
             {pkg === "blueprint" || isPackageHidden(entry, "blueprint_app")
-              ? `Paket ini tidak termasuk lisensi aplikasi. Total di atas adalah harga yang tercatat untuk pesananmu.${pkg === "blueprint_app_template" ? ` Template SOP ${b.title} dibuka di web sesudah terverifikasi, termasuk fitur edit dokumennya — tambah/hapus poin, simpan versi sendiri di akunmu, unduh PDF versi editmu.` : ""}`
-              : `Total di atas adalah harga yang tercatat untuk pesananmu. Lisensi dan aktivasi ${b.appName} mengikuti ketentuan aplikasi tersebut.${pkg === "blueprint_app_template" ? ` Template SOP ${b.title} dibuka di web sesudah terverifikasi, termasuk fitur edit dokumennya — tambah/hapus poin, simpan versi sendiri di akunmu, unduh PDF versi editmu; data produk/menu di ${b.appName} tetap kamu isi sendiri di aplikasinya.` : ""}`}
+              ? `Paket ini tidak termasuk lisensi aplikasi. Total di atas adalah harga yang tercatat untuk pesananmu.${isTemplatePkg(pkg) ? ` Template SOP ${b.title} dibuka di web sesudah terverifikasi, termasuk fitur edit dokumennya — tambah/hapus poin, simpan versi sendiri di akunmu, unduh PDF versi editmu.` : ""}`
+              : `Total di atas adalah harga yang tercatat untuk pesananmu. Lisensi dan aktivasi ${b.appName} mengikuti ketentuan aplikasi tersebut.${isTemplatePkg(pkg) ? ` Template SOP ${b.title} dibuka di web sesudah terverifikasi, termasuk fitur edit dokumennya — tambah/hapus poin, simpan versi sendiri di akunmu, unduh PDF versi editmu; data produk/menu di ${b.appName} tetap kamu isi sendiri di aplikasinya.` : ""}`}
           </p>
           <p className="checkout-legal">
             Dengan membuat pesanan, kamu menyetujui{" "}
@@ -12774,11 +13004,17 @@ function proofSmartState(order: Order): {
         };
   }
   if (order.status === "dibatalkan") {
-    return {
-      label: "Pesanan dibatalkan",
-      tone: "rejected",
-      aria: `Lihat detail pesanan ${title} yang dibatalkan`,
-    };
+    return order.cancelReason === "kedaluwarsa_otomatis"
+      ? {
+          label: "Kedaluwarsa — buat pesanan baru",
+          tone: "rejected",
+          aria: `Lihat detail pesanan ${title} yang kedaluwarsa`,
+        }
+      : {
+          label: "Pesanan dibatalkan",
+          tone: "rejected",
+          aria: `Lihat detail pesanan ${title} yang dibatalkan`,
+        };
   }
   if (order.status === "ditolak") {
     return {
@@ -12813,7 +13049,13 @@ function orderChip(order: Order): {
     return { label: "Akses terbuka", tone: "ok", line: "Pembayaran terverifikasi." };
   }
   if (order.status === "dibatalkan") {
-    return { label: "Dibatalkan", tone: "off", line: "Pesanan ini sudah dibatalkan." };
+    return order.cancelReason === "kedaluwarsa_otomatis"
+      ? {
+          label: "Kedaluwarsa",
+          tone: "off",
+          line: "Kedaluwarsa — buat pesanan baru untuk lanjut.",
+        }
+      : { label: "Dibatalkan", tone: "off", line: "Pesanan ini sudah dibatalkan." };
   }
   if (order.status === "ditolak") {
     return {
@@ -12823,12 +13065,15 @@ function orderChip(order: Order): {
     };
   }
   if (order.status === "menunggu_pembayaran") {
+    const payBefore = payBeforeLabel(order.expiresAt);
     return {
       label: "Menunggu pembayaran",
       tone: "need",
       line: order.proof
         ? "Bukti terkirim — menunggu verifikasi admin."
-        : "Belum ada bukti bayar — upload untuk verifikasi.",
+        : payBefore
+          ? `Belum ada bukti bayar — ${payBefore.toLowerCase()}.`
+          : "Belum ada bukti bayar — upload untuk verifikasi.",
     };
   }
   return {
@@ -13019,8 +13264,14 @@ function PaymentConfirmModal({
         </div>
         <div className="summary-row">
           <span>Status</span>
-          <b>{statusLabel(order.status)}</b>
+          <b>{statusLabel(order.status, order.cancelReason)}</b>
         </div>
+        {!verified && !cancelled && payBeforeLabel(order.expiresAt) && (
+          <div className="summary-row">
+            <span>Batas bayar</span>
+            <b>{payBeforeLabel(order.expiresAt)}</b>
+          </div>
+        )}
         <div className="summary-row">
           <span>Diajukan</span>
           <b>
@@ -13052,7 +13303,9 @@ function PaymentConfirmModal({
             <p className="proof-status">
               {verified
                 ? "Pembayaran pesanan ini sudah terverifikasi admin."
-                : "Pesanan ini sudah dibatalkan."}
+                : order.cancelReason === "kedaluwarsa_otomatis"
+                  ? "Pesanan ini kedaluwarsa — buat pesanan baru ya."
+                  : "Pesanan ini sudah dibatalkan."}
             </p>
           )
         ) : (
@@ -14112,7 +14365,7 @@ function Mine({
             const chapter = currentChapterNumber(b, progress, worksheet);
             const chip = orderChip(o);
             const smart = proofSmartState(o);
-            const hasTemplate = o.package === "blueprint_app_template";
+            const hasTemplate = isTemplatePkg(o.package);
             return (
               <article key={o.id} className="dash-card">
                 <div className="dash-head">
