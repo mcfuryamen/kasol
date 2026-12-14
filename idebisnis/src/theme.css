@@ -1714,6 +1714,22 @@ button.chapter:hover { border-color: var(--accent); }
   font-size: 14px; line-height: 1.6; font-weight: 600;
 }
 .promo-applied .promo-remove { margin-left: auto; }
+.ref-attribution {
+  display: grid; gap: 8px; margin: 0 0 12px; padding: 10px 12px;
+  border: 1px solid var(--line); border-radius: 12px;
+  font-size: 13px; line-height: 1.45;
+}
+.ref-attribution-note { color: var(--muted); }
+.ref-choice-row { display: flex; flex-wrap: wrap; gap: 8px; }
+.ref-choice-btn {
+  border: 1px solid var(--line); background: transparent; color: inherit;
+  border-radius: 999px; padding: 6px 12px; font: inherit; font-size: 12.5px;
+  cursor: pointer;
+}
+.ref-choice-btn.on {
+  border-color: var(--lime); color: var(--lime-ink);
+  background: var(--lime); font-weight: 700;
+}
 .promo-discount-text { color: #166534; font-weight: 800; }
 [data-theme="dark"] .promo-applied {
   background: #0d2013; border-color: #2f6b42; color: #4ade80;

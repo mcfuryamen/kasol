@@ -188,7 +188,7 @@ export const FAQ_CATEGORIES: FaqCategory[] = [
         question: "Saya punya kode promo atau kode referral, dipakai di mana?",
         answer: [
           "Kode promo dimasukkan saat checkout lewat tautan \"Punya kode promo?\" — potongannya dicek langsung untuk paket terpilih dan ringkasan pesanan menampilkan harga sebelum diskon, potongan promo, dan total bayarnya. Kosongkan saja bila tidak punya kode promo, harga paket tetap sama.",
-          "Kode referral bersifat opsional dan diisi pada kolom kode referral saat checkout bila ada yang mereferensikanmu: kamu dapat diskon 5% untuk pembelian pertamamu sesudah kodenya dicek. Skema fee untuk pemilik kodenya bertingkat — rinciannya di pertanyaan fee referral di bawah dan di kartu Program Referral pada Blueprint Saya.",
+          "Kalau kamu datang dari tautan undangan, kode pengundangmu otomatis terbawa sampai checkout selama 30 hari sejak klik terakhir — tidak perlu diketik manual, dan kamu dapat diskon 5% untuk pembelian pertamamu. Kode promo yang kamu punya tetap bisa dimasukkan saat checkout dan boleh ditumpuk dengan referral; kamu yang memilih lewat pilihan di checkout. Skema fee untuk pemilik kodenya bertingkat — rinciannya di pertanyaan fee referral di bawah dan di kartu Program Referral pada Blueprint Saya.",
         ],
       },
       {
