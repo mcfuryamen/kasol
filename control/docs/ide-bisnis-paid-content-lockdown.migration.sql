@@ -258,7 +258,7 @@ do $$
 declare
   r record;
   doc jsonb;
-  slug text;
+  v_slug text;
   st text;
 begin
   for r in
@@ -270,16 +270,16 @@ begin
       raise exception
         'lockdown: nilai % tidak bisa dibaca sebagai dokumen CMS, perbaiki dulu', r.key;
     end if;
-    slug := replace(substr(r.key, length('ide_bisnis_cms_') + 1), '_', '-');
+    v_slug := replace(substr(r.key, length('ide_bisnis_cms_') + 1), '_', '-');
     st := lower(coalesce(doc ->> 'status', ''));
     insert into public.ide_bisnis_cms_documents
       (slug, title, status, content, meta)
     values (
-      slug,
+      v_slug,
       coalesce(
         nullif(doc #>> '{content,blueprint,title}', ''),
         nullif(doc #>> '{content,blueprint,name}', ''),
-        slug),
+        v_slug),
       case when st in ('tayang', 'tampil', 'published')
            then 'published' else 'draft' end,
       case when jsonb_typeof(doc -> 'content') = 'object'
@@ -311,7 +311,7 @@ where key like 'ide\_bisnis\_cms\_%' escape '\'
 
 update public.site_content
 set value = public.ide_bisnis_cms_prune_doc(
-      public.ide_bisnis_cms_normalize_doc(to_jsonb(value)))::text
+      public.ide_bisnis_cms_normalize_doc(to_jsonb(value)))
 where key like 'ide\_bisnis\_cms\_%' escape '\';
 
 -- 4) Trigger guard publish berikutnya.
@@ -324,7 +324,7 @@ as $$
 declare
   doc jsonb;
   st text;
-  slug text;
+  v_slug text;
 begin
   if NEW.key not like 'ide\_bisnis\_cms\_%' escape '\' then
     return NEW;
@@ -341,7 +341,7 @@ begin
     -- terakhir tetap terbit (perilaku cms-private yang ada).
     return null;
   end if;
-  slug := replace(substr(NEW.key, length('ide_bisnis_cms_') + 1), '_', '-');
+  v_slug := replace(substr(NEW.key, length('ide_bisnis_cms_') + 1), '_', '-');
   -- Isi lengkap yang masuk disimpan dulu ke privat, baru
   -- salinan publiknya dipangkas di bawah.
   if jsonb_array_length(coalesce(
@@ -351,11 +351,11 @@ begin
     insert into public.ide_bisnis_cms_documents
       (slug, title, status, content, meta)
     values (
-      slug,
+      v_slug,
       coalesce(
         nullif(doc #>> '{content,blueprint,title}', ''),
         nullif(doc #>> '{content,blueprint,name}', ''),
-        slug),
+        v_slug),
       'published',
       case when jsonb_typeof(doc -> 'content') = 'object'
            then doc -> 'content' else '{}'::jsonb end,
@@ -368,7 +368,7 @@ begin
           title = excluded.title,
           status = 'published';
   end if;
-  NEW.value := public.ide_bisnis_cms_prune_doc(doc)::text;
+  NEW.value := public.ide_bisnis_cms_prune_doc(doc);
   return NEW;
 end;
 $$;
