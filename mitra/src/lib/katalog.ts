@@ -21,6 +21,7 @@ export interface ProdukKatalog {
   tagline: string;
   description: string;
   priceLabel: string | null;
+  priceStatusLabel: string | null;
   priceBeforeLabel: string | null;
   features: string[];
   icon: string | null;
@@ -30,12 +31,13 @@ export interface ProdukKatalog {
   vercelUrl: string | null;
   status: string;
   kodeProduk: string | null;
+  imageUrl: string | null;
   /** URL akhir tombol "Lihat & beli" / "Buka aplikasi". */
   url: string | null;
 }
 
 const KOLOM_AMAN =
-  'id,app_type,name,tagline,description,price_label,price_before_label,features,icon,color,order_index,visible,store_url,vercel_url,status,kode_produk,active';
+  'id,app_type,name,tagline,description,price_label,price_before_label,price_status_label,features,icon,color,order_index,visible,store_url,vercel_url,status,kode_produk,active,image_url';
 
 async function ambilJson(path: string): Promise<unknown> {
   if (!accountUrl || !accountAnonKey) throw new Error('katalog_belum_siap');
@@ -92,6 +94,7 @@ export async function ambilKatalog(
         tagline: String(r.tagline || ''),
         description: String(r.description || ''),
         priceLabel: (r.price_label as string) || null,
+        priceStatusLabel: (r.price_status_label as string) || null,
         priceBeforeLabel: (r.price_before_label as string) || null,
         features: Array.isArray(r.features) ? r.features.map(String) : [],
         icon: (r.icon as string) || null,
@@ -101,6 +104,7 @@ export async function ambilKatalog(
         vercelUrl,
         status: String(r.status || ''),
         kodeProduk: (r.kode_produk as string) || null,
+        imageUrl: urlAman(r.image_url),
         url: storeUrl || appLinks[appType] || vercelUrl || null,
       };
     }

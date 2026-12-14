@@ -41,6 +41,36 @@ import Base from '../layouts/Base.astro';
     </div>
   </section>
 
+
+  <section>
+    <div class="container katalog-area">
+      <div class="card request-blok">
+        <h2 style="font-size:20px;font-weight:800">Belum menemukan yang kamu butuhkan?</h2>
+        <p class="muted">Ceritakan produk, layanan, atau aplikasi yang kamu cari. Tim Kasir Solo akan menindaklanjutinya.</p>
+        <button class="btn btn-primary" type="button" id="requestBuka">Request produk/layanan</button>
+        <div class="request-modal" id="requestModal" hidden>
+          <div class="request-modal-card" role="dialog" aria-modal="true" aria-label="Request produk atau layanan">
+            <header class="request-modal-head"><strong>Request produk/layanan</strong><button type="button" id="requestTutup" aria-label="Tutup">×</button></header>
+            <form id="requestForm" class="form-grid">
+          <div class="request-jenis" role="group" aria-label="Jenis kebutuhan">
+            <button type="button" class="chip-jenis active" data-jenis="produk">Produk</button>
+            <button type="button" class="chip-jenis" data-jenis="layanan">Layanan</button>
+            <button type="button" class="chip-jenis" data-jenis="aplikasi">Aplikasi</button>
+          </div>
+          <label class="field"><span>Nama kebutuhan</span><input id="reqNamaKebutuhan" required placeholder="mis. Aplikasi kasir bengkel" /></label>
+          <label class="field"><span>Ceritakan masalah/kebutuhanmu</span><textarea id="reqCerita" required rows="3" placeholder="Usahaku... yang kubutuhkan..."></textarea></label>
+          <label class="field"><span>Nama kamu</span><input id="reqNama" required placeholder="Nama lengkap" /></label>
+          <label class="field"><span>Nomor WhatsApp</span><input id="reqWa" required inputmode="numeric" placeholder="0812xxxxxxx" /></label>
+          <label class="field"><span>Perkiraan anggaran (opsional)</span><input id="reqAnggaran" placeholder="mis. Rp500.000" /></label>
+          <p class="field-help" id="reqStatus" hidden></p>
+            </form>
+            <footer class="request-modal-foot"><button class="btn btn-primary btn-block" type="submit" form="requestForm" id="reqKirim">Kirim request</button></footer>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
   <div class="toast" id="toast" hidden></div>
 
   <script>
@@ -51,7 +81,10 @@ import Base from '../layouts/Base.astro';
     const toastEl = document.getElementById('toast')!;
 
     // Kode terbawa link /r/<kode> → chip salin (tanpa form klaim).
-    const kode = (new URLSearchParams(location.search).get('code') || '').trim().toUpperCase();
+    const kodeUrl = (new URLSearchParams(location.search).get('code') || new URLSearchParams(location.search).get('ref') || '').trim().toUpperCase();
+    if (kodeUrl) { try { localStorage.setItem('kasol-ref', JSON.stringify({ kode: kodeUrl, sampai: Date.now() + 30 * 864e5 })); } catch { /* mode privat */ } }
+    let kode = kodeUrl;
+    if (!kode) { try { const s = JSON.parse(localStorage.getItem('kasol-ref') || 'null'); if (s && s.sampai > Date.now()) kode = String(s.kode || ''); } catch { /* abaikan */ } }
     if (kode) {
       document.getElementById('kodeRow')!.hidden = false;
       document.getElementById('kodeText')!.textContent = kode;
@@ -77,21 +110,29 @@ import Base from '../layouts/Base.astro';
       s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
 
     function kartu(p: ProdukKatalog): string {
-      const harga = p.priceLabel
-        ? `<div class="app-price">${p.priceBeforeLabel ? `<s>${esc(p.priceBeforeLabel)}</s>` : ''}<strong>${esc(p.priceLabel)}</strong></div>`
-        : '';
-      const tombol = p.status !== 'live'
-        ? `<button class="btn btn-ghost btn-block" type="button" disabled>Dalam pengembangan</button>`
+      const dijual = p.status === 'live';
+      // Harga jadi badge pojok kanan bawah thumbnail. Harga kosong
+      // tapi ada label status harga dari katalog (mis. Ide Bisnis
+      // "Harga per blueprint") -> badge menampilkan label itu apa
+      // adanya. Keduanya kosong -> tanpa badge, tanpa label
+      // "Belum dijual".
+      const badgeHarga = p.priceLabel
+        ? `<span class="harga-badge">${p.priceBeforeLabel ? `<s>${esc(p.priceBeforeLabel)}</s>` : ''}${esc(p.priceLabel)}</span>`
+        : p.priceStatusLabel
+          ? `<span class="harga-badge">${esc(p.priceStatusLabel)}</span>`
+          : '';
+      const tombol = !dijual
+        ? `<button class="btn btn-ghost btn-block" type="button" disabled>${p.status === 'live' ? 'Segera dijual' : 'Dalam pengembangan'}</button>`
         : p.url
-          ? `<a class="btn btn-primary btn-block" href="${esc(p.url)}" target="_blank" rel="noopener">Lihat &amp; beli</a>`
+          ? `<div class="app-aksi"><a class="btn btn-ghost btn-lihat" href="${esc(kode ? p.url + (p.url.includes('?') ? '&' : '?') + 'ref=' + encodeURIComponent(kode) : p.url)}" target="_blank" rel="noopener">Lihat &amp; beli</a><button class="btn btn-primary btn-bagikan" type="button" data-bagikan="${esc(p.url)}" data-nama="${esc(p.name)}">Bagikan</button></div>`
           : `<button class="btn btn-ghost btn-block" type="button" disabled>Belum tersedia</button>`;
-      const ikon = p.icon
-        ? `<span class="app-ico" aria-hidden="true">${esc(p.icon)}</span>`
-        : `<span class="app-ico" aria-hidden="true">${esc(p.name.slice(0, 1) || 'K')}</span>`;
-      return `<article class="app-card">
-        <div class="app-card-top">${ikon}<h3>${esc(p.name)}</h3>${harga}</div>
+      const thumb = p.imageUrl
+        ? `<div class="app-thumb"><img src="${esc(p.imageUrl)}" alt="${esc(p.name)}" loading="lazy" />${badgeHarga}</div>`
+        : `<div class="app-thumb" style="background:${esc(p.color || '#f5821f')}22"><span aria-hidden="true">${esc(p.icon || p.name.slice(0,1))}</span>${badgeHarga}</div>`;
+      return `<article class="app-card${dijual ? '' : ' app-card-dev'}">${thumb}<div class="app-card-isi">
+        <div class="app-card-top"><h3>${esc(p.name)}</h3></div>
         <p class="app-desc">${esc(p.description || p.tagline)}</p>
-        ${tombol}
+        ${tombol}</div>
       </article>`;
     }
 
@@ -107,9 +148,9 @@ import Base from '../layouts/Base.astro';
         } else {
           const tayang = produk.filter((p) => p.status === 'live');
           const pengembangan = produk.filter((p) => p.status !== 'live');
-          const seksi = (judul: string, daftar: ProdukKatalog[]) => daftar.length
-            ? `<h3 class="katalog-kategori">${judul}</h3><div class="katalog-grid">${daftar.map(kartu).join('')}</div>` : '';
-          gridEl.innerHTML = seksi('Sudah tayang', tayang) + seksi('Dalam pengembangan', pengembangan);
+          const seksi = (judul: string, daftar: ProdukKatalog[], kelas = '') => daftar.length
+            ? `<h3 class="katalog-kategori">${judul}</h3><div class="katalog-grid ${kelas}">${daftar.map(kartu).join('')}</div>` : '';
+          gridEl.innerHTML = seksi('Sudah tayang', tayang) + seksi('Dalam pengembangan', pengembangan, 'katalog-grid-dev');
           stateEl.hidden = true;
           gridEl.hidden = false;
           return;
@@ -120,6 +161,65 @@ import Base from '../layouts/Base.astro';
       }
       document.getElementById('katalogRetry')?.addEventListener('click', muat);
     }
+    gridEl.addEventListener('click', async (e) => {
+      const b = (e.target as HTMLElement).closest('[data-bagikan]') as HTMLElement | null;
+      if (!b) return;
+      let kodeBagikan = kode;
+      if (!kodeBagikan) {
+        try { const { ideReferral } = await import('../lib/account'); kodeBagikan = (await ideReferral())?.code || ''; } catch { /* belum login */ }
+      }
+      const dasar = b.dataset.bagikan!; const tautan = kodeBagikan ? dasar + (dasar.includes('?') ? '&' : '?') + 'ref=' + encodeURIComponent(kodeBagikan) : dasar;
+      const teks = `${b.dataset.nama} dari Kasir Solo${kodeBagikan ? ' — pakai kode referral ' + kodeBagikan + ' untuk diskon 5% pembelian pertama' : ''}`;
+      try {
+        if (navigator.share) await navigator.share({ title: b.dataset.nama, text: teks, url: tautan });
+        else { await navigator.clipboard.writeText(teks + ' ' + tautan); tampilToast('Tautan disalin, tinggal tempel untuk dibagikan.'); }
+      } catch { /* dibatalkan pengguna */ }
+    });
+    // Modul request produk/layanan
+    let reqJenis = 'produk';
+    document.querySelectorAll('.chip-jenis').forEach((c) => c.addEventListener('click', () => {
+      document.querySelectorAll('.chip-jenis').forEach((x) => x.classList.remove('active'));
+      c.classList.add('active'); reqJenis = (c as HTMLElement).dataset.jenis!;
+    }));
+    document.getElementById('requestBuka')?.addEventListener('click', async () => {
+      const f = document.getElementById('requestModal')!; f.hidden = false;
+      if (!f.hidden) {
+        try {
+          const { profil, ideReferral } = await import('../lib/account');
+          const [pr, ide] = await Promise.all([profil().catch(() => null), ideReferral().catch(() => null)]);
+          const nama = (pr as any)?.client?.nama || (pr as any)?.mitra?.nama || '';
+          const wa = (pr as any)?.client?.whatsapp || (pr as any)?.mitra?.whatsapp || '';
+          if (nama) (document.getElementById('reqNama') as HTMLInputElement).value = nama;
+          if (wa) (document.getElementById('reqWa') as HTMLInputElement).value = wa;
+          if (ide?.code && !kode) kode = ide.code;
+        } catch { /* belum login */ }
+      }
+    });
+    document.getElementById('requestTutup')?.addEventListener('click', () => { document.getElementById('requestModal')!.hidden = true; });
+    document.getElementById('requestModal')?.addEventListener('click', (e) => { if (e.target === e.currentTarget) (e.currentTarget as HTMLElement).hidden = true; });
+    document.getElementById('requestForm')?.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const status = document.getElementById('reqStatus')!; status.hidden = false; status.textContent = 'Mengirim…';
+      try {
+        const { accountUrl, accountAnonKey } = await import('../lib/account');
+        const res = await fetch(`${accountUrl}/rest/v1/product_requests`, {
+          method: 'POST',
+          headers: { apikey: accountAnonKey, Authorization: `Bearer ${accountAnonKey}`, 'Content-Type': 'application/json', Prefer: 'return=minimal' },
+          body: JSON.stringify({
+            jenis: reqJenis,
+            nama_kebutuhan: (document.getElementById('reqNamaKebutuhan') as HTMLInputElement).value.trim(),
+            cerita: (document.getElementById('reqCerita') as HTMLTextAreaElement).value.trim(),
+            nama: (document.getElementById('reqNama') as HTMLInputElement).value.trim(),
+            whatsapp: (document.getElementById('reqWa') as HTMLInputElement).value.trim(),
+            anggaran: (document.getElementById('reqAnggaran') as HTMLInputElement).value.trim() || null,
+            kode_referral: kode || null,
+          }),
+        });
+        if (!res.ok) throw new Error('gagal');
+        status.textContent = 'Terima kasih! Request kamu tercatat dan akan ditindaklanjuti tim Kasir Solo.';
+        (document.getElementById('requestForm') as HTMLFormElement).reset();
+      } catch { status.textContent = 'Request belum terkirim. Coba lagi sebentar lagi ya.'; }
+    });
     muat();
   </script>
 </Base>
