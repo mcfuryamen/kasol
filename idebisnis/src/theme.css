@@ -535,28 +535,36 @@ h1.sec, h3.sec { font-weight: 800; font-size: clamp(26px, 3vw, 36px); line-heigh
   .card-compare:hover, .card-compare:active { transform: none; }
 }
 /* Tombol Bagikan ikon saja 1:1 di KANAN tombol hati di pojok
-   kanan bawah foto kartu dan foto halaman detail (keputusan
-   pemilik 2026-12-12): slot paling kanan (right 12px), hati di
-   sebelah kirinya. Pasangan netral dari hati magenta dan
-   Bandingkan cyan — kotak terang tembus pandang ikon tinta,
-   tema gelap ikon putih — supaya trio tombol terbaca sebagai
-   satu keluarga tanpa warna ketiga yang berebut perhatian.
-   Kliknya membuka lembar berbagi custom (ShareModal): pengguna
-   yang masuk Akun Kasol membagikan tautan yang membawa kode
-   referralnya, yang belum masuk membagikan tautan biasa. */
+   kanan bawah foto kartu dan foto halaman detail, urutan
+   Bandingkan–Favorit–Bagikan tetap (keputusan pemilik
+   2026-12-14): slot paling kanan (right 12px), hati di sebelah
+   kirinya, Bandingkan paling kiri. Ukuran/bentuk/latar/ikon/
+   hover/active persis tombol favorit di sebelahnya — kotak
+   terang tembus pandang ikon magenta, tema gelap ikon magenta
+   muda; sesudah tautan dibagikan/disalin keadaan aktifnya (.on)
+   kotak magenta penuh ikon putih terisi seperti favorit aktif.
+   Kliknya membuka lembar berbagi custom (ShareModal): wajib Akun
+   Kasol seperti favorit — belum masuk diarahkan daftar dulu,
+   sudah masuk langsung berbagi tautan berkode referralnya. */
 .card-share {
   position: absolute; right: 12px; bottom: 12px;
   width: 44px; height: 44px; aspect-ratio: 1 / 1;
   display: grid; place-items: center; padding: 0;
   border-radius: 14px; cursor: pointer;
-  background: rgba(255,255,255,.94); color: var(--ink);
+  background: rgba(255,255,255,.94); color: var(--cta);
   border: 1px solid rgba(24, 16, 90, .14);
   box-shadow: 0 4px 14px rgba(24, 16, 90, .22);
   transition: background .15s ease, color .15s ease, transform .15s ease;
 }
 .card-share:hover { transform: scale(1.06); }
 .card-share:active { transform: scale(.96); }
-[data-theme="dark"] .card-share { background: rgba(7, 7, 26, .88); color: #fff; border-color: rgba(255, 255, 255, .35); }
+.card-share.on {
+  background: linear-gradient(135deg, var(--cta-2), var(--cta));
+  border-color: transparent; color: var(--on-cta);
+  box-shadow: 0 6px 18px rgba(255, 46, 158, .45);
+}
+[data-theme="dark"] .card-share { background: rgba(7, 7, 26, .88); color: #ff5cb8; border-color: rgba(255, 92, 184, .35); }
+[data-theme="dark"] .card-share.on { background: linear-gradient(135deg, #ff2e9e, #d8117f); color: #fff; border-color: transparent; }
 @media (prefers-reduced-motion: reduce) {
   .card-share { transition: none; }
   .card-share:hover, .card-share:active { transform: none; }
@@ -4942,4 +4950,140 @@ h1.sec, h3.sec { font-size: clamp(20px, 2.3vw, 26px); margin: 8px 0 6px; }
 .custom-password-toggle:focus-visible {
   background: transparent;
   outline: 2px solid var(--accent-ink); outline-offset: 1px;
+}
+
+/* Perbaikan halaman dari trafik iklan/sosmed (usulan 2026-12-14):
+   badge harga hero besar, CTA hero, preview gratis di kartu,
+   isi paket konkret, langkah checkout, identitas footer, dan CTA
+   WhatsApp berkode. Komponen custom semua, label Gratis hijau. */
+.hero-price-badge {
+  display: inline-flex; align-items: baseline; gap: 8px; margin-top: 20px;
+  padding: 10px 20px; border-radius: 999px;
+  background: linear-gradient(135deg, var(--cta-2), var(--cta));
+  color: #fff; font-size: clamp(19px, 4.5vw, 26px); font-weight: 700;
+  line-height: 1.2; box-shadow: 0 10px 26px rgba(216, 17, 127, .30);
+}
+.hero-price-badge b { font-weight: 800; letter-spacing: -.01em; }
+.hero-cta-row { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 18px; }
+.hero-cta-row .btn { flex: 1 1 180px; padding: 13px 20px; font-size: 15px; }
+.hero .searchbar { margin-top: 18px; }
+.card-free-note { flex: none; margin-top: 8px; font-weight: 600; }
+.card-preview-btn {
+  margin-top: 14px; width: 100%; padding: 11px 16px; border-radius: 999px;
+  border: 1.5px solid var(--free-solid); background: transparent;
+  color: var(--ink); font: inherit; font-weight: 700; font-size: 14px;
+  line-height: 1.35; cursor: pointer;
+  transition: background .15s ease, transform .12s ease;
+}
+.card-preview-btn:hover { background: rgba(22, 163, 74, .12); }
+.card-preview-btn:active { transform: scale(.98); }
+.package-contents {
+  list-style: none; margin: 12px 0 2px; padding: 0;
+  display: grid; gap: 8px;
+}
+.package-contents li {
+  display: flex; gap: 10px; align-items: flex-start;
+  font-size: 14.5px; font-weight: 600; line-height: 1.55; color: var(--ink);
+}
+.package-contents small { color: var(--muted); font-weight: 600; }
+.preview-note {
+  color: var(--muted); font-size: 13.5px; line-height: 1.6;
+  margin: 8px 2px 0; text-align: center;
+}
+.checkout-steps { margin-top: 18px; }
+.checkout-steps ol {
+  margin: 10px 0 12px; padding-left: 22px;
+  display: grid; gap: 6px;
+  font-size: 14.5px; line-height: 1.6; color: var(--ink); font-weight: 600;
+}
+.btn.btn-wa.ask-wa-btn { width: auto; margin-top: 14px; padding: 11px 20px; }
+.foot { flex-direction: column; align-items: center; gap: 10px; }
+.foot-identity { font-weight: 700; color: var(--ink); }
+.foot .ask-wa-btn { margin-top: 2px; }
+@media (max-width: 900px) {
+  .hero-cta-row .btn { flex-basis: 150px; }
+}
+
+/* Dashboard mitra di tab Referral Blueprint Saya (2026-12-14):
+   status mitra/pengguna biasa, tautan berkode, riwayat item, dan
+   ajakan jadi mitra. Angka dari agregat server; belum terbaca
+   tampil — jujur. */
+.ref-status-badge {
+  padding: 6px 12px; border-radius: 999px; font-size: 12.5px;
+  font-weight: 800; line-height: 1.4;
+  background: var(--soft); color: var(--accent-ink);
+  border: 1px solid var(--control-border);
+}
+.ref-status-badge.mitra {
+  background: linear-gradient(135deg, var(--cta-2), var(--cta));
+  color: #fff; border-color: transparent;
+}
+.ref-share-row {
+  display: flex; gap: 10px; align-items: center; flex-wrap: wrap;
+  margin-top: 12px;
+}
+.ref-share-link {
+  flex: 1 1 220px; min-width: 0; overflow-wrap: anywhere;
+  padding: 10px 14px; border-radius: 14px;
+  border: 1px dashed var(--control-border); background: var(--soft2);
+  font-size: 13.5px; font-weight: 600; color: var(--ink);
+}
+.ref-history { margin-top: 18px; }
+.ref-history h5 { margin: 0 0 10px; font-size: 15px; font-weight: 800; color: var(--ink); }
+.ref-history-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.ref-history-list li {
+  display: flex; gap: 10px; align-items: baseline; flex-wrap: wrap;
+  padding: 10px 14px; border-radius: 14px;
+  border: 1px solid var(--line); background: var(--surface);
+  font-size: 13.5px; line-height: 1.55; color: var(--muted);
+}
+.ref-history-list b { color: var(--ink); margin-left: auto; white-space: nowrap; }
+.ref-history-test {
+  padding: 2px 8px; border-radius: 999px; font-size: 11px; font-weight: 800;
+  background: var(--warn); color: var(--ink); border: 1px solid var(--control-border);
+}
+.ref-mitra-cta {
+  margin-top: 18px; padding: 16px 18px; border-radius: 18px;
+  border: 1px solid var(--control-border); background: var(--soft2);
+}
+.ref-mitra-cta b { color: var(--ink); }
+.ref-mitra-cta p { margin: 6px 0 0; color: var(--muted); font-size: 14px; line-height: 1.65; }
+
+/* ===== Deskripsi + judul kartu dipotong otomatis (keputusan
+   pemilik 2026-12-14) =====
+   Kartu katalog + unggulan beranda (komponen BlueprintCard yang
+   sama): deskripsi panjang tidak lagi mendorong tinggi kartu /
+   tombol preview. Desktop dibatasi 3 baris, HP (grid 2 kolom)
+   2 baris, sisanya elipsis via line-clamp; tinggi 3/2 baris itu
+   dicadangkan tetap (min-height) supaya deskripsi pendek pun
+   setinggi deskripsi panjang dan kartu sebaris sama tinggi.
+   Judul dibatasi + dicadangkan 2 baris dengan cara yang sama
+   supaya judul panjang/pendek tidak membuat kartu timpang.
+   Teks penuh tidak hilang: tagline utuh tetap di DOM kartu
+   (terbaca teknologi bantu, clamp hanya tampilan), judul utuh di
+   aria-label tombol judul, dan keduanya tampil penuh di halaman
+   detail. Blok isi terdorong ke bawah (margin-top:auto, jarak
+   tetapnya jadi padding-top) supaya isi + tombol preview kartu
+   sebaris sejajar di bawah walau catatan gratis hanya ada di
+   kartu gratis. Blok terakhir supaya menang atas lapisan padat/
+   breakpoint sebelumnya. */
+.card h4 { line-height: 1.25; min-height: 2.5em; }
+.card-title-btn {
+  display: -webkit-box; -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2; line-clamp: 2;
+  overflow: hidden; text-overflow: ellipsis;
+}
+.card p.card-desc {
+  display: -webkit-box; -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3; line-clamp: 3;
+  overflow: hidden; text-overflow: ellipsis;
+  flex: 0 0 auto; line-height: 1.55; min-height: calc(3 * 1.55em);
+}
+.card .card-block { margin-top: auto; padding-top: 12px; }
+@media (max-width: 640px) {
+  .grid3 .card p.card-desc {
+    -webkit-line-clamp: 2; line-clamp: 2;
+    line-height: 1.5; min-height: calc(2 * 1.5em);
+  }
+  .grid3 .card .card-block { padding-top: 9px; }
 }

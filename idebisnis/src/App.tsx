@@ -471,9 +471,10 @@ function viewToHash(v: View): string {
    detail membuka lembar berbagi custom. Tautan selalu menunjuk
    domain publik idebisnis.kasirsolo.com dengan rute hash detail
    blueprint itu — bukan alamat pratinjau yang sedang dibuka.
-   Pengguna yang masuk Akun Kasol otomatis membagikan tautan yang
-   membawa kode referralnya (?ref=MKS-… sebelum hash); yang belum
-   masuk membagikan tautan biasa tanpa kode. Kode dari tautan
+   Bagikan wajib Akun Kasol seperti favorit (keputusan pemilik
+   2026-12-14): yang belum masuk diarahkan daftar dulu di lembar
+   berbagi, sesudah masuk tautannya otomatis membawa kode
+   referralnya (?ref=MKS-… sebelum hash). Kode dari tautan
    berbagi yang dibuka pengunjung ditangkap sekali saat aplikasi
    dimuat, disimpan di perangkat pengunjung, dan menjadi isi awal
    kolom kode referral checkout supaya pembelian dari tautan itu
@@ -1351,9 +1352,20 @@ export function App() {
   /* Berbagi blueprint: slug yang sedang dibuka lembar baginya
      (ShareModal di akar aplikasi, sama seperti modal masuk
      favorit). Kode referral dibaca dari akun yang sedang masuk
-     saat modal dirender — belum masuk berarti berbagi biasa. */
+     saat modal dirender — belum masuk diarahkan daftar dulu di
+     lembar itu, sesudah masuk tautan berkode langsung tampil. */
   const [shareTarget, setShareTarget] = useState<string | null>(null);
   const openShare = (slug: string) => setShareTarget(slug);
+  /* Keadaan aktif Bagikan seperti favorit aktif (keputusan pemilik
+     2026-12-14): sesudah tautan blueprint dibagikan/disalin,
+     tombol Bagikan kartu katalog + foto detail tampil terisi
+     berwarna. Ini keadaan sesi tampilan saja (state aplikasi,
+     bukan server/localStorage) karena belum ada data server untuk
+     riwayat berbagi — muat ulang penuh kembali netral, dan tidak
+     ada data/endpoint baru yang dikarang untuk itu. */
+  const [sharedSlugs, setSharedSlugs] = useState<string[]>([]);
+  const markShared = (slug: string) =>
+    setSharedSlugs((prev) => (prev.includes(slug) ? prev : [...prev, slug]));
   /* Tangkap kode referral dari tautan berbagi yang dibuka
      pengunjung (?ref=…): bentuknya divalidasi longgar mengikuti
      pola kode MKS-…, lalu disimpan di perangkat supaya tetap
@@ -1457,7 +1469,7 @@ export function App() {
                 </button>
               </div>
             ) : view.name === "home" ? (
-              <Home go={go} onOpenCalc={() => openCalc()} account={account} orders={orders} activeSlugs={activeSlugs} compareSlugs={compareSlugs} onToggleCompare={toggleCompare} favoriteSlugs={favoriteSlugs} onToggleFavorite={toggleFavorite} onShare={openShare} />
+              <Home go={go} onOpenCalc={() => openCalc()} account={account} orders={orders} activeSlugs={activeSlugs} compareSlugs={compareSlugs} onToggleCompare={toggleCompare} favoriteSlugs={favoriteSlugs} onToggleFavorite={toggleFavorite} sharedSlugs={sharedSlugs} onShare={openShare} />
             ) : view.name === "catalog" ? (
               <Catalog
                 go={go}
@@ -1470,6 +1482,7 @@ export function App() {
                 onToggleCompare={toggleCompare}
                 favoriteSlugs={favoriteSlugs}
                 onToggleFavorite={toggleFavorite}
+                sharedSlugs={sharedSlugs}
                 onShare={openShare}
               />
             ) : view.name === "detail" ? (
@@ -1492,6 +1505,8 @@ export function App() {
                 favorite={favoriteSlugs.includes(view.slug)}
                 favoriteNeedsLogin={!account}
                 onToggleFavorite={toggleFavorite}
+                shared={sharedSlugs.includes(view.slug)}
+                shareNeedsLogin={!account}
                 onShare={openShare}
               />
             ) : view.name === "learn" ? (
@@ -1560,6 +1575,12 @@ export function App() {
           </main>
           {!isLoginPage && (
           <footer className="foot">
+            {/* Identitas penjual jujur + CTA WhatsApp berkode
+                (usulan 2026-12-14); tautan legal tetap di bawahnya. */}
+            <span className="foot-identity">
+              IdeBisnis by KasirSolo, PT Mesin Kasir Solo, Solo–Sukoharjo
+            </span>
+            <AskAdminWhatsapp />
             <span className="foot-legal">
               <button type="button" onClick={() => go({ name: "faq" })}>FAQ</button>
               {LEGAL_PAGES.map((item) => (
@@ -1595,8 +1616,21 @@ export function App() {
           {shareTarget && (
             <ShareModal
               b={bySlug(shareTarget)}
-              referralCode={account?.referralCode ? account.referralCode : null}
+              account={account}
+              referralCode={
+                account?.referralCode?.trim() ||
+                referralSummary?.code?.trim() ||
+                null
+              }
+              onAuth={setToken}
+              go={(v) => {
+                setShareTarget(null);
+                go(v);
+              }}
               onClose={() => setShareTarget(null)}
+              onShared={() => {
+                if (shareTarget) markShared(shareTarget);
+              }}
               onCopied={() => showNotice("Tautan blueprint disalin.")}
             />
           )}
@@ -2225,9 +2259,13 @@ function KasolLogin({
   onAuth,
   go,
   narasiTertukar = false,
+  initialTab,
 }: {
   onAuth: (token: string) => void;
   go: (v: View) => void;
+  /* Tab awal dipaksa pemanggil (mis. Bagikan membuka tab Daftar
+     dulu); tanpa ini tab terakhir sesi yang dipakai. */
+  initialTab?: "masuk" | "daftar";
   /* Halaman Blueprint Saya (keputusan pemilik 2026-12-13): narasi
      form ditukar dengan kartu info pertama di kolom kiri — form
      memakai subjudul singkat WA + PIN tanpa judul, kartu kiri
@@ -2241,6 +2279,7 @@ function KasolLogin({
      mendarat lagi di form Daftar, bukan reset ke Masuk. Isian
      form (terutama PIN) tidak ikut disimpan. */
   const [tab, setTabState] = useState<"masuk" | "daftar">(() => {
+    if (initialTab) return initialTab;
     try {
       return window.sessionStorage.getItem("idebisnis-auth-tab") === "daftar"
         ? "daftar"
@@ -2604,8 +2643,10 @@ function PageSkeleton() {
 
 /* Ikon berbagi (tiga titik terhubung): dipakai tombol Bagikan di
    kartu katalog dan foto halaman detail, serta pilihan bagikan
-   lewat perangkat di lembar berbagi. */
-function ShareIcon() {
+   lewat perangkat di lembar berbagi. Titiknya outline saat belum
+   dibagikan, terisi penuh sesudah tautan dibagikan/disalin —
+   pasangan HeartIcon filled pada tombol favorit. */
+function ShareIcon({ filled }: { filled?: boolean }) {
   return (
     <svg
       width="22"
@@ -2618,9 +2659,9 @@ function ShareIcon() {
       strokeLinejoin="round"
       aria-hidden="true"
     >
-      <circle cx="18" cy="5" r="3" />
-      <circle cx="6" cy="12" r="3" />
-      <circle cx="18" cy="19" r="3" />
+      <circle cx="18" cy="5" r="3" fill={filled ? "currentColor" : "none"} />
+      <circle cx="6" cy="12" r="3" fill={filled ? "currentColor" : "none"} />
+      <circle cx="18" cy="19" r="3" fill={filled ? "currentColor" : "none"} />
       <path d="m8.59 13.51 6.83 3.98" />
       <path d="m15.41 6.51-6.82 3.98" />
     </svg>
@@ -2629,26 +2670,76 @@ function ShareIcon() {
 
 /* Lembar berbagi custom (keputusan pemilik 2026-12-12): terbuka
    dari tombol Bagikan di kanan hati pada kartu katalog dan foto
-   detail. Tautan yang dibagikan tampil apa adanya; pengguna yang
-   masuk Akun Kasol membagikan tautan berkode referral miliknya
-   (disebut terang-terangan di lembar ini), yang belum masuk
-   membagikan tautan biasa dan diberi tahu bedanya. Kanalnya
+   detail. Bagikan wajib Akun Kasol seperti favorit: yang belum
+   masuk diarahkan daftar dulu di lembar ini, sesudah masuk tautan
+   berkode referral miliknya tampil apa adanya (disebut
+   terang-terangan di lembar ini) dan langsung bisa dibagikan. Kanalnya
    WhatsApp, Telegram, Facebook, dan X lewat tautan berbagi resmi
    tiap kanal, Salin Tautan lewat clipboard, plus berbagi lewat
    perangkat bila Web Share API tersedia — semua komponen custom,
    tanpa dialog bawaan browser. */
 function ShareModal({
   b,
+  account,
   referralCode,
+  onAuth,
+  go,
   onClose,
+  onShared,
   onCopied,
 }: {
   b: Blueprint;
+  account: Account | null;
   referralCode: string | null;
+  onAuth: (token: string) => void;
+  go: (v: View) => void;
   onClose: () => void;
+  /* Tautan benar-benar dibagikan/disalin: tombol Bagikan blueprint
+     ini jadi keadaan aktif terisi seperti favorit aktif (keadaan
+     sesi tampilan di akar aplikasi). */
+  onShared: () => void;
   onCopied: () => void;
 }) {
   const [copied, setCopied] = useState(false);
+  /* Kode akun login untuk tautan ini. Awalnya dari akun/ringkasan
+     referral yang sudah termuat; bila login tapi kode belum ada,
+     diambil dari server (agregat dashboard mitra lewat
+     api.getMyReferralCode) sebelum tautan bisa dibagikan/disalin.
+     Gagal = keadaan gagal + coba lagi. Tautan polos tidak pernah
+     ditawarkan ke pengguna login, dan kode atribusi undangan orang
+     lain di perangkat tidak pernah dipakai di sini. */
+  const [ownCode, setOwnCode] = useState<string | null>(
+    referralCode?.trim() ? referralCode.trim() : null,
+  );
+  const [codeState, setCodeState] = useState<"ready" | "loading" | "error">(
+    referralCode?.trim() ? "ready" : "loading",
+  );
+  const [codeAttempt, setCodeAttempt] = useState(0);
+  useEffect(() => {
+    if (referralCode?.trim()) {
+      setOwnCode(referralCode.trim());
+      setCodeState("ready");
+    }
+  }, [referralCode]);
+  const loggedIn = !!account;
+  useEffect(() => {
+    if (!loggedIn || ownCode) return;
+    let cancelled = false;
+    setCodeState("loading");
+    api
+      .getMyReferralCode()
+      .then((code) => {
+        if (cancelled) return;
+        setOwnCode(code);
+        setCodeState("ready");
+      })
+      .catch(() => {
+        if (!cancelled) setCodeState("error");
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [loggedIn, ownCode, codeAttempt]);
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key === "Escape") onClose();
@@ -2661,14 +2752,16 @@ function ShareModal({
       document.body.style.overflow = prevOverflow;
     };
   }, [onClose]);
-  const url = shareUrlFor(b.slug, referralCode);
+  const url = ownCode ? shareUrlFor(b.slug, ownCode) : null;
   const text = `${b.title} — ${b.tagline} Lihat blueprint usahanya di Ide Bisnis KasirSolo:`;
   const canNativeShare =
     typeof navigator !== "undefined" && typeof navigator.share === "function";
   const copyLink = async () => {
+    if (!url) return;
     try {
       await navigator.clipboard.writeText(url);
       setCopied(true);
+      onShared();
       onCopied();
       window.setTimeout(() => setCopied(false), 2500);
     } catch {
@@ -2676,8 +2769,10 @@ function ShareModal({
     }
   };
   const nativeShare = async () => {
+    if (!url) return;
     try {
       await navigator.share({ title: b.title, text, url });
+      onShared();
       onClose();
     } catch {
       /* Pengguna membatalkan lembar perangkat — lembar custom
@@ -2692,7 +2787,9 @@ function ShareModal({
     hint: string;
     href?: string;
     onClick?: () => void;
-  }[] = [
+  }[] = !url
+    ? []
+    : [
     ...(canNativeShare
       ? [
           {
@@ -2741,7 +2838,7 @@ function ShareModal({
   return (
     <div className="ws-modal-backdrop pb-safe" onClick={onClose}>
       <div
-        className="ws-modal share-modal"
+        className={`ws-modal share-modal${account ? "" : " favorite-login-modal"}`}
         role="dialog"
         aria-modal="true"
         aria-label={`Bagikan blueprint ${b.title}`}
@@ -2761,25 +2858,37 @@ function ShareModal({
           </button>
         </div>
         <h4>{b.title}</h4>
-        <p className="ws-modal-status">
-          {referralCode ? (
-            <>
+        {!account ? (
+          <>
+            {/* Belum masuk/daftar diarahkan daftar Akun Kasol dulu
+                (keputusan pemilik 2026-12-14) supaya tautan
+                berbaginya membawa kode referral miliknya; sesudah
+                daftar/masuk lembar ini langsung berubah jadi
+                tautan berkode akun itu, tanpa pindah halaman. */}
+            <p className="ws-modal-status">
+              <b>Daftar Akun Kasol dulu supaya tautanmu membawa kodemu.</b>{" "}
+              Yang membuka tautan berkodemu dapat diskon 5% untuk
+              pembelian pertamanya, dan kamu dapat fee referral dari
+              item terverifikasi yang memakai kodemu — fee mitra
+              bertingkat 8%, 10%, sampai 15% mengikuti item
+              terverifikasi bulan berjalan, pengguna biasa 8% tetap.
+              Sudah punya akun? Pindah ke tab Masuk saja.
+            </p>
+            <KasolLogin onAuth={onAuth} go={go} initialTab="daftar" />
+          </>
+        ) : (
+          <>
+        {ownCode && url ? (
+          <>
+            <p className="ws-modal-status">
               Kamu sedang masuk Akun Kasol, jadi tautan ini otomatis membawa
-              kode referralmu <b>{referralCode}</b> — pembelian lewat tautan
+              kode referralmu <b>{ownCode}</b> — pembelian lewat tautan
               ini tercatat dengan kodemu, dan pembeli dapat diskon 5%
               untuk pembelian pertamanya. Fee referral mitra bertingkat
               8%, 10%, sampai 15% mengikuti item terverifikasi bulan
               berjalan — pantau tier dan feemu di Blueprint Saya.
-            </>
-          ) : (
-            <>
-              Kamu belum masuk Akun Kasol, jadi tautan ini dibagikan tanpa
-              kode referral. Masuk dulu kalau mau berbagi dengan kode
-              referralmu.
-            </>
-          )}
-        </p>
-        <span className="share-link-box">{url}</span>
+            </p>
+            <span className="share-link-box">{url}</span>
         <div className="share-channels">
           {channels.map((c) =>
             c.href ? (
@@ -2789,6 +2898,7 @@ function ShareModal({
                 href={c.href}
                 target="_blank"
                 rel="noreferrer"
+                onClick={onShared}
               >
                 <span className={`share-channel-badge ${c.badgeClass}`} aria-hidden="true">
                   {c.badge}
@@ -2841,6 +2951,31 @@ function ShareModal({
             </span>
           </button>
         </div>
+          </>
+        ) : codeState === "error" ? (
+          <>
+            <p className="ws-modal-status" role="alert">
+              <b>Kode referral akunmu lagi gagal dimuat.</b> Tautan
+              bagikanmu harus membawa kodemu sendiri, jadi belum bisa
+              dibagikan atau disalin sekarang — kami tidak membagikan
+              tautan tanpa kode untuk akun yang sudah masuk.
+            </p>
+            <button
+              type="button"
+              className="btn btn-deep"
+              onClick={() => setCodeAttempt((n) => n + 1)}
+            >
+              Coba lagi
+            </button>
+          </>
+        ) : (
+          <p className="ws-modal-status" role="status">
+            Mengambil kode referral akunmu dari server supaya tautan
+            bagikanmu membawa kodemu…
+          </p>
+        )}
+          </>
+        )}
       </div>
     </div>
   );
@@ -2867,6 +3002,42 @@ function HeartIcon({ filled }: { filled?: boolean }) {
   );
 }
 
+/* Harga ringkas gaya poster iklan (Rp15rb) dari harga katalog
+   dinamis; nominal yang tidak bulat ribuan tampil utuh. */
+function rupiahShort(n: number): string {
+  return n >= 1000 && n < 1000000 && n % 1000 === 0
+    ? `Rp${n / 1000}rb`
+    : rupiah(n);
+}
+
+/* CTA "Tanya dulu via WhatsApp" berkode IDEBISNIS untuk pengunjung
+   yang ragu (usulan perbaikan halaman 2026-12-14): nomor admin
+   dibaca dari sumber kontak yang sama dengan konfirmasi pembayaran
+   (api.getPaymentMethods), tidak hardcode; tombol disembunyikan
+   selama nomornya belum tersedia. Ditempatkan di footer dan
+   checkout, tidak melayang menabrak tombol Asisten Ide Bisnis. */
+function AskAdminWhatsapp() {
+  const paymentMethods = useQuery({
+    queryKey: ["payment-methods"],
+    queryFn: () => api.getPaymentMethods({}),
+    staleTime: 60_000,
+  });
+  const adminWhatsapp = paymentMethods.data?.adminWhatsapp ?? null;
+  if (!adminWhatsapp) return null;
+  return (
+    <a
+      className="btn btn-wa ask-wa-btn"
+      href={`https://wa.me/${adminWhatsapp}?text=${encodeURIComponent(
+        "Halo admin, saya mau tanya dulu soal blueprint Ide Bisnis sebelum beli. [IDEBISNIS]",
+      )}`}
+      target="_blank"
+      rel="noreferrer"
+    >
+      Tanya dulu via WhatsApp
+    </a>
+  );
+}
+
 function BlueprintCard({
   b,
   go,
@@ -2877,6 +3048,8 @@ function BlueprintCard({
   favorite,
   favoriteNeedsLogin,
   onToggleFavorite,
+  shared,
+  shareNeedsLogin,
   onShare,
 }: {
   b: Blueprint;
@@ -2890,10 +3063,14 @@ function BlueprintCard({
      favoritnya baru tersimpan sesudah login. */
   favoriteNeedsLogin?: boolean;
   onToggleFavorite?: (slug: string) => void;
-  /* Bagikan (keputusan pemilik 2026-12-12): ikon 1:1 di kanan
-     hati membuka lembar berbagi custom; pengguna yang masuk
-     membagikan tautan berkode referralnya, yang belum masuk
-     membagikan tautan biasa. */
+  /* Bagikan sama seperti favorit (keputusan pemilik 2026-12-14):
+     ikon 1:1 seukuran hati di kanan hati membuka lembar berbagi
+     custom; wajib Akun Kasol — belum masuk diarahkan daftar dulu,
+     sudah masuk langsung berbagi tautan berkode referralnya.
+     Sesudah tautan dibagikan/disalin tombolnya aktif terisi
+     seperti favorit aktif (keadaan sesi tampilan). */
+  shared?: boolean;
+  shareNeedsLogin?: boolean;
   onShare?: (slug: string) => void;
 }) {
   /* Kartu katalog dikelompokkan per konteks (keputusan pemilik
@@ -3010,16 +3187,29 @@ function BlueprintCard({
         {onShare && (
           <button
             type="button"
-            className="card-share"
-            aria-label={`Bagikan blueprint ${b.title}`}
+            className={`card-share${shared ? " on" : ""}`}
+            aria-pressed={!!shared}
+            aria-label={
+              shared
+                ? `Bagikan lagi blueprint ${b.title} — tautan sudah dibagikan`
+                : shareNeedsLogin
+                  ? `Bagikan blueprint ${b.title} — daftar Akun Kasol dulu`
+                  : `Bagikan blueprint ${b.title}`
+            }
             aria-haspopup="dialog"
-            data-tooltip="Bagikan"
+            data-tooltip={
+              shared
+                ? "Sudah dibagikan — bagikan lagi"
+                : shareNeedsLogin
+                  ? "Bagikan — daftar dulu"
+                  : "Bagikan"
+            }
             onClick={(e) => {
               e.stopPropagation();
               onShare(b.slug);
             }}
           >
-            <ShareIcon />
+            <ShareIcon filled={shared} />
           </button>
         )}
       </div>
@@ -3040,7 +3230,17 @@ function BlueprintCard({
           {b.title}
         </button>
       </h4>
-      <p>{b.tagline}</p>
+      {/* Deskripsi kartu dipotong line-clamp di CSS (3 baris
+          desktop, 2 baris HP) supaya kartu sebaris sama tinggi;
+          teks tagline utuh tetap di DOM ini untuk teknologi
+          bantu dan tampil penuh di halaman detail. */}
+      <p className="card-desc">{b.tagline}</p>
+      {isFreeBlueprint(entry) && (
+        <p className="card-free-note">
+          Mulai dari yang <span className="free-text">gratis</span>. Baca Bab
+          1–2 dulu, bayar hanya kalau lanjut.
+        </p>
+      )}
       <div className="card-block">
         <span className="card-block-label">Isi &amp; pilihan paket</span>
         <ul className="card-contents">
@@ -3062,6 +3262,20 @@ function BlueprintCard({
           )}
         </ul>
       </div>
+      {/* Preview Bab 1–2 pintu masuk (usulan 2026-12-14): aksi
+          pertama di kartu sebelum masuk detail/beli; kliknya tidak
+          ikut membuka detail kartu. */}
+      <button
+        type="button"
+        className="card-preview-btn"
+        aria-label={`Baca preview gratis Bab 1–2 blueprint ${b.title}`}
+        onClick={(e) => {
+          e.stopPropagation();
+          go({ name: "learn", slug: b.slug, chapter: 0 });
+        }}
+      >
+        Baca Preview <span className="free-text">Gratis</span> Bab 1–2 →
+      </button>
     </article>
   );
 }
@@ -3076,6 +3290,7 @@ function Home({
   onToggleCompare,
   favoriteSlugs,
   onToggleFavorite,
+  sharedSlugs,
   onShare,
 }: {
   go: (v: View) => void;
@@ -3087,6 +3302,7 @@ function Home({
   onToggleCompare: (slug: string) => void;
   favoriteSlugs: string[];
   onToggleFavorite: (slug: string) => void;
+  sharedSlugs: string[];
   onShare: (slug: string) => void;
 }) {
   const [q, setQ] = useState("");
@@ -3124,6 +3340,8 @@ function Home({
     staleTime: 30_000,
     refetchInterval: 60_000,
   });
+  const entryFor = (slug: string) =>
+    homeCatalog.data?.entries.find((e) => e.websiteSlug === slug) ?? null;
   const featured = (() => {
     const flagged = BLUEPRINTS.filter((b) => b.featured);
     if (!homeCatalog.data?.reachable) return flagged.slice(0, 3);
@@ -3131,14 +3349,44 @@ function Home({
       ...flagged,
       ...allBlueprints().filter((b) => !flagged.some((f) => f.slug === b.slug)),
     ];
-    const entryFor = (slug: string) =>
-      homeCatalog.data?.entries.find((e) => e.websiteSlug === slug) ?? null;
     const free = pool.find((b) => isFreeBlueprint(entryFor(b.slug)));
+    /* Baris pertama unggulan: satu kartu gratis + blueprint
+       berbayar termurah duluan (usulan 2026-12-14); seri harga
+       unggulan ditandai menang, lalu urutan asal. */
     const paid = pool
-      .filter((b) => b.slug !== free?.slug && !isFreeBlueprint(entryFor(b.slug)))
-      .slice(0, free ? 2 : 3);
+      .map((b, i) => ({ b, i, price: cheapestPrice(entryFor(b.slug)) }))
+      .filter(({ b }) => b.slug !== free?.slug && !isFreeBlueprint(entryFor(b.slug)))
+      .sort(
+        (a, z) =>
+          a.price - z.price ||
+          Number(z.b.featured ?? false) - Number(a.b.featured ?? false) ||
+          a.i - z.i,
+      )
+      .slice(0, free ? 2 : 3)
+      .map(({ b }) => b);
     return free ? [free, ...paid] : paid;
   })();
+  /* Blueprint berbayar termurah dari katalog dinamis untuk janji
+     harga hero/CTA (usulan 2026-12-14); katalog belum termuat =
+     null, hero tampil jujur tanpa angka harga karangan. Preview
+     gratis diarahkan ke kartu gratis unggulan, kalau tidak ada ke
+     blueprint termurah, terakhir unggulan pertama. */
+  const cheapest = (() => {
+    if (!homeCatalog.data?.reachable) return null;
+    let best: { slug: string; price: number } | null = null;
+    for (const b of allBlueprints()) {
+      const price = cheapestPrice(entryFor(b.slug));
+      if (price > 0 && Number.isFinite(price) && (!best || price < best.price))
+        best = { slug: b.slug, price };
+    }
+    return best;
+  })();
+  const previewSlug =
+    featured.find((b) => isFreeBlueprint(entryFor(b.slug)))?.slug ??
+    cheapest?.slug ??
+    featured[0]?.slug ??
+    null;
+
   const myOrder = orders.find((o) => o.status === "terverifikasi") ?? orders[0];
   const mockB = myOrder ? bySlug(myOrder.blueprintSlug) : (BLUEPRINTS[0] as Blueprint);
 
@@ -3152,14 +3400,56 @@ function Home({
       <div className="hero">
         <div>
           <span className="eyebrow">Blueprint bisnis siap jalan</span>
+          {/* Layar pertama selaras janji iklan (usulan perbaikan
+              halaman 2026-12-14): judul poster yang sama, harga
+              termurah dari katalog dinamis (bukan hardcode), CTA
+              blueprint termurah + preview gratis sebelum pencarian. */}
           <h1 className="big">
-            Punya modal, bingung mulai usaha apa? <span className="hl">Ini jalannya.</span>
+            Modal Receh, <span className="hl">Peluangnya Tebal</span>
           </h1>
           <p className="lead">
-            Bukan sekadar ide. Setiap blueprint berisi riset, hitungan modal, SOP, sampai
-            checklist eksekusi — jumlah babnya mengikuti konteks usahanya, dipelajari
-            langsung di web, nempel ke Akun Kasol kamu.
+            Blueprint bisnis siap pakai: materi belajar + Template SOP +
+            kalkulator modal &amp; HPP.{" "}
+            {cheapest ? (
+              <>
+                Mulai <b>{rupiahShort(cheapest.price)}</b>, belajar langsung
+                dari HP.
+              </>
+            ) : (
+              "Belajar langsung dari HP, harga tiap paket tampil di katalog."
+            )}
           </p>
+          {cheapest && (
+            <span className="hero-price-badge">
+              Mulai <b>{rupiahShort(cheapest.price)}</b>
+            </span>
+          )}
+          <div className="hero-cta-row">
+            <button
+              type="button"
+              className="btn btn-lime"
+              onClick={() =>
+                cheapest
+                  ? go({ name: "detail", slug: cheapest.slug })
+                  : go({ name: "catalog" })
+              }
+            >
+              {cheapest
+                ? `Lihat Blueprint ${rupiahShort(cheapest.price)}`
+                : "Lihat Blueprint"}
+            </button>
+            <button
+              type="button"
+              className="btn btn-ghost"
+              onClick={() =>
+                previewSlug
+                  ? go({ name: "learn", slug: previewSlug, chapter: 0 })
+                  : go({ name: "catalog" })
+              }
+            >
+              Baca Preview <span className="free-text">Gratis</span>
+            </button>
+          </div>
           <form className="searchbar" onSubmit={heroSearch} noValidate>
             <SearchField
               value={q}
@@ -3228,7 +3518,7 @@ function Home({
         </p>
         <div className="grid3">
           {featured.map((b) => (
-            <BlueprintCard key={b.slug} b={b} go={go} active={activeSlugs.has(b.slug)} compareSelected={compareSlugs.includes(b.slug)} onToggleCompare={onToggleCompare} favorite={favoriteSlugs.includes(b.slug)} favoriteNeedsLogin={!account} onToggleFavorite={onToggleFavorite} onShare={onShare} />
+            <BlueprintCard key={b.slug} b={b} go={go} active={activeSlugs.has(b.slug)} compareSelected={compareSlugs.includes(b.slug)} onToggleCompare={onToggleCompare} favorite={favoriteSlugs.includes(b.slug)} favoriteNeedsLogin={!account} onToggleFavorite={onToggleFavorite} shared={sharedSlugs.includes(b.slug)} shareNeedsLogin={!account} onShare={onShare} />
           ))}
         </div>
         <div style={{ textAlign: "center", marginTop: 20 }}>
@@ -3597,6 +3887,7 @@ function Catalog({
   onToggleCompare,
   favoriteSlugs,
   onToggleFavorite,
+  sharedSlugs,
   onShare,
 }: {
   go: (v: View) => void;
@@ -3609,6 +3900,7 @@ function Catalog({
   onToggleCompare: (slug: string) => void;
   favoriteSlugs: string[];
   onToggleFavorite: (slug: string) => void;
+  sharedSlugs: string[];
   onShare: (slug: string) => void;
 }) {
   /* Filter bertahan di cache halaman: kembali dari detail ke
@@ -3934,6 +4226,8 @@ function Catalog({
                   favorite={favoriteSlugs.includes(b.slug)}
                   favoriteNeedsLogin={!account}
                   onToggleFavorite={onToggleFavorite}
+                  shared={sharedSlugs.includes(b.slug)}
+                  shareNeedsLogin={!account}
                   onShare={onShare}
                 />
               ))}
@@ -4867,6 +5161,8 @@ function Detail({
   favorite,
   favoriteNeedsLogin,
   onToggleFavorite,
+  shared,
+  shareNeedsLogin,
   onShare,
 }: {
   b: Blueprint;
@@ -4889,9 +5185,13 @@ function Detail({
   favorite?: boolean;
   favoriteNeedsLogin?: boolean;
   onToggleFavorite?: (slug: string) => void;
-  /* Bagikan sama seperti kartu katalog (keputusan pemilik
-     2026-12-12): ikon 1:1 di kanan hati pada foto detail membuka
-     lembar berbagi yang sama. */
+  /* Bagikan sama seperti kartu katalog + favorit (keputusan
+     pemilik 2026-12-14): ikon 1:1 seukuran hati di kanan hati pada
+     foto detail membuka lembar berbagi yang sama; wajib Akun
+     Kasol (belum masuk daftar dulu), aktif terisi sesudah tautan
+     dibagikan/disalin. */
+  shared?: boolean;
+  shareNeedsLogin?: boolean;
   onShare?: (slug: string) => void;
 }) {
   /* Tab Isi Blueprint (keputusan pemilik 2026-12-11): "Materi"
@@ -4967,8 +5267,11 @@ function Detail({
           <h1 className="big" style={{ fontSize: "clamp(22px,3vw,31px)" }}>
             {b.title}
           </h1>
+          {/* Tagline utuh tampil penuh di detail (di kartu katalog
+              deskripsinya dipotong line-clamp, keputusan pemilik
+              2026-12-14), diikuti deskripsi lengkapnya. */}
           <p className="lead">
-            {b.desc} {chapterRationaleFor(b)}
+            {b.tagline} {b.desc} {chapterRationaleFor(b)}
           </p>
           <div className="stat-grid">
             <div className="stat">
@@ -5039,19 +5342,63 @@ function Detail({
             {onShare && (
               <button
                 type="button"
-                className="card-share"
-                aria-label={`Bagikan blueprint ${b.title}`}
+                className={`card-share${shared ? " on" : ""}`}
+                aria-pressed={!!shared}
+                aria-label={
+                  shared
+                    ? `Bagikan lagi blueprint ${b.title} — tautan sudah dibagikan`
+                    : shareNeedsLogin
+                      ? `Bagikan blueprint ${b.title} — daftar Akun Kasol dulu`
+                      : `Bagikan blueprint ${b.title}`
+                }
                 aria-haspopup="dialog"
-                data-tooltip="Bagikan"
+                data-tooltip={
+                  shared
+                    ? "Sudah dibagikan — bagikan lagi"
+                    : shareNeedsLogin
+                      ? "Bagikan — daftar dulu"
+                      : "Bagikan"
+                }
                 onClick={() => onShare(b.slug)}
               >
-                <ShareIcon />
+                <ShareIcon filled={shared} />
               </button>
             )}
           </div>
         </div>
         <div className="detail-package-panel">
           <span className="eyebrow">Pilih paket</span>
+          {/* Isi paket konkret 3 baris (usulan 2026-12-14): angka
+              bab/Template SOP dari data blueprint ini sendiri;
+              baris Template/aplikasi hanya tampil bila paketnya
+              memang dijual untuk blueprint ini. */}
+          <ul className="package-contents">
+            <li>
+              <span className="tick" aria-hidden="true">✓</span>
+              <span>{chapters.length} bab materi langkah demi langkah</span>
+            </li>
+            {!isPackageHidden(entry, "blueprint_app_template") ? (
+              <li>
+                <span className="tick" aria-hidden="true">✓</span>
+                <span>
+                  {templateSet.documents.length} Template SOP siap pakai dan
+                  bisa diedit <small>(di paket +Template SOP)</small>
+                </span>
+              </li>
+            ) : !isPackageHidden(entry, "blueprint_app") ? (
+              <li>
+                <span className="tick" aria-hidden="true">✓</span>
+                <span>
+                  Aplikasi {b.appName} untuk operasional usaha{" "}
+                  <small>(di paket bundle)</small>
+                </span>
+              </li>
+            ) : null}
+            <li>
+              <span className="tick" aria-hidden="true">✓</span>
+              <span>Kalkulator modal, HPP, dan balik modal</span>
+            </li>
+          </ul>
           <div style={{ display: "grid", gap: 8, marginTop: 10 }} role="radiogroup" aria-label="Pilihan paket">
             {availablePackages(entry).map((p) => {
               const price = priceFor(p.id);
@@ -5101,6 +5448,25 @@ function Detail({
               );
             })}
           </div>
+          {/* Preview Bab 1–2 aksi pertama sebelum beli (usulan
+              2026-12-14); pemilik paket aktif tetap Lanjut Belajar,
+              blueprint gratis tetap Buka Materi Gratis. */}
+          {!active && !templateActive && !(freeBlueprint && pkg === "blueprint") && (
+            <>
+              <button
+                type="button"
+                className="btn btn-free"
+                style={{ width: "100%", marginTop: 10 }}
+                onClick={() => go({ name: "learn", slug: b.slug, chapter: 0 })}
+              >
+                Baca Preview Gratis Bab 1–2 →
+              </button>
+              <p className="preview-note">
+                Preview Bab 1–2 <span className="free-text">gratis</span>.
+                Tanpa kartu kredit, tanpa wajib beli.
+              </p>
+            </>
+          )}
           {templateActive && pkg === "blueprint_app_template" ? (
             <button
               type="button"
@@ -11489,6 +11855,25 @@ function Checkout({
           <span className="fdot">2</span>Bayar
         </span>
       </div>
+      {/* Langkah bayar ditampilkan sebelum checkout (usulan
+          2026-12-14): 3 langkah saja, bukti bisa menyusul sesudah
+          pesanan dibuat, akses tidak dijanjikan instan karena
+          verifikasi manual. */}
+      <div className="panel checkout-steps">
+        <h4>Cara bayarnya, 3 langkah</h4>
+        <ol>
+          <li>Pilih blueprint dan paketmu di halaman ini.</li>
+          <li>Bayar QRIS/transfer sesuai total bayar di ringkasan pesananmu.</li>
+          <li>Akses terbuka sesudah admin memverifikasi pembayaranmu.</li>
+        </ol>
+        <p className="sub" style={{ marginBottom: 0 }}>
+          Bukti bayar bisa diunggah sesudah pesanan dibuat, dari HP, di
+          halaman Blueprint Saya. Admin memverifikasi manual, jadi akses
+          terbuka sesudah terverifikasi, bukan instan. Masih ragu? Tanya
+          dulu sebelum bayar.
+        </p>
+        <AskAdminWhatsapp />
+      </div>
       <form onSubmit={submit} className="cols" noValidate>
         <div style={{ display: "grid", gap: 18 }}>
           <div className="panel">
@@ -12496,7 +12881,50 @@ function ReferralCard({
 }: {
   referral: NonNullable<State["referral"]>;
 }) {
+  /* Dashboard mitra di tab Referral yang sudah ada (keputusan
+     pemilik 2026-12-14, bukan tab dobel): kode + tautan berkode,
+     status mitra/pengguna biasa, tier bulan berjalan, item bulan
+     ini + sisa ke tier berikut, fee bulan ini + siap cair,
+     riwayat item. Semua angka dari agregat server
+     (referral_stats); belum terbaca tampil — jujur, tidak
+     dikarang. Pencairan tetap di portal mitra, tanpa tombol cair
+     di sini. */
   const [copied, setCopied] = useState<"code" | "link" | null>(null);
+  /* Kode akun ini: dari ringkasan referral bila sudah termuat, bila
+     kosong diambil dari server (agregat yang sama lewat
+     api.getMyReferralCode). Tautan dashboard tidak pernah polos:
+     belum ada kode = memuat/gagal + coba lagi, tanpa tombol bagikan. */
+  const [ownCode, setOwnCode] = useState<string>(
+    referral.code.trim() ? referral.code.trim() : "",
+  );
+  const [codeState, setCodeState] = useState<"ready" | "loading" | "error">(
+    referral.code.trim() ? "ready" : "loading",
+  );
+  const [codeAttempt, setCodeAttempt] = useState(0);
+  useEffect(() => {
+    if (referral.code.trim()) {
+      setOwnCode(referral.code.trim());
+      setCodeState("ready");
+    }
+  }, [referral.code]);
+  useEffect(() => {
+    if (ownCode) return;
+    let cancelled = false;
+    setCodeState("loading");
+    api
+      .getMyReferralCode()
+      .then((code) => {
+        if (cancelled) return;
+        setOwnCode(code);
+        setCodeState("ready");
+      })
+      .catch(() => {
+        if (!cancelled) setCodeState("error");
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [ownCode, codeAttempt]);
   const copy = async (kind: "code" | "link", value: string) => {
     try {
       await navigator.clipboard.writeText(value);
@@ -12506,13 +12934,44 @@ function ReferralCard({
       setCopied(null);
     }
   };
-  const link = `${PUBLIC_SITE_URL}/?ref=${encodeURIComponent(referral.code)}`;
+  const hasCode = ownCode.length > 0;
+  const link = hasCode
+    ? `${PUBLIC_SITE_URL}/?ref=${encodeURIComponent(ownCode)}`
+    : null;
+  const shareLink = async () => {
+    if (!link) return;
+    if (typeof navigator !== "undefined" && typeof navigator.share === "function") {
+      try {
+        await navigator.share({
+          title: "Ide Bisnis by KasirSolo",
+          text: "Lihat blueprint bisnis siap pakai di Ide Bisnis KasirSolo:",
+          url: link,
+        });
+        return;
+      } catch {
+        /* dibatalkan pengguna — jatuh ke salin tautan */
+      }
+    }
+    void copy("link", link);
+  };
   const sales = referral.verifiedSales;
   const monthItems = referral.monthItems;
-  const tierStart =
-    referral.tier === 3 ? 51 : referral.tier === 2 ? 11 : 0;
+  const isMitra = referral.isMitra;
+  const tierName =
+    referral.tierName ??
+    (referral.tier === 3
+      ? "Gold"
+      : referral.tier === 2
+        ? "Silver"
+        : referral.tier === 1
+          ? "Bronze"
+          : null);
+  const tierStart = referral.tier === 3 ? 51 : referral.tier === 2 ? 11 : 0;
   const progressPct =
-    monthItems !== null && referral.nextTierAt !== null
+    isMitra &&
+    monthItems !== null &&
+    referral.nextTierAt !== null &&
+    referral.nextTierAt > tierStart
       ? Math.min(
           100,
           Math.round(
@@ -12521,10 +12980,22 @@ function ReferralCard({
           ),
         )
       : null;
+  const itemsToNextTier =
+    isMitra && monthItems !== null && referral.nextTierAt !== null
+      ? Math.max(0, referral.nextTierAt - monthItems)
+      : null;
   const readyForPayout =
     referral.feeReady !== null && referral.feeReady >= referral.payoutMin;
+  const payoutDay = isMitra ? 7 : 14;
+  const payoutDueLabel = referral.payoutDueDate
+    ? new Date(`${referral.payoutDueDate}T00:00:00`).toLocaleDateString(
+        "id-ID",
+        { day: "numeric", month: "long", year: "numeric" },
+      )
+    : null;
+  const history = referral.history;
   return (
-    <section className="ref-card" aria-label="Program referral saya">
+    <section className="ref-card" aria-label="Dashboard mitra dan referral saya">
       <div className="ref-head">
         <span className="ref-head-icon" aria-hidden="true">
           <svg
@@ -12542,10 +13013,18 @@ function ReferralCard({
             <circle cx="17.5" cy="17.5" r="2.5" />
           </svg>
         </span>
-        <h4>Program Referral</h4>
-        {referral.statsAvailable && referral.tier !== null ? (
+        <h4>Dashboard Mitra</h4>
+        <span className={`ref-status-badge${isMitra ? " mitra" : ""}`}>
+          {isMitra === null
+            ? "Status mitra —"
+            : isMitra
+              ? "Mitra KasirSolo"
+              : "Pengguna biasa · fee 8% tetap"}
+        </span>
+        {referral.statsAvailable && tierName !== null ? (
           <span className="ref-tier-badge">
-            Tier {referral.tier} · Fee {referral.tierPct}%
+            Tier {tierName}
+            {referral.tierPct !== null ? ` · Fee ${referral.tierPct}%` : ""}
           </span>
         ) : (
           <span className="ref-tier-badge">Fee 8% · 10% · 15%</span>
@@ -12556,27 +13035,70 @@ function ReferralCard({
         pembelian pertamanya, dan setiap item terverifikasi yang memakai
         kodemu menghasilkan fee untukmu.
       </p>
-      <div className="ref-code-row">
-        <span className="ref-code" aria-label={`Kode referral kamu ${referral.code}`}>
-          {referral.code}
-        </span>
-        <div className="ref-code-actions">
-          <button
-            type="button"
-            className="btn btn-deep btn-sm"
-            onClick={() => void copy("code", referral.code)}
-          >
-            {copied === "code" ? "Kode tersalin ✓" : "Salin kode"}
-          </button>
-          <button
-            type="button"
-            className="btn btn-ghost btn-sm"
-            onClick={() => void copy("link", link)}
-          >
-            {copied === "link" ? "Tautan tersalin ✓" : "Salin tautan referral"}
-          </button>
+      {hasCode && link ? (
+        <>
+          <div className="ref-code-row">
+            <span className="ref-code" aria-label={`Kode referral kamu ${ownCode}`}>
+              {ownCode}
+            </span>
+            <div className="ref-code-actions">
+              <button
+                type="button"
+                className="btn btn-deep btn-sm"
+                onClick={() => void copy("code", ownCode)}
+              >
+                {copied === "code" ? "Kode tersalin ✓" : "Salin kode"}
+              </button>
+              <button
+                type="button"
+                className="btn btn-ghost btn-sm"
+                onClick={() => void copy("link", link)}
+              >
+                {copied === "link" ? "Tautan tersalin ✓" : "Salin tautan referral"}
+              </button>
+              <button
+                type="button"
+                className="btn btn-lime btn-sm"
+                onClick={() => void shareLink()}
+              >
+                Bagikan tautan
+              </button>
+            </div>
+          </div>
+          <div className="ref-share-row">
+            <span className="ref-share-link">{link}</span>
+          </div>
+        </>
+      ) : (
+        <div className="ref-unavailable" role="note">
+          {codeState === "error" ? (
+            <>
+              <b>Kode referral akunmu lagi gagal dimuat.</b>
+              <p>
+                Tautan berbagimu harus membawa kodemu sendiri, jadi
+                belum bisa dibagikan atau disalin sekarang — kami tidak
+                mengarang kode dan tidak membagikan tautan tanpa kode
+                untuk akun yang sudah masuk.
+              </p>
+              <button
+                type="button"
+                className="btn btn-deep btn-sm"
+                onClick={() => setCodeAttempt((n) => n + 1)}
+              >
+                Coba lagi
+              </button>
+            </>
+          ) : (
+            <>
+              <b>Mengambil kode referral akunmu…</b>
+              <p>
+                Sebentar ya — tautan berbagimu tampil begitu kodemu
+                terbaca dari server.
+              </p>
+            </>
+          )}
         </div>
-      </div>
+      )}
       <div className="ref-tiers" role="list" aria-label="Tingkatan fee referral">
         {REFERRAL_TIER_ROWS.map((row) => (
           <div
@@ -12599,71 +13121,160 @@ function ReferralCard({
           </div>
         ))}
       </div>
-      {referral.statsAvailable && sales !== null ? (
-        <>
-          {referral.nextTierAt !== null && progressPct !== null && monthItems !== null ? (
-            <div className="ref-progress">
-              <div className="ref-progress-row">
-                <span>
-                  {monthItems} dari {referral.nextTierAt} item bulan ini
-                  menuju tier berikutnya
-                </span>
-                <b>{progressPct}%</b>
-              </div>
-              <div
-                className="bar"
-                role="progressbar"
-                aria-valuenow={progressPct}
-                aria-valuemin={0}
-                aria-valuemax={100}
-                aria-label={`Progress menuju tier berikutnya ${progressPct} persen`}
-              >
-                <i style={{ width: `${progressPct}%` }} />
-              </div>
-            </div>
-          ) : (
-            <p className="ref-note">
-              Tier bulan ini ditentukan item terverifikasi bulan berjalan;
-              persen tier finalnya berlaku ke semua item bulan ini.
-            </p>
-          )}
-          <div className="ref-stats">
-            <div className="ref-stat">
-              <span>Penjualan terverifikasi</span>
-              <b>{sales}</b>
-            </div>
-            <div className="ref-stat">
-              <span>Fee terkumpul</span>
-              <b>{referral.feeAccrued !== null ? rupiah(referral.feeAccrued) : "—"}</b>
-            </div>
-            <div className="ref-stat">
-              <span>Fee belum siap cair</span>
-              <b>{referral.feePending !== null ? rupiah(referral.feePending) : "—"}</b>
-            </div>
+      {isMitra === false && (
+        <p className="ref-note">
+          Kamu pengguna biasa: fee-mu Bronze 8% tetap, berapa pun item
+          terverifikasi bulan ini. Tier Silver 10% dan Gold 15% khusus
+          mitra.
+        </p>
+      )}
+      {progressPct !== null && monthItems !== null && referral.nextTierAt !== null ? (
+        <div className="ref-progress">
+          <div className="ref-progress-row">
+            <span>
+              {monthItems} dari {referral.nextTierAt} item bulan ini
+              menuju tier berikutnya
+            </span>
+            <b>{progressPct}%</b>
           </div>
-          <div className="ref-fee-hero">
-            <span>Fee siap cair</span>
-            <b className="ref-fee-value">
-              {referral.feeReady !== null ? rupiah(referral.feeReady) : "—"}
-            </b>
-            <p>
-              {referral.feeReady === null
-                ? "Rincian fee siap cair lagi belum bisa ditampilkan."
-                : readyForPayout
-                  ? `Sudah mencapai minimal pencairan ${rupiah(referral.payoutMin)} — ajukan dari portal mitra, cair maksimal tanggal 7 bulan berikutnya untuk mitra (tanggal 14 untuk pengguna biasa).`
-                  : `Pencairan diajukan dari portal mitra bila fee siap sudah mencapai minimal ${rupiah(referral.payoutMin)}.`}
-            </p>
+          <div
+            className="bar"
+            role="progressbar"
+            aria-valuenow={progressPct}
+            aria-valuemin={0}
+            aria-valuemax={100}
+            aria-label={`Progress menuju tier berikutnya ${progressPct} persen`}
+          >
+            <i style={{ width: `${progressPct}%` }} />
           </div>
-        </>
+        </div>
+      ) : isMitra && tierName === "Gold" ? (
+        <p className="ref-note">
+          Kamu di tier Gold bulan ini — tier tertinggi. Persen tier final
+          berlaku ke semua item terverifikasi bulan ini.
+        </p>
       ) : (
+        <p className="ref-note">
+          Tier bulan ini ditentukan item terverifikasi bulan berjalan;
+          persen tier finalnya berlaku ke semua item bulan ini.
+        </p>
+      )}
+      <div className="ref-stats">
+        <div className="ref-stat">
+          <span>Item terverifikasi bulan ini</span>
+          <b>{monthItems !== null ? monthItems : "—"}</b>
+        </div>
+        <div className="ref-stat">
+          <span>Sisa ke tier berikut</span>
+          <b>
+            {isMitra === false
+              ? "— khusus mitra"
+              : tierName === "Gold"
+                ? "Tier tertinggi"
+                : itemsToNextTier !== null
+                  ? `${itemsToNextTier} item lagi`
+                  : "—"}
+          </b>
+        </div>
+        <div className="ref-stat">
+          <span>Fee bulan ini</span>
+          <b>
+            {referral.feeThisMonth !== null
+              ? rupiah(referral.feeThisMonth)
+              : "—"}
+          </b>
+        </div>
+        <div className="ref-stat">
+          <span>Item terverifikasi total</span>
+          <b>{sales !== null ? sales : "—"}</b>
+        </div>
+        <div className="ref-stat">
+          <span>Fee terkumpul total</span>
+          <b>{referral.feeAccrued !== null ? rupiah(referral.feeAccrued) : "—"}</b>
+        </div>
+        <div className="ref-stat">
+          <span>Fee belum siap cair</span>
+          <b>{referral.feePending !== null ? rupiah(referral.feePending) : "—"}</b>
+        </div>
+      </div>
+      <div className="ref-fee-hero">
+        <span>Total fee siap cair</span>
+        <b className="ref-fee-value">
+          {referral.feeReady !== null ? rupiah(referral.feeReady) : "—"}
+        </b>
+        <p>
+          {referral.feeReady === null
+            ? "Rincian fee siap cair lagi belum bisa ditampilkan — kosongnya angka ini bukan berarti nol."
+            : readyForPayout
+              ? `Sudah mencapai minimal pencairan ${rupiah(referral.payoutMin)} — ajukan dari portal mitra, cair maksimal tanggal ${payoutDay} bulan berikutnya${payoutDueLabel ? ` (jadwalmu ${payoutDueLabel})` : ""}.`
+              : `Pencairan diajukan dari portal mitra bila fee siap sudah mencapai minimal ${rupiah(referral.payoutMin)}, cair maksimal tanggal ${payoutDay} bulan berikutnya${payoutDueLabel ? ` (jadwalmu ${payoutDueLabel})` : ""}.`}
+        </p>
+      </div>
+      {!referral.statsAvailable && (
         <div className="ref-unavailable" role="note">
-          <b>Angka penjualan & fee referralmu lagi belum bisa ditampilkan.</b>
+          <b>Angka item &amp; fee referralmu lagi belum bisa ditampilkan.</b>
           <p>
-            Jumlah penjualan, tier kamu saat ini, dan fee-mu akan tampil
-            di sini — kosongnya angka ini bukan berarti nol. Kodemu tetap
+            Jumlah item, tier kamu saat ini, dan fee-mu akan tampil di
+            sini — kosongnya angka ini bukan berarti nol. Kodemu tetap
             aktif: pembelian terverifikasi lewat kodemu tetap tercatat
             dan fee-nya tetap dihitung untukmu.
           </p>
+        </div>
+      )}
+      <div className="ref-history">
+        <h5>Riwayat item terverifikasi</h5>
+        {history === null ? (
+          <p className="ref-note" style={{ marginTop: 0 }}>
+            Riwayat item lagi belum bisa ditampilkan.
+          </p>
+        ) : history.length === 0 ? (
+          <p className="ref-note" style={{ marginTop: 0 }}>
+            Belum ada item terverifikasi yang memakai kodemu. Bagikan
+            tautan berkodemu untuk mulai.
+          </p>
+        ) : (
+          <ul className="ref-history-list">
+            {history.slice(0, 10).map((item, i) => (
+              <li key={`${item.orderRef ?? "item"}-${item.verifiedAt ?? i}`}>
+                <span>
+                  {item.verifiedAt
+                    ? new Date(item.verifiedAt).toLocaleDateString("id-ID", {
+                        day: "numeric",
+                        month: "short",
+                        year: "numeric",
+                      })
+                    : "—"}
+                  {item.appType ? ` · ${item.appType}` : ""}
+                  {item.orderRef ? ` · ${item.orderRef}` : ""}
+                </span>
+                {item.isTest && <span className="ref-history-test">TES</span>}
+                <b>
+                  {item.itemPrice !== null ? rupiah(item.itemPrice) : "—"}
+                </b>
+              </li>
+            ))}
+          </ul>
+        )}
+        {history !== null && history.length > 10 && (
+          <p className="ref-note">
+            Menampilkan 10 item terakhir dari {history.length} item
+            terverifikasi.
+          </p>
+        )}
+      </div>
+      {isMitra === false && (
+        <div className="ref-mitra-cta">
+          <b>Belum jadi mitra?</b>
+          <p>
+            Dashboard referral ini tetap jalan untukmu dengan fee 8%
+            tetap. Jadi mitra membuka tier Silver 10% (11–50 item
+            terverifikasi per bulan) dan Gold 15% (51+ item), plus
+            jadwal cair lebih awal: maksimal tanggal 7 bulan berikutnya,
+            dibanding tanggal 14 untuk pengguna biasa. Pendaftaran mitra
+            lewat portal mitra KasirSolo — tanya admin dulu kalau mau
+            dibantu arahnya.
+          </p>
+          <AskAdminWhatsapp />
         </div>
       )}
       <ul className="ref-rules">
@@ -12671,12 +13282,13 @@ function ReferralCard({
         <li>
           Tier mitra dihitung ulang tiap bulan dari item terverifikasi bulan
           itu; persen tier final berlaku ke semua item bulan tersebut.
+          Pengguna biasa Bronze 8% tetap.
         </li>
         <li>Fee maksimal {rupiah(referral.feeCap)} per item.</li>
         <li>
           Pencairan dari portal mitra, minimal {rupiah(referral.payoutMin)},
           maksimal tanggal 7 bulan berikutnya untuk mitra dan tanggal 14
-          untuk pengguna biasa (fee pengguna biasa 8% tetap).
+          untuk pengguna biasa.
         </li>
         <li>Kode referral tidak bisa dipakai untuk pesananmu sendiri.</li>
       </ul>

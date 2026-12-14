@@ -2026,17 +2026,35 @@ async function fetchCmsContent(): Promise<CmsContent> {
    bulanan per item + status mitra hanya server yang tahu);
    bila aksi belum tersedia hasilnya jujur belum tersedia —
    saldo tidak pernah dikarang. */
+export interface ReferralHistoryItem {
+  appType: string | null;
+  orderRef: string | null;
+  itemPrice: number | null;
+  verifiedAt: string | null;
+  periodMonth: string | null;
+  isTest: boolean;
+}
+
 export interface ReferralSummary {
   code: string;
   statsAvailable: boolean;
+  /* Status mitra dari agregat server (is_mitra); null = belum
+     terbaca, bukan berarti pengguna biasa. */
+  isMitra: boolean | null;
   verifiedSales: number | null;
   monthItems: number | null;
   tier: number | null;
+  tierName: string | null;
   tierPct: number | null;
   nextTierAt: number | null;
+  feeThisMonth: number | null;
   feeAccrued: number | null;
   feeReady: number | null;
   feePending: number | null;
+  payoutDueDate: string | null;
+  /* Riwayat item terverifikasi dari server; null = belum terbaca,
+     [] = terbaca dan memang belum ada item. */
+  history: ReferralHistoryItem[] | null;
   payoutMin: number;
   feeCap: number;
 }
@@ -2046,26 +2064,45 @@ const REFERRAL_PAYOUT_MIN = 100_000;
 
 interface ReferralStats {
   available: boolean;
+  /* Kode referral akun ini dari agregat server (field code /
+     referral_code account_my_ide_referral); "" = belum terbaca /
+     memang belum ada baris partner di server, bukan kode karangan. */
+  code: string;
+  isMitra: boolean | null;
   verifiedSales: number | null;
   monthItems: number | null;
   tier: number | null;
+  tierName: string | null;
   tierPct: number | null;
   nextTierAt: number | null;
+  feeThisMonth: number | null;
   feeAccrued: number | null;
   feeReady: number | null;
   feePending: number | null;
+  payoutDueDate: string | null;
+  history: ReferralHistoryItem[] | null;
+  payoutMin: number | null;
+  feeCap: number | null;
 }
 
 const REFERRAL_STATS_UNAVAILABLE: ReferralStats = {
   available: false,
+  code: "",
+  isMitra: null,
   verifiedSales: null,
   monthItems: null,
   tier: null,
+  tierName: null,
   tierPct: null,
   nextTierAt: null,
+  feeThisMonth: null,
   feeAccrued: null,
   feeReady: null,
   feePending: null,
+  payoutDueDate: null,
+  history: null,
+  payoutMin: null,
+  feeCap: null,
 };
 
 const referralStatsCache = new Map<
@@ -2080,21 +2117,32 @@ function referralSummaryFromSales(
      (item per pesanan, tier final bulanan, status mitra): tampilkan
      jumlahnya, fee/tier tetap null sampai server mengirim agregat. */
   return {
+    ...REFERRAL_STATS_UNAVAILABLE,
     available: true,
     verifiedSales: sales.length,
-    monthItems: null,
-    tier: null,
-    tierPct: null,
-    nextTierAt: null,
-    feeAccrued: null,
-    feeReady: null,
-    feePending: null,
   };
 }
 
-async function fetchReferralStats(gid: string): Promise<ReferralStats> {
+/* Kode referral milik akun dari record agregat server. Field
+   eksplisit referral_code/referralCode diterima apa adanya (pola
+   kode umum); field code polos hanya diterima bila berbentuk kode
+   berstrip (MKS-…) supaya kode status respons tidak salah terbaca
+   sebagai kode referral. */
+function referralCodeFromRecord(record: Record<string, unknown>): string {
+  const explicit =
+    nullText(record.referral_code) ?? nullText(record.referralCode);
+  if (explicit && /^[A-Za-z0-9-]{3,40}$/.test(explicit)) return explicit;
+  const bare = nullText(record.code);
+  if (bare && /^[A-Za-z0-9]+-[A-Za-z0-9-]+$/.test(bare)) return bare;
+  return "";
+}
+
+async function fetchReferralStats(
+  gid: string,
+  force = false,
+): Promise<ReferralStats> {
   const cached = referralStatsCache.get(gid);
-  if (cached && cached.expiresAt > Date.now()) return cached.stats;
+  if (!force && cached && cached.expiresAt > Date.now()) return cached.stats;
   let stats: ReferralStats = REFERRAL_STATS_UNAVAILABLE;
   try {
     const data = await callEdgeFunction(
@@ -2114,7 +2162,105 @@ async function fetchReferralStats(gid: string): Promise<ReferralStats> {
           : Object.keys(asRecord(data.stats)).length > 0
             ? asRecord(data.stats)
             : data;
-    const salesRaw = [root.sales, root.orders, root.items, data.sales].find(
+    /* Kode akun ini ikut agregat yang sama (account_my_ide_referral
+       mengembalikan code = kode partner akun yang masuk). */
+    const serverCode =
+      referralCodeFromRecord(root) || referralCodeFromRecord(data);
+    /* Agregat dashboard mitra dari server (account_my_ide_referral
+       lewat aksi referral_stats): is_mitra, items_this_month,
+       tier_name/tier_pct, fee_this_month, fee_total, fee_ready,
+       payout_due_date, dan riwayat items[]. Dibaca apa adanya;
+       field yang tidak dikirim server tetap null jujur. Ambang
+       tier berikutnya (11/51 item) adalah aturan skema yang
+       sudah ada, bukan angka akun karangan. */
+    if (
+      root.is_mitra !== undefined ||
+      root.items_this_month !== undefined ||
+      root.fee_this_month !== undefined ||
+      root.tier_name !== undefined
+    ) {
+      const isMitra =
+        typeof root.is_mitra === "boolean" ? root.is_mitra : null;
+      const monthItems =
+        priceOrNull(root.items_this_month) ??
+        priceOrNull(root.month_items) ??
+        priceOrNull(root.monthItems);
+      const tierName = nullText(root.tier_name) ?? nullText(root.tierName);
+      const historyRaw = Array.isArray(root.items) ? root.items : null;
+      const history: ReferralHistoryItem[] | null = historyRaw
+        ? historyRaw.map((item) => {
+            const row = asRecord(item);
+            return {
+              appType: nullText(row.app_type) ?? nullText(row.appType),
+              orderRef: nullText(row.order_ref) ?? nullText(row.orderRef),
+              itemPrice:
+                priceOrNull(row.item_price) ?? priceOrNull(row.itemPrice),
+              verifiedAt:
+                nullText(row.verified_at) ?? nullText(row.verifiedAt),
+              periodMonth:
+                nullText(row.period_month) ?? nullText(row.periodMonth),
+              isTest: row.is_test === true || row.isTest === true,
+            };
+          })
+        : null;
+      const feeAccrued =
+        priceOrNull(root.fee_total) ??
+        priceOrNull(root.fee_accrued) ??
+        priceOrNull(root.feeAccrued);
+      const feeReady =
+        priceOrNull(root.fee_ready) ??
+        priceOrNull(root.feeReady) ??
+        priceOrNull(root.payout_ready);
+      stats = {
+        available: true,
+        code: serverCode,
+        isMitra,
+        verifiedSales:
+          priceOrNull(root.verified_sales) ??
+          priceOrNull(root.verifiedSales) ??
+          (history ? history.length : null),
+        monthItems,
+        tier:
+          priceOrNull(root.tier) ??
+          (tierName === "Gold"
+            ? 3
+            : tierName === "Silver"
+              ? 2
+              : tierName === "Bronze"
+                ? 1
+                : null),
+        tierName,
+        tierPct: priceOrNull(root.tier_pct) ?? priceOrNull(root.tierPct),
+        nextTierAt:
+          priceOrNull(root.next_tier_at) ??
+          priceOrNull(root.nextTierAt) ??
+          (isMitra && monthItems !== null
+            ? monthItems >= 51
+              ? null
+              : monthItems >= 11
+                ? 51
+                : 11
+            : null),
+        feeThisMonth:
+          priceOrNull(root.fee_this_month) ??
+          priceOrNull(root.feeThisMonth),
+        feeAccrued,
+        feeReady,
+        feePending:
+          priceOrNull(root.fee_pending) ??
+          priceOrNull(root.feePending) ??
+          (feeAccrued !== null && feeReady !== null
+            ? Math.max(0, feeAccrued - feeReady)
+            : null),
+        payoutDueDate:
+          nullText(root.payout_due_date) ?? nullText(root.payoutDueDate),
+        history,
+        payoutMin: priceOrNull(root.payout_min) ?? priceOrNull(root.payoutMin),
+        feeCap:
+          priceOrNull(root.fee_cap_per_item) ?? priceOrNull(root.feeCap),
+      };
+    }
+    const salesRaw = [root.sales, root.orders, data.sales].find(
       Array.isArray,
     );
     if (salesRaw) {
@@ -2159,22 +2305,37 @@ async function fetchReferralStats(gid: string): Promise<ReferralStats> {
             ? Math.max(0, feeAccrued - feeReady)
             : null);
         stats = {
+          ...REFERRAL_STATS_UNAVAILABLE,
           available: true,
+          code: serverCode,
+          isMitra:
+            typeof root.is_mitra === "boolean" ? root.is_mitra : null,
           verifiedSales,
           monthItems:
             priceOrNull(root.month_items) ??
             priceOrNull(root.monthItems) ??
             priceOrNull(root.items_this_month),
           tier: priceOrNull(root.tier),
+          tierName: nullText(root.tier_name) ?? nullText(root.tierName),
           tierPct: priceOrNull(root.tier_pct) ?? priceOrNull(root.tierPct),
           nextTierAt:
             priceOrNull(root.next_tier_at) ?? priceOrNull(root.nextTierAt),
+          feeThisMonth:
+            priceOrNull(root.fee_this_month) ??
+            priceOrNull(root.feeThisMonth),
           feeAccrued,
           feeReady,
           feePending,
+          payoutDueDate:
+            nullText(root.payout_due_date) ?? nullText(root.payoutDueDate),
+          payoutMin:
+            priceOrNull(root.payout_min) ?? priceOrNull(root.payoutMin),
+          feeCap:
+            priceOrNull(root.fee_cap_per_item) ?? priceOrNull(root.feeCap),
         };
       }
     }
+    if (serverCode) stats = { ...stats, code: serverCode };
   } catch {
     stats = REFERRAL_STATS_UNAVAILABLE;
   }
@@ -2189,20 +2350,80 @@ async function referralSummaryFor(
   profile: KasolProfile,
 ): Promise<ReferralSummary> {
   const stats = await fetchReferralStats(profile.gid || profile.wa);
+  /* Profil bisa kosong kodenya (ensure gagal sesaat lalu ter-cache);
+     agregat dashboard mitra sumber yang sama — pakai kodenya dan
+     isi balik profil ter-cache supaya bagikan tidak polos. */
+  if (!profile.referralCode.trim() && stats.code) {
+    profile.referralCode = stats.code;
+  }
   return {
-    code: profile.referralCode,
+    code: profile.referralCode.trim() || stats.code,
     statsAvailable: stats.available,
+    isMitra: stats.isMitra,
     verifiedSales: stats.verifiedSales,
     monthItems: stats.monthItems,
     tier: stats.tier,
+    tierName: stats.tierName,
     tierPct: stats.tierPct,
     nextTierAt: stats.nextTierAt,
+    feeThisMonth: stats.feeThisMonth,
     feeAccrued: stats.feeAccrued,
     feeReady: stats.feeReady,
     feePending: stats.feePending,
-    payoutMin: REFERRAL_PAYOUT_MIN,
-    feeCap: REFERRAL_FEE_CAP,
+    payoutDueDate: stats.payoutDueDate,
+    history: stats.history,
+    payoutMin: stats.payoutMin ?? REFERRAL_PAYOUT_MIN,
+    feeCap: stats.feeCap ?? REFERRAL_FEE_CAP,
   };
+}
+
+/* Kode referral akun yang sedang masuk, untuk tautan Bagikan:
+   tautan pengguna login tidak boleh pernah polos. Urutan sumber
+   semuanya yang sudah ada, tanpa endpoint baru: profil ter-cache
+   bila kodenya ada -> agregat dashboard mitra (aksi referral_stats
+   ide-bisnis-orders, segar tanpa cache) -> RPC agregat yang sama
+   account_my_ide_referral (grant authenticated) -> profil segar
+   account_my_profile + account_ensure_referral idempoten. Hanya
+   kode akun login ini sendiri (JWT sesi); kode atribusi undangan
+   orang lain di perangkat tidak pernah dipakai. Semua sumber
+   kosong/gagal = throw jujur, UI menampilkan gagal + coba lagi,
+   bukan tautan polos. */
+async function getMyReferralCode(): Promise<string> {
+  const profile = await currentProfile().catch(() => null);
+  if (!profile) throw new Error(SESSION_EXPIRED);
+  if (profile.referralCode.trim()) return profile.referralCode.trim();
+  const stats = await fetchReferralStats(profile.gid || profile.wa, true);
+  if (stats.code) {
+    profile.referralCode = stats.code;
+    return stats.code;
+  }
+  const { data } = await supabase.auth.getSession();
+  const session = data.session;
+  if (session) {
+    const aggregate = await supabasePost(
+      "/rest/v1/rpc/account_my_ide_referral",
+      {},
+      session.access_token,
+    ).catch(() => null);
+    const aggregateCode =
+      aggregate?.data.ok === true
+        ? referralCodeFromRecord(aggregate.data)
+        : "";
+    if (aggregateCode) {
+      profile.referralCode = aggregateCode;
+      return aggregateCode;
+    }
+    const fresh = await fetchKasolProfile(session.access_token).catch(
+      () => null,
+    );
+    if (fresh?.referralCode.trim()) {
+      profileCache = { userId: session.user.id, profile: fresh };
+      return fresh.referralCode.trim();
+    }
+  }
+  throw new Error(
+    "Kode referral akunmu lagi belum bisa dimuat dari server. Coba lagi sebentar ya.",
+  );
 }
 
 /* --- Favorit blueprint per Akun Kasol ---
@@ -3159,6 +3380,13 @@ export const api = {
     mentorAnswerCache.clear();
     await supabase.auth.signOut({ scope: "local" }).catch(() => null);
     return { ok: true };
+  },
+
+  /* Kode referral akun login untuk tautan Bagikan (lihat
+     getMyReferralCode): throw bila belum terbaca — pemanggil tidak
+     boleh jatuh ke tautan polos. */
+  async getMyReferralCode(): Promise<string> {
+    return getMyReferralCode();
   },
 
   async getPaymentMethods(
