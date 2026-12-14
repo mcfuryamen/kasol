@@ -1581,3 +1581,10 @@ textarea{resize:none}
 .growup-template-head .btn{margin-left:auto;flex:none}
 .growup-template p{margin:0;color:var(--muted);font-size:13px;line-height:1.6;white-space:pre-wrap;word-break:break-word}
 @media(max-width:760px){.growup-template-list{grid-template-columns:1fr}}
+
+.growup-seeker{border:1px solid var(--line);border-radius:14px;padding:4px 10px 12px;margin-bottom:10px;min-width:0}
+.growup-seeker.replied{opacity:.82}
+.growup-seeker .row-item{border-bottom:0}
+.growup-suggestion{background:var(--surface-2,var(--card));border:1px dashed var(--line);border-radius:12px;padding:11px 12px;margin:2px 4px 0}
+.growup-suggestion .growup-template-head{flex-wrap:wrap}
+.growup-suggestion p{margin:0;color:var(--muted);font-size:13px;line-height:1.6;white-space:pre-wrap;word-break:break-word}

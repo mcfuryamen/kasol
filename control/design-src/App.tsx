@@ -2917,8 +2917,9 @@ const socialPostConfig = (): CrudConfig => ({
 });
 
 /* Grow Up bertab (porting preview 14 Des 2026): Antrian posting,
-   Bank materi, dan Pencari kerja sampingan (81 entri riset sosmed,
-   termasuk 22 baru riset ketiga pukul 11:52 WIB; klik langsung ke
+   Bank materi, dan Pencari kerja sampingan (106 entri riset sosmed,
+   termasuk 25 baru riset keempat; saran balasan promosi mitra siap
+   salin per entri + penanda sudah dibalas Supabase; klik langsung ke
    postingannya) + kartu Kata kunci riset yang membaca tabel
    Supabase grow_up_research_keywords apa adanya, berkelompok per
    kategori, dengan tombol muat ulang. */
@@ -2927,6 +2928,7 @@ const GROW_UP_KEYWORD_CATEGORY_LABELS: Record<string, string> = {
   riset_kedua_persis: "Riset kedua — kata kunci persis",
   riset_kedua_variasi: "Riset kedua — variasi tambahan",
   riset_ketiga: "Riset ketiga",
+  riset_keempat: "Riset keempat",
   pola_pencarian_web: "Pola pencarian web",
   promosi_mitra: "Promosi mitra",
 };
@@ -2937,12 +2939,115 @@ const growUpKeywordCategoryLabel = (kategori: string): string =>
   GROW_UP_KEYWORD_CATEGORY_LABELS[kategori] ??
   (kategori ? kategori.replace(/_/g, " ") : "Tanpa kategori");
 
+/* Saran balasan per entri: unik dan relevan dengan isi postingan
+   (keputusan pemilik 2026-12-14). Sapaan memakai nama tampil,
+   konteks spesifik kebutuhan/jam/kondisi entri disebut di baris
+   pertama, gaya mengikuti kanal, lalu diarahkan ke promosi program
+   mitra Kasir Solo. Tetap singkat 3 baris, link katalog mitra,
+   tepat 3 hashtag. Fee mengikuti skema mitra yang berlaku
+   (8–15% per item terverifikasi). */
+function growUpDisplayName(nama: string): string {
+  const clean = nama
+    .replace(/\(nama tidak tampil\)/gi, "")
+    .replace(/@[\w.]+/g, "")
+    .replace(/[_▽!]+/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+  if (!clean) return nama.trim().startsWith("@") ? nama.trim() : "";
+  return clean
+    .split(" ")
+    .map((word) => word.length <= 3 && word === word.toUpperCase()
+      ? word
+      : word.charAt(0).toUpperCase() + word.slice(1))
+    .join(" ");
+}
+
+function growUpNeedContext(kebutuhan: string): string {
+  let context = kebutuhan
+    .replace(/,?\s*(minta|ajak)\s+(DM|japri)(\/komen)?/gi, "")
+    .replace(/,?\s*#OpenToWork/gi, "")
+    .replace(/\s+/g, " ")
+    .trim()
+    .replace(/[.!]+$/, "");
+  const replacements: [RegExp, string][] = [
+    [/^Cari\b/, "lagi cari"],
+    [/^Nyari\b/, "lagi nyari"],
+    [/^Minta info\b/, "lagi cari info"],
+    [/^Minta bantuan info\b/, "lagi cari info"],
+    [/^Butuh\b/, "lagi butuh"],
+    [/^Open\b/, "lagi open"],
+    [/^Menawarkan\b/, "lagi menawarkan"],
+    [/^Tawarkan\b/, "lagi menawarkan"],
+    [/^Buka slot\b/, "lagi buka slot"],
+    [/^Mau kerja\b/, "lagi mau kerja"],
+    [/^Aktif mencari\b/, "lagi aktif mencari"],
+    [/^Berbasis\b/, "berbasis"],
+    [/^Domisili\b/, "berdomisili"],
+    [/^Solo\//, "di Solo/"],
+    [/^Di\b/, "di"],
+    [/^Adezia\b/, "Adezia"],
+  ];
+  for (const [pattern, replacement] of replacements) {
+    if (pattern.test(context)) return context.replace(pattern, replacement);
+  }
+  return context.charAt(0).toLowerCase() + context.slice(1);
+}
+
+function growUpReplySuggestion(r: (typeof GROW_UP_JOB_SEEKERS)[number]): string {
+  const text = r.kebutuhan.toLowerCase();
+  const name = growUpDisplayName(r.nama);
+  const context = growUpNeedContext(r.kebutuhan);
+  let segmen = "umum";
+  if (/mahasiswa|pelajar|siswa|kuliah|semester/.test(text)) segmen = "mahasiswa";
+  else if (/freelance|content|konten|design|desain|foto|video|editor|mua|jasa|sosmed|social media|virtual assistant/.test(text)) segmen = "freelance";
+  else if (/dari rumah|wfh|ibu rumah|irt|di rumah|remote/.test(text)) segmen = "rumah";
+  else if (/weekend|akhir pekan|sabtu|minggu/.test(text)) segmen = "weekend";
+  else if (/sore|malam|maghrib|part[- ]?time|paruh/.test(text)) segmen = "parttime";
+  else if (/harian|serabutan|kasar|kenek|laden|bantu/.test(text)) segmen = "harian";
+
+  const penghubung = /^(lagi|siap|sedang|berbasis|berdomisili|di)\b/.test(context)
+    ? "yang"
+    : "soal";
+  const sapaan = r.platform === "LinkedIn"
+    ? `Halo ${name || "Kak"}, izin berbagi peluang terkait postingan Anda ${penghubung} ${context}.`
+    : r.platform.startsWith("Facebook")
+      ? `Izin berbagi info ya Kak${name ? ` ${name}` : ""} 🙏 Lihat postingan ${penghubung} ${context}.`
+      : `Halo Kak${name ? ` ${name}` : ""}, lihat postinganmu ${penghubung} ${context}.`;
+  const jembatan: Record<string, string> = {
+    mahasiswa: "Sambil menunggu yang pas dengan jadwal kuliah/sekolah",
+    freelance: "Di sela proyek freelance",
+    rumah: "Karena bisa dijalankan dari rumah",
+    weekend: "Buat tambahan di luar jadwal weekend",
+    parttime: "Jamnya fleksibel, jadi bisa jalan di sela jadwalmu",
+    harian: "Sambil menunggu kerjaan harian berikutnya",
+    umum: "Sambil menunggu yang paling cocok",
+  };
+  const tag: Record<string, string> = {
+    mahasiswa: "#kerjasampingan #mahasiswa #cuan",
+    freelance: "#freelance #kerjasampingan #cuan",
+    rumah: "#kerjadarirumah #kerjasampingan #cuan",
+    weekend: "#parttime #kerjasampingan #cuan",
+    parttime: "#parttime #kerjasampingan #cuan",
+    harian: "#kerjaharian #kerjasampingan #cuan",
+    umum: "#kerjasampingan #cuan #affiliate",
+  };
+  return [
+    sapaan,
+    `${jembatan[segmen]}, coba mitra Kasir Solo dari HP: daftar gratis, bagikan kode referral, fee 8–15%, pembeli diskon 5%, tanpa modal/stok.`,
+    `👉 https://mitra.kasirsolo.com/katalog ${tag[segmen]}`,
+  ].join("\n");
+}
+
 function GrowUp({ ctx }: { ctx: Ctx }) {
   const [tab, setTab] = useState<"antrian" | "materi" | "pencari">("antrian");
   const [platform, setPlatform] = useState("semua");
   const [q, setQ] = useState("");
   const [reloadingKeywords, setReloadingKeywords] = useState(false);
   const [copiedTemplate, setCopiedTemplate] = useState("");
+  const [statusFilter, setStatusFilter] = useState("semua");
+  const [copiedSuggestion, setCopiedSuggestion] = useState("");
+  const [statusOverrides, setStatusOverrides] = useState<Record<string, string>>({});
+  const [marking, setMarking] = useState("");
   const posts = rows(ctx.data, "social_posts");
   const materials = rows(ctx.data, "content_materials");
   const keywords = rows(ctx.data, "grow_up_research_keywords")
@@ -2962,9 +3067,19 @@ function GrowUp({ ctx }: { ctx: Ctx }) {
       return (ai === -1 ? Number.MAX_SAFE_INTEGER : ai) -
         (bi === -1 ? Number.MAX_SAFE_INTEGER : bi);
     });
+  const seekerStatus = new Map<string, string>();
+  for (const r of rows(ctx.data, "grow_up_job_seeker_status")) {
+    if (s(r.link)) seekerStatus.set(s(r.link), s(r.status) || "belum");
+  }
+  for (const [link, status] of Object.entries(statusOverrides)) seekerStatus.set(link, status);
+  const isReplied = (link: string) => seekerStatus.get(link) === "sudah_dibalas";
+  const repliedCount = GROW_UP_JOB_SEEKERS.filter((r) => isReplied(r.link)).length;
   const seekers = GROW_UP_JOB_SEEKERS.filter((r) => {
     if (platform === "threads" && r.platform !== "Threads") return false;
     if (platform === "facebook" && !r.platform.startsWith("Facebook")) return false;
+    if (platform === "linkedin" && r.platform !== "LinkedIn") return false;
+    if (statusFilter === "belum" && isReplied(r.link)) return false;
+    if (statusFilter === "sudah" && !isReplied(r.link)) return false;
     const needle = q.trim().toLowerCase();
     if (!needle) return true;
     return [r.nama, r.platform, r.kebutuhan, r.tanggal]
@@ -2993,6 +3108,62 @@ function GrowUp({ ctx }: { ctx: Ctx }) {
     } catch {
       pushToast("error", "Template belum bisa disalin. Coba lagi sebentar.");
     }
+  };
+
+  const copyText = async (isi: string): Promise<boolean> => {
+    try {
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(isi);
+      } else {
+        const area = document.createElement("textarea");
+        area.value = isi;
+        area.setAttribute("readonly", "");
+        area.style.position = "fixed";
+        area.style.opacity = "0";
+        document.body.appendChild(area);
+        area.select();
+        const copied = document.execCommand("copy");
+        area.remove();
+        if (!copied) return false;
+      }
+      return true;
+    } catch {
+      return false;
+    }
+  };
+  const markSeeker = async (
+    link: string,
+    status: "belum" | "sudah_dibalas",
+    markedVia: "manual" | "otomatis_buka_link",
+    silent = false,
+  ) => {
+    if (status === "sudah_dibalas" && isReplied(link)) return;
+    setMarking(link);
+    try {
+      await api.setGrowUpSeekerStatus({ link, status, markedVia });
+      setStatusOverrides((cur) => ({ ...cur, [link]: status }));
+      if (!silent) {
+        pushToast("success", status === "sudah_dibalas"
+          ? "Entri ditandai sudah dibalas."
+          : "Penanda dibatalkan, entri kembali belum dibalas.");
+      }
+    } catch {
+      if (!silent) pushToast("error", "Penanda belum bisa disimpan. Coba lagi sebentar.");
+    } finally {
+      setMarking((cur) => (cur === link ? "" : cur));
+    }
+  };
+  const copySuggestion = async (r: (typeof GROW_UP_JOB_SEEKERS)[number]) => {
+    const ok = await copyText(growUpReplySuggestion(r));
+    if (!ok) {
+      pushToast("error", "Saran balasan belum bisa disalin. Coba lagi sebentar.");
+      return;
+    }
+    setCopiedSuggestion(r.link);
+    pushToast("success", "Saran balasan tersalin.");
+    window.setTimeout(() => setCopiedSuggestion((cur) => (cur === r.link ? "" : cur)), 2500);
+    /* Menyalin saran TIDAK menandai entri (keputusan pemilik
+       2026-12-14): penanda otomatis hanya saat postingan dibuka. */
   };
   const reloadKeywords = async () => {
     setReloadingKeywords(true);
@@ -3089,6 +3260,20 @@ function GrowUp({ ctx }: { ctx: Ctx }) {
           <button type="button" className={platform === "facebook" ? "on" : ""} onClick={() => setPlatform("facebook")}>
             Facebook · {GROW_UP_JOB_SEEKERS.filter((r) => r.platform.startsWith("Facebook")).length}
           </button>
+          <button type="button" className={platform === "linkedin" ? "on" : ""} onClick={() => setPlatform("linkedin")}>
+            LinkedIn · {GROW_UP_JOB_SEEKERS.filter((r) => r.platform === "LinkedIn").length}
+          </button>
+        </div>
+        <div className="seg request-filter" role="group" aria-label="Saring status balasan pencari kerja">
+          <button type="button" className={statusFilter === "semua" ? "on" : ""} onClick={() => setStatusFilter("semua")}>
+            Semua status · {GROW_UP_JOB_SEEKERS.length}
+          </button>
+          <button type="button" className={statusFilter === "belum" ? "on" : ""} onClick={() => setStatusFilter("belum")}>
+            Belum dibalas · {GROW_UP_JOB_SEEKERS.length - repliedCount}
+          </button>
+          <button type="button" className={statusFilter === "sudah" ? "on" : ""} onClick={() => setStatusFilter("sudah")}>
+            Sudah dibalas · {repliedCount}
+          </button>
         </div>
         <div style={{ marginBottom: 12 }}>
           <CustomSearchBox ariaLabel="Cari pencari kerja sampingan"
@@ -3096,17 +3281,40 @@ function GrowUp({ ctx }: { ctx: Ctx }) {
         </div>
         {seekers.length === 0
           ? <Empty title="Tidak ada entri yang cocok" text="Coba platform atau kata kunci lain, atau kosongkan pencarian untuk melihat semua entri." />
-          : <Paged key={`${platform}-${q}`} items={seekers} label="pencari kerja sampingan">
-              {(pageItems) => pageItems.map((r) => (
-              <a key={r.link} className="row-item" href={r.link} target="_blank" rel="noreferrer"
-                aria-label={`Buka postingan ${r.nama} di ${r.platform}`}>
-                <span className="qico green"><Icon name="growup" /></span>
-                <span className="row-main"><b>{r.nama}</b>
-                <span>{r.kebutuhan}</span>
-                <span>{r.platform} · {fmtDate(r.tanggal)}</span></span>
-                <span className="chip">{r.platform.startsWith("Facebook") ? "Facebook" : r.platform}</span>
-                <span className="chev"><Icon name="chev" size={18} /></span>
-              </a>))}
+          : <Paged key={`${platform}-${statusFilter}-${q}`} items={seekers} label="pencari kerja sampingan">
+              {(pageItems) => pageItems.map((r) => {
+                const replied = isReplied(r.link);
+                return (
+              <div key={r.link} className={`growup-seeker${replied ? " replied" : ""}`}>
+                <a className="row-item" href={r.link} target="_blank" rel="noreferrer"
+                  aria-label={`Buka postingan ${r.nama} di ${r.platform}`}
+                  onClick={() => void markSeeker(r.link, "sudah_dibalas", "otomatis_buka_link", true)}>
+                  <span className="qico green"><Icon name="growup" /></span>
+                  <span className="row-main"><b>{r.nama}</b>
+                  <span>{r.kebutuhan}</span>
+                  <span>{r.platform} · {fmtDate(r.tanggal)}</span></span>
+                  <span className={`chip${replied ? " green" : ""}`}>{replied ? "Sudah dibalas" : "Belum dibalas"}</span>
+                  <span className="chev"><Icon name="chev" size={18} /></span>
+                </a>
+                <div className="growup-suggestion">
+                  <div className="growup-template-head">
+                    <b>Saran balasan</b>
+                    <button type="button" className="btn ghost small"
+                      aria-label={`Salin saran balasan untuk ${r.nama}`}
+                      onClick={() => void copySuggestion(r)}>
+                      {copiedSuggestion === r.link ? "Tersalin" : "Salin saran balasan"}
+                    </button>
+                    <button type="button" className="btn ghost small"
+                      disabled={marking === r.link}
+                      aria-label={replied ? `Batalkan penanda ${r.nama}` : `Tandai ${r.nama} sudah dibalas`}
+                      onClick={() => void markSeeker(r.link, replied ? "belum" : "sudah_dibalas", "manual")}>
+                      {marking === r.link ? "Menyimpan…" : replied ? "Batalkan tanda" : "Tandai sudah dibalas"}
+                    </button>
+                  </div>
+                  <p>{growUpReplySuggestion(r)}</p>
+                </div>
+              </div>);
+              })}
             </Paged>}
       </div>
 

@@ -65,7 +65,10 @@ const ALLOWED_REST_TABLES = new Set([
   // Kata kunci riset Grow Up — tab Grow Up hanya membaca (read-only
   // di bawah). Migrasi: docs/grow-up-kata-kunci-riset.migration.sql.
   // Parity server.js.
-  'grow_up_research_keywords'
+  'grow_up_research_keywords',
+  // Penanda sudah dibalas pencari kerja Grow Up — baca + upsert status
+  // lewat proxy admin (guard di bawah, tanpa DELETE). Parity berkas lain.
+  'grow_up_job_seeker_status'
 ]);
 const ALLOWED_FUNCTIONS = new Set([
   'activate-license',
@@ -618,6 +621,11 @@ export default async function handler(req, res) {
     // Request katalog mitra: admin hanya membaca dan mengubah status
     // tindak lanjut. Buat/hapus tidak lewat proxy (publik INSERT
     // langsung ke Supabase dengan RLS insert-only).
+    // Penanda Grow Up: admin membaca + upsert status per link.
+    // Hapus tidak lewat proxy; batalkan tanda = upsert status belum.
+    if (table === 'grow_up_job_seeker_status' && !['GET', 'HEAD', 'POST', 'PATCH'].includes(m)) {
+      return res.status(403).json({ error: 'status_only_table', table });
+    }
     if (table === 'product_requests' && !['GET', 'HEAD', 'PATCH'].includes(m)) {
       return res.status(403).json({ error: 'status_only_table', table });
     }

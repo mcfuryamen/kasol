@@ -1,10 +1,10 @@
 /* Daftar pencari kerja / kerja sampingan hasil riset sosmed
    14 Desember 2026 (sumber: daftar-pencari-kerja-sampingan.md,
-   81 entri: 59 lama + 22 baru riset ketiga pukul 11:52 WIB,
-   tanpa duplikat link). Snapshot riset untuk dieksekusi manual
-   dari tab Grow Up; klik entri langsung ke postingannya.
-   Kata kunci risetnya hidup di Supabase
-   grow_up_research_keywords, bukan di berkas ini. */
+   106 entri: 81 lama + 25 baru riset keempat, tanpa duplikat link).
+   Snapshot riset untuk dieksekusi manual dari tab Grow Up; klik
+   entri langsung ke postingannya. Kata kunci riset hidup di
+   Supabase grow_up_research_keywords, penanda sudah dibalas di
+   grow_up_job_seeker_status — bukan di berkas ini. */
 export type GrowUpJobSeeker = {
   nama: string;
   platform: string;
@@ -580,5 +580,180 @@ export const GROW_UP_JOB_SEEKERS: GrowUpJobSeeker[] = [
     "kebutuhan": "Cari part-time sore-malam mulai 16.00 area Masaran/Karanganyar/Solo Utara",
     "tanggal": "2026-11-01",
     "link": "https://www.facebook.com/groups/768910387109265/permalink/2000192310647727/"
+  },
+  {
+    "nama": "Cici Cici",
+    "platform": "Facebook Grup",
+    "kebutuhan": "Minta info loker Klaten untuk perempuan fresh graduate manajemen",
+    "tanggal": "2026-12-07",
+    "link": "https://www.facebook.com/groups/1595582487418672/permalink/4475412046102354/"
+  },
+  {
+    "nama": "Kolis Majid",
+    "platform": "Facebook Grup",
+    "kebutuhan": "Minta info loker area Boyolali kota yang ada mess",
+    "tanggal": "2026-12-12",
+    "link": "https://www.facebook.com/groups/542265534523859/permalink/1507668537983549/"
+  },
+  {
+    "nama": "Bagus Terate",
+    "platform": "Facebook Grup",
+    "kebutuhan": "Menawarkan diri jadi kenek, siap berangkat, target area Solo Utara",
+    "tanggal": "2026-11-22",
+    "link": "https://www.facebook.com/groups/6425337684227089/permalink/29263606899973510/"
+  },
+  {
+    "nama": "Iza Reza",
+    "platform": "Facebook Grup",
+    "kebutuhan": "Minta info part-time jualan minuman/makanan area Klaten tengah–utara",
+    "tanggal": "2026-11-22",
+    "link": "https://www.facebook.com/groups/908693149860900/permalink/1925836864813185/"
+  },
+  {
+    "nama": "Kang Colek Senggol Bebas",
+    "platform": "Facebook Grup",
+    "kebutuhan": "Minta info loker Boyolali untuk laki-laki, mendesak, utamakan ada mess",
+    "tanggal": "2026-11-11",
+    "link": "https://www.facebook.com/groups/934259215718664/permalink/1138977701913480/"
+  },
+  {
+    "nama": "Bejo Janiyah",
+    "platform": "Facebook Grup",
+    "kebutuhan": "Sedang menganggur, cari kerja tukang/serabutan area Boyolali",
+    "tanggal": "2026-11-04",
+    "link": "https://www.facebook.com/groups/bangunanjepara/permalink/2003534790630995/"
+  },
+  {
+    "nama": "Fajar",
+    "platform": "Facebook Grup",
+    "kebutuhan": "Minta info loker, pengalaman helper AC, pabrik roti, dan pabrik plastik",
+    "tanggal": "2026-11-04",
+    "link": "https://www.facebook.com/groups/621085287948011/permalink/29321639957465828/"
+  },
+  {
+    "nama": "Disinii Sayaa",
+    "platform": "Facebook Grup",
+    "kebutuhan": "Laki-laki Boyolali cari kerja di luar pabrik, pengalaman kandang ayam dan sopir",
+    "tanggal": "2026-11-01",
+    "link": "https://www.facebook.com/groups/688877139027563/permalink/1795440601704539/"
+  },
+  {
+    "nama": "Migut",
+    "platform": "Facebook Grup",
+    "kebutuhan": "Minta info part-time area Klaten Utara",
+    "tanggal": "2026-10-25",
+    "link": "https://www.facebook.com/groups/1474460172957473/permalink/2471792439890903/"
+  },
+  {
+    "nama": "Spong Rob",
+    "platform": "Facebook Grup",
+    "kebutuhan": "Cari part-time Sabtu–Minggu siang sampai malam area Klaten",
+    "tanggal": "2026-09-10",
+    "link": "https://www.facebook.com/groups/908693149860900/permalink/1861380774592128/"
+  },
+  {
+    "nama": "Bara Sho",
+    "platform": "Facebook Grup",
+    "kebutuhan": "Laki-laki 33 tahun cari pekerjaan area Boyolali kota",
+    "tanggal": "2026-07-25",
+    "link": "https://www.facebook.com/groups/443239854778730/permalink/916758674093510/"
+  },
+  {
+    "nama": "Stya Janeta",
+    "platform": "Facebook Grup",
+    "kebutuhan": "Siap kerja apa saja area Boyolali biar dekat, minta japri",
+    "tanggal": "2026-07-20",
+    "link": "https://www.facebook.com/groups/1190441531796092/permalink/2211253383048230/"
+  },
+  {
+    "nama": "Casmiprott Casmi",
+    "platform": "Facebook Grup",
+    "kebutuhan": "Perantau dari Tegal cari loker area Boyolali setelah keluar dari PT",
+    "tanggal": "2026-07-15",
+    "link": "https://www.facebook.com/groups/619593757320530/permalink/1027143913232177/"
+  },
+  {
+    "nama": "Kalila Zea @fabiaan_biaan",
+    "platform": "Threads",
+    "kebutuhan": "Cari part-time mulai 18.00 sampai malam area Karanganyar/Solo Kota",
+    "tanggal": "2026-12-13",
+    "link": "https://www.threads.com/@fabiaan_biaan/post/Dg5BAP8n-r9"
+  },
+  {
+    "nama": "htammsniez @dimasariel29",
+    "platform": "Threads",
+    "kebutuhan": "Menawarkan tenaga part-time area Solo dan sekitarnya, lagi butuh banget, minta DM",
+    "tanggal": "2026-12-09",
+    "link": "https://www.threads.com/@dimasariel29/post/Dgu9_zImItB"
+  },
+  {
+    "nama": "@bluestory_zaa",
+    "platform": "Threads",
+    "kebutuhan": "Cari freelance/part-time area Sukoharjo sekitar UIN RMS, mendesak",
+    "tanggal": "2026-12-07",
+    "link": "https://www.threads.com/@bluestory_zaa/post/DgpPa9OAhZr"
+  },
+  {
+    "nama": "tirta Sahrul Widiantoro @_tirtashrul",
+    "platform": "Threads",
+    "kebutuhan": "Minta info part-time/freelance area Karanganyar, mendesak, terbuka kerja apa saja",
+    "tanggal": "2026-12-06",
+    "link": "https://www.threads.com/@_tirtashrul/post/Dgma1DMEUOd"
+  },
+  {
+    "nama": "Wil Wil @dhewi_s123",
+    "platform": "Threads",
+    "kebutuhan": "Open part-time live host 2–3 jam untuk brand/online shop area Klaten",
+    "tanggal": "2026-12-03",
+    "link": "https://www.threads.com/@dhewi_s123/post/DgfP_cFEo83"
+  },
+  {
+    "nama": "masssyooo @massyyooo08",
+    "platform": "Threads",
+    "kebutuhan": "Minta info kerja sampingan sore–malam area Klaten untuk penghasilan tambahan biaya hidup",
+    "tanggal": "2026-11-22",
+    "link": "https://www.threads.com/@massyyooo08/post/DgBh2FbmYwC"
+  },
+  {
+    "nama": "jeje @pistachiojelly",
+    "platform": "Threads",
+    "kebutuhan": "Minta info/rekomendasi part-time sore–malam di Kota Solo",
+    "tanggal": "2026-11-21",
+    "link": "https://www.threads.com/@pistachiojelly/post/Df_XYtWkTOU"
+  },
+  {
+    "nama": "Miftah @21mif_tah",
+    "platform": "Threads",
+    "kebutuhan": "Cari part-time khusus weekend area Klaten",
+    "tanggal": "2026-11-15",
+    "link": "https://www.threads.com/@21mif_tah/post/DfvyrnCCWBZ"
+  },
+  {
+    "nama": "wddw @__ww.jjpg",
+    "platform": "Threads",
+    "kebutuhan": "Minta bantuan info part-time area Solo Raya",
+    "tanggal": "2026-11-14",
+    "link": "https://www.threads.com/@__ww.jjpg/post/Dfs_KEHDs6p"
+  },
+  {
+    "nama": "Faizal Arif Setiawan",
+    "platform": "LinkedIn",
+    "kebutuhan": "Aktif mencari peluang kerja HR, terbuka penempatan seluruh Jawa Tengah",
+    "tanggal": "2026-08-03",
+    "link": "https://www.linkedin.com/posts/faizal-arif-setiawan-002286290_opentowork-humanresources-hr-activity-7490188046429241344-UWiA"
+  },
+  {
+    "nama": "Eka Pratiwi Nugrahini",
+    "platform": "LinkedIn",
+    "kebutuhan": "Domisili Surakarta, switch career ke Virtual Assistant, #OpenToWork, remote/freelance VA",
+    "tanggal": "tidak diketahui",
+    "link": "https://id.linkedin.com/in/ekapratiwin"
+  },
+  {
+    "nama": "Toriqul Huda",
+    "platform": "LinkedIn",
+    "kebutuhan": "Berbasis Kendal/Semarang, mencari peluang kerja konstruksi/manajemen proyek, #OpenToWork",
+    "tanggal": "2026-05-12",
+    "link": "https://id.linkedin.com/in/toriqul-huda"
   }
 ];

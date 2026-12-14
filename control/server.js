@@ -65,7 +65,10 @@ const allowedTables = new Set([
   // Lewat proxy admin hanya baca + ubah status (guard di bawah).
   'product_requests',
   // Kata kunci riset Grow Up — hanya dibaca tab Grow Up. Parity api/rest.js.
-  'grow_up_research_keywords'
+  'grow_up_research_keywords',
+  // Penanda sudah dibalas pencari kerja Grow Up — baca + upsert status
+  // lewat proxy admin (guard di bawah, tanpa DELETE). Parity berkas lain.
+  'grow_up_job_seeker_status'
 ]);
 const allowedFunctions = new Set([
   'activate-license',
@@ -561,6 +564,7 @@ async function proxy(req, res) {
       const READ_ONLY = new Set(['masjid_sites', 'masjid_website', 'crm_contacts', 'code_redemptions', 'payout_requests', 'grow_up_research_keywords']);
       if (READ_ONLY.has(table) && !['GET', 'HEAD'].includes(requestedMethod)) return json(res, 403, { error: 'read_only_table' });
       // Request katalog mitra: admin hanya baca + ubah status. Parity api/rest.js.
+      if (table === 'grow_up_job_seeker_status' && !['GET', 'HEAD', 'POST', 'PATCH'].includes(requestedMethod)) return json(res, 403, { error: 'status_only_table' });
       if (table === 'product_requests' && !['GET', 'HEAD', 'PATCH'].includes(requestedMethod)) return json(res, 403, { error: 'status_only_table' });
       // Dompet mitra hanya boleh dibuat; saldo tidak diubah/dihapus. Parity api/rest.js.
       if (table === 'referral_wallets' && !['GET', 'HEAD', 'POST'].includes(requestedMethod)) return json(res, 403, { error: 'create_only_table' });

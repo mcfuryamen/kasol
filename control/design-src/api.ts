@@ -192,6 +192,11 @@ const TABLES: { name: string; label: string; select: string; limit: number; fall
      RLS tanpa policy publik; hanya service_role proxy yang membaca.
      Migrasi: docs/grow-up-kata-kunci-riset.migration.sql. */
   { name: "grow_up_research_keywords", label: "Kata kunci riset Grow Up", limit: 500, select: "id,kategori,frasa,sumber,tanggal_riset,aktif,catatan,created_at,updated_at" },
+  /* Penanda sudah dibalas per entri pencari kerja Grow Up, kunci
+     link postingan. Tanpa baris = belum dibalas. RLS tanpa policy
+     publik; hanya proxy admin. Migrasi:
+     docs/grow-up-status-eksekusi.migration.sql. */
+  { name: "grow_up_job_seeker_status", label: "Penanda pencari kerja Grow Up", limit: 1000, select: "link,status,marked_via,marked_at,catatan,created_at,updated_at" },
   { name: "employees", label: "Pegawai", limit: 200, select: "*" },
   { name: "job_openings", label: "Lowongan", limit: 200, select: "*" },
   { name: "job_candidates", label: "Kandidat", limit: 200, select: "*" },
@@ -1082,6 +1087,48 @@ async function setProductRequestStatus(args: { id: string; status: string }): Pr
     throw new Error("Status request belum terkonfirmasi tersimpan. Muat ulang data untuk memeriksa status terakhirnya.");
   }
   return { ok: true as const, status };
+}
+
+/* Penanda eksekusi pencari kerja Grow Up — upsert per link postingan
+   ke grow_up_job_seeker_status. marked_via membedakan tanda manual
+   dan otomatis saat link postingan dibuka; menyalin saran balasan
+   tidak menandai entri (keputusan pemilik 2026-12-14). Batalkan
+   tanda menulis status belum + marked_* kosong (constraint
+   konsistensi tabel). Hasil dibaca ulang dari representasi balikan. */
+const GROW_UP_MARKED_VIA = new Set(["manual", "otomatis_buka_link"]);
+
+async function setGrowUpSeekerStatus(args: {
+  link: string;
+  status: "belum" | "sudah_dibalas";
+  markedVia?: string;
+}): Promise<{ ok: true; status: string }> {
+  const link = String(args.link || "").trim();
+  if (!/^https?:\/\/\S+$/.test(link) || link.length > 2048) {
+    throw new Error("Link postingan ini tidak dikenal, jadi penandanya belum bisa disimpan.");
+  }
+  const done = args.status === "sudah_dibalas";
+  const markedVia = done ? String(args.markedVia || "manual") : null;
+  if (done && !GROW_UP_MARKED_VIA.has(markedVia as string)) {
+    throw new Error("Cara penanda tidak dikenal. Muat ulang data lalu coba lagi.");
+  }
+  const now = new Date().toISOString();
+  const out = (await rest(
+    "POST",
+    "/rest/v1/grow_up_job_seeker_status?on_conflict=link",
+    {
+      link,
+      status: done ? "sudah_dibalas" : "belum",
+      marked_via: markedVia,
+      marked_at: done ? now : null,
+      updated_at: now,
+    },
+    { Prefer: "resolution=merge-duplicates,return=representation" },
+  )) as Row[];
+  const row = Array.isArray(out) ? out[0] : null;
+  if (!row || String(row.status || "") !== (done ? "sudah_dibalas" : "belum")) {
+    throw new Error("Penanda belum terkonfirmasi tersimpan. Muat ulang data untuk memeriksa status terakhirnya.");
+  }
+  return { ok: true as const, status: String(row.status) };
 }
 
 async function deleteCrudRecord(args: { entity: string; externalId: string; origin: string }) {
@@ -2031,6 +2078,7 @@ export const api = {
   deleteOutreach: (args: { id: string }) => deleteOutreachWrite(rest, args.id),
   saveCrudRecord,
   setProductRequestStatus,
+  setGrowUpSeekerStatus,
   saveSettingValue,
   uploadQrisImage,
   deleteCrudRecord,
