@@ -63,7 +63,9 @@ const allowedTables = new Set([
   'finance_transactions', 'admin_notifications', 'sync_status', 'sync_errors', 'help_articles',
   // Request produk/layanan/aplikasi dari katalog mitra — parity api/rest.js.
   // Lewat proxy admin hanya baca + ubah status (guard di bawah).
-  'product_requests'
+  'product_requests',
+  // Kata kunci riset Grow Up — hanya dibaca tab Grow Up. Parity api/rest.js.
+  'grow_up_research_keywords'
 ]);
 const allowedFunctions = new Set([
   'activate-license',
@@ -556,7 +558,7 @@ async function proxy(req, res) {
       if (!allowedTables.has(table)) return json(res, 403, { error: 'forbidden_table' });
       const requestedMethod = String(body.method || 'GET').toUpperCase();
       if (!['GET', 'HEAD', 'POST', 'PATCH', 'DELETE'].includes(requestedMethod)) return json(res, 403, { error: 'forbidden_method' });
-      const READ_ONLY = new Set(['masjid_sites', 'masjid_website', 'crm_contacts', 'code_redemptions', 'payout_requests']);
+      const READ_ONLY = new Set(['masjid_sites', 'masjid_website', 'crm_contacts', 'code_redemptions', 'payout_requests', 'grow_up_research_keywords']);
       if (READ_ONLY.has(table) && !['GET', 'HEAD'].includes(requestedMethod)) return json(res, 403, { error: 'read_only_table' });
       // Request katalog mitra: admin hanya baca + ubah status. Parity api/rest.js.
       if (table === 'product_requests' && !['GET', 'HEAD', 'PATCH'].includes(requestedMethod)) return json(res, 403, { error: 'status_only_table' });

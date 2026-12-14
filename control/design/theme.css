@@ -268,7 +268,7 @@ code,pre,kbd,samp{font-family:inherit}
 .chip.blue{background:var(--blue-soft);color:var(--blue)}
 .chip.grey{background:var(--surface2);color:var(--muted)}
 .chip.orange{background:var(--accent-soft);color:var(--accent)}
-.row-item{display:flex;align-items:center;gap:13px;width:100%;text-align:left;background:transparent;border:0;
+.row-item{display:flex;align-items:center;gap:13px;width:100%;text-align:left;background:transparent;border:0;text-decoration:none;
   border-bottom:1px solid var(--line);padding:13px 2px;color:var(--ink);min-height:56px}
 .row-item:last-child{border-bottom:0}
 .row-item:hover{background:var(--surface2);border-radius:12px}
@@ -1572,3 +1572,12 @@ textarea{resize:none}
   .pa-grid{grid-template-columns:1fr}
   .pa-mini{grid-template-columns:1fr 1fr}
 }
+
+/* Template balasan mitra Grow Up: teks utuh siap salin. */
+.growup-template-list{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.growup-template{border:1px solid var(--line);border-radius:14px;padding:13px 14px;min-width:0}
+.growup-template-head{display:flex;align-items:center;gap:10px;margin-bottom:8px}
+.growup-template-head b{font-size:13.5px;line-height:1.4;min-width:0}
+.growup-template-head .btn{margin-left:auto;flex:none}
+.growup-template p{margin:0;color:var(--muted);font-size:13px;line-height:1.6;white-space:pre-wrap;word-break:break-word}
+@media(max-width:760px){.growup-template-list{grid-template-columns:1fr}}

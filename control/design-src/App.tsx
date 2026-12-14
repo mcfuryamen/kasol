@@ -15,6 +15,8 @@ CustomTextInput,
 import { pushToast } from "./toast";
 import { SheetFooter, SheetFooterSlotContext } from "./sheet-footer";
 import { LegalEditor } from "./legal";
+import { GROW_UP_JOB_SEEKERS } from "./grow-up-job-seekers";
+import { GROW_UP_REPLY_TEMPLATES } from "./grow-up-reply-templates";
 import {
   activeCatalogDuplicateCount,
   BLUEPRINT_SYNC_ISSUE_LABEL,
@@ -585,7 +587,7 @@ const MENUS: { id: View; title: string; desc: string; group: "Utama" | "Pengelol
   { id: "pegawai", title: "Pegawai", desc: "Kelola tim internal, lowongan, kandidat, dan akses Control.", group: "Pengelolaan" },
   { id: "kontak", title: "Kontak", desc: "Tinjau pesan masuk dan riwayat komunikasi WhatsApp.", group: "Pengelolaan" },
   { id: "konten", title: "Konten Web", desc: "Kelola teks, harga, dan status tampil halaman publik.", group: "Pengelolaan" },
-  { id: "growup", title: "Grow Up", desc: "Antrian posting media sosial dan bank materi konten.", group: "Pengelolaan" },
+  { id: "growup", title: "Grow Up", desc: "Antrian posting, bank materi, dan daftar pencari kerja sampingan hasil riset.", group: "Pengelolaan" },
   { id: "pengaturan", title: "Pengaturan", desc: "Atur profil usaha, pembayaran, Otak AI Global, referral, dan keamanan.", group: "Pengelolaan" },
   { id: "sinkronisasi", title: "Status Data", desc: "Periksa data terbaru dan muat ulang bila ada yang belum tampil.", group: "Pengelolaan" },
   { id: "bantuan", title: "Bantuan", desc: "Panduan singkat untuk bekerja di setiap menu Control.", group: "Pengelolaan" },
@@ -2914,14 +2916,122 @@ const socialPostConfig = (): CrudConfig => ({
   deleteLabel: "Hapus posting ini dari antrian Grow Up?",
 });
 
+/* Grow Up bertab (porting preview 14 Des 2026): Antrian posting,
+   Bank materi, dan Pencari kerja sampingan (81 entri riset sosmed,
+   termasuk 22 baru riset ketiga pukul 11:52 WIB; klik langsung ke
+   postingannya) + kartu Kata kunci riset yang membaca tabel
+   Supabase grow_up_research_keywords apa adanya, berkelompok per
+   kategori, dengan tombol muat ulang. */
+const GROW_UP_KEYWORD_CATEGORY_LABELS: Record<string, string> = {
+  riset_pertama: "Riset pertama",
+  riset_kedua_persis: "Riset kedua — kata kunci persis",
+  riset_kedua_variasi: "Riset kedua — variasi tambahan",
+  riset_ketiga: "Riset ketiga",
+  pola_pencarian_web: "Pola pencarian web",
+  promosi_mitra: "Promosi mitra",
+};
+const GROW_UP_KEYWORD_CATEGORY_ORDER = Object.keys(
+  GROW_UP_KEYWORD_CATEGORY_LABELS,
+);
+const growUpKeywordCategoryLabel = (kategori: string): string =>
+  GROW_UP_KEYWORD_CATEGORY_LABELS[kategori] ??
+  (kategori ? kategori.replace(/_/g, " ") : "Tanpa kategori");
+
 function GrowUp({ ctx }: { ctx: Ctx }) {
+  const [tab, setTab] = useState<"antrian" | "materi" | "pencari">("antrian");
+  const [platform, setPlatform] = useState("semua");
+  const [q, setQ] = useState("");
+  const [reloadingKeywords, setReloadingKeywords] = useState(false);
+  const [copiedTemplate, setCopiedTemplate] = useState("");
   const posts = rows(ctx.data, "social_posts");
   const materials = rows(ctx.data, "content_materials");
+  const keywords = rows(ctx.data, "grow_up_research_keywords")
+    .filter((r) => r.aktif !== false);
+  const keywordGroups = [...new Set(keywords.map((r) => s(r.kategori)))]
+    .map((kategori) => ({
+      kategori,
+      frasa: keywords
+        .filter((r) => s(r.kategori) === kategori)
+        .map((r) => s(r.frasa))
+        .filter(Boolean),
+    }))
+    .filter((g) => g.frasa.length > 0)
+    .sort((a, b) => {
+      const ai = GROW_UP_KEYWORD_CATEGORY_ORDER.indexOf(a.kategori);
+      const bi = GROW_UP_KEYWORD_CATEGORY_ORDER.indexOf(b.kategori);
+      return (ai === -1 ? Number.MAX_SAFE_INTEGER : ai) -
+        (bi === -1 ? Number.MAX_SAFE_INTEGER : bi);
+    });
+  const seekers = GROW_UP_JOB_SEEKERS.filter((r) => {
+    if (platform === "threads" && r.platform !== "Threads") return false;
+    if (platform === "facebook" && !r.platform.startsWith("Facebook")) return false;
+    const needle = q.trim().toLowerCase();
+    if (!needle) return true;
+    return [r.nama, r.platform, r.kebutuhan, r.tanggal]
+      .join(" ").toLowerCase().includes(needle);
+  });
+  const copyTemplate = async (judul: string, isi: string) => {
+    try {
+      if (navigator.clipboard?.writeText) {
+        await navigator.clipboard.writeText(isi);
+      } else {
+        const area = document.createElement("textarea");
+        area.value = isi;
+        area.setAttribute("readonly", "");
+        area.style.position = "fixed";
+        area.style.opacity = "0";
+        document.body.appendChild(area);
+        area.select();
+        const copied = document.execCommand("copy");
+        area.remove();
+        if (!copied) throw new Error("copy failed");
+      }
+      setCopiedTemplate(judul);
+      pushToast("success", `Template “${judul}” tersalin.`);
+      window.setTimeout(() => setCopiedTemplate((current) =>
+        current === judul ? "" : current), 2500);
+    } catch {
+      pushToast("error", "Template belum bisa disalin. Coba lagi sebentar.");
+    }
+  };
+  const reloadKeywords = async () => {
+    setReloadingKeywords(true);
+    try {
+      await ctx.refresh();
+      pushToast("success", "Kata kunci riset dimuat ulang.");
+    } catch {
+      pushToast("error", "Kata kunci riset belum bisa dimuat ulang. Coba lagi sebentar.");
+    } finally {
+      setReloadingKeywords(false);
+    }
+  };
   return (
     <div>
+      <div className="tabs" role="tablist" aria-label="Tab Grow Up">
+        <button type="button" role="tab" aria-selected={tab === "antrian"}
+          className={tab === "antrian" ? "on" : ""} onClick={() => setTab("antrian")}>
+          Antrian posting · {posts.length}
+        </button>
+        <button type="button" role="tab" aria-selected={tab === "materi"}
+          className={tab === "materi" ? "on" : ""} onClick={() => setTab("materi")}>
+          Bank materi · {materials.length}
+        </button>
+        <button type="button" role="tab" aria-selected={tab === "pencari"}
+          className={tab === "pencari" ? "on" : ""} onClick={() => setTab("pencari")}>
+          Pencari kerja sampingan · {GROW_UP_JOB_SEEKERS.length}
+        </button>
+        {tab !== "pencari" && (
+          <AddIconButton
+            label={tab === "antrian" ? "Tambah posting" : "Tambah materi"}
+            style={{ marginLeft: "auto" }}
+            onClick={() => ctx.crud(tab === "antrian" ? socialPostConfig() : materialConfig())}
+          />
+        )}
+      </div>
+
+      {tab === "antrian" && (
       <div className="card">
-        <div className="card-head"><div><h3>Antrian posting</h3><div className="card-sub">{num(posts.length)} posting di antrian Grow Up.</div></div>
-          <AddIconButton label="Tambah posting" onClick={() => ctx.crud(socialPostConfig())} /></div>
+        <div className="card-head"><div><h3>Antrian posting</h3><div className="card-sub">{num(posts.length)} posting di antrian Grow Up.</div></div></div>
         {posts.length === 0 ? <Empty title="Antrian kosong" text="Belum ada posting terjadwal. Tambahkan posting pertama." /> :
           <Paged items={posts} label="posting">
             {(pageItems) => pageItems.map((r) => (
@@ -2947,9 +3057,11 @@ function GrowUp({ ctx }: { ctx: Ctx }) {
             </button>))}
           </Paged>}
       </div>
-      <div className="card" style={{ marginTop: 16 }}>
-        <div className="card-head"><div><h3>Bank materi</h3><div className="card-sub">{num(materials.length)} materi konten tersimpan.</div></div>
-          <AddIconButton label="Tambah materi" onClick={() => ctx.crud(materialConfig())} /></div>
+      )}
+
+      {tab === "materi" && (
+      <div className="card">
+        <div className="card-head"><div><h3>Bank materi</h3><div className="card-sub">{num(materials.length)} materi konten tersimpan.</div></div></div>
         {materials.length === 0 ? <Empty title="Bank materi kosong" text="Belum ada materi konten." /> :
           <Paged items={materials} label="materi">
             {(pageItems) => pageItems.map((r) => (
@@ -2960,10 +3072,89 @@ function GrowUp({ ctx }: { ctx: Ctx }) {
             </button>))}
           </Paged>}
       </div>
+      )}
+
+      {tab === "pencari" && (
+      <>
+      <div className="card">
+        <div className="card-head"><div><h3>Pencari kerja sampingan</h3>
+          <div className="card-sub">{num(GROW_UP_JOB_SEEKERS.length)} entri hasil riset 14 Desember 2026, fokus Solo Raya. Klik entri untuk langsung membuka postingannya.</div></div></div>
+        <div className="seg request-filter" role="group" aria-label="Saring platform pencari kerja">
+          <button type="button" className={platform === "semua" ? "on" : ""} onClick={() => setPlatform("semua")}>
+            Semua · {GROW_UP_JOB_SEEKERS.length}
+          </button>
+          <button type="button" className={platform === "threads" ? "on" : ""} onClick={() => setPlatform("threads")}>
+            Threads · {GROW_UP_JOB_SEEKERS.filter((r) => r.platform === "Threads").length}
+          </button>
+          <button type="button" className={platform === "facebook" ? "on" : ""} onClick={() => setPlatform("facebook")}>
+            Facebook · {GROW_UP_JOB_SEEKERS.filter((r) => r.platform.startsWith("Facebook")).length}
+          </button>
+        </div>
+        <div style={{ marginBottom: 12 }}>
+          <CustomSearchBox ariaLabel="Cari pencari kerja sampingan"
+            placeholder="Cari nama, kebutuhan, atau platform…" value={q} onChange={setQ} />
+        </div>
+        {seekers.length === 0
+          ? <Empty title="Tidak ada entri yang cocok" text="Coba platform atau kata kunci lain, atau kosongkan pencarian untuk melihat semua entri." />
+          : <Paged key={`${platform}-${q}`} items={seekers} label="pencari kerja sampingan">
+              {(pageItems) => pageItems.map((r) => (
+              <a key={r.link} className="row-item" href={r.link} target="_blank" rel="noreferrer"
+                aria-label={`Buka postingan ${r.nama} di ${r.platform}`}>
+                <span className="qico green"><Icon name="growup" /></span>
+                <span className="row-main"><b>{r.nama}</b>
+                <span>{r.kebutuhan}</span>
+                <span>{r.platform} · {fmtDate(r.tanggal)}</span></span>
+                <span className="chip">{r.platform.startsWith("Facebook") ? "Facebook" : r.platform}</span>
+                <span className="chev"><Icon name="chev" size={18} /></span>
+              </a>))}
+            </Paged>}
+      </div>
+
+      <div className="card" style={{ marginTop: 16 }}>
+        <div className="card-head"><div><h3>Template balasan mitra</h3>
+          <div className="card-sub">{num(GROW_UP_REPLY_TEMPLATES.length)} caption siap salin untuk ditempel manual di postingan terkait.</div></div></div>
+        <div className="growup-template-list">
+          {GROW_UP_REPLY_TEMPLATES.map((template) => (
+            <div key={template.judul} className="growup-template">
+              <div className="growup-template-head">
+                <b>{template.judul}</b>
+                <button type="button" className="btn ghost small"
+                  aria-label={`Salin template ${template.judul}`}
+                  onClick={() => copyTemplate(template.judul, template.isi)}>
+                  {copiedTemplate === template.judul ? "Tersalin" : "Salin"}
+                </button>
+              </div>
+              <p>{template.isi}</p>
+            </div>
+          ))}
+        </div>
+      </div>
+
+      <div className="card" style={{ marginTop: 16 }}>
+        <div className="card-head"><div><h3>Kata kunci riset</h3>
+          <div className="card-sub">{num(keywords.length)} frasa tersimpan untuk riset berikutnya.</div></div>
+          <button type="button" className="btn ghost" style={{ height: 34 }}
+            disabled={reloadingKeywords} onClick={reloadKeywords}>
+            <Icon name="sinkron" size={16} /> {reloadingKeywords ? "Memuat…" : "Muat ulang"}
+          </button></div>
+        {keywordGroups.length === 0
+          ? <Empty title="Kata kunci riset belum tampil" text="Frasa riset yang tersimpan akan tampil di sini berkelompok per kategori. Coba muat ulang." />
+          : keywordGroups.map((g) => (
+            <div key={g.kategori} style={{ marginTop: 12 }}>
+              <div className="card-sub" style={{ fontWeight: 800 }}>
+                {growUpKeywordCategoryLabel(g.kategori)} · {g.frasa.length}
+              </div>
+              <div className="cd-chip-row" style={{ marginTop: 6 }}>
+                {g.frasa.map((frasa) => <span key={frasa} className="chip">{frasa}</span>)}
+              </div>
+            </div>
+          ))}
+      </div>
+      </>
+      )}
     </div>
   );
 }
-
 const employeeConfig = (): CrudConfig => ({
   entity: "employee", title: "Pegawai", icon: "pegawai", tone: "blue", idField: "id",
   defaults: { status: "aktif", peran: "operator" },

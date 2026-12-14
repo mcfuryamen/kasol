@@ -9,8 +9,10 @@ di tiap aplikasi tetap pekerjaan lokal/preview masing-masing sesi. Backend
 validator yang hidup tetap kontrak di `14-validator-kode-universal.md`;
 dokumen ini mengatur lapisan atribusi di atasnya dan menggantikan poin
 "referral + promo ambil terbesar" di dokumen 14 sesudah keputusan nobi
-14 Des 2026, tetapi perluasan validator untuk pilihan tumpuk belum
-diterapkan (validator produksi masih `largest_only`).
+14 Des 2026. Pratinjau pilihan tumpuk disediakan Edge Function
+`referral-attribution` (sudah deploy, lihat bawah); validator
+pembuatan pesanan produksi masih `largest_only` sampai server tiap
+aplikasi menyimpan pilihan tumpuk dalam transaksi pesanannya.
 
 Keputusan nobi 14 Des 2026:
 
@@ -112,6 +114,64 @@ sesudah dry-run, apply HTTP 201; verifikasi RLS aktif 0 policy, anon
 select/execute ditolak, authenticated execute RPC diizinkan; uji fungsi
 (capture/resolve/klik lama/kedaluwarsa/kode sendiri/clear) lolos dan
 baris uji dibersihkan (sisa 0 baris).
+
+## Edge Function `referral-attribution`
+
+Lapisan HTTP backend untuk semua aplikasi/layanan, sumber lokal
+`supabase/functions/referral-attribution/index.ts` (repo kasol).
+**Sudah di-deploy 14 Des 2026** atas perintah nobi: status `ACTIVE`,
+versi 1, `verify_jwt: true`. Aplikasi dapat memanggil Edge Function ini
+dengan JWT pembeli; RPC atribusi langsung tetap tersedia.
+
+```http
+POST https://hhywrvedlwljawgxzpkq.supabase.co/functions/v1/referral-attribution
+apikey: <anon key>
+Authorization: Bearer <JWT sesi Akun Kasol pembeli>
+```
+
+- `{action:"capture", code|ref, source?, app_type?, clicked_at?}` —
+  ikat klik ke akun login (RPC `referral_capture_attribution`).
+- `{action:"resolve"}` — atribusi aktif untuk checkout, atau `null`.
+- `{action:"clear"}` — hapus atribusi (penghapusan manual dihormati).
+- `{action:"checkout_preview", amount, app_type?, item_key?,
+  package_key?, promo_code?, referral_code?, choice?}` — pratinjau
+  pilihan visual: `options` berisi `none`/`referral`/`promo`/
+  `referral+promo` dengan `discount_amount`/`discount_source`/
+  `final_amount` masing-masing, `recommended_choice` potongan
+  terbesar, `selected` pilihan pengguna (`choice`) atau rekomendasi.
+  `referral_code` tidak diisi = bawa atribusi tersimpan;
+  `referral_code:null` eksplisit = pembeli menghapus manual, atribusi
+  tidak dihidupkan lagi pada checkout itu. Basis tumpuk: promo dulu,
+  diskon referral 5% dari sisa sesudah promo (sama dengan Ide Bisnis
+  yang sudah hidup); fee dari nominal dibayar sesudah diskon.
+
+Keamanan: gid tidak pernah dari body — JWT diverifikasi, semua RPC
+dipanggil memakai JWT pembeli; function tidak memakai `service_role`
+sama sekali. `checkout_preview` hanya pratinjau: `amount` wajib harga
+katalog server aplikasi pemanggil, dan server aplikasi tetap wajib
+memvalidasi ulang + menyimpan pilihan tumpuk dalam transaksi
+pembuatan pesanan. Origin baseline ekosistem + env
+`REFERRAL_CORS_ORIGIN` menambah; origin asing 403.
+
+Bukti lokal 14 Des 2026: harness mock RPC 15/15 lolos (capture
+normalisasi kode, opsi referral/promo/tumpuk Rp100.000 →
+5.000/10.000/14.500 final 85.500, pilihan pengguna dihormati, null
+eksplisit tidak menghidupkan atribusi, promo invalid tidak
+menggagalkan preview, origin asing 403, tanpa JWT 401).
+
+Bukti deploy + verifikasi pembelian berikutnya 14 Des 2026: akun uji
+bertanda TES mendaftar/login, `capture` + `resolve` membawa kode
+pengundang, lalu `checkout_preview` Rp100.000 tanpa kode manual memakai
+atribusi tersimpan. Pembelian pertama: `is_first_purchase: true`,
+diskon referral Rp5.000, final Rp95.000, `fee_eligible: true`. Sesudah
+pembelian pertama TES dicatat sebagai terverifikasi di ledger
+(`is_test: true`, tanpa pesanan/fee nyata), preview berikutnya tetap
+membawa atribusi yang sama dengan `is_first_purchase: false`, diskon
+referral Rp0, final Rp100.000, dan `fee_eligible: true` — jadi fee
+pembelian berikutnya tetap jalan, diskon pemakai kode berhenti. Origin
+asing 403, tanpa JWT pengguna 401, `clear` + `resolve` kosong lolos.
+Akun uji, atribusi, ledger TES, partner, dan auth user dibersihkan
+(sisa 0 baris).
 
 ## Belum diputuskan / menunggu nobi
 

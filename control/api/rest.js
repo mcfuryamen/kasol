@@ -61,7 +61,11 @@ const ALLOWED_REST_TABLES = new Set([
   // Katalog. Publik hanya INSERT langsung ke Supabase (RLS); lewat
   // proxy admin ini hanya baca + ubah status (guard di bawah).
   // Migrasi: docs/product-requests.migration.sql. Parity server.js.
-  'product_requests'
+  'product_requests',
+  // Kata kunci riset Grow Up — tab Grow Up hanya membaca (read-only
+  // di bawah). Migrasi: docs/grow-up-kata-kunci-riset.migration.sql.
+  // Parity server.js.
+  'grow_up_research_keywords'
 ]);
 const ALLOWED_FUNCTIONS = new Set([
   'activate-license',
@@ -607,7 +611,7 @@ export default async function handler(req, res) {
       return res.status(403).json({ error: 'forbidden_method', method: m });
     }
     // Tabel/view yang di UI hanya dibaca — tulis ditolak di proxy.
-    const READ_ONLY = new Set(['masjid_sites', 'masjid_website', 'crm_contacts', 'code_redemptions', 'payout_requests']);
+    const READ_ONLY = new Set(['masjid_sites', 'masjid_website', 'crm_contacts', 'code_redemptions', 'payout_requests', 'grow_up_research_keywords']);
     if (READ_ONLY.has(table) && !['GET', 'HEAD'].includes(m)) {
       return res.status(403).json({ error: 'read_only_table', table });
     }

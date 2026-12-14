@@ -187,6 +187,11 @@ const TABLES: { name: string; label: string; select: string; limit: number; fall
   { name: "agent_outputs", label: "Draft Agent AI", limit: 200, select: "id,task_id,agent,jenis,ref_table,judul,isi,model,status,review_note,reviewed_at,created_at,updated_at" },
   { name: "social_posts", label: "Antrian posting Grow Up", limit: 200, select: "*" },
   { name: "content_materials", label: "Bank materi", limit: 200, select: "id,kategori,judul,platform,dipakai,created_at" },
+  /* Kata kunci riset Grow Up (pencari kerja sampingan): dibaca tab
+     Grow Up lewat proxy admin, berkelompok per kategori riset.
+     RLS tanpa policy publik; hanya service_role proxy yang membaca.
+     Migrasi: docs/grow-up-kata-kunci-riset.migration.sql. */
+  { name: "grow_up_research_keywords", label: "Kata kunci riset Grow Up", limit: 500, select: "id,kategori,frasa,sumber,tanggal_riset,aktif,catatan,created_at,updated_at" },
   { name: "employees", label: "Pegawai", limit: 200, select: "*" },
   { name: "job_openings", label: "Lowongan", limit: 200, select: "*" },
   { name: "job_candidates", label: "Kandidat", limit: 200, select: "*" },
