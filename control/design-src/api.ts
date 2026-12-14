@@ -155,8 +155,14 @@ const getRows = async (path: string): Promise<Row[]> => {
 };
 
 /* ---------- bootstrap ---------- */
-const TABLES: { name: string; label: string; select: string; limit: number }[] = [
-  { name: "products", label: "Produk", limit: 200, select: "id,app_type,name,tagline,description,price_label,price_before_label,features,tutorials,icon,color,order_index,visible,status,kode_produk,tx_quota,store_url,vercel_url,active,max_devices,max_users,gate,created_at,updated_at" },
+const TABLES: { name: string; label: string; select: string; limit: number; fallbackSelect?: string }[] = [
+  /* Gambar produk kanonis: products.image_url (text, nullable),
+     dibaca bersama icon + color sebagai kontrak thumbnail satu
+     sumber (kartu katalog Control & mitra). fallbackSelect tanpa
+     image_url dipakai bila lingkungan belum menjalankan migrasi
+     docs/produk-gambar-thumbnail.migration.sql, supaya katalog
+     tidak kosong hanya karena kolomnya belum ada. */
+  { name: "products", label: "Produk", limit: 200, select: "id,app_type,name,tagline,description,price_label,price_before_label,price_status_label,features,tutorials,icon,color,image_url,order_index,visible,status,kode_produk,tx_quota,store_url,vercel_url,active,max_devices,max_users,gate,created_at,updated_at", fallbackSelect: "id,app_type,name,tagline,description,price_label,price_before_label,features,tutorials,icon,color,order_index,visible,status,kode_produk,tx_quota,store_url,vercel_url,active,max_devices,max_users,gate,created_at,updated_at" },
   { name: "clients", label: "Klien", limit: 500, select: "id,app_type,nama_usaha,nama_pemilik,no_whatsapp,provinsi,kabkota,kecamatan,desa,alamat_detail,first_seen,last_seen,created_at,license_status,license_expires_at,lead_source,status,source,email,notes,verified_at,activated_at,device_type,os,tx_month,tx_used,global_identity_id,purchase_discount,price_paid,referred_by_code,device_code,unit_id,bukti_url,nama_pembayar" },
   { name: "crm_contacts", label: "Kontak klien & mitra", limit: 500, select: "identity_key,nama,wa,kota,provinsi,kinds,client_id,partner_id,status_klien,status_mitra,tier_mitra,kode_referral,app_type,app_types,nilai_klien,last_seen,global_identity_id" },
   { name: "global_identities", label: "Akun Kasol", limit: 500, select: "id,phone_e164,display_name,avatar_url,status,created_at" },
@@ -174,6 +180,7 @@ const TABLES: { name: string; label: string; select: string; limit: number }[] =
   { name: "outreach_whatsapp_messages", label: "Riwayat WA outreach", limit: 200, select: "id,outreach_contact_id,phone_e164,message_text,source,opened_whatsapp,created_at" },
   { name: "masjid_sites", label: "Situs masjid", limit: 200, select: "id,outlet_ref,slug,nama,status,created_at,updated_at" },
   { name: "ide_bisnis_orders", label: "Pesanan Ide Bisnis", limit: 200, select: "id,created_at,updated_at,global_identity_id,buyer_name,buyer_wa,blueprint_key,blueprint_slug,package_key,bundle_app,amount,payment_method,referral_code,note,status,proof_path,proof_uploaded_at,verified_at,promo_code,promo_discount,amount_before_discount,referral_fee,referral_tier_pct,referral_sale_no,referral_ready_at,referral_paid_at" },
+  { name: "product_requests", label: "Request katalog mitra", limit: 500, select: "id,jenis,nama_kebutuhan,cerita,nama,whatsapp,anggaran,kode_referral,status,created_at,updated_at" },
   { name: "ide_bisnis_promos", label: "Promo Ide Bisnis", limit: 200, select: "id,code,description,discount_type,discount_value,max_discount,min_amount,starts_at,ends_at,quota,per_account_limit,used_count,active,blueprint_keys,package_keys,created_at,updated_at" },
   { name: "ide_bisnis_cms_documents", label: "CMS blueprint", limit: 100, select: "id,slug,title,status,meta,created_at,updated_at" },
   { name: "agent_tasks", label: "Tugas Agent AI", limit: 200, select: "id,agent,tipe,status,priority,attempts,max_attempts,last_error,claimed_at,finished_at,created_at,updated_at" },
@@ -467,9 +474,21 @@ async function controlBootstrap(): Promise<Bootstrap> {
   await Promise.all(
     TABLES.map(async (t) => {
       try {
-        const rowsIn = await getRows(
-          `/rest/v1/${t.name}?select=${encodeURIComponent(t.select)}&limit=${t.limit}`,
-        );
+        let rowsIn: Row[];
+        try {
+          rowsIn = await getRows(
+            `/rest/v1/${t.name}?select=${encodeURIComponent(t.select)}&limit=${t.limit}`,
+          );
+        } catch (e) {
+          /* Kolom baru belum ada di lingkungan ini (mis. image_url
+             sebelum migrasi): baca ulang tanpa kolom itu. Error
+             lain tetap dilempar apa adanya. */
+          const msg = e instanceof Error ? e.message : "";
+          if (!t.fallbackSelect || !/image_url|price_status_label|column|schema cache/i.test(msg)) throw e;
+          rowsIn = await getRows(
+            `/rest/v1/${t.name}?select=${encodeURIComponent(t.fallbackSelect)}&limit=${t.limit}`,
+          );
+        }
         data[t.name] = normalize(t.name, rowsIn);
         tables.push({ name: t.name, label: t.label, ok: true, count: rowsIn.length, error: null });
       } catch (e) {
@@ -590,6 +609,63 @@ function cleanData(entity: string, input: Row): Row {
     out.source = ["website", "whatsapp", "email"].includes(sumber) ? sumber : "lainnya";
     if (out.status === "ditindaklanjuti") out.status = "dibalas";
     delete out.email;
+  }
+  if (entity === "hardware" && "price" in input) {
+    const price = Number(input.price);
+    out.price = Number.isFinite(price) && price > 0 ? price : null;
+  }
+  if (entity === "product") {
+    /* Harga kosong/0 = harga katalog belum ditetapkan, bukan
+       gratis dan bukan penentu status jual: simpan null, harga
+       coret ikut kosong. Status jual hanya dari status Tayang +
+       visible + active di Supabase. Label lain (termasuk "Gratis"
+       tertulis) disimpan apa adanya. */
+    if ("price_label" in input) {
+      const raw = String(input.price_label ?? "").trim();
+      const normalized = raw.toLowerCase().replace(/^rp\.?\s*/, "").replace(/[\s.,-]/g, "");
+      if (!raw || /^0+$/.test(normalized)) {
+        out.price_label = null;
+        out.price_before_label = null;
+      } else {
+        out.price_label = raw;
+      }
+    }
+    /* Status/label harga dari Control (products.price_status_label):
+       tampil saat price_label kosong, mis. "Harga per blueprint".
+       Kosong = null = tanpa label; jangan dikarang di kode. */
+    if ("price_status_label" in input) {
+      const label = String(input.price_status_label ?? "").trim();
+      if (label.length > 120) throw new Error("Status harga cukup 120 karakter.");
+      out.price_status_label = label || null;
+    }
+    /* Kontrak thumbnail satu sumber: image_url + icon + color.
+       Gambar diisi lewat URL http/https saja (bukan upload);
+       kosong = null = placeholder ikon/warna yang tampil. */
+    const imageUrl = "image_url" in input ? String(input.image_url ?? "").trim() : null;
+    if (imageUrl) {
+      let parsed: URL;
+      try {
+        parsed = new URL(imageUrl);
+      } catch {
+        throw new Error("Alamat gambar produk tidak valid. Isi URL gambar yang lengkap.");
+      }
+      if ((parsed.protocol !== "https:" && parsed.protocol !== "http:") || parsed.username || parsed.password) {
+        throw new Error("Alamat gambar produk harus berupa URL http atau https tanpa kata sandi.");
+      }
+      out.image_url = imageUrl;
+    } else if (imageUrl !== null) {
+      out.image_url = null;
+    }
+    const color = "color" in input ? String(input.color ?? "").trim() : null;
+    if (color && !/^#(?:[0-9a-f]{3}|[0-9a-f]{6})$/i.test(color)) {
+      throw new Error("Warna placeholder harus berupa kode hex, mis. #F5821F.");
+    }
+    if (color !== null) out.color = color || null;
+    if ("icon" in input) {
+      const icon = String(input.icon ?? "").trim();
+      if (icon.length > 16) throw new Error("Ikon placeholder cukup satu emoji.");
+      out.icon = icon || null;
+    }
   }
   if (entity === "promo") {
     for (const k of ["kind", "app_type", "grant_plan", "expires_at", "discount_max_uses", "min_purchase", "notes", "code_masked"]) delete out[k];
@@ -973,6 +1049,34 @@ async function uploadQrisImage(file: File): Promise<{ ok: true; url: string }> {
   const url = `${String(body.publicUrl)}?v=${Date.now()}`;
   await saveSettingValue("qris_url", { url });
   return { ok: true as const, url };
+}
+
+/* Status tindak lanjut request katalog mitra — nilai persis check
+   constraint public.product_requests (docs/product-requests.migration.sql).
+   Label tampilan ada di App.tsx; "selesai" adalah status akhir
+   disetujui/selesai, tidak ada nilai "disetujui" di database. */
+const PRODUCT_REQUEST_STATUSES = new Set([
+  "baru", "ditinjau", "dihubungi", "selesai", "ditolak", "spam",
+]);
+
+async function setProductRequestStatus(args: { id: string; status: string }): Promise<{ ok: true; status: string }> {
+  const id = String(args.id || "").trim();
+  const status = String(args.status || "").trim().toLowerCase();
+  if (!id) throw new Error("Request ini belum punya kode data, jadi statusnya belum bisa diubah.");
+  if (!PRODUCT_REQUEST_STATUSES.has(status)) {
+    throw new Error("Status request tidak dikenal. Muat ulang data lalu coba lagi.");
+  }
+  const out = (await rest(
+    "PATCH",
+    `/rest/v1/product_requests?id=eq.${encodeURIComponent(id)}`,
+    { status },
+    { Prefer: "return=representation" },
+  )) as Row[];
+  const row = Array.isArray(out) ? out[0] : null;
+  if (!row || String(row.status || "") !== status) {
+    throw new Error("Status request belum terkonfirmasi tersimpan. Muat ulang data untuk memeriksa status terakhirnya.");
+  }
+  return { ok: true as const, status };
 }
 
 async function deleteCrudRecord(args: { entity: string; externalId: string; origin: string }) {
@@ -1921,6 +2025,7 @@ export const api = {
   saveOutreach: (args: SaveOutreachInput) => saveOutreachWrite(rest, args),
   deleteOutreach: (args: { id: string }) => deleteOutreachWrite(rest, args.id),
   saveCrudRecord,
+  setProductRequestStatus,
   saveSettingValue,
   uploadQrisImage,
   deleteCrudRecord,

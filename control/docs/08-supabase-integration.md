@@ -17,6 +17,33 @@ Supabase digunakan sebagai cloud backend untuk:
 
 ---
 
+## 🛠️ Aturan membuat tabel/kolom (keputusan pemilik 2026-12-14)
+
+Kalau tabel atau kolom yang dibutuhkan **belum ada** di Supabase, **langsung bikin** — tidak perlu menunggu izin terpisah. Syaratnya satu: **cek dulu skema live** dan pastikan benar-benar belum ada, supaya tidak dobel (tabel/kolom kembar dengan nama mirip).
+
+- Cek keberadaan lewat skema live (mis. `information_schema.tables` / `information_schema.columns`), bukan dari ingatan atau dokumen lama.
+- Buat dengan pola aman idempoten (`create table if not exists`, `add column if not exists`) dan aktifkan RLS mengikuti pola tabel sejenis.
+- Izin ini hanya untuk membuat tabel/kolom. **Push/deploy aplikasi tetap butuh izin eksplisit terpisah** per rilis.
+
+---
+
+## 🧭 Data katalog ikut Supabase — jangan hardcoded (keputusan pemilik 2026-12-14)
+
+Supabase adalah sumber kebenaran katalog. Kode hanya membaca dan menampilkan data apa adanya; kode tidak boleh menjadi tempat menyimpan salinan harga/status/nama yang bisa basi.
+
+- **Harga produk** dibaca dari `products.price_label` (dan harga coret dari `products.price_before_label`). Jangan menulis harga produk sebagai literal/konstanta/fallback di kode, termasuk memulihkan harga lama dari ingatan atau dokumen.
+- **Penentu dijual/tayang adalah ketiga status Supabase sekaligus**: `products.status` Tayang (`live`) **dan** `products.visible=true` (Tampil di katalog) **dan** `products.active=true` (Produk aktif). Kalau ketiganya valid, produk dijual/tayang. Kalau salah satu tidak valid, produk tidak dijual/tayang — apa pun harganya. Jangan menambah syarat lain (harga, URL live/beta, nama produk, atau pengecualian produk tertentu) di kode.
+- **`price_label` kosong (`null`/string kosong/`0`) hanya berarti harga katalog belum ditetapkan.** Harga kosong **bukan** penentu dalam pengembangan/belum dijual, bukan harga Rp0, dan bukan gratis; jangan diberi label “Gratis” kecuali memang tertulis begitu di Supabase, dan jangan dipulihkan harganya dari ingatan/dokumen. Contohnya produk berharga per blueprint/konten di dalamnya bisa tetap dijual walau `price_label` katalognya kosong, selama ketiga status di atas valid. Label kosong yang jujur di permukaan admin/katalog: “Harga belum ditetapkan”.
+- **Status produk** (`products.status`, mis. `development`) tampil apa adanya dari Supabase; kode tidak boleh menimpanya menjadi pengembangan hanya karena harga kosong, dan tidak boleh menaikkan produk berstatus pengembangan menjadi tayang hanya karena harga terisi.
+- **Nama produk** dibaca dari `products.name`. Jangan membuat pengecualian khusus berdasarkan nama produk untuk harga/status jual — termasuk untuk Masjid Neon dan Ide Bisnis. Harga kosong yang disengaja pemilik tetap kosong sampai pemilik mengisi harga baru di Supabase.
+- Contoh angka pada `placeholder` input bukan data katalog dan tidak boleh dipakai sebagai fallback tampilan/checkout.
+- Kalau data berubah di Supabase, tampilan ikut berubah sesudah bootstrap/sinkronisasi berikutnya. Cache/snapshot tidak boleh menghidupkan lagi harga/status lama sesudah data segar terbaca.
+- Aturan paket blueprint Ide Bisnis adalah konteks terpisah dari harga produk katalog di atas; jangan mencampur makna kosong pada `products.price_label` dengan aturan paket blueprint.
+
+Audit katalog 2026-12-14 (data live Supabase `products`, 13 produk): yang memenuhi ketiga status valid (Tayang + Tampil + Aktif) hanya **Kasir Kaki5**, **Kasir Rosok**, dan **Ide Bisnis** — Ide Bisnis `price_label`-nya kosong karena harganya per blueprint, dan tetap dijual. Sepuluh produk lain berstatus `development` sehingga tidak dijual/tayang, termasuk yang `visible=true`/`active=true` tetapi statusnya masih pengembangan, dan dua yang juga sembunyi dari katalog. Bootstrap Control membaca `products` termasuk `name`, `price_label`, `price_before_label`, `visible`, `status`, dan `active`; grup Tayang, hitungan produk dijual/tayang, kartu, detail, analitik, dan pencarian memakai ketiga status itu, sedangkan harga kosong tampil “Harga belum ditetapkan”, bukan “Belum Dijual”/“Gratis”. Editor legacy `control/js/catalog.js` diselaraskan dengan aturan yang sama: status dibaca apa adanya dari Supabase (bukan diturunkan dari URL), harga kosong tampil “Harga belum ditetapkan”, dan simpan kosong menulis `price_label: null`.
+
+---
+
 ## 📋 Supabase Project
 
 | Item | Nilai |

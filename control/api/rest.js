@@ -56,7 +56,12 @@ const ALLOWED_REST_TABLES = new Set([
   // Migrasi: docs/control-lengkap.migration.sql. Parity server.js.
   'employees', 'job_openings', 'job_candidates', 'contact_inbox_messages',
   'hardware_stock', 'hardware_units', 'service_schedules', 'service_bookings',
-  'finance_transactions', 'admin_notifications', 'sync_status', 'sync_errors', 'help_articles'
+  'finance_transactions', 'admin_notifications', 'sync_status', 'sync_errors', 'help_articles',
+  // Request produk/layanan/aplikasi dari katalog mitra — tab Request
+  // Katalog. Publik hanya INSERT langsung ke Supabase (RLS); lewat
+  // proxy admin ini hanya baca + ubah status (guard di bawah).
+  // Migrasi: docs/product-requests.migration.sql. Parity server.js.
+  'product_requests'
 ]);
 const ALLOWED_FUNCTIONS = new Set([
   'activate-license',
@@ -605,6 +610,12 @@ export default async function handler(req, res) {
     const READ_ONLY = new Set(['masjid_sites', 'masjid_website', 'crm_contacts', 'code_redemptions', 'payout_requests']);
     if (READ_ONLY.has(table) && !['GET', 'HEAD'].includes(m)) {
       return res.status(403).json({ error: 'read_only_table', table });
+    }
+    // Request katalog mitra: admin hanya membaca dan mengubah status
+    // tindak lanjut. Buat/hapus tidak lewat proxy (publik INSERT
+    // langsung ke Supabase dengan RLS insert-only).
+    if (table === 'product_requests' && !['GET', 'HEAD', 'PATCH'].includes(m)) {
+      return res.status(403).json({ error: 'status_only_table', table });
     }
     // Dompet mitra hanya boleh dibuat saat mitra baru ditambahkan;
     // saldo tidak diubah/dihapus lewat proxy ini.

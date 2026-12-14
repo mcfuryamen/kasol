@@ -60,7 +60,10 @@ const allowedTables = new Set([
   // Tabel pelengkap Control (2026-12-12) — parity api/rest.js.
   'employees', 'job_openings', 'job_candidates', 'contact_inbox_messages',
   'hardware_stock', 'hardware_units', 'service_schedules', 'service_bookings',
-  'finance_transactions', 'admin_notifications', 'sync_status', 'sync_errors', 'help_articles'
+  'finance_transactions', 'admin_notifications', 'sync_status', 'sync_errors', 'help_articles',
+  // Request produk/layanan/aplikasi dari katalog mitra — parity api/rest.js.
+  // Lewat proxy admin hanya baca + ubah status (guard di bawah).
+  'product_requests'
 ]);
 const allowedFunctions = new Set([
   'activate-license',
@@ -555,6 +558,8 @@ async function proxy(req, res) {
       if (!['GET', 'HEAD', 'POST', 'PATCH', 'DELETE'].includes(requestedMethod)) return json(res, 403, { error: 'forbidden_method' });
       const READ_ONLY = new Set(['masjid_sites', 'masjid_website', 'crm_contacts', 'code_redemptions', 'payout_requests']);
       if (READ_ONLY.has(table) && !['GET', 'HEAD'].includes(requestedMethod)) return json(res, 403, { error: 'read_only_table' });
+      // Request katalog mitra: admin hanya baca + ubah status. Parity api/rest.js.
+      if (table === 'product_requests' && !['GET', 'HEAD', 'PATCH'].includes(requestedMethod)) return json(res, 403, { error: 'status_only_table' });
       // Dompet mitra hanya boleh dibuat; saldo tidak diubah/dihapus. Parity api/rest.js.
       if (table === 'referral_wallets' && !['GET', 'HEAD', 'POST'].includes(requestedMethod)) return json(res, 403, { error: 'create_only_table' });
       const DELETE_ALLOWED = new Set(['clients', 'referral_partners', 'social_posts', 'products', 'ide_bisnis_promos', 'content_materials', 'outreach_contacts', 'license_codes', 'agent_tasks', 'agent_outputs', 'employees', 'job_openings', 'job_candidates', 'contact_inbox_messages', 'hardware_stock', 'hardware_units', 'service_schedules', 'service_bookings', 'finance_transactions', 'admin_notifications', 'sync_status', 'help_articles', 'payout_requests', 'code_redemptions']);

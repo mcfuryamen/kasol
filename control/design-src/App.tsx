@@ -104,6 +104,192 @@ const verifiedSuffix = (v: unknown): string =>
   s(v) ? ` · terverifikasi ${fmtDateTime(v)}` : " · belum terverifikasi";
 const initials = (name: string): string =>
   name.split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]?.toUpperCase() ?? "").join("") || "?";
+/* Kontrak thumbnail produk satu sumber (kartu katalog Control &
+   mitra): products.image_url + products.icon + products.color.
+   Thumbnail utama kartu: gambar saja, tanpa ikon kecil/inisial;
+   kosong atau gagal dimuat = placeholder tint warna tersimpan.
+   Thumbnail kecil (pencarian/form) tetap ikon emoji tersimpan,
+   ikon kosong = inisial nama produk. Gambar blueprint Ide Bisnis
+   tetap terpisah (meta.image_url dokumen CMS). */
+const productImageUrl = (p: Row): string => {
+  const raw = s(p.image_url).trim();
+  if (!raw) return "";
+  try {
+    const u = new URL(raw);
+    return (u.protocol === "https:" || u.protocol === "http:") && !u.username && !u.password
+      ? raw : "";
+  } catch {
+    return "";
+  }
+};
+const productColor = (p: Row): string => {
+  const raw = s(p.color).trim();
+  return /^#(?:[0-9a-f]{3}|[0-9a-f]{6})$/i.test(raw) ? raw : "";
+};
+const productIcon = (p: Row): string => s(p.icon).trim().slice(0, 16);
+function ProductThumb({
+  product,
+  variant,
+}: {
+  product: Row;
+  variant: "card" | "small";
+}) {
+  const [failed, setFailed] = useState(false);
+  const imageUrl = productImageUrl(product);
+  const color = productColor(product);
+  const icon = productIcon(product);
+  useEffect(() => { setFailed(false); }, [imageUrl]);
+  const placeholderStyle: React.CSSProperties = color
+    ? { background: `${color}26`, color }
+    : {};
+  if (variant === "card") {
+    return (
+      <span className="prod-thumb" aria-hidden="true">
+        {imageUrl && !failed
+          ? <img src={imageUrl} alt="" loading="lazy" onError={() => setFailed(true)} />
+          : <span className="prod-thumb-placeholder" style={placeholderStyle} />}
+      </span>
+    );
+  }
+  return (
+    <span className="prod-thumb-small" aria-hidden="true">
+      {imageUrl && !failed
+        ? <img src={imageUrl} alt="" loading="lazy" onError={() => setFailed(true)} />
+        : (
+          <span className="prod-thumb-placeholder" style={placeholderStyle}>
+            {icon || initials(s(product.name) || "Produk")}
+          </span>
+        )}
+    </span>
+  );
+}
+/** Kontrol field Gambar produk (URL saja, bukan upload): thumbnail
+    kecil + alamat gambar; commit saat blur/Enter. Dipakai form
+    Tambah Software/Ide Bisnis dan baris edit langsung modal detail. */
+function ProductImageFieldControl({
+  value,
+  product,
+  disabled,
+  onCommit,
+}: {
+  value: string;
+  product: Row;
+  disabled?: boolean;
+  onCommit: (next: string) => void | Promise<void>;
+}) {
+  const [draft, setDraft] = useState(value);
+  const [error, setError] = useState("");
+  useEffect(() => { setDraft(value); }, [value]);
+  const commit = async () => {
+    const next = draft.trim();
+    if (next === value.trim()) { setError(""); return; }
+    if (next) {
+      try {
+        const u = new URL(next);
+        if ((u.protocol !== "https:" && u.protocol !== "http:") || u.username || u.password) {
+          throw new Error("bad");
+        }
+      } catch {
+        setError("Alamat gambar harus berupa URL http atau https yang lengkap.");
+        return;
+      }
+    }
+    setError("");
+    try {
+      await onCommit(next);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Gambar produk belum bisa disimpan.");
+    }
+  };
+  const fileName = useMemo(() => {
+    if (!value) return undefined;
+    try {
+      const segment = new URL(value).pathname.split("/").filter(Boolean).pop();
+      return segment ? decodeURIComponent(segment) : value;
+    } catch {
+      return value;
+    }
+  }, [value]);
+  return (
+    <span className="product-image-field">
+      <ProductThumb product={{ ...product, image_url: value }} variant="small" />
+      <span className="product-image-main">
+        <CustomTextInput
+          className="form-input"
+          aria-label="Gambar produk"
+          value={draft}
+          placeholder="https://…/gambar-produk.webp"
+          disabled={disabled}
+          onChange={(e) => setDraft(e.target.value)}
+          onBlur={() => void commit()}
+          onKeyDown={(e) => {
+            if (e.key === "Enter") { e.preventDefault(); void commit(); }
+            if (e.key === "Escape") { setDraft(value); setError(""); }
+          }}
+        />
+        <span className="crud-hint">
+          {value ? fileName : "Belum ada gambar — kosongkan untuk placeholder ikon/warna."}
+        </span>
+        {error && <span className="inline-edit-error" role="alert">{error}</span>}
+      </span>
+    </span>
+  );
+}
+/** Kontrol Warna placeholder: swatch + kode hex tervalidasi,
+    commit saat blur/Enter; kosong = warna bawaan tema. */
+function ProductColorFieldControl({
+  value,
+  disabled,
+  onCommit,
+}: {
+  value: string;
+  disabled?: boolean;
+  onCommit: (next: string) => void | Promise<void>;
+}) {
+  const [draft, setDraft] = useState(value);
+  const [error, setError] = useState("");
+  useEffect(() => { setDraft(value); }, [value]);
+  const valid = /^#(?:[0-9a-f]{3}|[0-9a-f]{6})$/i.test(draft.trim());
+  const commit = async () => {
+    const next = draft.trim();
+    if (next === value.trim()) { setError(""); return; }
+    if (next && !valid) {
+      setError("Warna harus berupa kode hex, mis. #F5821F.");
+      return;
+    }
+    setError("");
+    try {
+      await onCommit(next);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Warna placeholder belum bisa disimpan.");
+    }
+  };
+  return (
+    <span className="product-color-field">
+      <span
+        className="product-color-swatch"
+        aria-hidden="true"
+        style={valid ? { background: draft.trim() } : undefined}
+      />
+      <span className="product-image-main">
+        <CustomTextInput
+          className="form-input mono"
+          aria-label="Warna placeholder"
+          value={draft}
+          placeholder="#F5821F"
+          disabled={disabled}
+          onChange={(e) => setDraft(e.target.value)}
+          onBlur={() => void commit()}
+          onKeyDown={(e) => {
+            if (e.key === "Enter") { e.preventDefault(); void commit(); }
+            if (e.key === "Escape") { setDraft(value); setError(""); }
+          }}
+        />
+        {error && <span className="inline-edit-error" role="alert">{error}</span>}
+      </span>
+    </span>
+  );
+}
 /** Avatar user: foto Akun Kasol dari Supabase (global_identities.
     avatar_url, ditempelkan ke kontak saat bootstrap) bila ada;
     belum ada foto / foto gagal dimuat = inisial seperti semula. */
@@ -173,6 +359,10 @@ const STATUS_LABELS: Record<string, string> = {
   mati: "Nomor mati",
   dihubungi: "Dihubungi",
   tertarik: "Tertarik",
+  baru: "Baru",
+  ditinjau: "Ditinjau",
+  ditolak: "Ditolak",
+  spam: "Spam",
 };
 
 const statusLabel = (status: unknown): string => {
@@ -183,13 +373,15 @@ const statusLabel = (status: unknown): string => {
 function statusChip(status: string): ReactNode {
   const k = status.toLowerCase();
   const tone =
-    ["live", "aktif", "active", "terverifikasi", "approved", "dipakai", "done", "tampil", "ready", "terkirim"].includes(k)
+    ["live", "aktif", "active", "terverifikasi", "approved", "dipakai", "done", "tampil", "ready", "terkirim", "selesai"].includes(k)
       ? "green"
-      : ["menunggu_pembayaran", "menunggu_verifikasi", "pending", "draft", "baru", "development", "belum"].includes(k)
+      : ["menunggu_pembayaran", "menunggu_verifikasi", "pending", "draft", "baru", "development", "belum", "ditinjau"].includes(k)
         ? "amber"
-        : ["error", "batal", "ditolak", "revoked"].includes(k)
-          ? "red"
-          : "grey";
+        : ["dihubungi"].includes(k)
+          ? "blue"
+          : ["error", "batal", "ditolak", "revoked", "spam"].includes(k)
+            ? "red"
+            : "grey";
   return <span className={`chip ${tone}`}>{status ? statusLabel(status) : "Tanpa status"}</span>;
 }
 
@@ -270,6 +462,7 @@ function SearchAddActions({
   onChange,
   addLabel,
   onAdd,
+  hideAdd = false,
   children,
 }: {
   searchLabel: string;
@@ -278,6 +471,7 @@ function SearchAddActions({
   onChange: (value: string) => void;
   addLabel: string;
   onAdd: () => void;
+  hideAdd?: boolean;
   children?: ReactNode;
 }) {
   const [open, setOpen] = useState(() => value.trim().length > 0);
@@ -310,14 +504,16 @@ function SearchAddActions({
           <Icon name="search" size={19} />
           {!open && value.trim() && <span className="dot" aria-hidden="true" />}
         </button>
-        <button
-          type="button"
-          className="icon-btn search-add-btn add"
-          aria-label={addLabel}
-          onClick={onAdd}
-        >
-          <Icon name="plus" size={20} />
-        </button>
+        {!hideAdd && (
+          <button
+            type="button"
+            className="icon-btn search-add-btn add"
+            aria-label={addLabel}
+            onClick={onAdd}
+          >
+            <Icon name="plus" size={20} />
+          </button>
+        )}
       </div>
       <div
         ref={accordionRef}
@@ -382,7 +578,7 @@ function AddIconButton({
 
 const MENUS: { id: View; title: string; desc: string; group: "Utama" | "Pengelolaan" }[] = [
   { id: "analitik", title: "Analitik", desc: "Pantau pertumbuhan dan antrean tindakan KasirSolo.", group: "Utama" },
-  { id: "katalog", title: "Katalog", desc: "Kelola software, hardware, jasa layanan, lisensi, dan konten blueprint.", group: "Utama" },
+  { id: "katalog", title: "Katalog", desc: "Kelola software, hardware, jasa layanan, lisensi, konten blueprint, dan request katalog mitra.", group: "Utama" },
   { id: "klien", title: "Klien & Mitra", desc: "Kelola klien, mitra, outreach, referral, dan verifikasi pesanan.", group: "Utama" },
   { id: "laporan", title: "Laporan", desc: "Pantau pendapatan, pembayaran, pencairan, dan dompet mitra.", group: "Utama" },
   { id: "agent", title: "Agent AI", desc: "Tinjau draft, tugas, dan bank materi Agent AI sebelum digunakan.", group: "Pengelolaan" },
@@ -681,6 +877,21 @@ function CrudForm({
       for (const field of config.fields) {
         if (field.type === "image" && !isValidLogoValue(s(values[field.key]).trim())) {
           throw new Error(`${field.label} harus berupa unggahan PNG, JPG, WebP, atau tautan gambar yang valid.`);
+        }
+        if (field.key === "image_url" && s(values[field.key]).trim()) {
+          let ok = false;
+          try {
+            const u = new URL(s(values[field.key]).trim());
+            ok = (u.protocol === "https:" || u.protocol === "http:") && !u.username && !u.password;
+          } catch { ok = false; }
+          if (!ok) throw new Error("Alamat gambar produk harus berupa URL http atau https yang lengkap.");
+        }
+        if (field.key === "color" && s(values[field.key]).trim() &&
+            !/^#(?:[0-9a-f]{3}|[0-9a-f]{6})$/i.test(s(values[field.key]).trim())) {
+          throw new Error("Warna placeholder harus berupa kode hex, mis. #F5821F.");
+        }
+        if (field.key === "icon" && s(values[field.key]).trim().length > 16) {
+          throw new Error("Ikon placeholder cukup satu emoji.");
         }
       }
       if (config.remoteSave) {
@@ -2002,11 +2213,15 @@ export function App() {
     const drafts = rows(data, "agent_outputs").filter((r) => s(r.status) === "draft").length;
     const pendingOrders = orders.filter((r) =>
       ["menunggu_pembayaran", "menunggu_verifikasi"].includes(s(r.status))).length;
-    return { drafts, pendingOrders };
+    const newRequests = rows(data, "product_requests")
+      .filter((r) => s(r.status) === "baru").length;
+    return { drafts, pendingOrders, newRequests };
   }, [data]);
 
   const badge = (id: View): number =>
-    id === "klien" ? counts.pendingOrders : id === "agent" ? counts.drafts : 0;
+    id === "klien" ? counts.pendingOrders
+      : id === "agent" ? counts.drafts
+        : id === "katalog" ? counts.newRequests : 0;
 
   const go = (v: View) => {
     setView(v);
@@ -2357,6 +2572,44 @@ const isIdeProduct = (p?: Row | null): boolean =>
   s(p?.app_type).toLowerCase() === "idebisnis" ||
   s(p?.name).toLowerCase().includes("ide bisnis");
 
+/* Status jual katalog ikut Supabase apa adanya (koreksi pemilik
+   14 Des 2026): produk dijual/tayang hanya bila ketiga statusnya
+   valid sekaligus — products.status Tayang (live), visible=true
+   (Tampil di katalog), dan active=true (Produk aktif). Harga
+   TIDAK menentukan status jual: price_label kosong/0 hanya berarti
+   harga katalog belum ditetapkan, bukan otomatis pengembangan/
+   belum dijual dan bukan gratis. Label harga non-kosong tampil apa
+   adanya (termasuk "Gratis" bila memang ditulis begitu di
+   Supabase). Ide Bisnis harganya per blueprint, dan aturan paket
+   blueprint kosong = gratis membuka materi tidak berubah. */
+const isEmptyPriceLabel = (v: unknown): boolean => {
+  if (v === null || v === undefined) return true;
+  if (typeof v === "number") return v === 0;
+  const raw = s(v).trim();
+  if (!raw) return true;
+  const normalized = raw.toLowerCase().replace(/^rp\.?\s*/, "").replace(/[\s.,-]/g, "");
+  return /^0+$/.test(normalized);
+};
+const productStatusTayang = (p?: Row | null): boolean =>
+  ["live", "tayang", "published"].includes(s(p?.status).trim().toLowerCase());
+/* Satu-satunya penentu dijual/tayang: ketiga status Supabase valid.
+   Jangan menambah syarat harga, URL, nama, atau pengecualian produk. */
+const productDijual = (p?: Row | null): boolean =>
+  Boolean(p) && productStatusTayang(p) && p?.visible === true && p?.active === true;
+/* Harga kosong: tampil status/label harga dari Control
+   (products.price_status_label) apa adanya, mis. Ide Bisnis
+   "Harga per blueprint" dari Supabase — bukan hardcode kode.
+   Keduanya kosong = harga belum ditetapkan. */
+const productPriceDisplay = (p: Row): string =>
+  isEmptyPriceLabel(p.price_label)
+    ? (s(p.price_status_label).trim() || "Harga belum ditetapkan")
+    : s(p.price_label).trim();
+/* Status tampil adalah status Supabase apa adanya; harga kosong
+   tidak boleh menimpanya menjadi development. */
+const productDisplayStatus = (p: Row): string => s(p.status);
+const hardwarePriceDisplay = (h: Row): string =>
+  n(h.price) > 0 ? rp(h.price) : "Harga belum ditetapkan";
+
 const productConfig = (product?: Row | null): CrudConfig => {
   const ide = isIdeProduct(product);
   return {
@@ -2365,13 +2618,13 @@ const productConfig = (product?: Row | null): CrudConfig => {
   icon: "katalog", tone: "orange", idField: "id", dense: true,
   sections: ide
     ? [
-        { title: "Identitas Ide Bisnis", keys: ["name", "app_type", "kode_produk", "tagline", "description"] },
-        { title: "Status & urutan", keys: ["status", "order_index", "visible", "active"] },
+        { title: "Identitas Ide Bisnis", keys: ["name", "app_type", "image_url", "icon", "color", "kode_produk", "tagline", "description"] },
+        { title: "Harga & status", keys: ["price_label", "price_status_label", "status", "order_index", "visible", "active"] },
         { title: "Video tutorial & tautan", keys: ["tutorials", "store_url", "vercel_url"] },
       ]
     : [
-        { title: "Identitas produk", keys: ["name", "app_type", "kode_produk", "tagline", "description"] },
-        { title: "Harga & status", keys: ["price_label", "price_before_label", "status", "order_index", "visible", "active"] },
+        { title: "Identitas produk", keys: ["name", "app_type", "image_url", "icon", "color", "kode_produk", "tagline", "description"] },
+        { title: "Harga & status", keys: ["price_label", "price_before_label", "price_status_label", "status", "order_index", "visible", "active"] },
         { title: "Kapasitas", keys: ["tx_quota", "max_devices", "max_users"] },
         { title: "Video tutorial & tautan", keys: ["tutorials", "store_url", "vercel_url"] },
       ],
@@ -2379,10 +2632,34 @@ const productConfig = (product?: Row | null): CrudConfig => {
   fields: [
     { key: "name", label: ide ? "Nama di katalog" : "Nama produk", required: true, span: 3, placeholder: ide ? "mis. Ide Bisnis" : "mis. Kasir Kaki Lima" },
     { key: "app_type", label: ide ? "Kode sistem" : "Kode aplikasi", required: true, span: 3, placeholder: "mis. kaki5" },
-    { key: "tagline", label: "Tagline", span: 4, placeholder: "Satu kalimat jualan singkat" },
+    {
+      key: "image_url", label: "Gambar produk", span: 6,
+      hint: "URL gambar thumbnail katalog. Kosong = placeholder ikon/warna.",
+      render: ({ values, setValue, disabled }) => (
+        <ProductImageFieldControl
+          value={s(values.image_url)}
+          product={values as Row}
+          disabled={disabled}
+          onCommit={(next) => setValue("image_url", next)}
+        />
+      ),
+    },
+    { key: "icon", label: "Ikon placeholder", span: 2, placeholder: "mis. 🍜" },
+    {
+      key: "color", label: "Warna placeholder", span: 2,
+      render: ({ values, setValue, disabled }) => (
+        <ProductColorFieldControl
+          value={s(values.color)}
+          disabled={disabled}
+          onCommit={(next) => setValue("color", next)}
+        />
+      ),
+    },
+    { key: "tagline", label: "Tagline", span: 6, placeholder: "Satu kalimat jualan singkat" },
     { key: "description", label: ide ? "Deskripsi katalog" : "Deskripsi", type: "textarea", rows: 3, placeholder: "Untuk siapa dan masalah apa yang diselesaikan" },
+    { key: "price_label", label: "Harga tampil", span: 2, placeholder: "Kosong = ikut status harga", hint: "Harga kosong tidak mengubah status jual. Dijual ditentukan Status produk Tayang + Tampil di katalog + Produk aktif." } as CrudField,
+    { key: "price_status_label", label: "Status harga", span: 2, placeholder: "mis. Harga per blueprint", hint: "Tampil saat harga kosong. Kosong = tanpa label." } as CrudField,
     ...(ide ? [] : [
-      { key: "price_label", label: "Harga tampil", span: 2, placeholder: "mis. Rp499.000" } as CrudField,
       { key: "price_before_label", label: "Harga coret", span: 2, placeholder: "mis. Rp799.000" } as CrudField,
       { key: "tx_quota", label: "Kuota transaksi", type: "number", span: 2 } as CrudField,
       { key: "max_devices", label: "Maks. perangkat", type: "number", span: 2 } as CrudField,
@@ -2425,7 +2702,7 @@ const hardwareConfig = (): CrudConfig => ({
     { key: "name", label: "Nama hardware", required: true },
     { key: "category", label: "Kategori" },
     { key: "desc", label: "Deskripsi", type: "textarea", rows: 4 },
-    { key: "price", label: "Harga (Rp)", type: "number", required: true },
+    { key: "price", label: "Harga (Rp)", type: "number", placeholder: "Kosong = harga belum ditetapkan", hint: "Kosong/0 = harga belum ditetapkan, bukan gratis." },
     { key: "tag", label: "Label promosi" },
     { key: "weight", label: "Berat" },
     { key: "dimensions", label: "Dimensi" },
@@ -3722,7 +3999,7 @@ function Analitik({ ctx }: { ctx: Ctx }) {
   const klienAktif = clients.filter((r) => s(r.status) === "aktif" || s(r.license_status) === "aktif");
   const lisensiAktif = licenses.filter((r) => s(r.status) === "active" || s(r.status) === "aktif");
   const mitraAktif = partners.filter((r) => s(r.status) === "aktif" && r.is_mitra !== false);
-  const produkTampil = products.filter((r) => r.visible !== false && r.active !== false);
+  const produkTampil = products.filter((r) => productDijual(r));
   const payoutPending = payouts.filter((r) => !["paid", "dibayar", "selesai", "ditolak", "rejected"].includes(s(r.status)));
   const weekAgo = Date.now() - 7 * 864e5;
   const perangkatAktif = devices.filter((r) => {
@@ -3791,6 +4068,9 @@ function Analitik({ ctx }: { ctx: Ctx }) {
     perhatian.push({ icon: "check", tone: "red", title: `${needVerify.length} pembayaran perlu verifikasi`, sub: needVerify.map((o) => `${s(o.buyer_name) || "Pembeli"} · ${rp(o.amount)}`).join(" · "), chip: "Prioritas", chipTone: "red", view: "klien" });
   if (pendingOrders.length > needVerify.length)
     perhatian.push({ icon: "check", tone: "amber", title: `${pendingOrders.length - needVerify.length} pesanan menunggu pembayaran`, sub: `Nilai antrean ${rp(sum(pendingOrders, "amount"))}.`, chip: "Pantau", chipTone: "amber", view: "klien" });
+  const newRequests = rows(d, "product_requests").filter((r) => s(r.status) === "baru");
+  if (newRequests.length)
+    perhatian.push({ icon: "kontak", tone: "amber", title: `${newRequests.length} request produk/layanan baru`, sub: newRequests.slice(0, 3).map((r) => `${s(r.nama_kebutuhan) || "Kebutuhan"} · ${s(r.nama) || "Peminta"}`).join(" · "), chip: "Tinjau", chipTone: "amber", view: "katalog" });
   if (payoutPending.length)
     perhatian.push({ icon: "wallet", tone: "amber", title: `${payoutPending.length} pencairan mitra menunggu`, sub: `Total ${rp(sum(payoutPending, "amount_rupiah"))}.`, chip: "Cairkan", chipTone: "amber", view: "laporan" });
   if (drafts.length)
@@ -3814,7 +4094,7 @@ function Analitik({ ctx }: { ctx: Ctx }) {
     ["Konversi pesanan", pct(verifiedOrders.length, orders.length)],
     ["Rata-rata pesanan", verifiedOrders.length ? rp(sum(verifiedOrders, "amount") / verifiedOrders.length) : "—"],
     ["Blueprint tayang / draf", `${num(blueprintTayang)} / ${num(blueprintDraft)}`],
-    ["Produk tampil", `${num(produkTampil.length)} / ${num(products.length)}`],
+    ["Produk dijual/tayang", `${num(produkTampil.length)} / ${num(products.length)}`],
     ["Item referral sah", num(referralItems.length)],
     ["Kode terpakai", `${num(rows(d, "code_redemptions").length)}×`],
   ];
@@ -3994,6 +4274,13 @@ function itemTitle(item: unknown, fallback: string): string {
 function itemSummary(item: unknown): string {
   if (!item || typeof item !== "object") return "";
   const row = item as Row;
+  if ("price_label" in row && "app_type" in row) {
+    return [
+      s(row.tagline) || s(row.description),
+      statusLabel(productDisplayStatus(row)),
+      productPriceDisplay(row),
+    ].filter(Boolean).join(" · ");
+  }
   const preferred = ["desc", "description", "subtitle", "tagline", "category", "status", "price_label", "price"]
     .map((key) => readableValue(row[key]))
     .filter((value) => value !== "—");
@@ -4505,7 +4792,7 @@ function HardwareAnalyticsTab({ ctx, hardware }: { ctx: Ctx; hardware: Row }) {
   return (
     <PaShell
       kpis={[
-        { label: "Harga jual", value: price > 0 ? rp(price) : "Belum ditetapkan", note: diffAvg, color: "var(--green)" },
+        { label: "Harga jual", value: price > 0 ? rp(price) : "Harga belum ditetapkan", note: diffAvg, color: "var(--green)" },
         { label: "Peringkat harga", value: rank > 0 ? `#${num(rank)} dari ${num(priced.length)}` : "—", note: "1 = termahal di katalog hardware", color: "var(--accent)" },
         { label: "Kelengkapan katalog", value: paPct(complete, checks.length), note: `${num(complete)} dari ${num(checks.length)} keterangan terisi`, color: "var(--blue)", tone: complete < checks.length ? "warn" : "" },
         { label: "Hardware sekategori", value: num(sameCategory.length), note: s(hardware.category) || "Kategori belum diisi", color: "var(--amber)" },
@@ -4687,7 +4974,7 @@ function openHardwareDetail(ctx: Ctx, hardware: Row) {
                 </>
               )}
               stats={[
-                ["Harga", rp(h.price), s(h.tag) || undefined],
+                ["Harga", hardwarePriceDisplay(h), n(h.price) > 0 ? (s(h.tag) || undefined) : "Harga belum ditetapkan"],
                 ["Kategori", s(h.category) || "—", undefined],
                 ["Spesifikasi", `${specs.length} poin`, specs.length === 0 ? "Belum dicatat" : undefined],
                 ["Isi paket", `${inBox.length} item`, inBox.length === 0 ? "Belum dicatat" : undefined],
@@ -4709,15 +4996,14 @@ function openHardwareDetail(ctx: Ctx, hardware: Row) {
                     <InlineEditText
                       key={`price:${s(h.price)}`}
                       value={h.price === null || h.price === undefined ? "" : s(h.price)}
-                      display={rp(h.price)}
+                      display={n(h.price) > 0 ? rp(h.price) : undefined}
                       emptyLabel="Harga belum ditetapkan"
-                      placeholder="mis. 499000"
+                      placeholder="Kosong = harga belum ditetapkan"
                       ariaLabel="Harga hardware"
                       inputMode="numeric"
                       onSave={async (next) => {
                         const value = next.replace(/[^\d]/g, "");
-                        if (!value) throw new Error("Harga hardware wajib diisi angka rupiah.");
-                        await saveField("price", Number(value), "Harga hardware");
+                        await saveField("price", value && Number(value) > 0 ? Number(value) : null, "Harga hardware");
                       }}
                     />
                   )],
@@ -4923,30 +5209,236 @@ function openServiceDetail(ctx: Ctx, service: Row) {
   });
 }
 
+/* ---------- Request katalog mitra ----------
+   Request produk/layanan/aplikasi yang belum ada di katalog,
+   dikirim dari katalog mitra ke tabel Supabase product_requests
+   yang sama (publik hanya INSERT lewat RLS; admin membaca dan
+   mengubah status lewat proxy /api/rest). Tidak ada tabel/snapshot
+   tandingan: daftar, badge, dan antrean Analitik membaca baris ini.
+   Status persis check constraint database; "selesai" adalah status
+   akhir disetujui/selesai. */
+const PRODUCT_REQUEST_STATUSES: { value: string; label: string }[] = [
+  { value: "baru", label: "Baru" },
+  { value: "ditinjau", label: "Ditinjau" },
+  { value: "dihubungi", label: "Dihubungi" },
+  { value: "selesai", label: "Disetujui / Selesai" },
+  { value: "ditolak", label: "Ditolak" },
+  { value: "spam", label: "Spam" },
+];
+const requestJenisLabel = (r: Row): string => titleCase(s(r.jenis) || "produk");
+const requestJenisTone = (r: Row): string =>
+  s(r.jenis) === "layanan" ? "green" : s(r.jenis) === "aplikasi" ? "blue" : "orange";
+const requestWaHref = (r: Row): string => {
+  let digits = s(r.whatsapp).replace(/\D/g, "");
+  if (digits.startsWith("0")) digits = `62${digits.slice(1)}`;
+  else if (digits.startsWith("8")) digits = `62${digits}`;
+  if (digits.length < 9) return "";
+  const text = `Halo ${s(r.nama) || "Kak"}, terima kasih sudah mengirim request ${requestJenisLabel(r).toLowerCase()} "${s(r.nama_kebutuhan)}" lewat katalog Kasir Solo. Kami tindak lanjuti ya.`;
+  return `https://wa.me/${digits}?text=${encodeURIComponent(text)}`;
+};
+
+function ProductRequestDetail({ ctx, request: r }: { ctx: Ctx; request: Row }) {
+  const [busy, setBusy] = useState("");
+  const status = s(r.status) || "baru";
+  const waHref = requestWaHref(r);
+  const changeStatus = async (next: string, label: string) => {
+    if (busy || next === status) return;
+    setBusy(next);
+    try {
+      await api.setProductRequestStatus({ id: s(r.id), status: next });
+      await ctx.refresh();
+      pushToast("success", `Request ditandai ${label}.`);
+    } catch (e) {
+      pushToast("error", userErrorMessage(e, "Status request belum bisa diubah. Coba lagi sebentar lagi."));
+    } finally {
+      setBusy("");
+    }
+  };
+  return (
+    <div className="cd">
+      <DetailSummary
+        chips={(
+          <>
+            <span className={`chip ${requestJenisTone(r)}`}>{requestJenisLabel(r)}</span>
+            {statusChip(status)}
+            {s(r.kode_referral) && <span className="chip grey">Kode {s(r.kode_referral)}</span>}
+          </>
+        )}
+        stats={[
+          ["Jenis", requestJenisLabel(r), undefined],
+          ["Anggaran", s(r.anggaran) || "Belum diisi", undefined],
+          ["Masuk", fmtDate(r.created_at), fmtDateTime(r.created_at)],
+          ["Status", statusLabel(status), s(r.updated_at) ? `Diperbarui ${fmtDateTime(r.updated_at)}` : undefined],
+        ]}
+      />
+      <div className="cd-info-grid">
+        <CdInfoCard
+          title="Kebutuhan"
+          rows={[
+            ["Jenis", requestJenisLabel(r)],
+            ["Nama kebutuhan", s(r.nama_kebutuhan) || "—"],
+            ["Anggaran", s(r.anggaran) || "Belum diisi"],
+            ["Kode referral", s(r.kode_referral) || "—"],
+          ]}
+        />
+        <CdInfoCard
+          title="Peminta"
+          rows={[
+            ["Nama", s(r.nama) || "—"],
+            ["WhatsApp", s(r.whatsapp) || "—"],
+            ["Masuk", fmtDateTime(r.created_at)],
+            ["Diperbarui", fmtDateTime(r.updated_at)],
+          ]}
+        />
+        <section className="cd-card cd-card-wide">
+          <h3>Cerita kebutuhan</h3>
+          <p style={{ margin: 0, whiteSpace: "pre-wrap", lineHeight: 1.6, fontSize: 14 }}>
+            {s(r.cerita) || "—"}
+          </p>
+        </section>
+      </div>
+      <p className="cd-note">
+        Request ini masuk dari katalog mitra. Ubah statusnya lewat tombol
+        di bawah sesudah ditinjau atau pemintanya dihubungi.
+      </p>
+      <SheetFooter>
+        {waHref && (
+          <a className="btn ghost" href={waHref} target="_blank" rel="noreferrer">
+            <Icon name="wa" size={17} /> Chat WhatsApp
+          </a>
+        )}
+        <span className="spacer" />
+        {PRODUCT_REQUEST_STATUSES.filter((x) => x.value !== status).map((x) => (
+          <button
+            key={x.value}
+            type="button"
+            className={`btn ${x.value === "selesai" ? "" : x.value === "ditolak" || x.value === "spam" ? "danger" : "ghost"}`}
+            disabled={Boolean(busy)}
+            onClick={() => void changeStatus(x.value, x.label)}
+          >
+            {busy === x.value ? "Menyimpan…" : x.label}
+          </button>
+        ))}
+      </SheetFooter>
+    </div>
+  );
+}
+
+function openProductRequest(ctx: Ctx, request: Row) {
+  ctx.open({
+    title: s(request.nama_kebutuhan) || "Request katalog",
+    sub: `${requestJenisLabel(request)} · ${s(request.nama) || "Peminta"}`,
+    icon: "kontak", tone: "amber", wide: true, footerSlot: true, body: null,
+    render: (fresh) => {
+      const r = freshRow(fresh, "product_requests", request);
+      return {
+        title: s(r.nama_kebutuhan) || "Request katalog",
+        sub: `${requestJenisLabel(r)} · ${s(r.nama) || "Peminta"}`,
+        avatarText: initials(s(r.nama) || "Request"),
+        avatarTone: "amber",
+        body: <ProductRequestDetail ctx={fresh} request={r} />,
+      };
+    },
+  });
+}
+
+function ProductRequestsTab({ ctx, q }: { ctx: Ctx; q: string }) {
+  const [filter, setFilter] = useState("semua");
+  const requests = [...rows(ctx.data, "product_requests")]
+    .sort((a, b) => s(b.created_at).localeCompare(s(a.created_at)));
+  const countOf = (status: string) =>
+    requests.filter((r) => (s(r.status) || "baru") === status).length;
+  const needle = q.trim().toLowerCase();
+  const found = requests.filter((r) => {
+    if (filter !== "semua" && (s(r.status) || "baru") !== filter) return false;
+    if (!needle) return true;
+    return [
+      s(r.nama_kebutuhan), s(r.cerita), s(r.nama), s(r.whatsapp),
+      requestJenisLabel(r), s(r.anggaran), s(r.kode_referral),
+      statusLabel(s(r.status) || "baru"),
+    ].join(" ").toLowerCase().includes(needle);
+  });
+  return (
+    <>
+      <div className="seg request-filter" role="group" aria-label="Saring status request">
+        <button type="button" className={filter === "semua" ? "on" : ""} onClick={() => setFilter("semua")}>
+          Semua · {requests.length}
+        </button>
+        {PRODUCT_REQUEST_STATUSES.map((x) => (
+          <button
+            key={x.value}
+            type="button"
+            className={filter === x.value ? "on" : ""}
+            onClick={() => setFilter(x.value)}
+          >
+            {x.value === "selesai" ? "Selesai" : x.label} · {countOf(x.value)}
+          </button>
+        ))}
+      </div>
+      {requests.length === 0
+        ? <Empty title="Belum ada request masuk" text="Request produk, layanan, atau aplikasi dari katalog mitra akan tampil di sini untuk ditinjau dan ditindaklanjuti." />
+        : found.length === 0
+          ? <Empty title="Tidak ada request yang cocok" text="Coba status atau kata kunci lain, atau kosongkan pencarian untuk melihat semua request." />
+          : (
+            <Paged key={`${filter}-${q}`} items={found} label="request katalog mitra">
+              {(pageItems) => (
+                <div className="prod-grid request-grid">
+                  {pageItems.map((r) => (
+                    <button key={s(r.id)} className="prod" onClick={() => openProductRequest(ctx, r)}>
+                      <div className="request-chips">
+                        <span className={`chip ${requestJenisTone(r)}`}>{requestJenisLabel(r)}</span>
+                        {statusChip(s(r.status) || "baru")}
+                      </div>
+                      <h3>{s(r.nama_kebutuhan) || "Kebutuhan belum diberi nama"}</h3>
+                      <p>{s(r.cerita) || "—"}</p>
+                      <div className="request-meta">
+                        {s(r.nama) || "Peminta"}{s(r.whatsapp) ? ` · ${s(r.whatsapp)}` : ""}
+                      </div>
+                      <div className="price">
+                        {s(r.anggaran) || "Anggaran belum diisi"}
+                        <s>{fmtDate(r.created_at)}</s>
+                      </div>
+                    </button>
+                  ))}
+                </div>
+              )}
+            </Paged>
+          )}
+    </>
+  );
+}
+
 /* ---------- Katalog ---------- */
 function Katalog({ ctx }: { ctx: Ctx }) {
-  const [tab, setTab] = useState<"software" | "hardware" | "jasa">("software");
+  const [tab, setTab] = useState<"software" | "hardware" | "jasa" | "request">("software");
   const [q, setQ] = useState("");
   const d = ctx.data;
   const products = [...rows(d, "products")].sort((a, b) => n(a.order_index) - n(b.order_index));
   const hardware = arr(siteValue(d, "hardware")) as Row[];
   const services = arr(siteValue(d, "services")) as Row[];
+  const requests = rows(d, "product_requests");
+  const newRequests = requests.filter((r) => s(r.status) === "baru").length;
   const match = (text: string) => text.toLowerCase().includes(q.trim().toLowerCase());
 
   return (
     <>
       <SearchAddActions
         searchLabel="Cari di katalog"
-        placeholder="Cari produk…"
+        placeholder={tab === "request" ? "Cari request, peminta, atau WhatsApp…" : "Cari produk…"}
         value={q}
         onChange={setQ}
         addLabel={`Tambah ${tab === "software" ? "Software" : tab === "hardware" ? "Hardware" : "Jasa"}`}
-        onAdd={() => ctx.crud(tab === "software" ? productConfig() : tab === "hardware" ? hardwareConfig() : serviceConfig())}
+        hideAdd={tab === "request"}
+        onAdd={() => ctx.crud(tab === "hardware" ? hardwareConfig() : tab === "jasa" ? serviceConfig() : productConfig())}
       >
         <div className="tabs" role="tablist" aria-label="Jenis katalog">
           <button className={tab === "software" ? "on" : ""} onClick={() => setTab("software")}>Software · {products.length}</button>
           <button className={tab === "hardware" ? "on" : ""} onClick={() => setTab("hardware")}>Hardware · {hardware.length}</button>
           <button className={tab === "jasa" ? "on" : ""} onClick={() => setTab("jasa")}>Jasa Layanan · {services.length}</button>
+          <button className={tab === "request" ? "on" : ""} onClick={() => setTab("request")}>
+            Request · {requests.length}
+            {newRequests > 0 && <span className="chip red" style={{ marginLeft: 7 }}>{newRequests} baru</span>}
+          </button>
         </div>
       </SearchAddActions>
 
@@ -4964,8 +5456,11 @@ function Katalog({ ctx }: { ctx: Ctx }) {
           { id: "tanpa", label: "Tanpa status", items: [] },
         ];
         for (const p of found) {
-          const st = s(p.status).toLowerCase();
-          const g = ["live", "tayang", "published"].includes(st) ? groups[0]
+          const st = productDisplayStatus(p).toLowerCase();
+          /* Grup Tayang hanya untuk yang benar-benar dijual: status
+             Tayang + visible + active. Status Tayang yang sembunyi/
+             nonaktif tidak ikut grup Tayang. */
+          const g = productDijual(p) ? groups[0]
             : st === "tampil" ? groups[1]
             : ["ready", "siap"].includes(st) ? groups[2]
             : st === "development" || st === "pengembangan" ? groups[3]
@@ -4984,10 +5479,8 @@ function Katalog({ ctx }: { ctx: Ctx }) {
                 const ide = isIdeProduct(p);
                 return (
                 <button key={s(p.id)} className="prod" onClick={() => openProduct(ctx, p)}>
-                  {p.visible === false && <span className="chip grey prod-hidden-badge">Sembunyi</span>}
-                  <span className="qico orange" style={{ width: 36, height: 36, fontWeight: 800, fontSize: 14 }}>
-                    {initials(s(p.name))}
-                  </span>
+                  {p.visible !== true && <span className="chip grey prod-hidden-badge">Sembunyi</span>}
+                  <ProductThumb key={productImageUrl(p)} product={p} variant="card" />
                   <h3>{s(p.name)}</h3>
                   <p>{s(p.tagline) || s(p.description) || "—"}</p>
                   <div style={{ display: "flex", gap: 6, marginTop: 8, flexWrap: "wrap" }}>
@@ -4999,9 +5492,7 @@ function Katalog({ ctx }: { ctx: Ctx }) {
                         </>}
                   </div>
                   <div className="price">
-                    {ide
-                      ? "Harga per blueprint"
-                      : <>{s(p.price_label) || "Harga belum ditetapkan"}{s(p.price_before_label) && <s>{s(p.price_before_label)}</s>}</>}
+                    {productPriceDisplay(p)}{!isEmptyPriceLabel(p.price_label) && s(p.price_before_label) && <s>{s(p.price_before_label)}</s>}
                   </div>
                 </button>
                 );
@@ -5028,13 +5519,15 @@ function Katalog({ ctx }: { ctx: Ctx }) {
                     {s(h.tag) && <span className="chip amber">{s(h.tag)}</span>}
                     {s(h.category) && <span className="chip grey">{s(h.category)}</span>}
                   </div>
-                  <div className="price">{rp(h.price)}</div>
+                  <div className="price">{hardwarePriceDisplay(h)}</div>
                 </button>
               ))}
             </div>
               )}
             </Paged>
       )}
+
+      {tab === "request" && <ProductRequestsTab ctx={ctx} q={q} />}
 
       {tab === "jasa" && (
         services.filter((x) => match(s(x.title) + s(x.subtitle))).length === 0
@@ -5461,6 +5954,31 @@ function openProduct(ctx: Ctx, product: Row) {
           placeholder: "Untuk siapa dan masalah apa yang diselesaikan",
           multiline: true,
         })],
+        /* Thumbnail katalog satu sumber: image_url + icon + color.
+           Edit langsung per field, tanpa tombol Ubah terpisah. */
+        ["Gambar produk", (
+          <ProductImageFieldControl
+            key={`gambar-produk:${productImageUrl(p)}`}
+            value={productImageUrl(p)}
+            product={p}
+            onCommit={async (next) => {
+              await saveField("image_url", next || null, "Gambar produk");
+            }}
+          />
+        )],
+        ["Ikon placeholder", editText("icon", "Ikon placeholder", {
+          emptyLabel: "Inisial nama produk",
+          placeholder: "mis. 🍜",
+        })],
+        ["Warna placeholder", (
+          <ProductColorFieldControl
+            key={`warna-produk:${productColor(p)}`}
+            value={productColor(p)}
+            onCommit={async (next) => {
+              await saveField("color", next || null, "Warna placeholder");
+            }}
+          />
+        )],
       ]}
     />
   );
@@ -5514,7 +6032,12 @@ function openProduct(ctx: Ctx, product: Row) {
               ["Di katalog jualan", num(blueprintItems.filter((x) => x.inCatalog).length)],
               ["Promo", num(promos.length)],
               ["Pesanan", num(orders.length)],
-              ["Harga", "Di konten tiap blueprint"],
+              ["Harga", editText("price_label", "Harga tampil", {
+                emptyLabel: productPriceDisplay(p), placeholder: "Kosong = ikut status harga",
+              })],
+              ["Status harga", editText("price_status_label", "Status harga", {
+                emptyLabel: "—", placeholder: "Tampil saat harga kosong",
+              })],
               ["Diperbarui", fmtDateTime(p.updated_at)],
             ]}
           />
@@ -5525,10 +6048,13 @@ function openProduct(ctx: Ctx, product: Row) {
             title="Harga & tampil"
             rows={[
               ["Harga", editText("price_label", "Harga tampil", {
-                emptyLabel: "Harga belum ditetapkan", placeholder: "mis. Rp150.000",
+                emptyLabel: "Harga belum ditetapkan", placeholder: "Kosong = harga belum ditetapkan",
               })],
               ["Harga coret", editText("price_before_label", "Harga coret", {
                 emptyLabel: "—", placeholder: "mis. Rp500.000",
+              })],
+              ["Status harga", editText("price_status_label", "Status harga", {
+                emptyLabel: "—", placeholder: "Tampil saat harga kosong",
               })],
               ["Status produk", statusEdit],
               ["Tampil di katalog", visibleEdit],
@@ -5725,10 +6251,14 @@ function openProduct(ctx: Ctx, product: Row) {
         <DetailSummary
           chips={(
             <>
-              {statusChip(s(p.status))}
-              <span className={`chip ${p.visible === false ? "grey" : "green"}`}>
-                {p.visible === false ? "Sembunyi dari katalog" : "Tampil di katalog"}
+              {statusChip(productDisplayStatus(p))}
+              <span className={`chip ${p.visible === true ? "green" : "grey"}`}>
+                {p.visible === true ? "Tampil di katalog" : "Sembunyi dari katalog"}
               </span>
+              <span className={`chip ${p.active === true ? "green" : "grey"}`}>
+                {p.active === true ? "Produk aktif" : "Produk nonaktif"}
+              </span>
+              {productDijual(p) && <span className="chip green">Dijual</span>}
               {isIde
                 ? <>
                     <span className="chip orange">{blueprintItems.length} blueprint</span>
@@ -5747,13 +6277,17 @@ function openProduct(ctx: Ctx, product: Row) {
                   `${num(draftBlueprints)} draf`],
                 ["Di katalog jualan",
                   num(blueprintItems.filter((x) => x.inCatalog).length),
-                  "Harga per blueprint"],
+                  productPriceDisplay(p)],
                 ["Pesanan", num(orders.length), `${num(promos.length)} promo`],
                 ["Diperbarui", fmtDate(p.updated_at), fmtDateTime(p.updated_at)],
               ]
             : [
-                ["Harga", s(p.price_label) || "Belum ditetapkan",
-                  s(p.price_before_label) ? `Harga coret ${s(p.price_before_label)}` : statusLabel(p.status)],
+                ["Harga", productPriceDisplay(p),
+                  s(p.price_before_label) && !isEmptyPriceLabel(p.price_label)
+                    ? `Harga coret ${s(p.price_before_label)}`
+                    : productDijual(p)
+                      ? "Dijual"
+                      : statusLabel(productDisplayStatus(p))],
                 ["Lisensi", `${num(licenses.length)} terbit`, `${num(activeLicenses)} aktif`],
                 ["Klien", num(clients.length), clients.length === 0 ? "Belum ada klien tercatat" : "Tercatat memakai produk ini"],
                 isMasjid
@@ -11557,8 +12091,8 @@ function SearchResults({ ctx, query }: { ctx: Ctx; query: string }) {
       {total === 0 && <Empty title="Tidak ada hasil" text="Tidak ada produk, klien, mitra, outreach, atau pesanan yang cocok dengan pencarian ini." />}
       {products.map((p) => (
         <button key={s(p.id)} className="row-item" onClick={() => openProduct(ctx, p)}>
-          <span className="qico orange"><Icon name="katalog" /></span>
-          <span className="row-main"><b>{s(p.name)}</b><span>Produk · {isIdeProduct(p) ? "Harga per blueprint" : s(p.price_label) || "Harga belum ditetapkan"}</span></span>
+          <ProductThumb key={productImageUrl(p)} product={p} variant="small" />
+          <span className="row-main"><b>{s(p.name)}</b><span>Produk · {productPriceDisplay(p)} · {statusLabel(productDisplayStatus(p))}</span></span>
           {statusChip(s(p.status))}
         </button>
       ))}

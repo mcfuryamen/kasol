@@ -297,6 +297,32 @@ code,pre,kbd,samp{font-family:inherit}
 .prod p{margin:0;min-height:3em;color:var(--muted);font-size:13px;line-height:1.5;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 .prod .price{margin-top:auto;padding-top:10px;font-weight:800;font-size:14.5px;display:flex;align-items:baseline;gap:7px;flex-wrap:wrap}
 .prod .price s{color:var(--muted);font-weight:600;font-size:11.5px}
+/* Kartu request katalog mitra (tab Request Katalog): lebih lebar
+   dari kartu produk karena memuat cerita kebutuhan + peminta. */
+.request-grid{grid-template-columns:repeat(auto-fill,minmax(260px,1fr))}
+.request-chips{display:flex;gap:6px;flex-wrap:wrap}
+.request-meta{margin-top:9px;color:var(--muted);font-size:12.5px;font-weight:700;
+  overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.request-filter{flex-wrap:wrap;margin-bottom:12px}
+@media(max-width:640px){.request-grid{grid-template-columns:1fr}}
+/* Thumbnail produk katalog satu sumber (products.image_url +
+   icon + color): gambar 16:9 di atas kartu; kosong/gagal dimuat =
+   placeholder ikon emoji di atas tint warna produk, inisial bila
+   ikon kosong. Anti-gepeng: object-fit cover, rasio dikunci. */
+.prod-thumb{display:block;width:100%;aspect-ratio:16/9;border:1px solid var(--line);
+  border-radius:12px;overflow:hidden;background:var(--surface2)}
+.prod-thumb img{display:block;width:100%;height:100%;object-fit:cover}
+.prod-thumb-placeholder{display:flex;width:100%;height:100%;align-items:center;
+  justify-content:center;background:var(--surface2);color:var(--accent);
+  font-size:34px;font-weight:800;line-height:1}
+.prod-thumb-small{display:inline-flex;flex:0 0 auto;width:42px;height:42px;
+  border:1px solid var(--line);border-radius:11px;overflow:hidden;background:var(--surface2)}
+.prod-thumb-small img{display:block;width:100%;height:100%;object-fit:cover}
+.prod-thumb-small .prod-thumb-placeholder{font-size:19px}
+.product-image-field,.product-color-field{display:flex;align-items:center;gap:11px;min-width:0}
+.product-image-main{flex:1 1 auto;min-width:0;display:flex;flex-direction:column;gap:5px}
+.product-color-swatch{flex:0 0 auto;width:42px;height:42px;border:1px solid var(--line);
+  border-radius:11px;background:var(--surface2)}
 .toolbar{display:flex;gap:9px;flex-wrap:wrap;align-items:center;margin-bottom:14px}
 .toolbar .searchbox{min-width:0;flex:1 1 220px;box-shadow:none}
 .toolbar-select{flex:0 1 230px;min-width:190px}

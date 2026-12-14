@@ -15,6 +15,14 @@ import { initCodesTab, refreshCodesUI, getCodesCount, getCodesLine, renderProduc
 import { openKopiCms } from './kopi-cms.js';
 
 let catalogGrid = null;
+// Harga katalog kosong/0 = harga belum ditetapkan, bukan gratis/Rp0 dan
+// bukan penentu status jual (koreksi pemilik 2026-12-14). Dijual/tayang
+// hanya bila status Tayang + visible + active valid di Supabase.
+const catalogPriceLabel = (price) => (Number(price) > 0 ? formatRupiah(Number(price)) : 'Harga belum ditetapkan');
+const parseCatalogPrice = (raw) => {
+  const n = parseInt(String(raw ?? '').trim(), 10);
+  return Number.isFinite(n) && n > 0 ? n : null;
+};
 function assertCatalogRow(res, pesan) {
   if (!res.ok || !Array.isArray(res.data) || !res.data.length) {
     throw new Error(pesan + ' (HTTP ' + res.status + ')');
@@ -45,7 +53,7 @@ async function fetchProductsFromSupabase() {
   // THROW saat gagal: pemanggil mempertahankan katalog live lama dan
   // menandai error — mengembalikan [] pernah tampil seperti katalog kosong
   // dan KPI revenue Rp0.
-  const res = await supabaseFetch('/rest/v1/products?select=id,kode_produk,app_type,icon,name,description,price_label,price_before_label,order_index,visible,status,store_url,vercel_url,tx_quota,max_users,tutorials,gate&order=order_index.asc&kode_produk=not.is.null');
+  const res = await supabaseFetch('/rest/v1/products?select=id,kode_produk,app_type,icon,color,image_url,name,description,price_label,price_before_label,order_index,visible,active,status,store_url,vercel_url,tx_quota,max_users,tutorials,gate&order=order_index.asc&kode_produk=not.is.null');
   if (!res.ok || !Array.isArray(res.data)) {
     throw new Error('Gagal memuat katalog produk (HTTP ' + res.status + ')');
   }
@@ -59,15 +67,19 @@ async function fetchProductsFromSupabase() {
       appType: p.app_type,
       kodeProduk: p.kode_produk || '',
       icon: p.icon || '📦',
+      // Kontrak thumbnail satu sumber: image_url + icon + color.
+      color: p.color || '',
+      imageUrl: p.image_url || '',
       name: p.name,
       desc: p.description || '',
-      // price_label kosong = harga belum diketahui (null), bukan Rp0 gratis.
-      price: p.price_label ? parseInt(String(p.price_label).replace(/\D/g, '') || '0', 10) : null,
-      priceBefore: p.price_before_label ? parseInt(String(p.price_before_label).replace(/\D/g, '') || '0', 10) : null,
+      // price_label kosong/0 = harga belum ditetapkan (null), bukan Rp0 gratis.
+      price: parseCatalogPrice(String(p.price_label || '').replace(/\D/g, '')),
+      priceBefore: parseCatalogPrice(String(p.price_before_label || '').replace(/\D/g, '')),
       category: getCategoryFromAppType(p.app_type),
       hot: p.order_index === 0,
       orderIndex: p.order_index,
           visible: p.visible,
+          active: p.active,
           status: p.status || '',
           storeUrl: p.store_url || '',
           vercelUrl: p.vercel_url || '',
@@ -164,7 +176,7 @@ function ideProductApp() {
     id: null, appType: IDE_PRODUCT_APP_TYPE, kodeProduk: 'IDB', icon: '💡',
     name: 'Ide Bisnis',
     desc: 'Web Ide Bisnis KasirSolo — katalog blueprint ide bisnis end-to-end, belajar di web, bundle aplikasi Kasol.',
-    price: 0, priceBefore: 0, category: 'bisnis', hot: false,
+    price: null, priceBefore: null, category: 'bisnis', hot: false,
     orderIndex: (STATE.catalog || []).length, visible: false,
     status: 'development', storeUrl: '', vercelUrl: '', txQuota: null,
     maxUsers: null, tutorials: [], gate: null,
@@ -274,7 +286,7 @@ export function renderCatalog() {
           <div class="ct-kode">${escapeHtml(app.kodeProduk || app.appType || '—')}</div>
         </td>
         <td><span class="tag-pill">${app.isIdeProduct ? 'Produk ekosistem' : getCategoryLabel(app.category)}</span></td>
-        <td class="ct-price">${app.isIdeProduct ? 'Harga per blueprint<br><span class="badge gray">di dalam produk ini</span>' : `${app.priceBefore > app.price ? `<s>${formatRupiah(app.priceBefore)}</s>` : ''}${formatRupiah(app.price || 0)}${oncePayLifetimeBadge(app)}`}</td>
+        <td class="ct-price">${app.isIdeProduct ? 'Harga per blueprint<br><span class="badge gray">di dalam produk ini</span>' : `${app.price && app.priceBefore > app.price ? `<s>${formatRupiah(app.priceBefore)}</s>` : ''}${catalogPriceLabel(app.price)}${app.price ? oncePayLifetimeBadge(app) : ''}`}</td>
         <td class="ct-quota">${app.isIdeProduct ? escapeHtml(ideProductSummaryLabel()) : `${app.txQuota ? `${icon('gift', 12)} ${escapeHtml(String(app.txQuota))}/bln` : '—'}<br><span class="badge gray" title="Batas jumlah pengguna per akun — berlaku untuk semua akun aplikasi ini">👥 ${escapeHtml(maxUsersLabel(app.maxUsers))}</span>`}</td>
         <td>${app.isIdeProduct && app.ideSynthetic ? '<span class="domain-chip domain-none">Belum tersimpan</span>' : statusChip(app)}</td>
         <td>${app.isIdeProduct ? (domainCell(app) === '<span class="cell-sub">—</span>' ? '<span class="cell-sub">idebisnis.kasirsolo.com</span>' : domainCell(app)) : domainCell(app)}</td>
@@ -301,7 +313,7 @@ export function renderCatalog() {
         <div class="oc-name">${escapeHtml(app.name || 'Aplikasi Baru')}${app.hot ? ' <span class="hot-badge hot-badge-sm">HOT</span>' : ''}</div>
         <div class="oc-sub">${app.isIdeProduct
         ? `<span class="mono">IDB</span> · produk ekosistem · ${escapeHtml(ideProductSummaryLabel())} · harga per blueprint di dalam produk`
-        : `<span class="mono">${escapeHtml(app.kodeProduk || app.appType || '—')}</span> · ${formatRupiah(app.price || 0)}${app.appType === 'kaki5' ? ' · sekali bayar · seumur hidup' : ''}${app.txQuota ? ` · ${escapeHtml(String(app.txQuota))}/bln` : ''} · 👥 ${escapeHtml(maxUsersLabel(app.maxUsers))}`}</div>
+        : `<span class="mono">${escapeHtml(app.kodeProduk || app.appType || '—')}</span> · ${catalogPriceLabel(app.price)}${app.price && app.appType === 'kaki5' ? ' · sekali bayar · seumur hidup' : ''}${app.txQuota ? ` · ${escapeHtml(String(app.txQuota))}/bln` : ''} · 👥 ${escapeHtml(maxUsersLabel(app.maxUsers))}`}</div>
       </div>
       <div class="oc-side">
         ${app.isIdeProduct && app.ideSynthetic ? '<span class="domain-chip domain-none">Belum tersimpan</span>' : statusChip(app)}
@@ -447,46 +459,47 @@ function getCategoryLabel(category) {
 }
 
 /**
- * Resolve status final dari kartu produk. Logika saling terhubung:
- *  - Semua link (live & vercel) kosong → development (fallback otomatis)
- *  - Status 'live' / auto-derive       → live jika store_url ada, ready bila cuma vercel
- *  - Status 'ready' / 'maintenance'    → dipertahankan selama ada link
+ * Status produk dibaca apa adanya dari Supabase (koreksi pemilik
+ * 2026-12-14): tidak diturunkan dari harga atau URL live/beta.
+ * Produk dijual/tayang hanya bila status Tayang (live) DAN
+ * visible=true DAN active=true sekaligus.
  */
 function resolveProductStatus(app) {
-  const hasLive = !!app.storeUrl;
-  const hasVer = !!app.vercelUrl;
-  if (!hasLive && !hasVer) return 'development';
-  const s = (app.status || '').toLowerCase();
-  if (s === 'maintenance') return 'maintenance';
-  if (s === 'development') return 'development';
-  if (s === 'ready') return 'ready';
-  return hasLive ? 'live' : 'ready';
+  return String(app?.status || '').trim().toLowerCase();
 }
+function productDijual(app) {
+  return ['live', 'tayang', 'published'].includes(resolveProductStatus(app))
+    && app?.visible === true && app?.active === true;
+}
+const PRODUCT_STATUS_LABELS = {
+  live: 'Tayang', tayang: 'Tayang', published: 'Tayang',
+  ready: 'Siap', siap: 'Siap',
+  maintenance: 'Maintenance',
+  development: 'Pengembangan', pengembangan: 'Pengembangan',
+  draft: 'Draf', draf: 'Draf',
+};
 
 function statusChip(app) {
   const s = resolveProductStatus(app);
-  const map = {
-    live:         { cls: 'domain-live',  label: 'Live' },
-    ready:        { cls: 'domain-ready', label: 'Ready' },
-    maintenance:  { cls: 'domain-maint', label: 'Maintenance' },
-    development:  { cls: 'domain-none',  label: 'Development' }
-  };
-  const b = map[s] || map.development;
-  return `<span class="domain-chip ${b.cls}">${b.label}</span>`;
+  const cls = productDijual(app) ? 'domain-live'
+    : s === 'ready' || s === 'siap' ? 'domain-ready'
+    : s === 'maintenance' ? 'domain-maint' : 'domain-none';
+  const label = PRODUCT_STATUS_LABELS[s] || (s ? s : 'Tanpa status');
+  return `<span class="domain-chip ${cls}">${escapeHtml(label)}</span>`;
 }
 
 /** Return CSS class untuk status chip (untuk dipakai di <a>) */
 function statusChipClass(app) {
   const s = resolveProductStatus(app);
-  const map = { live: 'domain-live', ready: 'domain-ready', maintenance: 'domain-maint', development: 'domain-none' };
+  if (productDijual(app)) return 'domain-live';
+  const map = { ready: 'domain-ready', siap: 'domain-ready', maintenance: 'domain-maint' };
   return map[s] || 'domain-none';
 }
 
 /** Return label untuk status chip (untuk dipakai di <a>) */
 function statusChipLabel(app) {
   const s = resolveProductStatus(app);
-  const map = { live: 'Live', ready: 'Ready', maintenance: 'Maintenance', development: 'Development' };
-  return map[s] || '◆ DEVELOPMENT';
+  return PRODUCT_STATUS_LABELS[s] || (s ? s.toUpperCase() : 'TANPA STATUS');
 }
 
 /* ---- Flip page edit katalog: daftar+tab diganti halaman form ---- */
@@ -523,8 +536,8 @@ window.openCatalogPage = function(idx = null) {
     icon: '📦',
     name: '',
     desc: '',
-    price: 0,
-    priceBefore: 0,
+    price: null,
+    priceBefore: null,
     category: 'bisnis',
     hot: false,
     appType: '',
@@ -580,11 +593,11 @@ window.openCatalogPage = function(idx = null) {
       <div class="field-grid">
         <div class="field">
           <label class="field-label">Harga</label>
-          <input type="number" id="catPrice" value="${app.price || 0}" min="0" step="5000" placeholder="0">
+          <input type="number" id="catPrice" value="${app.price ?? ''}" min="0" step="5000" placeholder="Kosong = harga belum ditetapkan">
         </div>
         <div class="field">
           <label class="field-label">Harga Coret (opsional)</label>
-          <input type="number" id="catPriceBefore" value="${app.priceBefore || 0}" min="0" step="5000" placeholder="Harga sebelum diskon">
+          <input type="number" id="catPriceBefore" value="${app.priceBefore ?? ''}" min="0" step="5000" placeholder="Harga sebelum diskon">
         </div>
         <div class="field field-span-2">
           <label class="field-label">🎁 Kuota Transaksi Gratis /bulan (tier gratis POS)</label>
@@ -697,8 +710,8 @@ window.saveCatalogApp = async function(idx = null) {
   const name = document.getElementById('catName')?.value.trim() || 'Aplikasi Baru';
   const desc = document.getElementById('catDesc')?.value.trim() || '';
   const category = document.getElementById('catCategory')?.value || 'bisnis';
-  const price = parseInt(document.getElementById('catPrice')?.value) || 0;
-  const priceBefore = parseInt(document.getElementById('catPriceBefore')?.value) || 0;
+  const price = parseCatalogPrice(document.getElementById('catPrice')?.value);
+  const priceBefore = parseCatalogPrice(document.getElementById('catPriceBefore')?.value);
   const hot = document.getElementById('catHot')?.checked || false;
   const orderIndex = parseInt(document.getElementById('catOrderIndex')?.value) || 0;
   const status = document.getElementById('catStatus')?.value || 'development';
@@ -771,11 +784,14 @@ window.saveCatalogApp = async function(idx = null) {
     name: name,
     tagline: `${name} - Sistem Terbaik`,
     description: desc,
-    price_label: `Rp ${price.toLocaleString('id-ID')}`,
-    price_before_label: priceBefore > price ? `Rp ${priceBefore.toLocaleString('id-ID')}` : null,
+    price_label: price ? `Rp ${price.toLocaleString('id-ID')}` : null,
+    price_before_label: price && priceBefore > price ? `Rp ${priceBefore.toLocaleString('id-ID')}` : null,
     features: [],
     icon: icon,
-    color: '#F5821F',
+    // Warna/gambar thumbnail dipertahankan dari data tersimpan;
+    // editor legacy ini tidak mengeditnya (Control desain yang mengedit).
+    color: (STATE.catalog || [])[idx]?.color || '#F5821F',
+    image_url: (STATE.catalog || [])[idx]?.imageUrl || null,
     order_index: orderIndex,
     visible: visible,
     status: status,
@@ -1007,7 +1023,7 @@ function renderHw() {
         <div class="ct-kode">${escapeHtml(p.weight || '—')}${p.dimensions ? ' · ' + escapeHtml(p.dimensions) : ''}</div>
       </td>
       <td><span class="tag-pill">${escapeHtml(hwCatLabel(p.category))}</span></td>
-      <td class="ct-price">${formatRupiah(p.price || 0)}</td>
+      <td class="ct-price">${catalogPriceLabel(p.price)}</td>
       <td>${p.tag ? `<span class="hot-badge">${escapeHtml(p.tag)}</span>` : '<span class="cell-sub">—</span>'}</td>
       <td class="ct-actions">
         <button class="btn btn-outline btn-sm" onclick="event.stopPropagation(); openHwPage(${i})" aria-label="Edit ${escapeHtml(p.name || '')}" title="Edit">${icon('pencil', 14)}</button>
@@ -1025,7 +1041,7 @@ function renderHw() {
       <div class="oc-ava oc-ava--img">${p.image ? `<img src="${escapeHtml(p.image)}" alt="" loading="lazy">` : '📦'}</div>
       <div class="oc-main">
         <div class="oc-name">${escapeHtml(p.name || '—')}</div>
-        <div class="oc-sub">${escapeHtml(hwCatLabel(p.category))} · <span class="mono">${formatRupiah(p.price || 0)}</span></div>
+        <div class="oc-sub">${escapeHtml(hwCatLabel(p.category))} · <span class="mono">${catalogPriceLabel(p.price)}</span></div>
       </div>
       <div class="oc-side">
         ${p.tag ? `<span class="hot-badge">${escapeHtml(p.tag)}</span>` : ''}
@@ -1069,7 +1085,7 @@ window.openHwPage = function (idx = null) {
       </div>
       <div class="field">
         <label class="field-label">Harga (Rp)</label>
-        <input type="number" id="hwPrice" value="${p?.price ?? 0}" min="0" step="50000" placeholder="3500000">
+        <input type="number" id="hwPrice" value="${p?.price || ''}" min="0" step="50000" placeholder="Kosong = harga belum ditetapkan">
       </div>
       <div class="field">
         <label class="field-label">Tag (opsional)</label>
@@ -1132,7 +1148,7 @@ window.saveHw = async function (idx = null) {
   const item = {
     id: Number(document.getElementById('hwId')?.value) || 0,
     name: val('hwName'),
-    price: Math.max(0, parseInt(val('hwPrice'), 10) || 0),
+    price: parseCatalogPrice(val('hwPrice')),
     category: document.getElementById('hwCat')?.value || 'ANDROID',
     tag: val('hwTag') || null,
     desc: val('hwDesc'),
@@ -1795,7 +1811,8 @@ window.saveIdeProduct = async function () {
     description: desc,
     features: [],
     icon: app.icon || '💡',
-    color: '#F5821F',
+    color: app.color || '#F5821F',
+    image_url: app.imageUrl || null,
     order_index: app.orderIndex ?? (STATE.catalog || []).length,
     visible,
     status,
