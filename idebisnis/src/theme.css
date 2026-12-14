@@ -782,11 +782,13 @@ h1.sec, h3.sec { font-weight: 800; font-size: clamp(26px, 3vw, 36px); line-heigh
 .detail-layout {
   padding: 30px 0 8px; display: grid; align-items: start;
   grid-template-columns: minmax(0,1.1fr) minmax(0,.9fr); column-gap: 40px;
-  grid-template-areas: "intro package" "chapters package";
+  grid-template-areas: "intro package" "chapters package" "faq package";
 }
 .detail-intro { grid-area: intro; }
 .detail-package-panel { grid-area: package; }
 .detail-chapters { grid-area: chapters; padding-top: 34px; }
+.detail-seo-faq { grid-area: faq; padding-top: 34px; }
+.detail-seo-faq-list { display: grid; gap: 10px; margin-top: 16px; }
 @media (min-width: 1181px) {
   .detail-package-panel { position: sticky; top: 96px; }
 }
@@ -2274,9 +2276,10 @@ button.chapter:hover { border-color: var(--accent); }
   .hero { grid-template-columns: 1fr; }
   .detail-layout {
     grid-template-columns: 1fr; row-gap: 34px;
-    grid-template-areas: "intro" "package" "chapters";
+    grid-template-areas: "intro" "package" "chapters" "faq";
   }
   .detail-chapters { padding-top: 0; }
+  .detail-seo-faq { padding-top: 0; }
   .grid3 { grid-template-columns: 1fr 1fr; }
   .split, .calc, .cols { grid-template-columns: 1fr; }
   .learn { grid-template-columns: 1fr; }
@@ -3754,6 +3757,7 @@ h1.sec, h3.sec { font-size: clamp(23px, 2.6vw, 31px); margin: 10px 0 8px; }
 @media (max-width: 1180px) {
   .detail-layout { row-gap: 22px; }
   .detail-chapters { padding-top: 0; }
+  .detail-seo-faq { padding-top: 0; }
 }
 @media (max-width: 900px) {
   .wrap { padding: 0 12px 100px; }

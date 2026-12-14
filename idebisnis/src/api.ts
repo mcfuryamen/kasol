@@ -197,6 +197,11 @@ export interface BlueprintEstimate {
 /* SEO detail blueprint dari Supabase (meta.seo dokumen CMS /
    seo entri katalog Control). Semua field opsional: web mengisi
    sisanya dari data blueprint nyata, bukan mengarang. */
+export interface BlueprintSeoFaq {
+  question: string;
+  answer: string;
+}
+
 export interface BlueprintSeo {
   title: string | null;
   description: string | null;
@@ -205,6 +210,7 @@ export interface BlueprintSeo {
   canonicalUrl: string | null;
   type: string | null;
   robots: string | null;
+  faq: BlueprintSeoFaq[];
 }
 
 export interface CatalogEntry {
@@ -485,7 +491,7 @@ function parseBlueprintEstimate(...sources: unknown[]): BlueprintEstimate | null
    diterima. Hanya teks terbatas + URL https/relatif root yang
    diteruskan ke <head>; sisanya jatuh ke fallback blueprint. */
 function parseBlueprintSeo(...sources: unknown[]): BlueprintSeo | null {
-  const candidates: Record<string, unknown>[] = [];
+  const candidates: { row: Record<string, unknown>; generic: boolean }[] = [];
   for (const source of sources) {
     const row = asRecord(source);
     const meta = asRecord(row.meta);
@@ -497,15 +503,24 @@ function parseBlueprintSeo(...sources: unknown[]): BlueprintSeo | null {
       asRecord(content.seo),
       asRecord(blueprint.seo),
       asRecord(asRecord(row.blueprint).seo),
-      row,
     ]) {
-      if (Object.keys(candidate).length > 0) candidates.push(candidate);
+      if (Object.keys(candidate).length > 0) {
+        candidates.push({ row: candidate, generic: true });
+      }
     }
+    /* Di luar objek seo hanya alias eksplisit (seoTitle,
+       metaDescription, ogImage, canonicalUrl) yang dibaca;
+       title/description/image/url generik milik katalog/CMS
+       tidak menyamar jadi SEO dan mengalahkan fallback kaya
+       dari data blueprint. */
+    candidates.push({ row, generic: false });
   }
+  const genericKeys = new Set(["title", "description", "image", "url", "type"]);
   const pick = (keys: string[], max: number): string | null => {
-    for (const row of candidates) {
+    for (const candidate of candidates) {
       for (const key of keys) {
-        const text = nullText(row[key]);
+        if (genericKeys.has(key) && !candidate.generic) continue;
+        const text = nullText(candidate.row[key]);
         if (text) return text.slice(0, max);
       }
     }
@@ -517,9 +532,10 @@ function parseBlueprintSeo(...sources: unknown[]): BlueprintSeo | null {
     return /^https:\/\//i.test(raw) || /^\/(?!\/)/.test(raw) ? raw : null;
   };
   const keywords: string[] = [];
-  for (const row of candidates) {
+  for (const candidate of candidates) {
     for (const key of ["keywords", "keyword", "metaKeywords", "meta_keywords", "tags"]) {
-      const raw = row[key];
+      if (key === "tags" && !candidate.generic) continue;
+      const raw = candidate.row[key];
       const values = Array.isArray(raw)
         ? raw
         : typeof raw === "string"
@@ -538,12 +554,32 @@ function parseBlueprintSeo(...sources: unknown[]): BlueprintSeo | null {
   }
   let robots = pick(["robots", "metaRobots", "meta_robots"], 120);
   if (!robots) {
-    for (const row of candidates) {
-      if (row.noindex === true || row.index === false) {
+    for (const candidate of candidates) {
+      if (candidate.row.noindex === true || candidate.row.index === false) {
         robots = "noindex, nofollow";
         break;
       }
     }
+  }
+  const faq: BlueprintSeoFaq[] = [];
+  for (const candidate of candidates) {
+    const rawFaq = candidate.generic
+      ? candidate.row.faq
+      : (candidate.row.seoFaq ?? candidate.row.seo_faq);
+    if (!Array.isArray(rawFaq)) continue;
+    for (const rawItem of rawFaq.slice(0, 12)) {
+      const item = asRecord(rawItem);
+      const question = nullText(item.q ?? item.question ?? item.pertanyaan)?.slice(0, 300);
+      const answer = nullText(item.a ?? item.answer ?? item.jawaban)?.slice(0, 2000);
+      if (
+        question &&
+        answer &&
+        !faq.some((entry) => entry.question.toLowerCase() === question.toLowerCase())
+      ) {
+        faq.push({ question, answer });
+      }
+    }
+    if (faq.length > 0) break;
   }
   const typeRaw = pick(["type", "ogType", "og_type"], 40)?.toLowerCase() ?? null;
   const seo: BlueprintSeo = {
@@ -557,6 +593,7 @@ function parseBlueprintSeo(...sources: unknown[]): BlueprintSeo | null {
     canonicalUrl: pickUrl(["canonicalUrl", "canonical_url", "canonical", "url"]),
     type: typeRaw && /^[a-z]+(?:\.[a-z]+)?$/.test(typeRaw) ? typeRaw : null,
     robots,
+    faq,
   };
   return Object.values(seo).some((value) =>
     Array.isArray(value) ? value.length > 0 : value !== null,

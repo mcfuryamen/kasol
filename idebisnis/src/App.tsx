@@ -4594,6 +4594,7 @@ function useDetailSeo(b: Blueprint, entry: CatalogEntry | null) {
               ];
         })
       : [];
+  const seoFaq = cmsSeo?.faq.length ? cmsSeo.faq : (catalogSeo?.faq ?? []);
   const cheapestOffer = offers.length
     ? Math.min(...offers.map((offer) => offer.price))
     : null;
@@ -4636,6 +4637,18 @@ function useDetailSeo(b: Blueprint, entry: CatalogEntry | null) {
                 }
               : {}),
         },
+        ...(seoFaq.length
+          ? [
+              {
+                "@type": "FAQPage",
+                mainEntity: seoFaq.map((item) => ({
+                  "@type": "Question",
+                  name: item.question,
+                  acceptedAnswer: { "@type": "Answer", text: item.answer },
+                })),
+              },
+            ]
+          : []),
         {
           "@type": "BreadcrumbList",
           itemListElement: [
@@ -4782,6 +4795,45 @@ function useDetailSeo(b: Blueprint, entry: CatalogEntry | null) {
       else script.textContent = previousScript;
     };
   }, [serialized]);
+}
+
+/* FAQ dari objek seo Supabase tampil terlihat di detail dengan
+   isi yang sama persis FAQPage JSON-LD-nya; blueprint tanpa faq
+   seo tidak menampilkan bagian ini (tidak dikarang). */
+function DetailSeoFaq({ b, entry }: { b: Blueprint; entry: CatalogEntry | null }) {
+  const cmsSeo = seoFor(b);
+  const items = cmsSeo?.faq.length ? cmsSeo.faq : (entry?.seo?.faq ?? []);
+  const [openIndex, setOpenIndex] = useState<number | null>(0);
+  useCloseOnOutsidePointer(
+    openIndex !== null,
+    (target) =>
+      target instanceof Element &&
+      target.closest(".detail-seo-faq .faq-item") !== null,
+    () => setOpenIndex(null),
+  );
+  if (items.length === 0) return null;
+  return (
+    <section className="detail-seo-faq" aria-label={`Tanya jawab ${b.title}`}>
+      <span className="eyebrow">Tanya jawab</span>
+      <h2 className="sec" style={{ marginTop: 10 }}>
+        Sering ditanyakan soal {b.title}
+      </h2>
+      <div className="detail-seo-faq-list">
+        {items.map((item, index) => (
+          <FaqItem
+            key={item.question}
+            id={`detail-seo-faq-${b.slug}-${index}`}
+            question={item.question}
+            open={openIndex === index}
+            headingLevel={3}
+            onToggle={() => setOpenIndex(openIndex === index ? null : index)}
+          >
+            <p>{item.answer}</p>
+          </FaqItem>
+        ))}
+      </div>
+    </section>
+  );
 }
 
 function Detail({
@@ -5318,6 +5370,7 @@ function Detail({
         </div>
         )}
       </div>
+      <DetailSeoFaq b={b} entry={entry} />
       {/* Bilah CTA lengket khusus HP (batch optimasi 2026-12-12):
           paket terpilih + harga + aksi yang sama dengan panel Pilih
           Paket, selalu terjangkau jempol di atas navigasi bawah

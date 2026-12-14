@@ -30,11 +30,24 @@ export interface CmsEstimate {
   modalMax: number | null;
 }
 
+export interface CmsSeo {
+  title: string | null;
+  description: string | null;
+  keywords: string[];
+  imageUrl: string | null;
+  canonicalUrl: string | null;
+  type: string | null;
+  robots: string | null;
+  faq: { question: string; answer: string }[];
+}
+
 export interface CmsOverride {
   /* Poster blueprint dari Supabase image_url dokumen CMS. */
   imageUrl?: string;
   /* Estimasi usaha dari Supabase (estimate/estimates terbitan CMS). */
   estimate?: CmsEstimate;
+  /* SEO detail dari meta.seo dokumen CMS Supabase. */
+  seo?: CmsSeo;
   chapters?: Chapter[];
   worksheet?: Record<number, WsGroup[]>;
   sopDocuments?: TemplateDocument[];

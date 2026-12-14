@@ -34,8 +34,10 @@ cmsOverrideFor,
 replaceCmsOverrides,
 type CmsEstimate,
 type CmsOverride,
+type CmsSeo,
 } from "./cms-content";
 export type { CmsEstimate as BlueprintEstimate };
+export type { CmsSeo as BlueprintSeo };
 import type { TemplateDocument } from "./blueprint-templates";
 import {
 CHAPTER_RATIONALE,
@@ -507,6 +509,7 @@ export interface CmsContentEntry {
   updatedAt: string | null;
   imageUrl?: string | null;
   estimate?: CmsEstimate | null;
+  seo?: CmsSeo | null;
   chapters: Chapter[] | null;
   worksheet: WsGroup[][] | null;
   sop: TemplateDocument[] | null;
@@ -542,6 +545,7 @@ export function applyCmsContent(entries: CmsContentEntry[]): string {
     const override: CmsOverride = { updatedAt: entry.updatedAt };
     if (entry.imageUrl) override.imageUrl = entry.imageUrl;
     if (entry.estimate) override.estimate = entry.estimate;
+    if (entry.seo) override.seo = entry.seo;
     const sopValid =
       entry.sop !== null &&
       entry.sop.length > 0 &&
@@ -593,6 +597,7 @@ export function applyCmsContent(entries: CmsContentEntry[]): string {
     if (
       override.imageUrl ||
       override.estimate ||
+      override.seo ||
       override.chapters ||
       override.worksheet ||
       override.sopDocuments
@@ -610,6 +615,12 @@ export function applyCmsContent(entries: CmsContentEntry[]): string {
     hash = (Math.imul(hash, 31) + serialized.charCodeAt(i)) | 0;
   }
   return `${serialized.length}:${hash}`;
+}
+
+/* SEO detail efektif dari meta.seo CMS tayang; null bila belum
+   diisi, halaman detail mengisi fallback dari data blueprint. */
+export function seoFor(b: Blueprint): CmsSeo | null {
+  return cmsOverrideFor(b.slug)?.seo ?? null;
 }
 
 /* Ayam Geprek & Ayam Crispy Rumahan ditampilkan di web preview
