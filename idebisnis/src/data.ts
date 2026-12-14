@@ -1,3 +1,4 @@
+import { cloudinaryImageUrl } from "./cloudinary";
 import snackImg from "./assets/snack";
 import dimsumImg from "./assets/dimsum";
 import kopiImg from "./assets/kopi";
@@ -32,6 +33,7 @@ import type { WsGroup } from "./snack-box-worksheet";
 import {
 cmsOverrideFor,
 replaceCmsOverrides,
+type CmsCalcPreset,
 type CmsEstimate,
 type CmsOverride,
 type CmsSeo,
@@ -437,27 +439,99 @@ export function blueprintBySlug(slug: string): Blueprint | undefined {
   return allBlueprints().find((b) => b.slug === slug);
 }
 
-/* Poster blueprint sumber kebenaran di Supabase: image_url entri
-   katalog Control (bucket publik ide-bisnis/posters/<slug>.webp),
-   disusul image_url dokumen CMS tayang. Gambar lokal bawaan
-   (b.img) hanya sandaran bila Supabase belum mengisi poster —
-   poster baru cukup diupload + image_url diisi di Control/CMS,
-   tampil tanpa deploy. */
+/* Sanitasi URL gambar blueprint: poster lama berteks (path
+   poster harga besar lama, atau posters/ selain foto-bersih/)
+   tidak pernah tampil lagi — dari katalog Control, dokumen CMS,
+   maupun cache localStorage perangkat lama. URL yang ditolak
+   dibuang saja (null), isi entri lain tetap diterapkan, dan
+   blueprintImg jatuh ke foto bersih bawaan / katalog foto-bersih.
+   Satu-satunya kemunculan string penolak di kode adalah di sini. */
+export function cleanBlueprintImageUrl(
+  url: string | null | undefined,
+): string | null {
+  if (!url) return null;
+  let decoded = url;
+  try {
+    decoded = decodeURIComponent(url);
+  } catch {
+    /* URL rusak: periksa apa adanya */
+  }
+  const lower = decoded.toLowerCase();
+  if (lower.includes("final-harga-besar")) return null;
+  if (lower.includes("posters/") && !lower.includes("posters/foto-bersih/"))
+    return null;
+  return url;
+}
+
+/* Foto blueprint sumber kebenaran di Supabase: image_url entri
+   katalog Control (bucket publik ide-bisnis/posters/foto-bersih/
+   <slug>.webp), disusul image_url dokumen CMS tayang. Gambar
+   lokal bawaan (b.img, foto bersih final) hanya sandaran bila
+   Supabase belum mengisi foto — foto baru cukup diupload +
+   image_url diisi di Control/CMS, tampil tanpa deploy. */
 let catalogImages: Record<string, string> = {};
 export function registerCatalogImages(
   list: { slug: string; imageUrl: string | null }[],
 ): string {
   const next: Record<string, string> = {};
   for (const entry of list) {
-    if (entry.imageUrl) next[entry.slug] = entry.imageUrl;
+    const clean = cleanBlueprintImageUrl(entry.imageUrl);
+    if (clean) next[entry.slug] = clean;
   }
   catalogImages = next;
   return Object.entries(next)
     .map(([slug, url]) => `${slug}=${url}`)
     .join(",");
 }
-export function blueprintImg(b: Blueprint): string {
-  return catalogImages[b.slug] ?? cmsOverrideFor(b.slug)?.imageUrl ?? b.img;
+/* Lebar mengikuti permukaan: kartu 800, detail 1600, thumbnail
+   400. Transformasi Cloudinary diterapkan di sini supaya semua
+   permukaan konsisten; tanpa cloud name URL Supabase apa adanya. */
+export function blueprintImg(b: Blueprint, width = 800): string {
+  const raw =
+    catalogImages[b.slug] ?? cmsOverrideFor(b.slug)?.imageUrl ?? b.img;
+  return cloudinaryImageUrl(raw, width) ?? raw;
+}
+
+/* Deskripsi narasi kartu katalog sumber kebenaran di Supabase:
+   description entri katalog Control (diisi dari materi blueprint,
+   ±1000 karakter, dipotong line-clamp di kartu), disusul
+   description dokumen CMS tayang, disusul ringkasan Bab 1 materi
+   CMS itu sendiri. Deskripsi yang cuma mengulang judul blueprint
+   (keadaan lama entri dinamis yang description-nya kosong)
+   ditolak supaya kartu tidak tampil judul dua kali + ruang
+   kosong. Blueprint bawaan menggabungkan tagline + desc-nya
+   bila sumber Supabase belum lebih panjang. */
+let catalogDescriptions: Record<string, string> = {};
+export function registerCatalogDescriptions(
+  list: { slug: string; description: string | null }[],
+): string {
+  const next: Record<string, string> = {};
+  for (const entry of list) {
+    const text = entry.description?.trim();
+    if (text) next[entry.slug] = text;
+  }
+  catalogDescriptions = next;
+  return Object.entries(next)
+    .map(([slug, text]) => `${slug}:${text.length}`)
+    .join(",");
+}
+export function descriptionFor(b: Blueprint): string {
+  const titleKey = b.title.trim().toLowerCase();
+  const usable = (text: string | undefined): string =>
+    text && text.trim().toLowerCase() !== titleKey ? text.trim() : "";
+  const candidates = [
+    usable(catalogDescriptions[b.slug]),
+    usable(cmsOverrideFor(b.slug)?.description),
+    usable(cmsOverrideFor(b.slug)?.chapters?.[0]?.summary),
+    usable(
+      b.tagline && b.desc && b.tagline.trim() !== b.desc.trim()
+        ? `${b.tagline.trim()} ${b.desc.trim()}`
+        : b.desc || b.tagline,
+    ),
+  ].filter(Boolean);
+  /* Narasi terpanjang yang nyata menang: deskripsi katalog pendek
+     lama tidak mengalahkan narasi CMS/materi yang lebih penuh. */
+  return candidates.sort((a, z) => z.length - a.length)[0] ?? "";
 }
 
 /* Estimasi usaha sumber kebenaran di Supabase: estimate katalog
@@ -507,9 +581,11 @@ export interface CmsContentEntry {
   slug: string;
   status: string;
   updatedAt: string | null;
+  description?: string | null;
   imageUrl?: string | null;
   estimate?: CmsEstimate | null;
   seo?: CmsSeo | null;
+  calc?: CmsCalcPreset | null;
   chapters: Chapter[] | null;
   worksheet: WsGroup[][] | null;
   sop: TemplateDocument[] | null;
@@ -543,9 +619,20 @@ export function applyCmsContent(entries: CmsContentEntry[]): string {
        kartu muncul dari katalog, materi dari CMS tayang ini. */
     const bundledChapters = blueprint ? bundledChaptersFor(blueprint) : [];
     const override: CmsOverride = { updatedAt: entry.updatedAt };
-    if (entry.imageUrl) override.imageUrl = entry.imageUrl;
+    const cmsDescription =
+      entry.description?.trim() ||
+      entry.chapters?.[0]?.summary?.trim() ||
+      "";
+    if (cmsDescription) override.description = cmsDescription;
+    const cleanImage = cleanBlueprintImageUrl(entry.imageUrl);
+    if (cleanImage) override.imageUrl = cleanImage;
     if (entry.estimate) override.estimate = entry.estimate;
-    if (entry.seo) override.seo = entry.seo;
+    if (entry.seo)
+      override.seo = {
+        ...entry.seo,
+        imageUrl: cleanBlueprintImageUrl(entry.seo.imageUrl),
+      };
+    if (entry.calc) override.calc = entry.calc;
     const sopValid =
       entry.sop !== null &&
       entry.sop.length > 0 &&
@@ -595,9 +682,11 @@ export function applyCmsContent(entries: CmsContentEntry[]): string {
       override.worksheet = worksheet;
     }
     if (
+      override.description ||
       override.imageUrl ||
       override.estimate ||
       override.seo ||
+      override.calc ||
       override.chapters ||
       override.worksheet ||
       override.sopDocuments
@@ -621,6 +710,13 @@ export function applyCmsContent(entries: CmsContentEntry[]): string {
    diisi, halaman detail mengisi fallback dari data blueprint. */
 export function seoFor(b: Blueprint): CmsSeo | null {
   return cmsOverrideFor(b.slug)?.seo ?? null;
+}
+
+/* Preset kalkulator efektif: angka HPP Supabase CMS menang atas
+   preset bawaan; blueprint dinamis tanpa preset CMS tetap angka
+   nol apa adanya (tidak dikarang dari blueprint lain). */
+export function calcFor(b: Blueprint): CalcPreset {
+  return cmsOverrideFor(b.slug)?.calc ?? b.calc;
 }
 
 /* Ayam Geprek & Ayam Crispy Rumahan ditampilkan di web preview

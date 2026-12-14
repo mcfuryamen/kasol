@@ -41,13 +41,31 @@ export interface CmsSeo {
   faq: { question: string; answer: string }[];
 }
 
+export interface CmsCalcPreset {
+  bahan: number;
+  kemasan: number;
+  lain: number;
+  harga: number;
+  targetHari: number;
+  tetapBulan: number;
+  modal: number;
+  satuan: string;
+}
+
 export interface CmsOverride {
+  /* Deskripsi narasi blueprint dari Supabase (description dokumen
+     CMS / content.blueprint.description), untuk kartu katalog. */
+  description?: string;
   /* Poster blueprint dari Supabase image_url dokumen CMS. */
   imageUrl?: string;
   /* Estimasi usaha dari Supabase (estimate/estimates terbitan CMS). */
   estimate?: CmsEstimate;
   /* SEO detail dari meta.seo dokumen CMS Supabase. */
   seo?: CmsSeo;
+  /* Preset kalkulator HPP dari Supabase (meta.hpp /
+     content.blueprint.calc), supaya blueprint dinamis tidak
+     membuka kalkulator angka nol. */
+  calc?: CmsCalcPreset;
   chapters?: Chapter[];
   worksheet?: Record<number, WsGroup[]>;
   sopDocuments?: TemplateDocument[];

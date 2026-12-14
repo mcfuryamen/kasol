@@ -135,3 +135,27 @@ selisih harga tidak pernah dilabeli referral oleh client.
 - Client beta: tombol Pakai ada di batch lokal preview; naik ke
   beta mengikuti perintah deploy berikutnya (checkout beta lama
   pun sudah memotong lewat server saat kode dikirim).
+
+
+## Atribusi otomatis (2026-12-14, lokal — belum deploy)
+
+Keputusan nobi: pengunjung lewat tautan undangan otomatis membawa
+kode pengundang sampai checkout, berlaku 30 hari sejak klik
+terakhir (klik terakhir menang), promo boleh ditumpuk dengan
+referral dan pembeli diberi pilihan visual (tumpuk / promo saja /
+referral saja), pembelian berikutnya fee pengundang tetap jalan.
+
+Client lokal: atribusi disimpan localStorage + cookie 30 hari,
+dicek otomatis ke `validate_referral` saat checkout dibuka (tanpa
+ketik manual), dan tetap dikirim sebagai `referral_code` saat
+pesanan dibuat walau pratinjau gagal karena layanan belum
+terhubung. `validate_referral` lokal mengembalikan
+`referral_discount: 0, is_first_purchase: false, fee_eligible: true`
+untuk pembelian berikutnya, bukan penolakan.
+
+Server yang masih harus naik sebelum perilaku ini hidup di
+produksi: migrasi `control/docs/ide-bisnis-atribusi-referral-otomatis.migration.sql`
+(RPC `ide_bisnis_create_order_v2` tidak lagi menolak
+`referral_not_first_purchase`) + deploy Edge Function
+`ide-bisnis-orders`. Sampai keduanya naik, server produksi lama
+masih menolak kode referral pada pembelian berikutnya.

@@ -238,6 +238,13 @@ export interface CatalogEntry {
   place: string;
   imageUrl: string | null;
   orderIndex: number | null;
+  /* Penanda kartu pilihan/unggulan dari katalog Control
+     (koordinasi 2026-12-14): featured + featuredOrder dibaca
+     dari field Supabase bila Control sudah menyiapkannya;
+     alias Indonesia/Inggris diterima. Belum ada fieldnya =
+     false/null dan web memakai fallback pilihan awal. */
+  featured: boolean;
+  featuredOrder: number | null;
   bundleApp: string;
   chapterCount: number | null;
   seo: BlueprintSeo | null;
@@ -650,6 +657,16 @@ function parseCatalogEntry(value: unknown): CatalogEntry | null {
       typeof row.orderIndex === "number" && Number.isFinite(row.orderIndex)
         ? row.orderIndex
         : null,
+    featured: [row.featured, row.isFeatured, row.unggulan, row.pilihan, row.pinned, row.isPinned].some(
+      (v) => v === true || v === 1 || v === "true",
+    ),
+    featuredOrder: (() => {
+      const raw =
+        row.featuredOrder ?? row.featured_order ?? row.unggulanOrder ??
+        row.unggulan_order ?? row.pilihanOrder ?? row.pilihan_order ??
+        row.pinnedOrder ?? row.pinned_order;
+      return typeof raw === "number" && Number.isFinite(raw) ? raw : null;
+    })(),
     bundleApp: nullText(row.bundleApp) ?? "",
     chapterCount:
       typeof row.chapterCount === "number" && row.chapterCount > 0
@@ -1680,11 +1697,24 @@ export interface CmsContentEntry {
   slug: string;
   status: string;
   updatedAt: string | null;
+  /* Deskripsi narasi dari Supabase (description dokumen /
+     content.blueprint.description / meta.description). */
+  description: string | null;
   /* Poster blueprint dari Supabase (image_url dokumen CMS /
      meta.image_url, bucket publik ide-bisnis/posters/). */
   imageUrl: string | null;
   estimate: BlueprintEstimate | null;
   seo: BlueprintSeo | null;
+  calc: {
+    bahan: number;
+    kemasan: number;
+    lain: number;
+    harga: number;
+    targetHari: number;
+    tetapBulan: number;
+    modal: number;
+    satuan: string;
+  } | null;
   chapters: CmsChapter[] | null;
   worksheet: CmsWorksheetGroup[][] | null;
   sop: CmsSopDocument[] | null;
@@ -1922,6 +1952,60 @@ function cmsWebsiteSlug(key: string): string | null {
   return /^[a-z0-9][a-z0-9-]{0,79}$/.test(catalogSlug) ? catalogSlug : null;
 }
 
+/* Preset kalkulator HPP dari Supabase: meta.hpp terstruktur
+   produksi konten (bahan/kemasan/biayaLain/hargaJual/targetHari/
+   biayaTetapBulan/modalContoh/satuan) atau content.blueprint.calc
+   bentuk preset web. Hanya diterima bila angka intinya nyata
+   (harga + HPP > 0); selain itu null, bukan angka karangan. */
+function parseCmsCalc(
+  doc: Record<string, unknown>,
+  meta: Record<string, unknown>,
+  content: Record<string, unknown>,
+): CmsContentEntry["calc"] {
+  const blueprint = asRecord(content.blueprint);
+  const candidates = [
+    asRecord(meta.hpp),
+    asRecord(doc.hpp),
+    asRecord(content.hpp),
+    asRecord(blueprint.calc),
+    asRecord(content.calc),
+    asRecord(meta.calc),
+  ];
+  const num = (row: Record<string, unknown>, keys: string[]): number => {
+    for (const key of keys) {
+      const value = row[key];
+      if (typeof value === "number" && Number.isFinite(value) && value >= 0)
+        return value;
+      if (typeof value === "string" && value.trim()) {
+        const parsed = Number(value.replace(/[^0-9.-]/g, ""));
+        if (Number.isFinite(parsed) && parsed >= 0) return parsed;
+      }
+    }
+    return 0;
+  };
+  for (const row of candidates) {
+    if (Object.keys(row).length === 0) continue;
+    const calc = {
+      bahan: num(row, ["bahan", "bahanBaku", "isi"]),
+      kemasan: num(row, ["kemasan", "packing"]),
+      lain: num(row, ["lain", "biayaLain", "biaya_lain", "lainnya"]),
+      harga: num(row, ["harga", "hargaJual", "harga_jual"]),
+      targetHari: num(row, ["targetHari", "target_hari", "targetPerHari"]),
+      tetapBulan: num(row, [
+        "tetapBulan",
+        "biayaTetapBulan",
+        "biaya_tetap_bulan",
+        "tetap_bulan",
+      ]),
+      modal: num(row, ["modal", "modalContoh", "modal_contoh"]),
+      satuan: nullText(row.satuan) ?? nullText(row.unit) ?? "unit",
+    };
+    if (calc.harga > 0 && calc.bahan + calc.kemasan + calc.lain > 0)
+      return calc;
+  }
+  return null;
+}
+
 let cmsCache: { at: number; entries: CmsContentEntry[] } | null = null;
 
 async function fetchCmsContent(): Promise<CmsContent> {
@@ -1986,10 +2070,17 @@ async function fetchCmsContent(): Promise<CmsContent> {
       slug,
       status,
       updatedAt: nullText(doc.updatedAt),
+      description:
+        nullText(doc.description) ??
+        nullText(asRecord(content.blueprint).description) ??
+        nullText(asRecord(content.blueprint).desc) ??
+        nullText(meta.description) ??
+        nullText(content.description),
       imageUrl:
         imageRaw && /^https:\/\//i.test(imageRaw) ? imageRaw : null,
       estimate: parseBlueprintEstimate(doc, meta, content),
       seo: parseBlueprintSeo(doc, meta, content),
+      calc: parseCmsCalc(doc, meta, content),
       chapters: parseCmsChapters(content.chapters),
       worksheet: parseCmsWorksheet(content.worksheet),
       sop: parseCmsSop(content.sop),
@@ -3451,6 +3542,8 @@ export const api = {
         place: "",
         imageUrl: null,
         orderIndex: null,
+        featured: false,
+        featuredOrder: null,
         bundleApp: "kaki5",
         chapterCount: 9,
         seo: null,

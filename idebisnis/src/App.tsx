@@ -19,6 +19,9 @@ BLUEPRINTS,
 allBlueprints,
 blueprintBySlug,
 blueprintImg,
+cleanBlueprintImageUrl,
+descriptionFor,
+registerCatalogDescriptions,
 registerCatalogEstimates,
 registerCatalogImages,
 registerDynamicBlueprints,
@@ -28,6 +31,7 @@ applyCmsContent,
 chapterCountFor,
 chapterRationaleFor,
 estimateFor,
+calcFor,
 seoFor,
 chaptersFor,
 modalLabel,
@@ -70,6 +74,10 @@ import blueprintPackage3d from "./assets/blueprint-package-3d";
    mata cyan neon, memegang buku — dibuat media.generate_image,
    disimpan aset milik artifact (mentor-avatar.webp 512px). */
 import mentorAvatar from "./assets/mentor-avatar";
+/* Ilustrasi mitra kepala katalog, aset sama persis dengan preview
+   artifact (ekspor builder 2026-12-14): anak laki-laki memegang
+   HP, rantai tautan, buku blueprint terbuka. */
+import catalogMitraArt from "./assets/catalog-mitra-art";
 
 /* Batas kolom form (padanan skema aksi server preview; di beta
    ditegakkan ulang api.ts + Edge Function Control). */
@@ -182,7 +190,7 @@ type PackageId = (typeof PACKAGES)[number]["id"];
 type View =
   | { name: "home"; anchor?: string }
   | { name: "catalog"; modal?: number; q?: string }
-  | { name: "detail"; slug: string; pkg?: PackageId; tab?: "materi" | "template" }
+  | { name: "detail"; slug: string; pkg?: PackageId; tab?: "ringkasan" | "materi" | "template" }
   | { name: "learn"; slug: string; chapter?: number }
   | { name: "templates"; slug: string; doc?: string }
   | { name: "checkout"; slug: string; pkg: PackageId }
@@ -219,7 +227,7 @@ function dynamicBlueprintFromCatalog(
     category: entry.category || "Lainnya",
     tagline: entry.description || entry.name,
     desc: entry.description || entry.name,
-    img: entry.imageUrl ?? blueprintPackage3d,
+    img: cleanBlueprintImageUrl(entry.imageUrl) ?? blueprintPackage3d,
     imgAlt: entry.name,
     modalMin: entry.estimate?.modalMin ?? 0,
     modalMax: entry.estimate?.modalMax ?? 0,
@@ -444,10 +452,10 @@ function viewToHash(v: View): string {
     case "catalog":
       return "#katalog";
     case "detail":
-      return v.tab === "template"
+      return v.tab && v.tab !== "ringkasan"
         ? v.pkg
-          ? `#detail/${v.slug}/${v.pkg}/template`
-          : `#detail/${v.slug}/template`
+          ? `#detail/${v.slug}/${v.pkg}/${v.tab}`
+          : `#detail/${v.slug}/${v.tab}`
         : v.pkg
           ? `#detail/${v.slug}/${v.pkg}`
           : `#detail/${v.slug}`;
@@ -643,7 +651,14 @@ function hashToView(hash: string): View {
         name: "detail",
         slug: arg && /^[a-z0-9][a-z0-9-]{0,79}$/.test(arg) ? arg : (BLUEPRINTS[0] as Blueprint).slug,
         pkg: isPackageId(arg2) ? arg2 : undefined,
-        tab: arg2 === "template" || arg3 === "template" ? "template" : undefined,
+        tab:
+          arg2 === "template" || arg3 === "template"
+            ? "template"
+            : arg2 === "materi" || arg3 === "materi"
+              ? "materi"
+              : arg2 === "ringkasan" || arg3 === "ringkasan"
+                ? "ringkasan"
+                : undefined,
       };
     case "belajar":
       return { name: "learn", slug: arg && /^[a-z0-9][a-z0-9-]{0,79}$/.test(arg) ? arg : (BLUEPRINTS[0] as Blueprint).slug };
@@ -731,10 +746,11 @@ const pageStateCache: {
     cat: string;
     home: boolean;
     freeOnly: boolean;
+    page: number;
     fromQ?: string;
     fromModal?: number;
   } | null;
-  detailTab: Record<string, { tab: "materi" | "template"; fromTab?: string }>;
+  detailTab: Record<string, { tab: "ringkasan" | "materi" | "template"; fromTab?: string }>;
   learnChapter: Record<string, { chapter: number; fromChapter?: number }>;
   templateDoc: Record<string, { docId: string; fromDoc?: string }>;
   mineTab: "milikku" | "favorit" | "referral";
@@ -947,12 +963,20 @@ export function App() {
           imageUrl: entry.imageUrl,
         })),
     );
+    const descriptionSignature = registerCatalogDescriptions(
+      catalogRoot.data.entries
+        .filter((entry) => entry.status === "tampil")
+        .map((entry) => ({
+          slug: entry.websiteSlug,
+          description: entry.description,
+        })),
+    );
     const estimateSignature = registerCatalogEstimates(
       catalogRoot.data.entries
         .filter((entry) => entry.status === "tampil")
         .map((entry) => ({ slug: entry.websiteSlug, estimate: entry.estimate })),
     );
-    const signature = `${registerDynamicBlueprints(dynamic)}|${imageSignature}|${estimateSignature}`;
+    const signature = `${registerDynamicBlueprints(dynamic)}|${imageSignature}|${estimateSignature}|${descriptionSignature}`;
     if (signature !== dynamicSignatureRef.current) {
       dynamicSignatureRef.current = signature;
       setCmsRenderTick((tick) => tick + 1);
@@ -1415,9 +1439,20 @@ export function App() {
      seperti biasa. */
   const isLoginPage =
     view.name === "mine" && !account && !state.isPending && !state.error;
+  /* FAB Kalkulator hanya di halaman blueprint yang sedang dibuka
+     (detail/belajar/template/checkout): kliknya membuka kalkulator
+     HPP blueprint itu. Halaman tanpa blueprint tidak menampilkan
+     FAB kalkulator kosong yang menyesatkan. */
+  const calcFabSlug =
+    view.name === "detail" ||
+    view.name === "learn" ||
+    view.name === "templates" ||
+    view.name === "checkout"
+      ? view.slug
+      : null;
 
   return (
-    <div className={`min-h-screen${compareSlugs.length > 0 && !isLoginPage ? " has-compare-tray" : ""}${view.name === "detail" ? " has-detail-cta" : ""}${isLoginPage ? " is-login-page" : ""}`}>
+    <div className={`min-h-screen${compareSlugs.length > 0 && !isLoginPage ? " has-compare-tray" : ""}${view.name === "detail" ? " has-detail-cta" : ""}${calcFabSlug && !isLoginPage ? " has-calc-fab" : ""}${isLoginPage ? " is-login-page" : ""}`}>
       <div className="wrap">
         <div className="site-frame">
           {!isLoginPage && (
@@ -1575,12 +1610,11 @@ export function App() {
           </main>
           {!isLoginPage && (
           <footer className="foot">
-            {/* Identitas penjual jujur + CTA WhatsApp berkode
-                (usulan 2026-12-14); tautan legal tetap di bawahnya. */}
-            <span className="foot-identity">
-              IdeBisnis by KasirSolo, PT Mesin Kasir Solo, Solo–Sukoharjo
-            </span>
-            <AskAdminWhatsapp />
+            {/* Footer mengalir biasa di akhir halaman (tidak
+                fixed/sticky): identitas penjual kembali ke footer
+                bersama FAQ + legal, tanpa CTA WhatsApp. */}
+            <span className="foot-identity">IdeBisnis by KasirSolo, PT Mesin Kasir Solo, Solo–Sukoharjo</span>
+            <span className="foot-sep" aria-hidden="true">·</span>
             <span className="foot-legal">
               <button type="button" onClick={() => go({ name: "faq" })}>FAQ</button>
               {LEGAL_PAGES.map((item) => (
@@ -1660,6 +1694,34 @@ export function App() {
             onClose={() => setCompareOpen(false)}
             go={go}
           />
+          {!isLoginPage && calcFabSlug && (
+            <button
+              type="button"
+              className="calc-fab"
+              aria-haspopup="dialog"
+              aria-expanded={calcOpen}
+              aria-label={`Buka Kalkulator HPP ${bySlug(calcFabSlug).title}`}
+              onClick={() => openCalc(calcFabSlug)}
+            >
+              <span className="calc-fab-icon" aria-hidden="true">
+                <svg
+                  width="22"
+                  height="22"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                >
+                  <rect x="5" y="2.5" width="14" height="19" rx="2.5" />
+                  <path d="M8.5 6.5h7" />
+                  <path d="M8.5 11h.01M12 11h.01M15.5 11h.01M8.5 14.5h.01M12 14.5h.01M15.5 14.5h.01M8.5 18h.01M12 18h.01M15.5 18h.01" />
+                </svg>
+              </span>
+              <span className="calc-fab-label">Kalkulator</span>
+            </button>
+          )}
           {!isLoginPage && view.name !== "learn" && (
             <AssistantAI
               view={view}
@@ -1769,14 +1831,14 @@ function Header({
         aria-label={
           account
             ? `Akun Kasol ${account.name} — ke Blueprint Saya`
-            : "Masuk dengan Akun Kasol"
+            : "Daftar atau masuk dengan Akun Kasol"
         }
       >
         <span className="nav-cta-full" aria-hidden="true">
-          {account ? `Halo, ${account.name.split(/\s+/)[0]}` : "Masuk · Akun Kasol"}
+          {account ? `Halo, ${account.name.split(/\s+/)[0]}` : "Daftar/Masuk"}
         </span>
         <span className="nav-cta-short" aria-hidden="true">
-          {account ? account.name.split(/\s+/)[0] : "Masuk"}
+          {account ? account.name.split(/\s+/)[0] : "Daftar/Masuk"}
         </span>
       </button>
     </header>
@@ -3002,20 +3064,13 @@ function HeartIcon({ filled }: { filled?: boolean }) {
   );
 }
 
-/* Harga ringkas gaya poster iklan (Rp15rb) dari harga katalog
-   dinamis; nominal yang tidak bulat ribuan tampil utuh. */
-function rupiahShort(n: number): string {
-  return n >= 1000 && n < 1000000 && n % 1000 === 0
-    ? `Rp${n / 1000}rb`
-    : rupiah(n);
-}
-
 /* CTA "Tanya dulu via WhatsApp" berkode IDEBISNIS untuk pengunjung
    yang ragu (usulan perbaikan halaman 2026-12-14): nomor admin
    dibaca dari sumber kontak yang sama dengan konfirmasi pembayaran
    (api.getPaymentMethods), tidak hardcode; tombol disembunyikan
-   selama nomornya belum tersedia. Ditempatkan di footer dan
-   checkout, tidak melayang menabrak tombol Asisten Ide Bisnis. */
+   selama nomornya belum tersedia. Ditempatkan di checkout dan
+   dashboard mitra (bukan footer, keputusan pemilik 2026-12-14),
+   tidak melayang menabrak tombol Asisten Ide Bisnis. */
 function AskAdminWhatsapp() {
   const paymentMethods = useQuery({
     queryKey: ["payment-methods"],
@@ -3093,6 +3148,46 @@ function BlueprintCard({
      / istilah Template SOP di detail, checkout, dan perpustakaan
      dokumen. */
   const { entry } = useCatalogEntry(b.slug);
+  /* Tabel isi paket kartu (ilustrasi disetujui pemilik
+     2026-12-14): selalu tepat 4 baris Materi/Aplikasi/Template/Estimasi modal.
+     Jumlah bab dari katalog Control bila ada, selain itu materi
+     CMS/bawaan blueprint ini; jumlah dokumen dari dokumen CMS/
+     bawaan; nama aplikasi dari bundle katalog (blueprint bawaan
+     memakai nama bundle datanya). Paket yang tidak dijual
+     (harga kosong di katalog tampil) atau data yang tidak
+     diketahui tampil strip (-), tidak dikarang — blueprint
+     dinamis tanpa bundleApp tidak lagi dianggap kaki5. */
+  const chapterCount = entry?.chapterCount ?? chapterCountFor(b);
+  const templateCount = templateCountFor(b.slug);
+  const appPackageHidden = isPackageHidden(entry, "blueprint_app");
+  const templatePackageHidden = isPackageHidden(
+    entry,
+    "blueprint_app_template",
+  );
+  const isBuiltinBlueprint = BLUEPRINTS.some((x) => x.slug === b.slug);
+  const appName = appPackageHidden
+    ? "-"
+    : entry?.bundleApp.trim() ||
+      (isBuiltinBlueprint ? b.appName.trim() : "") ||
+      "-";
+  const modalValue =
+    entry?.estimate?.modal?.trim() ||
+    entry?.modalLabel?.trim() ||
+    modalLabel(b);
+  const packageRows: [string, string][] = [
+    ["Materi", chapterCount > 0 ? `${chapterCount} bab` : "-"],
+    ["Aplikasi", appName],
+    [
+      "Template",
+      !templatePackageHidden && templateCount > 0
+        ? `${templateCount} dokumen`
+        : "-",
+    ],
+    [
+      "Estimasi modal",
+      modalValue && modalValue !== "—" ? modalValue : "-",
+    ],
+  ];
   const openDetail = () => go({ name: "detail", slug: b.slug });
   return (
     <article className="card card-clickable" onClick={openDetail}>
@@ -3213,11 +3308,12 @@ function BlueprintCard({
           </button>
         )}
       </div>
-      <div className="card-meta">
-        <span>{b.tempat}</span>
-        <span>Mulai {estimateFor(b).waktuMulai}</span>
-      </div>
-      <h4>
+      {/* Di bawah foto hanya judul maks 2 baris (slot seragam)
+          + tabel isi paket 4 baris, persis ilustrasi disetujui
+          pemilik 2026-12-14. Deskripsi, meta kategori/Mulai,
+          kotak gratis, heading isi paket, dan tombol preview
+          kartu dihapus; seluruh kartu tetap membuka detail. */}
+      <h4 className="card-title">
         <button
           type="button"
           className="card-title-btn"
@@ -3230,54 +3326,64 @@ function BlueprintCard({
           {b.title}
         </button>
       </h4>
-      {/* Deskripsi kartu dipotong line-clamp di CSS (3 baris
-          desktop, 2 baris HP) supaya kartu sebaris sama tinggi;
-          teks tagline utuh tetap di DOM ini untuk teknologi
-          bantu dan tampil penuh di halaman detail. */}
-      <p className="card-desc">{b.tagline}</p>
-      {isFreeBlueprint(entry) && (
-        <p className="card-free-note">
-          Mulai dari yang <span className="free-text">gratis</span>. Baca Bab
-          1–2 dulu, bayar hanya kalau lanjut.
-        </p>
-      )}
-      <div className="card-block">
-        <span className="card-block-label">Isi &amp; pilihan paket</span>
-        <ul className="card-contents">
-          <li>
-            <span>{chapterCountFor(b)} bab materi</span>
-            <small>checklist &amp; progress belajar</small>
-          </li>
-          {!isPackageHidden(entry, "blueprint_app_template") && (
-            <li>
-              <span>{templateCountFor(b.slug)} dokumen Template</span>
-              <small>paket + Template</small>
-            </li>
-          )}
-          {!isPackageHidden(entry, "blueprint_app") && (
-            <li>
-              <span>Aplikasi {b.appName}</span>
-              <small>paket bundle</small>
-            </li>
-          )}
-        </ul>
-      </div>
-      {/* Preview Bab 1–2 pintu masuk (usulan 2026-12-14): aksi
-          pertama di kartu sebelum masuk detail/beli; kliknya tidak
-          ikut membuka detail kartu. */}
-      <button
-        type="button"
-        className="card-preview-btn"
-        aria-label={`Baca preview gratis Bab 1–2 blueprint ${b.title}`}
-        onClick={(e) => {
-          e.stopPropagation();
-          go({ name: "learn", slug: b.slug, chapter: 0 });
-        }}
+      <ul
+        className="card-package-rows"
+        aria-label={`Isi paket blueprint ${b.title}`}
       >
-        Baca Preview <span className="free-text">Gratis</span> Bab 1–2 →
-      </button>
+        {packageRows.map(([label, value]) => (
+          <li key={label}>
+            <span>{label}</span>
+            <strong className={value === "-" ? "is-empty" : undefined}>
+              {value}
+            </strong>
+          </li>
+        ))}
+      </ul>
     </article>
   );
+}
+
+/* Tiga blueprint Hampers Natal pilihan pemilik (2026-12-14):
+   tampil sebagai unggulan beranda dan kartu pilihan tetap di
+   atas katalog. Urutan tetap rumahan, korporat, self-care. */
+const HAMPERS_NATAL_SLUGS = [
+  "hampers-natal-rumahan-modal-kecil",
+  "hampers-natal-korporat-kantor",
+  "hampers-natal-self-care",
+] as const;
+
+/* Sumber kartu pilihan tunggal beranda + katalog (koordinasi
+   Control 2026-12-14): penanda featured + featuredOrder dari
+   katalog Supabase menang bila Control sudah menyiapkannya
+   (maksimal 3, urut featuredOrder lalu orderIndex katalog).
+   Belum ada penanda sama sekali = fallback awal tiga Hampers
+   Natal. Hanya entri tampil yang terbaca yang jadi kartu;
+   tidak ada kartu pengganti seolah-olah pilihan. */
+function pinnedBlueprintsFromCatalog(
+  catalog: ApiResponse<typeof api, "getCatalog"> | undefined,
+): { items: Blueprint[]; slugs: string[] } {
+  if (!catalog?.reachable) return { items: [], slugs: [...HAMPERS_NATAL_SLUGS] };
+  const marked = catalog.entries
+    .map((entry, i) => ({ entry, i }))
+    .filter(({ entry }) => entry.status === "tampil" && entry.featured)
+    .sort(
+      (a, z) =>
+        (a.entry.featuredOrder ?? a.entry.orderIndex ?? 999) -
+          (z.entry.featuredOrder ?? z.entry.orderIndex ?? 999) ||
+        a.i - z.i,
+    )
+    .slice(0, 3)
+    .map(({ entry }) => entry.websiteSlug);
+  const slugs = marked.length > 0 ? marked : [...HAMPERS_NATAL_SLUGS];
+  const items = slugs.flatMap((slug) => {
+    const entry = catalog.entries.find((e) => e.websiteSlug === slug);
+    if (!entry || entry.status !== "tampil") return [];
+    return [
+      allBlueprints().find((b) => b.slug === slug) ??
+        dynamicBlueprintFromCatalog(entry),
+    ];
+  });
+  return { items, slugs };
 }
 
 function Home({
@@ -3327,66 +3433,15 @@ function Home({
       target.closest(`[data-faq-item="${openFaq}"]`) !== null,
     () => setOpenFaq(null),
   );
-  /* Unggulan beranda (keputusan pemilik 2026-12-13): tepat satu
-     kartu gratis + dua berbayar. Gratis/berbayar dibaca dari
-     katalog Control yang sama dengan kartu (harga Blueprint Saja
-     kosong = gratis); urutan calon = unggulan ditandai dulu, lalu
-     katalog lain, dan kartu gratis tampil pertama. Selama katalog
-     belum termuat tampil unggulan bawaan, lalu komposisinya
-     menyesuaikan begitu data katalog tiba. */
+  /* Unggulan beranda: kartu pilihan dari sumber yang sama
+     dengan katalog (featured Supabase, fallback Hampers Natal). */
   const homeCatalog = useQuery({
     queryKey: ["catalog"],
     queryFn: () => api.getCatalog({}),
     staleTime: 30_000,
     refetchInterval: 60_000,
   });
-  const entryFor = (slug: string) =>
-    homeCatalog.data?.entries.find((e) => e.websiteSlug === slug) ?? null;
-  const featured = (() => {
-    const flagged = BLUEPRINTS.filter((b) => b.featured);
-    if (!homeCatalog.data?.reachable) return flagged.slice(0, 3);
-    const pool = [
-      ...flagged,
-      ...allBlueprints().filter((b) => !flagged.some((f) => f.slug === b.slug)),
-    ];
-    const free = pool.find((b) => isFreeBlueprint(entryFor(b.slug)));
-    /* Baris pertama unggulan: satu kartu gratis + blueprint
-       berbayar termurah duluan (usulan 2026-12-14); seri harga
-       unggulan ditandai menang, lalu urutan asal. */
-    const paid = pool
-      .map((b, i) => ({ b, i, price: cheapestPrice(entryFor(b.slug)) }))
-      .filter(({ b }) => b.slug !== free?.slug && !isFreeBlueprint(entryFor(b.slug)))
-      .sort(
-        (a, z) =>
-          a.price - z.price ||
-          Number(z.b.featured ?? false) - Number(a.b.featured ?? false) ||
-          a.i - z.i,
-      )
-      .slice(0, free ? 2 : 3)
-      .map(({ b }) => b);
-    return free ? [free, ...paid] : paid;
-  })();
-  /* Blueprint berbayar termurah dari katalog dinamis untuk janji
-     harga hero/CTA (usulan 2026-12-14); katalog belum termuat =
-     null, hero tampil jujur tanpa angka harga karangan. Preview
-     gratis diarahkan ke kartu gratis unggulan, kalau tidak ada ke
-     blueprint termurah, terakhir unggulan pertama. */
-  const cheapest = (() => {
-    if (!homeCatalog.data?.reachable) return null;
-    let best: { slug: string; price: number } | null = null;
-    for (const b of allBlueprints()) {
-      const price = cheapestPrice(entryFor(b.slug));
-      if (price > 0 && Number.isFinite(price) && (!best || price < best.price))
-        best = { slug: b.slug, price };
-    }
-    return best;
-  })();
-  const previewSlug =
-    featured.find((b) => isFreeBlueprint(entryFor(b.slug)))?.slug ??
-    cheapest?.slug ??
-    featured[0]?.slug ??
-    null;
-
+  const featured = pinnedBlueprintsFromCatalog(homeCatalog.data).items;
   const myOrder = orders.find((o) => o.status === "terverifikasi") ?? orders[0];
   const mockB = myOrder ? bySlug(myOrder.blueprintSlug) : (BLUEPRINTS[0] as Blueprint);
 
@@ -3398,59 +3453,20 @@ function Home({
   return (
     <div>
       <div className="hero">
-        <div>
+        <div className="hero-copy">
           <span className="eyebrow">Blueprint bisnis siap jalan</span>
-          {/* Layar pertama selaras janji iklan (usulan perbaikan
-              halaman 2026-12-14): judul poster yang sama, harga
-              termurah dari katalog dinamis (bukan hardcode), CTA
-              blueprint termurah + preview gratis sebelum pencarian. */}
+          {/* Hero dikembalikan persis ke versi sebelum batch
+              usulan sosmed/iklan (keputusan pemilik 2026-12-14):
+              judul + lead lama, pencarian saja. */}
           <h1 className="big">
-            Modal Receh, <span className="hl">Peluangnya Tebal</span>
+            Bingung mulai usaha apa? <span className="hl">Ini jalannya.</span>
           </h1>
           <p className="lead">
-            Blueprint bisnis siap pakai: materi belajar + Template SOP +
-            kalkulator modal &amp; HPP.{" "}
-            {cheapest ? (
-              <>
-                Mulai <b>{rupiahShort(cheapest.price)}</b>, belajar langsung
-                dari HP.
-              </>
-            ) : (
-              "Belajar langsung dari HP, harga tiap paket tampil di katalog."
-            )}
+            Bukan sekadar ide. Setiap blueprint berisi riset, hitungan modal, SOP, sampai
+            checklist eksekusi — jumlah babnya mengikuti konteks usahanya, dipelajari
+            langsung di web, nempel ke Akun Kasol kamu.
           </p>
-          {cheapest && (
-            <span className="hero-price-badge">
-              Mulai <b>{rupiahShort(cheapest.price)}</b>
-            </span>
-          )}
-          <div className="hero-cta-row">
-            <button
-              type="button"
-              className="btn btn-lime"
-              onClick={() =>
-                cheapest
-                  ? go({ name: "detail", slug: cheapest.slug })
-                  : go({ name: "catalog" })
-              }
-            >
-              {cheapest
-                ? `Lihat Blueprint ${rupiahShort(cheapest.price)}`
-                : "Lihat Blueprint"}
-            </button>
-            <button
-              type="button"
-              className="btn btn-ghost"
-              onClick={() =>
-                previewSlug
-                  ? go({ name: "learn", slug: previewSlug, chapter: 0 })
-                  : go({ name: "catalog" })
-              }
-            >
-              Baca Preview <span className="free-text">Gratis</span>
-            </button>
-          </div>
-          <form className="searchbar" onSubmit={heroSearch} noValidate>
+          <form className="searchbar hero-search" onSubmit={heroSearch} noValidate>
             <SearchField
               value={q}
               onChange={setQ}
@@ -3516,6 +3532,13 @@ function Home({
           Kartu menampilkan isi blueprint; angka estimasi modal, margin
           kotor, BEP, dan harga paket ada di detail blueprint.
         </p>
+        {featured.length === 0 && (
+          <p className="lead" role="status">
+            {homeCatalog.isLoading
+              ? "Memuat blueprint hampers Natal…"
+              : "Blueprint hampers Natal belum bisa dimuat. Lihat katalog untuk blueprint lainnya."}
+          </p>
+        )}
         <div className="grid3">
           {featured.map((b) => (
             <BlueprintCard key={b.slug} b={b} go={go} active={activeSlugs.has(b.slug)} compareSelected={compareSlugs.includes(b.slug)} onToggleCompare={onToggleCompare} favorite={favoriteSlugs.includes(b.slug)} favoriteNeedsLogin={!account} onToggleFavorite={onToggleFavorite} shared={sharedSlugs.includes(b.slug)} shareNeedsLogin={!account} onShare={onShare} />
@@ -3876,6 +3899,29 @@ function FaqPage({
   );
 }
 
+/* Paginasi katalog (keputusan pemilik 2026-12-14): maksimal 12
+   kartu per halaman, kontrol custom Sebelumnya/Berikutnya + nomor
+   halaman. Nomor yang ditampilkan diringkas dengan elipsis bila
+   halamannya banyak supaya kontrol tetap muat di HP. */
+const CATALOG_PAGE_SIZE = 12;
+function catalogPageNumbers(
+  page: number,
+  pageCount: number,
+): (number | null)[] {
+  if (pageCount <= 7)
+    return Array.from({ length: pageCount }, (_, i) => i + 1);
+  const wanted = [1, page - 1, page, page + 1, pageCount].filter(
+    (n, i, all) => n >= 1 && n <= pageCount && all.indexOf(n) === i,
+  );
+  const out: (number | null)[] = [];
+  for (const n of wanted.sort((a, z) => a - z)) {
+    const prev = out[out.length - 1];
+    if (typeof prev === "number" && n - prev > 1) out.push(null);
+    out.push(n);
+  }
+  return out;
+}
+
 function Catalog({
   go,
   account,
@@ -3921,6 +3967,7 @@ function Catalog({
             cat: "Semua",
             home: false,
             freeOnly: false,
+            page: 1,
             fromQ: initialQ,
             fromModal: initialModal,
           };
@@ -3932,15 +3979,18 @@ function Catalog({
   const [cat, setCatState] = useState(initialFilter.cat);
   const [home, setHomeState] = useState(initialFilter.home);
   const [freeOnly, setFreeOnlyState] = useState(initialFilter.freeOnly);
+  const [page, setPageState] = useState(initialFilter.page ?? 1);
   const cacheFilter = (patch: Partial<typeof initialFilter>) => {
     if (pageStateCache.catalog)
       pageStateCache.catalog = { ...pageStateCache.catalog, ...patch };
   };
-  const setQ = (next: string) => { cacheFilter({ q: next }); setQState(next); };
-  const setModal = (next: number) => { cacheFilter({ modal: next }); setModalState(next); };
-  const setCat = (next: string) => { cacheFilter({ cat: next }); setCatState(next); };
-  const setHome = (next: boolean) => { cacheFilter({ home: next }); setHomeState(next); };
-  const setFreeOnly = (next: boolean) => { cacheFilter({ freeOnly: next }); setFreeOnlyState(next); };
+  /* Pencarian/filter/urutan berubah -> kembali halaman 1. */
+  const setQ = (next: string) => { if (next !== q) { cacheFilter({ page: 1 }); setPageState(1); } cacheFilter({ q: next }); setQState(next); };
+  const setModal = (next: number) => { if (next !== modal) { cacheFilter({ page: 1 }); setPageState(1); } cacheFilter({ modal: next }); setModalState(next); };
+  const setCat = (next: string) => { if (next !== cat) { cacheFilter({ page: 1 }); setPageState(1); } cacheFilter({ cat: next }); setCatState(next); };
+  const setHome = (next: boolean) => { if (next !== home) { cacheFilter({ page: 1 }); setPageState(1); } cacheFilter({ home: next }); setHomeState(next); };
+  const setFreeOnly = (next: boolean) => { if (next !== freeOnly) { cacheFilter({ page: 1 }); setPageState(1); } cacheFilter({ freeOnly: next }); setFreeOnlyState(next); };
+  const setPage = (next: number) => { cacheFilter({ page: next }); setPageState(next); };
   const catalogQuery = useQuery({
     queryKey: ["catalog"],
     queryFn: () => api.getCatalog({}),
@@ -3950,6 +4000,10 @@ function Catalog({
   const entryFor = (slug: string) =>
     catalogQuery.data?.entries.find((e) => e.websiteSlug === slug) ?? null;
   const freeCount = allBlueprints().filter((b) => isFreeBlueprint(entryFor(b.slug))).length;
+  /* Kartu pilihan katalog: sumber sama dengan beranda,
+     tetap tampil semua halaman/filter; lainnya tanpa duplikat. */
+  const pinnedSelection = pinnedBlueprintsFromCatalog(catalogQuery.data);
+  const pinnedHampers = pinnedSelection.items;
   /* Filter Modal/Kategori/Tempat jadi tombol akordeon sejajar kotak
      pencarian (keputusan pemilik 2026-12-11): satu panel terbuka pada
      satu waktu, opsi-opsinya berbaris horizontal di bawah tombol. */
@@ -3973,6 +4027,8 @@ function Catalog({
     .sort((a, z) => a.price - z.price || a.i - z.i)
     .map(({ b }) => b);
   const filtered = sortedBlueprints.filter((b) => {
+    if (pinnedSelection.slugs.includes(b.slug))
+      return false;
     if (q && !`${b.title} ${b.category} ${b.appName}`.toLowerCase().includes(q.toLowerCase()))
       return false;
     if (estimateFor(b).modalMin > modal * 1000000) return false;
@@ -3990,6 +4046,50 @@ function Catalog({
      pemilik 2026-12-13): tiap filter aktif punya X kecil sendiri
      dan pencarian punya X sendiri. resetFilters hanya tersisa di
      keadaan hasil kosong. */
+  /* Paginasi: halaman aktif di-clamp ke jumlah halaman hasil
+     filter saat ini (data katalog bisa menyusut/bertambah saat
+     polling). Baris jumlah hasil tidak ditampilkan (revisi
+     pemilik 2026-12-14); kontrol paginasinya tetap. */
+  const pageCount = Math.max(
+    1,
+    Math.ceil(filtered.length / CATALOG_PAGE_SIZE),
+  );
+  const safePage = Math.min(Math.max(1, page), pageCount);
+  const pageItems = filtered.slice(
+    (safePage - 1) * CATALOG_PAGE_SIZE,
+    safePage * CATALOG_PAGE_SIZE,
+  );
+  const catalogResultsRef = useRef<HTMLDivElement | null>(null);
+  const goToPage = (next: number) => {
+    const target = Math.min(Math.max(1, next), pageCount);
+    if (target === safePage) return;
+    setPage(target);
+    /* Pindah halaman mendarat di awal hasil katalog (awal grid),
+       bukan atas hero/section. */
+    window.requestAnimationFrame(() => {
+      catalogResultsRef.current?.scrollIntoView({
+        behavior: "smooth",
+        block: "start",
+      });
+    });
+  };
+  const renderCatalogCard = (b: Blueprint) => (
+    <BlueprintCard
+      key={b.slug}
+      b={b}
+      go={go}
+      active={activeSlugs.has(b.slug)}
+      pending={pendingSlugs.has(b.slug)}
+      compareSelected={compareSlugs.includes(b.slug)}
+      onToggleCompare={onToggleCompare}
+      favorite={favoriteSlugs.includes(b.slug)}
+      favoriteNeedsLogin={!account}
+      onToggleFavorite={onToggleFavorite}
+      shared={sharedSlugs.includes(b.slug)}
+      shareNeedsLogin={!account}
+      onShare={onShare}
+    />
+  );
   const resetFilters = () => {
     setQ("");
     setModal(99);
@@ -4000,15 +4100,71 @@ function Catalog({
   };
   return (
     <div className="section">
-      <span className="eyebrow">Katalog blueprint</span>
-      <h1 className="sec" style={{ fontSize: "clamp(20px,2.7vw,27px)" }}>
-        Semua blueprint ide bisnis
-      </h1>
-      <p className="lead">
-        Setiap blueprint adalah sistem panduan menjalankan usaha: bab materi yang
-        jumlah dan isinya mengikuti konteks bisnisnya, dokumen SOP &amp; SDM yang
-        dirujuk babnya, dan pilihan bundle aplikasi Kasol pendukungnya.
-      </p>
+      {/* Kepala katalog satu grid tanpa panel (revisi pemilik
+          2026-12-14): teks kiri — judul tunggal, deskripsi gabungan
+          katalog + mitra yang mengarahkan ke tombol Daftar/Masuk
+          di header — dan ilustrasi mitra yang
+          sama persis dengan preview di kanan. Tanpa label/judul
+          katalog terpisah, tanpa label mitra, dan tanpa baris
+          jumlah hasil; kontrol paginasi tetap. HP menumpuk teks
+          lalu ilustrasi ringkas. */}
+      <div className="catalog-head">
+        <div className="catalog-head-copy">
+          <h1 className="sec catalog-head-title">
+            Bagikan blueprint, dapat fee
+          </h1>
+          <p className="catalog-head-lead catalog-head-lead-mobile">
+            Panduan usaha siap jalan: bab materi, SOP &amp; SDM, dan
+            pilihan paket. Bab 1–2 <span className="free-text">gratis</span>{" "}
+            sebelum membeli.{" "}
+            <button
+              type="button"
+              className="catalog-head-auth-link"
+              onClick={() => go({ name: "mine" })}
+              aria-label="Daftar atau masuk dengan Akun Kasol"
+            >
+              Daftar/Masuk
+            </button>{" "}
+            dapat kode referral, fee <b>8–15%</b> per item terverifikasi.
+          </p>
+          <p className="catalog-head-lead catalog-head-lead-desktop">
+            Blueprint adalah sistem panduan usaha: bab materi sesuai
+            bisnisnya, SOP &amp; SDM yang dirujuk babnya, plus pilihan
+            paket — termasuk aplikasi Kasol bila memakai. Preview Bab
+            1–2 <span className="free-text">gratis</span>, katalog urut{" "}
+            <span className="free-text">gratis</span> lalu termurah.
+          </p>
+          <p className="catalog-head-lead catalog-head-lead-desktop">
+            Daftar/masuk lewat tombol{" "}
+            <button
+              type="button"
+              className="catalog-head-auth-link"
+              onClick={() => go({ name: "mine" })}
+              aria-label="Daftar atau masuk dengan Akun Kasol"
+            >
+              Daftar/Masuk
+            </button>{" "}
+            di pojok kanan atas untuk langsung dapat kode referral. Link
+            bagikanmu selalu berkode, fee <b>8–15%</b> per item
+            terverifikasi, pantau penghasilan di dashboard mitra.
+          </p>
+        </div>
+        <img
+          className="catalog-mitra-art"
+          src={catalogMitraArt}
+          alt="Ilustrasi membagikan tautan berkode referral, Fee 8-15% per item"
+          loading="lazy"
+          decoding="async"
+        />
+      </div>
+      {/* Kartu pilihan di bawah kepala katalog mitra, di atas
+          cari+filter (keputusan pemilik 2026-12-14); pindah
+          halaman/filter kartu lainnya tidak memindahkannya. */}
+      {pinnedHampers.length > 0 && (
+        <div className="catalog-pinned" aria-label="Kartu pilihan">
+          <div className="grid3">{pinnedHampers.map(renderCatalogCard)}</div>
+        </div>
+      )}
       <div className="catalog-toolbar">
         <div className="searchbar catalog-search">
           <SearchField
@@ -4201,6 +4357,7 @@ function Catalog({
           </div>
         )}
       </div>
+      <div className="catalog-results" ref={catalogResultsRef}>
       {filtered.length === 0 ? (
         <div className="empty">
           <b>Tidak ada blueprint yang cocok.</b>
@@ -4213,32 +4370,52 @@ function Catalog({
           </div>
         </div>
       ) : (
+        <>
         <div className="grid3">
-              {filtered.map((b) => (
-                <BlueprintCard
-                  key={b.slug}
-                  b={b}
-                  go={go}
-                  active={activeSlugs.has(b.slug)}
-                  pending={pendingSlugs.has(b.slug)}
-                  compareSelected={compareSlugs.includes(b.slug)}
-                  onToggleCompare={onToggleCompare}
-                  favorite={favoriteSlugs.includes(b.slug)}
-                  favoriteNeedsLogin={!account}
-                  onToggleFavorite={onToggleFavorite}
-                  shared={sharedSlugs.includes(b.slug)}
-                  shareNeedsLogin={!account}
-                  onShare={onShare}
-                />
-              ))}
+              {pageItems.map(renderCatalogCard)}
         </div>
+        {pageCount > 1 && (
+          <nav className="catalog-pagination" aria-label="Paginasi katalog">
+            <button
+              type="button"
+              className="catalog-page-btn catalog-page-nav"
+              disabled={safePage <= 1}
+              aria-label="Halaman sebelumnya"
+              onClick={() => goToPage(safePage - 1)}
+            >
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m15 6-6 6 6 6" /></svg>
+              Sebelumnya
+            </button>
+            {catalogPageNumbers(safePage, pageCount).map((n, i) =>
+              n === null ? (
+                <span key={`ellipsis-${i}`} className="catalog-page-ellipsis" aria-hidden="true">…</span>
+              ) : (
+                <button
+                  key={n}
+                  type="button"
+                  className={`catalog-page-btn${n === safePage ? " is-active" : ""}`}
+                  aria-current={n === safePage ? "page" : undefined}
+                  aria-label={`Halaman ${n}`}
+                  onClick={() => goToPage(n)}
+                >
+                  {n}
+                </button>
+              ),
+            )}
+            <button
+              type="button"
+              className="catalog-page-btn catalog-page-nav"
+              disabled={safePage >= pageCount}
+              aria-label="Halaman berikutnya"
+              onClick={() => goToPage(safePage + 1)}
+            >
+              Berikutnya
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.6" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6" /></svg>
+            </button>
+          </nav>
+        )}
+        </>
       )}
-      <div className="catalog-note">
-        <p style={{ margin: 0 }}>
-          Harga tiap paket tampil di detail blueprint; harga paket yang
-          kamu pilih tercatat sebagai harga pesananmu
-          saat checkout.
-        </p>
       </div>
     </div>
   );
@@ -4866,8 +5043,14 @@ function useDetailSeo(b: Blueprint, entry: CatalogEntry | null) {
       all.findIndex((item) => item.toLowerCase() === keyword.toLowerCase()) === index,
   );
   const fallbackImage = `${PUBLIC_SITE_URL}/icon-512.svg`;
+  /* OG/share: foto bersih katalog/CMS lebih dulu; URL poster lama
+     berteks dari seo/katalog mana pun dilewati (sanitasi yang sama
+     dengan kartu), fallback terakhir logo — bukan poster lama. */
   const image = absoluteSeoUrl(
-    cmsSeo?.imageUrl ?? catalogSeo?.imageUrl ?? entry?.imageUrl ?? blueprintImg(b),
+    cleanBlueprintImageUrl(cmsSeo?.imageUrl) ??
+      cleanBlueprintImageUrl(catalogSeo?.imageUrl) ??
+      cleanBlueprintImageUrl(entry?.imageUrl) ??
+      cleanBlueprintImageUrl(blueprintImg(b)),
     fallbackImage,
   );
   const isFallbackImage = image === fallbackImage;
@@ -5166,7 +5349,7 @@ function Detail({
   onShare,
 }: {
   b: Blueprint;
-  initialTab?: "materi" | "template";
+  initialTab?: "ringkasan" | "materi" | "template";
   pkg: PackageId;
   onPkgChange: (pkg: PackageId) => void;
   go: (v: View) => void;
@@ -5205,16 +5388,16 @@ function Detail({
      belajar/template/checkout ke detail mendarat di tab yang sama.
      Tab eksplisit baru dari tautan (#detail/<slug>/template yang
      berbeda dari pembuka terakhir) tetap menang. */
-  const [tab, setTabState] = useState<"materi" | "template">(() => {
+  const [tab, setTabState] = useState<"ringkasan" | "materi" | "template">(() => {
     const cached = pageStateCache.detailTab[b.slug];
     const start =
       cached && (initialTab === undefined || cached.fromTab === initialTab)
         ? cached.tab
-        : (initialTab ?? "materi");
+        : (initialTab ?? "ringkasan");
     pageStateCache.detailTab[b.slug] = { tab: start, fromTab: initialTab };
     return start;
   });
-  const setTab = (next: "materi" | "template") => {
+  const setTab = (next: "ringkasan" | "materi" | "template") => {
     const cached = pageStateCache.detailTab[b.slug];
     pageStateCache.detailTab[b.slug] = { tab: next, fromTab: cached?.fromTab };
     setTabState(next);
@@ -5254,24 +5437,60 @@ function Detail({
   useDetailSeo(b, entry);
   return (
     <div className="detail-layout">
-        <div className="detail-intro">
-          <button type="button" className="back-link" onClick={() => goBack({ name: "catalog" })}>
-            ← Kembali
+        <div className="detail-main">
+        <div className="detail-tabs-row detail-main-tabs">
+          <button
+            type="button"
+            className="detail-back-btn"
+            aria-label="Kembali ke halaman sebelumnya"
+            onClick={() => goBack({ name: "catalog" })}
+          >
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d="M19 12H5" /><path d="m12 19-7-7 7-7" /></svg>
           </button>
-          <div style={{ marginTop: 10 }}>
-            <span className="eyebrow">
-              {b.category} · {b.tempat === "Dari rumah" ? "Bisa dari rumah" : b.tempat} · Paket{" "}
-              {selectedPackageLabel(pkg, b, entry)}
-            </span>
+          <div className="detail-tabs" role="tablist" aria-label="Konten blueprint">
+            {(
+              [
+                { id: "ringkasan", label: "Ringkasan" },
+                { id: "materi", label: "Materi" },
+                { id: "template", label: "Template" },
+              ] as const
+            ).map((t, idx, arr) => (
+              <button
+                key={t.id}
+                type="button"
+                role="tab"
+                id={`detail-tab-${t.id}`}
+                aria-selected={tab === t.id}
+                aria-controls={`detail-panel-${t.id}`}
+                tabIndex={tab === t.id ? 0 : -1}
+                className={`detail-tab${tab === t.id ? " on" : ""}`}
+                onClick={() => setTab(t.id)}
+                onKeyDown={(e) => {
+                  if (e.key !== "ArrowRight" && e.key !== "ArrowLeft" && e.key !== "Home" && e.key !== "End") return;
+                  e.preventDefault();
+                  const nextIdx =
+                    e.key === "Home" ? 0 : e.key === "End" ? arr.length - 1 : (idx + (e.key === "ArrowRight" ? 1 : -1) + arr.length) % arr.length;
+                  const next = arr[nextIdx]!.id;
+                  setTab(next);
+                  document.getElementById(`detail-tab-${next}`)?.focus();
+                }}
+              >
+                {t.label}
+              </button>
+            ))}
           </div>
+        </div>
+        {tab === "ringkasan" ? (
+          <div role="tabpanel" id="detail-panel-ringkasan" aria-labelledby="detail-tab-ringkasan">
+        <div className="detail-intro">
           <h1 className="big" style={{ fontSize: "clamp(22px,3vw,31px)" }}>
             {b.title}
           </h1>
-          {/* Tagline utuh tampil penuh di detail (di kartu katalog
-              deskripsinya dipotong line-clamp, keputusan pemilik
-              2026-12-14), diikuti deskripsi lengkapnya. */}
+          {/* Deskripsi narasi Supabase tampil penuh di detail (di
+              kartu katalog dipotong line-clamp, keputusan pemilik
+              2026-12-14), sekali saja tanpa mengulang tagline. */}
           <p className="lead">
-            {b.tagline} {b.desc} {chapterRationaleFor(b)}
+            {descriptionFor(b)} {chapterRationaleFor(b)}
           </p>
           <div className="stat-grid">
             <div className="stat">
@@ -5320,7 +5539,11 @@ function Detail({
           </button>
           <EstimateDefinitions compact />
           <div className="detail-media">
-            <img className="detail-img" src={blueprintImg(b)} alt={b.imgAlt} draggable={false} />
+            <img className="detail-img" src={blueprintImg(b, 1600)} alt={b.imgAlt} draggable={false} />
+            <span className="detail-photo-meta">
+              <span>{b.category}</span>
+              <span>{b.tempat === "Dari rumah" ? "Bisa dari rumah" : b.tempat}</span>
+            </span>
             {onToggleFavorite && (
               <button
                 type="button"
@@ -5366,162 +5589,31 @@ function Detail({
             )}
           </div>
         </div>
-        <div className="detail-package-panel">
-          <span className="eyebrow">Pilih paket</span>
-          {/* Isi paket konkret 3 baris (usulan 2026-12-14): angka
-              bab/Template SOP dari data blueprint ini sendiri;
-              baris Template/aplikasi hanya tampil bila paketnya
-              memang dijual untuk blueprint ini. */}
-          <ul className="package-contents">
-            <li>
-              <span className="tick" aria-hidden="true">✓</span>
-              <span>{chapters.length} bab materi langkah demi langkah</span>
-            </li>
-            {!isPackageHidden(entry, "blueprint_app_template") ? (
-              <li>
-                <span className="tick" aria-hidden="true">✓</span>
-                <span>
-                  {templateSet.documents.length} Template SOP siap pakai dan
-                  bisa diedit <small>(di paket +Template SOP)</small>
-                </span>
-              </li>
-            ) : !isPackageHidden(entry, "blueprint_app") ? (
-              <li>
-                <span className="tick" aria-hidden="true">✓</span>
-                <span>
-                  Aplikasi {b.appName} untuk operasional usaha{" "}
-                  <small>(di paket bundle)</small>
-                </span>
-              </li>
-            ) : null}
-            <li>
-              <span className="tick" aria-hidden="true">✓</span>
-              <span>Kalkulator modal, HPP, dan balik modal</span>
-            </li>
-          </ul>
-          <div style={{ display: "grid", gap: 8, marginTop: 10 }} role="radiogroup" aria-label="Pilihan paket">
-            {availablePackages(entry).map((p) => {
-              const price = priceFor(p.id);
-              const before =
-                entry?.status === "tampil" ? entry.packages[p.id].priceBefore : null;
-              const discounted = before !== null && price !== null && before > price;
-              return (
-                <button
-                  key={p.id}
-                  type="button"
-                  role="radio"
-                  aria-checked={pkg === p.id}
-                  className={`pkg${pkg === p.id ? " on" : ""}`}
-                  onClick={() => onPkgChange(p.id)}
-                >
-                  <h4>
-                    <span className="pkg-title">
-                      <span className="pkg-dot" aria-hidden="true" />
-                      {packageNameFor(entry, p.id)}
-                    </span>
-                    <span className="pkg-badges">
-                      {pkg === p.id && <em>✓ Terpilih</em>}
-                    </span>
-                  </h4>
-                  <p>{packageDesc(p.id, b, entry)}</p>
-                  <div
-                    className={`${price !== null ? "price" : "price price-note"}${discounted ? " has-discount" : ""}`}
-                  >
-                    <span className="pkg-price-main">
-                      <span
-                        className={`price-after${catalogPriceLabel(catalog, entry, price, p.id) === "Gratis" ? " is-free" : ""}`}
-                      >
-                        {catalogPriceLabel(catalog, entry, price, p.id)}
-                      </span>
-                      {discounted && before !== null ? (
-                        <small>
-                          {" "}
-                          <s>{rupiah(before)}</s>
-                        </small>
-                      ) : null}
-                    </span>
-                    {p.id === "blueprint_app_template" && (
-                      <em className="pkg-complete">Paling lengkap</em>
-                    )}
-                  </div>
-                </button>
-              );
-            })}
+          <section className="detail-summary-block" aria-label="Cocok buat siapa">
+            <h3 className="sec">Cocok buat siapa</h3>
+            <ul className="detail-fit-list">
+              <li><span>Tempat jalan</span><b>{b.tempat === "Dari rumah" ? "Bisa dari rumah" : b.tempat}</b></li>
+              {b.waktuMulai && b.waktuMulai !== "—" ? (<li><span>Waktu mulai</span><b>{b.waktuMulai}</b></li>) : null}
+              {b.pelanggan && b.pelanggan !== "—" ? (<li><span>Pelanggan</span><b>{b.pelanggan}</b></li>) : null}
+              {b.kanal && b.kanal !== "—" ? (<li><span>Kanal jualan</span><b>{b.kanal}</b></li>) : null}
+            </ul>
+          </section>
+          <section className="detail-summary-block" aria-label="Isi paket">
+            <h3 className="sec">Isi paket</h3>
+            <ul className="detail-fit-list">
+              <li><span>Materi</span><b>{chapters.length} bab</b></li>
+              <li><span>Aplikasi</span><b>{isPackageHidden(entry, "blueprint_app") ? "-" : b.appName}</b></li>
+              <li><span>Template</span><b>{isPackageHidden(entry, "blueprint_app_template") ? "-" : `${templateSet.documents.length} dokumen`}</b></li>
+              <li><span>Estimasi modal</span><b>{modalLabel(b)}</b></li>
+            </ul>
+            <p className="lead" style={{ marginTop: 10 }}>
+              {chapters.length} bab materi menjelaskan urutan dan alasannya, lalu merujuk dokumen Template SOP khusus {b.title} yang dipakai untuk menjalankannya. {templateCoreNarrative} {templateSdmNarrative}
+            </p>
+          </section>
+      <DetailSeoFaq b={b} entry={entry} />
           </div>
-          {/* Preview Bab 1–2 aksi pertama sebelum beli (usulan
-              2026-12-14); pemilik paket aktif tetap Lanjut Belajar,
-              blueprint gratis tetap Buka Materi Gratis. */}
-          {!active && !templateActive && !(freeBlueprint && pkg === "blueprint") && (
-            <>
-              <button
-                type="button"
-                className="btn btn-free"
-                style={{ width: "100%", marginTop: 10 }}
-                onClick={() => go({ name: "learn", slug: b.slug, chapter: 0 })}
-              >
-                Baca Preview Gratis Bab 1–2 →
-              </button>
-              <p className="preview-note">
-                Preview Bab 1–2 <span className="free-text">gratis</span>.
-                Tanpa kartu kredit, tanpa wajib beli.
-              </p>
-            </>
-          )}
-          {templateActive && pkg === "blueprint_app_template" ? (
-            <button
-              type="button"
-              className="btn btn-deep"
-              style={{ width: "100%", marginTop: 10 }}
-              onClick={() => go({ name: "templates", slug: b.slug })}
-            >
-              Buka Template SOP →
-            </button>
-          ) : active && pkg !== "blueprint_app_template" ? (
-            <button
-              type="button"
-              className={`btn btn-deep${freeBlueprint && pkg === "blueprint" ? " btn-free" : ""}`}
-              style={{ width: "100%", marginTop: 10 }}
-              onClick={() => go({ name: "learn", slug: b.slug })}
-            >
-              {freeBlueprint && pkg === "blueprint" ? "Buka Materi Gratis →" : "Lanjut Belajar →"}
-            </button>
-          ) : pending && !active ? (
-            <button
-              type="button"
-              className="btn btn-deep"
-              style={{ width: "100%", marginTop: 10 }}
-              onClick={() => go({ name: "mine" })}
-            >
-              Lihat Status Pengajuan →
-            </button>
-          ) : (
-            <button
-              type="button"
-              className="btn btn-deep"
-              style={{ width: "100%", marginTop: 10 }}
-              disabled={!canCheckout}
-              onClick={() => go({ name: "checkout", slug: b.slug, pkg })}
-            >
-              {catalog.isPending
-                ? "Memuat harga…"
-                : canCheckout
-                  ? "Lanjut ke Checkout →"
-                  : "Belum bisa dibeli"}
-            </button>
-          )}
-          <p style={{ color: "var(--muted)", fontSize: 14, lineHeight: 1.65, margin: "10px 2px 0" }}>
-            {freeBlueprint && pkg === "blueprint" ? (
-              <>
-                Materi blueprint ini <span className="free-text">gratis</span>:
-                semua bab terbuka tanpa checkout dan tanpa pembayaran. Paket
-                lain yang harganya terisi tetap bisa dibeli.
-              </>
-            )
-              : "Harga resmi ini tercatat sebagai harga pesananmu saat checkout. Bayar manual QRIS/transfer lalu upload bukti bayarnya — admin yang memverifikasi, dan akses terbuka begitu terverifikasi. Kami belum menjanjikan batas waktu verifikasi tertentu; status pesananmu bisa dipantau kapan pun di Blueprint Saya."}
-          </p>
-        </div>
-      <div className="section detail-chapters">
-        <span className="eyebrow">Isi blueprint</span>
+        ) : tab === "materi" ? (
+          <div className="section detail-chapters" role="tabpanel" id="detail-panel-materi" aria-labelledby="detail-tab-materi">
         <h3 className="sec">{chapters.length} bab, disusun mengikuti cara usaha ini berjalan</h3>
         <p className="lead">
           Ini sistem panduan menjalankan usaha, bukan sekadar bacaan:{" "}
@@ -5533,52 +5625,22 @@ function Detail({
           {templateSdmNarrative} Rujukan dokumen tiap bab tertulis di bawah
           judul bab pada tab Materi.
         </p>
-        <div className="detail-tabs-row">
-          <div className="detail-tabs" role="tablist" aria-label="Isi blueprint">
-            {(
-              [
-                { id: "materi", label: "Materi" },
-                { id: "template", label: "Template" },
-              ] as const
-            ).map((t) => (
-              <button
-                key={t.id}
-                type="button"
-                role="tab"
-                id={`detail-tab-${t.id}`}
-                aria-selected={tab === t.id}
-                aria-controls={`detail-panel-${t.id}`}
-                tabIndex={tab === t.id ? 0 : -1}
-                className={`detail-tab${tab === t.id ? " on" : ""}`}
-                onClick={() => setTab(t.id)}
-                onKeyDown={(e) => {
-                  if (e.key !== "ArrowRight" && e.key !== "ArrowLeft" && e.key !== "Home" && e.key !== "End")
-                    return;
-                  e.preventDefault();
-                  const next =
-                    e.key === "Home"
-                      ? "materi"
-                      : e.key === "End"
-                        ? "template"
-                        : t.id === "materi"
-                          ? "template"
-                          : "materi";
-                  setTab(next);
-                  document.getElementById(`detail-tab-${next}`)?.focus();
-                }}
-              >
-                {t.label}
+          {(active || progressPct(b, progress, worksheet) > 0) && (
+            <div className="detail-progress">
+              <div className="detail-progress-row">
+                <span>Progress belajar</span>
+                <b>{progressPct(b, progress, worksheet)}%</b>
+              </div>
+              <div className="detail-progress-bar" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={progressPct(b, progress, worksheet)} aria-label="Progress belajar blueprint ini">
+                <span style={{ width: `${progressPct(b, progress, worksheet)}%` }} />
+              </div>
+              <button type="button" className="btn btn-deep btn-sm" onClick={() => go({ name: "learn", slug: b.slug })}>
+                {freeBlueprint && pkg === "blueprint" ? "Buka Materi Gratis →" : "Lanjut Belajar →"}
               </button>
-            ))}
-          </div>
-        </div>
-        {tab === "materi" ? (
-        <div
-          className="chapter-list"
-          role="tabpanel"
-          id="detail-panel-materi"
-          aria-labelledby="detail-tab-materi"
-        >
+            </div>
+          )}
+
+        <div className="chapter-list">
           {chapters.map((c, i) => {
             const prerequisite = gate.prerequisiteFor(i);
             const guideDocs = chapterTemplateDocuments(b.slug, c.documents);
@@ -5681,12 +5743,14 @@ function Detail({
             );
           })}
         </div>
+          </div>
         ) : (
-        <div
-          role="tabpanel"
-          id="detail-panel-template"
-          aria-labelledby="detail-tab-template"
-        >
+          <div className="section detail-chapters" role="tabpanel" id="detail-panel-template" aria-labelledby="detail-tab-template">
+            <h3 className="sec detail-template-title">{templateSet.documents.length} dokumen SOP khas {b.title}</h3>
+            <p className="lead">
+              Dokumen contoh terbuka untuk dibaca. Set lengkap terbuka sesudah paket Template SOP terverifikasi; pemiliknya bisa menyesuaikan dokumen dan mengunduh PDF dari perpustakaan template.
+            </p>
+        <div>
           {/* Daftar dokumen 1 kolom memakai pola kartu bab materi
               persis (chapter-list/chapter): nomor lingkaran, judul +
               tujuan dokumen, kategori, status di kanan. Klik kartu
@@ -5747,9 +5811,147 @@ function Detail({
             )}
           </div>
         </div>
+          </div>
         )}
-      </div>
-      <DetailSeoFaq b={b} entry={entry} />
+        </div>
+        <div className="detail-package-panel">
+          <span className="eyebrow">Pilih paket</span>
+          {/* Isi paket konkret 3 baris (usulan 2026-12-14): angka
+              bab/Template SOP dari data blueprint ini sendiri;
+              baris Template/aplikasi hanya tampil bila paketnya
+              memang dijual untuk blueprint ini. */}
+          <ul className="package-contents">
+            <li>
+              <span className="tick" aria-hidden="true">✓</span>
+              <span>{chapters.length} bab materi langkah demi langkah</span>
+            </li>
+            {!isPackageHidden(entry, "blueprint_app_template") ? (
+              <li>
+                <span className="tick" aria-hidden="true">✓</span>
+                <span>
+                  {templateSet.documents.length} Template SOP siap pakai dan
+                  bisa diedit <small>(di paket +Template SOP)</small>
+                </span>
+              </li>
+            ) : !isPackageHidden(entry, "blueprint_app") ? (
+              <li>
+                <span className="tick" aria-hidden="true">✓</span>
+                <span>
+                  Aplikasi {b.appName} untuk operasional usaha{" "}
+                  <small>(di paket bundle)</small>
+                </span>
+              </li>
+            ) : null}
+            <li>
+              <span className="tick" aria-hidden="true">✓</span>
+              <span>Kalkulator modal, HPP, dan balik modal</span>
+            </li>
+          </ul>
+          <div style={{ display: "grid", gap: 8, marginTop: 10 }} role="radiogroup" aria-label="Pilihan paket">
+            {availablePackages(entry).map((p) => {
+              const price = priceFor(p.id);
+              const before =
+                entry?.status === "tampil" ? entry.packages[p.id].priceBefore : null;
+              const discounted = before !== null && price !== null && before > price;
+              return (
+                <button
+                  key={p.id}
+                  type="button"
+                  role="radio"
+                  aria-checked={pkg === p.id}
+                  className={`pkg${pkg === p.id ? " on" : ""}`}
+                  onClick={() => onPkgChange(p.id)}
+                >
+                  <h4>
+                    <span className="pkg-title">
+                      <span className="pkg-dot" aria-hidden="true" />
+                      {packageNameFor(entry, p.id)}
+                    </span>
+                    <span className="pkg-badges">
+                      {pkg === p.id && <em>✓ Terpilih</em>}
+                    </span>
+                  </h4>
+                  <p>{packageDesc(p.id, b, entry)}</p>
+                  <div
+                    className={`${price !== null ? "price" : "price price-note"}${discounted ? " has-discount" : ""}`}
+                  >
+                    <span className="pkg-price-main">
+                      <span
+                        className={`price-after${catalogPriceLabel(catalog, entry, price, p.id) === "Gratis" ? " is-free" : ""}`}
+                      >
+                        {catalogPriceLabel(catalog, entry, price, p.id)}
+                      </span>
+                      {discounted && before !== null ? (
+                        <small>
+                          {" "}
+                          <s>{rupiah(before)}</s>
+                        </small>
+                      ) : null}
+                    </span>
+                    {p.id === "blueprint_app_template" && (
+                      <em className="pkg-complete">Paling lengkap</em>
+                    )}
+                  </div>
+                </button>
+              );
+            })}
+          </div>
+          {/* Preview Bab 1–2 aksi pertama sebelum beli (usulan
+              2026-12-14); pemilik paket aktif tetap Lanjut Belajar,
+              blueprint gratis tetap Buka Materi Gratis. */}
+          {templateActive && pkg === "blueprint_app_template" ? (
+            <button
+              type="button"
+              className="btn btn-deep"
+              style={{ width: "100%", marginTop: 10 }}
+              onClick={() => go({ name: "templates", slug: b.slug })}
+            >
+              Buka Template SOP →
+            </button>
+          ) : active && pkg !== "blueprint_app_template" ? (
+            <button
+              type="button"
+              className={`btn btn-deep${freeBlueprint && pkg === "blueprint" ? " btn-free" : ""}`}
+              style={{ width: "100%", marginTop: 10 }}
+              onClick={() => go({ name: "learn", slug: b.slug })}
+            >
+              {freeBlueprint && pkg === "blueprint" ? "Buka Materi Gratis →" : "Lanjut Belajar →"}
+            </button>
+          ) : pending && !active ? (
+            <button
+              type="button"
+              className="btn btn-deep"
+              style={{ width: "100%", marginTop: 10 }}
+              onClick={() => go({ name: "mine" })}
+            >
+              Lihat Status Pengajuan →
+            </button>
+          ) : (
+            <button
+              type="button"
+              className="btn btn-deep"
+              style={{ width: "100%", marginTop: 10 }}
+              disabled={!canCheckout}
+              onClick={() => go({ name: "checkout", slug: b.slug, pkg })}
+            >
+              {catalog.isPending
+                ? "Memuat harga…"
+                : canCheckout
+                  ? "Lanjut ke Checkout →"
+                  : "Belum bisa dibeli"}
+            </button>
+          )}
+          <p style={{ color: "var(--muted)", fontSize: 14, lineHeight: 1.65, margin: "10px 2px 0" }}>
+            {freeBlueprint && pkg === "blueprint" ? (
+              <>
+                Materi blueprint ini <span className="free-text">gratis</span>:
+                semua bab terbuka tanpa checkout dan tanpa pembayaran. Paket
+                lain yang harganya terisi tetap bisa dibeli.
+              </>
+            )
+              : "Harga resmi ini tercatat sebagai harga pesananmu saat checkout. Bayar manual QRIS/transfer lalu upload bukti bayarnya — admin yang memverifikasi, dan akses terbuka begitu terverifikasi. Kami belum menjanjikan batas waktu verifikasi tertentu; status pesananmu bisa dipantau kapan pun di Blueprint Saya."}
+          </p>
+        </div>
       {/* Bilah CTA lengket khusus HP (batch optimasi 2026-12-12):
           paket terpilih + harga + aksi yang sama dengan panel Pilih
           Paket, selalu terjangkau jempol di atas navigasi bawah
@@ -5912,6 +6114,7 @@ function Learn({
      detailnya dalam modal wizard langkah demi langkah untuk mengisi
      data item itu, tombol tandai selesai di langkah akhir wizard. */
   const [openItem, setOpenItem] = useState<number | null>(null);
+  const [chapterMenuOpen, setChapterMenuOpen] = useState(false);
   const [wizardStep, setWizardStep] = useState(0);
   const [modalError, setModalError] = useState("");
   const [itemMsg, setItemMsg] = useState("");
@@ -6102,6 +6305,15 @@ function Learn({
      bisa (materinya preview gratis terbuka); ke bab berbayar tombol
      ini hanya aktif sesudah semua checklist bab ini terverifikasi
      satu-satu dari tombol di akhir detail checklist masing-masing. */
+  useEffect(() => {
+    if (!chapterMenuOpen) return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setChapterMenuOpen(false);
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [chapterMenuOpen]);
+
   const goNextChapter = () => {
     if (!unlocked || !nextChapterOpen || chapter >= chapters.length - 1) return;
     setChapter(chapter + 1);
@@ -6109,6 +6321,91 @@ function Learn({
 
   return (
     <div className="learn">
+      {/* Mobile: daftar bab jadi menu FAB atas kanan di bawah
+          header, supaya daftar tidak memenuhi atas materi.
+          Desktop daftar bab tetap di sidebar kiri (.side-nav). */}
+      <button
+        type="button"
+        className="learn-chapter-fab"
+        aria-haspopup="dialog"
+        aria-expanded={chapterMenuOpen}
+        aria-label={`Buka daftar bab, sekarang Bab ${chapter + 1} dari ${chapters.length}`}
+        onClick={() => setChapterMenuOpen((open) => !open)}
+      >
+        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" aria-hidden="true">
+          <path d="M8 6h13M8 12h13M8 18h13" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" />
+          <circle cx="3.6" cy="6" r="1.7" fill="currentColor" />
+          <circle cx="3.6" cy="12" r="1.7" fill="currentColor" />
+          <circle cx="3.6" cy="18" r="1.7" fill="currentColor" />
+        </svg>
+        <span>Bab {chapter + 1}/{chapters.length}</span>
+      </button>
+      {chapterMenuOpen && (
+        <>
+          <button
+            type="button"
+            className="learn-chapter-backdrop"
+            aria-label="Tutup daftar bab"
+            onClick={() => setChapterMenuOpen(false)}
+          />
+          <div className="learn-chapter-panel" role="dialog" aria-modal="true" aria-label="Daftar bab">
+            <div className="learn-chapter-panel-head">
+              <b>Daftar bab</b>
+              <button
+                type="button"
+                className="learn-chapter-close"
+                aria-label="Tutup daftar bab"
+                onClick={() => setChapterMenuOpen(false)}
+              >
+                ×
+              </button>
+            </div>
+            <div className="learn-chapter-list">
+              {chapters.map((c, i) => {
+                const locked = i >= 2 && !active;
+                return (
+                  <button
+                    key={c.title}
+                    type="button"
+                    className={`${i === chapter ? "on" : ""}${chapterDone(i) ? " done" : ""}${locked ? " locked" : ""}`}
+                    aria-current={i === chapter ? "page" : undefined}
+                    aria-label={`Bab ${i + 1}: ${c.title}${locked ? " (terkunci)" : ""}`}
+                    onClick={() => {
+                      setChapter(i);
+                      setChapterMenuOpen(false);
+                    }}
+                  >
+                    <span className="st">{chapterDone(i) ? "✓" : i + 1}</span>
+                    <span className="learn-chapter-title">{c.title}</span>
+                    {locked ? (
+                      <ChapterStatusBadge status={{ kind: "locked", label: "Terkunci" }} size={20} />
+                    ) : chapterDone(i) ? null : (
+                      <ChapterStatusBadge
+                        status={
+                          i < 2 && !active
+                            ? { kind: "preview", label: "Preview gratis" }
+                            : { kind: "open", label: "Terbuka" }
+                        }
+                        size={20}
+                      />
+                    )}
+                  </button>
+                );
+              })}
+            </div>
+            <button
+              type="button"
+              className="btn btn-lime btn-sm learn-chapter-docs"
+              onClick={() => {
+                setChapterMenuOpen(false);
+                go({ name: "templates", slug: b.slug });
+              }}
+            >
+              Lihat dokumen Template SOP
+            </button>
+          </div>
+        </>
+      )}
       <aside className="side">
         <button type="button" className="back-link" onClick={() => goBack({ name: "detail", slug: b.slug })}>
           ← Kembali
@@ -9364,7 +9661,7 @@ function CalculatorModal({
   go: (v: View) => void;
 }) {
   const [slug, setSlug] = useState<string>((BLUEPRINTS[0] as Blueprint).slug);
-  const [vals, setVals] = useState({ ...(BLUEPRINTS[0] as Blueprint).calc });
+  const [vals, setVals] = useState({ ...calcFor(BLUEPRINTS[0] as Blueprint) });
   /* Target penghasilan pemilik diisi sendiri (default 0 = belum
      diisi, tidak dikarang dari preset): memisahkan BEP biaya tetap
      saja dari BEP termasuk gaji pemilik seperti label detail,
@@ -9375,7 +9672,7 @@ function CalculatorModal({
   const b = bySlug(slug);
   const applyPreset = (s: string) => {
     setSlug(s);
-    setVals({ ...bySlug(s).calc });
+    setVals({ ...calcFor(bySlug(s)) });
   };
   useEffect(() => {
     if (open && presetSlug && presetSlug !== slug) applyPreset(presetSlug);
@@ -9614,7 +9911,10 @@ function CalculatorModal({
               id="preset"
               labelId="preset-label"
               value={slug}
-              options={BLUEPRINTS.map((x) => ({ value: x.slug, label: x.title }))}
+              options={(BLUEPRINTS.some((x) => x.slug === slug)
+                ? BLUEPRINTS
+                : [b, ...BLUEPRINTS]
+              ).map((x) => ({ value: x.slug, label: x.title }))}
               onChange={applyPreset}
             />
             <Slider id="i-bahan" label={`Biaya bahan per ${vals.satuan}`} value={vals.bahan} min={0} max={30000} step={250} onChange={set("bahan")} />
@@ -10557,11 +10857,6 @@ function TemplateLibrary({
       >
         ← Kembali
       </button>
-      <div style={{ marginTop: 10 }}>
-        <span className="eyebrow">
-          Template SOP · {b.title} · {templateSet.documents.length} dokumen
-        </span>
-      </div>
       <h3 className="sec" style={{ fontSize: "clamp(20px,2.7vw,27px)" }}>
         {templateSet.headline}
       </h3>
@@ -13498,7 +13793,7 @@ function Mine({
   const recCard = rec ? (
     <article className="dash-card dash-rec">
       <div className="dash-head">
-        <img className="thumb" src={blueprintImg(rec)} alt={rec.imgAlt} loading="lazy" draggable={false} />
+        <img className="thumb" src={blueprintImg(rec, 400)} alt={rec.imgAlt} loading="lazy" draggable={false} />
         <h4>{rec.title}</h4>
         {isFreeBlueprint(
           catalog.data?.entries.find((e) => e.websiteSlug === rec.slug) ?? null,
@@ -13821,7 +14116,7 @@ function Mine({
             return (
               <article key={o.id} className="dash-card">
                 <div className="dash-head">
-                  <img className="thumb" src={blueprintImg(b)} alt={b.imgAlt} loading="lazy" draggable={false} />
+                  <img className="thumb" src={blueprintImg(b, 400)} alt={b.imgAlt} loading="lazy" draggable={false} />
                   <h4>{b.title}</h4>
                   <span className={`dash-chip ${chip.tone}`}>{chip.label}</span>
                 </div>
@@ -13993,7 +14288,7 @@ function Mine({
               return (
                 <article key={slug} className="dash-card">
                   <div className="dash-head">
-                    <img className="thumb" src={blueprintImg(b)} alt={b.imgAlt} loading="lazy" draggable={false} />
+                    <img className="thumb" src={blueprintImg(b, 400)} alt={b.imgAlt} loading="lazy" draggable={false} />
                     <h4>{b.title}</h4>
                     <button
                       type="button"
