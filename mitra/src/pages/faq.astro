@@ -3,6 +3,10 @@ import Base from '../layouts/Base.astro';
 import { faqs } from '../data/faq';
 ---
 <Base title="Sering Ditanyakan — Program Mitra Kasir Solo" description="Tanya jawab Program Mitra Kasir Solo: modal, pencairan komisi, tier Bronze Silver Gold, dan kode referral.">
+  <script type="application/ld+json" set:html={JSON.stringify({
+    '@context': 'https://schema.org', '@type': 'FAQPage',
+    mainEntity: faqs.map((f) => ({ '@type': 'Question', name: f.q, acceptedAnswer: { '@type': 'Answer', text: f.a } })),
+  })} />
   <section class="section faq-page">
     <div class="container" style="max-width:1080px">
       <div class="faq-hero">

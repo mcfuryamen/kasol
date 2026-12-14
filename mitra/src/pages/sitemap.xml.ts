@@ -11,7 +11,11 @@ export const GET: APIRoute = ({ site }) => {
     { path: '/', priority: '1.0', freq: 'weekly' },
     // /daftar & /portal dialihkan ke /akun (2026-11-03 & 2026-11-04) —
     // daftarkan tujuan akhirnya saja.
-    { path: '/akun', priority: '0.9', freq: 'weekly' },
+    { path: '/katalog', priority: '0.9', freq: 'weekly' },
+    { path: '/faq', priority: '0.8', freq: 'monthly' },
+    { path: '/syarat', priority: '0.3', freq: 'yearly' },
+    { path: '/privasi', priority: '0.3', freq: 'yearly' },
+    { path: '/refund', priority: '0.3', freq: 'yearly' },
   ];
   const xml = `<?xml version="1.0" encoding="UTF-8"?>
 <urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">

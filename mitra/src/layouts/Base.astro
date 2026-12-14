@@ -9,6 +9,7 @@ interface Props {
    *  chrome-nya sendiri; halaman akun menyembunyikan chrome publik lewat
    *  class `logged-in` di body sesudah login). */
   bare?: boolean;
+  noindex?: boolean;
 }
 
 const {
@@ -16,6 +17,7 @@ const {
   description =
     'Jadi mitra Kasir Solo: rekomendasikan produk dan jasa Kasir Solo, temanmu dapat diskon 5% pembelian pertama, kamu dapat fee tunai rupiah. Tanpa modal, tanpa stok.',
   bare = false,
+  noindex = false,
 } = Astro.props;
 
 const canonical = new URL(Astro.url.pathname, Astro.site);
@@ -29,6 +31,8 @@ const ogImage = new URL('/icon-512.png', Astro.site);
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <meta name="referrer" content="no-referrer" />
     <meta name="description" content={description} />
+    <meta name="keywords" content="program mitra, referral, fee referral, komisi mitra, aplikasi kasir UMKM, Kasir Solo, peluang usaha tanpa modal" />
+    {noindex && <meta name="robots" content="noindex, nofollow" />}
     <meta name="generator" content={Astro.generator} />
     <link rel="canonical" href={canonical} />
     <meta property="og:type" content="website" />
@@ -38,7 +42,9 @@ const ogImage = new URL('/icon-512.png', Astro.site);
     <meta property="og:url" content={canonical} />
     <meta property="og:image" content={ogImage} />
     <meta property="og:locale" content="id_ID" />
-    <meta name="twitter:card" content="summary" />
+    <meta property="og:image:alt" content="Program Mitra Kasir Solo" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:image" content={ogImage} />
     <meta name="twitter:title" content={title} />
     <meta name="twitter:description" content={description} />
     <link rel="icon" href="/favicon.ico" sizes="48x48" />
@@ -53,6 +59,13 @@ const ogImage = new URL('/icon-512.png', Astro.site);
       rel="stylesheet"
     />
     <title>{title}</title>
+    <script type="application/ld+json" set:html={JSON.stringify({
+      '@context': 'https://schema.org',
+      '@graph': [
+        { '@type': 'Organization', name: site.legalName, url: 'https://kasirsolo.com', logo: ogImage.href },
+        { '@type': 'WebSite', name: 'Program Mitra Kasir Solo', url: 'https://mitra.kasirsolo.com', inLanguage: 'id-ID', description },
+      ],
+    })} />
     <!-- Tema sebelum paint — file eksternal supaya CSP script-src 'self' cukup. -->
     <script is:inline src="/theme-boot.js"></script>
   </head>
