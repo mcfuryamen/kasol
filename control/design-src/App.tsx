@@ -2201,6 +2201,9 @@ export function App() {
     queryFn: () => api.controlBootstrap({}),
     staleTime: 60_000,
     retry: 1,
+    refetchOnWindowFocus: false,
+    refetchOnReconnect: false,
+    refetchOnMount: false,
   });
   const data = boot.data;
   const refresh = () => queryClient.invalidateQueries({ queryKey: ["control-bootstrap"] });
@@ -2255,7 +2258,7 @@ export function App() {
       </div>
     );
   }
-  if (boot.isError || !data) {
+  if (!data) {
     return (
       <div className="loading">
         <div className="empty" style={{ maxWidth: 480 }}>
@@ -2412,6 +2415,16 @@ export function App() {
           <SearchResults ctx={ctx} query={query.trim()} />
         ) : (
           <>
+            {boot.isError && (
+              <div className="strip" role="alert">
+                <div className="strip-ico"><Icon name="info" /></div>
+                <div>
+                  <b>Data terakhir gagal dimuat ulang.</b>{" "}
+                  Layar tetap menampilkan data sebelumnya, tidak direset.{" "}
+                  <button className="btn ghost" style={{ height: 34 }} onClick={refresh}>Muat ulang</button>
+                </div>
+              </div>
+            )}
             {failedTables.length > 0 && (
               <div className="strip" role="alert">
                 <div className="strip-ico"><Icon name="info" /></div>
@@ -3044,7 +3057,7 @@ function GrowUp({ ctx }: { ctx: Ctx }) {
   const [q, setQ] = useState("");
   const [reloadingKeywords, setReloadingKeywords] = useState(false);
   const [copiedTemplate, setCopiedTemplate] = useState("");
-  const [statusFilter, setStatusFilter] = useState("semua");
+  const [statusFilter, setStatusFilter] = useState("belum");
   const [copiedSuggestion, setCopiedSuggestion] = useState("");
   const [statusOverrides, setStatusOverrides] = useState<Record<string, string>>({});
   const [marking, setMarking] = useState("");
@@ -3249,7 +3262,7 @@ function GrowUp({ ctx }: { ctx: Ctx }) {
       <>
       <div className="card">
         <div className="card-head"><div><h3>Pencari kerja sampingan</h3>
-          <div className="card-sub">{num(GROW_UP_JOB_SEEKERS.length)} entri hasil riset 14 Desember 2026, fokus Solo Raya. Klik entri untuk langsung membuka postingannya.</div></div></div>
+          <div className="card-sub">{num(GROW_UP_JOB_SEEKERS.length)} entri hasil riset 14 Desember 2026, fokus Solo Raya. Yang sudah dibalas keluar dari daftar aktif ke arsip. Klik entri untuk langsung membuka postingannya.</div></div></div>
         <div className="seg request-filter" role="group" aria-label="Saring platform pencari kerja">
           <button type="button" className={platform === "semua" ? "on" : ""} onClick={() => setPlatform("semua")}>
             Semua · {GROW_UP_JOB_SEEKERS.length}
@@ -3265,14 +3278,14 @@ function GrowUp({ ctx }: { ctx: Ctx }) {
           </button>
         </div>
         <div className="seg request-filter" role="group" aria-label="Saring status balasan pencari kerja">
-          <button type="button" className={statusFilter === "semua" ? "on" : ""} onClick={() => setStatusFilter("semua")}>
-            Semua status · {GROW_UP_JOB_SEEKERS.length}
-          </button>
           <button type="button" className={statusFilter === "belum" ? "on" : ""} onClick={() => setStatusFilter("belum")}>
-            Belum dibalas · {GROW_UP_JOB_SEEKERS.length - repliedCount}
+            Aktif · {GROW_UP_JOB_SEEKERS.length - repliedCount}
           </button>
           <button type="button" className={statusFilter === "sudah" ? "on" : ""} onClick={() => setStatusFilter("sudah")}>
-            Sudah dibalas · {repliedCount}
+            Arsip sudah dibalas · {repliedCount}
+          </button>
+          <button type="button" className={statusFilter === "semua" ? "on" : ""} onClick={() => setStatusFilter("semua")}>
+            Semua · {GROW_UP_JOB_SEEKERS.length}
           </button>
         </div>
         <div style={{ marginBottom: 12 }}>
