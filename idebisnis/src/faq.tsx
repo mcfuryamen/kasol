@@ -159,9 +159,10 @@ export const FAQ_CATEGORIES: FaqCategory[] = [
         id: "faq-bayar",
         question: "Bagaimana cara bayarnya?",
         short:
-          "QRIS atau transfer bank sesuai harga katalog saat checkout, lalu upload bukti bayarnya di Blueprint Saya. Sesudah admin memverifikasi, blueprint langsung terbuka di Blueprint Saya.",
+          "Buat pesanan dulu untuk mendapat total bayar berkode unik 3 digit, bayar persis nominal itu lewat QRIS atau transfer bank, lalu upload bukti bayarnya di Blueprint Saya. Sesudah admin memverifikasi, blueprint langsung terbuka dan nilai kode uniknya kembali ke saldo akunmu.",
         answer: [
-          "Pembayaran dilakukan secara manual lewat QRIS atau transfer bank ke tujuan pembayaran yang ditampilkan saat checkout, sesuai harga katalog yang tercatat pada pesananmu. Sesudah membayar, upload bukti bayarnya di halaman Blueprint Saya.",
+          "Pembayaran dilakukan secara manual lewat QRIS atau transfer bank ke tujuan pembayaran yang ditampilkan saat checkout. Total yang dibayar adalah harga paket sesudah diskon ditambah kode unik 3 digit yang ditentukan saat pesanan dibuat — bayar persis nominal itu, jangan dibulatkan, supaya pembayaranmu mudah dicocokkan. Sesudah membayar, upload bukti bayarnya di halaman Blueprint Saya.",
+          "Nilai kode unik itu bukan biaya tambahan: sesudah admin memverifikasi pembayaranmu, nilai kode uniknya kembali ke saldo akunmu dan saldo akunmu tampil di halaman Blueprint Saya.",
           "Kamu juga dapat mengonfirmasi pembayaran ke admin lewat tombol WhatsApp pada kartu pesananmu. Sesudah admin memverifikasi pembayaranmu, blueprint langsung terbuka di Blueprint Saya tanpa perlu membayar ulang.",
         ],
       },

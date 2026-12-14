@@ -90,6 +90,18 @@ async function fileToBase64(file: File): Promise<{ dataBase64: string; mimeType:
 
 type State = ApiResponse<typeof api, "getState">;
 type Order = State["orders"][number];
+
+/* Kode unik pembayaran 3 digit (keputusan pemilik 2026-12-13):
+   nominal persis yang dibayar = harga paket sesudah diskon +
+   kode unik dari server; nilai kode unik kembali ke saldo akun
+   sesudah pembayaran terverifikasi. Pesanan lama tanpa kode:
+   nominal bayarnya harga paket seperti sebelumnya. */
+function payableOf(order: Order): number | null {
+  return order.payableAmount ?? order.amount;
+}
+function uniqueCodeLabel(code: number): string {
+  return String(code).padStart(3, "0");
+}
 type Account = NonNullable<State["account"]>;
 
 const SESSION_KEY = "idebisnis-kasol-session";
@@ -1542,6 +1554,7 @@ export function App() {
                 favoriteSlugs={favoriteSlugs}
                 onToggleFavorite={toggleFavorite}
                 referral={referralSummary}
+                accountBalance={state.data?.accountBalance ?? null}
               />
             ) : null}
           </main>
@@ -10891,6 +10904,8 @@ function Checkout({
   const [donePromoCode, setDonePromoCode] = useState("");
   const [donePromoDiscount, setDonePromoDiscount] = useState(0);
   const [doneReferralDiscount, setDoneReferralDiscount] = useState(0);
+  const [doneUniqueCode, setDoneUniqueCode] = useState<number | null>(null);
+  const [donePayable, setDonePayable] = useState<number | null>(null);
   const [copied, setCopied] = useState("");
   /* QRIS + rekening dibaca dari data pembayaran Control yang sudah ada
      (tabel settings Supabase: qris_url + bank_info, lewat aksi
@@ -11252,6 +11267,8 @@ function Checkout({
       setDonePromoCode(result.promoCode);
       setDonePromoDiscount(result.promoDiscount);
       setDoneReferralDiscount(result.referralDiscount);
+      setDoneUniqueCode(result.uniqueCode);
+      setDonePayable(result.payableAmount ?? result.amount);
       setDone(true);
     },
     onError: (e) => {
@@ -11341,10 +11358,17 @@ function Checkout({
               ) : null}
             </>
           ) : null}
-          {doneAmount !== null ? <> · total <b style={{ color: "var(--ink)" }}>{rupiah(doneAmount)}</b></> : null}
+          {doneAmount !== null ? <> · harga paket <b style={{ color: "var(--ink)" }}>{rupiah(doneAmount)}</b></> : null}
+          {doneUniqueCode !== null ? (
+            <> · kode unik <b style={{ color: "var(--ink)" }}>{uniqueCodeLabel(doneUniqueCode)}</b> (+{rupiah(doneUniqueCode)})</>
+          ) : null}
+          {donePayable !== null ? <> · total bayar persis <b style={{ color: "var(--ink)" }}>{rupiah(donePayable)}</b></> : null}
           {doneStatus ? <> · status <b style={{ color: "var(--ink)" }}>{statusLabel(doneStatus)}</b></> : null}
           .{" "}
-          {`Bayar ${payment === "qris" ? "QRIS" : "transfer bank"} sesuai total di atas, lalu upload bukti bayarnya di halaman Blueprint Saya.`}{" "}
+          {`Bayar ${payment === "qris" ? "QRIS" : "transfer bank"} persis sesuai total bayar di atas${doneUniqueCode !== null ? " (termasuk kode unik 3 digitnya, jangan dibulatkan)" : ""}, lalu upload bukti bayarnya di halaman Blueprint Saya.`}{" "}
+          {doneUniqueCode !== null
+            ? `Nilai kode unik ${rupiah(doneUniqueCode)} kembali ke saldo akunmu sesudah pembayaran terverifikasi. `
+            : ""}
           Admin memverifikasi manual sesudah bukti bayarmu terupload — kami belum
           menjanjikan batas waktu verifikasi tertentu, statusnya bisa kamu pantau
           di Blueprint Saya. Sesudah terverifikasi, bab berbayarnya
@@ -11709,9 +11733,12 @@ function Checkout({
           <div className="panel">
             <h4>Metode pembayaran</h4>
             <p className="sub">
-              Bayar ke QRIS/rekening di bawah ini, buat pesanannya, lalu
-              upload bukti bayarnya di halaman Blueprint Saya — sesudah
-              pembayaranmu terverifikasi, blueprint langsung terbuka.
+              Buat pesanannya dulu untuk mendapat total bayar berkode
+              unik 3 digit, bayar persis nominal itu ke QRIS/rekening
+              di bawah ini, lalu upload bukti bayarnya di halaman
+              Blueprint Saya — sesudah pembayaranmu terverifikasi,
+              blueprint langsung terbuka dan nilai kode uniknya
+              kembali ke saldo akunmu.
             </p>
             {paymentMethods.isPending ? (
               <p className="sub" aria-live="polite">
@@ -11910,7 +11937,7 @@ function Checkout({
                 </b>
               </div>
               <div className="summary-row">
-                <span>Total bayar</span>
+                <span>Harga paket</span>
                 <b className="summary-price">{rupiah(promoApplied.finalAmount)}</b>
               </div>
             </>
@@ -11931,6 +11958,14 @@ function Checkout({
               </b>
             </div>
           )}
+          <div className="summary-row">
+            <span>Kode unik pembayaran</span>
+            <b>+3 digit, ditentukan saat pesanan dibuat</b>
+          </div>
+          <div className="summary-row">
+            <span>Total bayar persis</span>
+            <b>Harga paket + kode unik</b>
+          </div>
           <div className="summary-row">
             <span>Metode bayar</span>
             <b>
@@ -11982,7 +12017,9 @@ function Checkout({
           </button>
           <div className="checkout-certainty">
             <p>
-              <b>Sesudah bayar:</b> upload bukti bayar di Blueprint Saya, admin
+              <b>Sesudah bayar:</b> bayar persis total berkode unik yang
+            tampil sesudah pesanan dibuat (jangan dibulatkan), upload
+            bukti bayar di Blueprint Saya, admin
               memverifikasi manual. Kami belum menjanjikan batas waktu verifikasi
               tertentu — status pesananmu bisa dipantau kapan pun di Blueprint
               Saya, dan akses terbuka begitu terverifikasi.
@@ -12160,7 +12197,12 @@ function PaymentConfirmModal({
   const waMessage =
     `Halo admin, saya ${accountName} sudah membayar blueprint ${b.title} ` +
     `paket ${packageNameFor(entry, order.package)}` +
-    (order.amount !== null ? ` sebesar ${rupiah(order.amount)}` : "") +
+    (payableOf(order) !== null
+      ? ` sebesar ${rupiah(payableOf(order) as number)}` +
+        (order.uniqueCode !== null
+          ? ` (termasuk kode unik ${uniqueCodeLabel(order.uniqueCode)})`
+          : "")
+      : "") +
     `. Kode pesanan: ${order.orderRef}. ` +
     (order.proof || saved
       ? "Bukti bayar sudah saya upload di halaman Blueprint Saya. "
@@ -12254,9 +12296,37 @@ function PaymentConfirmModal({
           </>
         ) : null}
         <div className="summary-row">
-          <span>Total pesanan</span>
+          <span>Harga paket</span>
           <b>{order.amount !== null ? rupiah(order.amount) : "Belum terkonfirmasi"}</b>
         </div>
+        {order.uniqueCode !== null && (
+          <>
+            <div className="summary-row">
+              <span>Kode unik pembayaran</span>
+              <b>
+                {uniqueCodeLabel(order.uniqueCode)} (+{rupiah(order.uniqueCode)})
+              </b>
+            </div>
+            <div className="summary-row">
+              <span>Total bayar persis</span>
+              <b>
+                {payableOf(order) !== null
+                  ? rupiah(payableOf(order) as number)
+                  : "Belum terkonfirmasi"}
+              </b>
+            </div>
+            <div className="summary-row">
+              <span>Pengembalian kode unik</span>
+              <b>
+                {order.uniqueCodeCreditedAt
+                  ? `${rupiah(order.uniqueCode)} sudah kembali ke saldo akunmu`
+                  : verified
+                    ? "Sedang dicatat ke saldo akunmu"
+                    : "Kembali ke saldo akun sesudah terverifikasi"}
+              </b>
+            </div>
+          </>
+        )}
         {order.bundleApp && order.package !== "blueprint" && !isPackageHidden(entry, "blueprint_app") && (
           <div className="summary-row">
             <span>Bundle aplikasi</span>
@@ -12712,6 +12782,7 @@ function Mine({
   favoriteSlugs,
   onToggleFavorite,
   referral,
+  accountBalance,
 }: {
   go: (v: View) => void;
   account: Account | null;
@@ -12726,6 +12797,7 @@ function Mine({
   favoriteSlugs: string[];
   onToggleFavorite: (slug: string) => void;
   referral: State["referral"];
+  accountBalance: State["accountBalance"];
 }) {
   const queryClient = useQueryClient();
   const catalog = useQuery({
@@ -12910,6 +12982,10 @@ function Mine({
           <div className="mine-stat">
             <b>{favoriteSlugs.length}</b>
             <span>Favorit tersimpan</span>
+          </div>
+          <div className="mine-stat">
+            <b>{accountBalance !== null ? rupiah(accountBalance) : "—"}</b>
+            <span>Saldo akun</span>
           </div>
         </div>
         {/* Tab kategori (keputusan pemilik 2026-12-12): Blueprint
@@ -13163,8 +13239,16 @@ function Mine({
                       </span>
                     )}
                   </span>
-                  {o.amount !== null && (
-                    <b className="dash-price">{rupiah(o.amount)}</b>
+                  {payableOf(o) !== null && (
+                    <b className="dash-price">
+                      {rupiah(payableOf(o) as number)}
+                      {o.uniqueCode !== null &&
+                        o.status !== "terverifikasi" && (
+                          <span className="dash-promo">
+                            {" "}termasuk kode unik {uniqueCodeLabel(o.uniqueCode)}
+                          </span>
+                        )}
+                    </b>
                   )}
                 </div>
                 <div className="dash-progress">

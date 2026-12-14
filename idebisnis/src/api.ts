@@ -73,6 +73,15 @@ export interface PublicOrder {
      ditentukan server Control, bukan hitungan browser. */
   amount: number | null;
   amountBeforeDiscount: number | null;
+  /* Kode unik pembayaran 3 digit (keputusan pemilik 2026-12-13):
+     ditentukan server saat pesanan dibuat; payableAmount =
+     amount + uniqueCode adalah nominal persis yang dibayar.
+     Sesudah pembayaran terverifikasi, nilai kode unik kembali
+     ke saldo akun (uniqueCodeCreditedAt terisi). Pesanan lama
+     sebelum fitur ini: ketiganya null, bayar sebesar amount. */
+  uniqueCode: number | null;
+  payableAmount: number | null;
+  uniqueCodeCreditedAt: string | null;
   promoCode: string;
   promoDiscount: number;
   referralDiscount: number;
@@ -155,6 +164,10 @@ export interface AppState {
   /* Ringkasan referral akun ini; tanpa login null. Angka hanya
      dari Control (referral_stats), selain itu null jujur. */
   referral: ReferralSummary | null;
+  /* Saldo akun dari RPC account_my_balance (pengembalian kode
+     unik pembayaran). null = belum terbaca dari server, bukan
+     nol; tanpa login null. */
+  accountBalance: number | null;
 }
 
 export interface PaymentConfig {
@@ -936,6 +949,8 @@ function ordersErrorMessage(code: string, fallback: string): string {
       return "Bukti bayar harus gambar JPG, PNG, atau WebP.";
     case "rate_limited":
       return "Terlalu banyak percobaan. Tunggu sebentar lalu coba lagi ya.";
+    case "unique_code_exhausted":
+      return "Kode unik pembayaran lagi penuh untuk nominal ini. Coba lagi sebentar ya.";
     default:
       return fallback;
   }
@@ -1174,6 +1189,9 @@ function parseEdgeOrder(
     bundleApp: BundleApp | null;
     amount: number | null;
     amountBeforeDiscount: number | null;
+    uniqueCode: number | null;
+    payableAmount: number | null;
+    uniqueCodeCreditedAt: string | null;
     promoCode: string;
     promoDiscount: number;
     referralDiscount: number;
@@ -1252,6 +1270,25 @@ function parseEdgeOrder(
     priceOrNull(row.amountBeforeDiscount) ??
     fallback.amountBeforeDiscount ??
     amount;
+  const uniqueCodeRaw =
+    priceOrNull(row.unique_code) ??
+    priceOrNull(row.uniqueCode) ??
+    fallback.uniqueCode ??
+    null;
+  const uniqueCode =
+    uniqueCodeRaw !== null && uniqueCodeRaw >= 1 && uniqueCodeRaw <= 999
+      ? uniqueCodeRaw
+      : null;
+  const payableAmount =
+    priceOrNull(row.payable_amount) ??
+    priceOrNull(row.payableAmount) ??
+    fallback.payableAmount ??
+    (amount !== null && uniqueCode !== null ? amount + uniqueCode : null);
+  const uniqueCodeCreditedAt =
+    nullText(row.unique_code_credited_at) ??
+    nullText(row.uniqueCodeCreditedAt) ??
+    fallback.uniqueCodeCreditedAt ??
+    null;
   /* Diskon referral hanya dari field eksplisit server
      (referral_discount) — tidak pernah diturunkan dari selisih
      harga, supaya potongan lain tidak salah label referral. */
@@ -1283,6 +1320,9 @@ function parseEdgeOrder(
     bundleApp,
     amount,
     amountBeforeDiscount,
+    uniqueCode,
+    payableAmount,
+    uniqueCodeCreditedAt,
     promoCode:
       nullText(row.promo_code) ??
       nullText(row.promoCode) ??
@@ -2840,6 +2880,22 @@ function mentorCacheKey(args: {
 }
 
 
+/* Saldo akun (pengembalian kode unik pembayaran) dari RPC
+   account_my_balance memakai JWT sesi; gid ditentukan server.
+   Gagal baca / RPC belum ada = null jujur, bukan nol karangan. */
+async function fetchAccountBalance(): Promise<number | null> {
+  try {
+    const { data } = await supabase.auth.getSession();
+    const jwt = data.session?.access_token;
+    if (!jwt) return null;
+    const res = await supabasePost("/rest/v1/rpc/account_my_balance", {}, jwt);
+    if (res.data.ok !== true) return null;
+    return priceOrNull(res.data.balance);
+  } catch {
+    return null;
+  }
+}
+
 export const api = {
   /* Akun yang sedang masuk (sesi Supabase Auth browser) + pesanan
      miliknya dari ide-bisnis-orders + progress/worksheet dari
@@ -2858,6 +2914,7 @@ export const api = {
       templateEdits: [],
       favorites: [],
       referral: null,
+      accountBalance: null,
     };
     if (!supabaseConfigured) return empty;
     let profile: KasolProfile | null;
@@ -2903,6 +2960,7 @@ export const api = {
       ]),
       referralSummaryFor(profile),
     ]);
+    const accountBalance = await fetchAccountBalance();
 
     if (ordersResult.status === "fulfilled") {
       const data = ordersResult.value;
@@ -3005,6 +3063,7 @@ export const api = {
           : readLocalTemplateEdits(profile.gid),
       favorites,
       referral,
+      accountBalance,
     };
   },
 
@@ -3382,6 +3441,8 @@ export const api = {
     status: OrderStatus;
     amount: number | null;
     amountBeforeDiscount: number | null;
+    uniqueCode: number | null;
+    payableAmount: number | null;
     promoCode: string;
     promoDiscount: number;
     referralDiscount: number;
@@ -3457,6 +3518,8 @@ export const api = {
       bundleApp,
       amount,
       amountBeforeDiscount: amount,
+      uniqueCode: null,
+      payableAmount: null,
       promoCode,
       promoDiscount: 0,
       referralDiscount: 0,
@@ -3491,6 +3554,9 @@ export const api = {
           bundleApp,
           amount: order.amount,
           amountBeforeDiscount: order.amountBeforeDiscount,
+          uniqueCode: order.uniqueCode,
+          payableAmount: order.payableAmount,
+          uniqueCodeCreditedAt: order.uniqueCodeCreditedAt,
           promoCode: order.promoCode,
           promoDiscount: order.promoDiscount,
           referralDiscount: order.referralDiscount,
@@ -3513,6 +3579,8 @@ export const api = {
       status: order.status,
       amount: order.amount,
       amountBeforeDiscount: order.amountBeforeDiscount,
+      uniqueCode: order.uniqueCode,
+      payableAmount: order.payableAmount,
       promoCode: order.promoCode,
       promoDiscount: order.promoDiscount,
       referralDiscount: order.referralDiscount,
