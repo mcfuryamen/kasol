@@ -122,7 +122,8 @@ const ogImage = new URL('/icon-512.png', Astro.site);
             </button>
           </header>
           <div class="asisten-body" id="asistenBody"></div>
-          <div class="asisten-chips" id="asistenChips"></div>
+          <button type="button" class="asisten-rekom-btn" id="asistenRekomBtn" aria-expanded="false">Rekomendasi topik</button>
+          <div class="asisten-chips" id="asistenChips" hidden></div>
           <div class="asisten-input">
             <input id="asistenText" type="text" placeholder="Tulis pertanyaanmu…" autocomplete="off" />
             <button id="asistenSend" type="button" aria-label="Kirim pertanyaan">
@@ -203,6 +204,10 @@ const ogImage = new URL('/icon-512.png', Astro.site);
           }
           if (aBody) aBody.scrollTop = aBody.scrollHeight;
         };
+        // Jawaban asisten ditampilkan teks polos: buang penanda
+        // markdown (asterik tebal/miring, judul, backtick) dari
+        // otak AI supaya tidak tampil mentah di gelembung chat.
+        if (!me) text = text.replace(/\*\*([^*]+)\*\*/g, '$1').replace(/\*([^*]+)\*/g, '$1').replace(/\*\*/g, '').replace(/^#{1,6}\s+/gm, '').replace(/`([^`]+)`/g, '$1');
         const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
         if (me || reduced) { div.textContent = text; finish(); return; }
         // Efek menulis: indikator mengetik, lalu teks per kata.
@@ -254,6 +259,12 @@ const ogImage = new URL('/icon-512.png', Astro.site);
       }
       async function aAnswer(q: string) {
         const s = q.toLowerCase().trim();
+        const topikBaru = /(daftar|jadi mitra|gabung)/.test(s) ? 'daftar'
+          : /(tier|fee|komisi|hitung)/.test(s) ? 'tier'
+          : /(cair|payout|tarik|saldo|dompet)/.test(s) ? 'cair'
+          : /(kode|atribusi|bagikan|referral)/.test(s) ? 'kode'
+          : /(aplikasi|usaha|harga|katalog|rosok|kaki5|retail|laundry|masjid|ide bisnis)/.test(s) ? 'aplikasi' : '';
+        if (topikBaru) (window as any).__chipsMitra?.(topikBaru);
         // Otak AI dari konfig Pengaturan Control; basis lokal hanya cadangan
         // bila endpoint belum diset/gagal, supaya widget tidak bisu.
         const ai = await aTanyaAI(q);
@@ -331,13 +342,32 @@ const ogImage = new URL('/icon-512.png', Astro.site);
       }
       if (aBtn && aPanel) {
         let greeted = false;
-        const chips = ['Cara jadi mitra', 'Hitung fee saya', 'Aplikasi buat usaha saya', 'Kapan bisa cair?'];
-        chips.forEach((c) => {
-          const b = document.createElement('button');
-          b.type = 'button'; b.textContent = c;
-          b.addEventListener('click', () => { aSay(c, true); void aAnswer(c); });
-          aChips?.appendChild(b);
+        const rekomendasi: Record<string, string[]> = {
+          awal: ['Cara jadi mitra', 'Hitung fee saya', 'Aplikasi buat usaha saya', 'Kapan bisa cair?'],
+          daftar: ['Tier & fee', 'Kode referral saya', 'Aplikasi apa saja?'],
+          tier: ['Hitung fee saya', 'Kapan bisa cair?', 'Cara jadi mitra'],
+          cair: ['Tier & fee', 'Saldo saya', 'Cara jadi mitra'],
+          aplikasi: ['Harga aplikasinya', 'Cara jadi mitra', 'Request produk/layanan'],
+          kode: ['Atribusi referral', 'Tier & fee', 'Bagikan katalog'],
+        };
+        const tampilChips = (topik: string) => {
+          if (!aChips) return;
+          aChips.innerHTML = '';
+          (rekomendasi[topik] || rekomendasi.awal).forEach((c) => {
+            const b = document.createElement('button');
+            b.type = 'button'; b.textContent = c;
+            b.addEventListener('click', () => { aChips!.hidden = true; document.getElementById('asistenRekomBtn')?.setAttribute('aria-expanded', 'false'); aSay(c, true); void aAnswer(c); });
+            aChips.appendChild(b);
+          });
+        };
+        tampilChips('awal');
+        document.getElementById('asistenRekomBtn')?.addEventListener('click', (e) => {
+          const btn = e.currentTarget as HTMLButtonElement;
+          const buka = aChips!.hidden;
+          aChips!.hidden = !buka;
+          btn.setAttribute('aria-expanded', String(buka));
         });
+        (window as any).__chipsMitra = tampilChips;
         const toggle = (open: boolean) => {
           aPanel.hidden = !open;
           aBtn.setAttribute('aria-expanded', String(open));
