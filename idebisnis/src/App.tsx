@@ -121,6 +121,33 @@ function payableOf(order: Order): number | null {
 function uniqueCodeLabel(code: number): string {
   return String(code).padStart(3, "0");
 }
+
+/* Placeholder personalisasi dokumen ({{nama_usaha}} dkk) hanya
+   hidup di isi dokumen yang dipersonalisasi (pembaca/salin/PDF
+   lewat fillTemplateText) dan di editor sebagai petunjuk.
+   Permukaan lain — daftar bab, tab Template, perpustakaan,
+   pilihan dokumen Mentor, draf SOP Mentor — tidak boleh
+   menampilkan kode mentahnya: judul dibersihkan dari tokennya,
+   teks kalimat diganti label terbaca. */
+function cleanDocTitle(text: string): string {
+  return text
+    .replace(/\s*\{\{[^}]+\}\}/g, "")
+    .replace(/\s+([,.;:!?])/g, "$1")
+    .replace(/\(\s*\)/g, "")
+    .replace(/\s{2,}/g, " ")
+    .trim();
+}
+function cleanPlaceholderText(text: string): string {
+  return text
+    .replaceAll("{{nama_usaha}}", "[nama usaha]")
+    .replaceAll("{{wa}}", "[no. WA]")
+    .replaceAll("{{alamat}}", "[alamat/area layanan]")
+    .replaceAll("{{jam_operasional}}", "[jam operasional]")
+    .replace(/\{\{[^}]+\}\}/g, "")
+    .replace(/\s+([,.;:!?])/g, "$1")
+    .replace(/\s{2,}/g, " ")
+    .trim();
+}
 type Account = NonNullable<State["account"]>;
 
 const SESSION_KEY = "idebisnis-kasol-session";
@@ -6019,7 +6046,7 @@ function Detail({
                   {guideDocs.length > 0 && (
                     <span className="chapter-docs">
                       Dokumen panduan:{" "}
-                      {guideDocs.map(({ doc }) => doc.title).join(" · ")}
+                      {guideDocs.map(({ doc }) => cleanDocTitle(doc.title)).join(" · ")}
                     </span>
                   )}
                 </span>
@@ -6053,16 +6080,16 @@ function Detail({
                 type="button"
                 className="chapter"
                 onClick={() => go({ name: "templates", slug: b.slug, doc: doc.id })}
-                aria-label={`Lihat template ${doc.title} — ${status.label}${edit ? " (versi kamu, sudah disesuaikan)" : ""}`}
+                aria-label={`Lihat template ${cleanDocTitle(doc.title)} — ${status.label}${edit ? " (versi kamu, sudah disesuaikan)" : ""}`}
               >
                 <span className="no">{i + 1}</span>
                 <span className="grow">
-                  <b>{doc.title}</b>
-                  {/* Placeholder personalisasi ({{nama_usaha}} di
-                      dokumen SDM) hanya tampil di pembaca dokumen,
-                      bukan di deskripsi kartu. */}
+                  <b>{cleanDocTitle(doc.title)}</b>
+                  {/* Judul + tujuan kartu dibersihkan dari
+                      placeholder personalisasi mentah; tokennya
+                      hanya hidup di pembaca dokumen/editor. */}
                   <span className="sub">
-                    {doc.purpose.replace(/\s*\{\{[^}]+\}\}/g, "")}
+                    {cleanPlaceholderText(doc.purpose)}
                   </span>
                   <span className="chapter-docs">
                     {doc.category}
@@ -6829,21 +6856,23 @@ function Learn({
         )}
         {unlocked ? (
           <>
-            <p>{cur.summary}</p>
+            <p>{cleanPlaceholderText(cur.summary)}</p>
             {cur.sections?.map((section) => (
               <section key={section.heading} className="lesson-section">
-                <h4>{section.heading}</h4>
+                <h4>{cleanPlaceholderText(section.heading)}</h4>
                 {section.paragraphs?.map((paragraph) => (
-                  <p key={paragraph}>{paragraph}</p>
+                  <p key={paragraph}>{cleanPlaceholderText(paragraph)}</p>
                 ))}
                 {section.bullets && (
                   <ul>
                     {section.bullets.map((bullet) => (
-                      <li key={bullet}>{bullet}</li>
+                      <li key={bullet}>{cleanPlaceholderText(bullet)}</li>
                     ))}
                   </ul>
                 )}
-                {section.note && <p className="lesson-note">{section.note}</p>}
+                {section.note && (
+                  <p className="lesson-note">{cleanPlaceholderText(section.note)}</p>
+                )}
               </section>
             ))}
             <div className="sop">
@@ -6923,8 +6952,8 @@ function Learn({
                     aria-haspopup="dialog"
                     aria-label={
                       checklistLocked && prerequisite !== undefined
-                        ? `Checklist terkunci: ${item} — selesaikan dulu semua checklist Bab ${prerequisite + 1}`
-                        : `Buka wizard detail checklist: ${item}`
+                        ? `Checklist terkunci: ${cleanPlaceholderText(item)} — selesaikan dulu semua checklist Bab ${prerequisite + 1}`
+                        : `Buka wizard detail checklist: ${cleanPlaceholderText(item)}`
                     }
                     disabled={checklistLocked}
                     onClick={() => {
@@ -6944,7 +6973,7 @@ function Learn({
                   >
                     <span className="box" aria-hidden="true">✓</span>
                     <span className="task-main">
-                      <span className="task-text">{item}</span>
+                      <span className="task-text">{cleanPlaceholderText(item)}</span>
                       {group && required.length > 0 && (
                         <span className="task-meta">
                           Data inti {filled}/{required.length} terisi
@@ -7669,10 +7698,10 @@ function MentorAI({
   const referencedDocs = chapterTemplateDocuments(b.slug, cur.documents);
   const sopTargetOptions =
     referencedDocs.length > 0
-      ? referencedDocs.map(({ doc }) => ({ value: doc.id, label: doc.title }))
+      ? referencedDocs.map(({ doc }) => ({ value: doc.id, label: cleanDocTitle(doc.title) }))
       : templatesFor(b.slug).documents.map((doc) => ({
           value: doc.id,
-          label: doc.title,
+          label: cleanDocTitle(doc.title),
         }));
 
   const status = useQuery({
@@ -7844,7 +7873,7 @@ function MentorAI({
         checklist: cur.checklist,
         templateDocs: referencedDocs.map(({ doc }) => ({
           id: doc.id,
-          title: doc.title,
+          title: cleanDocTitle(doc.title),
         })),
       },
       worksheetFields: worksheetFields.map((field) => ({
@@ -7954,14 +7983,16 @@ function MentorAI({
   const copySop = async (msg: MentorMsg) => {
     if (!msg.sop) return;
     const lines = [
-      msg.sop.title,
+      cleanDocTitle(msg.sop.title),
       "",
-      `Tujuan: ${msg.sop.purpose}`,
-      `Kapan dipakai: ${msg.sop.useWhen}`,
+      `Tujuan: ${cleanPlaceholderText(msg.sop.purpose)}`,
+      `Kapan dipakai: ${cleanPlaceholderText(msg.sop.useWhen)}`,
       ...msg.sop.sections.flatMap((section, si) => [
         "",
-        `${si + 1}. ${section.heading}`,
-        ...section.items.map((item, ii) => `${si + 1}.${ii + 1} ${item}`),
+        `${si + 1}. ${cleanPlaceholderText(section.heading)}`,
+        ...section.items.map(
+          (item, ii) => `${si + 1}.${ii + 1} ${cleanPlaceholderText(item)}`,
+        ),
       ]),
     ];
     try {
@@ -8284,21 +8315,21 @@ function MentorAI({
                         className="mentor-action-card"
                         id={`mentor-sop-${msg.id}`}
                       >
-                        <b>Draf SOP: {msg.sop.title}</b>
+                        <b>Draf SOP: {cleanDocTitle(msg.sop.title)}</b>
                         <p className="mentor-action-sub">
-                          <b>Tujuan:</b> {msg.sop.purpose}
+                          <b>Tujuan:</b> {cleanPlaceholderText(msg.sop.purpose)}
                         </p>
                         <p className="mentor-action-sub">
-                          <b>Kapan dipakai:</b> {msg.sop.useWhen}
+                          <b>Kapan dipakai:</b> {cleanPlaceholderText(msg.sop.useWhen)}
                         </p>
                         {msg.sop.sections.map((section, si) => (
                           <div key={si} className="mentor-sop-section">
                             <b>
-                              {si + 1}. {section.heading}
+                              {si + 1}. {cleanPlaceholderText(section.heading)}
                             </b>
                             <ol>
                               {section.items.map((item, ii) => (
-                                <li key={ii}>{item}</li>
+                                <li key={ii}>{cleanPlaceholderText(item)}</li>
                               ))}
                             </ol>
                           </div>
@@ -8477,7 +8508,7 @@ function MentorAI({
                                 return;
                               }
                               send(
-                                `Buatkan SOP siap pakai untuk Bab ${chapter + 1} ${cur.title} blueprint ${b.title}, mengikuti materi bab ini${referencedDocs[0] ? ` dan dokumen ${referencedDocs[0].doc.title}` : ""}.`,
+                                `Buatkan SOP siap pakai untuk Bab ${chapter + 1} ${cur.title} blueprint ${b.title}, mengikuti materi bab ini${referencedDocs[0] ? ` dan dokumen ${cleanDocTitle(referencedDocs[0].doc.title)}` : ""}.`,
                                 "sop",
                               );
                             }}
@@ -10656,7 +10687,7 @@ function templatePlainText(
     fillTemplateText(doc.useWhen, profile),
   ];
   doc.sections.forEach((section, si) => {
-    lines.push("", `${si + 1}. ${section.heading}`);
+    lines.push("", `${si + 1}. ${fillTemplateText(section.heading, profile)}`);
     section.items.forEach((item, ii) => {
       lines.push(`${si + 1}.${ii + 1} ${fillTemplateText(item, profile)}`);
     });
@@ -11112,7 +11143,7 @@ function TemplateLibrary({
       purpose: fillTemplateText(selected.purpose, profile),
       useWhen: fillTemplateText(selected.useWhen, profile),
       sections: selected.sections.map((section) => ({
-        heading: section.heading,
+        heading: fillTemplateText(section.heading, profile),
         items: section.items.map((item) => fillTemplateText(item, profile)),
       })),
       footer: `Ide Bisnis Kasirsolo · ${b.title}`,
@@ -11267,7 +11298,7 @@ function TemplateLibrary({
                 type="button"
                 role="option"
                 aria-selected={doc.id === master.id}
-                aria-label={`${doc.title} — ${status.label}${edit ? " (versi kamu, sudah disesuaikan)" : ""}`}
+                aria-label={`${cleanDocTitle(doc.title)} — ${status.label}${edit ? " (versi kamu, sudah disesuaikan)" : ""}`}
                 className={`template-list-item${doc.id === master.id ? " on" : ""}`}
                 onClick={() =>
                   leaveEditor(() => {
@@ -11284,7 +11315,7 @@ function TemplateLibrary({
                     <span className="template-preview-cat">{doc.category}</span>
                     {edit && <TemplateEditedMark />}
                   </span>
-                  <b>{doc.title}</b>
+                  <b>{cleanDocTitle(doc.title)}</b>
                 </span>
                 <ChapterStatusBadge status={status} />
               </button>
@@ -11638,7 +11669,7 @@ function TemplateLibrary({
                         <span className="template-section-no" aria-hidden="true">
                           {si + 1}
                         </span>
-                        {section.heading}
+                        {fillTemplateText(section.heading, profile)}
                       </h5>
                       <ol>
                         {section.items.map((item, ii) => (
