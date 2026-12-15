@@ -24,6 +24,11 @@ import type { Chapter } from "./blueprint-chapters";
 import type { TemplateDocument } from "./blueprint-templates";
 import type { WsGroup } from "./snack-box-worksheet";
 import {
+  cleanPlaceholderText,
+  sanitizeChapters,
+  sanitizeWorksheetRecord,
+} from "./placeholder-text";
+import {
   clearPaidOverrides,
   hasPaidContent,
   registerPaidOverride,
@@ -99,12 +104,16 @@ export function applyPaidContent(
     )
   )
     return false;
+  const worksheet = worksheetRecord(payload.worksheet);
   registerPaidOverride(slug, {
-    chapters: payload.chapters,
-    worksheet: worksheetRecord(payload.worksheet),
+    chapters: sanitizeChapters(payload.chapters),
+    worksheet: worksheet ? sanitizeWorksheetRecord(worksheet) : undefined,
     sopDocuments:
       Array.isArray(payload.sop) && payload.sop.length
-        ? payload.sop
+        ? payload.sop.map((doc) => ({
+            ...doc,
+            category: cleanPlaceholderText(doc.category),
+          }))
         : undefined,
     updatedAt: null,
   });

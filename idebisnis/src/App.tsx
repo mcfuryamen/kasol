@@ -63,6 +63,12 @@ templatesFor,
 type TemplateDocument,
 } from "./blueprint-templates";
 import { buildTemplatePdf } from "./template-pdf";
+import {
+  cleanDocTitle,
+  cleanPlaceholderText,
+  fillTemplateText,
+  type TemplateProfile,
+} from "./placeholder-text";
 /* Logo PT Mesin Kasir Solo (file dari pemilik 2026-12-12): lingkaran
    oranye gradasi, sudut luar lingkaran transparan dari file aslinya,
    dipakai apa adanya sebagai branding header — warna tidak diubah
@@ -122,32 +128,6 @@ function uniqueCodeLabel(code: number): string {
   return String(code).padStart(3, "0");
 }
 
-/* Placeholder personalisasi dokumen ({{nama_usaha}} dkk) hanya
-   hidup di isi dokumen yang dipersonalisasi (pembaca/salin/PDF
-   lewat fillTemplateText) dan di editor sebagai petunjuk.
-   Permukaan lain — daftar bab, tab Template, perpustakaan,
-   pilihan dokumen Mentor, draf SOP Mentor — tidak boleh
-   menampilkan kode mentahnya: judul dibersihkan dari tokennya,
-   teks kalimat diganti label terbaca. */
-function cleanDocTitle(text: string): string {
-  return text
-    .replace(/\s*\{\{[^}]+\}\}/g, "")
-    .replace(/\s+([,.;:!?])/g, "$1")
-    .replace(/\(\s*\)/g, "")
-    .replace(/\s{2,}/g, " ")
-    .trim();
-}
-function cleanPlaceholderText(text: string): string {
-  return text
-    .replaceAll("{{nama_usaha}}", "[nama usaha]")
-    .replaceAll("{{wa}}", "[no. WA]")
-    .replaceAll("{{alamat}}", "[alamat/area layanan]")
-    .replaceAll("{{jam_operasional}}", "[jam operasional]")
-    .replace(/\{\{[^}]+\}\}/g, "")
-    .replace(/\s+([,.;:!?])/g, "$1")
-    .replace(/\s{2,}/g, " ")
-    .trim();
-}
 type Account = NonNullable<State["account"]>;
 
 const SESSION_KEY = "idebisnis-kasol-session";
@@ -247,7 +227,9 @@ const bySlug = (slug: string): Blueprint =>
 function dynamicBlueprintFromCatalog(
   entry: ApiResponse<typeof api, "getCatalog">["entries"][number],
 ): Blueprint {
-  const mono = entry.name
+  const cleanName = cleanDocTitle(entry.name);
+  const cleanDesc = entry.description ? cleanPlaceholderText(entry.description) : "";
+  const mono = cleanName
     .split(/\s+/)
     .filter(Boolean)
     .slice(0, 2)
@@ -261,24 +243,24 @@ function dynamicBlueprintFromCatalog(
     slug: entry.websiteSlug,
     mono,
     tile: "t2",
-    title: entry.name,
-    category: entry.category || "Lainnya",
-    tagline: entry.description || entry.name,
-    desc: entry.description || entry.name,
+    title: cleanName,
+    category: cleanPlaceholderText(entry.category || "Lainnya"),
+    tagline: cleanDesc || cleanName,
+    desc: cleanDesc || cleanName,
     img: cleanBlueprintImageUrl(entry.imageUrl) ?? blueprintPackage3d,
-    imgAlt: entry.name,
+    imgAlt: cleanName,
     modalMin: entry.estimate?.modalMin ?? 0,
     modalMax: entry.estimate?.modalMax ?? 0,
-    margin: entry.estimate?.margin ?? "—",
-    bep: entry.estimate?.bep ?? "—",
-    bepLabel: entry.estimate?.bepLabel ?? "Estimasi di materi",
-    balikModal: entry.estimate?.balikModal ?? "—",
+    margin: entry.estimate?.margin ? cleanPlaceholderText(entry.estimate.margin) : "—",
+    bep: entry.estimate?.bep ? cleanPlaceholderText(entry.estimate.bep) : "—",
+    bepLabel: entry.estimate?.bepLabel ? cleanPlaceholderText(entry.estimate.bepLabel) : "Estimasi di materi",
+    balikModal: entry.estimate?.balikModal ? cleanPlaceholderText(entry.estimate.balikModal) : "—",
     tempat: place,
-    waktuMulai: entry.estimate?.waktuMulai ?? "—",
+    waktuMulai: entry.estimate?.waktuMulai ? cleanPlaceholderText(entry.estimate.waktuMulai) : "—",
     appName: entry.bundleApp || "kaki5",
     appDesc: `Aplikasi bundle ${entry.bundleApp || "Kasol"} pendukung usaha ini.`,
     pelanggan: "—",
-    produkInti: entry.name,
+    produkInti: cleanName,
     kanal: "—",
     risiko: "—",
     alat: [],
@@ -6042,7 +6024,7 @@ function Detail({
                 <span className="no">{i + 1}</span>
                 <span className="grow">
                   <b>{c.title}</b>
-                  <span className="sub">{c.subtitle}</span>
+                  <span className="sub">{cleanPlaceholderText(c.subtitle)}</span>
                   {guideDocs.length > 0 && (
                     <span className="chapter-docs">
                       Dokumen panduan:{" "}
@@ -6092,7 +6074,7 @@ function Detail({
                     {cleanPlaceholderText(doc.purpose)}
                   </span>
                   <span className="chapter-docs">
-                    {doc.category}
+                    {cleanPlaceholderText(doc.category)}
                     {edit && <TemplateEditedMark />}
                   </span>
                 </span>
@@ -6842,7 +6824,7 @@ function Learn({
             Preview <span className="free-text">gratis</span>
           </span>
         )}
-        <h3>{cur.subtitle}</h3>
+        <h3>{cleanPlaceholderText(cur.subtitle)}</h3>
         {!account && (
           <div className="upsell" style={{ marginTop: 0, marginBottom: 22 }}>
             <div className="grow">
@@ -7559,6 +7541,7 @@ type MentorMsg = {
 type MentorAskPayload = Parameters<typeof api.mentorAsk>[0];
 
 function MentorText({ text }: { text: string }) {
+  text = cleanPlaceholderText(text);
   const blocks: ReactNode[] = [];
   let bullets: string[] = [];
   const flushBullets = (key: string) => {
@@ -8214,7 +8197,7 @@ function MentorAI({
                     <MentorText text={msg.text} />
                     {msg.nextStep && (
                       <p className="mentor-next">
-                        <b>Langkah berikutnya:</b> {msg.nextStep}
+                        <b>Langkah berikutnya:</b> {cleanPlaceholderText(msg.nextStep)}
                       </p>
                     )}
 
@@ -9226,7 +9209,7 @@ function AssistantAI({
                     <MentorText text={msg.text} />
                     {msg.nextStep && (
                       <p className="mentor-next">
-                        <b>Langkah berikutnya:</b> {msg.nextStep}
+                        <b>Langkah berikutnya:</b> {cleanPlaceholderText(msg.nextStep)}
                       </p>
                     )}
                     {msg.id === lastAssistantId && (
@@ -9381,7 +9364,7 @@ function WsFieldInput({
   onChange: (value: string) => void;
 }) {
   const id = `ws-${field.key}`;
-  const label = field.unit ? `${field.label} (${field.unit})` : field.label;
+  const label = field.unit ? `${cleanPlaceholderText(field.label)} (${cleanPlaceholderText(field.unit)})` : cleanPlaceholderText(field.label);
   const display =
     field.type === "number" && value
       ? parseNum(value).toLocaleString("id-ID")
@@ -9410,7 +9393,7 @@ function WsFieldInput({
           autoComplete="off"
           autoCorrect="off"
           spellCheck={false}
-          placeholder={field.placeholder}
+          placeholder={cleanPlaceholderText(field.placeholder)}
           value={value}
           disabled={disabled}
           onChange={(e) => onChange(e.target.value)}
@@ -9427,7 +9410,7 @@ function WsFieldInput({
           autoComplete="off"
           autoCorrect="off"
           spellCheck={false}
-          placeholder={field.placeholder}
+          placeholder={cleanPlaceholderText(field.placeholder)}
           value={display}
           disabled={disabled}
           onChange={(e) =>
@@ -10512,24 +10495,6 @@ async function proofPayload(file: File) {
    sampai punya paketnya. Versi pengguna yang sama tampil di
    pembaca, daftar tab Template detail, rujukan dokumen bab
    materi, salin teks, dan PDF. */
-interface TemplateProfile {
-  businessName: string;
-  whatsapp: string;
-  address: string;
-  hours: string;
-}
-
-function fillTemplateText(text: string, profile: TemplateProfile): string {
-  return text
-    .replaceAll("{{nama_usaha}}", profile.businessName.trim() || "[nama usaha]")
-    .replaceAll("{{wa}}", profile.whatsapp.trim() || "[no. WA]")
-    .replaceAll("{{alamat}}", profile.address.trim() || "[alamat/area layanan]")
-    .replaceAll(
-      "{{jam_operasional}}",
-      profile.hours.trim() || "[jam operasional]",
-    );
-}
-
 /* Isi salinan edit pengguna: struktur dokumen master tanpa
    id/category (kategori tetap dari master). Penomoran bagian/poin
    tidak disimpan — selalu diturunkan dari urutan array, jadi
@@ -11271,7 +11236,7 @@ function TemplateLibrary({
                 id={`template-profile-${b.slug}-${field.key}`}
                 className="input"
                 value={profile[field.key]}
-                placeholder={field.placeholder}
+                placeholder={cleanPlaceholderText(field.placeholder)}
                 autoComplete={field.autoComplete}
                 onChange={(e) =>
                   setProfile((cur) => ({ ...cur, [field.key]: e.target.value }))

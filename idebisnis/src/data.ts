@@ -1,4 +1,10 @@
 import { cloudinaryImageUrl } from "./cloudinary";
+import {
+  cleanPlaceholderText,
+  cleanTextRecord,
+  sanitizeChapters,
+  sanitizeWorksheetGroups,
+} from "./placeholder-text";
 import snackImg from "./assets/snack";
 import dimsumImg from "./assets/dimsum";
 import kopiImg from "./assets/kopi";
@@ -509,7 +515,7 @@ export function registerCatalogDescriptions(
 ): string {
   const next: Record<string, string> = {};
   for (const entry of list) {
-    const text = entry.description?.trim();
+    const text = entry.description ? cleanPlaceholderText(entry.description) : "";
     if (text) next[entry.slug] = text;
   }
   catalogDescriptions = next;
@@ -533,7 +539,9 @@ export function descriptionFor(b: Blueprint): string {
   ].filter(Boolean);
   /* Narasi terpanjang yang nyata menang: deskripsi katalog pendek
      lama tidak mengalahkan narasi CMS/materi yang lebih penuh. */
-  return candidates.sort((a, z) => z.length - a.length)[0] ?? "";
+  return cleanPlaceholderText(
+    candidates.sort((a, z) => z.length - a.length)[0] ?? "",
+  );
 }
 
 /* Estimasi usaha sumber kebenaran di Supabase: estimate katalog
@@ -546,7 +554,7 @@ export function registerCatalogEstimates(
 ): string {
   const next: Record<string, CmsEstimate> = {};
   for (const entry of list) {
-    if (entry.estimate) next[entry.slug] = entry.estimate;
+    if (entry.estimate) next[entry.slug] = cleanTextRecord(entry.estimate);
   }
   catalogEstimates = next;
   return JSON.stringify(next);
@@ -621,17 +629,23 @@ export function applyCmsContent(entries: CmsContentEntry[]): string {
        kartu muncul dari katalog, materi dari CMS tayang ini. */
     const bundledChapters = blueprint ? bundledChaptersFor(blueprint) : [];
     const override: CmsOverride = { updatedAt: entry.updatedAt };
-    const cmsDescription =
+    const cmsDescription = cleanPlaceholderText(
       entry.description?.trim() ||
-      entry.chapters?.[0]?.summary?.trim() ||
-      "";
+        entry.chapters?.[0]?.summary?.trim() ||
+        "",
+    );
     if (cmsDescription) override.description = cmsDescription;
     const cleanImage = cleanBlueprintImageUrl(entry.imageUrl);
     if (cleanImage) override.imageUrl = cleanImage;
-    if (entry.estimate) override.estimate = entry.estimate;
+    if (entry.estimate) override.estimate = cleanTextRecord(entry.estimate);
     if (entry.seo)
       override.seo = {
-        ...entry.seo,
+        ...cleanTextRecord(entry.seo),
+        keywords: entry.seo.keywords.map(cleanPlaceholderText),
+        faq: entry.seo.faq.map((item) => ({
+          question: cleanPlaceholderText(item.question),
+          answer: cleanPlaceholderText(item.answer),
+        })),
         imageUrl: cleanBlueprintImageUrl(entry.seo.imageUrl),
       };
     if (entry.calc) override.calc = entry.calc;
@@ -644,7 +658,12 @@ export function applyCmsContent(entries: CmsContentEntry[]): string {
        publik (salinan lama sebelum migrasi lockdown pun
        terpangkas di sini). Set lengkap hanya registri berbayar. */
     if (sopValid && entry.sop)
-      override.sopDocuments = pruneSopForPublic(entry.sop);
+      override.sopDocuments = pruneSopForPublic(
+        entry.sop.map((doc) => ({
+          ...doc,
+          category: cleanPlaceholderText(doc.category),
+        })),
+      );
     void blueprint;
     /* Rujukan dokumen yang belum dikenal dilewati chapterTemplate-
        Documents dengan aman, jadi tidak menggagalkan babnya. */
@@ -692,12 +711,14 @@ export function applyCmsContent(entries: CmsContentEntry[]): string {
         });
       });
     if (chaptersValid && entry.chapters && worksheetValid) {
-      override.chapters = pruneChaptersForPublic(entry.chapters);
+      override.chapters = pruneChaptersForPublic(
+        sanitizeChapters(entry.chapters),
+      );
     }
     if (worksheetValid && entry.worksheet) {
       const worksheet: Record<number, WsGroup[]> = {};
       entry.worksheet.forEach((groups, chapterIdx) => {
-        worksheet[chapterIdx] = groups;
+        worksheet[chapterIdx] = sanitizeWorksheetGroups(groups);
       });
       override.worksheet = pruneWorksheetForPublic(worksheet);
     }
