@@ -9,15 +9,28 @@
  *     serverless; cukup menahan penyalahgunaan kasar & melindungi kuota).
  *   - Pertanyaan maks 1000 karakter, konteks opsional maks 2000 karakter
  *     dan diperlakukan sebagai data tak tepercaya (bukan instruksi).
- *   - Otak tetap server-side: provider dari settings.ai_providers dan
- *     persona dari settings.agent_config dibaca service key; API key,
- *     provider, dan model TIDAK pernah dikembalikan ke publik.
+ *   - Otak tetap server-side: provider dari settings.ai_providers,
+ *     persona+pengetahuan dari settings.mitra_assistant_config, dan
+ *     daftar produk katalog Supabase (products tampil) dibaca service
+ *     key tiap pertanyaan; hanya produk di daftar itu yang boleh
+ *     disebut, jawaban teks polos tanpa markdown. API key, provider,
+ *     dan model TIDAK pernah dikembalikan ke publik.
  *
- * Body: { question: string, context?: string }  (alias: pertanyaan/konteks)
- * Balas: { ok: true, answer } | { ok: false, error, message }
+ * Kontrak (khusus Asisten Mitra, konfigurasi sendiri — tidak memakai
+ * config Asisten Ide Bisnis/Agent AI):
+ *   Tabel/field config: public.settings key `mitra_assistant_config`,
+ *     value jsonb {persona (gaya, maks 1000), knowledge (fakta
+ *     pendukung, maks 6000), updated_at?} — modul api/_assistant-config.js.
+ *   Katalog: public.products visible=true, dimuat server-side tiap
+ *     pertanyaan; hanya produk dijual di daftar yang direkomendasikan.
+ *   Body: { question: string, context?: string } (alias: pertanyaan/konteks),
+ *     question maks 1000 karakter, context maks 2000 karakter tak tepercaya.
+ *   Balas: { ok: true, answer } | { ok: false, error, message }.
+ *     `answer` wajib TEKS POLOS tanpa markdown (prompt melarang +
+ *     plainTextAnswer() melucuti sesudah model menjawab).
  * =============================================================================
  */
-import { askAssistant } from './_ai-core.js';
+import { askAssistant, loadMitraAssistantConfig } from './_ai-core.js';
 
 export const MAX_QUESTION_CHARS = 1000;
 export const MAX_CONTEXT_CHARS = 2000;
@@ -90,20 +103,6 @@ function corsHeaders(origin) {
   };
 }
 
-async function loadPersona(supabaseUrl, serviceKey) {
-  try {
-    const r = await fetch(`${supabaseUrl}/rest/v1/settings?key=eq.agent_config&select=value&limit=1`, {
-      headers: { apikey: serviceKey, Authorization: `Bearer ${serviceKey}` },
-      signal: AbortSignal.timeout(10_000),
-    });
-    if (!r.ok) return '';
-    const rows = await r.json().catch(() => []);
-    let v = rows?.[0]?.value;
-    if (typeof v === 'string') { try { v = JSON.parse(v); } catch { v = null; } }
-    return String(v?.persona || '');
-  } catch { return ''; /* persona opsional */ }
-}
-
 /**
  * Inti endpoint, terpisah dari req/res agar server dev lokal (server.js)
  * memakai logika yang sama persis.
@@ -159,8 +158,8 @@ export async function handleAiAsisten({ method, origin, ip, body, env = process.
   }
 
   try {
-    const persona = await loadPersona(supabaseUrl, serviceKey);
-    const out = await askAssistant({ supabaseUrl, serviceKey, question, context, persona });
+    const cfg = await loadMitraAssistantConfig(supabaseUrl, serviceKey);
+    const out = await askAssistant({ supabaseUrl, serviceKey, question, context, persona: cfg.persona, knowledge: cfg.knowledge, assistant: 'mitra' });
     if (!out.ok) {
       const status = out.error === 'no_provider' ? 503 : 502;
       return { status, headers, json: { ok: false, error: 'assistant_unavailable', message: 'Asisten AI sedang tidak bisa menjawab. Coba lagi nanti atau hubungi admin Kasir Solo.' } };
