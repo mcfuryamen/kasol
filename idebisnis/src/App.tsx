@@ -7513,7 +7513,7 @@ function Learn({
    beravatar 3D khas Kasol, panel bottom-sheet di HP (di atas
    bottom nav, tidak menutupnya) dan panel kanan di desktop.
    Kepala panel padat: chip bab + sisa kuota sebaris, chip
-   worksheet di bawahnya; pertanyaan cepat mengikuti bab;
+   worksheet di bawahnya; rekomendasi chat akordeon mengikuti bab + riwayat;
    jawaban AI berangkat dari isi bab/blueprint aktif lewat aksi
    server mentorAsk (gateway AI Control, bukan jawaban statis).
    Tombol aksi di
@@ -7601,6 +7601,135 @@ function MentorQuotaChip({
         ? `Sisa kuota ${quota.remaining}/${quota.total}${low ? " · mendekati limit" : ""}`
         : "Kuota nempel Akun Kasol"}
     </span>
+  );
+}
+
+
+/* Rekomendasi chat (keputusan pemilik 2026-12-15): tombol kecil
+   akordeon di atas kotak ketik, bukan daftar pertanyaan yang
+   selalu tampil memenuhi panel. Tertutup secara bawaan; ketuk
+   untuk membuka, pilih satu rekomendasi langsung terkirim dan
+   akordeon menutup lagi. Isinya relevan riwayat: pertanyaan
+   lanjutan dari jawaban terakhir lebih dulu, lalu turunan topik
+   obrolan terakhir, lalu pertanyaan cepat halaman/bab yang
+   belum pernah ditanyakan — yang sudah ditanyakan tidak
+   ditawarkan ulang. */
+type ChatRecoItem = { label: string; mode?: MentorMode };
+
+function relevantChatRecommendations(
+  base: ChatRecoItem[],
+  messages: MentorMsg[],
+): ChatRecoItem[] {
+  const normalize = (text: string) =>
+    text.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+  const asked = new Set(
+    messages.filter((msg) => msg.role === "user").map((msg) => normalize(msg.text)),
+  );
+  const seen = new Set<string>();
+  const items: ChatRecoItem[] = [];
+  const push = (label: string, mode?: MentorMode) => {
+    const clean = cleanPlaceholderText(label).trim();
+    const key = normalize(clean);
+    if (!clean || !key || asked.has(key) || seen.has(key)) return;
+    seen.add(key);
+    items.push({ label: clean, mode });
+  };
+
+  const lastMentor = [...messages].reverse().find((msg) => msg.role === "mentor");
+  const lastUser = [...messages].reverse().find((msg) => msg.role === "user");
+  /* Pertanyaan lanjutan buatan AI dari jawaban terakhir adalah
+     yang paling relevan dengan riwayat — tampilkan lebih dulu. */
+  for (const followUp of lastMentor?.followUps ?? []) push(followUp, "tanya");
+
+  if (lastMentor && lastUser) {
+    const topic = `${lastUser.text} ${lastMentor.text}`.toLowerCase();
+    if (/(modal|bep|margin|hpp|balik modal|untung)/.test(topic)) {
+      push("Bantu hitung skenario modal paling kecil untuk kondisiku", "tanya");
+    } else if (/(paket|harga|template|sop|dokumen)/.test(topic)) {
+      push("Paket mana yang paling pas untuk kondisiku, dan kenapa?", "tanya");
+    } else if (/(bayar|checkout|qris|transfer|bukti|pesanan|verifikasi)/.test(topic)) {
+      push("Sesudah bayar, langkahku berikutnya apa saja?", "tanya");
+    } else if (/(worksheet|checklist|kolom|isian)/.test(topic)) {
+      push("Bantu aku mengisi bagian yang masih kosong dari obrolan ini", "worksheet");
+    }
+    push("Beri contoh nyata dari jawaban terakhirmu untuk kondisiku", "tanya");
+    push("Apa langkah pertama yang harus kulakukan dari jawaban terakhirmu?", "tanya");
+    push("Apa risiko atau kesalahan yang harus kuhindari soal ini?", "tanya");
+    push("Ringkas jawaban terakhirmu jadi checklist singkat", "tanya");
+  }
+
+  for (const item of base) push(item.label, item.mode);
+  return items.slice(0, 4);
+}
+
+function ChatRecommendations({
+  id,
+  items,
+  note,
+  disabled,
+  onPick,
+}: {
+  id: string;
+  items: ChatRecoItem[];
+  note: string;
+  disabled: boolean;
+  onPick: (item: ChatRecoItem) => void;
+}) {
+  const [open, setOpen] = useState(false);
+  /* Jawaban baru masuk / lagi mikir: akordeon menutup supaya
+     rekomendasi segar tidak tampil setengah terbuka. */
+  const signature = items.map((item) => item.label).join("|");
+  useEffect(() => {
+    setOpen(false);
+  }, [signature, disabled]);
+  if (items.length === 0) return null;
+  return (
+    <div className="mentor-reco">
+      <button
+        type="button"
+        className="mentor-reco-toggle"
+        aria-expanded={open}
+        aria-controls={id}
+        disabled={disabled}
+        onClick={() => setOpen((value) => !value)}
+      >
+        <span className="mentor-reco-spark" aria-hidden="true">✦</span>
+        Rekomendasi chat
+        <span className="mentor-reco-count" aria-label={`${items.length} rekomendasi`}>
+          {items.length}
+        </span>
+        <span
+          className={`mentor-reco-chevron${open ? " open" : ""}`}
+          aria-hidden="true"
+        >
+          ⌄
+        </span>
+      </button>
+      {open && (
+        <div
+          id={id}
+          className="mentor-reco-body"
+          role="group"
+          aria-label="Rekomendasi pertanyaan chat"
+        >
+          <p className="mentor-reco-note">{note}</p>
+          {items.map((item) => (
+            <button
+              key={item.label}
+              type="button"
+              className="mentor-quick-btn mentor-reco-btn"
+              disabled={disabled}
+              onClick={() => {
+                setOpen(false);
+                onPick(item);
+              }}
+            >
+              {item.label}
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
   );
 }
 
@@ -7928,6 +8057,7 @@ function MentorAI({
           },
         ]),
   ].slice(0, 4);
+  const recommendations = relevantChatRecommendations(quickQuestions, messages);
 
   const lastMentorId = [...messages]
     .reverse()
@@ -8151,8 +8281,8 @@ function MentorAI({
                 <p>
                   Halo{account ? `, ${account.name.split(" ")[0]}` : ""}! Aku
                   menemani <b>Bab {chapter + 1} · {cur.title}</b> blueprint{" "}
-                  {b.title}. Tanya apa saja soal bab ini, atau ketuk
-                  pertanyaan cepat di bawah.
+                  {b.title}. Tanya apa saja soal bab ini, atau buka
+                  Rekomendasi chat di bawah.
                 </p>
                 <p className="mentor-empty-sub">
                   Tiap pertanyaan memakai 1 kuota
@@ -8166,25 +8296,6 @@ function MentorAI({
               </div>
             ) : null}
 
-            {messages.length === 0 && canAsk && (
-              <div
-                className="mentor-quick"
-                role="group"
-                aria-label={`Pertanyaan cepat Bab ${chapter + 1}`}
-              >
-                {quickQuestions.map((quick) => (
-                  <button
-                    key={quick.label}
-                    type="button"
-                    className="mentor-quick-btn"
-                    disabled={!canAsk || ask.isPending}
-                    onClick={() => send(quick.label, quick.mode)}
-                  >
-                    {quick.label}
-                  </button>
-                ))}
-              </div>
-            )}
 
             <div className="mentor-messages" role="log" aria-live="polite" aria-label="Percakapan dengan Mentor Kasol">
               {messages.map((msg) =>
@@ -8514,25 +8625,6 @@ function MentorAI({
                             <small>1 kuota</small>
                           </button>
                         </div>
-                        {msg.followUps && msg.followUps.length > 0 && (
-                          <div
-                            className="mentor-quick mentor-followups"
-                            role="group"
-                            aria-label="Pertanyaan lanjutan dari Mentor"
-                          >
-                            {msg.followUps.map((followUp) => (
-                              <button
-                                key={followUp}
-                                type="button"
-                                className="mentor-quick-btn"
-                                disabled={!canAsk || ask.isPending}
-                                onClick={() => send(followUp, "tanya")}
-                              >
-                                {followUp}
-                              </button>
-                            ))}
-                          </div>
-                        )}
                       </>
                     )}
                   </div>
@@ -8568,6 +8660,19 @@ function MentorAI({
               </div>
             )}
           </div>
+          {canAsk && (
+            <ChatRecommendations
+              id="mentor-recommendations"
+              items={recommendations}
+              note={
+                messages.length > 0
+                  ? "Berdasarkan obrolan terakhirmu di bab ini"
+                  : `Sesuai Bab ${chapter + 1} · ${cur.title}`
+              }
+              disabled={!canAsk || ask.isPending}
+              onPick={(item) => send(item.label, item.mode ?? "tanya")}
+            />
+          )}
           <form
             className="mentor-form"
             onSubmit={(e) => {
@@ -8674,7 +8779,15 @@ function assistantPageContext(args: {
       .map((pkg) => {
         const rawPrice = entry?.packages[pkg.id].price ?? null;
         const price = rawPrice !== null && rawPrice > 0 ? rawPrice : null;
-        return `${packageNameFor(entry, pkg.id)}: ${price !== null ? rupiah(price) : "harga belum tampil"}`;
+        /* Gratis hanya penanda eksplisit free=true paket Blueprint
+           Saja; harga kosong lain = belum tercantum, bukan gratis. */
+        const label =
+          price !== null
+            ? rupiah(price)
+            : pkg.id === "blueprint" && entry && isFreeBlueprint(entry)
+              ? "Gratis"
+              : "harga belum tercantum";
+        return `${packageNameFor(entry, pkg.id)}: ${label}`;
       })
       .join("; ");
   };
@@ -8693,14 +8806,22 @@ function assistantPageContext(args: {
       `paket: ${priceLine(b)}`,
     ].join(" | ");
   };
+  /* Daftar katalog untuk Asisten fail-closed: hanya blueprint
+     yang entri katalog Supabase-nya Tayang + Tampil + Aktif.
+     Blueprint bawaan/dinamis tanpa entri dijual tidak disebut
+     sama sekali; katalog kosong/gagal = jangan menyebut nama
+     blueprint spesifik (pagar tidak mengarang). */
+  const sellableBlueprints = allBlueprints().filter(
+    (b) => entryFor(b.slug) !== null,
+  );
   const catalogLines = !args.catalogReady
     ? [
-        "Harga katalog sedang dimuat; jangan menyebut angka harga paket, arahkan pengguna melihat halaman detail blueprint.",
+        "Katalog sedang dimuat; jangan menyebut nama blueprint atau angka harga paket apa pun, arahkan pengguna melihat katalog resmi.",
       ]
-    : args.catalogReachable
-      ? allBlueprints().map(blueprintLine)
+    : args.catalogReachable && sellableBlueprints.length > 0
+      ? sellableBlueprints.map(blueprintLine)
       : [
-          "Harga katalog belum bisa dimuat saat ini; jangan menyebut angka harga paket, arahkan pengguna melihat halaman detail blueprint.",
+          "Katalog belum bisa dimuat atau kosong saat ini; jangan menyebut nama blueprint atau angka harga paket apa pun, arahkan pengguna melihat katalog resmi.",
         ];
   const generalLines = [
     "Preview gratis: Bab 1-2 tiap blueprint bisa dibaca sebelum membayar, plus satu dokumen pertama tiap blueprint sebagai contoh Template SOP. Sesudah pembayaran terverifikasi semua materi bab terbuka dibaca; checklist dan worksheet dikerjakan berurutan.",
@@ -8733,7 +8854,7 @@ function assistantPageContext(args: {
         "Katalog Ide",
         "Katalog Ide",
         `${allBlueprints().length} blueprint · bandingkan maks 3`,
-        `Halo${firstName}! Aku Asisten Ide Bisnis. Lagi lihat katalog — tanya blueprint mana yang cocok dengan modal dan tempatmu, atau ketuk pertanyaan cepat di bawah.`,
+        `Halo${firstName}! Aku Asisten Ide Bisnis. Lagi lihat katalog — tanya blueprint mana yang cocok dengan modal dan tempatmu, atau buka Rekomendasi chat di bawah.`,
         [
           "Modal saya terbatas, blueprint mana yang paling cocok mulai dari rumah?",
           "Blueprint mana yang estimasi modalnya paling kecil?",
@@ -8749,7 +8870,7 @@ function assistantPageContext(args: {
         `Detail ${b.title}`,
         b.title,
         `${b.category} · ${chapters} bab · modal ${modalLabel(b)}`,
-        `Halo${firstName}! Kamu lagi lihat ${b.title}. Tanya soal kecocokan, estimasi, atau beda paketnya — atau ketuk pertanyaan cepat di bawah.`,
+        `Halo${firstName}! Kamu lagi lihat ${b.title}. Tanya soal kecocokan, estimasi, atau beda paketnya — atau buka Rekomendasi chat di bawah.`,
         [
           `${b.title} cocok untuk pemula yang belum pernah usaha?`,
           isPackageHidden(entryFor(b.slug), "blueprint_app")
@@ -8771,7 +8892,7 @@ function assistantPageContext(args: {
         `Template SOP ${b.title}`,
         `Template SOP · ${b.title}`,
         `${templateCountFor(b.slug)} dokumen · contoh pertama terbuka`,
-        `Halo${firstName}! Kamu lagi lihat Template SOP ${b.title}. Tanya isi dokumennya atau paket yang membukanya — atau ketuk pertanyaan cepat di bawah.`,
+        `Halo${firstName}! Kamu lagi lihat Template SOP ${b.title}. Tanya isi dokumennya atau paket yang membukanya — atau buka Rekomendasi chat di bawah.`,
         [
           "Dokumen Template SOP ini isinya apa saja?",
           "Paket apa yang membuka semua dokumen Template SOP?",
@@ -8795,7 +8916,7 @@ function assistantPageContext(args: {
         `Checkout ${b.title}`,
         `Checkout · ${b.title}`,
         `Paket ${checkoutPkgName}`,
-        `Halo${firstName}! Kamu lagi checkout ${b.title} paket ${checkoutPkgName}. Tanya cara bayar atau langkah sesudahnya — atau ketuk pertanyaan cepat di bawah.`,
+        `Halo${firstName}! Kamu lagi checkout ${b.title} paket ${checkoutPkgName}. Tanya cara bayar atau langkah sesudahnya — atau buka Rekomendasi chat di bawah.`,
         [
           "Cara bayarnya bagaimana, QRIS atau transfer?",
           "Bukti bayar diupload di mana dan formatnya apa?",
@@ -8828,7 +8949,7 @@ function assistantPageContext(args: {
         /* Chip hitungan pesanan/terverifikasi di Blueprint Saya
            dihapus (keputusan pemilik 2026-12-13). */
         "",
-        `Halo${firstName}! Ini halaman Blueprint Saya. Tanya soal pesanan, bukti bayar, atau lanjut belajar — atau ketuk pertanyaan cepat di bawah.`,
+        `Halo${firstName}! Ini halaman Blueprint Saya. Tanya soal pesanan, bukti bayar, atau lanjut belajar — atau buka Rekomendasi chat di bawah.`,
         [
           "Status pesanan saya bagaimana dan aksesnya kapan terbuka?",
           "Bukti bayar saya upload di mana?",
@@ -8843,7 +8964,7 @@ function assistantPageContext(args: {
         "FAQ",
         "FAQ Ide Bisnis",
         "Paket · bayar · refund · belajar",
-        `Halo${firstName}! Lagi baca FAQ — tanya apa saja soal paket, pembayaran, refund, atau belajar, atau ketuk pertanyaan cepat di bawah.`,
+        `Halo${firstName}! Lagi baca FAQ — tanya apa saja soal paket, pembayaran, refund, atau belajar, atau buka Rekomendasi chat di bawah.`,
         [
           "Kalau ternyata tidak cocok, bisa refund?",
           "Saya gaptek dan belum pernah usaha, bisa ikut?",
@@ -8879,7 +9000,7 @@ function assistantPageContext(args: {
         "Beranda Ide Bisnis",
         "Beranda Ide Bisnis",
         "Katalog blueprint · preview gratis Bab 1–2",
-        `Halo${firstName}! Aku Asisten Ide Bisnis. Tanya blueprint mana yang cocok untukmu, beda paketnya, atau cara belinya — atau ketuk pertanyaan cepat di bawah.`,
+        `Halo${firstName}! Aku Asisten Ide Bisnis. Tanya blueprint mana yang cocok untukmu, beda paketnya, atau cara belinya — atau buka Rekomendasi chat di bawah.`,
         [
           "Saya baru mau mulai usaha dari rumah, blueprint mana yang cocok?",
           "Apa beda paket Blueprint Saja, +Aplikasi, dan +Template?",
@@ -9020,6 +9141,10 @@ function AssistantAI({
   const lastAssistantId = [...messages]
     .reverse()
     .find((msg) => msg.role === "mentor")?.id;
+  const recommendations = relevantChatRecommendations(
+    context.quickQuestions.map((label) => ({ label })),
+    messages,
+  );
   const closePanel = () => {
     setOpen(false);
     window.requestAnimationFrame(() => fabRef.current?.focus());
@@ -9173,25 +9298,6 @@ function AssistantAI({
               </div>
             ) : null}
 
-            {messages.length === 0 && canAsk && (
-              <div
-                className="mentor-quick"
-                role="group"
-                aria-label={`Pertanyaan cepat ${context.pageLabel}`}
-              >
-                {context.quickQuestions.map((quick) => (
-                  <button
-                    key={quick}
-                    type="button"
-                    className="mentor-quick-btn"
-                    disabled={!canAsk || ask.isPending}
-                    onClick={() => send(quick)}
-                  >
-                    {quick}
-                  </button>
-                ))}
-              </div>
-            )}
 
             <div
               className="mentor-messages"
@@ -9233,25 +9339,6 @@ function AssistantAI({
                             <small>1 kuota</small>
                           </button>
                         </div>
-                        {msg.followUps && msg.followUps.length > 0 && (
-                          <div
-                            className="mentor-quick mentor-followups"
-                            role="group"
-                            aria-label="Pertanyaan lanjutan dari Asisten"
-                          >
-                            {msg.followUps.map((followUp) => (
-                              <button
-                                key={followUp}
-                                type="button"
-                                className="mentor-quick-btn"
-                                disabled={!canAsk || ask.isPending}
-                                onClick={() => send(followUp)}
-                              >
-                                {followUp}
-                              </button>
-                            ))}
-                          </div>
-                        )}
                       </>
                     )}
                   </div>
@@ -9289,6 +9376,19 @@ function AssistantAI({
               </div>
             )}
           </div>
+          {canAsk && (
+            <ChatRecommendations
+              id="assistant-recommendations"
+              items={recommendations}
+              note={
+                messages.length > 0
+                  ? "Berdasarkan obrolan terakhirmu"
+                  : `Sesuai halaman ${context.pageLabel}`
+              }
+              disabled={!canAsk || ask.isPending}
+              onPick={(item) => send(item.label)}
+            />
+          )}
           <form
             className="mentor-form"
             onSubmit={(e) => {

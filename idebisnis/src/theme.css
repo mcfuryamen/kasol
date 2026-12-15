@@ -5878,3 +5878,64 @@ h1.sec, h3.sec { font-size: clamp(20px, 2.3vw, 26px); margin: 8px 0 6px; }
     padding-bottom: calc(11px + env(safe-area-inset-bottom, 0px));
   }
 }
+
+/* Rekomendasi chat akordeon (keputusan pemilik 2026-12-15):
+   tombol kecil di atas kotak ketik Asisten/Mentor, tertutup
+   secara bawaan supaya panel tidak penuh daftar pertanyaan.
+   Isi akordeon relevan riwayat obrolan (logika di App.tsx
+   relevantChatRecommendations). */
+.mentor-reco {
+  flex: 0 0 auto;
+  padding: 8px 14px 0;
+  display: grid;
+  justify-items: start;
+  gap: 7px;
+}
+.mentor-reco-toggle {
+  display: inline-flex; align-items: center; gap: 6px;
+  min-height: 34px; padding: 5px 11px;
+  border-radius: 999px; cursor: pointer; font-family: inherit;
+  border: 1px solid var(--accent); background: var(--soft);
+  color: var(--accent-ink);
+  font-size: 12.5px; font-weight: 800; line-height: 1.3;
+}
+.mentor-reco-toggle:hover:not(:disabled) { background: var(--soft2); }
+.mentor-reco-toggle:disabled { opacity: .55; cursor: default; }
+.mentor-reco-toggle:focus-visible,
+.mentor-reco-btn:focus-visible {
+  outline: 2px solid var(--accent-ink); outline-offset: 2px;
+}
+.mentor-reco-spark { color: var(--cta); font-size: 13px; line-height: 1; }
+.mentor-reco-count {
+  min-width: 19px; height: 19px; padding: 0 5px; border-radius: 999px;
+  display: inline-grid; place-items: center;
+  background: var(--accent); color: var(--on-accent);
+  font-size: 11px; font-weight: 800; line-height: 1;
+}
+.mentor-reco-chevron {
+  font-size: 15px; line-height: 1; font-weight: 800;
+  transition: transform .18s ease;
+}
+.mentor-reco-chevron.open { transform: rotate(180deg); }
+.mentor-reco-body {
+  justify-self: stretch;
+  display: grid; gap: 7px;
+  max-height: 38dvh; overflow-y: auto;
+  animation: mentor-reco-in .18s ease;
+}
+@keyframes mentor-reco-in {
+  from { opacity: 0; transform: translateY(5px); }
+  to { opacity: 1; transform: none; }
+}
+.mentor-reco-note {
+  margin: 0; color: var(--muted);
+  font-size: 11.5px; font-weight: 700; line-height: 1.45;
+}
+.mentor-reco-btn {
+  min-height: 40px; padding: 9px 11px;
+  font-size: 12.5px; line-height: 1.45; border-radius: 13px;
+}
+@media (prefers-reduced-motion: reduce) {
+  .mentor-reco-body { animation: none; }
+  .mentor-reco-chevron { transition: none; }
+}
