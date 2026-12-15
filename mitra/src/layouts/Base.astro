@@ -115,7 +115,7 @@ const ogImage = new URL('/icon-512.png', Astro.site);
             <span class="asisten-avatar"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v2"/><circle cx="12" cy="2.4" r="1" fill="currentColor" stroke="none"/><path d="M9.2 4.6 7 3.2v2.6zM14.8 4.6 17 3.2v2.6z" fill="currentColor" stroke="none"/><rect x="4.5" y="6" width="15" height="12" rx="4"/><path d="M4.5 11H3M21 11h-1.5"/><circle cx="9.3" cy="11.4" r="1.15" fill="currentColor" stroke="none"/><circle cx="14.7" cy="11.4" r="1.15" fill="currentColor" stroke="none"/><path d="M7.6 9.6 6.8 8.9M16.4 9.6l.8-.7"/><path d="M9.8 15c.7.7 3.7.7 4.4 0"/><circle cx="7.2" cy="14" r=".9" fill="currentColor" stroke="none" opacity=".45"/><circle cx="16.8" cy="14" r=".9" fill="currentColor" stroke="none" opacity=".45"/></svg><i class="asisten-online" aria-hidden="true"></i></span>
             <div class="asisten-head-text">
               <strong>Asisten Mitra</strong>
-              <small>Tanya soal program, tier, dan pencairan</small>
+              <small>Siap bantu soal program, fee, dan aplikasi</small>
             </div>
             <button class="asisten-close" id="asistenClose" type="button" aria-label="Tutup asisten">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><line x1="18" y1="6" x2="6" y2="18"/><line x1="6" y1="6" x2="18" y2="18"/></svg>
@@ -182,6 +182,13 @@ const ogImage = new URL('/icon-512.png', Astro.site);
         { k: ['lisensi', 'aktivasi', 'kode aktivasi', 'perangkat'], a: 'Aplikasi dan lisensimu tampil di menu Aplikasi pada dashboard sesudah masuk. Dari sana kamu juga bisa membuat kode aktivasi untuk menghubungkan perangkat ke akunmu.' },
         { k: ['beli', 'harga', 'order', 'pesan'], a: 'Harga dan tautan beli tiap aplikasi ada di katalog, dipisah antara yang sudah tayang dan yang masih dalam pengembangan. Jangan lupa, pakai kode referral mitra untuk diskon 5% pembelian pertama.', link: ['Lihat katalog', '/katalog'] },
         { k: ['akun kasol', 'satu akun', 'login aplikasi'], a: 'Satu Akun Kasol (nama lengkap, nomor WhatsApp, PIN) dipakai masuk ke semua aplikasi Kasir Solo. Nama usaha diisi di masing-masing aplikasi, bukan di nama akun.' },
+        { k: ['atribusi', 'link referral', 'tautan referral', '30 hari'], a: 'Pengunjung yang datang lewat tautan referralmu otomatis membawa kodemu sampai pembayaran, berlaku 30 hari dan klik terakhir yang dipakai. Diskon 5% hanya pembelian pertama, fee kamu tetap jalan di pembelian berikutnya selama atribusi masih berlaku.' },
+        { k: ['kode unik', '3 digit', 'tiga digit'], a: 'Pada produk yang memakai kode unik pembayaran, nominal bayar ditambah kode unik 3 digit di belakangnya. Sesudah pembayaran terverifikasi, nilai kode unik itu kembali ke saldo akun pembeli.' },
+        { k: ['bagikan', 'share', 'sebarkan'], a: 'Di katalog, tombol Bagikan pada aplikasi yang sudah tayang membagikan tautan produk itu lengkap dengan kode referralmu, jadi relasimu langsung terhubung ke kodemu.', link: ['Lihat katalog', '/katalog'] },
+        { k: ['request', 'tidak ada aplikasinya', 'butuh aplikasi', 'cari aplikasi'], a: 'Kalau kebutuhanmu belum ada di katalog, pakai tombol Request produk/layanan di bawah katalog. Ceritakan kebutuhanmu, tim Kasir Solo akan menindaklanjutinya.', link: ['Lihat katalog', '/katalog'] },
+        { k: ['tpa', 'tpq', 'ngaji'], a: 'Manajemen TPA/TPQ membantu pengelola TPA mencatat santri, iuran, dan kegiatan. Status tayang dan detailnya mengikuti katalog.', link: ['Lihat katalog', '/katalog'] },
+        { k: ['bengkel', 'sparepart'], a: 'Bengkel + Sparepart untuk usaha bengkel: servis, suku cadang, stok, dan tagihan. Status tayang dan detailnya mengikuti katalog.', link: ['Lihat katalog', '/katalog'] },
+        { k: ['saldo', 'dompet'], a: 'Saldo fee kamu tampil di menu Dompet dashboard. Bisa dicairkan tunai minimal Rp100.000 sesuai jadwal, atau dipakai membeli lisensi.' },
         { k: ['offline', 'internet', 'tanpa internet'], a: 'Sebagian aplikasi Kasir Solo dirancang bisa jalan offline untuk transaksi harian, sebagian berbasis cloud untuk sinkronisasi. Keterangan tiap aplikasi ada di katalog dan halaman aplikasinya.' },
       ];
       function aSay(text: string, me = false, link?: [string, string]) {
@@ -257,7 +264,7 @@ const ogImage = new URL('/icon-512.png', Astro.site);
         }
         // Sapaan
         if (/^(halo|hai|hei|selamat (pagi|siang|sore|malam)|pagi|siang|sore|malam|assalamu)/.test(s)) {
-          aSay('Halo juga! Mau tanya soal tier fee, pencairan, kode referral, atau aplikasi Kasir Solo yang mana?');
+          aSay('Halo juga! Senang bisa bantu. Kamu tertarik jadi mitra, atau lagi cari aplikasi buat usaha? Sebutkan jenis usahanya, biar kurekomendasikan yang pas.');
           return;
         }
         // Hitung fee: jumlah item + rata-rata harga (Rp500.000 / 500 ribu / 1,5 juta)
@@ -320,11 +327,11 @@ const ogImage = new URL('/icon-512.png', Astro.site);
         const found = skor[0]?.n > 0 ? skor[0].e : undefined;
         if (found) { aTopik = found.k[0]; aSay(found.a, false, found.link); }
         else if (aTopik && /(itu|tadi|lanjut|terus|gimana|bagaimana)/.test(s)) aSay('Soal ' + aTopik + ' tadi: detail lengkapnya ada di FAQ. Kalau maksudmu beda, sebutkan kata kuncinya ya, misalnya fee, cair, atau kode.', false, ['Lihat FAQ', '/faq']);
-        else aSay('Aku belum nemu jawabannya dari data program. Coba tanya soal tier, fee, pencairan, kode referral, atau nama aplikasinya — atau lihat FAQ dan hubungi admin Kasir Solo.', false, ['Lihat FAQ', '/faq']);
+        else aSay('Hmm, yang itu belum ada di dataku, aku nggak mau mengarang. Boleh ceritakan sedikit lagi maksudmu? Atau tanya soal fee, pencairan, kode referral, dan aplikasi — itu kubantu sampai jelas. Kalau tetap buntu, admin Kasir Solo siap bantu.', false, ['Lihat FAQ', '/faq']);
       }
       if (aBtn && aPanel) {
         let greeted = false;
-        const chips = ['Cara jadi mitra', 'Tier & fee', 'Kapan bisa cair?', 'Aplikasi apa saja?'];
+        const chips = ['Cara jadi mitra', 'Hitung fee saya', 'Aplikasi buat usaha saya', 'Kapan bisa cair?'];
         chips.forEach((c) => {
           const b = document.createElement('button');
           b.type = 'button'; b.textContent = c;
@@ -334,7 +341,7 @@ const ogImage = new URL('/icon-512.png', Astro.site);
         const toggle = (open: boolean) => {
           aPanel.hidden = !open;
           aBtn.setAttribute('aria-expanded', String(open));
-          if (open && !greeted) { greeted = true; aSay('Halo! Aku Asisten Mitra. Tanya soal program, tier fee, atau pencairan — atau pilih pertanyaan cepat di bawah.'); }
+          if (open && !greeted) { greeted = true; aSay('Halo, selamat datang di Program Mitra Kasir Solo! Aku siap bantu. Kamu mau cari penghasilan tambahan dari rekomendasi aplikasi, atau lagi cari aplikasi buat usahamu? Ceritakan saja, nanti kuarahkan yang paling cocok.'); }
           if (open) aText?.focus();
         };
         aBtn.addEventListener('click', () => toggle(aPanel.hidden));
