@@ -9,9 +9,17 @@
 //     { action: 'validate_promo', blueprint_key, package_key, promo_code }
 //     { action: 'validate_referral', blueprint_key, package_key,
 //       referral_code, promo_code? }
-//     { action: 'create', blueprint_key, package_key, payment_method,
+//     { action: 'reserve_unique_code', blueprint_key, package_key,
+//       referral_code?, promo_code?, reservation_id?, claim_token? }
+//       (tanpa sesi Akun Kasol = reservasi anon sebelum masuk:
+//        claim_token + device_signal wajib, nominal harga katalog;
+//        sesudah masuk token yang sama menempelkan kode ke akun)
+//     { action: 'set_payment_method', order_id, payment_method }
+//     { action: 'create', blueprint_key, package_key,
 //       referral_code?, note?, promo_code?, idempotency_key?,
-//       device_signal? }
+//       device_signal?, reservation_id? }  (metode bayar dipilih
+//       sesudah pesanan dibuat lewat set_payment_method)
+//     { action: 'referral_stats' }
 //     { action: 'list' }
 //     { action: 'upload_proof', order_id, proof_base64 }
 //     { action: 'proof_url', order_id }
@@ -41,10 +49,13 @@
 // - gid TIDAK pernah dipercaya dari body. JWT diverifikasi ke Supabase Auth,
 //   lalu gid/nama/WA diambil dari RPC account_my_profile memakai JWT sesi itu
 //   (current_global_identity_id: app_metadata.gid -> auth_user_id).
-// - Kode unik pembayaran 3 digit ditentukan trigger DB saat pesanan
-//   dibuat (unique_code 1..999, payable_amount = amount + kode,
-//   unik di antara pesanan aktif); sesudah admin memverifikasi,
-//   nilai kode unik dikreditkan trigger DB ke saldo akun pembeli.
+// - Kode unik pembayaran 3 digit direservasi server sebelum
+//   pesanan dibuat (reserve_unique_code, 15 menit) supaya
+//   Ringkasan checkout menampilkan total persis yang sama dengan
+//   pesanan; create v4 mengklaim reservasi itu di trigger DB.
+//   Client lama tanpa reservasi tetap dipilihkan kode trigger,
+//   menghindari pesanan aktif + reservasi aktif. Sesudah admin
+//   memverifikasi, nilai kode unik dikreditkan ke saldo akun.
 // - amount/slug/bundle dibaca server dari site_content.ide_bisnis_catalog;
 //   hanya blueprint status tampil + harga paket terisi yang bisa dipesan.
 // - ide_bisnis_orders tetap RLS default deny. Service role hanya di sini.
@@ -286,7 +297,7 @@ async function rateLimitOk(
   return res.data;
 }
 
-type CatalogPick = { entry: JsonRecord; price: number; bundleApp: string | null };
+type CatalogPick = { entry: JsonRecord; price: number; bundleApp: string | null; packageKey: string };
 
 async function catalogPick(
   blueprintKey: string,
@@ -303,31 +314,34 @@ async function catalogPick(
     ? entries.find((e) => e && typeof e === 'object' &&
         (e as JsonRecord).key === blueprintKey) as JsonRecord | undefined
     : undefined;
+  /* Blueprint tanpa aplikasi: klien lama/preview bisa mengirim
+     blueprint_app_template padahal paket kanonisnya
+     blueprint_template (katalog bahkan memuat dua key harga sama).
+     Normalisasi ke blueprint_template supaya reservasi/checkout
+     tidak ditolak not_available dan package_key pesanan kanonis. */
+  const bundleAppRaw = typeof entry?.bundleApp === 'string' &&
+      BUNDLE_APPS.has(entry.bundleApp) ? entry.bundleApp : null;
+  const effectivePackageKey = packageKey === 'blueprint_app_template' &&
+      !bundleAppRaw ? 'blueprint_template' : packageKey;
   const pkg = entry?.packages && typeof entry.packages === 'object'
-    ? (entry.packages as JsonRecord)[packageKey] as JsonRecord | undefined
+    ? (entry.packages as JsonRecord)[effectivePackageKey] as JsonRecord | undefined
     : undefined;
   const price = pkg?.price;
-  /* Tiga status eksplisit: tampil + visible=true + active=true
-     (alias isActive/is_active=true diterima sebagai penanda aktif
-     eksplisit). Field kosong/false menggugurkan — fallback
-     transisi dicabut sesudah backfill 40/40 (2026-12-14). */
-  if (!entry || entry.status !== 'tampil' || entry.visible !== true ||
-      !(entry.active === true || entry.isActive === true ||
-        entry.is_active === true) ||
+  /* Tiga status + transisi data lama: visible/active belum ada
+     tidak menggugurkan; false tegas menggugurkan. */
+  if (!entry || entry.status !== 'tampil' || entry.visible === false ||
       entry.active === false || entry.isActive === false ||
       entry.is_active === false ||
       typeof price !== 'number' || !Number.isInteger(price) || price <= 0 ||
       typeof entry.slug !== 'string' || !entry.slug) {
     return null;
   }
-  const bundleApp = typeof entry.bundleApp === 'string' && BUNDLE_APPS.has(entry.bundleApp)
-    ? entry.bundleApp
-    : null;
+  const bundleApp = bundleAppRaw;
   // Hanya paket +Aplikasi yang wajib punya aplikasi bundle. Paket
   // Blueprint + Template SOP sah tanpa aplikasi (harga paket di
   // katalog yang menentukan dijual/tidak, sudah dicek di atas).
-  if (APP_PACKAGES.has(packageKey) && !bundleApp) return null;
-  return { entry, price, bundleApp };
+  if (APP_PACKAGES.has(effectivePackageKey) && !bundleApp) return null;
+  return { entry, price, bundleApp, packageKey: effectivePackageKey };
 }
 
 const normalizePromoCode = (v: unknown) =>
@@ -349,13 +363,14 @@ async function validatePromo(
     if (!akunOk || !ipOk) return fail('rate_limited', 429, origin);
   }
   const blueprintKey = String(body.blueprint_key || '');
-  const packageKey = String(body.package_key || '');
+  let packageKey = String(body.package_key || '');
   const code = normalizePromoCode(body.promo_code);
   if (!BLUEPRINT_KEY_RE.test(blueprintKey) || !PACKAGE_KEYS.has(packageKey) || !code) {
     return fail('invalid_request', 400, origin);
   }
   const pick = await catalogPick(blueprintKey, packageKey);
   if (!pick) return fail('not_available', 409, origin);
+  packageKey = pick.packageKey;
 
   const q = new URLSearchParams({
     select: 'code,discount_type,discount_value,max_discount,min_amount,starts_at,ends_at,quota,per_account_limit,used_count,active,blueprint_keys,package_keys',
@@ -429,7 +444,7 @@ async function validateReferral(
   signals: RequestSignals,
 ): Promise<Response> {
   const blueprintKey = String(body.blueprint_key || '');
-  const packageKey = String(body.package_key || '');
+  let packageKey = String(body.package_key || '');
   const code = String(body.referral_code || '').trim().toUpperCase().slice(0, 64);
   if (!BLUEPRINT_KEY_RE.test(blueprintKey) || !PACKAGE_KEYS.has(packageKey) || !code) {
     return fail('invalid_request', 400, origin);
@@ -439,6 +454,7 @@ async function validateReferral(
   if (!ipOk) return fail('rate_limited', 429, origin);
   const pick = await catalogPick(blueprintKey, packageKey);
   if (!pick) return fail('not_available', 409, origin);
+  packageKey = pick.packageKey;
 
   let promoDiscount = 0;
   const promoCode = normalizePromoCode(body.promo_code);
@@ -494,6 +510,196 @@ async function validateReferral(
   }, 200, origin);
 }
 
+/** Reservasi kode unik untuk Ringkasan checkout: nominal final
+ *  dihitung server (katalog + promo/referral tervalidasi), kode
+ *  direservasi DB 15 menit dan diklaim create v4, jadi total
+ *  persis yang dilihat pembeli = total pesanan. Pesanan aktif
+ *  identik yang sudah ada dikembalikan kodenya (dedup create
+ *  akan mengembalikan pesanan yang sama). */
+const CLAIM_TOKEN_RE = /^[A-Za-z0-9_-]{32,128}$/;
+
+async function reserveUniqueCode(
+  body: JsonRecord,
+  gid: string | null,
+  origin: string | null,
+  signals: RequestSignals,
+): Promise<Response> {
+  const blueprintKey = String(body.blueprint_key || '');
+  let packageKey = String(body.package_key || '');
+  const referral = String(body.referral_code || '').trim().toUpperCase().slice(0, 64);
+  const promoCode = normalizePromoCode(body.promo_code);
+  const claimToken = typeof body.claim_token === 'string'
+    ? body.claim_token.trim() : '';
+  const claimReservationId = typeof body.reservation_id === 'string'
+    ? body.reservation_id.trim() : '';
+  if (!BLUEPRINT_KEY_RE.test(blueprintKey) || !PACKAGE_KEYS.has(packageKey) ||
+      (claimToken !== '' && !CLAIM_TOKEN_RE.test(claimToken))) {
+    return fail('invalid_request', 400, origin);
+  }
+  if (gid) {
+    const akunOk = await rateLimitOk(
+      `reserve:akun:${await hmacHex(`gid:${gid}`)}`, 60, 600);
+    if (!akunOk) return fail('rate_limited', 429, origin);
+  } else {
+    /* Anon sebelum masuk: token klaim + sinyal perangkat wajib,
+       rate limit lebih ketat per IP/perangkat supaya kode unik
+       tidak dikuras tanpa akun. */
+    if (!claimToken || !signals.deviceHash) {
+      return fail('invalid_request', 400, origin);
+    }
+    const deviceOk = await rateLimitOk(
+      `reserve:anon:device:${signals.deviceHash}`, 30, 600);
+    const ipOk = !signals.ipHash || await rateLimitOk(
+      `reserve:anon:ip:${signals.ipHash}`, 60, 600);
+    if (!deviceOk || !ipOk) return fail('rate_limited', 429, origin);
+  }
+  const ipOk = !signals.ipHash || await rateLimitOk(
+    `reserve:ip:${signals.ipHash}`, 240, 600);
+  if (!ipOk) return fail('rate_limited', 429, origin);
+
+  const pick = await catalogPick(blueprintKey, packageKey);
+  if (!pick) return fail('not_available', 409, origin);
+  packageKey = pick.packageKey;
+
+  if (!gid) {
+    /* Nominal anon = harga katalog; diskon promo/referral baru
+       dihitung sesudah masuk (nominal berubah = reservasi baru). */
+    const fingerprint = await sha256Hex(new TextEncoder().encode([
+      'anon', blueprintKey, packageKey, String(pick.price),
+    ].join('|')));
+    const rpc = await serviceRest(
+      '/rest/v1/rpc/ide_bisnis_reserve_unique_code_anon', {
+        method: 'POST',
+        body: JSON.stringify({
+          p_blueprint_key: blueprintKey,
+          p_package_key: packageKey,
+          p_amount: pick.price,
+          p_fingerprint: fingerprint,
+          p_claim_token_hash: await sha256Hex(
+            new TextEncoder().encode(claimToken)),
+          p_anon_owner_hash: signals.deviceHash || signals.ipHash,
+        }),
+      });
+    if (rpc.status !== 200 || !rpc.data || typeof rpc.data !== 'object') {
+      const msg = JSON.stringify(rpc.data || '');
+      if (msg.includes('unique_code_exhausted')) {
+        return fail('unique_code_exhausted', 409, origin);
+      }
+      console.error(`ide-bisnis-orders reserve anon gagal: HTTP ${rpc.status}`);
+      return fail('server_error', 500, origin);
+    }
+    return json({ ok: true, reservation: rpc.data }, 200, origin);
+  }
+
+  let finalAmount = pick.price;
+  if (referral) {
+    const res = await validateReferral(
+      { blueprint_key: blueprintKey, package_key: packageKey,
+        referral_code: referral,
+        ...(promoCode ? { promo_code: promoCode } : {}) },
+      gid, origin, signals);
+    if (res.status !== 200) return res;
+    const parsed = await res.json() as JsonRecord;
+    finalAmount = Number((parsed.referral as JsonRecord)?.final_amount);
+  } else if (promoCode) {
+    const res = await validatePromo(
+      { blueprint_key: blueprintKey, package_key: packageKey,
+        promo_code: promoCode },
+      gid, origin, signals, true);
+    if (res.status !== 200) return res;
+    const parsed = await res.json() as JsonRecord;
+    finalAmount = Number((parsed.promo as JsonRecord)?.final_amount);
+  }
+  if (!Number.isInteger(finalAmount) || finalAmount <= 0) {
+    return fail('server_error', 500, origin);
+  }
+
+  // Pesanan aktif identik: kode pesanan itu yang ditampilkan,
+  // karena create akan mengembalikan pesanan yang sama (dedup).
+  const q = new URLSearchParams({
+    select: 'unique_code,payable_amount,amount,promo_code,referral_code',
+    global_identity_id: `eq.${gid}`,
+    blueprint_key: `eq.${blueprintKey}`,
+    package_key: `eq.${packageKey}`,
+    amount_before_discount: `eq.${pick.price}`,
+    status: 'in.(menunggu_pembayaran,menunggu_verifikasi)',
+    order: 'created_at.desc',
+    limit: '20',
+  });
+  const existing = await serviceRest(`/rest/v1/ide_bisnis_orders?${q}`);
+  if (existing.status === 200 && Array.isArray(existing.data)) {
+    // Kriteria sama persis dedup v3 (promo+referral ikut), supaya
+    // kode yang ditampilkan benar-benar kode pesanan yang kembali.
+    const match = (existing.data as JsonRecord[]).find((row) =>
+      Number(row.amount) === finalAmount &&
+      Number(row.unique_code) > 0 &&
+      String(row.promo_code || '').toUpperCase() === promoCode &&
+      String(row.referral_code || '').toUpperCase() === referral);
+    if (match) {
+      return json({ ok: true, reservation: {
+        reservation_id: null,
+        existing_order: true,
+        unique_code: Number(match.unique_code),
+        amount: finalAmount,
+        payable_amount: Number(match.payable_amount) ||
+          finalAmount + Number(match.unique_code),
+        expires_at: null,
+      } }, 200, origin);
+    }
+  }
+
+  const fingerprint = await sha256Hex(new TextEncoder().encode([
+    blueprintKey, packageKey, referral, promoCode,
+    String(finalAmount),
+  ].join('|')));
+  /* Reservasi anon dari sebelum masuk: tempel ke akun ini dengan
+     token klaim yang sama, kode tidak berubah. Gagal tempel
+     (kedaluwarsa/nominal berubah karena diskon) = reservasi baru
+     di bawah, total baru tampil di ringkasan sebelum create. */
+  if (claimToken && claimReservationId &&
+      /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+        .test(claimReservationId)) {
+    const bind = await serviceRest(
+      '/rest/v1/rpc/ide_bisnis_bind_unique_reservation', {
+        method: 'POST',
+        body: JSON.stringify({
+          p_global_identity_id: gid,
+          p_reservation_id: claimReservationId,
+          p_claim_token_hash: await sha256Hex(
+            new TextEncoder().encode(claimToken)),
+          p_blueprint_key: blueprintKey,
+          p_package_key: packageKey,
+          p_amount: finalAmount,
+          p_fingerprint: fingerprint,
+        }),
+      });
+    if (bind.status === 200 && bind.data &&
+        typeof bind.data === 'object') {
+      return json({ ok: true, reservation: bind.data }, 200, origin);
+    }
+  }
+  const rpc = await serviceRest(
+    '/rest/v1/rpc/ide_bisnis_reserve_unique_code', {
+      method: 'POST',
+      body: JSON.stringify({
+        p_global_identity_id: gid,
+        p_blueprint_key: blueprintKey,
+        p_package_key: packageKey,
+        p_amount: finalAmount,
+        p_fingerprint: fingerprint,
+      }),
+    });
+  if (rpc.status !== 200 || !rpc.data || typeof rpc.data !== 'object') {
+    const msg = JSON.stringify(rpc.data || '');
+    if (msg.includes('unique_code_exhausted')) {
+      return fail('unique_code_exhausted', 409, origin);
+    }
+    console.error(`ide-bisnis-orders reserve gagal: HTTP ${rpc.status}`);
+    return fail('server_error', 500, origin);
+  }
+  return json({ ok: true, reservation: rpc.data }, 200, origin);
+}
+
 async function createOrder(
   body: JsonRecord,
   identity: { gid: string; nama: string; wa: string },
@@ -501,15 +707,33 @@ async function createOrder(
   signals: RequestSignals,
 ): Promise<Response> {
   const blueprintKey = String(body.blueprint_key || '');
-  const packageKey = String(body.package_key || '');
-  const paymentMethod = String(body.payment_method || '');
+  let packageKey = String(body.package_key || '');
+  // Metode bayar dipilih sesudah pesanan dibuat (keputusan nobi
+  // 2026-12-15): create tanpa payment_method = null di pesanan.
+  const paymentMethod = PAYMENT_METHODS.has(String(body.payment_method || ''))
+    ? String(body.payment_method)
+    : null;
   const referral = String(body.referral_code || '').trim().slice(0, 64) || null;
   const note = String(body.note || '').trim().slice(0, 1000) || null;
   const idempotencyKey = typeof body.idempotency_key === 'string'
     ? body.idempotency_key.trim()
     : '';
+  const reservationId = typeof body.reservation_id === 'string'
+    ? body.reservation_id.trim()
+    : '';
+  const reservationClaimToken =
+    typeof body.reservation_claim_token === 'string'
+      ? body.reservation_claim_token.trim() : '';
+  if (reservationClaimToken !== '' &&
+      !CLAIM_TOKEN_RE.test(reservationClaimToken)) {
+    return fail('invalid_request', 400, origin);
+  }
+  if (reservationId !== '' &&
+      !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
+        .test(reservationId)) {
+    return fail('invalid_request', 400, origin);
+  }
   if (!BLUEPRINT_KEY_RE.test(blueprintKey) || !PACKAGE_KEYS.has(packageKey) ||
-      !PAYMENT_METHODS.has(paymentMethod) ||
       (idempotencyKey !== '' && !IDEMPOTENCY_KEY_RE.test(idempotencyKey))) {
     return fail('invalid_request', 400, origin);
   }
@@ -524,19 +748,20 @@ async function createOrder(
 
   const pick = await catalogPick(blueprintKey, packageKey);
   if (!pick) return fail('not_available', 409, origin);
+  packageKey = pick.packageKey;
   const { entry, price, bundleApp } = pick;
   const promoCode = normalizePromoCode(body.promo_code);
 
   // Sidik isi checkout: kunci idempotensi sama dengan isi beda ditolak
   // DB sebagai idempotency_conflict.
   const fingerprint = await sha256Hex(new TextEncoder().encode([
-    blueprintKey, packageKey, paymentMethod, referral || '',
+    blueprintKey, packageKey, paymentMethod || '', referral || '',
     promoCode || '', String(price), note || '',
   ].join('|')));
 
   // Atomik di DB (v3): idempotensi/dedup, batas aktif, rate per akun,
   // kedaluwarsa, promo + diskon referral tumpuk, skor alt -> fee tahan.
-  const rpc = await serviceRest('/rest/v1/rpc/ide_bisnis_create_order_v3', {
+  const rpc = await serviceRest('/rest/v1/rpc/ide_bisnis_create_order_v4', {
     method: 'POST',
     body: JSON.stringify({
       p_global_identity_id: identity.gid,
@@ -558,6 +783,10 @@ async function createOrder(
       p_idempotency_fingerprint: fingerprint,
       p_ip_hash: signals.ipHash,
       p_device_hash: signals.deviceHash,
+      p_reservation_id: reservationId || null,
+      p_reservation_claim_token_hash: reservationClaimToken
+        ? await sha256Hex(new TextEncoder().encode(reservationClaimToken))
+        : null,
     }),
   });
   if (rpc.status !== 200 || !rpc.data || typeof rpc.data !== 'object') {
@@ -566,7 +795,8 @@ async function createOrder(
       return fail('rate_limited', 429, origin);
     }
     for (const err of ['unique_code_exhausted', 'too_many_active_orders',
-                       'idempotency_conflict']) {
+                       'idempotency_conflict',
+                       'unique_reservation_expired']) {
       if (msg.includes(err)) return fail(err, 409, origin);
     }
     if (msg.includes('promo_invalid')) return fail('promo_invalid', 400, origin);
@@ -577,6 +807,84 @@ async function createOrder(
     return fail('server_error', 500, origin);
   }
   return json({ ok: true, order: publicOrder(rpc.data as JsonRecord) }, 201, origin);
+}
+
+/** Pilih/ganti metode bayar sesudah pesanan dibuat. Hanya pemilik,
+ *  hanya pesanan aktif menunggu pembayaran/verifikasi. */
+async function setPaymentMethod(
+  body: JsonRecord,
+  gid: string,
+  origin: string | null,
+  signals: RequestSignals,
+): Promise<Response> {
+  const orderId = String(body.order_id || '');
+  const paymentMethod = String(body.payment_method || '');
+  if (!PAYMENT_METHODS.has(paymentMethod)) {
+    return fail('invalid_request', 400, origin);
+  }
+  const akunOk = await rateLimitOk(
+    `paymethod:akun:${await hmacHex(`gid:${gid}`)}`, 60, 3600);
+  const ipOk = !signals.ipHash || await rateLimitOk(
+    `paymethod:ip:${signals.ipHash}`, 120, 3600);
+  if (!akunOk || !ipOk) return fail('rate_limited', 429, origin);
+  const order = await ownOrder(orderId, gid);
+  if (!order) return fail('not_found', 404, origin);
+  if (!['menunggu_pembayaran', 'menunggu_verifikasi']
+        .includes(String(order.status))) {
+    return fail('not_available', 409, origin);
+  }
+  const q = new URLSearchParams({
+    id: `eq.${orderId}`,
+    global_identity_id: `eq.${gid}`,
+    status: 'in.(menunggu_pembayaran,menunggu_verifikasi)',
+    select: ORDER_COLUMNS,
+  });
+  const res = await serviceRest(`/rest/v1/ide_bisnis_orders?${q}`, {
+    method: 'PATCH',
+    headers: { Prefer: 'return=representation' },
+    body: JSON.stringify({ payment_method: paymentMethod }),
+  });
+  if (res.status !== 200 || !Array.isArray(res.data) ||
+      res.data.length !== 1) {
+    return fail('not_available', 409, origin);
+  }
+  return json(
+    { ok: true, order: publicOrder(res.data[0] as JsonRecord) },
+    200, origin);
+}
+
+/** Agregat referral/fee akun yang masuk (dashboard mitra web):
+ *  RPC account_my_ide_referral memakai JWT sesi pembeli sendiri
+ *  (grant authenticated), gid tidak pernah dari body. Bentuk
+ *  respons RPC diteruskan sebagai referral apa adanya supaya
+ *  parser web membaca is_mitra/items/fee/history dari server. */
+async function referralStats(
+  userJwt: string,
+  gid: string,
+  origin: string | null,
+  signals: RequestSignals,
+): Promise<Response> {
+  const akunOk = await rateLimitOk(
+    `refstats:akun:${await hmacHex(`gid:${gid}`)}`, 60, 600);
+  const ipOk = !signals.ipHash || await rateLimitOk(
+    `refstats:ip:${signals.ipHash}`, 240, 600);
+  if (!akunOk || !ipOk) return fail('rate_limited', 429, origin);
+  const rpc = await fetchJson('/rest/v1/rpc/account_my_ide_referral', {
+    method: 'POST',
+    headers: {
+      apikey: SB_ANON,
+      Authorization: `Bearer ${userJwt}`,
+      'Content-Type': 'application/json',
+    },
+    body: '{}',
+  });
+  const data = rpc.data as JsonRecord | null;
+  if (rpc.status !== 200 || !data || typeof data !== 'object') {
+    console.error(`ide-bisnis-orders referral_stats gagal: HTTP ${rpc.status}`);
+    return fail('server_error', 500, origin);
+  }
+  if (data.ok === false) return fail('server_error', 500, origin);
+  return json({ ok: true, referral: data }, 200, origin);
 }
 
 async function listOrders(gid: string, origin: string | null): Promise<Response> {
@@ -766,7 +1074,6 @@ Deno.serve(async (req) => {
 
   const auth = req.headers.get('authorization') || '';
   const userJwt = auth.toLowerCase().startsWith('bearer ') ? auth.slice(7).trim() : '';
-  if (!userJwt) return fail('no_session', 401, origin);
 
   const declared = Number(req.headers.get('content-length') || 0);
   if (declared > MAX_BODY_BYTES) return fail('proof_too_large', 413, origin);
@@ -780,16 +1087,31 @@ Deno.serve(async (req) => {
   }
 
   try {
-    const identity = await sessionIdentity(userJwt);
-    if (!identity) return fail('not_signed_in', 401, origin);
+    /* Reservasi kode unik boleh anon sebelum masuk (token klaim +
+       rate limit di reserveUniqueCode); aksi lain wajib sesi. */
+    const identity = userJwt && userJwt !== SB_ANON
+      ? await sessionIdentity(userJwt)
+      : null;
     const signals = await requestSignals(req, body);
+    if (!identity && body.action === 'reserve_unique_code') {
+      return await reserveUniqueCode(body, null, origin, signals);
+    }
+    if (!identity) {
+      return fail(userJwt ? 'not_signed_in' : 'no_session', 401, origin);
+    }
     switch (body.action) {
       case 'validate_promo':
         return await validatePromo(body, identity.gid, origin, signals);
       case 'validate_referral':
         return await validateReferral(body, identity.gid, origin, signals);
+      case 'reserve_unique_code':
+        return await reserveUniqueCode(body, identity.gid, origin, signals);
       case 'create':
         return await createOrder(body, identity, origin, signals);
+      case 'set_payment_method':
+        return await setPaymentMethod(body, identity.gid, origin, signals);
+      case 'referral_stats':
+        return await referralStats(userJwt, identity.gid, origin, signals);
       case 'list': return await listOrders(identity.gid, origin);
       case 'upload_proof':
         return await uploadProof(body, identity.gid, origin, signals);

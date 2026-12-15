@@ -773,7 +773,11 @@ export function chapterCountFor(b: Blueprint): number {
    terkunci checklist-nya kosong di klien, jumlahnya metadata
    checklistCount; bab terbuka memakai checklist nyata. */
 export function checklistCountFor(chapter: Chapter): number {
-  return chapter.checklist.length || chapter.checklistCount || 0;
+  /* Metadata jumlah checklist bab terkunci dan checklist nyata
+     bab terbuka bisa berbeda sesaat (isi berbayar baru dimuat);
+     pakai yang terbesar supaya progress tidak dianggap penuh
+     sebelum semua itemnya benar-benar terverifikasi. */
+  return Math.max(chapter.checklist.length, chapter.checklistCount || 0);
 }
 
 export function chapterRationaleFor(b: Blueprint): string {

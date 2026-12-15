@@ -230,7 +230,9 @@ export interface CatalogPackage {
   price: number | null;
   priceBefore: number | null;
   /* Penanda gratis eksplisit Control (packages.blueprint.free).
-     Hanya true yang gratis; false/kosong = tidak gratis. */
+     Hanya true yang gratis; false/null (field belum diatur)
+     tegas tidak gratis (backfill 2026-12-14, fallback transisi
+     sudah dicabut). */
   free: boolean | null;
 }
 
@@ -288,9 +290,8 @@ export interface CatalogEntry {
   seo: BlueprintSeo | null;
   status: string;
   /* Tiga status katalog: status='tampil' (Tayang) + visible
-     (Tampil di katalog) + active (Aktif), ketiganya eksplisit.
-     null = field belum ada = tidak lolos (backfill 2026-12-14
-     mengisi 40/40 entri, fallback transisi dicabut). */
+     (Tampil di katalog) + active (Aktif). null = field belum
+     diatur dan menggugurkan (backfill 2026-12-14). */
   visible: boolean | null;
   active: boolean | null;
   packages: Record<PackageKey, CatalogPackage>;
@@ -298,10 +299,10 @@ export interface CatalogEntry {
 
 /* Gerbang tampil/dijual satu fungsi bersama (keamanan katalog
    2026-12-14): Tayang + Tampil di katalog + Aktif, ketiganya
-   eksplisit true — harga BUKAN penentu dijual/gratis/
-   pengembangan. Fallback transisi field kosong dicabut sesudah
-   backfill active/visible/free 40/40 terverifikasi 2026-12-14:
-   visible/active kosong atau false sama-sama menggugurkan. */
+   valid — harga BUKAN penentu dijual/gratis/pengembangan.
+   Backfill active/visible/free terverifikasi penuh di Supabase
+   2026-12-14 (40/40 boolean), jadi fallback transisi dicabut:
+   visible/active yang belum ada (null) atau false menggugurkan. */
 export function catalogEntryIsSellable<
   T extends { status: string; visible?: boolean | null; active?: boolean | null },
 >(entry: T | null | undefined): entry is T {
@@ -312,11 +313,10 @@ export function catalogEntryIsSellable<
 }
 
 /* Gratis hanya penanda eksplisit packages.blueprint.free=true +
-   harga kosong + tiga status valid. Harga kosong tanpa free=true
-   (false maupun field belum ada) = harga belum diatur, bukan
-   gratis (label "Harga menyusul", materi terkunci, tidak
-   checkout). Fallback transisi free kosong dicabut sesudah
-   backfill 2026-12-14 (Camilan Pedas + Donat Topping free=true). */
+   harga kosong + tiga status valid. free false/null + harga
+   kosong = harga belum diatur (label "Harga menyusul", materi
+   terkunci, tidak checkout) — bukan gratis. Fallback transisi
+   harga-kosong=gratis dicabut sesudah backfill 2026-12-14. */
 export function catalogBlueprintIsFree(
   entry:
     | {
@@ -1077,6 +1077,14 @@ function ordersErrorMessage(code: string, fallback: string): string {
       return PROMO_INVALID_MESSAGE;
     case "unique_code_exhausted":
       return "Kode unik pembayaran lagi penuh untuk nominal ini. Coba lagi sebentar ya.";
+    case "server_error":
+    case "internal_error":
+    case "invalid_request":
+    case "unknown_action":
+    case "action_not_found":
+      return fallback;
+    case "unique_reservation_expired":
+      return "Total bayar persismu baru diperbarui. Cek ringkasannya, lalu buat pesanan lagi ya.";
     default:
       return fallback;
   }
@@ -1457,11 +1465,16 @@ function parseEdgeOrder(
     uniqueCodeRaw !== null && uniqueCodeRaw >= 1 && uniqueCodeRaw <= 999
       ? uniqueCodeRaw
       : null;
+  /* Total persis selalu harga sesudah diskon + kode unik bila
+     kode ada — payable_amount server yang basi/sama dengan harga
+     tidak boleh menelan kode uniknya. */
   const payableAmount =
-    priceOrNull(row.payable_amount) ??
-    priceOrNull(row.payableAmount) ??
-    fallback.payableAmount ??
-    (amount !== null && uniqueCode !== null ? amount + uniqueCode : null);
+    amount !== null && uniqueCode !== null
+      ? amount + uniqueCode
+      : (priceOrNull(row.payable_amount) ??
+        priceOrNull(row.payableAmount) ??
+        fallback.payableAmount ??
+        null);
   const uniqueCodeCreditedAt =
     nullText(row.unique_code_credited_at) ??
     nullText(row.uniqueCodeCreditedAt) ??
@@ -3015,8 +3028,8 @@ async function mentorAccessFor(
     };
   }
   if (chapterIndex < 2) return { access: "ok", profile, message: "" };
-  /* Blueprint gratis (penanda free=true eksplisit + harga kosong
-     + tiga status, catalogBlueprintIsFree): semua bab terbuka,
+  /* Blueprint gratis (penanda free eksplisit + harga kosong +
+     tiga status, catalogBlueprintIsFree): semua bab terbuka,
      Mentor ikut. */
   try {
     const catalog = await fetchCatalog();
@@ -3983,6 +3996,105 @@ export const api = {
     };
   },
 
+
+  /* Reservasi kode unik server untuk Ringkasan checkout: total
+     persis tampil sebelum pesanan dibuat dan kode yang sama
+     diklaim create. Nominal final dihitung server dari katalog
+     + promo/referral; browser tidak mengarang kode. */
+  async reserveUniqueCode(args: {
+    sessionToken?: string;
+    blueprintSlug: string;
+    package: PackageKey;
+    referralCode?: string;
+    promoCode?: string;
+    /* Reservasi anon sebelum masuk: token klaim acak browser +
+       id reservasi sebelumnya. Sesudah masuk token yang sama
+       menempelkan reservasi ke akun, kode tidak berubah. */
+    claimToken?: string;
+    reservationId?: string | null;
+  }): Promise<{
+    reservationId: string | null;
+    existingOrder: boolean;
+    uniqueCode: number;
+    amount: number;
+    payableAmount: number;
+    expiresAt: string | null;
+  }> {
+    const control = controlFor(args.blueprintSlug);
+    if (!control) throw new Error("Blueprint tidak dikenal.");
+    await requireCatalogPrice(control.key, args.package);
+    const referralCode = (args.referralCode ?? "").trim().slice(0, 40);
+    const promoCode = normalizePromoCode(args.promoCode ?? "");
+    const reserveBody = {
+      action: "reserve_unique_code",
+      blueprint_key: control.key,
+      package_key: args.package,
+      ...(referralCode ? { referral_code: referralCode } : {}),
+      ...(promoCode ? { promo_code: promoCode } : {}),
+      ...(args.claimToken ? { claim_token: args.claimToken } : {}),
+      ...(args.reservationId
+        ? { reservation_id: args.reservationId }
+        : {}),
+      ...(deviceSignal() ? { device_signal: deviceSignal() } : {}),
+    };
+    const reserveError = (code: string) =>
+      ordersErrorMessage(
+        code,
+        "Total bayar persis lagi nggak bisa dimuat. Coba lagi sebentar ya.",
+      );
+    /* Belum masuk: reservasi anon memakai anon key + token klaim;
+       sudah masuk: JWT sesi, server menempelkan reservasi anon
+       yang sama ke akun. */
+    const { data: sessionData } = await supabase.auth.getSession();
+    let data: Record<string, unknown>;
+    if (sessionData.session?.access_token) {
+      data = await callEdgeFunction(
+        "ide-bisnis-orders",
+        reserveBody,
+        reserveError,
+      );
+    } else {
+      if (!supabaseConfigured) throw new Error(SUPABASE_CONFIG_ERROR);
+      const result = await edgeFunctionPost(
+        "ide-bisnis-orders",
+        SUPABASE_ANON_KEY,
+        reserveBody,
+        20000,
+      );
+      if (
+        result.status < 200 || result.status >= 300 ||
+        result.data.ok === false
+      ) {
+        throw new EdgeFunctionError(
+          result.status,
+          result.data,
+          reserveError(strField(result.data, "code")),
+        );
+      }
+      data = result.data;
+    }
+    const r = asRecord(data.reservation);
+    const uniqueCode = priceOrNull(r.unique_code);
+    const amount = priceOrNull(r.amount);
+    const payableAmount = priceOrNull(r.payable_amount);
+    if (
+      uniqueCode === null || uniqueCode < 1 || uniqueCode > 999 ||
+      amount === null || payableAmount !== amount + uniqueCode
+    ) {
+      throw new Error(
+        "Total bayar persis lagi nggak bisa dimuat. Coba lagi sebentar ya.",
+      );
+    }
+    return {
+      reservationId: nullText(r.reservation_id),
+      existingOrder: r.existing_order === true,
+      uniqueCode,
+      amount,
+      payableAmount,
+      expiresAt: nullText(r.expires_at),
+    };
+  },
+
   /* Buat pesanan lewat ide-bisnis-orders (create, termasuk
      promo_code bila sudah terverifikasi); bukti yang dilampirkan
      menyusul lewat upload_proof, gagal upload tidak membatalkan
@@ -3991,7 +4103,9 @@ export const api = {
     sessionToken?: string;
     blueprintSlug: string;
     package: PackageKey;
-    paymentMethod: "qris" | "transfer_bank";
+    /* Opsi metode bayar dipilih di Ringkasan checkout (tanpa
+       tujuan); tujuan tampil sesudah pesanan dibuat. */
+    paymentMethod?: "qris" | "transfer_bank" | null;
     referralCode?: string;
     note?: string;
     promoCode?: string;
@@ -3999,6 +4113,12 @@ export const api = {
     /* Kunci idempotensi stabil per sesi checkout (dibuat App saat
        checkout dibuka, sama untuk retry, ganti bila isi berubah). */
     idempotencyKey?: string;
+    /* Reservasi kode unik dari reserveUniqueCode; null bila
+       pesanan aktif identik sudah ada (kode pesanan itu). */
+    reservationId?: string | null;
+    /* Token klaim reservasi anon; server mencocokkan hash-nya
+       lalu menempelkan reservasi ke akun pembeli. */
+    reservationClaimToken?: string;
   }): Promise<{
     id: string;
     orderRef: string;
@@ -4012,6 +4132,7 @@ export const api = {
     referralDiscount: number;
     proofError: string | null;
     expiresAt: string | null;
+    paymentMethod: "qris" | "transfer_bank" | null;
   }> {
     const profile = await currentProfile();
     if (!profile) throw new Error(SESSION_EXPIRED);
@@ -4034,26 +4155,10 @@ export const api = {
     const note = (args.note ?? "").trim().slice(0, 300);
     if (args.proof) validateProof(args.proof);
     const promoCode = normalizePromoCode(args.promoCode ?? "");
-    const [{ entry, amount }, payment] = await Promise.all([
-      requireCatalogPrice(control.key, args.package),
-      fetchPaymentConfig(),
-    ]);
-    if (!payment.reachable) {
-      throw new Error(
-        "Data pembayaran dari Control lagi nggak bisa dibaca. Coba lagi sebentar ya.",
-      );
-    }
-    const methodAvailable =
-      args.paymentMethod === "qris"
-        ? payment.qris.available
-        : payment.bankTransfer.available;
-    if (!methodAvailable) {
-      throw new Error(
-        args.paymentMethod === "qris"
-          ? "QRIS belum tersedia — data QRIS belum diisi admin di Control. Pilih metode lain ya."
-          : "Transfer bank belum tersedia — data rekening belum diisi admin di Control. Pilih metode lain ya.",
-      );
-    }
+    const { entry, amount } = await requireCatalogPrice(
+      control.key,
+      args.package,
+    );
     const bundleApp: BundleApp | null =
       args.package === "blueprint"
         ? null
@@ -4064,11 +4169,19 @@ export const api = {
       action: "create",
       blueprint_key: control.key,
       package_key: args.package,
-      payment_method: args.paymentMethod,
+      ...(args.paymentMethod
+        ? { payment_method: args.paymentMethod }
+        : {}),
       referral_code: referralCode,
       note,
       ...(promoCode ? { promo_code: promoCode } : {}),
       ...(key ? { idempotency_key: key } : {}),
+      ...(args.reservationId
+        ? { reservation_id: args.reservationId }
+        : {}),
+      ...(args.reservationClaimToken
+        ? { reservation_claim_token: args.reservationClaimToken }
+        : {}),
       ...(deviceSignal() ? { device_signal: deviceSignal() } : {}),
     });
     const createOnce = (key: string) =>
@@ -4085,6 +4198,11 @@ export const api = {
       /* Kunci sama tapi isi beda: buat kunci baru, ulangi sekali. */
       if (e instanceof EdgeFunctionError && e.code === "idempotency_conflict") {
         created = await createOnce(crypto.randomUUID());
+      } else if (e instanceof EdgeFunctionError && e.status >= 500) {
+        /* Gangguan server sesaat (mis. fungsi baru bangun): ulangi
+           sekali dengan kunci idempotensi + reservasi yang sama,
+           jadi tidak mungkin dobel pesanan. */
+        created = await createOnce((args.idempotencyKey ?? "").trim());
       } else {
         throw e;
       }
@@ -4100,13 +4218,35 @@ export const api = {
       promoCode,
       promoDiscount: 0,
       referralDiscount: 0,
-      paymentMethod: args.paymentMethod,
+      paymentMethod: args.paymentMethod ?? null,
       referralCode,
       note,
       status: "menunggu_pembayaran",
     });
     if (!order) {
       throw new Error("Pesanan gagal disimpan ke Control. Coba lagi sebentar ya.");
+    }
+    /* Respons create yang belum membawa kode unik (mis. baris
+       sebelum trigger assign terbaca): ambil ulang daftar pesanan
+       supaya total persis di layar Pesanan tercatat selalu
+       harga + kode unik, bukan harga polos. */
+    const orderId = order.id;
+    if (order.uniqueCode === null) {
+      try {
+        const listed = await callEdgeFunction(
+          "ide-bisnis-orders",
+          { action: "list" },
+          (code) => ordersErrorMessage(code, "Pesanan lagi nggak bisa dibaca."),
+        );
+        const rows = Array.isArray(listed.orders) ? listed.orders : [];
+        const fresh = rows
+          .map((row) => parseEdgeOrder(row, profile))
+          .find((o) => o !== null && o.id === orderId);
+        if (fresh && fresh.uniqueCode !== null) order = fresh;
+      } catch {
+        /* daftar gagal dibaca: pesanan tetap tercatat, total
+           persis menyusul di Blueprint Saya */
+      }
     }
     let proofError: string | null = null;
     if (args.proof) {
@@ -4137,7 +4277,7 @@ export const api = {
           promoCode: order.promoCode,
           promoDiscount: order.promoDiscount,
           referralDiscount: order.referralDiscount,
-          paymentMethod: args.paymentMethod,
+          paymentMethod: args.paymentMethod ?? null,
           status: "menunggu_verifikasi",
         });
         if (updated && updated.id === order.id) order = updated;
@@ -4163,7 +4303,33 @@ export const api = {
       referralDiscount: order.referralDiscount,
       proofError,
       expiresAt: order.expiresAt,
+      paymentMethod: order.paymentMethod,
     };
+  },
+
+
+  /* Pilih metode bayar sesudah pesanan dibuat (step Bayar). */
+  async setOrderPaymentMethod(args: {
+    sessionToken?: string;
+    orderId: string;
+    paymentMethod: "qris" | "transfer_bank";
+  }): Promise<{ ok: boolean }> {
+    const profile = await currentProfile();
+    if (!profile) throw new Error(SESSION_EXPIRED);
+    await callEdgeFunction(
+      "ide-bisnis-orders",
+      {
+        action: "set_payment_method",
+        order_id: args.orderId,
+        payment_method: args.paymentMethod,
+      },
+      (code) =>
+        ordersErrorMessage(
+          code,
+          "Metode bayar lagi nggak bisa disimpan. Coba lagi sebentar ya.",
+        ),
+    );
+    return { ok: true };
   },
 
   async uploadPaymentProof(args: {

@@ -114,7 +114,9 @@ type Order = State["orders"][number];
    sesudah pembayaran terverifikasi. Pesanan lama tanpa kode:
    nominal bayarnya harga paket seperti sebelumnya. */
 function payableOf(order: Order): number | null {
-  return order.payableAmount ?? order.amount;
+  return order.amount !== null && order.uniqueCode !== null
+    ? order.amount + order.uniqueCode
+    : (order.payableAmount ?? order.amount);
 }
 function uniqueCodeLabel(code: number): string {
   return String(code).padStart(3, "0");
@@ -313,10 +315,10 @@ function availablePackages(entry: PackageCatalogEntry) {
 
 /* Gratis = penanda eksplisit packages.blueprint.free=true +
    harga kosong + tiga status valid (catalogBlueprintIsFree di
-   api.ts; fallback harga kosong=gratis dicabut sesudah backfill
+   api.ts; fallback transisi dicabut sesudah backfill
    2026-12-14). Semua bab materi terbuka seperti pesanan
-   terverifikasi, tanpa checkout. Harga kosong tanpa free=true =
-   harga belum diatur, bukan gratis. */
+   terverifikasi, tanpa checkout. Harga kosong tanpa free=true
+   = harga belum diatur, bukan gratis. */
 function isFreeBlueprint(entry: PackageCatalogEntry): boolean {
   return catalogBlueprintIsFree(entry);
 }
@@ -467,9 +469,17 @@ function checklistGate(
       .filter((field) => field.required)
       .every((field) => (entries[field.key] ?? "").trim());
   };
-  const verifiedCounts = chapters.map(
-    (c, i) => c.checklist.filter((_, j) => itemVerified(i, j)).length,
-  );
+  /* Bab terkunci checklist-nya kosong di klien (lockdown isi
+     berbayar), jumlahnya hanya metadata checklistCount. Hitung
+     progress dari jumlah itu, bukan dari array checklist yang
+     sedang kosong — kalau tidak, bab terkunci tidak pernah
+     terhitung penuh dan progress pembeli hilang dari tampilan. */
+  const verifiedCounts = chapters.map((c, i) => {
+    const count = checklistCountFor(c);
+    return Array.from({ length: count }, (_, j) => j).filter((j) =>
+      itemVerified(i, j),
+    ).length;
+  });
   const chapterFull = chapters.map(
     (c, i) => checklistCountFor(c) > 0 && verifiedCounts[i] === checklistCountFor(c),
   );
@@ -705,7 +715,7 @@ function hashToView(hash: string): View {
          lama yang sekarang hidup di panel tab itu. */
       return {
         name: "detail",
-        slug: arg && /^[a-z0-9][a-z0-9-]{0,79}$/.test(arg) ? arg : (BLUEPRINTS[0] as Blueprint).slug,
+        slug: arg && /^[a-z0-9][a-z0-9-]{0,79}$/.test(arg) ? arg : "",
         pkg: isPackageId(arg2) ? arg2 : undefined,
         tab:
           arg2 === "template" || arg3 === "template"
@@ -721,13 +731,13 @@ function hashToView(hash: string): View {
     case "template":
       return {
         name: "templates",
-        slug: arg && /^[a-z0-9][a-z0-9-]{0,79}$/.test(arg) ? arg : (BLUEPRINTS[0] as Blueprint).slug,
+        slug: arg && /^[a-z0-9][a-z0-9-]{0,79}$/.test(arg) ? arg : "",
         doc: arg2 || undefined,
       };
     case "checkout":
       return {
         name: "checkout",
-        slug: arg && /^[a-z0-9][a-z0-9-]{0,79}$/.test(arg) ? arg : (BLUEPRINTS[0] as Blueprint).slug,
+        slug: arg && /^[a-z0-9][a-z0-9-]{0,79}$/.test(arg) ? arg : "",
         pkg: isPackageId(arg2) ? arg2 : "blueprint_app",
       };
     case "faq":
@@ -1104,38 +1114,59 @@ export function App() {
      tetap tampil. Gagal jaringan boleh dicoba lagi polling
      berikutnya. */
   const paidAccountRef = useRef<string>("");
-  const paidFetchedRef = useRef<Set<string>>(new Set());
+  /* slug -> {sig, at, ok}: sig memuat level entitlement
+     (materi saja vs +Template penuh + pesanan terverifikasi),
+     jadi upgrade gratis->+Template mengambil ulang isi lengkap
+     tanpa logout; penolakan/gagal boleh dicoba lagi sesudah
+     jeda, bukan terkunci selamanya per akun. */
+  const paidFetchedRef = useRef<
+    Map<string, { sig: string; at: number; ok: boolean }>
+  >(new Map());
   const accountKey = account
     ? `${account.referralCode}|${account.whatsappMasked}`
     : "";
   useEffect(() => {
     if (paidAccountRef.current !== accountKey) {
       paidAccountRef.current = accountKey;
-      paidFetchedRef.current = new Set();
+      paidFetchedRef.current = new Map();
       clearPaidContent();
       setCmsRenderTick((tick) => tick + 1);
     }
     if (!account) return;
     for (const slug of activeSlugs) {
-      if (paidFetchedRef.current.has(slug)) continue;
-      paidFetchedRef.current.add(slug);
+      const verified = orders.filter(
+        (o) => o.blueprintSlug === slug && o.status === "terverifikasi",
+      );
+      const sig = [
+        verified.some((o) => isTemplatePkg(o.package)) ? "template" : "materi",
+        verified.map((o) => o.id).sort().join(","),
+      ].join("|");
+      const prev = paidFetchedRef.current.get(slug);
+      if (prev && prev.sig === sig && (prev.ok || Date.now() - prev.at < 30_000)) {
+        continue;
+      }
+      paidFetchedRef.current.set(slug, { sig, at: Date.now(), ok: false });
       api
         .getPaidContent({ sessionToken: token, blueprintSlug: slug })
         .then((result) => {
-          if (result.entitled && paidAccountRef.current === accountKey) {
-            setCmsRenderTick((tick) => tick + 1);
-          }
+          if (paidAccountRef.current !== accountKey) return;
+          paidFetchedRef.current.set(slug, {
+            sig,
+            at: Date.now(),
+            ok: result.entitled,
+          });
+          if (result.entitled) setCmsRenderTick((tick) => tick + 1);
         })
         .catch(() => {
-          /* Gagal sesaat: lepas tanda supaya polling berikutnya
-             mencoba lagi; preview publik tetap tampil. */
+          /* Gagal sesaat: catat waktu gagal, polling berikutnya
+             sesudah jeda mencoba lagi; preview publik tetap tampil. */
           if (paidAccountRef.current === accountKey) {
-            paidFetchedRef.current.delete(slug);
+            paidFetchedRef.current.set(slug, { sig, at: Date.now(), ok: false });
           }
         });
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [accountKey, activeSlugs]);
+  }, [accountKey, activeSlugs, orders]);
   /* Atribusi referral server: sesudah login, resolve mengikat
      klik ?ref= perangkat ini ke akun dan mengembalikan kode
      aktifnya. Klik terakhir menang: salinan server yang lebih
@@ -1583,6 +1614,29 @@ export function App() {
     view.name === "checkout"
       ? view.slug
       : null;
+  /* Slug tak dikenal TIDAK jatuh ke Snack Box (audit 2026-12-15):
+     detail/belajar/template/checkout hanya untuk blueprint
+     bawaan, entri katalog tayang, konten CMS tayang, atau
+     pesanan akun ini. Selain itu halaman tidak ditemukan;
+     katalog yang belum termuat = memuat, bukan blueprint salah. */
+  const slugView =
+    view.name === "detail" || view.name === "learn" ||
+    view.name === "templates" || view.name === "checkout"
+      ? view.slug
+      : null;
+  const slugKnown = slugView !== null && slugView !== "" && Boolean(
+    BLUEPRINTS.some((b) => b.slug === slugView) ||
+    catalogRoot.data?.entries.some(
+      (e) => e.websiteSlug === slugView && catalogEntryIsSellable(e),
+    ) ||
+    cms.data?.entries.some(
+      (e) => e.slug === slugView &&
+        (e.status === "tayang" || e.status === "tampil"),
+    ) ||
+    orders.some((o) => o.blueprintSlug === slugView),
+  );
+  const slugResolving = slugView !== null && !slugKnown &&
+    (catalogRoot.isPending || cms.isPending);
 
   return (
     <div className={`min-h-screen${compareSlugs.length > 0 && !isLoginPage ? " has-compare-tray" : ""}${view.name === "detail" ? " has-detail-cta" : ""}${calcFabSlug && !isLoginPage ? " has-calc-fab" : ""}${isLoginPage ? " is-login-page" : ""}`}>
@@ -1659,6 +1713,26 @@ export function App() {
                   Coba lagi
                 </button>
               </div>
+            ) : slugView !== null && !slugKnown ? (
+              slugResolving ? (
+                <PageSkeleton />
+              ) : (
+                <div className="section" style={{ textAlign: "center" }}>
+                  <h3 className="sec">Blueprint tidak ditemukan</h3>
+                  <p style={{ color: "var(--muted)" }}>
+                    Tautan ini tidak menunjuk blueprint yang tayang.
+                    Periksa lagi tautannya, atau pilih blueprint dari katalog.
+                  </p>
+                  <button
+                    type="button"
+                    onClick={() => go({ name: "catalog" })}
+                    className="btn btn-deep"
+                    style={{ marginTop: 12 }}
+                  >
+                    Lihat Katalog
+                  </button>
+                </div>
+              )
             ) : view.name === "home" ? (
               <Home go={go} onOpenCalc={() => openCalc()} account={account} orders={orders} activeSlugs={activeSlugs} compareSlugs={compareSlugs} onToggleCompare={toggleCompare} favoriteSlugs={favoriteSlugs} onToggleFavorite={toggleFavorite} sharedSlugs={sharedSlugs} onShare={openShare} />
             ) : view.name === "catalog" ? (
@@ -2477,10 +2551,15 @@ function KasolLogin({
   onAuth,
   go,
   narasiTertukar = false,
+  ringkasCheckout = false,
   initialTab,
 }: {
   onAuth: (token: string) => void;
   go: (v: View) => void;
+  /* Checkout (keputusan nobi 2026-12-15): judul "Masuk dengan
+     Akun Kasol" + teksnya digabung ringkas ke deskripsi atas
+     halaman checkout, form langsung tab + kolom. */
+  ringkasCheckout?: boolean;
   /* Tab awal dipaksa pemanggil (mis. Bagikan membuka tab Daftar
      dulu); tanpa ini tab terakhir sesi yang dipakai. */
   initialTab?: "masuk" | "daftar";
@@ -2622,7 +2701,10 @@ function KasolLogin({
           Daftar
         </button>
       </div>
-      {tab === "masuk" && !narasiTertukar && <h4>Masuk dengan Akun Kasol</h4>}
+      {tab === "masuk" && !narasiTertukar && !ringkasCheckout && (
+        <h4>Masuk dengan Akun Kasol</h4>
+      )}
+      {!ringkasCheckout && (
       <p className="sub">
         {narasiTertukar ? (
           <>
@@ -2638,6 +2720,7 @@ function KasolLogin({
           </>
         )}
       </p>
+      )}
       {tab === "daftar" && (
         <>
           <label className="field-label" htmlFor="kasol-nama">
@@ -2715,7 +2798,7 @@ function KasolLogin({
       <button type="submit" className="btn btn-lime" style={{ width: "100%" }} disabled={auth.isPending}>
         {auth.isPending ? "Memproses…" : tab === "masuk" ? "Masuk →" : "Daftar Akun Kasol"}
       </button>
-      <p style={{ color: "var(--muted)", fontSize: 14, lineHeight: 1.65, margin: "12px 0 0" }}>
+      <p style={{ color: "var(--muted)", fontSize: 14, lineHeight: 1.65, margin: 0 }}>
         {tab === "masuk"
           ? "Belum punya akun? Pindah ke tab Daftar."
           : "Sudah pernah daftar di aplikasi Kasol lain, atau sudah jadi mitra KasirSolo? Akunmu sama — langsung pindah ke tab Masuk saja."}
@@ -5848,29 +5931,36 @@ function Detail({
                magenta; paket Blueprint Saja gratis yang sama
                tampil terbuka hijau. Tanpa label Materi/SOP. */
             const open = i < 2 || active;
+            /* Hak paket menang atas progress: checklist yang pernah
+               penuh tidak boleh tampil centang pada bab berbayar
+               yang paketnya belum/tidak lagi terverifikasi — bab
+               itu tetap gembok tertutup (atau jam bila menunggu
+               verifikasi). Centang hanya untuk bab yang materinya
+               memang terbuka (preview Bab 1-2, gratis, atau paket
+               terverifikasi) dan checklist-nya penuh berurutan. */
             const materialStatus: { kind: ChapterStatusKind; label: string } =
-              gate.chapterFull[i]
-                ? { kind: "done", label: "Materi terbuka · checklist penuh" }
-                : i < 2 && !active
-                  ? { kind: "preview", label: "Materi preview gratis terbuka" }
-                  : active
+              !open
+                ? pending
+                  ? {
+                      kind: "pending",
+                      label: "Materi menunggu verifikasi paket",
+                    }
+                  : prerequisite !== undefined
                     ? {
+                        kind: "locked",
+                        label: `Materi terkunci · selesaikan Bab ${prerequisite + 1}`,
+                      }
+                    : { kind: "locked", label: "Materi terkunci · sesudah beli paket" }
+                : gate.chapterFull[i] && prerequisite === undefined
+                  ? { kind: "done", label: "Materi terbuka · checklist penuh" }
+                  : i < 2 && !active
+                    ? { kind: "preview", label: "Materi preview gratis terbuka" }
+                    : {
                         kind: "open",
                         label: freeBlueprint
                           ? "Materi gratis terbuka"
                           : "Materi terbuka · paket terverifikasi",
-                      }
-                    : pending
-                      ? {
-                          kind: "pending",
-                          label: "Materi menunggu verifikasi paket",
-                        }
-                      : prerequisite !== undefined
-                        ? {
-                            kind: "locked",
-                            label: `Materi terkunci · selesaikan Bab ${prerequisite + 1}`,
-                          }
-                        : { kind: "locked", label: "Materi terkunci · sesudah beli paket" };
+                      };
             const guideStatus: { kind: ChapterStatusKind; label: string } | null =
               !isTemplatePkg(pkg) || guideDocs.length === 0
                 ? null
@@ -6119,7 +6209,7 @@ function Detail({
               style={{ width: "100%", marginTop: 10 }}
               onClick={() => go({ name: "mine" })}
             >
-              Lihat Status Pengajuan →
+              Lihat Status Pesanan →
             </button>
           ) : (
             <button
@@ -6187,7 +6277,7 @@ function Detail({
           <button
             type="button"
             className="btn btn-lime"
-            aria-label="Lihat status pengajuan dari bilah bawah"
+            aria-label="Lihat status pesanan dari bilah bawah"
             onClick={() => go({ name: "mine" })}
           >
             Lihat Status →
@@ -6247,6 +6337,14 @@ function Learn({
   const verifiedTotal = gate.verifiedCounts.reduce((n, c) => n + c, 0);
   const pct = total ? Math.round((verifiedTotal / total) * 100) : 0;
   const chapterDone = (i: number) => gate.chapterFull[i] ?? false;
+  /* Centang daftar bab hanya bila babnya memang terbuka untuk
+     akun/paket ini dan checklist penuh berurutan. Progress lama
+     pada bab berbayar yang belum terverifikasi tetap tampil
+     nomor + gembok/jam, bukan centang semua. */
+  const chapterDoneVisible = (i: number) =>
+    (i < 2 || active) &&
+    gate.prerequisiteFor(i) === undefined &&
+    chapterDone(i);
   /* Bab bertahan di cache halaman per blueprint: kembali dari
      template/detail ke belajar mendarat di bab yang sama. Bab
      eksplisit baru dari kartu bab detail tetap menang. */
@@ -6273,7 +6371,14 @@ function Learn({
     };
     setChapterState(next);
   };
-  const cur = chapters[chapter] ?? (chapters[0] as (typeof chapters)[number]);
+  const cur = chapters[chapter] ?? chapters[0] ?? {
+    title: "Materi belum tersedia",
+    subtitle: "Materi blueprint ini belum tersedia.",
+    summary: "Coba lagi sebentar ya, atau kembali ke katalog.",
+    sections: [],
+    documents: [],
+    checklist: [],
+  };
   /* Bab gratis (1–2) materinya tetap terbuka dibaca sebagai preview
      gratis, tidak dikunci gerbang berurutan. Yang terkunci: step
      checklist bab ini sampai checklist bab sebelumnya penuh
@@ -6562,7 +6667,7 @@ function Learn({
                   <button
                     key={c.title}
                     type="button"
-                    className={`${i === chapter ? "on" : ""}${chapterDone(i) ? " done" : ""}${locked ? " locked" : ""}`}
+                    className={`${i === chapter ? "on" : ""}${chapterDoneVisible(i) ? " done" : ""}${locked ? " locked" : ""}`}
                     aria-current={i === chapter ? "page" : undefined}
                     aria-label={`Bab ${i + 1}: ${c.title}${locked ? " (terkunci)" : ""}`}
                     onClick={() => {
@@ -6570,11 +6675,11 @@ function Learn({
                       setChapterMenuOpen(false);
                     }}
                   >
-                    <span className="st">{chapterDone(i) ? "✓" : i + 1}</span>
+                    <span className="st">{chapterDoneVisible(i) ? "✓" : i + 1}</span>
                     <span className="learn-chapter-title">{c.title}</span>
                     {locked ? (
-                      <ChapterStatusBadge status={{ kind: "locked", label: "Terkunci" }} size={20} />
-                    ) : chapterDone(i) ? null : (
+                      <ChapterStatusBadge status={pending ? { kind: "pending", label: "Menunggu verifikasi" } : { kind: "locked", label: "Terkunci" }} size={20} />
+                    ) : chapterDoneVisible(i) ? null : (
                       <ChapterStatusBadge
                         status={
                           i < 2 && !active
@@ -6643,12 +6748,12 @@ function Learn({
               <button
                 key={c.title}
                 type="button"
-                className={`${i === chapter ? "on" : ""}${chapterDone(i) ? " done" : ""}${locked ? " locked" : ""}`}
+                className={`${i === chapter ? "on" : ""}${chapterDoneVisible(i) ? " done" : ""}${locked ? " locked" : ""}`}
                 aria-current={i === chapter ? "page" : undefined}
                 aria-label={`Bab ${i + 1}: ${c.title}${locked ? " (terkunci)" : ""}`}
                 onClick={() => setChapter(i)}
               >
-                <span className="st">{chapterDone(i) ? "✓" : i + 1}</span>
+                <span className="st">{chapterDoneVisible(i) ? "✓" : i + 1}</span>
                 {c.title}
                 {/* Status di daftar bab: ikon saja, tanpa teks
                     (maknanya tetap di aria-label tombol + tooltip
@@ -6657,10 +6762,14 @@ function Learn({
                     checklist penuh sudah centang di lingkaran nomor. */}
                 {locked ? (
                   <ChapterStatusBadge
-                    status={{ kind: "locked", label: "Terkunci" }}
+                    status={
+                      pending
+                        ? { kind: "pending", label: "Menunggu verifikasi" }
+                        : { kind: "locked", label: "Terkunci" }
+                    }
                     size={20}
                   />
-                ) : chapterDone(i) ? null : (
+                ) : chapterDoneVisible(i) ? null : (
                   <ChapterStatusBadge
                     status={
                       i < 2 && !active
@@ -6969,7 +7078,7 @@ function Learn({
                     go(pending ? { name: "mine" } : { name: "checkout", slug: b.slug, pkg })
                   }
                 >
-                  {pending ? "Lihat Status Pengajuan" : "Ajukan Pembelian"}
+                  {pending ? "Lihat Status Pesanan" : "Ajukan Pembelian"}
                 </button>
               )}
               {prerequisite === undefined && entitled && (
@@ -8018,7 +8127,7 @@ function MentorAI({
                         )
                       }
                     >
-                      {pending ? "Lihat Status Pengajuan" : "Ajukan Pembelian"}
+                      {pending ? "Lihat Status Pesanan" : "Ajukan Pembelian"}
                     </button>
                   )}
                 </div>
@@ -10673,9 +10782,15 @@ function TemplateLibrary({
     0,
     templateSet.documents.findIndex((doc) => doc.id === selectedId),
   );
-  const master =
-    templateSet.documents[selectedIndex] ??
-    (templateSet.documents[0] as TemplateDocument);
+  const master = templateSet.documents[selectedIndex] ??
+    templateSet.documents[0] ?? {
+      id: "",
+      category: "Template SOP",
+      title: "Dokumen belum tersedia",
+      purpose: "Dokumen blueprint ini belum tersedia.",
+      useWhen: "Coba lagi sebentar ya, atau kembali ke katalog.",
+      sections: [],
+    };
   const selectedEdit = edits[master.id];
   const selected = effectiveTemplateDoc(master, selectedEdit);
   /* sections [] = metadata terkunci bentuk publik terpangkas:
@@ -11096,7 +11211,7 @@ function TemplateLibrary({
             }
           >
             {pendingTemplate
-              ? "Lihat Status Pengajuan"
+              ? "Lihat Status Pesanan"
               : account
                 ? "Ambil Paket Template SOP"
                 : "Masuk & Ambil Paket Template SOP"}
@@ -11640,7 +11755,7 @@ function TemplateLibrary({
                       }
                     >
                       {pendingTemplate
-                        ? "Lihat Status Pengajuan"
+                        ? "Lihat Status Pesanan"
                         : "Ambil Paket Template SOP"}
                     </button>
                     )}
@@ -11703,6 +11818,220 @@ function TemplateLibrary({
   );
 }
 
+/* Step Metode bayar: tampil sesudah pesanan dibuat (keputusan
+   nobi 2026-12-15), bukan di checkout. Pilihan disimpan ke
+   pesanan lewat set_payment_method oleh pemanggil. */
+function PaymentMethodStep({
+  payment,
+  onPayment,
+  payCfg,
+  paymentMethods,
+  copyText,
+  copied,
+  selectedOnly = false,
+}: {
+  payment: "qris" | "transfer_bank";
+  onPayment: (m: "qris" | "transfer_bank") => void;
+  /* Pesanan tercatat: metode sudah dipilih di ringkasan checkout,
+     jadi tampilkan metode itu saja, tanpa tab pilihan lain. */
+  selectedOnly?: boolean;
+  payCfg: ApiResponse<typeof api, "getPaymentMethods"> | undefined;
+  paymentMethods: {
+    isPending: boolean;
+    refetch: () => unknown;
+  };
+  copyText: (key: string, value: string) => void;
+  copied: string;
+}) {
+  const qrisAvailable = payCfg?.qris.available ?? false;
+  const transferAvailable = payCfg?.bankTransfer.available ?? false;
+  const anyPaymentAvailable = qrisAvailable || transferAvailable;
+  return (
+        <div className="panel">
+          <h4>
+            {selectedOnly
+              ? `Metode pembayaran · ${payment === "qris" ? "QRIS" : "Transfer bank"}`
+              : "Metode pembayaran"}
+          </h4>
+          {paymentMethods.isPending ? (
+            <p className="sub" aria-live="polite">
+              Memuat data pembayaran…
+            </p>
+          ) : !payCfg?.reachable ? (
+            <p className="alert" role="alert">
+              Tujuan pembayarannya lagi belum bisa ditampilkan.{" "}
+              <button
+                type="button"
+                className="pay-retry"
+                onClick={() => paymentMethods.refetch()}
+              >
+                Coba lagi
+              </button>
+            </p>
+          ) : !anyPaymentAvailable && !selectedOnly ? (
+            <p className="alert" role="alert">
+              Pembayaran lagi belum tersedia. Coba lagi nanti ya, pesananmu tetap tercatat.
+              Coba lagi nanti ya.
+            </p>
+          ) : null}
+          {!selectedOnly ? (
+          <div className="pay-tabs" role="tablist" aria-label="Metode pembayaran">
+            <button
+              type="button"
+              role="tab"
+              id="pay-tab-qris"
+              aria-selected={payment === "qris"}
+              aria-controls="pay-panel"
+              className={`pay-tab${payment === "qris" ? " on" : ""}`}
+              disabled={!qrisAvailable}
+              onClick={() => onPayment("qris")}
+            >
+              QRIS{!qrisAvailable && payCfg?.reachable ? " · belum tersedia" : ""}
+            </button>
+            <button
+              type="button"
+              role="tab"
+              id="pay-tab-transfer"
+              aria-selected={payment === "transfer_bank"}
+              aria-controls="pay-panel"
+              className={`pay-tab${payment === "transfer_bank" ? " on" : ""}`}
+              disabled={!transferAvailable}
+              onClick={() => onPayment("transfer_bank")}
+            >
+              Transfer bank
+              {!transferAvailable && payCfg?.reachable ? " · belum tersedia" : ""}
+            </button>
+          </div>
+          ) : null}
+          <div
+            className="pay-detail"
+            role={selectedOnly ? undefined : "tabpanel"}
+            id="pay-panel"
+            aria-labelledby={
+              selectedOnly
+                ? undefined
+                : payment === "qris"
+                  ? "pay-tab-qris"
+                  : "pay-tab-transfer"
+            }
+          >
+            {payment === "qris" ? (
+              qrisAvailable && payCfg ? (
+                <>
+                  {payCfg.qris.imageUrl ? (
+                    <img
+                      className="pay-qr"
+                      src={payCfg.qris.imageUrl}
+                      alt="QRIS pembayaran Ide Bisnis"
+                      loading="lazy"
+                    />
+                  ) : null}
+                  <p className="pay-detail-line">
+                    Scan dari e-wallet / m-banking apa pun
+                    {payCfg.qris.receiverName ? (
+                      <>
+                        {" "}· a.n. <b>{payCfg.qris.receiverName}</b>
+                      </>
+                    ) : null}
+                  </p>
+                  {payCfg.qris.text ? (
+                    <>
+                      <p className="pay-detail-line">
+                        Teks QRIS: <code className="pay-code">{payCfg.qris.text}</code>
+                      </p>
+                      <button
+                        type="button"
+                        className="pay-copy"
+                        onClick={() => copyText("qris", payCfg.qris.text ?? "")}
+                      >
+                        {copied === "qris" ? "Tersalin ✓" : "Salin teks QRIS"}
+                      </button>
+                    </>
+                  ) : null}
+                </>
+              ) : (
+                <p className="pay-detail-line">
+                  {selectedOnly
+                    ? "QRIS lagi belum tersedia. Coba lagi nanti ya, pesananmu tetap tercatat."
+                    : "QRIS lagi belum tersedia. Pilih metode lain ya."}
+                </p>
+              )
+            ) : transferAvailable && payCfg ? (
+              <>
+                <p className="pay-detail-line">
+                  {payCfg.bankTransfer.bankName} · a.n.{" "}
+                  <b>{payCfg.bankTransfer.accountName}</b>
+                </p>
+                <p className="pay-account">{payCfg.bankTransfer.accountNumber}</p>
+                <button
+                  type="button"
+                  className="pay-copy"
+                  onClick={() =>
+                    copyText("rekening", payCfg.bankTransfer.accountNumber ?? "")
+                  }
+                >
+                  {copied === "rekening" ? "Tersalin ✓" : "Salin nomor rekening"}
+                </button>
+              </>
+            ) : (
+              <p className="pay-detail-line">
+                {selectedOnly
+                  ? "Transfer bank lagi belum tersedia. Coba lagi nanti ya, pesananmu tetap tercatat."
+                  : "Transfer bank lagi belum tersedia. Pilih metode lain ya."}
+              </p>
+            )}
+          </div>
+        </div>
+  );
+}
+
+/* Opsi pembayaran di Ringkasan checkout (keputusan nobi
+   2026-12-15): hanya tombol QRIS/Transfer di bawah nama
+   blueprint, tanpa tujuan bayar. Tujuan (QR/rekening) tetap
+   tampil di step sesudah pesanan dibuat; pilihan di sini
+   terbawa ke step itu dan tersimpan di pesanan. */
+function PaymentOptionButtons({
+  payment,
+  onPayment,
+  qrisAvailable,
+  transferAvailable,
+  reachable,
+}: {
+  payment: "qris" | "transfer_bank";
+  onPayment: (m: "qris" | "transfer_bank") => void;
+  qrisAvailable: boolean;
+  transferAvailable: boolean;
+  reachable: boolean;
+}) {
+  return (
+    <div
+      className="pay-tabs pay-options-summary"
+      role="group"
+      aria-label="Opsi pembayaran"
+    >
+      <button
+        type="button"
+        aria-pressed={payment === "qris"}
+        className={`pay-tab${payment === "qris" ? " on" : ""}`}
+        disabled={reachable && !qrisAvailable}
+        onClick={() => onPayment("qris")}
+      >
+        QRIS{reachable && !qrisAvailable ? " \u00b7 belum tersedia" : ""}
+      </button>
+      <button
+        type="button"
+        aria-pressed={payment === "transfer_bank"}
+        className={`pay-tab${payment === "transfer_bank" ? " on" : ""}`}
+        disabled={reachable && !transferAvailable}
+        onClick={() => onPayment("transfer_bank")}
+      >
+        Transfer bank
+        {reachable && !transferAvailable ? " \u00b7 belum tersedia" : ""}
+      </button>
+    </div>
+  );
+}
+
 function Checkout({
   b,
   pkg: requestedPkg,
@@ -11747,6 +12076,10 @@ function Checkout({
   >("both");
   const [attributionNote, setAttributionNote] = useState("");
   const [attributionRejected, setAttributionRejected] = useState(false);
+  /* Cek atribusi gagal (jaringan/server): checkout TIDAK macet.
+     Kode tetap dikirim dan divalidasi server saat reservasi +
+     create; total ringkasan dari reservasi server. */
+  const [attributionCheckFailed, setAttributionCheckFailed] = useState("");
   const autoAttemptRef = useRef("");
   const [codeError, setCodeError] = useState("");
   const [promoApplied, setPromoApplied] = useState<
@@ -11763,6 +12096,7 @@ function Checkout({
   const [error, setError] = useState("");
   const [done, setDone] = useState(false);
   const [doneOrderRef, setDoneOrderRef] = useState("");
+  const [doneOrderId, setDoneOrderId] = useState("");
   const [doneStatus, setDoneStatus] = useState<Order["status"] | "">("");
   const [doneAmount, setDoneAmount] = useState<number | null>(null);
   const [doneAmountBefore, setDoneAmountBefore] = useState<number | null>(null);
@@ -11789,6 +12123,53 @@ function Checkout({
     return idempotencyRef.current.key;
   };
   const [donePayable, setDonePayable] = useState<number | null>(null);
+  /* Reservasi kode unik server (keputusan nobi 2026-12-15):
+     Ringkasan menampilkan total bayar persis sebelum pesanan
+     dibuat; kode direservasi server 15 menit untuk isi checkout
+     ini dan diklaim create, tidak dikarang browser. Isi berubah
+     (paket/metode/promo/referral/nominal) = reservasi baru. */
+  const [uniqueReservation, setUniqueReservation] = useState<
+    | (ApiResponse<typeof api, "reserveUniqueCode"> & { key: string })
+    | null
+  >(null);
+  const [uniqueReservationError, setUniqueReservationError] =
+    useState("");
+  const [uniqueReservationTick, setUniqueReservationTick] =
+    useState(0);
+  /* Token klaim reservasi anon: dibuat sebelum masuk, disimpan
+     sesi tab ini per blueprint+paket, dipakai lagi sesudah masuk
+     supaya reservasi yang sama nempel ke akun (kode tidak
+     berubah) dan diklaim create. */
+  const claimTokenRef = useRef<{ key: string; token: string }>({
+    key: "",
+    token: "",
+  });
+  const claimTokenFor = (): string => {
+    const storageKey = `idebisnis-unique-claim:${b.slug}:${pkg}`;
+    if (claimTokenRef.current.key === storageKey && claimTokenRef.current.token) {
+      return claimTokenRef.current.token;
+    }
+    let token = "";
+    try {
+      token = window.sessionStorage.getItem(storageKey) ?? "";
+      if (!token) {
+        token =
+          crypto.randomUUID().replace(/-/g, "") +
+          crypto.randomUUID().replace(/-/g, "");
+        window.sessionStorage.setItem(storageKey, token);
+      }
+    } catch {
+      /* sessionStorage ditolak browser: token WAJIB tetap sama
+         antara reservasi dan create, jadi simpan di memori tab.
+         Token baru tiap panggilan membuat klaim reservasi gagal. */
+      token =
+        crypto.randomUUID().replace(/-/g, "") +
+        crypto.randomUUID().replace(/-/g, "");
+    }
+    claimTokenRef.current = { key: storageKey, token };
+    return token;
+  };
+
   const [copied, setCopied] = useState("");
   /* QRIS + rekening dibaca dari data pembayaran Control yang sudah ada
      (tabel settings Supabase: qris_url + bank_info, lewat aksi
@@ -11806,8 +12187,6 @@ function Checkout({
   const canCheckout = selectedPrice !== null;
   const qrisAvailable = payCfg?.qris.available ?? false;
   const transferAvailable = payCfg?.bankTransfer.available ?? false;
-  const anyPaymentAvailable = qrisAvailable || transferAvailable;
-  const selectedAvailable = payment === "qris" ? qrisAvailable : transferAvailable;
   useEffect(() => {
     if (!payCfg) return;
     if (payment === "qris" && !qrisAvailable && transferAvailable) setPayment("transfer_bank");
@@ -12000,6 +12379,7 @@ function Checkout({
     const promoCode =
       discountChoice === "referral" ? "" : (promoApplied?.promoCode ?? "");
     const key = `${attribution.code}|${pkg}|${promoCode}|${discountChoice}`;
+    if (attributionCheckFailed === key) return;
     if (autoAttemptRef.current === key) return;
     autoAttemptRef.current = key;
     setAttributionNote("Kode undanganmu sedang dicek otomatis…");
@@ -12014,14 +12394,23 @@ function Checkout({
       .then((result) => {
         setReferralApplied({ ...result, pkg, promoCodeUsed: promoCode });
         setAttributionNote("");
+        setAttributionCheckFailed("");
       })
       .catch((e) => {
         const message =
           e instanceof Error
             ? e.message
             : "Kode undangan belum bisa dicek. Kodemu tetap tercatat di pesanan ini.";
-        if (message.startsWith("Kode referral tidak bisa dipakai")) {
+        if (message.startsWith("Total bayar persis")) {
+        setUniqueReservation(null);
+        setUniqueReservationTick((t) => t + 1);
+      }
+      if (message.startsWith("Kode referral tidak bisa dipakai")) {
           setAttributionRejected(true);
+        } else {
+          /* Gagal cek bukan penolakan: lepas gerbang pending
+             supaya reservasi + Buat Pesanan tetap jalan. */
+          setAttributionCheckFailed(key);
         }
         setAttributionNote(message);
       });
@@ -12040,6 +12429,7 @@ function Checkout({
     pkg,
     token,
     b.slug,
+    attributionCheckFailed,
   ]);
 
   /* Pilihan visual tumpukan diskon (keputusan nobi 2026-12-14):
@@ -12117,6 +12507,108 @@ function Checkout({
     },
   });
 
+
+  const checkoutReferralCode =
+    discountChoice === "promo"
+      ? ""
+      : (referralApplied?.referralCode ??
+        (useAttribution && attribution && !attributionIsOwn &&
+        !attributionRejected
+          ? attribution.code
+          : ""));
+  const checkoutPromoCode =
+    discountChoice === "referral" ? "" : (promoApplied?.promoCode ?? "");
+  const checkoutFinalPreview =
+    referralApplied?.finalAmount ??
+    promoApplied?.finalAmount ??
+    selectedPrice;
+  const attributionPending = Boolean(
+    account && attribution && useAttribution && !attributionRejected &&
+      !attributionIsOwn && discountChoice !== "promo" &&
+      !referralApplied &&
+      attributionCheckFailed !==
+        `${attribution.code}|${pkg}|${discountChoice === "referral" ? "" : (promoApplied?.promoCode ?? "")}|${discountChoice}`,
+  );
+  /* Reservasi jalan juga sebelum masuk (anon): ringkasan tampil
+     total persis berkode unik sejak awal. Kunci tidak memuat
+     akun/kode referral supaya masuk tidak mengganti reservasi
+     selama nominal final sama. */
+  const uniqueReservationKey =
+    canCheckout && checkoutFinalPreview !== null &&
+    !attributionPending
+      ? [b.slug, pkg, checkoutPromoCode,
+         checkoutFinalPreview].join("|")
+      : "";
+  const uniqueReservationReady = Boolean(
+    uniqueReservation &&
+      uniqueReservation.key === uniqueReservationKey &&
+      uniqueReservationKey !== "" &&
+      /* Reservasi kedaluwarsa bukan siap: wajib reservasi ulang
+         sebelum Buat Pesanan aktif lagi. Pesanan aktif yang
+         sudah ada (existingOrder, expiresAt null) tetap siap. */
+      (uniqueReservation.existingOrder ||
+        !uniqueReservation.expiresAt ||
+        Date.parse(uniqueReservation.expiresAt) > Date.now() + 5_000),
+  );
+  const existingOrderReady = Boolean(
+    uniqueReservationReady && uniqueReservation?.existingOrder,
+  );
+  /* Metode terpilih harus tersedia; dua-duanya tidak tersedia =
+     pesanan tidak dibuat (layar berikutnya tidak bisa ganti). */
+  const paymentAvailable =
+    payment === "qris" ? qrisAvailable : transferAvailable;
+  const noPaymentAvailable = Boolean(
+    payCfg?.reachable && !qrisAvailable && !transferAvailable,
+  );
+  useEffect(() => {
+    if (!uniqueReservationKey) return;
+    let cancelled = false;
+    const timer = window.setTimeout(() => {
+      api
+        .reserveUniqueCode({
+          sessionToken: token,
+          blueprintSlug: b.slug,
+          package: pkg,
+          referralCode: account ? checkoutReferralCode : "",
+          promoCode: account ? checkoutPromoCode : "",
+          claimToken: claimTokenFor(),
+          reservationId: uniqueReservation?.reservationId ?? null,
+        })
+        .then((result) => {
+          if (cancelled) return;
+          setUniqueReservation({ ...result, key: uniqueReservationKey });
+          setUniqueReservationError("");
+        })
+        .catch((e) => {
+          if (cancelled) return;
+          setUniqueReservationError(
+            e instanceof Error
+              ? e.message
+              : "Total bayar persis lagi nggak bisa dimuat. Coba lagi sebentar ya.",
+          );
+        });
+    }, 350);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+    // checkoutReferralCode/checkoutPromoCode terwakili key-nya.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [uniqueReservationKey, uniqueReservationTick, token, b.slug, pkg]);
+  /* Perpanjang reservasi sebelum kedaluwarsa selama checkout
+     masih dibuka; server memakai ulang kode yang sama. */
+  useEffect(() => {
+    if (!uniqueReservation?.expiresAt || uniqueReservation.existingOrder) return;
+    if (uniqueReservation.key !== uniqueReservationKey) return;
+    const ms =
+      Date.parse(uniqueReservation.expiresAt) - Date.now() - 60_000;
+    const timer = window.setTimeout(
+      () => setUniqueReservationTick((t) => t + 1),
+      Math.max(0, ms),
+    );
+    return () => window.clearTimeout(timer);
+  }, [uniqueReservation, uniqueReservationKey]);
+
   const create = useMutation({
     mutationFn: async () => {
       const referralCode =
@@ -12129,7 +12621,8 @@ function Checkout({
             !attributionRejected
               ? attribution.code
               : ""));
-      const promoCode = promoApplied?.promoCode ?? "";
+      const promoCode =
+        discountChoice === "referral" ? "" : (promoApplied?.promoCode ?? "");
       return api.createOrder({
         sessionToken: token,
         blueprintSlug: b.slug,
@@ -12138,6 +12631,10 @@ function Checkout({
         referralCode,
         note: note.trim(),
         promoCode,
+        reservationId: uniqueReservationReady
+          ? uniqueReservation?.reservationId
+          : null,
+        reservationClaimToken: claimTokenFor(),
         idempotencyKey: idempotencyKeyFor(
           [b.slug, pkg, payment, promoCode, referralCode].join("|"),
         ),
@@ -12150,6 +12647,7 @@ function Checkout({
     onSuccess: (result) => {
       queryClient.invalidateQueries({ queryKey: ["state"] });
       setDoneOrderRef(result.orderRef);
+      setDoneOrderId(result.id);
       setDoneStatus(result.status);
       setDoneAmount(result.amount);
       setDoneAmountBefore(result.amountBeforeDiscount);
@@ -12157,12 +12655,24 @@ function Checkout({
       setDonePromoDiscount(result.promoDiscount);
       setDoneReferralDiscount(result.referralDiscount);
       setDoneUniqueCode(result.uniqueCode);
-      setDonePayable(result.payableAmount ?? result.amount);
+      setDonePayable(
+        result.amount !== null && result.uniqueCode !== null
+          ? result.amount + result.uniqueCode
+          : (result.payableAmount ?? result.amount),
+      );
+      if (result.paymentMethod) setPayment(result.paymentMethod);
       setDoneExpiresAt(result.expiresAt);
       setDone(true);
     },
     onError: (e) => {
-      const message = e instanceof Error ? e.message : "Pengajuan gagal. Coba lagi.";
+      const raw = e instanceof Error ? e.message : "";
+      /* Pesan teknis/Inggris mentah tidak pernah tampil: pengguna
+         hanya melihat bahasa Indonesia yang jujur. */
+      const message =
+        !raw ||
+        /something went wrong|failed to fetch|network|unexpected|internal server|boot_error|server_error/i.test(raw)
+          ? "Pesanan belum berhasil dibuat. Coba lagi sebentar ya."
+          : raw;
       setError(message);
       /* Kode promo yang ternyata sudah tidak bisa dipakai saat create
          (mis. kuota habis di antara preview dan checkout) membatalkan
@@ -12172,6 +12682,10 @@ function Checkout({
         setPromoApplied(null);
         setCodeError(message);
       }
+      if (message.startsWith("Total bayar persis")) {
+        setUniqueReservation(null);
+        setUniqueReservationTick((t) => t + 1);
+      }
       if (message.startsWith("Kode referral tidak bisa dipakai")) {
         setReferralApplied(null);
         setAttributionRejected(true);
@@ -12180,6 +12694,28 @@ function Checkout({
       }
     },
   });
+
+  const setPaymentMethod = useMutation({
+    mutationFn: (method: "qris" | "transfer_bank") =>
+      api.setOrderPaymentMethod({
+        sessionToken: token,
+        orderId: doneOrderId,
+        paymentMethod: method,
+      }),
+    onSuccess: () =>
+      queryClient.invalidateQueries({ queryKey: ["state"] }),
+    onError: (e) =>
+      setError(
+        e instanceof Error
+          ? e.message
+          : "Metode bayar lagi nggak bisa disimpan. Coba lagi sebentar ya.",
+      ),
+  });
+  const choosePayment = (method: "qris" | "transfer_bank") => {
+    setPayment(method);
+    if (doneOrderId) setPaymentMethod.mutate(method);
+  };
+
   const submit = (e: FormEvent) => {
     e.preventDefault();
     if (!account) return setError("Masuk dengan Akun Kasol dulu ya.");
@@ -12191,85 +12727,154 @@ function Checkout({
       );
       return;
     }
+    if (noPaymentAvailable || (payCfg?.reachable && !paymentAvailable)) {
+      setError(
+        "Metode pembayaran lagi belum tersedia. Coba lagi sebentar ya.",
+      );
+      return;
+    }
+    if (!uniqueReservationReady) {
+      setUniqueReservationTick((t) => t + 1);
+      setError("Total bayar persis sedang dimuat ulang. Coba lagi sebentar ya.");
+      return;
+    }
     setError("");
     create.mutate();
   };
 
   if (done) {
     return (
-      <div className="section" style={{ maxWidth: 640, margin: "0 auto", textAlign: "center" }}>
-        <span
-          style={{
-            margin: "0 auto",
-            display: "grid",
-            placeItems: "center",
-            width: 56,
-            height: 56,
-            borderRadius: "50%",
-            background: "var(--lime)",
-            color: "var(--lime-ink)",
-            fontSize: 26,
-            fontWeight: 800,
-          }}
-        >
-          ✓
-        </span>
-        <h3 className="sec" style={{ marginTop: 16 }}>
-          Pesanan tercatat
-        </h3>
-        <p className="lead" style={{ margin: "0 auto" }}>
+      <div className="section order-done">
+        <span className="order-done-check" aria-hidden="true">✓</span>
+        <h3 className="sec order-done-title">Pesanan tercatat</h3>
+        <p className="order-done-sub">
           {b.title} · {packageNameFor(entry, pkg)}
-          {doneOrderRef ? (
-            <>
-              {" "}· kode pesanan <b style={{ color: "var(--ink)" }}>{doneOrderRef}</b>
-            </>
+        </p>
+        {/* Ringkasan kiri, metode terpilih kanan; HP menumpuk
+            (keputusan nobi 2026-12-15). */}
+        <div className="order-done-grid">
+        <div className="panel order-done-card">
+          {donePayable !== null || doneAmount !== null ? (
+            <div className="order-done-total">
+              <span>Total bayar persis</span>
+              <b>{rupiah(donePayable ?? (doneAmount as number))}</b>
+              {doneUniqueCode !== null ? (
+                <small>
+                  Sudah termasuk kode unik {uniqueCodeLabel(doneUniqueCode)} —
+                  jangan dibulatkan, nilainya kembali ke saldo akunmu sesudah
+                  terverifikasi.
+                </small>
+              ) : null}
+            </div>
           ) : null}
-          .{" "}
+          {doneOrderRef ? (
+            <div className="summary-row">
+              <span>Kode pesanan</span>
+              <b>{doneOrderRef}</b>
+            </div>
+          ) : null}
           {(donePromoDiscount > 0 || doneReferralDiscount > 0) &&
           doneAmountBefore !== null ? (
-            <>
-              {" "}· harga sebelum diskon{" "}
-              <b style={{ color: "var(--ink)" }}>{rupiah(doneAmountBefore)}</b>
-              {donePromoDiscount > 0 ? (
-                <>
-                  {" "}· potongan promo{donePromoCode ? ` ${donePromoCode}` : ""}{" "}
-                  <b className="promo-discount-text">
-                    −{rupiah(donePromoDiscount)}
-                  </b>
-                </>
-              ) : null}
-              {doneReferralDiscount > 0 ? (
-                <>
-                  {" "}· diskon referral 5%{" "}
-                  <b className="promo-discount-text">
-                    −{rupiah(doneReferralDiscount)}
-                  </b>
-                </>
-              ) : null}
-            </>
+            <div className="summary-row">
+              <span>Harga sebelum diskon</span>
+              <b>{rupiah(doneAmountBefore)}</b>
+            </div>
           ) : null}
-          {doneAmount !== null ? <> · harga paket <b style={{ color: "var(--ink)" }}>{rupiah(doneAmount)}</b></> : null}
+          {donePromoDiscount > 0 ? (
+            <div className="summary-row">
+              <span>Potongan promo{donePromoCode ? ` · ${donePromoCode}` : ""}</span>
+              <b className="promo-discount-text">−{rupiah(donePromoDiscount)}</b>
+            </div>
+          ) : null}
+          {doneReferralDiscount > 0 ? (
+            <div className="summary-row">
+              <span>Diskon referral 5%</span>
+              <b className="promo-discount-text">−{rupiah(doneReferralDiscount)}</b>
+            </div>
+          ) : null}
+          {doneAmount !== null ? (
+            <div className="summary-row">
+              <span>Harga paket</span>
+              <b>{rupiah(doneAmount)}</b>
+            </div>
+          ) : null}
           {doneUniqueCode !== null ? (
-            <> · kode unik <b style={{ color: "var(--ink)" }}>{uniqueCodeLabel(doneUniqueCode)}</b> (+{rupiah(doneUniqueCode)})</>
+            <div className="summary-row">
+              <span>Kode unik</span>
+              <b>
+                {uniqueCodeLabel(doneUniqueCode)} (+{rupiah(doneUniqueCode)})
+              </b>
+            </div>
           ) : null}
-          {donePayable !== null ? <> · total bayar persis <b style={{ color: "var(--ink)" }}>{rupiah(donePayable)}</b></> : null}
-          {doneStatus ? <> · status <b style={{ color: "var(--ink)" }}>{statusLabel(doneStatus)}</b></> : null}
-          {payBeforeLabel(doneExpiresAt) ? <> · <b style={{ color: "var(--ink)" }}>{payBeforeLabel(doneExpiresAt)}</b></> : null}
-          .{" "}
-          {`Bayar ${payment === "qris" ? "QRIS" : "transfer bank"} persis sesuai total bayar di atas${doneUniqueCode !== null ? " (termasuk kode unik 3 digitnya, jangan dibulatkan)" : ""}, lalu upload bukti bayarnya di halaman Blueprint Saya.`}{" "}
-          {doneUniqueCode !== null
-            ? `Nilai kode unik ${rupiah(doneUniqueCode)} kembali ke saldo akunmu sesudah pembayaran terverifikasi. `
-            : ""}
-          Admin memverifikasi manual sesudah bukti bayarmu terupload — kami belum
-          menjanjikan batas waktu verifikasi tertentu, statusnya bisa kamu pantau
-          di Blueprint Saya. Sesudah terverifikasi, bab berbayarnya
-          terbuka semua di Blueprint Saya; checklist-nya saja yang dikerjakan berurutan
-          {isTemplatePkg(pkg)
-            ? `, dan ${templateCountFor(b.slug)} template SOP khusus ${b.title} terbuka penuh di perpustakaan templatenya — termasuk fitur edit dokumennya untuk menyimpan versi sendiri`
-            : ""}
-          .
-        </p>
-        <div style={{ display: "flex", gap: 10, justifyContent: "center", flexWrap: "wrap", marginTop: 24 }}>
+          {doneStatus ? (
+            <div className="summary-row">
+              <span>Status</span>
+              <b>{statusLabel(doneStatus)}</b>
+            </div>
+          ) : null}
+          {payBeforeLabel(doneExpiresAt) ? (
+            <div className="summary-row">
+              <span>Batas bayar</span>
+              <b>{payBeforeLabel(doneExpiresAt)}</b>
+            </div>
+          ) : null}
+        </div>
+        <div className="order-done-method">
+          <PaymentMethodStep
+            payment={payment}
+            onPayment={choosePayment}
+            payCfg={payCfg}
+            paymentMethods={paymentMethods}
+            copyText={copyText}
+            copied={copied}
+            selectedOnly
+          />
+          {error ? (
+            <p className="alert" role="alert" style={{ marginTop: 12 }}>
+              {error}
+            </p>
+          ) : null}
+        </div>
+        </div>
+        <ol className="order-done-steps">
+          <li>
+            <b>
+              Bayar {payment === "qris" ? "QRIS" : "transfer bank"} persis
+            </b>{" "}
+            sesuai total di atas.
+          </li>
+          <li>
+            <b>Upload bukti bayar</b> di halaman Blueprint Saya.
+          </li>
+          <li>
+            <b>Admin memverifikasi manual</b> — belum ada janji batas waktu,
+            status bisa dipantau di Blueprint Saya. Sesudah terverifikasi,
+            semua bab terbuka
+            {isTemplatePkg(pkg)
+              ? ` dan ${templateCountFor(b.slug)} template SOP ${b.title} terbuka penuh, termasuk edit dokumennya`
+              : ""}
+            .
+          </li>
+        </ol>
+        <div className="checkout-certainty" style={{ textAlign: "left" }}>
+          <p>
+            <b>Sesudah pesanan tercatat:</b> bayar{" "}
+            {payment === "qris" ? "QRIS" : "transfer bank"} persis total di
+            atas, lalu upload bukti
+            bayar di Blueprint Saya. Admin memverifikasi manual — kami belum
+            menjanjikan batas waktu verifikasi tertentu, status pesananmu bisa
+            dipantau kapan pun di Blueprint Saya, dan akses terbuka begitu
+            terverifikasi.
+          </p>
+          <p>
+            <b>Refund ringkas:</b> sesudah akses terbuka pada dasarnya tidak
+            dapat dikembalikan. Keadaan seperti pembayaran dobel/kelebihan
+            bayar, akses gagal dibuka dan tidak teratasi, atau kesalahan
+            penagihan kami dapat diajukan via WhatsApp admin dengan kode
+            pesanan dan ditinjau per kasus.
+          </p>
+        </div>
+        <div className="order-done-actions">
           <button type="button" className="btn btn-deep" onClick={() => go({ name: "mine" })}>
             Ke Blueprint Saya
           </button>
@@ -12280,7 +12885,6 @@ function Checkout({
       </div>
     );
   }
-
   const isi =
     pkg === "blueprint"
       ? b.slug === "snack-box-rumahan"
@@ -12310,15 +12914,24 @@ function Checkout({
           Masuk dulu, blueprintnya nempel ke akunmu
         </h1>
         <p className="lead" style={{ marginBottom: 26 }}>
-          Pembelian {b.title} paket {selectedPackageLabel(pkg, b, entry)} dicatat atas Akun
-          Kasolmu, jadi akses belajar terbuka untuk akun yang sama di semua
-          perangkat sesudah terverifikasi.
+          Masuk dengan WA + PIN Akun Kasolmu. Pembelian{" "}
+          <b>{b.title}</b> paket {selectedPackageLabel(pkg, b, entry)}{" "}
+          nempel ke akun ini — blueprint, favorit, dan progress
+          tersimpan, akses terbuka di semua perangkat sesudah
+          terverifikasi.
         </p>
         <div className="cols" style={{ marginTop: 0 }}>
-          <KasolLogin onAuth={onAuth} go={go} />
+          <KasolLogin onAuth={onAuth} go={go} ringkasCheckout />
           <div className="panel">
             <h4>Ringkasan pesanan</h4>
             <p className="sub">{b.title}</p>
+            <PaymentOptionButtons
+              payment={payment}
+              onPayment={setPayment}
+              qrisAvailable={qrisAvailable}
+              transferAvailable={transferAvailable}
+              reachable={payCfg?.reachable ?? false}
+            />
             <div className="summary-row">
               <span>Paket</span>
               <b>{selectedPackageLabel(pkg, b, entry)}</b>
@@ -12342,10 +12955,44 @@ function Checkout({
                 {catalogPriceLabel(catalog, entry, selectedPrice, pkg)}
               </b>
             </div>
-            <p style={{ color: "var(--muted)", fontSize: 13, lineHeight: 1.65, margin: "12px 0 0" }}>
-              Sesudah masuk, kamu langsung lanjut ke pembayaran di
-              halaman ini.
-            </p>
+            {uniqueReservationReady && uniqueReservation ? (
+              <>
+                <div className="summary-row">
+                  <span>Kode unik pembayaran</span>
+                  <b>+{uniqueCodeLabel(uniqueReservation.uniqueCode)}</b>
+                </div>
+                <div className="summary-row">
+                  <span>Total bayar persis</span>
+                  <b className="summary-price">
+                    {rupiah(uniqueReservation.payableAmount)}
+                  </b>
+                </div>
+              </>
+            ) : (
+              <div className="summary-row">
+                <span>Total bayar persis</span>
+                <b>
+                  {uniqueReservationError
+                    ? "Belum bisa dimuat"
+                    : "Memuat kode unik…"}
+                </b>
+              </div>
+            )}
+            {uniqueReservationError && !uniqueReservationReady ? (
+              <p className="alert" role="alert" style={{ marginTop: 10 }}>
+                {uniqueReservationError}{" "}
+                <button
+                  type="button"
+                  className="legal-link"
+                  onClick={() => {
+                    setUniqueReservationError("");
+                    setUniqueReservationTick((t) => t + 1);
+                  }}
+                >
+                  Coba lagi
+                </button>
+              </p>
+            ) : null}
             <p className="checkout-legal" style={{ marginTop: 12 }}>
               Dengan membuat pesanan, kamu menyetujui{" "}
               <button type="button" className="legal-link" onClick={() => go({ name: "legal", page: "syarat" })}>Syarat &amp; Ketentuan</button>{" "}
@@ -12377,29 +13024,15 @@ function Checkout({
         </span>
         <span className="fline" />
         <span className="fstep on">
-          <span className="fdot">2</span>Bayar
+          <span className="fdot">2</span>Buat pesanan
+        </span>
+        <span className="fline" />
+        <span className="fstep">
+          <span className="fdot">3</span>Bayar
         </span>
       </div>
-      {/* Langkah bayar ditampilkan sebelum checkout (usulan
-          2026-12-14): 3 langkah saja, bukti bisa menyusul sesudah
-          pesanan dibuat, akses tidak dijanjikan instan karena
-          verifikasi manual. */}
-      <div className="panel checkout-steps">
-        <h4>Cara bayarnya, 3 langkah</h4>
-        <ol>
-          <li>Pilih blueprint dan paketmu di halaman ini.</li>
-          <li>Bayar QRIS/transfer sesuai total bayar di ringkasan pesananmu.</li>
-          <li>Akses terbuka sesudah admin memverifikasi pembayaranmu.</li>
-        </ol>
-        <p className="sub" style={{ marginBottom: 0 }}>
-          Bukti bayar bisa diunggah sesudah pesanan dibuat, dari HP, di
-          halaman Blueprint Saya. Admin memverifikasi manual, jadi akses
-          terbuka sesudah terverifikasi, bukan instan. Masih ragu? Tanya
-          dulu sebelum bayar.
-        </p>
-        <AskAdminWhatsapp />
-      </div>
-      <form onSubmit={submit} className="cols" noValidate>
+      <form onSubmit={submit} noValidate>
+        <div className="cols">
         <div style={{ display: "grid", gap: 18 }}>
           <div className="panel">
             <h4>Akun Kasol terhubung</h4>
@@ -12426,11 +13059,9 @@ function Checkout({
           <div className="panel">
             <h4>Kode referral / promo / diskon</h4>
             <p className="sub">
-              Datang dari tautan undangan? Kode pengundangmu otomatis
-              terbawa sampai checkout ini. Kode promo/diskon lain tetap
-              bisa dimasukkan di bawah dan boleh ditumpuk dengan
-              referral — potongannya dicek langsung untuk paket terpilih
-              dan ringkasan pesanan langsung menyesuaikan.
+              Kode pengundang otomatis terbawa, kode promo/diskon lain
+              bisa ditumpuk dan potongannya langsung menyesuaikan
+              ringkasan pesanan.
             </p>
             {attribution && !attributionIsOwn && (
               <div className="ref-attribution" role="status">
@@ -12639,138 +13270,7 @@ function Checkout({
                 </p>
               )
             )}
-          </div>
-          <div className="panel">
-            <h4>Metode pembayaran</h4>
-            <p className="sub">
-              Buat pesanannya dulu untuk mendapat total bayar berkode
-              unik 3 digit, bayar persis nominal itu ke QRIS/rekening
-              di bawah ini, lalu upload bukti bayarnya di halaman
-              Blueprint Saya — sesudah pembayaranmu terverifikasi,
-              blueprint langsung terbuka dan nilai kode uniknya
-              kembali ke saldo akunmu.
-            </p>
-            {paymentMethods.isPending ? (
-              <p className="sub" aria-live="polite">
-                Memuat data pembayaran…
-              </p>
-            ) : !payCfg?.reachable ? (
-              <p className="alert" role="alert">
-                Tujuan pembayarannya lagi belum bisa ditampilkan.{" "}
-                <button
-                  type="button"
-                  className="pay-retry"
-                  onClick={() => paymentMethods.refetch()}
-                >
-                  Coba lagi
-                </button>
-              </p>
-            ) : !anyPaymentAvailable ? (
-              <p className="alert" role="alert">
-                Pembayaran lagi belum tersedia, jadi pesanan belum bisa dibuat.
-                Coba lagi nanti ya.
-              </p>
-            ) : null}
-            <div className="pay-tabs" role="tablist" aria-label="Metode pembayaran">
-              <button
-                type="button"
-                role="tab"
-                id="pay-tab-qris"
-                aria-selected={payment === "qris"}
-                aria-controls="pay-panel"
-                className={`pay-tab${payment === "qris" ? " on" : ""}`}
-                disabled={!qrisAvailable}
-                onClick={() => setPayment("qris")}
-              >
-                QRIS{!qrisAvailable && payCfg?.reachable ? " · belum tersedia" : ""}
-              </button>
-              <button
-                type="button"
-                role="tab"
-                id="pay-tab-transfer"
-                aria-selected={payment === "transfer_bank"}
-                aria-controls="pay-panel"
-                className={`pay-tab${payment === "transfer_bank" ? " on" : ""}`}
-                disabled={!transferAvailable}
-                onClick={() => setPayment("transfer_bank")}
-              >
-                Transfer bank
-                {!transferAvailable && payCfg?.reachable ? " · belum tersedia" : ""}
-              </button>
-            </div>
-            <div
-              className="pay-detail"
-              role="tabpanel"
-              id="pay-panel"
-              aria-labelledby={payment === "qris" ? "pay-tab-qris" : "pay-tab-transfer"}
-            >
-              {payment === "qris" ? (
-                qrisAvailable && payCfg ? (
-                  <>
-                    {payCfg.qris.imageUrl ? (
-                      <img
-                        className="pay-qr"
-                        src={payCfg.qris.imageUrl}
-                        alt="QRIS pembayaran Ide Bisnis"
-                        loading="lazy"
-                      />
-                    ) : null}
-                    <p className="pay-detail-line">
-                      Scan dari e-wallet / m-banking apa pun
-                      {payCfg.qris.receiverName ? (
-                        <>
-                          {" "}· a.n. <b>{payCfg.qris.receiverName}</b>
-                        </>
-                      ) : null}
-                    </p>
-                    {payCfg.qris.text ? (
-                      <>
-                        <p className="pay-detail-line">
-                          Teks QRIS: <code className="pay-code">{payCfg.qris.text}</code>
-                        </p>
-                        <button
-                          type="button"
-                          className="pay-copy"
-                          onClick={() => copyText("qris", payCfg.qris.text ?? "")}
-                        >
-                          {copied === "qris" ? "Tersalin ✓" : "Salin teks QRIS"}
-                        </button>
-                      </>
-                    ) : null}
-                  </>
-                ) : (
-                  <p className="pay-detail-line">
-                    QRIS lagi belum tersedia. Pilih metode lain ya.
-                  </p>
-                )
-              ) : transferAvailable && payCfg ? (
-                <>
-                  <p className="pay-detail-line">
-                    {payCfg.bankTransfer.bankName} · a.n.{" "}
-                    <b>{payCfg.bankTransfer.accountName}</b>
-                  </p>
-                  <p className="pay-account">{payCfg.bankTransfer.accountNumber}</p>
-                  <button
-                    type="button"
-                    className="pay-copy"
-                    onClick={() =>
-                      copyText("rekening", payCfg.bankTransfer.accountNumber ?? "")
-                    }
-                  >
-                    {copied === "rekening" ? "Tersalin ✓" : "Salin nomor rekening"}
-                  </button>
-                </>
-              ) : (
-                <p className="pay-detail-line">
-                  Transfer bank lagi belum tersedia. Pilih metode lain ya.
-                </p>
-              )}
-            </div>
-            <p className="proof-note">
-              Sudah bayar? Upload bukti bayarnya di halaman Blueprint Saya sesudah
-              pesanan dibuat — statusnya langsung menunggu verifikasi admin.
-            </p>
-            <label className="field-label" htmlFor="catatan">
+            <label className="field-label" htmlFor="catatan" style={{ marginTop: 14 }}>
               Catatan (opsional)
             </label>
             <input
@@ -12790,6 +13290,13 @@ function Checkout({
         <div className="panel" style={{ position: "sticky", top: 16 }}>
           <h4>Ringkasan pesanan</h4>
           <p className="sub">{b.title}</p>
+          <PaymentOptionButtons
+            payment={payment}
+            onPayment={setPayment}
+            qrisAvailable={qrisAvailable}
+            transferAvailable={transferAvailable}
+            reachable={payCfg?.reachable ?? false}
+          />
           <div className="summary-row">
             <span>Paket</span>
             <b>{selectedPackageLabel(pkg, b, entry)}</b>
@@ -12804,7 +13311,7 @@ function Checkout({
                 <span>Harga sebelum diskon</span>
                 <b>{rupiah(referralApplied.originalAmount)}</b>
               </div>
-              {referralApplied.promoDiscount > 0 ? (
+              {discountChoice !== "referral" && referralApplied.promoDiscount > 0 ? (
                 <div className="summary-row">
                   <span>
                     Potongan promo
@@ -12868,35 +13375,48 @@ function Checkout({
               </b>
             </div>
           )}
-          <div className="summary-row">
-            <span>Kode unik pembayaran</span>
-            <b>+3 digit, ditentukan saat pesanan dibuat</b>
-          </div>
-          <div className="summary-row">
-            <span>Total bayar persis</span>
-            <b>Harga paket + kode unik</b>
-          </div>
+
+          {uniqueReservationReady && uniqueReservation ? (
+            <>
+              <div className="summary-row">
+                <span>Kode unik pembayaran</span>
+                <b>+{uniqueCodeLabel(uniqueReservation.uniqueCode)}</b>
+              </div>
+              <div className="summary-row">
+                <span>Total bayar persis</span>
+                <b className="summary-price">
+                  {rupiah(uniqueReservation.payableAmount)}
+                </b>
+              </div>
+            </>
+          ) : (
+            <div className="summary-row">
+              <span>Total bayar persis</span>
+              <b>
+                {uniqueReservationError
+                  ? "Belum bisa dimuat"
+                  : "Memuat kode unik…"}
+              </b>
+            </div>
+          )}
+          {uniqueReservationError && !uniqueReservationReady ? (
+            <p className="alert" role="alert" style={{ marginTop: 10 }}>
+              {uniqueReservationError}{" "}
+              <button
+                type="button"
+                className="legal-link"
+                onClick={() => {
+                  setUniqueReservationError("");
+                  setUniqueReservationTick((t) => t + 1);
+                }}
+              >
+                Coba lagi
+              </button>
+            </p>
+          ) : null}
           <div className="summary-row">
             <span>Metode bayar</span>
-            <b>
-              {!payCfg
-                ? "Memuat…"
-                : !payCfg.reachable
-                  ? "Belum bisa ditampilkan"
-                  : !anyPaymentAvailable
-                    ? "Belum tersedia"
-                    : payment === "qris"
-                      ? "QRIS"
-                      : `${payCfg.bankTransfer.bankName} · ${payCfg.bankTransfer.accountNumber}`}
-            </b>
-          </div>
-          <div className="summary-row">
-            <span>Bukti bayar</span>
-            <b>Upload di Blueprint Saya</b>
-          </div>
-          <div className="summary-row">
-            <span>Akses belajar</span>
-            <b>Terbuka sesudah terverifikasi admin</b>
+            <b>{payment === "qris" ? "QRIS" : "Transfer bank"}</b>
           </div>
           {pkg !== "blueprint" && !isPackageHidden(entry, "blueprint_app") && (
             <div className="summary-row">
@@ -12904,6 +13424,18 @@ function Checkout({
               <b>Mengikuti ketentuan aplikasi {b.appName}</b>
             </div>
           )}
+          {existingOrderReady ? (
+            <p className="proof-note" role="status" style={{ marginTop: 10 }}>
+              Pesananmu untuk paket ini sudah tercatat dengan total
+              persis di atas. Lanjut untuk melihat status dan cara bayarnya.
+            </p>
+          ) : null}
+          {noPaymentAvailable ? (
+            <p className="alert" role="alert" style={{ marginTop: 10 }}>
+              Metode pembayaran lagi belum tersedia. Pesanan belum
+              dibuat — coba lagi sebentar ya.
+            </p>
+          ) : null}
           {error && (
             <p className="alert" role="alert" style={{ marginTop: 14 }}>
               {error}
@@ -12913,40 +13445,32 @@ function Checkout({
             type="submit"
             className="btn btn-lime"
             style={{ width: "100%", marginTop: 18 }}
-            disabled={create.isPending || !selectedAvailable || !canCheckout}
+            disabled={
+              create.isPending || !canCheckout ||
+              !uniqueReservationReady || noPaymentAvailable ||
+              Boolean(payCfg?.reachable && !paymentAvailable)
+            }
           >
             {create.isPending
               ? "Mengirim…"
-              : catalog.isPending || !payCfg
-                ? "Memuat katalog & pembayaran…"
+              : catalog.isPending
+                ? "Memuat katalog…"
                 : !canCheckout
                   ? "Belum bisa dibeli"
-                  : !anyPaymentAvailable
-                    ? "Pembayaran belum tersedia"
-                    : "Buat Pesanan & Bayar →"}
+                  : noPaymentAvailable
+                    ? "Metode bayar belum tersedia"
+                    : !uniqueReservationReady
+                      ? "Memuat total bayar persis…"
+                      : existingOrderReady
+                        ? "Lihat Status Pesanan →"
+                        : "Buat Pesanan →"}
           </button>
-          <div className="checkout-certainty">
-            <p>
-              <b>Sesudah bayar:</b> bayar persis total berkode unik yang
-            tampil sesudah pesanan dibuat (jangan dibulatkan), upload
-            bukti bayar di Blueprint Saya, admin
-              memverifikasi manual. Kami belum menjanjikan batas waktu verifikasi
-              tertentu — status pesananmu bisa dipantau kapan pun di Blueprint
-              Saya, dan akses terbuka begitu terverifikasi.
-            </p>
-            <p>
-              <b>Refund ringkas:</b> sesudah akses terbuka pada dasarnya tidak
-              dapat dikembalikan. Keadaan seperti pembayaran dobel/kelebihan
-              bayar, akses gagal dibuka dan tidak teratasi, atau kesalahan
-              penagihan kami dapat diajukan via WhatsApp admin dengan kode
-              pesanan dan ditinjau per kasus.
-            </p>
-          </div>
-          <p style={{ color: "var(--muted)", fontSize: 14, lineHeight: 1.65, margin: "12px 0 0" }}>
-            {pkg === "blueprint" || isPackageHidden(entry, "blueprint_app")
-              ? `Paket ini tidak termasuk lisensi aplikasi. Total di atas adalah harga yang tercatat untuk pesananmu.${isTemplatePkg(pkg) ? ` Template SOP ${b.title} dibuka di web sesudah terverifikasi, termasuk fitur edit dokumennya — tambah/hapus poin, simpan versi sendiri di akunmu, unduh PDF versi editmu.` : ""}`
-              : `Total di atas adalah harga yang tercatat untuk pesananmu. Lisensi dan aktivasi ${b.appName} mengikuti ketentuan aplikasi tersebut.${isTemplatePkg(pkg) ? ` Template SOP ${b.title} dibuka di web sesudah terverifikasi, termasuk fitur edit dokumennya — tambah/hapus poin, simpan versi sendiri di akunmu, unduh PDF versi editmu; data produk/menu di ${b.appName} tetap kamu isi sendiri di aplikasinya.` : ""}`}
-          </p>
+        </div>
+        </div>
+        {/* Teks total + legal di bawah ringkasan melebar penuh
+            selebar konten checkout, tidak kepotong setengah
+            kolom ringkasan (permintaan pemilik 2026-12-15). */}
+        <div className="checkout-footnote-full">
           <p className="checkout-legal">
             Dengan membuat pesanan, kamu menyetujui{" "}
             <button
@@ -13102,12 +13626,24 @@ function PaymentConfirmModal({
   const [file, setFile] = useState<File | null>(null);
   const [error, setError] = useState("");
   const [saved, setSaved] = useState(false);
+  const [payment, setPayment] = useState<"qris" | "transfer_bank">(
+    order.paymentMethod ?? "qris",
+  );
+  const [copied, setCopied] = useState("");
+  const copyText = async (key: string, value: string) => {
+    try {
+      await navigator.clipboard.writeText(value);
+      setCopied(key);
+      window.setTimeout(() => setCopied((c) => (c === key ? "" : c)), 2000);
+    } catch {
+      setCopied("");
+    }
+  };
   const verified = order.status === "terverifikasi";
   const cancelled = order.status === "dibatalkan";
-  /* Koreksi pemilik 2026-12-11: tujuan pembayaran (gambar QRIS /
-     nomor rekening) tidak ditampilkan lagi di modal ini untuk metode
-     apa pun — cukup metode pembayarannya saja. Tujuan pembayaran
-     tetap tampil di halaman checkout saat pengguna mau bayar.
+  /* Metode bayar dipilih sesudah pesanan dibuat (2026-12-15):
+     step QRIS/Transfer tampil di modal ini untuk pesanan aktif,
+     pilihan disimpan ke pesanan.
      Sebagai gantinya ada tombol Konfirmasi via WhatsApp ke nomor
      admin dari kontak situs (site_content.site.whatsapp lewat aksi
      getPaymentMethods) dengan pesan terisi otomatis dari field
@@ -13145,6 +13681,22 @@ function PaymentConfirmModal({
       document.body.style.overflow = prevOverflow;
     };
   }, [onClose]);
+  const setPaymentMethod = useMutation({
+    mutationFn: (method: "qris" | "transfer_bank") =>
+      api.setOrderPaymentMethod({
+        sessionToken: token,
+        orderId: order.id,
+        paymentMethod: method,
+      }),
+    onSuccess: () =>
+      queryClient.invalidateQueries({ queryKey: ["state"] }),
+    onError: (e) =>
+      setError(
+        e instanceof Error
+          ? e.message
+          : "Metode bayar lagi nggak bisa disimpan. Coba lagi sebentar ya.",
+      ),
+  });
   const upload = useMutation({
     mutationFn: async () => {
       if (!file) throw new Error("Pilih file bukti bayar dulu ya.");
@@ -13260,7 +13812,13 @@ function PaymentConfirmModal({
         )}
         <div className="summary-row">
           <span>Metode pembayaran</span>
-          <b>{order.paymentMethod === "qris" ? "QRIS" : "Transfer bank"}</b>
+          <b>
+            {order.paymentMethod === "qris"
+              ? "QRIS"
+              : order.paymentMethod === "transfer_bank"
+                ? "Transfer bank"
+                : "Belum dipilih"}
+          </b>
         </div>
         <div className="summary-row">
           <span>Status</span>
@@ -13282,6 +13840,21 @@ function PaymentConfirmModal({
             })}
           </b>
         </div>
+        {!verified && !cancelled ? (
+          <div style={{ marginTop: 16 }}>
+            <PaymentMethodStep
+              payment={payment}
+              onPayment={(method) => {
+                setPayment(method);
+                setPaymentMethod.mutate(method);
+              }}
+              payCfg={paymentMethods.data}
+              paymentMethods={paymentMethods}
+              copyText={copyText}
+              copied={copied}
+            />
+          </div>
+        ) : null}
         <span className="field-label" style={{ marginTop: 16 }}>
           Bukti bayar
         </span>

@@ -1504,6 +1504,8 @@ button.chapter:hover { border-color: var(--accent); }
   border: 1px solid var(--control-border); border-radius: 999px;
   padding: 4px; margin-bottom: 12px; background: var(--soft2);
 }
+.pay-options-summary { margin: 2px 0 12px; padding: 3px; gap: 3px; }
+.pay-options-summary .pay-tab { font-size: 13.5px; padding: 6px 10px; min-height: 36px; }
 .pay-tab {
   font: inherit; font-size: 14.5px; font-weight: 700; line-height: 1.45;
   border: 0; border-radius: 999px; padding: 10px 12px; min-height: 44px;
@@ -1701,6 +1703,67 @@ button.chapter:hover { border-color: var(--accent); }
 .summary-row b.summary-price {
   color: var(--accent-ink); font-size: 20px; font-weight: 800;
   line-height: 1.25; letter-spacing: -.01em;
+}
+/* Halaman Pesanan tercatat: ringkas, kartu total menonjol,
+   info baris mudah dipindai, langkah bernomor jelas. */
+.order-done { max-width: 980px; margin: 0 auto; text-align: center; }
+/* Ringkasan kiri, metode pembayaran terpilih kanan. */
+.order-done-grid {
+  display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  gap: 18px; align-items: start; margin-top: 20px; text-align: left;
+}
+.order-done-method { min-width: 0; }
+@media (max-width: 760px) {
+  .order-done { max-width: 560px; }
+  .order-done-grid { grid-template-columns: minmax(0, 1fr); }
+}
+.order-done-check {
+  margin: 0 auto; display: grid; place-items: center;
+  width: 52px; height: 52px; border-radius: 50%;
+  background: var(--lime); color: var(--lime-ink);
+  font-size: 24px; font-weight: 800;
+}
+.order-done-title { margin-top: 14px; }
+.order-done-sub { color: var(--muted); font-size: 14.5px; margin: 6px 0 0; }
+.order-done-card { margin-top: 0; text-align: left; padding: 8px 22px 14px; }
+.order-done-total {
+  text-align: center; padding: 16px 0 14px;
+  border-bottom: 1px solid var(--line);
+}
+.order-done-total span {
+  display: block; font-size: 12.5px; font-weight: 700;
+  letter-spacing: .08em; text-transform: uppercase; color: var(--muted);
+}
+.order-done-total b {
+  display: block; margin-top: 4px; font-size: clamp(30px, 7vw, 40px);
+  font-weight: 800; line-height: 1.1; color: var(--accent-ink);
+}
+.order-done-total small {
+  display: block; margin-top: 8px; font-size: 13px;
+  line-height: 1.55; color: var(--muted);
+}
+.order-done-card .summary-row:last-child { border-bottom: 0; }
+.order-done-steps {
+  max-width: 760px;
+  margin: 20px auto 0; padding: 0; list-style: none;
+  display: grid; gap: 10px; text-align: left; counter-reset: done-step;
+}
+.order-done-steps li {
+  counter-increment: done-step; position: relative;
+  padding: 12px 16px 12px 52px; border: 1px solid var(--line);
+  border-radius: 16px; font-size: 14px; line-height: 1.6; color: var(--muted);
+}
+.order-done-steps li::before {
+  content: counter(done-step); position: absolute; left: 14px; top: 50%;
+  transform: translateY(-50%); width: 26px; height: 26px; border-radius: 50%;
+  display: grid; place-items: center; background: var(--lime);
+  color: var(--lime-ink); font-size: 13px; font-weight: 800;
+}
+.order-done-steps b { color: var(--ink); }
+.order-done .checkout-certainty { max-width: 760px; margin-left: auto; margin-right: auto; }
+.order-done-actions {
+  display: flex; gap: 10px; justify-content: center;
+  flex-wrap: wrap; margin-top: 22px;
 }
 /* Form kode universal checkout (referral/promo/diskon): kolom +
    tombol Pakai kode custom, daftar kode terpakai,
@@ -3192,6 +3255,8 @@ button.chapter:hover { border-color: var(--accent); }
 .checkout-legal {
   color: var(--muted); font-size: 13px; line-height: 1.65; margin: 12px 0 0;
 }
+.checkout-footnote-full { width: 100%; max-width: none; margin-top: 16px; }
+.checkout-footnote-full > p { max-width: none; }
 .checkout-legal button {
   border: 0; background: none; padding: 2px 0; min-height: 0; color: var(--accent-ink);
   font-weight: 700; font-size: 13px; cursor: pointer; font-family: inherit;
@@ -4982,12 +5047,6 @@ h1.sec, h3.sec { font-size: clamp(20px, 2.3vw, 26px); margin: 8px 0 6px; }
   color: var(--muted); font-size: 13.5px; line-height: 1.6;
   margin: 8px 2px 0; text-align: center;
 }
-.checkout-steps { margin-top: 18px; }
-.checkout-steps ol {
-  margin: 10px 0 12px; padding-left: 22px;
-  display: grid; gap: 6px;
-  font-size: 14.5px; line-height: 1.6; color: var(--ink); font-weight: 600;
-}
 .btn.btn-wa.ask-wa-btn { width: auto; margin-top: 14px; padding: 11px 20px; }
 /* Susunan footer fixed: blok final di bagian footer bawah. */
 /* Dashboard mitra di tab Referral Blueprint Saya (2026-12-14):
@@ -5128,8 +5187,8 @@ h1.sec, h3.sec { font-size: clamp(20px, 2.3vw, 26px); margin: 8px 0 6px; }
    Ketentuan · Kebijakan Refund · Kebijakan Privasi satu baris
    di tengah berpisah garis atas.
    Karena footer tidak lagi melayang, padding bawah .wrap
-   dikembalikan ramping (desktop 28px; HP 160px = navigasi
-   bawah tetap ±78px + tombol Asisten di atasnya) dan elemen melayang lain
+   proporsional persis clearance elemen melayang (desktop 18px;
+   HP 148px = tepi atas FAB Asisten 144px + napas 4px) dan elemen melayang lain
    turun ke posisi tanpa footer: Asisten/Mentor, baki banding,
    CTA detail HP, panel Mentor. Saat baki banding/CTA detail
    tampil, padding bawah ditambah setinggi elemen itu supaya
@@ -5139,7 +5198,7 @@ h1.sec, h3.sec { font-size: clamp(20px, 2.3vw, 26px); margin: 8px 0 6px; }
    supaya tetap satu baris, bukan terpotong. Blok terakhir
    supaya menang atas lapisan footer fixed sebelumnya. */
 .wrap {
-  --wrap-pad-bottom: calc(28px + var(--twsa-safe-area-inset-bottom, 0px));
+  --wrap-pad-bottom: calc(18px + var(--twsa-safe-area-inset-bottom, 0px));
   padding-bottom: var(--wrap-pad-bottom);
 }
 .has-compare-tray .wrap {
@@ -5152,8 +5211,8 @@ h1.sec, h3.sec { font-size: clamp(20px, 2.3vw, 26px); margin: 8px 0 6px; }
   flex-direction: row; flex-wrap: nowrap;
   align-items: center; align-content: center;
   justify-content: center; gap: 0;
-  margin: 40px 0 0; min-height: 0;
-  padding: 16px 4px 4px;
+  margin: 28px 0 0; min-height: 0;
+  padding: 14px 4px 2px;
   background: transparent;
   border: 0; border-top: 1px solid var(--line);
   border-radius: 0; box-shadow: none;
@@ -5178,19 +5237,20 @@ h1.sec, h3.sec { font-size: clamp(20px, 2.3vw, 26px); margin: 8px 0 6px; }
 }
 @media (max-width: 900px) {
   .wrap {
-    /* 160px: navigasi bawah ±78px + tombol Asisten melayang
-       di atasnya, supaya footer akhir halaman bisa digulir
-       sampai terbaca utuh tanpa tertutup keduanya. */
-    --wrap-pad-bottom: calc(160px + var(--twsa-safe-area-inset-bottom, 0px));
+    /* 148px: tepi atas FAB Asisten (bottom 92 + tinggi 52 =
+       144px) + napas 4px, footer terbaca utuh tanpa ruang
+       kosong berlebih di bawahnya. */
+    --wrap-pad-bottom: calc(148px + var(--twsa-safe-area-inset-bottom, 0px));
   }
   .has-detail-cta .wrap {
-    --wrap-pad-bottom: calc(164px + var(--twsa-safe-area-inset-bottom, 0px));
+    /* FAB bertumpuk di atas CTA detail: tepi atasnya 214px. */
+    --wrap-pad-bottom: calc(218px + var(--twsa-safe-area-inset-bottom, 0px));
   }
   .has-compare-tray .wrap {
-    --wrap-pad-bottom: calc(292px + var(--twsa-safe-area-inset-bottom, 0px));
+    --wrap-pad-bottom: calc(282px + var(--twsa-safe-area-inset-bottom, 0px));
   }
   .site-frame > .foot {
-    margin-top: 32px; padding: 14px 2px 2px; font-size: 11px;
+    margin-top: 24px; padding: 12px 2px 2px; font-size: 11px;
   }
   .foot button {
     font-size: 11px; letter-spacing: -.015em;
@@ -5574,20 +5634,21 @@ h1.sec, h3.sec { font-size: clamp(20px, 2.3vw, 26px); margin: 8px 0 6px; }
 .detail-main .detail-seo-faq { padding-top: 26px; }
 .detail-main-tabs {
   position: sticky; top: 86px; z-index: 35;
-  margin-top: 0; padding: 8px 0;
+  margin-top: 0; padding: 6px 0;
   justify-content: flex-start; flex-wrap: nowrap;
   background: var(--bg, #07071a);
 }
 .detail-back-btn {
-  flex: 0 0 auto; width: 52px; height: 52px; aspect-ratio: 1;
+  flex: 0 0 auto; width: 40px; height: 40px; aspect-ratio: 1;
   display: inline-flex; align-items: center; justify-content: center;
   border-radius: 999px; border: 1px solid var(--line);
   background: var(--soft2); color: var(--cta, #ff2e9e); cursor: pointer;
 }
 .detail-back-btn:hover { border-color: var(--cta, #ff2e9e); }
 .detail-back-btn:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-.detail-main-tabs .detail-tabs { height: 52px; align-items: stretch; }
-.detail-main-tabs .detail-tab { min-height: 44px; display: inline-flex; align-items: center; }
+.detail-back-btn svg { width: 18px; height: 18px; }
+.detail-main-tabs .detail-tabs { height: 40px; align-items: stretch; padding: 3px; }
+.detail-main-tabs .detail-tab { min-height: 32px; padding: 5px 18px; display: inline-flex; align-items: center; }
 .detail-summary-block { margin-top: 26px; }
 .detail-fit-list {
   list-style: none; margin: 14px 0 0; padding: 6px 16px;
@@ -5616,9 +5677,9 @@ h1.sec, h3.sec { font-size: clamp(20px, 2.3vw, 26px); margin: 8px 0 6px; }
 }
 @media (max-width: 900px) {
   .detail-main-tabs { top: 72px; }
-  .detail-back-btn { width: 48px; height: 48px; }
-  .detail-main-tabs .detail-tabs { height: 48px; flex: 1 1 auto; }
-  .detail-main-tabs .detail-tab { flex: 1 1 0; justify-content: center; padding: 8px 6px; font-size: 13.5px; }
+  .detail-back-btn { width: 40px; height: 40px; }
+  .detail-main-tabs .detail-tabs { height: 40px; flex: 1 1 auto; }
+  .detail-main-tabs .detail-tab { flex: 1 1 0; justify-content: center; padding: 5px 6px; font-size: 13px; }
   .detail-fit-list li { gap: 12px; }
 }
 
