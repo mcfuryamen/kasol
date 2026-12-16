@@ -1,0 +1,759 @@
+---
+/**
+ * /artikel/[slug] — lapisan VISUAL saja (atomic).
+ * Data: satu artikel site_content.artikel dari Supabase lewat
+ * data/portfolio.ts; rute hanya dibuat untuk artikel yang benar
+ * ada di database (kosong = tidak ada halaman detail karangan).
+ * Logic terkait/sebelah/daftar-isi/tanggal/progres: logic/artikel.ts.
+ * Kartu terkait: components/KartuArtikel.astro.
+ * Padat high-density: gambar utama jadi hero full-width (judul +
+ * meta di atas gradasi gelap; tanpa foto: hero gradasi oranye),
+ * isi prose rapat dua kolom di desktop, pemisah garis+titik oranye
+ * antar bagian (subjudul) biar artikel panjang enak dipindai;
+ * artikel panjang (>= AMBANG_KATA_ARTIKEL_PANJANG kata) dipotong
+ * paginasi, dua subjudul per halaman,
+ * tombol FAB daftar isi di tepi atas +
+ * panel lengket CTA), garis progres baca, tag menaut ke pencarian daftar,
+ * navigasi artikel sebelah, footer bagikan + komentar bermoderasi
+ * (components/FooterArtikel.astro), artikel lain. Tema terang konsep 1 /
+ * gelap konsep 2; antarmuka Inggris lewat kamus art.*, isi artikel
+ * versi Inggris (a.en, field database atau cadangan
+ * data/artikel-en.ts) tampil saat bahasa Inggris dipilih, ditukar
+ * per elemen lewat atribut data-art-en (logic/artikel-bahasa.ts).
+ */
+import Base from '../../layouts/Base.astro';
+import KartuArtikel from '../../components/KartuArtikel.astro';
+import FooterArtikel from '../../components/FooterArtikel.astro';
+import KartuBlueprintSidebar from '../../components/KartuBlueprintSidebar.astro';
+import { site, artikel, artikelEditorial, logoVarian, blueprintTayang } from '../../data/portfolio';
+import { blueprintAcak } from '../../data/blueprint';
+import {
+  AMBANG_KATA_ARTIKEL_PANJANG,
+  SUBJUDUL_PER_HALAMAN_ARTIKEL,
+  artikelSebelah,
+  artikelTerkait,
+  bagianArtikel,
+  daftarIsiArtikel,
+  formatTanggalArtikel,
+  htmlIsiArtikel,
+  pathArtikel,
+  potongMeta,
+  segmenTautan,
+} from '../../logic/artikel';
+import type { Artikel } from '../../data/artikel';
+
+export function getStaticPaths() {
+  return artikel.map((a) => ({ params: { slug: a.slug }, props: { a } }));
+}
+
+interface Props { a: Artikel }
+const { a } = Astro.props;
+const ed = artikelEditorial;
+const terkait = artikelTerkait(artikel, a, 3);
+const sebelah = artikelSebelah(artikel, a);
+const daftarIsi = daftarIsiArtikel(a.blok);
+const idBlok = new Map(daftarIsi.map((d) => [d.indeksBlok, d.id]));
+const bagian = bagianArtikel(a.blok, daftarIsi);
+// Artikel panjang dipotong paginasi dua subjudul per halaman;
+// yang pendek (atau muat satu halaman) tampil utuh.
+const paginasiBagian =
+  a.kata >= AMBANG_KATA_ARTIKEL_PANJANG && bagian.length > SUBJUDUL_PER_HALAMAN_ARTIKEL;
+const halamanBagian = Array.from(
+  { length: Math.ceil(bagian.length / SUBJUDUL_PER_HALAMAN_ARTIKEL) },
+  (_, h) => bagian.slice(
+    h * SUBJUDUL_PER_HALAMAN_ARTIKEL,
+    (h + 1) * SUBJUDUL_PER_HALAMAN_ARTIKEL,
+  ),
+);
+const tanggalId = formatTanggalArtikel(a.date, 'id');
+const tanggalEn = formatTanggalArtikel(a.date, 'en');
+const title = `${a.title} | Wawasan PT Mesin Kasir Solo`;
+const description = potongMeta(a.excerpt || ed.heroSub);
+const urlArtikel = new URL(`/artikel/${a.slug}`, Astro.site).toString();
+const breadcrumb = {
+  '@context': 'https://schema.org',
+  '@type': 'BreadcrumbList',
+  itemListElement: [
+    { '@type': 'ListItem', position: 1, name: 'Beranda', item: `${Astro.site}` },
+    { '@type': 'ListItem', position: 2, name: 'Artikel', item: new URL('/artikel', Astro.site).toString() },
+    { '@type': 'ListItem', position: 3, name: a.title, item: urlArtikel },
+  ],
+};
+const artikelJsonLd = {
+  '@context': 'https://schema.org',
+  '@type': 'BlogPosting',
+  '@id': `${urlArtikel}#artikel`,
+  mainEntityOfPage: { '@type': 'WebPage', '@id': urlArtikel },
+  headline: a.title,
+  description,
+  url: urlArtikel,
+  inLanguage: 'id-ID',
+  isPartOf: { '@type': 'Blog', '@id': `${new URL('/artikel', Astro.site)}#blog` },
+  ...(a.imageBesar
+    ? { image: { '@type': 'ImageObject', url: a.imageBesar, caption: a.imageAlt } }
+    : {}),
+  ...(a.date ? { datePublished: a.date } : {}),
+  ...(a.dateModified || a.date ? { dateModified: a.dateModified || a.date } : {}),
+  author: a.author
+    ? { '@type': 'Person', name: a.author }
+    : { '@type': 'Organization', name: site.legalName, url: `${Astro.site}` },
+  publisher: {
+    '@type': 'Organization',
+    name: site.legalName,
+    url: `${Astro.site}`,
+    ...(logoVarian(512)
+      ? { logo: { '@type': 'ImageObject', url: logoVarian(512) } }
+      : {}),
+  },
+  ...(a.category ? { articleSection: a.category } : {}),
+  ...(a.tags.length ? { keywords: a.tags.join(', ') } : {}),
+  ...(a.kata > 0 ? { wordCount: a.kata } : {}),
+};
+const waTanya = `https://wa.me/${site.whatsapp}?text=${encodeURIComponent(`Halo founder, saya baru baca artikel "${a.title}" dan mau tanya.`)}`;
+// Versi Inggris artikel ini (bila ada): judul/ringkasan/kategori/isi
+// ditukar per elemen saat bahasa Inggris dipilih.
+const en = a.en;
+const waTanyaEn = en
+  ? `https://wa.me/${site.whatsapp}?text=${encodeURIComponent(`Hi founder, I just read the article "${en.title}" and I have a question.`)}`
+  : undefined;
+// Sidebar kanan: satu blueprint Ide Bisnis acak dari Supabase
+// (render build; diacak ulang live saat halaman dibuka).
+const blueprintSidebar = blueprintAcak(blueprintTayang);
+let paragrafPertama = true;
+---
+<Base
+  title={title}
+  description={description}
+  ogImage={a.imageBesar}
+  ogImageAlt={a.imageBesar ? a.imageAlt : undefined}
+  ogType="article"
+  keywords={[...new Set([...a.tags, ...(a.category ? [a.category] : []), 'mesin kasir', 'UMKM'])].join(', ')}
+  artikelMeta={{
+    publishedTime: a.date || undefined,
+    modifiedTime: a.dateModified || a.date || undefined,
+    author: a.author || undefined,
+    section: a.category || undefined,
+    tags: a.tags,
+  }}
+>
+  <script type="application/ld+json" set:html={JSON.stringify(breadcrumb)} />
+  <script type="application/ld+json" set:html={JSON.stringify(artikelJsonLd)} />
+
+  <div class="ad-progres" aria-hidden="true"><span data-art-progres></span></div>
+
+  {/* Daftar isi: tombol FAB melayang di tepi atas (kanan, di bawah
+      header); klik membuka panel daftar isi, klik tautan melompat
+      ke subjudulnya. Panel CTA tetap di kolom samping. */}
+  {daftarIsi.length > 1 && (
+    <div class="ad-toc-wrap" data-art-toc-wrap>
+      <button
+        class="ad-toc-fab"
+        type="button"
+        data-art-toc-fab
+        aria-expanded="false"
+        aria-controls="ad-toc-panel"
+        aria-label="Daftar isi artikel"
+        data-i18n-aria="art.daftarIsiAria"
+      >
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M9 6h11M9 12h11M9 18h11"/><circle cx="4.5" cy="6" r="1.3" fill="currentColor" stroke="none"/><circle cx="4.5" cy="12" r="1.3" fill="currentColor" stroke="none"/><circle cx="4.5" cy="18" r="1.3" fill="currentColor" stroke="none"/></svg>
+        <span data-i18n="art.daftarIsi">Daftar isi</span>
+        <svg class="ad-toc-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+      </button>
+      <nav class="ad-toc-panel" id="ad-toc-panel" hidden aria-label="Daftar isi artikel" data-i18n-aria="art.daftarIsiAria">
+        <div class="ad-toc-head">
+          <span class="ad-toc-kicker" data-i18n="art.daftarIsi">Daftar isi</span>
+          <button class="ad-toc-tutup" type="button" data-art-toc-tutup aria-label="Tutup daftar isi" data-i18n-aria="art.daftarIsiTutup">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
+          </button>
+        </div>
+        {daftarIsi.map((d, i) => (
+          <a href={`#${d.id}`} data-art-toc={d.id}>
+            <span class="ad-toc-no" aria-hidden="true">{String(i + 1).padStart(2, '0')}</span>
+            <span data-art-en={en?.blok[d.indeksBlok]?.heading}>{d.heading}</span>
+          </a>
+        ))}
+      </nav>
+    </div>
+  )}
+
+  {/* ============ HERO: GAMBAR UTAMA ============ */}
+  <section class={`ad-hero${a.imageBesar ? '' : ' ad-hero-tanpa-foto'}`}>
+    {a.imageBesar && (
+      <img class="ad-hero-foto" src={a.imageBesar} alt={a.imageAlt} width="1200" height="675" fetchpriority="high" decoding="async" />
+    )}
+    <div class="ad-hero-grad" aria-hidden="true"></div>
+    <div class="container ad-hero-isi">
+      <nav class="ad-crumb" aria-label="Breadcrumb">
+        <a href="/" data-i18n="art.crumbBeranda">Beranda</a>
+        <span aria-hidden="true">›</span>
+        <a href="/artikel" data-i18n="art.crumbArtikel">Artikel</a>
+        {a.category && <><span aria-hidden="true">›</span><span data-art-en={en?.category || undefined}>{a.category}</span></>}
+      </nav>
+      <div class="ad-head">
+        {a.category && <span class="ad-cat" data-art-en={en?.category || undefined}>{a.category}</span>}
+        <h1 data-art-en={en?.title}>{a.title}</h1>
+        {a.excerpt && <p class="ad-lead" data-art-en={en?.excerpt || undefined}>{a.excerpt}</p>}
+        {(a.author || tanggalId || a.menitBaca > 0) && (
+          <p class="ad-meta">
+            {a.author && <span><span data-i18n="art.oleh">Oleh</span> <b>{a.author}</b></span>}
+            {a.author && tanggalId && <span aria-hidden="true">·</span>}
+            {tanggalId && (
+              <time datetime={a.date} data-tanggal-id={tanggalId} data-tanggal-en={tanggalEn}>{tanggalId}</time>
+            )}
+            {(a.author || tanggalId) && a.menitBaca > 0 && <span aria-hidden="true">·</span>}
+            {a.menitBaca > 0 && <span><span data-art-en={en && en.menitBaca > 0 ? String(en.menitBaca) : undefined}>{a.menitBaca}</span> <span data-i18n="art.menitBaca">menit baca</span></span>}
+          </p>
+        )}
+      </div>
+    </div>
+  </section>
+
+  <section class="block dense ad-section">
+    <div class="container">
+      <div class="ad-grid">
+        <article class="ad-isi" data-art-isi data-art-judul-en={en?.title}>
+          {a.blok.length === 0 ? (
+            <p class="ad-kosong" data-i18n="art.isiKosong">
+              Isi artikel ini belum lengkap. Tanya langsung ke founder kalau butuh jawabannya sekarang.
+            </p>
+          ) : (
+            bagian.map((bg, bi) => (
+              <div
+                class="ad-bagian"
+                data-art-bagian={bi}
+                data-art-bagian-id={bg.id ?? undefined}
+                data-art-bagian-judul={bg.heading ?? undefined}
+                data-art-bagian-judul-en={bg.indeksBlok.map((i) => en?.blok[i]?.heading).find(Boolean)}
+              >
+                {bg.indeksBlok.map((i) => {
+                  const b = a.blok[i];
+                  const bEn = en?.blok[i];
+                  return (
+                    <>
+                {b.heading && i > 0 && (!paginasiBagian || bi % SUBJUDUL_PER_HALAMAN_ARTIKEL === 1) && (
+                  <div class="ad-pemisah" aria-hidden="true"><span></span></div>
+                )}
+                {b.heading && <h2 id={idBlok.get(i)} data-art-en={bEn?.heading || undefined}>{b.heading}</h2>}
+                {b.paragraf.map((p, pi) => {
+                  const kelas = paragrafPertama && !b.heading && /^[A-Za-z]/.test(p) ? 'ad-p-pertama' : undefined;
+                  paragrafPertama = false;
+                  return (
+                    <p class={kelas} data-art-en={bEn?.paragraf[pi] ? htmlIsiArtikel(bEn.paragraf[pi]) : undefined}>
+                      {segmenTautan(p).map((seg) =>
+                        seg.href ? <a href={seg.href}>{seg.teks}</a> : seg.teks,
+                      )}
+                    </p>
+                  );
+                })}
+                {b.daftar.length > 0 && (
+                  <ul>
+                    {b.daftar.map((item, li) => (
+                      <li data-art-en={bEn?.daftar[li] ? htmlIsiArtikel(bEn.daftar[li]) : undefined}>
+                        {segmenTautan(item).map((seg) =>
+                          seg.href ? <a href={seg.href}>{seg.teks}</a> : seg.teks,
+                        )}
+                      </li>
+                    ))}
+                  </ul>
+                )}
+                    </>
+                  );
+                })}
+              </div>
+            ))
+          )}
+          {paginasiBagian && (
+            <nav class="ad-bagian-paginasi" data-art-bagian-paginasi hidden aria-label="Paginasi halaman artikel" data-i18n-aria="art.bagianAria">
+              <p class="ad-bagian-status" data-art-bagian-status aria-live="polite"></p>
+              <div class="ad-bagian-kontrol">
+                <button type="button" class="ad-bagian-nav" data-art-bagian-prev>
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg>
+                  <span data-i18n="art.bagianPrev">Halaman sebelumnya</span>
+                </button>
+                <div class="ad-bagian-nomor">
+                  {halamanBagian.map((isiHalaman, h) => (
+                    <button
+                      type="button"
+                      class="ad-bagian-btn"
+                      data-art-bagian-ke={h}
+                      aria-label={`Halaman ${h + 1}: ${isiHalaman.map((bg) => bg.heading).filter(Boolean).join(' · ')}`}
+                      data-art-en-aria={en ? `Page ${h + 1}: ${isiHalaman.map((bg) => bg.indeksBlok.map((i) => en.blok[i]?.heading).find(Boolean)).filter(Boolean).join(' · ')}` : undefined}
+                    >
+                      {h + 1}
+                    </button>
+                  ))}
+                </div>
+                <button type="button" class="ad-bagian-nav ad-bagian-next" data-art-bagian-next>
+                  <span data-i18n="art.bagianNext">Halaman berikutnya</span>
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg>
+                </button>
+              </div>
+            </nav>
+          )}
+          <div data-art-penutup>
+          {a.tags.length > 0 && (
+            <p class="ad-tags">
+              {a.tags.map((t, ti) => (
+                <a
+                  class="ad-tag"
+                  href={`/artikel?q=${encodeURIComponent(t)}`}
+                  data-art-en={en?.tags[ti] ? `#${en.tags[ti]}` : undefined}
+                  data-art-en-href={en?.tags[ti] ? `/artikel?q=${encodeURIComponent(en.tags[ti])}` : undefined}
+                >#{t}</a>
+              ))}
+            </p>
+          )}
+          {(sebelah.lebihBaru || sebelah.lebihLama) && (
+            <nav class="ad-sebelah" aria-label="Artikel sebelah" data-i18n-aria="art.sebelahAria">
+              {sebelah.lebihBaru ? (
+                <a class="ad-sebelah-card" href={pathArtikel(sebelah.lebihBaru)}>
+                  <small><span aria-hidden="true">←</span> <span data-i18n="art.lebihBaru">Artikel lebih baru</span></small>
+                  <b>{sebelah.lebihBaru.title}</b>
+                </a>
+              ) : <span></span>}
+              {sebelah.lebihLama && (
+                <a class="ad-sebelah-card ad-sebelah-kanan" href={pathArtikel(sebelah.lebihLama)}>
+                  <small><span data-i18n="art.lebihLama">Artikel lebih lama</span> <span aria-hidden="true">→</span></small>
+                  <b>{sebelah.lebihLama.title}</b>
+                </a>
+              )}
+            </nav>
+          )}
+          <p class="ad-kembali">
+            <a href="/artikel"><span aria-hidden="true">←</span> <span data-i18n="art.kembali">Kembali ke semua artikel</span></a>
+          </p>
+          </div>
+        </article>
+
+        <aside class="ad-panel">
+          <div class="ad-panel-card">
+            <span class="ad-panel-kicker" data-i18n="art.panelKicker">Butuh yang pas buat usahamu?</span>
+            <b data-i18n="art.panelTitle">Tanya dulu, baru putuskan.</b>
+            <p data-i18n="art.panelSub">Ceritakan kebutuhan usahamu, kami bantu pilihkan mesin dan aplikasi yang paling pas.</p>
+            <a class="btn btn-primary ad-btn" href={waTanya} data-art-en-href={waTanyaEn} target="_blank" rel="noopener"><span data-i18n="art.ctaButton">{ed.ctaButton}</span><span class="shine"></span></a>
+            <a class="ad-panel-link" href="/hardware"><span data-i18n="art.kosongMesin">Lihat Semua Mesin Kasir</span> <span aria-hidden="true">→</span></a>
+          </div>
+          {blueprintSidebar && <KartuBlueprintSidebar blueprint={blueprintSidebar} />}
+        </aside>
+      </div>
+
+      {/* Bagikan + komentar di kolom yang sama persis dengan area
+          artikel (grid + token lebar yang sama), bukan full container. */}
+      <div class="ad-footer-grid">
+        <FooterArtikel slug={a.slug} title={a.title} titleEn={en?.title} url={urlArtikel} waTanya={waTanya} waTanyaEn={waTanyaEn} />
+      </div>
+
+      {terkait.length > 0 && (
+        <div class="ad-terkait">
+          <div class="dense-head">
+            <div>
+              <span class="dense-kicker" data-i18n="art.terkaitKicker">Wawasan</span>
+              <h2 data-i18n="art.terkaitTitle">Artikel lainnya</h2>
+            </div>
+            <a class="ad-semua" href="/artikel"><span data-i18n="art.semua">Semua artikel</span> <span aria-hidden="true">→</span></a>
+          </div>
+          <div class="ad-terkait-grid">
+            {terkait.map((t) => <KartuArtikel artikel={t} judulTag="h3" />)}
+          </div>
+        </div>
+      )}
+    </div>
+  </section>
+</Base>
+
+<script>
+  import {
+    pasangBagikanArtikel,
+    pasangKomentarArtikel,
+    pasangNavigasiBacaArtikel,
+    sesuaikanTanggalArtikel,
+  } from '../../logic/artikel';
+  import { pasangBlueprintSidebar } from '../../logic/blueprint-sidebar';
+  sesuaikanTanggalArtikel();
+  pasangNavigasiBacaArtikel();
+  pasangBagikanArtikel();
+  pasangKomentarArtikel();
+  pasangBlueprintSidebar();
+</script>
+
+<style>
+  /* Garis progres baca menempel di atas viewport. */
+  .ad-progres {
+    position: fixed; inset: 0 0 auto; height: 3px; z-index: 90;
+    background: transparent; pointer-events: none;
+  }
+  .ad-progres span {
+    display: block; height: 100%; transform: scaleX(0); transform-origin: 0 50%;
+    background: linear-gradient(90deg, #c2410c, #ea580c);
+  }
+  html[data-theme="dark"] .ad-progres span {
+    background: linear-gradient(90deg, #d94a02, #f97316);
+  }
+
+  /* Hero gambar utama full-width, judul di atas gradasi gelap. */
+  .ad-hero {
+    position: relative; overflow: hidden; isolation: isolate;
+    display: flex; align-items: flex-end;
+    min-height: clamp(430px, 62vh, 580px);
+    background: #2b1608; color: #fff;
+  }
+  .ad-hero-foto {
+    position: absolute; inset: 0; width: 100%; height: 100%;
+    object-fit: cover; display: block; z-index: -2;
+  }
+  .ad-hero-grad {
+    position: absolute; inset: 0; z-index: -1;
+    background:
+      linear-gradient(180deg, rgba(43, 22, 8, .42) 0%, rgba(43, 22, 8, .08) 34%, rgba(43, 22, 8, .62) 72%, rgba(43, 22, 8, .92) 100%);
+  }
+  .ad-hero-tanpa-foto {
+    min-height: 0;
+    background: linear-gradient(140deg, #c2410c, #7c2d12);
+  }
+  html[data-theme="dark"] .ad-hero-tanpa-foto {
+    background: linear-gradient(140deg, #d94a02, #7c2d12);
+  }
+  .ad-hero-tanpa-foto .ad-hero-grad { display: none; }
+  .ad-hero-isi {
+    width: 100%;
+    padding-top: calc(var(--header-h) + clamp(26px, 4vw, 44px));
+    padding-bottom: clamp(26px, 4vw, 42px);
+  }
+  .ad-crumb {
+    display: flex; flex-wrap: wrap; align-items: center; gap: 7px;
+    color: #ffe3cc; font-size: 13px; font-weight: 600; line-height: 1.5;
+    text-shadow: 0 1px 8px rgba(43, 22, 8, .55);
+  }
+  .ad-crumb a { color: #fff; text-decoration: none; }
+  .ad-crumb a:hover { text-decoration: underline; }
+  .ad-head { max-width: 860px; margin-top: 16px; }
+  .ad-cat {
+    display: inline-block; background: #c2410c; color: #fff;
+    font-size: 11.5px; font-weight: 800; letter-spacing: 0.04em;
+    text-transform: uppercase; padding: 4px 11px; border-radius: 999px; line-height: 1.4;
+    box-shadow: 0 6px 16px rgba(43, 22, 8, .4);
+  }
+  html[data-theme="dark"] .ad-cat { background: #d94a02; }
+  .ad-head h1 {
+    margin-top: 13px; font-size: clamp(30px, 4.6vw, 50px); font-weight: 700;
+    line-height: 1.13; letter-spacing: -.02em; color: #fff;
+    text-shadow: 0 2px 18px rgba(43, 22, 8, .5);
+  }
+  .ad-lead {
+    margin-top: 14px; color: #fff3e4; font-size: 16px; line-height: 1.55;
+    text-shadow: 0 1px 10px rgba(43, 22, 8, .55);
+  }
+  .ad-meta {
+    display: flex; flex-wrap: wrap; gap: 3px 8px; margin-top: 16px;
+    color: #ffe3cc; font-size: 13.5px; line-height: 1.5;
+    text-shadow: 0 1px 8px rgba(43, 22, 8, .55);
+  }
+  .ad-meta b { color: #fff; }
+
+  .ad-section { padding-bottom: clamp(24px, 3.2vw, 38px); --lebar-artikel: 760px; }
+  .ad-grid, .ad-footer-grid {
+    display: grid; grid-template-columns: minmax(0, 1fr) 320px;
+    gap: clamp(22px, 3.5vw, 44px); align-items: start;
+  }
+  .ad-isi { min-width: 0; max-width: var(--lebar-artikel); }
+  .ad-isi h2 {
+    /* Ruang kanan buat FAB daftar isi yang melayang di tepi atas. */
+    padding-right: min(168px, 42vw);
+    margin: 28px 0 10px; font-size: clamp(21px, 2.6vw, 27px);
+    line-height: 1.25; color: var(--heading);
+    scroll-margin-top: calc(var(--header-h) + 18px);
+  }
+  .ad-isi h2:first-child { margin-top: 0; }
+  /* Bagian artikel: satu subjudul per kelompok. Artikel panjang
+     menampilkan dua subjudul per halaman (yang lain hidden dari JS);
+     tanpa JS semua bagian tampil utuh. */
+  .ad-bagian { scroll-margin-top: calc(var(--header-h) + 18px); }
+  .ad-bagian[hidden], [data-art-penutup][hidden] { display: none; }
+  .ad-bagian > h2:first-child { margin-top: 0; }
+
+  /* Paginasi artikel panjang, dua subjudul per halaman. */
+  .ad-bagian-paginasi {
+    margin-top: clamp(26px, 3.5vw, 38px);
+    padding-top: 20px; border-top: 1px solid var(--line);
+  }
+  .ad-bagian-paginasi[hidden] { display: none; }
+  .ad-bagian-status {
+    color: var(--text-2); font-size: 13.5px; font-weight: 700;
+    line-height: 1.5; margin: 0 0 14px !important;
+  }
+  .ad-bagian-kontrol {
+    display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+  }
+  .ad-bagian-nomor {
+    display: flex; align-items: center; gap: 7px; flex-wrap: wrap;
+    flex: 1 1 auto; justify-content: center;
+  }
+  .ad-bagian-nav, .ad-bagian-btn {
+    display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+    height: 44px; border: none; border-radius: 999px; cursor: pointer;
+    background: var(--card); color: var(--text);
+    font: inherit; font-size: 13.5px; font-weight: 700; line-height: 1.3;
+    box-shadow: 0 8px 22px rgba(154, 52, 18, .1);
+    transition: background .2s ease, color .2s ease, transform .2s ease, opacity .2s ease;
+  }
+  html[data-theme="dark"] .ad-bagian-nav,
+  html[data-theme="dark"] .ad-bagian-btn { box-shadow: 0 8px 22px rgba(0, 0, 0, .35); }
+  .ad-bagian-nav { padding: 0 18px; }
+  .ad-bagian-nav svg { width: 16px; height: 16px; flex: 0 0 auto; }
+  .ad-bagian-next {
+    background: linear-gradient(135deg, #ea580c, #c2410c); color: #fff;
+    box-shadow: 0 10px 24px rgba(154, 52, 18, .35);
+  }
+  html[data-theme="dark"] .ad-bagian-next {
+    background: linear-gradient(135deg, #f97316, #d94a02);
+    box-shadow: 0 10px 24px rgba(0, 0, 0, .5);
+  }
+  .ad-bagian-btn { width: 44px; padding: 0; }
+  .ad-bagian-nav:hover:not(:disabled), .ad-bagian-btn:hover { transform: translateY(-1px); }
+  .ad-bagian-nav:active:not(:disabled), .ad-bagian-btn:active { transform: scale(.97); }
+  .ad-bagian-nav:disabled { opacity: .4; cursor: default; box-shadow: none; }
+  .ad-bagian-btn.aktif {
+    background: linear-gradient(135deg, #ea580c, #c2410c); color: #fff;
+    box-shadow: 0 10px 24px rgba(154, 52, 18, .35);
+  }
+  html[data-theme="dark"] .ad-bagian-btn.aktif {
+    background: linear-gradient(135deg, #f97316, #d94a02);
+    box-shadow: 0 10px 24px rgba(0, 0, 0, .5);
+  }
+  .ad-bagian-nav:focus-visible, .ad-bagian-btn:focus-visible {
+    outline: 3px solid var(--orange); outline-offset: 2px;
+  }
+  @media (max-width: 560px) {
+    .ad-bagian-nav {
+      flex: 1 1 0; padding: 0 8px; font-size: 13px; white-space: nowrap;
+    }
+    .ad-bagian-nomor { order: -1; flex-basis: 100%; }
+  }
+  /* Pemisah antar bagian artikel panjang: garis tipis + titik oranye. */
+  .ad-pemisah {
+    display: flex; align-items: center; gap: 14px;
+    margin: 34px 0 4px;
+  }
+  .ad-pemisah::before,
+  .ad-pemisah::after {
+    content: ''; flex: 1; height: 1px;
+    background: linear-gradient(90deg, transparent, var(--line));
+  }
+  .ad-pemisah::after {
+    background: linear-gradient(90deg, var(--line), transparent);
+  }
+  .ad-pemisah span {
+    flex: 0 0 auto; width: 9px; height: 9px; border-radius: 999px;
+    background: linear-gradient(135deg, #c2410c, #ea580c);
+    box-shadow: 0 0 0 5px var(--dim);
+  }
+  html[data-theme="dark"] .ad-pemisah span {
+    background: linear-gradient(135deg, #d94a02, #f97316);
+    box-shadow: 0 0 0 5px #2a1a0c;
+  }
+  .ad-pemisah + h2 { margin-top: 18px; }
+  .ad-isi p { margin: 0 0 14px; color: var(--text); font-size: 15.5px; line-height: 1.55; }
+  .ad-isi p.ad-p-pertama::first-letter {
+    float: left; padding: 4px 10px 0 0;
+    font-family: var(--font-display); font-size: 52px; font-weight: 800;
+    line-height: .9; color: var(--orange);
+  }
+  .ad-isi ul { margin: 0 0 16px; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 8px; }
+  .ad-isi li {
+    position: relative; padding-left: 20px;
+    color: var(--text); font-size: 15.5px; line-height: 1.55;
+  }
+  .ad-isi li::before {
+    content: ''; position: absolute; left: 2px; top: 9px;
+    width: 7px; height: 7px; border-radius: 999px; background: var(--orange);
+  }
+  .ad-isi p a, .ad-isi li a {
+    color: var(--orange); font-weight: 700;
+    text-decoration: underline; text-decoration-thickness: 1.5px;
+    text-underline-offset: 3px;
+  }
+  .ad-isi p a:hover, .ad-isi li a:hover { color: #9a3412; }
+  html[data-theme="dark"] .ad-isi p a,
+  html[data-theme="dark"] .ad-isi li a { color: #fdba74; }
+  html[data-theme="dark"] .ad-isi p a:hover,
+  html[data-theme="dark"] .ad-isi li a:hover { color: #fed7aa; }
+  .ad-kosong {
+    background: var(--card); border-radius: 16px; padding: 20px 22px;
+    color: var(--text-2) !important; font-size: 14.5px !important;
+    box-shadow: 0 10px 30px rgba(154, 52, 18, .1);
+  }
+  html[data-theme="dark"] .ad-kosong { box-shadow: 0 12px 32px rgba(0, 0, 0, .35); }
+  .ad-tags { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 24px !important; }
+  .ad-tag {
+    background: var(--dim); color: var(--orange); text-decoration: none;
+    font-size: 12.5px; font-weight: 800; line-height: 1.4;
+    padding: 4px 11px; border-radius: 999px;
+    transition: background .2s ease, color .2s ease;
+  }
+  .ad-tag:hover { background: #c2410c; color: #fff; }
+  html[data-theme="dark"] .ad-tag { background: #2a1a0c; color: #fdba74; }
+  html[data-theme="dark"] .ad-tag:hover { background: #d94a02; color: #fff; }
+
+  .ad-sebelah {
+    display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-top: 28px;
+  }
+  .ad-sebelah-card {
+    display: flex; flex-direction: column; gap: 5px; min-width: 0;
+    background: var(--card); border-radius: 16px; padding: 15px 17px;
+    text-decoration: none;
+    box-shadow: 0 10px 30px rgba(154, 52, 18, .1);
+    transition: transform .25s ease, box-shadow .25s ease;
+  }
+  .ad-sebelah-card:hover {
+    transform: translateY(-2px);
+    box-shadow: 0 14px 36px rgba(154, 52, 18, .16);
+  }
+  html[data-theme="dark"] .ad-sebelah-card { box-shadow: 0 12px 32px rgba(0, 0, 0, .35); }
+  .ad-sebelah-card small {
+    color: var(--orange); font-size: 12px; font-weight: 800; line-height: 1.4;
+  }
+  .ad-sebelah-card b {
+    color: var(--heading); font-size: 14.5px; font-weight: 700; line-height: 1.4;
+    display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+  }
+  .ad-sebelah-kanan { text-align: right; align-items: flex-end; }
+  .ad-kembali { margin-top: 26px !important; }
+  .ad-kembali a { color: var(--orange); font-weight: 800; font-size: 14px; text-decoration: none; }
+  .ad-kembali a:hover { text-decoration: underline; }
+
+  .ad-panel {
+    position: sticky; top: calc(var(--header-h) + 16px); min-width: 0;
+    display: flex; flex-direction: column; gap: 14px;
+  }
+  /* Daftar isi: FAB melayang di tepi atas kanan, tepat di bawah
+     header, selalu terjangkau selama membaca. Panelnya membuka ke
+     bawah tombol; tautan aktif mengikuti posisi baca. */
+  .ad-toc-wrap {
+    position: fixed; z-index: 65;
+    top: calc(var(--header-h) + 12px);
+    right: clamp(12px, 2.5vw, 28px);
+    display: flex; flex-direction: column; align-items: flex-end; gap: 10px;
+  }
+  .ad-toc-fab {
+    display: inline-flex; align-items: center; gap: 8px;
+    height: 46px; padding: 0 16px; border: none; border-radius: 999px;
+    background: linear-gradient(135deg, #ea580c, #c2410c); color: #fff;
+    font: inherit; font-size: 13.5px; font-weight: 800; line-height: 1;
+    cursor: pointer;
+    box-shadow: 0 12px 28px rgba(154, 52, 18, .42), inset 0 1px 0 rgba(255, 255, 255, .35);
+    transition: transform .2s ease, box-shadow .2s ease;
+  }
+  html[data-theme="dark"] .ad-toc-fab {
+    background: linear-gradient(135deg, #f97316, #d94a02);
+    box-shadow: 0 12px 28px rgba(0, 0, 0, .55), inset 0 1px 0 rgba(255, 255, 255, .3);
+  }
+  .ad-toc-fab:hover { transform: translateY(-1px); }
+  .ad-toc-fab:active { transform: scale(.97); }
+  .ad-toc-fab:focus-visible, .ad-toc-tutup:focus-visible, .ad-toc-panel a:focus-visible {
+    outline: 3px solid var(--orange); outline-offset: 2px;
+  }
+  .ad-toc-fab svg { width: 18px; height: 18px; flex: 0 0 auto; }
+  .ad-toc-fab .ad-toc-chev { width: 15px; height: 15px; transition: transform .25s ease; }
+  .ad-toc-fab[aria-expanded="true"] .ad-toc-chev { transform: rotate(180deg); }
+  .ad-toc-panel {
+    display: flex; flex-direction: column; gap: 2px;
+    width: min(340px, calc(100vw - 24px));
+    max-height: calc(100dvh - var(--header-h) - 88px);
+    overflow-y: auto; overscroll-behavior: contain;
+    background: var(--card); border: 1px solid var(--line);
+    border-radius: 20px; padding: 14px 14px 16px;
+    box-shadow: 0 22px 48px rgba(154, 52, 18, .24);
+    transform-origin: top right;
+    animation: ad-toc-masuk .22s ease;
+  }
+  .ad-toc-panel[hidden] { display: none; }
+  html[data-theme="dark"] .ad-toc-panel { box-shadow: 0 22px 48px rgba(0, 0, 0, .55); }
+  @keyframes ad-toc-masuk {
+    from { opacity: 0; transform: translateY(-8px) scale(.98); }
+    to { opacity: 1; transform: none; }
+  }
+  .ad-toc-head {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 2px 6px 8px;
+  }
+  .ad-toc-kicker {
+    color: var(--orange); font-size: 11.5px; font-weight: 800;
+    letter-spacing: 0.04em; text-transform: uppercase; line-height: 1.4;
+  }
+  html[data-theme="dark"] .ad-toc-kicker { color: #fdba74; }
+  .ad-toc-tutup {
+    display: grid; place-items: center; width: 32px; height: 32px;
+    border: none; border-radius: 999px; background: var(--dim);
+    color: var(--heading); cursor: pointer;
+  }
+  html[data-theme="dark"] .ad-toc-tutup { background: #2a1a0c; }
+  .ad-toc-tutup svg { width: 15px; height: 15px; }
+  .ad-toc-panel a {
+    display: flex; align-items: baseline; gap: 10px;
+    color: var(--text-2); text-decoration: none;
+    font-size: 13.5px; font-weight: 600; line-height: 1.45;
+    padding: 8px 10px; border-radius: 10px;
+    transition: background .2s ease, color .2s ease;
+  }
+  .ad-toc-no {
+    flex: 0 0 auto; color: var(--orange);
+    font-size: 11.5px; font-weight: 800; line-height: 1.4;
+  }
+  html[data-theme="dark"] .ad-toc-no { color: #fdba74; }
+  .ad-toc-panel a:hover { background: var(--dim); color: var(--heading); }
+  html[data-theme="dark"] .ad-toc-panel a:hover { background: #2a1a0c; }
+  .ad-toc-panel a.aktif { background: var(--dim); color: var(--orange); font-weight: 800; }
+  html[data-theme="dark"] .ad-toc-panel a.aktif { background: #2a1a0c; color: #fdba74; }
+  @media (max-width: 560px) {
+    .ad-toc-wrap { top: calc(var(--header-h) + 10px); right: 12px; }
+    .ad-toc-fab { height: 44px; padding: 0 14px; }
+  }
+  .ad-panel-card {
+    display: flex; flex-direction: column; align-items: flex-start; gap: 9px;
+    background: linear-gradient(150deg, var(--dim), var(--card));
+    border: 1px solid var(--line); border-radius: 20px; padding: 22px;
+    box-shadow: 0 14px 36px rgba(154, 52, 18, .14);
+  }
+  html[data-theme="dark"] .ad-panel-card {
+    background: linear-gradient(150deg, #2a1a0c, var(--card));
+    box-shadow: 0 14px 36px rgba(0, 0, 0, .4);
+  }
+  .ad-panel-kicker {
+    color: var(--orange); font-size: 11.5px; font-weight: 800;
+    letter-spacing: 0.04em; text-transform: uppercase; line-height: 1.4;
+  }
+  html[data-theme="dark"] .ad-panel-kicker { color: #fdba74; }
+  .ad-panel-card b { color: var(--heading); font-size: 20px; line-height: 1.3; }
+  .ad-panel-card p { color: var(--text-2); font-size: 14px; line-height: 1.55; }
+  .ad-btn {
+    height: 48px; padding: 0 24px; border-radius: 999px; margin-top: 6px;
+    text-transform: none; letter-spacing: 0; font-size: 14.5px; align-self: stretch;
+  }
+  .ad-panel-link { color: var(--orange); font-weight: 800; font-size: 13.5px; text-decoration: none; }
+  .ad-panel-link:hover { text-decoration: underline; }
+
+  .ad-terkait { margin-top: clamp(34px, 4.5vw, 52px); }
+  .ad-semua { color: var(--orange); font-weight: 800; font-size: 14px; text-decoration: none; white-space: nowrap; }
+  .ad-semua:hover { text-decoration: underline; }
+  .ad-terkait-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; }
+
+  @media (max-width: 1023px) {
+    .ad-terkait-grid { grid-template-columns: repeat(2, 1fr); }
+  }
+  @media (max-width: 860px) {
+    .ad-grid, .ad-footer-grid { grid-template-columns: 1fr; }
+    .ad-panel { position: static; }
+    .ad-hero { min-height: clamp(400px, 68vh, 520px); }
+    .ad-hero-tanpa-foto { min-height: 0; }
+  }
+  @media (max-width: 560px) {
+    .ad-terkait-grid { grid-template-columns: 1fr; }
+    .ad-sebelah { grid-template-columns: 1fr; }
+    .ad-sebelah-kanan { text-align: left; align-items: flex-start; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .ad-sebelah-card, .ad-tag, .ad-toc-fab, .ad-toc-fab .ad-toc-chev, .ad-toc-panel a, .ad-bagian-nav, .ad-bagian-btn { transition: none; }
+    .ad-toc-panel { animation: none; }
+    .ad-sebelah-card:hover { transform: none; }
+  }
+</style>

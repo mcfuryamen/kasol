@@ -1,0 +1,791 @@
+/**
+ * artikel.ts — lapisan LOGIC halaman Artikel/Wawasan (murni, tanpa DOM
+ * kecuali pasangFilterArtikel, sesuaikanTanggalArtikel, dan
+ * pasangNavigasiBacaArtikel).
+ * Data artikel dari Supabase site_content.artikel lewat data/portfolio.ts.
+ */
+import type { Artikel, BlokArtikel } from '../data/artikel';
+import { daftarNomorHalaman, hitungPaginasi } from './portofolio';
+import { ambilKomentarArtikel, kirimKomentarArtikel } from '../lib/komentar';
+
+export const PATH_ARTIKEL = '/artikel';
+
+/** Batas kartu artikel per halaman paginasi daftar. */
+export const MAKS_ARTIKEL_PER_HALAMAN = 12;
+export const pathArtikel = (a: Pick<Artikel, 'slug'>) => `${PATH_ARTIKEL}/${a.slug}`;
+
+/** Kategori unik + jumlahnya, urut kemunculan pertama. */
+export const kategoriArtikel = (list: Artikel[]) => {
+  const peta = new Map<string, number>();
+  for (const a of list) {
+    if (a.category) peta.set(a.category, (peta.get(a.category) ?? 0) + 1);
+  }
+  return [...peta.entries()].map(([label, jumlah]) => ({ label, jumlah }));
+};
+
+/**
+ * Artikel pilar buat hero daftar: yang isinya paling panjang
+ * (jumlah kata terbesar); seri dimenangkan yang lebih baru
+ * (urutan daftar terbaru dulu). Kosong bila belum ada artikel.
+ */
+export const artikelPilar = (list: Artikel[]) =>
+  list.reduce<Artikel | undefined>(
+    (pilar, a) => (!pilar || a.kata > pilar.kata ? a : pilar),
+    undefined,
+  );
+
+/** Total menit baca semua artikel tayang (statistik hero). */
+export const totalMenitBaca = (list: Artikel[]) =>
+  list.reduce((n, a) => n + a.menitBaca, 0);
+
+/**
+ * Badge hero: label editorial database "Wawasan"/"Artikel" ditampilkan
+ * utuh sebagai "Artikel & Wawasan" (komposisi hero); label custom lain
+ * dari Control dipakai apa adanya.
+ */
+export const badgeHeroArtikel = (label: string) =>
+  /^(wawasan|artikel|artikel\s*&\s*wawasan)$/i.test(label.trim())
+    ? 'Artikel & Wawasan'
+    : label.trim();
+
+/**
+ * Judul hero dipecah tiga baris komposisi Editorial Split:
+ * dua baris pertama cokelat bold, dua kata terakhir aksen serif
+ * oranye. "Belajar dulu, biar nggak salah pilih." ->
+ * ["Belajar dulu", "biar nggak", "salah pilih."].
+ */
+export const pecahJudulHeroArtikel = (judul: string): [string, string, string] => {
+  const kata = judul.replace(/\s+/g, ' ').trim().split(' ').filter(Boolean);
+  if (kata.length < 3) return [judul.trim(), '', ''];
+  const aksen = kata.slice(-2).join(' ');
+  const sisa = kata.slice(0, -2);
+  const tengah = Math.ceil(sisa.length / 2);
+  const bersih = (s: string) => s.replace(/[,;]+$/, '');
+  return [
+    bersih(sisa.slice(0, tengah).join(' ')),
+    bersih(sisa.slice(tengah).join(' ')),
+    aksen,
+  ];
+};
+
+/** Artikel lain: kategori sama dulu, lalu sisanya, maks `maks`. */
+export const artikelTerkait = (list: Artikel[], kini: Artikel, maks = 3) => {
+  const lain = list.filter((a) => a.slug !== kini.slug);
+  return [
+    ...lain.filter((a) => a.category && a.category === kini.category),
+    ...lain.filter((a) => !a.category || a.category !== kini.category),
+  ].slice(0, maks);
+};
+
+/**
+ * Artikel sebelahnya menurut urutan daftar (terbaru dulu):
+ * `lebihBaru` = satu tingkat di atasnya, `lebihLama` = di bawahnya.
+ */
+export const artikelSebelah = (list: Artikel[], kini: Artikel) => {
+  const i = list.findIndex((a) => a.slug === kini.slug);
+  return {
+    lebihBaru: i > 0 ? list[i - 1] : undefined,
+    lebihLama: i >= 0 && i < list.length - 1 ? list[i + 1] : undefined,
+  };
+};
+
+/** Daftar isi dari subjudul blok: id jangkar unik + teks heading. */
+export const daftarIsiArtikel = (blok: BlokArtikel[]) => {
+  const terpakai = new Set<string>();
+  const isi: { id: string; heading: string; indeksBlok: number }[] = [];
+  blok.forEach((b, indeksBlok) => {
+    if (!b.heading) return;
+    const dasar =
+      b.heading
+        .toLowerCase()
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .replace(/[^a-z0-9]+/g, '-')
+        .replace(/^-+|-+$/g, '') || 'bagian';
+    let id = dasar;
+    let n = 2;
+    while (terpakai.has(id)) id = `${dasar}-${n++}`;
+    terpakai.add(id);
+    isi.push({ id, heading: b.heading, indeksBlok });
+  });
+  return isi;
+};
+
+/**
+ * Ambang artikel panjang: mulai jumlah kata ini isi detail dipotong
+ * paginasi, dua subjudul per halaman. Artikel lebih pendek tampil
+ * utuh seperti biasa.
+ */
+export const AMBANG_KATA_ARTIKEL_PANJANG = 700;
+
+/** Subjudul yang tampil dalam satu halaman paginasi artikel panjang. */
+export const SUBJUDUL_PER_HALAMAN_ARTIKEL = 2;
+
+/**
+ * Kelompokkan blok jadi bagian-bagian artikel: blok ber-subjudul
+ * membuka bagian baru, blok tanpa subjudul menempel bagian
+ * sebelumnya. Pembuka sebelum subjudul pertama menyatu dengan
+ * bagian pertama, jadi halaman pertama tidak cuma berisi pembuka.
+ */
+export const bagianArtikel = (
+  blok: BlokArtikel[],
+  daftarIsi: ReturnType<typeof daftarIsiArtikel>,
+) => {
+  const idDariBlok = new Map(daftarIsi.map((d) => [d.indeksBlok, d.id]));
+  const bagian: { id: string | null; heading: string | null; indeksBlok: number[] }[] = [];
+  blok.forEach((b, i) => {
+    const kini = bagian[bagian.length - 1];
+    if (b.heading && kini?.heading) {
+      bagian.push({ id: idDariBlok.get(i) ?? null, heading: b.heading, indeksBlok: [i] });
+    } else if (b.heading && kini) {
+      kini.id = idDariBlok.get(i) ?? null;
+      kini.heading = b.heading;
+      kini.indeksBlok.push(i);
+    } else if (kini) {
+      kini.indeksBlok.push(i);
+    } else {
+      bagian.push({ id: null, heading: null, indeksBlok: [i] });
+    }
+  });
+  return bagian;
+};
+
+const BULAN_ID = [
+  'Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni',
+  'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember',
+];
+const BULAN_EN = [
+  'January', 'February', 'March', 'April', 'May', 'June',
+  'July', 'August', 'September', 'October', 'November', 'December',
+];
+
+/**
+ * Tautan internal di isi artikel: format markdown [teks](/artikel/slug)
+ * (atau https://...) dipecah jadi segmen teks/tautan buat dirender
+ * sebagai <a>. Selain jalur internal dan https, format lain dibiarkan
+ * teks biasa — isi database tidak bisa menyuntikkan HTML.
+ */
+export const segmenTautan = (
+  teks: string,
+): { teks: string; href?: string }[] => {
+  const hasil: { teks: string; href?: string }[] = [];
+  const pola = /\[([^\]]+)\]\((\/[a-z0-9\-\/#?=&%]+|https:\/\/[^\s)]+)\)/gi;
+  let sisa = teks;
+  let cocok: RegExpExecArray | null;
+  while ((cocok = pola.exec(teks)) !== null) {
+    const sebelum = teks.slice(teks.length - sisa.length, cocok.index);
+    if (sebelum) hasil.push({ teks: sebelum });
+    hasil.push({ teks: cocok[1] ?? '', href: cocok[2] });
+    sisa = teks.slice(cocok.index + cocok[0].length);
+  }
+  if (sisa) hasil.push({ teks: sisa });
+  return hasil.length ? hasil : [{ teks }];
+};
+
+/**
+ * Isi artikel jadi HTML aman (teks di-escape, tautan markdown jadi
+ * <a>) buat atribut data-art-en: versi Inggris ditukar per elemen
+ * oleh logic/artikel-bahasa.ts tanpa mengubah struktur halaman.
+ */
+export const htmlIsiArtikel = (teks: string): string =>
+  segmenTautan(teks)
+    .map((seg) => {
+      const aman = seg.teks
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;');
+      return seg.href ? `<a href="${seg.href}">${aman}</a>` : aman;
+    })
+    .join('');
+
+/** Meta description maks `maks` karakter, dipotong di batas kata. */
+export const potongMeta = (teks: string, maks = 160): string => {
+  const bersih = teks.replace(/\s+/g, ' ').trim();
+  if (bersih.length <= maks) return bersih;
+  const potong = bersih.slice(0, maks - 1);
+  const batas = potong.lastIndexOf(' ');
+  return `${(batas > maks * 0.6 ? potong.slice(0, batas) : potong).trimEnd()}…`;
+};
+
+/** "2026-12-16" -> "16 Desember 2026" / "December 16, 2026". */
+export const formatTanggalArtikel = (iso: string, lang: 'id' | 'en' = 'id') => {
+  const cocok = /^(\d{4})-(\d{2})-(\d{2})/.exec(iso);
+  if (!cocok) return '';
+  const [, tahun, bulan, tanggal] = cocok;
+  const idx = Number(bulan) - 1;
+  if (idx < 0 || idx > 11) return '';
+  return lang === 'en'
+    ? `${BULAN_EN[idx]} ${Number(tanggal)}, ${tahun}`
+    : `${Number(tanggal)} ${BULAN_ID[idx]} ${tahun}`;
+};
+
+/**
+ * Tanggal artikel mengikuti bahasa aktif: markup membawa teks ID +
+ * atribut data-en; saklar bahasa mengubah html[data-lang], jadi
+ * pantau atribut itu dan tukar teksnya.
+ */
+export function sesuaikanTanggalArtikel(): void {
+  const elemen = document.querySelectorAll<HTMLElement>('[data-tanggal-en]');
+  if (!elemen.length) return;
+  const terapkan = () => {
+    const en = document.documentElement.getAttribute('data-lang') === 'en';
+    elemen.forEach((el) => {
+      const teks = en ? el.dataset.tanggalEn : el.dataset.tanggalId;
+      if (teks) el.textContent = teks;
+    });
+  };
+  terapkan();
+  new MutationObserver(terapkan).observe(document.documentElement, {
+    attributes: true,
+    attributeFilter: ['data-lang'],
+  });
+}
+
+/**
+ * Daftar artikel: chip filter kategori custom (bukan select bawaan)
+ * + pencarian teks + paginasi maks 12 kartu per halaman + hitungan
+ * hasil + keadaan hasil kosong. Filter/pencarian selalu kembali ke
+ * halaman 1; ganti halaman menggulir ke atas grid.
+ * Keadaan awal boleh dari alamat: /artikel?kategori=<label>,
+ * /artikel?q=<kata> (tag di detail menaut ke sini), /artikel?halaman=<n>.
+ * Kartu unggulan hanya melebar di halaman 1 saat tanpa filter/pencarian.
+ */
+export function pasangFilterArtikel(): void {
+  const chip = [...document.querySelectorAll<HTMLButtonElement>('[data-art-filter]')];
+  const kartu = [...document.querySelectorAll<HTMLElement>('[data-art-category]')];
+  if (!kartu.length) return;
+  const cari = document.querySelector<HTMLInputElement>('[data-art-search]');
+  const hitungan = document.querySelector<HTMLElement>('[data-art-count]');
+  const kosong = document.querySelector<HTMLElement>('[data-art-kosong-hasil]');
+  const reset = document.querySelector<HTMLButtonElement>('[data-art-reset]');
+  const unggulan = kartu.filter((k) => k.classList.contains('ka-unggulan'));
+  const nav = document.querySelector<HTMLElement>('[data-art-paginasi]');
+  const info = nav?.querySelector<HTMLElement>('[data-art-page-info]') ?? null;
+  const nomorWrap = nav?.querySelector<HTMLElement>('[data-art-page-nomor]') ?? null;
+  const btnPrev = nav?.querySelector<HTMLButtonElement>('[data-art-page-prev]') ?? null;
+  const btnNext = nav?.querySelector<HTMLButtonElement>('[data-art-page-next]') ?? null;
+  const grid = document.querySelector<HTMLElement>('.art-grid');
+
+  let kategori = '';
+  let kata = '';
+  let halaman = 1;
+
+  const terapkan = () => {
+    const cocok = kartu.filter((k) => {
+      const cocokKategori = kategori === '' || k.dataset.artCategory === kategori;
+      const cocokKata =
+        kata === '' || (k.dataset.artSearch ?? '').includes(kata);
+      return cocokKategori && cocokKata;
+    });
+    const pg = hitungPaginasi(cocok.length, halaman, MAKS_ARTIKEL_PER_HALAMAN);
+    halaman = pg.halaman;
+    const sehalaman = new Set(cocok.slice(pg.mulai, pg.akhir));
+    kartu.forEach((k) => {
+      k.hidden = !sehalaman.has(k);
+    });
+    const polos = kategori === '' && kata === '';
+    unggulan.forEach((k) =>
+      k.classList.toggle('ka-unggulan', polos && halaman === 1),
+    );
+    chip.forEach((b) => {
+      const aktif = (b.dataset.artFilter ?? '') === kategori;
+      b.classList.toggle('aktif', aktif);
+      b.setAttribute('aria-pressed', String(aktif));
+    });
+    if (kosong) kosong.hidden = cocok.length > 0;
+    const en = document.documentElement.getAttribute('data-lang') === 'en';
+    if (hitungan) {
+      hitungan.textContent = polos
+        ? en
+          ? `${kartu.length} articles`
+          : `${kartu.length} artikel`
+        : en
+          ? `${cocok.length} of ${kartu.length} articles`
+          : `${cocok.length} dari ${kartu.length} artikel`;
+    }
+    if (nav) {
+      nav.hidden = pg.totalHalaman <= 1;
+      if (info) {
+        info.textContent =
+          cocok.length > 0
+            ? en
+              ? `Showing ${pg.mulai + 1}–${pg.akhir} of ${cocok.length} articles`
+              : `Menampilkan ${pg.mulai + 1}–${pg.akhir} dari ${cocok.length} artikel`
+            : '';
+      }
+      if (btnPrev) btnPrev.disabled = halaman <= 1;
+      if (btnNext) btnNext.disabled = halaman >= pg.totalHalaman;
+      if (nomorWrap) {
+        nomorWrap.replaceChildren(
+          ...daftarNomorHalaman(pg.totalHalaman, halaman).map((n) => {
+            if (n === '…') {
+              const el = document.createElement('span');
+              el.className = 'art-page-elipsis';
+              el.setAttribute('aria-hidden', 'true');
+              el.textContent = '…';
+              return el;
+            }
+            const btn = document.createElement('button');
+            btn.type = 'button';
+            btn.className = `art-page-btn${n === halaman ? ' aktif' : ''}`;
+            btn.textContent = String(n);
+            btn.setAttribute('aria-label', en ? `Page ${n}` : `Halaman ${n}`);
+            if (n === halaman) btn.setAttribute('aria-current', 'page');
+            btn.addEventListener('click', () => pindahHalaman(n));
+            return btn;
+          }),
+        );
+      }
+    }
+  };
+
+  const pindahHalaman = (n: number) => {
+    if (n === halaman) return;
+    halaman = n;
+    terapkan();
+    grid?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  };
+  btnPrev?.addEventListener('click', () => pindahHalaman(halaman - 1));
+  btnNext?.addEventListener('click', () => pindahHalaman(halaman + 1));
+
+  chip.forEach((btn) => {
+    btn.addEventListener('click', () => {
+      kategori = btn.dataset.artFilter ?? '';
+      halaman = 1;
+      terapkan();
+      // Baris kategori teks di hero: sesudah filter, gulir ke daftar.
+      if (btn.hasAttribute('data-art-filter-scroll')) {
+        document
+          .getElementById('daftar-artikel')
+          ?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      }
+    });
+  });
+  cari?.addEventListener('input', () => {
+    kata = cari.value.trim().toLowerCase();
+    halaman = 1;
+    terapkan();
+  });
+  reset?.addEventListener('click', () => {
+    kategori = '';
+    kata = '';
+    halaman = 1;
+    if (cari) cari.value = '';
+    terapkan();
+    cari?.focus();
+  });
+  window.addEventListener('mks:lang', terapkan);
+
+  const params = new URLSearchParams(location.search);
+  const kategoriAwal = params.get('kategori') ?? '';
+  if (kategoriAwal && chip.some((b) => b.dataset.artFilter === kategoriAwal)) {
+    kategori = kategoriAwal;
+  }
+  const kataAwal = (params.get('q') ?? '').trim().toLowerCase();
+  if (kataAwal) {
+    kata = kataAwal;
+    if (cari) cari.value = params.get('q') ?? '';
+  }
+  const halamanAwal = Number(params.get('halaman'));
+  if (Number.isFinite(halamanAwal) && halamanAwal > 1) halaman = halamanAwal;
+  terapkan();
+}
+
+/**
+ * Detail artikel: garis progres baca di atas + daftar isi sebagai
+ * tombol FAB di tepi atas (klik membuka panelnya; klik tautan,
+ * klik di luar, tombol tutup, atau Escape menutupnya) + penanda
+ * daftar isi aktif mengikuti posisi subjudul. Artikel panjang
+ * (paginasi dari markup) menampilkan dua subjudul per halaman:
+ * tombol sebelumnya/berikutnya + nomor halaman di bawah isi, klik
+ * daftar isi pindah ke halaman subjudul itu, tag/navigasi artikel
+ * sebelah baru tampil di halaman terakhir. Semua bagian tetap ada
+ * di DOM (disembunyikan), jadi tanpa JS isi tampil utuh.
+ * Dihitung dari kotak isi artikel terhadap viewport, jadi tetap
+ * benar di kontainer scroll mana pun.
+ */
+export function pasangNavigasiBacaArtikel(): void {
+  const garis = document.querySelector<HTMLElement>('[data-art-progres]');
+  const isi = document.querySelector<HTMLElement>('[data-art-isi]');
+  const tautanToc = [...document.querySelectorAll<HTMLAnchorElement>('[data-art-toc]')];
+
+  // ---- Paginasi artikel panjang: dua subjudul per halaman ----
+  const bagianEls = [...document.querySelectorAll<HTMLElement>('[data-art-bagian]')];
+  const navBagian = document.querySelector<HTMLElement>('[data-art-bagian-paginasi]');
+  const perHalaman = SUBJUDUL_PER_HALAMAN_ARTIKEL;
+  const totalHalaman = Math.ceil(bagianEls.length / perHalaman);
+  const paginasi = Boolean(navBagian && totalHalaman > 1);
+  let halamanKini = 0;
+
+  const tampilkanHalaman = (indeks: number, gulirKeBagian?: number) => {
+    halamanKini = Math.min(Math.max(0, indeks), totalHalaman - 1);
+    const bagianHalaman = bagianEls.filter(
+      (_, i) => Math.floor(i / perHalaman) === halamanKini,
+    );
+    bagianEls.forEach((el, i) => {
+      el.hidden = Math.floor(i / perHalaman) !== halamanKini;
+    });
+    if (!navBagian) return;
+    navBagian.hidden = false;
+    const en = document.documentElement.getAttribute('data-lang') === 'en';
+    const status = navBagian.querySelector<HTMLElement>('[data-art-bagian-status]');
+    if (status) {
+      const judul = bagianHalaman
+        .map((el) =>
+          en
+            ? el.dataset.artBagianJudulEn ?? el.dataset.artBagianJudul ?? ''
+            : el.dataset.artBagianJudul ?? '',
+        )
+        .filter(Boolean)
+        .join(' · ');
+      status.textContent =
+        `${en ? 'Page' : 'Halaman'} ${halamanKini + 1} ${en ? 'of' : 'dari'} ${totalHalaman}` +
+        (judul ? ` · ${judul}` : '');
+    }
+    navBagian
+      .querySelectorAll<HTMLButtonElement>('[data-art-bagian-ke]')
+      .forEach((tombol) => {
+        const aktif = Number(tombol.dataset.artBagianKe) === halamanKini;
+        tombol.classList.toggle('aktif', aktif);
+        if (aktif) tombol.setAttribute('aria-current', 'page');
+        else tombol.removeAttribute('aria-current');
+      });
+    const prev = navBagian.querySelector<HTMLButtonElement>('[data-art-bagian-prev]');
+    const next = navBagian.querySelector<HTMLButtonElement>('[data-art-bagian-next]');
+    if (prev) prev.disabled = halamanKini <= 0;
+    if (next) next.disabled = halamanKini >= totalHalaman - 1;
+    // Tag + artikel sebelah + kembali: penutup, tampil di halaman akhir.
+    const penutup = document.querySelector<HTMLElement>('[data-art-penutup]');
+    if (penutup) penutup.hidden = halamanKini < totalHalaman - 1;
+    // Penanda daftar isi mengikuti subjudul yang tampil di halaman ini.
+    const idHalaman = new Set(
+      bagianHalaman.map((el) => el.dataset.artBagianId ?? '').filter(Boolean),
+    );
+    tautanToc.forEach((tautan) =>
+      tautan.classList.toggle('aktif', idHalaman.has(tautan.dataset.artToc ?? '')),
+    );
+    // Deep-link subjudul pertama halaman ini di situs asli; di shell
+    // pratinjau alamat bukan /artikel/... jadi tidak disentuh.
+    const idKini = bagianHalaman[0]?.dataset.artBagianId ?? '';
+    if (idKini && location.pathname.startsWith('/artikel/')) {
+      history.replaceState(null, '', `#${idKini}`);
+    }
+    if (gulirKeBagian !== undefined) {
+      bagianEls[gulirKeBagian]?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+    // Garis progres membaca halaman kini dari event scroll.
+    window.dispatchEvent(new Event('scroll'));
+  };
+
+  if (paginasi && navBagian) {
+    navBagian
+      .querySelector('[data-art-bagian-prev]')
+      ?.addEventListener('click', () =>
+        tampilkanHalaman(halamanKini - 1, (halamanKini - 1) * perHalaman),
+      );
+    navBagian
+      .querySelector('[data-art-bagian-next]')
+      ?.addEventListener('click', () =>
+        tampilkanHalaman(halamanKini + 1, (halamanKini + 1) * perHalaman),
+      );
+    navBagian
+      .querySelectorAll<HTMLButtonElement>('[data-art-bagian-ke]')
+      .forEach((tombol) =>
+        tombol.addEventListener('click', () => {
+          const halaman = Number(tombol.dataset.artBagianKe) || 0;
+          tampilkanHalaman(halaman, halaman * perHalaman);
+        }),
+      );
+    // Buka langsung di halaman subjudul dari hash (#subjudul), bila ada.
+    const dariHash = bagianEls.findIndex(
+      (el) => el.dataset.artBagianId && `#${el.dataset.artBagianId}` === location.hash,
+    );
+    tampilkanHalaman(dariHash >= 0 ? Math.floor(dariHash / perHalaman) : 0);
+    window.addEventListener('mks:lang', () => tampilkanHalaman(halamanKini));
+  }
+
+  // ---- FAB daftar isi di tepi atas ----
+  const bungkusToc = document.querySelector<HTMLElement>('[data-art-toc-wrap]');
+  const fabToc = document.querySelector<HTMLButtonElement>('[data-art-toc-fab]');
+  const panelToc = document.getElementById('ad-toc-panel');
+  if (bungkusToc && fabToc && panelToc) {
+    const aturToc = (buka: boolean) => {
+      panelToc.hidden = !buka;
+      fabToc.setAttribute('aria-expanded', String(buka));
+      if (buka) {
+        // Bagian yang sedang dibaca langsung terlihat di panel.
+        panelToc
+          .querySelector('.aktif')
+          ?.scrollIntoView({ block: 'nearest' });
+      }
+    };
+    fabToc.addEventListener('click', () => aturToc(panelToc.hidden));
+    panelToc
+      .querySelector('[data-art-toc-tutup]')
+      ?.addEventListener('click', () => {
+        aturToc(false);
+        fabToc.focus();
+      });
+    tautanToc.forEach((tautan) =>
+      tautan.addEventListener('click', (e) => {
+        aturToc(false);
+        if (paginasi) {
+          // Bagian tujuan sedang disembunyikan: tampilkan dulu,
+          // baru gulir ke sana (jangkar biasa tidak akan sampai).
+          e.preventDefault();
+          const tujuan = bagianEls.findIndex(
+            (el) => el.dataset.artBagianId === tautan.dataset.artToc,
+          );
+          if (tujuan >= 0) {
+            tampilkanHalaman(Math.floor(tujuan / perHalaman), tujuan);
+          }
+        }
+      }),
+    );
+    document.addEventListener('click', (e) => {
+      if (!panelToc.hidden && !bungkusToc.contains(e.target as Node)) {
+        aturToc(false);
+      }
+    });
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && !panelToc.hidden) {
+        aturToc(false);
+        fabToc.focus();
+      }
+    });
+  }
+
+  if (!isi || (!garis && !tautanToc.length)) return;
+
+  const perbarui = () => {
+    const kotak = isi.getBoundingClientRect();
+    const jangkar = window.innerHeight * 0.45;
+    const dalamBagian =
+      kotak.height > 0
+        ? Math.min(1, Math.max(0, (jangkar - kotak.top) / kotak.height))
+        : 0;
+    if (garis) {
+      // Paginasi: progres = halaman selesai + kemajuan halaman kini.
+      const progres = paginasi
+        ? (halamanKini + dalamBagian) / totalHalaman
+        : dalamBagian;
+      garis.style.transform = `scaleX(${progres})`;
+    }
+    if (tautanToc.length && !paginasi) {
+      let aktif: HTMLAnchorElement | undefined;
+      tautanToc.forEach((tautan) => {
+        const target = document.getElementById(tautan.dataset.artToc ?? '');
+        if (target && target.getBoundingClientRect().top <= jangkar) aktif = tautan;
+      });
+      tautanToc.forEach((tautan) =>
+        tautan.classList.toggle('aktif', tautan === aktif),
+      );
+    }
+  };
+
+  perbarui();
+  window.addEventListener('scroll', perbarui, { passive: true });
+  window.addEventListener('resize', perbarui);
+}
+
+/**
+ * Footer detail artikel — bagikan: tombol salin tautan (umpan balik
+ * sesaat di tombolnya) + bagikan bawaan perangkat bila tersedia.
+ * Tautan WA/Facebook/X/Telegram adalah <a> biasa dari markup.
+ */
+export function pasangBagikanArtikel(): void {
+  const wrap = document.querySelector<HTMLElement>('[data-art-bagikan]');
+  if (!wrap) return;
+  const url = wrap.dataset.artUrl ?? '';
+  const judul = wrap.dataset.artJudul ?? document.title;
+
+  const salin = wrap.querySelector<HTMLButtonElement>('[data-art-salin]');
+  salin?.addEventListener('click', async () => {
+    const label = salin.querySelector<HTMLElement>('[data-art-salin-label]');
+    const awal = label?.textContent ?? '';
+    try {
+      await navigator.clipboard.writeText(url);
+    } catch {
+      const ta = document.createElement('textarea');
+      ta.value = url;
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      document.execCommand('copy');
+      ta.remove();
+    }
+    const en = document.documentElement.getAttribute('data-lang') === 'en';
+    if (label) label.textContent = en ? 'Link copied' : 'Tautan tersalin';
+    salin.classList.add('tersalin');
+    window.setTimeout(() => {
+      if (label) label.textContent = awal;
+      salin.classList.remove('tersalin');
+    }, 2200);
+  });
+
+  const bawaan = wrap.querySelector<HTMLButtonElement>('[data-art-bagikan-bawaan]');
+  if (bawaan && 'share' in navigator) {
+    bawaan.hidden = false;
+    bawaan.addEventListener('click', () => {
+      navigator.share({ title: judul, url }).catch(() => {});
+    });
+  }
+}
+
+const teksKomentar = (_kunci: string, id: string, en: string) =>
+  document.documentElement.getAttribute('data-lang') === 'en' ? en : id;
+
+/**
+ * Footer detail artikel — komentar bermoderasi. Daftar komentar
+ * disetujui dimuat dari Supabase (lib/komentar); kiriman masuk
+ * antrean moderasi. Tabel belum dibuat / jaringan gagal: keadaan
+ * jujur "belum dibuka" + form nonaktif, bukan daftar karangan.
+ * Isi komentar dirender lewat textContent (aman dari HTML suntikan).
+ */
+export function pasangKomentarArtikel(): void {
+  const wrap = document.querySelector<HTMLElement>('[data-art-komentar]');
+  if (!wrap) return;
+  // Akordeon komentar: default tertutup (hidden dari markup), tombol
+  // kepala membuka/menutup panel. Jumlah komentar tetap dimuat di
+  // bawah supaya badge hitungan akurat sebelum dibuka.
+  const toggle = wrap.querySelector<HTMLButtonElement>('[data-komen-toggle]');
+  const panel = wrap.querySelector<HTMLElement>('[data-komen-panel]');
+  if (toggle && panel) {
+    toggle.addEventListener('click', () => {
+      const buka = panel.hidden;
+      panel.hidden = !buka;
+      toggle.setAttribute('aria-expanded', String(buka));
+    });
+  }
+  const slug = wrap.dataset.artSlug ?? '';
+  const daftar = wrap.querySelector<HTMLElement>('[data-komen-daftar]');
+  const status = wrap.querySelector<HTMLElement>('[data-komen-status]');
+  const form = wrap.querySelector<HTMLFormElement>('[data-komen-form]');
+  const inputNama = wrap.querySelector<HTMLInputElement>('[data-komen-nama]');
+  const inputIsi = wrap.querySelector<HTMLTextAreaElement>('[data-komen-isi]');
+  const jebakan = wrap.querySelector<HTMLInputElement>('[data-komen-jebakan]');
+  const tombol = wrap.querySelector<HTMLButtonElement>('[data-komen-kirim]');
+  const hitung = wrap.querySelector<HTMLElement>('[data-komen-hitung]');
+  if (!slug || !daftar || !form || !inputNama || !inputIsi || !tombol) return;
+
+  const setStatus = (teks: string, jenis: '' | 'sukses' | 'gagal' = '') => {
+    if (!status) return;
+    status.textContent = teks;
+    status.className = `komen-status${jenis ? ` komen-status-${jenis}` : ''}`;
+    status.hidden = teks === '';
+  };
+  const nonaktifkanForm = () => {
+    inputNama.disabled = true;
+    inputIsi.disabled = true;
+    tombol.disabled = true;
+  };
+
+  const renderDaftar = (list: { nama: string; komentar: string; createdAt: string }[]) => {
+    if (hitung) hitung.textContent = String(list.length);
+    if (!list.length) {
+      const p = document.createElement('p');
+      p.className = 'komen-kosong';
+      p.textContent = teksKomentar(
+        'kosong',
+        'Belum ada komentar yang tayang. Jadi yang pertama berkomentar.',
+        'No comments published yet. Be the first to comment.',
+      );
+      daftar.replaceChildren(p);
+      return;
+    }
+    daftar.replaceChildren(
+      ...list.map((k) => {
+        const item = document.createElement('article');
+        item.className = 'komen-item';
+        const avatar = document.createElement('span');
+        avatar.className = 'komen-avatar';
+        avatar.setAttribute('aria-hidden', 'true');
+        avatar.textContent = (k.nama.trim()[0] ?? '?').toUpperCase();
+        const badan = document.createElement('div');
+        badan.className = 'komen-badan';
+        const kepala = document.createElement('p');
+        kepala.className = 'komen-kepala';
+        const nama = document.createElement('b');
+        nama.textContent = k.nama;
+        kepala.appendChild(nama);
+        const tanggal = formatTanggalArtikel(k.createdAt.slice(0, 10),
+          document.documentElement.getAttribute('data-lang') === 'en' ? 'en' : 'id');
+        if (tanggal) {
+          const waktu = document.createElement('time');
+          waktu.dateTime = k.createdAt;
+          waktu.textContent = tanggal;
+          kepala.appendChild(waktu);
+        }
+        const isi = document.createElement('p');
+        isi.className = 'komen-isi';
+        isi.textContent = k.komentar;
+        badan.append(kepala, isi);
+        item.append(avatar, badan);
+        return item;
+      }),
+    );
+  };
+
+  setStatus(teksKomentar('muat', 'Memuat komentar…', 'Loading comments…'));
+  ambilKomentarArtikel(slug)
+    .then((list) => {
+      setStatus('');
+      renderDaftar(list);
+    })
+    .catch(() => {
+      if (hitung) hitung.textContent = '0';
+      const p = document.createElement('p');
+      p.className = 'komen-kosong';
+      p.textContent = teksKomentar(
+        'belum',
+        'Komentar belum dibuka untuk artikel ini. Mau menanggapi? Chat founder lewat WhatsApp.',
+        'Comments are not open for this article yet. Want to respond? Chat the founder on WhatsApp.',
+      );
+      daftar.replaceChildren(p);
+      setStatus('');
+      nonaktifkanForm();
+    });
+
+  form.addEventListener('submit', (event) => {
+    event.preventDefault();
+    if (jebakan?.value) return; // jebakan bot terisi: diamkan
+    const nama = inputNama.value.trim();
+    const isi = inputIsi.value.trim();
+    if (nama.length < 2 || isi.length < 3) {
+      setStatus(
+        teksKomentar('validasi', 'Isi nama dan komentarnya dulu ya.', 'Please fill in your name and comment first.'),
+        'gagal',
+      );
+      (nama.length < 2 ? inputNama : inputIsi).focus();
+      return;
+    }
+    tombol.disabled = true;
+    setStatus(teksKomentar('kirim', 'Mengirim komentar…', 'Sending your comment…'));
+    kirimKomentarArtikel(slug, nama, isi)
+      .then(() => {
+        form.reset();
+        setStatus(
+          teksKomentar(
+            'sukses',
+            'Makasih! Komentarmu masuk antrean moderasi dan tayang sesudah disetujui.',
+            'Thanks! Your comment is in the moderation queue and will appear once approved.',
+          ),
+          'sukses',
+        );
+      })
+      .catch(() => {
+        setStatus(
+          teksKomentar(
+            'gagal',
+            'Komentar belum bisa dikirim. Coba lagi nanti, atau chat founder lewat WhatsApp.',
+            'Your comment could not be sent yet. Try again later, or chat the founder on WhatsApp.',
+          ),
+          'gagal',
+        );
+      })
+      .finally(() => {
+        tombol.disabled = false;
+      });
+  });
+}

@@ -1,0 +1,169 @@
+---
+/**
+ * KartuArtikel — komponen VISUAL kartu artikel Wawasan.
+ * Dipakai daftar /artikel, artikel terkait di detail, dan seksi
+ * Wawasan beranda. Foto landscape 16:9 (tanpa foto: bidang gradasi
+ * berikon, bukan foto karangan), kartu tanpa outline berbayangan
+ * lembut, satu aksen oranye. Prop `unggulan` = kartu terbaru di
+ * daftar: melebar horizontal (logic melepasnya saat filter aktif).
+ * Data dari site_content.artikel.
+ */
+import type { Artikel } from '../data/artikel';
+import { formatTanggalArtikel, pathArtikel } from '../logic/artikel';
+
+interface Props {
+  artikel: Artikel;
+  unggulan?: boolean;
+  /** Level heading judul kartu: h2 di daftar, h3 di bawah judul seksi. */
+  judulTag?: 'h2' | 'h3';
+}
+const { artikel: a, unggulan = false, judulTag = 'h2' } = Astro.props;
+const JudulKartu = judulTag;
+const tanggalId = formatTanggalArtikel(a.date, 'id');
+const tanggalEn = formatTanggalArtikel(a.date, 'en');
+const teksCari = [
+  a.title, a.excerpt, a.category, a.author, ...a.tags,
+  ...(a.en ? [a.en.title, a.en.excerpt, a.en.category, ...a.en.tags] : []),
+]
+  .join(' ')
+  .toLowerCase();
+---
+<a
+  class={`ka-card${unggulan ? ' ka-unggulan' : ''}`}
+  href={pathArtikel(a)}
+  data-art-category={a.category}
+  data-art-search={teksCari}
+>
+  <span class="ka-thumb">
+    {a.image ? (
+      <img src={a.image} alt={a.imageAlt} loading="lazy" decoding="async" width="800" height="450" />
+    ) : (
+      <span class="ka-thumb-kosong" aria-hidden="true">
+        <svg xmlns="http://www.w3.org/2000/svg" width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
+      </span>
+    )}
+    <span class="ka-thumb-grad" aria-hidden="true"></span>
+    {a.category && <span class="ka-cat" data-art-en={a.en?.category || undefined}>{a.category}</span>}
+    {unggulan && <span class="ka-baru" data-i18n="art.terbaru">Terbaru</span>}
+  </span>
+  <span class="ka-body">
+    {(tanggalId || a.menitBaca > 0 || a.author) && (
+      <span class="ka-meta">
+        {tanggalId && (
+          <time datetime={a.date} data-tanggal-id={tanggalId} data-tanggal-en={tanggalEn}>{tanggalId}</time>
+        )}
+        {tanggalId && a.menitBaca > 0 && <span aria-hidden="true">·</span>}
+        {a.menitBaca > 0 && (
+          <span><span data-art-en={a.en && a.en.menitBaca > 0 ? String(a.en.menitBaca) : undefined}>{a.menitBaca}</span> <span data-i18n="art.menitBaca">menit baca</span></span>
+        )}
+        {a.author && (tanggalId || a.menitBaca > 0) && <span aria-hidden="true">·</span>}
+        {a.author && <span class="ka-author">{a.author}</span>}
+      </span>
+    )}
+    <JudulKartu class="ka-title" data-art-en={a.en?.title}>{a.title}</JudulKartu>
+    {a.excerpt && <span class="ka-desc" data-art-en={a.en?.excerpt || undefined}>{a.excerpt}</span>}
+    <span class="ka-more"><span data-i18n="art.baca">Baca artikel</span><svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></span>
+  </span>
+</a>
+
+<style>
+  .ka-card {
+    display: flex; flex-direction: column; min-width: 0;
+    background: var(--card); border-radius: 16px; overflow: hidden;
+    text-decoration: none;
+    box-shadow: 0 10px 30px rgba(154, 52, 18, .1);
+    transition: transform .25s ease, box-shadow .25s ease;
+  }
+  .ka-card:hover {
+    transform: translateY(-3px);
+    box-shadow: 0 16px 38px rgba(154, 52, 18, .16);
+  }
+  html[data-theme="dark"] .ka-card { box-shadow: 0 12px 32px rgba(0, 0, 0, .35); }
+  html[data-theme="dark"] .ka-card:hover { box-shadow: 0 16px 40px rgba(0, 0, 0, .45); }
+  .ka-card:focus-visible { outline: 3px solid var(--orange); outline-offset: 3px; }
+  .ka-card[hidden] { display: none; }
+
+  .ka-thumb {
+    position: relative; display: block; overflow: hidden;
+    background: linear-gradient(135deg, var(--dim), #fff3e4);
+  }
+  html[data-theme="dark"] .ka-thumb { background: linear-gradient(135deg, #2a1a0c, var(--dark)); }
+  .ka-thumb img {
+    width: 100%; height: auto; aspect-ratio: 16/9; object-fit: cover; display: block;
+    /* Foto mati di database: teks alt tidak tampil raksasa menutupi
+       kartu, bidang gradasi thumb yang terlihat. */
+    color: transparent; font-size: 11.5px;
+    transition: transform .4s ease;
+  }
+  .ka-card:hover .ka-thumb img { transform: scale(1.04); }
+  .ka-thumb-grad {
+    position: absolute; inset: auto 0 0; height: 55%; pointer-events: none;
+    background: linear-gradient(180deg, transparent, rgba(43, 22, 8, .38));
+  }
+  .ka-thumb-kosong {
+    display: grid; place-items: center; aspect-ratio: 16/9;
+    background: linear-gradient(135deg, var(--dim), #fff3e4);
+    color: var(--orange);
+  }
+  html[data-theme="dark"] .ka-thumb-kosong {
+    background: linear-gradient(135deg, #2a1a0c, var(--dark));
+    color: #fdba74;
+  }
+  .ka-cat {
+    position: absolute; left: 10px; bottom: 10px;
+    background: rgba(43, 22, 8, .82); color: #fff;
+    font-size: 11.5px; font-weight: 800; letter-spacing: 0.02em;
+    padding: 4px 10px; border-radius: 999px; line-height: 1.4;
+    box-shadow: 0 6px 14px rgba(0, 0, 0, .28);
+  }
+  .ka-baru {
+    position: absolute; right: 10px; top: 10px;
+    background: #c2410c; color: #fff;
+    font-size: 11.5px; font-weight: 800; letter-spacing: 0.02em;
+    padding: 4px 10px; border-radius: 999px; line-height: 1.4;
+    box-shadow: 0 6px 14px rgba(0, 0, 0, .28);
+  }
+  html[data-theme="dark"] .ka-baru { background: #d94a02; }
+
+  .ka-body { display: flex; flex-direction: column; gap: 5px; padding: 13px 15px 15px; flex: 1; min-width: 0; }
+  .ka-meta {
+    display: flex; flex-wrap: wrap; gap: 3px 7px;
+    color: var(--text-2); font-size: 12.5px; font-weight: 600; line-height: 1.45;
+  }
+  .ka-author { color: var(--heading); font-weight: 700; }
+  .ka-title {
+    margin: 0; color: var(--heading); font-family: var(--font-display);
+    font-size: 15.5px; font-weight: 700; line-height: 1.35;
+    display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+  }
+  .ka-desc {
+    color: var(--text-2); font-size: 13px; line-height: 1.5;
+    display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+  }
+  .ka-more {
+    margin-top: auto; padding-top: 9px;
+    display: inline-flex; align-items: center; gap: 6px;
+    color: var(--orange); font-size: 13.5px; font-weight: 800; line-height: 1.4;
+  }
+  .ka-more svg { transition: transform .25s ease; }
+  .ka-card:hover .ka-more svg { transform: translateX(3px); }
+
+  /* Kartu unggulan (terbaru) di daftar: horizontal melebar 2 kolom. */
+  @media (min-width: 1024px) {
+    .ka-card.ka-unggulan { grid-column: span 2; flex-direction: row; }
+    .ka-unggulan .ka-thumb { flex: 0 0 47%; }
+    .ka-unggulan .ka-thumb img,
+    .ka-unggulan .ka-thumb-kosong {
+      position: absolute; inset: 0; width: 100%; height: 100%;
+      aspect-ratio: auto;
+    }
+    .ka-unggulan .ka-body { padding: 20px 22px; gap: 8px; justify-content: center; }
+    .ka-unggulan .ka-title { font-size: 23px; line-height: 1.28; -webkit-line-clamp: 3; }
+    .ka-unggulan .ka-desc { font-size: 14px; -webkit-line-clamp: 3; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .ka-card, .ka-thumb img, .ka-more svg { transition: none; }
+    .ka-card:hover, .ka-card:hover .ka-thumb img,
+    .ka-card:hover .ka-more svg { transform: none; }
+  }
+</style>

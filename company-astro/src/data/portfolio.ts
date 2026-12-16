@@ -1,0 +1,459 @@
+/**
+ * portfolio.ts — loader konten Company dari Supabase produksi.
+ * Katalog aplikasi: tabel products, hanya Tayang + Tampil + Aktif.
+ * Konten situs & hardware: site_content dari Control. Hardware/proyek
+ * tidak jatuh ke daftar lama bila server gagal — tampil kosong jujur.
+ * Teks editorial perusahaan memakai cadangan lokal.
+ */
+import * as LOCAL from './local';
+import { visiMisiCadangan, type VisiMisi } from './visi-misi';
+import { rekrutmenCadangan, type Rekrutmen } from './rekrutmen';
+import { companyProfileCadangan, type CompanyProfile } from './layanan-webapp';
+import { optimasiSeoWebsiteCadangan, type OptimasiSeoWebsite } from './layanan-jasa-digital';
+import {
+  artikelEditorialCadangan,
+  type Artikel,
+  type ArtikelEditorial,
+  type ArtikelEn,
+  type BlokArtikel,
+} from './artikel';
+import { artikelEnCadangan } from './artikel-en';
+import { daftarBlueprintTayang, type BlueprintSidebar } from './blueprint';
+export type { BlueprintSidebar } from './blueprint';
+export type { Artikel, ArtikelEditorial, ArtikelEn } from './artikel';
+export type { Project, ProjectCategory, HardwareItem, FotoProyek } from './local';
+
+declare const __MKS_SUPABASE_URL__: string;
+declare const __MKS_SUPABASE_ANON_KEY__: string;
+const buildUrl = typeof __MKS_SUPABASE_URL__ === 'undefined' ? '' : __MKS_SUPABASE_URL__;
+const buildAnon = typeof __MKS_SUPABASE_ANON_KEY__ === 'undefined' ? '' : __MKS_SUPABASE_ANON_KEY__;
+const url = (buildUrl || (import.meta.env.PUBLIC_SUPABASE_URL as string | undefined) || '').replace(/\/$/, '');
+const anon = buildAnon || (import.meta.env.PUBLIC_SUPABASE_ANON_KEY as string | undefined) || '';
+const KEYS = ['projects','services','about','site','hardware','portal','problems','solutions','cities','cityInfo','visiMisi','rekrutmen','layananWebapp','layananJasaDigital','artikel'];
+
+async function ambil(path: string): Promise<any | null> {
+  if (!url || !anon) { console.warn('[company] Supabase belum diset — katalog tampil kosong'); return null; }
+  try {
+    const ctrl = new AbortController();
+    const t = setTimeout(() => ctrl.abort(), 10000);
+    const res = await fetch(`${url}${path}`, { headers: { apikey: anon, Authorization: `Bearer ${anon}` }, signal: ctrl.signal });
+    clearTimeout(t);
+    if (!res.ok) { console.warn(`[company] HTTP ${res.status}`); return null; }
+    return await res.json();
+  } catch (e: any) { console.warn('[company] gagal ambil data —', e?.message || e); return null; }
+}
+
+const [rows, productRows, settingRows, blueprintRows] = await Promise.all([
+  ambil(`/rest/v1/site_content?select=key,value&key=in.(${KEYS.join(',')})`),
+  ambil('/rest/v1/products?select=id,app_type,name,tagline,description,price_label,price_before_label,price_status_label,features,icon,color,order_index,store_url,vercel_url,status,kode_produk,image_url,card_template&visible=eq.true&active=eq.true&status=eq.live&order=order_index.asc'),
+  ambil('/rest/v1/settings?select=key,value&key=in.(app_links,owner_photo,biz_info,biz_logo,company_contact)'),
+  ambil('/rest/v1/site_content?select=value&key=eq.ide_bisnis_catalog'),
+]);
+
+/** Blueprint Ide Bisnis tayang (sidebar artikel); kosong jujur bila
+ *  katalog gagal dibaca — tidak ada daftar cadangan karangan. */
+export const blueprintTayang: BlueprintSidebar[] = daftarBlueprintTayang(
+  Array.isArray(blueprintRows) ? blueprintRows[0]?.value : null,
+);
+const remote: Record<string, any> = {};
+if (Array.isArray(rows)) for (const r of rows) remote[r.key] = r.value;
+console.log(`[company] site_content ${Object.keys(remote).length} koleksi, katalog ${Array.isArray(productRows) ? productRows.length : 0} produk tayang`);
+const pick = <K extends keyof typeof LOCAL>(key: K) => remote[key] !== undefined ? remote[key] : LOCAL[key];
+const hanyaRemote = (key: string) => Array.isArray(remote[key]) ? remote[key] : [];
+
+export interface ProdukKatalog { id:string; appType:string; name:string; tagline:string; description:string; priceLabel:string|null; priceBeforeLabel:string|null; priceStatusLabel:string|null; features:string[]; icon:string|null; color:string|null; imageUrl:string|null; url:string|null; }
+const urlAman = (v: unknown): string | null => typeof v === 'string' && /^https?:\/\//.test(v) ? v : null;
+const teks = (v: unknown): string => typeof v === 'string' ? v.trim() : '';
+const appLinks: Record<string,string> = {};
+const settingMap: Record<string, any> = {};
+if (Array.isArray(settingRows)) for (const r of settingRows) settingMap[r.key] = r.value;
+const linksValue = settingMap.app_links ?? null;
+/** Foto owner dari Pengaturan Profil Control (settings.owner_photo / biz_info). */
+export const logoUrl: string | null =
+  urlAman(settingMap.biz_logo?.url) || urlAman(settingMap.biz_info?.logoUrl) || urlAman(settingMap.biz_info?.logo) || null;
+/** Varian ukuran logo Kasol dari database (favicon/apple-touch/
+ *  manifest/OG): transformasi Cloudinary diganti lebarnya, URL
+ *  lain dipakai apa adanya. Logo kosong: null (fallback ikon
+ *  lokal hasil turunan logo yang sama di public/). */
+export const logoVarian = (lebar: number): string | null => {
+  if (!logoUrl) return null;
+  if (/^https:\/\/res\.cloudinary\.com\/khljyz4o\/image\/upload\//.test(logoUrl)) {
+    return logoUrl.replace(
+      /\/image\/upload\/(f_auto,q_auto,w_\d+\/)?/,
+      `/image/upload/f_auto,q_auto,w_${lebar}/`,
+    );
+  }
+  return logoUrl;
+};
+export const ownerPhoto: string | null =
+  urlAman(settingMap.owner_photo?.url) || urlAman(settingMap.biz_info?.ownerPhotoUrl) || null;
+if (linksValue && typeof linksValue === 'object') for (const [k,v] of Object.entries(linksValue)) { const u = urlAman(v); if (u) appLinks[k] = u; }
+
+export const katalogProduk: ProdukKatalog[] = (Array.isArray(productRows) ? productRows : []).map((r: Record<string,unknown>) => ({
+  id: String(r.id || ''), appType: String(r.app_type || ''), name: String(r.name || ''),
+  tagline: String(r.tagline || ''), description: String(r.description || ''),
+  priceLabel: (r.price_label as string) || null, priceBeforeLabel: (r.price_before_label as string) || null,
+  priceStatusLabel: (r.price_status_label as string) || null,
+  features: Array.isArray(r.features) ? r.features.map(String) : [],
+  icon: (r.icon as string) || null, color: (r.color as string) || null,
+  imageUrl: urlAman(r.image_url),
+  url: urlAman(r.store_url) || appLinks[String(r.app_type || '')] || urlAman(r.vercel_url),
+}));
+
+/**
+ * Galeri foto proyek dari database: field `gallery` (atau `images`/
+ * `photos`) di site_content.projects, isinya URL string atau objek
+ * {url|src, alt|caption|title} — foto Cloudinary dari Control masuk
+ * lewat field ini. Belum ada field-nya: galeri = foto utama proyek
+ * (`image`) saja, jujur satu foto. Thumbnail grid + versi besar modal
+ * diturunkan dari URL yang sama (transformasi Cloudinary/Unsplash).
+ */
+const varianFoto = (url: string, lebar: number): string => {
+  if (/^https:\/\/res\.cloudinary\.com\/khljyz4o\/image\/upload\//.test(url)) {
+    return url.replace(
+      /\/image\/upload\/(f_auto,q_auto,w_\d+\/)?/,
+      `/image/upload/f_auto,q_auto,w_${lebar}/`,
+    );
+  }
+  if (/^https:\/\/images\.unsplash\.com\//.test(url)) {
+    return /[?&]w=\d+/.test(url)
+      ? url.replace(/([?&]w=)\d+/, `$1${lebar}`)
+      : `${url}${url.includes('?') ? '&' : '?'}w=${lebar}`;
+  }
+  return url;
+};
+const galeriProyek = (p: any): LOCAL.FotoProyek[] => {
+  const mentah = [p.gallery, p.images, p.photos].find(Array.isArray) ?? [];
+  const foto: LOCAL.FotoProyek[] = [];
+  const terlihat = new Set<string>();
+  for (const item of mentah) {
+    const url = urlAman(typeof item === 'string' ? item : item?.url ?? item?.src);
+    if (!url || terlihat.has(url)) continue;
+    terlihat.add(url);
+    const alt =
+      teks(typeof item === 'string' ? '' : item?.alt ?? item?.caption ?? item?.title) ||
+      `${p.title} — foto ${foto.length + 1}`;
+    foto.push({ url: varianFoto(url, 800), besar: varianFoto(url, 1200), alt });
+  }
+  if (!foto.length && urlAman(p.image)) {
+    foto.push({
+      url: varianFoto(p.image, 800),
+      besar: varianFoto(p.image, 1200),
+      alt: p.title,
+    });
+  }
+  return foto;
+};
+
+export const projects = hanyaRemote('projects').map((p: any) => ({
+  ...p,
+  slug: LOCAL.slugify(`${p.client}-${p.city}`),
+  gallery: galeriProyek(p),
+}));
+export const getProject = (slug: string) => projects.find((p: any) => p.slug === slug);
+export const projectsForCity = (citySlug: string) => { const a = LOCAL.CITY_ALIASES[citySlug] ?? []; return projects.filter((p: any) => a.includes(p.city)); };
+
+/** Kontak & markas publik dari Pengaturan Control (settings.company_contact).
+ *  site_content.site dan data lokal hanya cadangan bila key belum ada. */
+const normalWa = (v: unknown): string => {
+  const digits = teks(v).replace(/\D/g, '');
+  return digits.startsWith('0') ? `62${digits.slice(1)}` : digits;
+};
+const alamatCompany = (raw: any, fallback: any, label: string) => ({
+  label,
+  street: teks(raw?.street) || teks(fallback?.street),
+  city: teks(raw?.city) || teks(fallback?.city),
+  mapsQuery: teks(raw?.maps_query) || teks(raw?.mapsQuery) || teks(fallback?.maps_query) || teks(fallback?.mapsQuery),
+});
+const siteDasar = pick('site');
+const kontakCompany = settingMap.company_contact ?? {};
+const whatsappCompany = normalWa(kontakCompany.whatsapp) || normalWa(siteDasar.whatsapp);
+export const site = {
+  ...siteDasar,
+  email: teks(kontakCompany.email) || teks(siteDasar.email),
+  whatsapp: whatsappCompany,
+  phoneDisplay: teks(kontakCompany.phone_display) || teks(siteDasar.phoneDisplay) || (whatsappCompany ? `+${whatsappCompany}` : ''),
+  address: {
+    legal: alamatCompany(kontakCompany.addresses?.legal, siteDasar.address?.legal, 'Markas Legal'),
+    operational: alamatCompany(kontakCompany.addresses?.operational, siteDasar.address?.operational, 'Markas Operasional'),
+  },
+};
+/** Hardware dari site_content; foto dinaikkan ke varian lebar 800
+ *  (thumbnail landscape kartu + galeri modal) dari URL database
+ *  yang sama — ganti foto cukup di Control, tanpa rebuild. */
+export const hardware = (hanyaRemote('hardware') as LOCAL.HardwareItem[]).map(
+  (h) => ({
+    ...h,
+    image: h.image ? varianFoto(h.image, 800) : h.image,
+    gallery: Array.isArray(h.gallery)
+      ? h.gallery.map((g) => varianFoto(g, 800))
+      : h.gallery,
+  }),
+);
+export const hwCategoryLabel = LOCAL.hwCategoryLabel;
+export const portal = pick('portal');
+export const problems = pick('problems');
+export const solutions = pick('solutions');
+export const cities = pick('cities');
+export const services = pick('services');
+export const about = pick('about');
+export const cityInfo = pick('cityInfo');
+export const formatRupiah = LOCAL.formatRupiah;
+export const categoryLabel = LOCAL.categoryLabel;
+export const CITY_ALIASES = LOCAL.CITY_ALIASES;
+
+/** Visi & misi dari site_content.visiMisi (Control); cadangan editorial
+ *  per field bila key belum ada / bentuknya tidak valid. */
+const teksIsi = (v: unknown): string => typeof v === 'string' && v.trim() ? v : '';
+const daftarIsi = (v: unknown) => Array.isArray(v)
+  ? v.filter((x: any) => teksIsi(x?.title) && teksIsi(x?.desc))
+      .map((x: any) => ({ icon: teksIsi(x.icon) || 'shield', title: x.title, desc: x.desc }))
+  : [];
+const vmRemote: Record<string, any> = remote.visiMisi && typeof remote.visiMisi === 'object' ? remote.visiMisi : {};
+export const visiMisiDariSupabase = Object.keys(vmRemote).length > 0;
+export const visiMisi: VisiMisi = {
+  heroBadge: teksIsi(vmRemote.heroBadge) || visiMisiCadangan.heroBadge,
+  heroTitle: teksIsi(vmRemote.heroTitle) || visiMisiCadangan.heroTitle,
+  heroSub: teksIsi(vmRemote.heroSub) || visiMisiCadangan.heroSub,
+  visiLabel: teksIsi(vmRemote.visiLabel) || visiMisiCadangan.visiLabel,
+  visiQuote: teksIsi(vmRemote.visiQuote) || visiMisiCadangan.visiQuote,
+  misiKicker: teksIsi(vmRemote.misiKicker) || visiMisiCadangan.misiKicker,
+  misiTitle: teksIsi(vmRemote.misiTitle) || visiMisiCadangan.misiTitle,
+  misiSub: teksIsi(vmRemote.misiSub) || visiMisiCadangan.misiSub,
+  misi: daftarIsi(vmRemote.misi).length ? daftarIsi(vmRemote.misi) : visiMisiCadangan.misi,
+  dnaKicker: teksIsi(vmRemote.dnaKicker) || visiMisiCadangan.dnaKicker,
+  dnaTitle: teksIsi(vmRemote.dnaTitle) || visiMisiCadangan.dnaTitle,
+  dnaSub: teksIsi(vmRemote.dnaSub) || visiMisiCadangan.dnaSub,
+  dna: daftarIsi(vmRemote.dna).length ? daftarIsi(vmRemote.dna) : visiMisiCadangan.dna,
+  quoteBig: teksIsi(vmRemote.quoteBig) || visiMisiCadangan.quoteBig,
+  quoteCard: teksIsi(vmRemote.quoteCard) || visiMisiCadangan.quoteCard,
+};
+
+/** Rekrutmen dari site_content.rekrutmen (Control); cadangan editorial
+ *  per field bila key belum ada / bentuknya tidak valid. */
+const daftarTeks = (v: unknown): string[] => Array.isArray(v)
+  ? v.map((x) => teksIsi(x)).filter(Boolean)
+  : [];
+const rkRemote: Record<string, any> = remote.rekrutmen && typeof remote.rekrutmen === 'object' ? remote.rekrutmen : {};
+export const rekrutmenDariSupabase = Object.keys(rkRemote).length > 0;
+export const rekrutmen: Rekrutmen = {
+  heroBadge: teksIsi(rkRemote.heroBadge) || rekrutmenCadangan.heroBadge,
+  heroTitle: teksIsi(rkRemote.heroTitle) || rekrutmenCadangan.heroTitle,
+  heroSub: teksIsi(rkRemote.heroSub) || rekrutmenCadangan.heroSub,
+  heroPrimary: teksIsi(rkRemote.heroPrimary) || rekrutmenCadangan.heroPrimary,
+  heroSecondary: teksIsi(rkRemote.heroSecondary) || rekrutmenCadangan.heroSecondary,
+  panelLabel: teksIsi(rkRemote.panelLabel) || rekrutmenCadangan.panelLabel,
+  panelTitle: teksIsi(rkRemote.panelTitle) || rekrutmenCadangan.panelTitle,
+  dnaKicker: teksIsi(rkRemote.dnaKicker) || rekrutmenCadangan.dnaKicker,
+  dnaTitle: teksIsi(rkRemote.dnaTitle) || rekrutmenCadangan.dnaTitle,
+  dnaSub: teksIsi(rkRemote.dnaSub) || rekrutmenCadangan.dnaSub,
+  dna: daftarIsi(rkRemote.dna).length ? daftarIsi(rkRemote.dna) : rekrutmenCadangan.dna,
+  warnKicker: teksIsi(rkRemote.warnKicker) || rekrutmenCadangan.warnKicker,
+  warnTitle: teksIsi(rkRemote.warnTitle) || rekrutmenCadangan.warnTitle,
+  larangan: daftarTeks(rkRemote.larangan).length ? daftarTeks(rkRemote.larangan) : rekrutmenCadangan.larangan,
+  posisiKicker: teksIsi(rkRemote.posisiKicker) || rekrutmenCadangan.posisiKicker,
+  posisiTitle: teksIsi(rkRemote.posisiTitle) || rekrutmenCadangan.posisiTitle,
+  posisiSub: teksIsi(rkRemote.posisiSub) || rekrutmenCadangan.posisiSub,
+  emptyTitle: teksIsi(rkRemote.emptyTitle) || rekrutmenCadangan.emptyTitle,
+  emptyDesc: teksIsi(rkRemote.emptyDesc) || rekrutmenCadangan.emptyDesc,
+  emptyButton: teksIsi(rkRemote.emptyButton) || rekrutmenCadangan.emptyButton,
+  emailButton: teksIsi(rkRemote.emailButton) || rekrutmenCadangan.emailButton,
+  waMessage: teksIsi(rkRemote.waMessage) || rekrutmenCadangan.waMessage,
+  emailSubject: teksIsi(rkRemote.emailSubject) || rekrutmenCadangan.emailSubject,
+};
+
+/** Editorial halaman sub-layanan (bentuk CompanyProfile) dari
+ *  Supabase; cadangan per field bila key belum ada / bentuknya
+ *  tidak valid. Dipakai layananWebapp + layananJasaDigital. */
+const gabungLayanan = (
+  remoteLayanan: Record<string, any>,
+  cadangan: CompanyProfile,
+): CompanyProfile => ({
+  heroBadge: teksIsi(remoteLayanan.heroBadge) || cadangan.heroBadge,
+  heroTitle: teksIsi(remoteLayanan.heroTitle) || cadangan.heroTitle,
+  heroSub: teksIsi(remoteLayanan.heroSub) || cadangan.heroSub,
+  heroPrimary: teksIsi(remoteLayanan.heroPrimary) || cadangan.heroPrimary,
+  heroSecondary: teksIsi(remoteLayanan.heroSecondary) || cadangan.heroSecondary,
+  heroProof: daftarTeks(remoteLayanan.heroProof).length ? daftarTeks(remoteLayanan.heroProof) : cadangan.heroProof,
+  slotChip: teksIsi(remoteLayanan.slotChip) || cadangan.slotChip,
+  panelLabel: teksIsi(remoteLayanan.panelLabel) || cadangan.panelLabel,
+  panelTitle: teksIsi(remoteLayanan.panelTitle) || cadangan.panelTitle,
+  panelItems: daftarTeks(remoteLayanan.panelItems).length ? daftarTeks(remoteLayanan.panelItems) : cadangan.panelItems,
+  bandingKicker: teksIsi(remoteLayanan.bandingKicker) || cadangan.bandingKicker,
+  bandingTitle: teksIsi(remoteLayanan.bandingTitle) || cadangan.bandingTitle,
+  bandingSub: teksIsi(remoteLayanan.bandingSub) || cadangan.bandingSub,
+  tanpaTitle: teksIsi(remoteLayanan.tanpaTitle) || cadangan.tanpaTitle,
+  tanpaItems: daftarTeks(remoteLayanan.tanpaItems).length ? daftarTeks(remoteLayanan.tanpaItems) : cadangan.tanpaItems,
+  denganTitle: teksIsi(remoteLayanan.denganTitle) || cadangan.denganTitle,
+  denganItems: daftarTeks(remoteLayanan.denganItems).length ? daftarTeks(remoteLayanan.denganItems) : cadangan.denganItems,
+  dapatKicker: teksIsi(remoteLayanan.dapatKicker) || cadangan.dapatKicker,
+  dapatTitle: teksIsi(remoteLayanan.dapatTitle) || cadangan.dapatTitle,
+  dapatSub: teksIsi(remoteLayanan.dapatSub) || cadangan.dapatSub,
+  dapat: daftarIsi(remoteLayanan.dapat).length ? daftarIsi(remoteLayanan.dapat) : cadangan.dapat,
+  buktiKicker: teksIsi(remoteLayanan.buktiKicker) || cadangan.buktiKicker,
+  buktiTitle: teksIsi(remoteLayanan.buktiTitle) || cadangan.buktiTitle,
+  buktiSub: teksIsi(remoteLayanan.buktiSub) || cadangan.buktiSub,
+  caraKicker: teksIsi(remoteLayanan.caraKicker) || cadangan.caraKicker,
+  caraTitle: teksIsi(remoteLayanan.caraTitle) || cadangan.caraTitle,
+  caraSub: teksIsi(remoteLayanan.caraSub) || cadangan.caraSub,
+  cara: daftarIsi(remoteLayanan.cara).length ? daftarIsi(remoteLayanan.cara) : cadangan.cara,
+  kenapaKicker: teksIsi(remoteLayanan.kenapaKicker) || cadangan.kenapaKicker,
+  kenapaTitle: teksIsi(remoteLayanan.kenapaTitle) || cadangan.kenapaTitle,
+  kenapa: daftarIsi(remoteLayanan.kenapa).length ? daftarIsi(remoteLayanan.kenapa) : cadangan.kenapa,
+  ctaTitle: teksIsi(remoteLayanan.ctaTitle) || cadangan.ctaTitle,
+  ctaSub: teksIsi(remoteLayanan.ctaSub) || cadangan.ctaSub,
+  ctaButton: teksIsi(remoteLayanan.ctaButton) || cadangan.ctaButton,
+  ctaNote: teksIsi(remoteLayanan.ctaNote) || cadangan.ctaNote,
+  waMessage: teksIsi(remoteLayanan.waMessage) || cadangan.waMessage,
+});
+const subLayananRemote = (key: string, sub: string): Record<string, any> =>
+  remote[key] && typeof remote[key] === 'object' &&
+  remote[key][sub] && typeof remote[key][sub] === 'object'
+    ? remote[key][sub]
+    : {};
+
+/** Company Profile (sub-layanan Webapp) dari
+ *  site_content.layananWebapp.companyProfile (Control). */
+const lwRemote = subLayananRemote('layananWebapp', 'companyProfile');
+export const companyProfileDariSupabase = Object.keys(lwRemote).length > 0;
+export const companyProfile: CompanyProfile = gabungLayanan(lwRemote, companyProfileCadangan);
+
+/** Optimasi SEO Website (sub-layanan Jasa Digital) dari
+ *  site_content.layananJasaDigital.optimasiSeoWebsite (Control);
+ *  Google Bisnis dijual terpisah, field terpisah* menyebutnya. */
+const jdRemote = subLayananRemote('layananJasaDigital', 'optimasiSeoWebsite');
+export const optimasiSeoWebsiteDariSupabase = Object.keys(jdRemote).length > 0;
+export const optimasiSeoWebsite: OptimasiSeoWebsite = {
+  ...gabungLayanan(jdRemote, optimasiSeoWebsiteCadangan),
+  terpisahLabel: teksIsi(jdRemote.terpisahLabel) || optimasiSeoWebsiteCadangan.terpisahLabel,
+  terpisahTitle: teksIsi(jdRemote.terpisahTitle) || optimasiSeoWebsiteCadangan.terpisahTitle,
+  terpisahDesc: teksIsi(jdRemote.terpisahDesc) || optimasiSeoWebsiteCadangan.terpisahDesc,
+  terpisahItems: daftarTeks(jdRemote.terpisahItems).length ? daftarTeks(jdRemote.terpisahItems) : optimasiSeoWebsiteCadangan.terpisahItems,
+  terpisahButton: teksIsi(jdRemote.terpisahButton) || optimasiSeoWebsiteCadangan.terpisahButton,
+  terpisahWaMessage: teksIsi(jdRemote.terpisahWaMessage) || optimasiSeoWebsiteCadangan.terpisahWaMessage,
+};
+
+/** Artikel/Wawasan dari site_content.artikel (Control). Belum ada
+ *  key-nya: daftar kosong jujur (tanpa artikel cadangan karangan),
+ *  editorial halaman memakai cadangan src/data/artikel.ts.
+ *  Bentuk diterima: array langsung atau objek { items|articles|list,
+ *  ...editorial }. Artikel draft (status draft / published false)
+ *  tidak ditayangkan. */
+const blokDariTeks = (teksMentah: string): BlokArtikel[] => {
+  const blok: BlokArtikel[] = [];
+  let kini: BlokArtikel = { heading: '', paragraf: [], daftar: [] };
+  const dorong = () => {
+    if (kini.heading || kini.paragraf.length || kini.daftar.length) blok.push(kini);
+    kini = { heading: '', paragraf: [], daftar: [] };
+  };
+  for (const barisMentah of teksMentah.split(/\n{2,}/)) {
+    const baris = barisMentah.trim();
+    if (!baris) continue;
+    if (baris.startsWith('## ')) {
+      dorong();
+      kini.heading = baris.slice(3).trim();
+    } else if (baris.split('\n').every((b) => b.trim().startsWith('- '))) {
+      kini.daftar.push(...baris.split('\n').map((b) => b.trim().slice(2).trim()).filter(Boolean));
+    } else {
+      kini.paragraf.push(baris.replace(/\n/g, ' '));
+    }
+  }
+  dorong();
+  return blok;
+};
+const blokArtikel = (isi: unknown): BlokArtikel[] => {
+  if (typeof isi === 'string') return blokDariTeks(isi);
+  if (!Array.isArray(isi)) return [];
+  const blok: BlokArtikel[] = [];
+  for (const item of isi) {
+    if (typeof item === 'string') blok.push(...blokDariTeks(item));
+    else if (item && typeof item === 'object') {
+      const heading = teksIsi(item.heading ?? item.title ?? item.judul);
+      const badan = teksIsi(item.body ?? item.text ?? item.isi ?? item.desc);
+      const daftar = daftarTeks(item.list ?? item.items ?? item.daftar);
+      if (heading || badan || daftar.length) {
+        blok.push({ heading, paragraf: badan ? [badan] : [], daftar });
+      }
+    }
+  }
+  return blok;
+};
+const artRemote: Record<string, any> =
+  remote.artikel && typeof remote.artikel === 'object' && !Array.isArray(remote.artikel)
+    ? remote.artikel
+    : {};
+const artMentah: any[] = Array.isArray(remote.artikel)
+  ? remote.artikel
+  : [artRemote.items, artRemote.articles, artRemote.list].find(Array.isArray) ?? [];
+export const artikelDariSupabase = artMentah.length > 0;
+export const artikelEditorial: ArtikelEditorial = {
+  heroBadge: teksIsi(artRemote.heroBadge) || artikelEditorialCadangan.heroBadge,
+  heroTitle: teksIsi(artRemote.heroTitle) || artikelEditorialCadangan.heroTitle,
+  heroSub: teksIsi(artRemote.heroSub) || artikelEditorialCadangan.heroSub,
+  kosongTitle: teksIsi(artRemote.kosongTitle) || artikelEditorialCadangan.kosongTitle,
+  kosongDesc: teksIsi(artRemote.kosongDesc) || artikelEditorialCadangan.kosongDesc,
+  ctaTitle: teksIsi(artRemote.ctaTitle) || artikelEditorialCadangan.ctaTitle,
+  ctaSub: teksIsi(artRemote.ctaSub) || artikelEditorialCadangan.ctaSub,
+  ctaButton: teksIsi(artRemote.ctaButton) || artikelEditorialCadangan.ctaButton,
+};
+const slugTerpakai = new Set<string>();
+export const artikel: Artikel[] = artMentah
+  .filter((a: any) => a && typeof a === 'object' && teksIsi(a.title ?? a.judul))
+  .filter((a: any) => a.published !== false && teks(a.status).toLowerCase() !== 'draft')
+  .map((a: any) => {
+    const title = teksIsi(a.title ?? a.judul);
+    let slug = LOCAL.slugify(teksIsi(a.slug) || title) || 'artikel';
+    if (slugTerpakai.has(slug)) slug = `${slug}-${slugTerpakai.size + 1}`;
+    slugTerpakai.add(slug);
+    const blok = blokArtikel(a.content ?? a.body ?? a.isi);
+    const kata = blok.reduce(
+      (n, b) => n + [b.heading, ...b.paragraf, ...b.daftar].join(' ').split(/\s+/).filter(Boolean).length,
+      0,
+    );
+    // Versi Inggris: field `en` database menang; belum diisi di
+    // Control, cadangan src/data/artikel-en.ts per slug yang tampil.
+    const enMentah =
+      a.en && typeof a.en === 'object' && teksIsi(a.en.title)
+        ? a.en
+        : artikelEnCadangan[slug];
+    let en: ArtikelEn | null = null;
+    if (enMentah) {
+      const blokEn = blokArtikel(enMentah.content ?? enMentah.body ?? enMentah.isi);
+      const kataEn = blokEn.reduce(
+        (n, b) => n + [b.heading, ...b.paragraf, ...b.daftar].join(' ').split(/\s+/).filter(Boolean).length,
+        0,
+      );
+      en = {
+        title: teksIsi(enMentah.title),
+        excerpt: teksIsi(enMentah.excerpt ?? enMentah.desc ?? enMentah.description),
+        category: teksIsi(enMentah.category ?? enMentah.kategori),
+        tags: daftarTeks(enMentah.tags),
+        blok: blokEn,
+        menitBaca: kataEn ? Math.max(1, Math.round(kataEn / 180)) : 0,
+      };
+    }
+    const gambar = urlAman(a.image ?? a.cover ?? a.foto ?? a.thumbnail);
+    const tanggalMentah = teksIsi(a.date ?? a.publishedAt ?? a.published_at ?? a.tanggal);
+    const diperbaruiMentah = teksIsi(a.updatedAt ?? a.updated_at ?? a.dateModified ?? a.diperbarui);
+    return {
+      slug,
+      title,
+      excerpt: teksIsi(a.excerpt ?? a.desc ?? a.description ?? a.ringkasan),
+      category: teksIsi(a.category ?? a.kategori ?? a.tag),
+      // Ukuran pas tampilan: kartu ~400px (800 = retina 2x),
+      // hero/OG 1200. Dulu 900/1600 bikin foto artikel berat.
+      image: gambar ? varianFoto(gambar, 800) : null,
+      imageBesar: gambar ? varianFoto(gambar, 1200) : null,
+      author: teksIsi(a.author ?? a.penulis),
+      date: /^\d{4}-\d{2}-\d{2}/.test(tanggalMentah) ? tanggalMentah.slice(0, 10) : '',
+      dateModified: /^\d{4}-\d{2}-\d{2}/.test(diperbaruiMentah) ? diperbaruiMentah.slice(0, 10) : '',
+      imageAlt: teksIsi(a.imageAlt ?? a.alt ?? a.fotoAlt) || title,
+      kata,
+      tags: daftarTeks(a.tags),
+      blok,
+      menitBaca: kata ? Math.max(1, Math.round(kata / 180)) : 0,
+      en,
+    };
+  })
+  .sort((x, y) => (y.date || '').localeCompare(x.date || ''));
+export const getArtikel = (slug: string) => artikel.find((a) => a.slug === slug);

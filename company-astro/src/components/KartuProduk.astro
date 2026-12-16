@@ -1,0 +1,90 @@
+---
+/**
+ * KartuProduk — komponen VISUAL kartu produk inovasi.
+ * Dipakai seksi produk lain di halaman /inovasi/[slug].
+ * Foto landscape 16:9, kartu tanpa outline berbayangan lembut,
+ * satu aksen oranye. Data produk dari tabel `products` Supabase
+ * lewat data/portfolio.ts; slug/harga dari logic/inovasi.ts.
+ */
+import { pathProduk, labelHarga, type ProdukInovasi } from '../logic/inovasi';
+
+interface Props {
+  produk: ProdukInovasi;
+}
+const { produk: p } = Astro.props;
+const harga = labelHarga(p);
+---
+
+<a class="kpr-card" href={pathProduk(p)}>
+  <span class="kpr-thumb">
+    {p.imageUrl && <img src={p.imageUrl} alt={p.name} loading="lazy" width="800" height="450" />}
+    <span class="kpr-badge">Inovasi Kasir Solo</span>
+  </span>
+  <span class="kpr-body">
+    <b class="kpr-title">{p.name}</b>
+    {p.description && <span class="kpr-desc">{p.description}</span>}
+    <span class="kpr-foot">
+      {harga && <b class="kpr-price">{harga}</b>}
+      <span class="kpr-more">Lihat Produk<svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></span>
+    </span>
+  </span>
+</a>
+
+<style>
+  .kpr-card {
+    display: flex; flex-direction: column; min-width: 0;
+    background: var(--card); border-radius: 16px; overflow: hidden;
+    text-decoration: none;
+    box-shadow: 0 10px 30px rgba(154, 52, 18, .1);
+    transition: transform .25s ease, box-shadow .25s ease;
+  }
+  .kpr-card:hover {
+    transform: translateY(-3px);
+    box-shadow: 0 16px 38px rgba(154, 52, 18, .16);
+  }
+  html[data-theme="dark"] .kpr-card { box-shadow: 0 12px 32px rgba(0, 0, 0, .35); }
+  html[data-theme="dark"] .kpr-card:hover { box-shadow: 0 16px 40px rgba(0, 0, 0, .45); }
+
+  .kpr-thumb {
+    position: relative; display: block; overflow: hidden;
+    background: linear-gradient(135deg, var(--dim), #fff3e4);
+  }
+  html[data-theme="dark"] .kpr-thumb { background: linear-gradient(135deg, #2a1a0c, var(--dark)); }
+  .kpr-thumb img {
+    width: 100%; height: auto; aspect-ratio: 16/9; object-fit: cover; display: block;
+    transition: transform .4s ease;
+  }
+  .kpr-card:hover .kpr-thumb img { transform: scale(1.04); }
+  .kpr-badge {
+    position: absolute; left: 10px; bottom: 10px;
+    background: rgba(43, 22, 8, .82); color: #fff;
+    font-size: 11.5px; font-weight: 800; letter-spacing: 0.02em;
+    padding: 4px 10px; border-radius: 999px; line-height: 1.4;
+    box-shadow: 0 6px 14px rgba(0, 0, 0, .28);
+  }
+
+  .kpr-body { display: flex; flex-direction: column; gap: 5px; padding: 13px 15px 15px; flex: 1; }
+  .kpr-title {
+    color: var(--heading); font-family: var(--font-display);
+    font-size: 16.5px; font-weight: 700; line-height: 1.35;
+  }
+  .kpr-desc {
+    color: var(--text-2); font-size: 13.5px; line-height: 1.55;
+    display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+  }
+  .kpr-foot {
+    margin-top: auto; padding-top: 10px;
+    display: flex; align-items: baseline; justify-content: space-between; gap: 10px;
+  }
+  .kpr-price { color: var(--orange); font-size: 17px; font-weight: 800; line-height: 1.3; }
+  .kpr-more {
+    margin-left: auto;
+    display: inline-flex; align-items: center; gap: 6px;
+    color: var(--orange); font-size: 13.5px; font-weight: 800; line-height: 1.4;
+    white-space: nowrap;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .kpr-card, .kpr-thumb img { transition: none; }
+    .kpr-card:hover, .kpr-card:hover .kpr-thumb img { transform: none; }
+  }
+</style>

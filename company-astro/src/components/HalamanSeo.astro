@@ -1,0 +1,823 @@
+---
+/**
+ * HalamanSeo — komponen VISUAL halaman Optimasi SEO Website.
+ * Formatnya sengaja BEDA dari Company Profile
+ * (components/HalamanLayanan.astro): hero mock pencarian Google,
+ * sebelum–sesudah berpasangan, checklist audit, panel Google
+ * Bisnis dijual terpisah, bukti portofolio database (kartu proyek
+ * landscape, tanpa galeri capture), timeline hasil bertahap, kenapa di sini,
+ * CTA WhatsApp + CTA nempel HP. Padat high-density dua tema
+ * terang konsep 1 / gelap konsep 2 (kontras label oranye kecil,
+ * mock, dan panel dicek khusus tema gelap), FOMO jujur: mock
+ * diberi label ilustrasi, tanpa janji peringkat/angka karangan.
+ * Editorial dari Supabase
+ * site_content.layananJasaDigital.optimasiSeoWebsite
+ * (data/layanan-jasa-digital.ts + portfolio.ts); halaman hanya
+ * merakit props + SEO/JSON-LD. Bahasa Inggris: kunci seo.* di
+ * i18n/dictionary.ts hanya dipasang bila teks database sama
+ * persis dengan cadangan lokal, jadi editan Control tidak
+ * ditimpa terjemahan basi; teks template selalu dwibahasa.
+ */
+import KartuProyek from './KartuProyek.astro';
+import KartuCtaLayanan from './KartuCtaLayanan.astro';
+import {
+  optimasiSeoWebsiteCadangan as cadangan,
+  type OptimasiSeoWebsite,
+} from '../data/layanan-jasa-digital';
+import type { Project } from '../data/local';
+
+interface Crumb {
+  label: string;
+  href?: string;
+  /** Kunci kamus EN breadcrumb (i18n/dictionary.ts). */
+  i18n?: string;
+}
+interface Props {
+  data: OptimasiSeoWebsite;
+  crumbs: Crumb[];
+  waKonsultasi: string;
+  waTerpisah: string;
+  bukti: Project[];
+  statistik: { value: string; label: string }[];
+  buktiKosong: string;
+  stickySub: string;
+}
+const { data, crumbs, waKonsultasi, waTerpisah, bukti, statistik, buktiKosong, stickySub } = Astro.props;
+const pasangan = data.tanpaItems.map((sebelum, i) => ({
+  sebelum,
+  sesudah: data.denganItems[i] ?? '',
+}));
+const sesudahSisa = data.denganItems.slice(data.tanpaItems.length);
+// Kunci EN editorial hanya bila teksnya sama persis dengan
+// cadangan lokal yang diterjemahkan di kamus seo.*.
+type FieldTeks =
+  | 'heroBadge' | 'heroTitle' | 'heroSub' | 'heroPrimary' | 'slotChip'
+  | 'panelLabel' | 'panelTitle' | 'bandingTitle' | 'bandingSub'
+  | 'tanpaTitle' | 'denganTitle' | 'dapatTitle' | 'dapatSub'
+  | 'terpisahLabel' | 'terpisahTitle' | 'terpisahDesc' | 'terpisahButton'
+  | 'buktiKicker' | 'buktiTitle' | 'buktiSub' | 'caraTitle'
+  | 'kenapaKicker' | 'kenapaTitle' | 'ctaTitle' | 'ctaSub'
+  | 'ctaButton' | 'ctaNote';
+const kunciTeks = (field: FieldTeks) =>
+  data[field] === cadangan[field] ? `seo.${field}` : undefined;
+const kunciItem = (key: string, sekarang: string, awal?: string) =>
+  sekarang === awal ? key : undefined;
+const kunciKicker = (key: string, sekarang: string, awal: string) =>
+  sekarang === awal ? key : undefined;
+const KUNCI_STAT: Record<string, string> = {
+  'Klien Mesin Kasir': 'seo.statKlien',
+  'Se-Indonesia': 'seo.statKirimNilai',
+  Kirim: 'seo.statKirim',
+  'Uptime Server': 'seo.statUptime',
+  'Support Teknis': 'seo.statSupport',
+};
+---
+{/* ============ HERO: copy | mock pencarian Google ============ */}
+<section class="seo-hero lw-hero">
+  <div class="hero-bg" aria-hidden="true">
+    <div class="orb-1"></div>
+    <div class="grid-lines"></div>
+  </div>
+  <div class="container">
+    <nav class="seo-crumbs" aria-label="Breadcrumb">
+      {crumbs.map((c, i) => (
+        <>
+          {i > 0 && <span aria-hidden="true">/</span>}
+          {i === crumbs.length - 1 ? (
+            <em aria-current="page" data-i18n={c.i18n}>{c.label}</em>
+          ) : c.href ? (
+            <a href={c.href} data-i18n={c.i18n}>{c.label}</a>
+          ) : (
+            <span data-i18n={c.i18n}>{c.label}</span>
+          )}
+        </>
+      ))}
+    </nav>
+
+    <div class="seo-hero-grid">
+      <div class="seo-hero-copy">
+        <span class="seo-tag anim-fade" data-i18n={kunciTeks('heroBadge')}>{data.heroBadge}</span>
+        <h1 class="anim-fade anim-d1" data-i18n={kunciTeks('heroTitle')} set:html={data.heroTitle} />
+        <p class="seo-lead anim-fade anim-d2" data-i18n={kunciTeks('heroSub')}>{data.heroSub}</p>
+        <div class="seo-hero-cta anim-fade anim-d3">
+          <a class="btn btn-primary seo-btn seo-btn-utama" href={waKonsultasi} target="_blank" rel="noopener">
+            <span data-i18n={kunciTeks('heroPrimary')}>{data.heroPrimary}</span><span class="shine"></span>
+          </a>
+          <a class="btn btn-outline seo-btn" href="#checklist-audit">
+            <span data-i18n="seo.lihatChecklist">Lihat Checklist Audit</span>
+          </a>
+        </div>
+        <p class="seo-slot anim-fade anim-d3"><span class="seo-dot" aria-hidden="true"></span><span data-i18n={kunciTeks('slotChip')}>{data.slotChip}</span></p>
+        <ul class="seo-proof anim-fade anim-d3">
+          {data.heroProof.map((item, i) => (
+            <li data-i18n={kunciItem(`seo.heroProof${i}`, item, cadangan.heroProof[i])}>{item}</li>
+          ))}
+        </ul>
+      </div>
+
+      <figure class="seo-mock anim-fade anim-d2" aria-label="Ilustrasi hasil pencarian Google" data-i18n-aria="seo.mockAria">
+        <div class="seo-mock-bar" aria-hidden="true">
+          <span></span><span></span><span></span>
+          <em>google.com/search</em>
+        </div>
+        <div class="seo-query" aria-hidden="true">
+          <svg xmlns="http://www.w3.org/2000/svg" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg>
+          <span data-i18n="seo.mockQuery">jasa yang pelanggan cari di kotamu</span>
+          <i></i>
+        </div>
+        <div class="seo-result seo-result-pesaing" aria-hidden="true">
+          <div class="seo-result-head">
+            <span class="seo-fav seo-fav-abu"></span>
+            <div><strong data-i18n="seo.mockPesaing">Website pesaing</strong><small>pesaingmu.com</small></div>
+            <span class="seo-badge-abu" data-i18n="seo.mockMuncul">muncul duluan</span>
+          </div>
+          <p class="seo-result-title seo-abu" data-i18n="seo.mockPesaingJudul">Judul halaman pesaing yang relevan</p>
+          <p class="seo-result-snip seo-abu" data-i18n="seo.mockPesaingSnip">Deskripsi singkat yang bikin pelanggan klik punyanya duluan, bukan punyamu.</p>
+        </div>
+        <div class="seo-result seo-result-kamu">
+          <span class="seo-badge-kamu" data-i18n={kunciTeks('panelLabel')}>{data.panelLabel}</span>
+          <div class="seo-result-head">
+            <span class="seo-fav seo-fav-kamu" aria-hidden="true">✓</span>
+            <div><strong data-i18n="seo.mockKamu">Website kamu</strong><small data-i18n="seo.mockSesudah">sesudah dioptimasi</small></div>
+          </div>
+          <p class="seo-result-title" data-i18n={kunciTeks('panelTitle')}>{data.panelTitle}</p>
+          <ul class="seo-result-chips">
+            {data.panelItems.map((item, i) => (
+              <li data-i18n={kunciItem(`seo.panelItems${i}`, item, cadangan.panelItems[i])}>{item}</li>
+            ))}
+          </ul>
+        </div>
+        <figcaption>
+          <span data-i18n="seo.mockCaption">Ilustrasi tampilan hasil pencarian — bukan janji peringkat.</span>
+          {statistik[0] && (
+            <strong>
+              {' '}{statistik[0].value}{' '}
+              <span data-i18n={KUNCI_STAT[statistik[0].label]}>{statistik[0].label}</span>.
+            </strong>
+          )}
+        </figcaption>
+      </figure>
+    </div>
+  </div>
+</section>
+
+{/* ============ ANGKA BUKTI ============ */}
+{statistik.length > 0 && (
+  <section class="block dense seo-section seo-stats-section">
+    <div class="container">
+      <div class="seo-stats">
+        {statistik.map((st) => (
+          <div class="seo-stat">
+            <strong data-i18n={KUNCI_STAT[st.value]}>{st.value}</strong>
+            <small data-i18n={KUNCI_STAT[st.label]}>{st.label}</small>
+          </div>
+        ))}
+      </div>
+    </div>
+  </section>
+)}
+
+{/* ============ SEBELUM – SESUDAH ============ */}
+<section class="block dense seo-section">
+  <div class="container">
+    <div class="dense-head">
+      <div>
+        <span class="dense-kicker" data-i18n={kunciKicker('seo.bandingKickerFull', data.bandingKicker, cadangan.bandingKicker)}>{data.bandingKicker} · Sebelum – Sesudah</span>
+        <h2 data-i18n={kunciTeks('bandingTitle')} set:html={data.bandingTitle} />
+        <p class="seo-sub" data-i18n={kunciTeks('bandingSub')}>{data.bandingSub}</p>
+      </div>
+    </div>
+    <div class="seo-ss-head" aria-hidden="true">
+      <span class="seo-ss-label seo-ss-sebelum">✕ <span data-i18n={kunciTeks('tanpaTitle')}>{data.tanpaTitle}</span></span>
+      <span></span>
+      <span class="seo-ss-label seo-ss-sesudah">✓ <span data-i18n={kunciTeks('denganTitle')}>{data.denganTitle}</span></span>
+    </div>
+    <ol class="seo-ss">
+      {pasangan.map((row, i) => (
+        <li>
+          <p class="seo-ss-awal" data-i18n={kunciItem(`seo.tanpaItems${i}`, row.sebelum, cadangan.tanpaItems[i])}>{row.sebelum}</p>
+          <span class="seo-ss-panah" aria-hidden="true">→</span>
+          <p class="seo-ss-akhir" data-i18n={kunciItem(`seo.denganItems${i}`, row.sesudah, cadangan.denganItems[i])}>{row.sesudah}</p>
+        </li>
+      ))}
+      {sesudahSisa.map((item, i) => (
+        <li>
+          <p class="seo-ss-awal seo-ss-kosong" aria-hidden="true">—</p>
+          <span class="seo-ss-panah" aria-hidden="true">→</span>
+          <p class="seo-ss-akhir" data-i18n={kunciItem(`seo.denganItems${data.tanpaItems.length + i}`, item, cadangan.denganItems[data.tanpaItems.length + i])}>{item}</p>
+        </li>
+      ))}
+    </ol>
+    <div class="seo-ss-cta">
+      <p data-i18n={kunciTeks('ctaNote')}>{data.ctaNote}</p>
+      <a class="btn btn-primary seo-btn seo-btn-utama" href={waKonsultasi} target="_blank" rel="noopener">
+        <span data-i18n={kunciTeks('heroPrimary')}>{data.heroPrimary}</span><span class="shine"></span>
+      </a>
+    </div>
+  </div>
+</section>
+
+{/* ============ CHECKLIST AUDIT ============ */}
+<section class="block dense seo-section" id="checklist-audit">
+  <div class="container">
+    <div class="dense-head">
+      <div>
+        <span class="dense-kicker" data-i18n={kunciKicker('seo.dapatKickerFull', data.dapatKicker, cadangan.dapatKicker)}>{data.dapatKicker} · Checklist Audit</span>
+        <h2 data-i18n={kunciTeks('dapatTitle')} set:html={data.dapatTitle} />
+        <p class="seo-sub" data-i18n={kunciTeks('dapatSub')}>{data.dapatSub}</p>
+      </div>
+      <span class="seo-count">{data.dapat.length} <span data-i18n="seo.dapatCount">titik diaudit &amp; dibereskan</span></span>
+    </div>
+    <ol class="seo-checklist">
+      {data.dapat.map((item, i) => (
+        <li>
+          <span class="seo-check" aria-hidden="true">✓</span>
+          <div>
+            <h3><small>{String(i + 1).padStart(2, '0')}</small><span data-i18n={kunciItem(`seo.dapat${i}Title`, item.title, cadangan.dapat[i]?.title)}>{item.title}</span></h3>
+            <p data-i18n={kunciItem(`seo.dapat${i}Desc`, item.desc, cadangan.dapat[i]?.desc)}>{item.desc}</p>
+          </div>
+        </li>
+      ))}
+    </ol>
+  </div>
+</section>
+
+{/* ============ GOOGLE BISNIS DIJUAL TERPISAH ============ */}
+<section class="block dense seo-section">
+  <div class="container">
+    <div class="seo-terpisah">
+      <div class="seo-terpisah-copy">
+        <span class="seo-terpisah-badge" data-i18n={kunciTeks('terpisahLabel')}>{data.terpisahLabel}</span>
+        <h2 data-i18n={kunciTeks('terpisahTitle')}>{data.terpisahTitle}</h2>
+        <p data-i18n={kunciTeks('terpisahDesc')}>{data.terpisahDesc}</p>
+        <a class="btn btn-outline seo-btn" href={waTerpisah} target="_blank" rel="noopener">
+          <span data-i18n={kunciTeks('terpisahButton')}>{data.terpisahButton}</span>
+        </a>
+      </div>
+      <ul class="seo-terpisah-items">
+        {data.terpisahItems.map((item, i) => (
+          <li data-i18n={kunciItem(`seo.terpisahItems${i}`, item, cadangan.terpisahItems[i])}>{item}</li>
+        ))}
+      </ul>
+    </div>
+  </div>
+</section>
+
+{/* ============ BUKTI PORTOFOLIO DATABASE ============ */}
+<section class="block dense seo-section" id="bukti">
+  <div class="container">
+    <div class="dense-head">
+      <div>
+        <span class="dense-kicker" data-i18n={kunciTeks('buktiKicker')}>{data.buktiKicker}</span>
+        <h2 data-i18n={kunciTeks('buktiTitle')} set:html={data.buktiTitle} />
+        <p class="seo-sub" data-i18n={kunciTeks('buktiSub')}>{data.buktiSub}</p>
+      </div>
+      <a class="dense-more" href="/portfolio" data-i18n="seo.semuaProyek">Semua Proyek →</a>
+    </div>
+    {bukti.length > 0 ? (
+      <div class="seo-bukti">
+        <h3 class="seo-dua-judul" data-i18n="seo.proyekSelesai">Proyek selesai</h3>
+        <div class="seo-kartu-landscape" role="region" aria-label="Kartu proyek selesai, geser untuk melihat lainnya" data-i18n-aria="seo.proyekAria" tabindex="0">
+          {bukti.map((p) => <KartuProyek project={p} />)}
+        </div>
+      </div>
+    ) : (
+      <div class="seo-kosong">
+        <p data-i18n={kunciItem('seo.buktiKosong', buktiKosong, 'Portofolio website belum tampil saat ini. Tanya langsung ke founder, nanti dikirimkan contoh yang paling mirip usahamu.')}>{buktiKosong}</p>
+        <a href={waKonsultasi} target="_blank" rel="noopener" data-i18n="seo.mintaContoh">Minta Contohnya →</a>
+      </div>
+    )}
+  </div>
+</section>
+
+{/* ============ TIMELINE HASIL + KENAPA DI SINI ============ */}
+<section class="block dense seo-section seo-last">
+  <div class="container">
+    <div class="dense-head">
+      <div>
+        <span class="dense-kicker" data-i18n={kunciKicker('seo.caraKickerFull', data.caraKicker, cadangan.caraKicker)}>{data.caraKicker} · Timeline Hasil</span>
+        <h2 data-i18n={kunciTeks('caraTitle')} set:html={data.caraTitle} />
+        <p class="seo-sub" data-i18n={kunciKicker('seo.caraSubFull', data.caraSub, cadangan.caraSub)}>{data.caraSub} Hasilnya dibangun bertahap — bukan peringkat semalam.</p>
+      </div>
+    </div>
+    <div class="seo-timeline-grid">
+      <ol class="seo-timeline">
+        {data.cara.map((item, i) => (
+          <li>
+            <span class="seo-tl-dot" aria-hidden="true">{i + 1}</span>
+            <div class="seo-tl-card">
+              <small><span data-i18n="seo.tahap">Tahap</span> {i + 1} <span data-i18n="seo.dari">dari</span> {data.cara.length}</small>
+              <h3 data-i18n={kunciItem(`seo.cara${i}Title`, item.title, cadangan.cara[i]?.title)}>{item.title}</h3>
+              <p data-i18n={kunciItem(`seo.cara${i}Desc`, item.desc, cadangan.cara[i]?.desc)}>{item.desc}</p>
+            </div>
+          </li>
+        ))}
+      </ol>
+      <aside class="seo-kenapa">
+        <span class="dense-kicker" data-i18n={kunciTeks('kenapaKicker')}>{data.kenapaKicker}</span>
+        <h2 data-i18n={kunciTeks('kenapaTitle')} set:html={data.kenapaTitle} />
+        {data.kenapa.map((item, i) => (
+          <article>
+            <h3 data-i18n={kunciItem(`seo.kenapa${i}Title`, item.title, cadangan.kenapa[i]?.title)}>{item.title}</h3>
+            <p data-i18n={kunciItem(`seo.kenapa${i}Desc`, item.desc, cadangan.kenapa[i]?.desc)}>{item.desc}</p>
+          </article>
+        ))}
+      </aside>
+    </div>
+
+    <KartuCtaLayanan
+      slotChip={data.slotChip}
+      title={data.ctaTitle}
+      sub={data.ctaSub}
+      note={data.ctaNote}
+      button={data.ctaButton}
+      href={waKonsultasi}
+      kunciSlot={kunciTeks('slotChip')}
+      kunciTitle={kunciTeks('ctaTitle')}
+      kunciSub={kunciTeks('ctaSub')}
+      kunciNote={kunciTeks('ctaNote')}
+      kunciButton={kunciTeks('ctaButton')}
+    />
+  </div>
+</section>
+<div class="lw-sticky seo-sticky">
+  <div>
+    <strong data-i18n="seo.stickyJudul">Konsultasi gratis</strong>
+    <small data-i18n={kunciItem('seo.stickySub', stickySub, 'Slot audit terbatas, dibalas founder')}>{stickySub}</small>
+  </div>
+  <a href={waKonsultasi} target="_blank" rel="noopener" class="btn btn-primary seo-sticky-btn">
+    <span data-i18n={kunciTeks('ctaButton')}>{data.ctaButton}</span><span class="shine"></span>
+  </a>
+</div>
+
+<script>
+  import { pasangCtaNempel } from '../logic/layanan-webapp';
+  pasangCtaNempel();
+</script>
+
+<style>
+  /* ── Hero + mock pencarian Google ── */
+  .seo-hero { position: relative; overflow: hidden; isolation: isolate; }
+  .seo-hero .container { padding-top: calc(var(--header-h) + clamp(18px, 3vw, 30px)); }
+  .seo-crumbs {
+    display: flex; flex-wrap: wrap; gap: 8px; align-items: center;
+    font-size: 13px; font-weight: 600; color: var(--text-2); margin-bottom: 18px;
+  }
+  .seo-crumbs a { color: var(--text-2); text-decoration: none; }
+  .seo-crumbs a:hover { color: var(--orange); }
+  .seo-crumbs em { font-style: normal; color: var(--heading); font-weight: 800; }
+  .seo-hero-grid {
+    display: grid; grid-template-columns: 1.02fr .98fr;
+    gap: clamp(20px, 3.5vw, 44px); align-items: start;
+  }
+  .seo-hero-copy { display: flex; flex-direction: column; align-items: flex-start; min-width: 0; padding-top: clamp(6px, 2vw, 26px); }
+  .seo-tag {
+    background: var(--dim); color: var(--orange);
+    font-size: 11.5px; font-weight: 800; letter-spacing: 0.04em;
+    text-transform: uppercase; line-height: 1.4;
+    padding: 5px 12px; border-radius: 999px; margin-bottom: 15px;
+    box-shadow: 0 6px 14px rgba(154, 52, 18, .12);
+  }
+  html[data-theme="dark"] .seo-tag { box-shadow: 0 6px 14px rgba(0, 0, 0, .35); }
+  .seo-hero-copy h1 {
+    font-size: clamp(30px, 4.2vw, 48px); font-weight: 700; line-height: 1.12;
+    letter-spacing: -.02em; color: var(--heading);
+  }
+  .seo-hero-copy h1 :global(.hl) {
+    color: var(--orange);
+    background: linear-gradient(transparent 62%, rgba(245,158,11,.45) 62%);
+    padding: 0 2px; border-radius: 3px;
+  }
+  .seo-lead { margin-top: 13px; max-width: 560px; color: var(--text-2); font-size: 15.5px; line-height: 1.55; }
+  .seo-hero-cta { margin-top: 20px; display: flex; gap: 12px; flex-wrap: wrap; }
+  .seo-btn { height: 50px; padding: 0 26px; border-radius: 999px; text-transform: none; letter-spacing: 0; font-size: 14.5px; }
+  .seo-btn-utama { animation: seoPulse 2.6s ease-in-out infinite; }
+  @keyframes seoPulse {
+    0%, 100% { box-shadow: 0 10px 26px rgba(194,65,12,.35), 0 0 0 0 rgba(217,74,2,.35); }
+    50% { box-shadow: 0 12px 30px rgba(194,65,12,.45), 0 0 0 9px rgba(217,74,2,0); }
+  }
+  .seo-slot {
+    margin-top: 16px; display: inline-flex; align-items: center; gap: 8px;
+    font-size: 13px; font-weight: 800; color: #9a3412;
+    background: #ffedd5; border-radius: 999px; padding: 7px 14px; line-height: 1.4;
+  }
+  html[data-theme="dark"] .seo-slot { background: #3a2110; color: #fdba74; }
+  .seo-dot {
+    width: 9px; height: 9px; border-radius: 999px; background: #ea580c; flex: 0 0 auto;
+    box-shadow: 0 0 0 0 rgba(234,88,12,.5); animation: seoDot 1.8s ease-out infinite;
+  }
+  @keyframes seoDot { 70% { box-shadow: 0 0 0 8px rgba(234,88,12,0); } 100% { box-shadow: 0 0 0 0 rgba(234,88,12,0); } }
+  .seo-proof {
+    list-style: none; margin-top: 14px; display: flex; flex-wrap: wrap; gap: 6px 18px;
+    font-size: 13.5px; font-weight: 700; color: var(--text-2);
+  }
+  .seo-proof li::before { content: '✓ '; color: var(--orange); font-weight: 800; }
+
+  .seo-mock {
+    margin: 0; background: var(--card); border-radius: 20px; overflow: hidden;
+    box-shadow: 0 22px 50px rgba(154,52,18,.22);
+  }
+  html[data-theme="dark"] .seo-mock { box-shadow: 0 22px 50px rgba(0,0,0,.5); }
+  .seo-mock-bar {
+    display: flex; align-items: center; gap: 6px; padding: 11px 14px;
+    border-bottom: 1px solid var(--line-2);
+  }
+  .seo-mock-bar span { width: 10px; height: 10px; border-radius: 999px; background: #fca5a5; }
+  .seo-mock-bar span:nth-child(2) { background: #fcd34d; }
+  .seo-mock-bar span:nth-child(3) { background: #86efac; }
+  .seo-mock-bar em {
+    font-style: normal; margin-left: 8px; flex: 1; text-align: center;
+    font-size: 12.5px; font-weight: 700; color: var(--text-2);
+    background: var(--dim); border-radius: 999px; padding: 4px 12px;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .seo-query {
+    display: flex; align-items: center; gap: 10px;
+    margin: 16px 18px 4px; padding: 12px 16px;
+    border: 2px solid var(--line-2); border-radius: 999px;
+    color: var(--heading); font-size: 14.5px; font-weight: 700;
+    box-shadow: 0 8px 22px rgba(154,52,18,.1);
+  }
+  html[data-theme="dark"] .seo-query { box-shadow: 0 8px 22px rgba(0,0,0,.35); }
+  .seo-query svg { color: var(--orange); flex: 0 0 auto; }
+  .seo-query span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .seo-query i {
+    width: 2px; height: 18px; background: var(--orange); flex: 0 0 auto;
+    animation: seoCaret 1.1s steps(1) infinite;
+  }
+  @keyframes seoCaret { 50% { opacity: 0; } }
+  .seo-result { margin: 14px 18px 0; border-radius: 16px; padding: 14px 16px; }
+  .seo-result-pesaing { background: var(--dim); opacity: .75; }
+  html[data-theme="dark"] .seo-result-pesaing { opacity: .85; }
+  .seo-result-kamu {
+    position: relative; margin-bottom: 16px;
+    background: linear-gradient(150deg, #c2410c, #9a3412); color: #fff;
+    box-shadow: 0 18px 40px rgba(154,52,18,.35);
+  }
+  html[data-theme="dark"] .seo-result-kamu {
+    background: linear-gradient(150deg, #d94a02, #9a3412);
+    box-shadow: 0 18px 40px rgba(0,0,0,.5);
+  }
+  .seo-badge-kamu {
+    position: absolute; top: -11px; right: 14px;
+    background: #15803d; color: #fff; font-size: 11.5px; font-weight: 800;
+    letter-spacing: .03em; text-transform: uppercase; line-height: 1.4;
+    border-radius: 999px; padding: 4px 12px;
+    box-shadow: 0 10px 22px rgba(21,128,61,.4);
+  }
+  .seo-badge-abu {
+    margin-left: auto; flex: 0 0 auto;
+    background: var(--card); color: #b91c1c; font-size: 11.5px; font-weight: 800;
+    border-radius: 999px; padding: 4px 10px; line-height: 1.4;
+  }
+  html[data-theme="dark"] .seo-badge-abu { color: #fca5a5; }
+  .seo-result-head { display: flex; align-items: center; gap: 10px; }
+  .seo-result-head strong { display: block; font-size: 13.5px; line-height: 1.3; }
+  .seo-result-head small { display: block; font-size: 12px; font-weight: 600; opacity: .75; }
+  .seo-fav {
+    width: 30px; height: 30px; border-radius: 999px; flex: 0 0 auto;
+    display: grid; place-items: center; font-size: 14px; font-weight: 800;
+  }
+  .seo-fav-abu { background: var(--card); box-shadow: inset 0 0 0 2px var(--line-2); }
+  .seo-fav-kamu { background: #fff; color: #c2410c; box-shadow: 0 6px 14px rgba(0,0,0,.28); }
+  .seo-result-title { margin-top: 9px; font-size: 16.5px; font-weight: 800; line-height: 1.35; }
+  .seo-result-kamu .seo-result-title { color: #fff; }
+  .seo-result-snip { margin-top: 4px; font-size: 13.5px; line-height: 1.5; }
+  .seo-abu { color: var(--text-2); }
+  .seo-result-chips {
+    list-style: none; margin-top: 11px; display: flex; flex-wrap: wrap; gap: 7px;
+  }
+  .seo-result-chips li {
+    background: rgba(255,255,255,.16); color: #fff3e4;
+    font-size: 12px; font-weight: 700; line-height: 1.4;
+    border-radius: 999px; padding: 5px 11px;
+  }
+  .seo-result-chips li::before { content: '✓ '; font-weight: 800; }
+  .seo-mock figcaption {
+    padding: 0 18px 16px; font-size: 12.5px; font-weight: 600;
+    line-height: 1.5; color: var(--text-2);
+  }
+  .seo-mock figcaption strong { color: var(--orange); }
+
+  /* ── Seksi padat ── */
+  .seo-section { padding-bottom: clamp(24px, 3.2vw, 38px); scroll-margin-top: calc(var(--header-h) + 8px); }
+  .seo-stats-section { padding-top: clamp(20px, 3vw, 30px); padding-bottom: 0; }
+  .seo-last { padding-bottom: 0; }
+  .seo-section .dense-head h2 :global(.hl) { color: var(--orange); }
+  .seo-sub { margin-top: 7px; max-width: 680px; color: var(--text-2); font-size: 14.5px; line-height: 1.55; }
+  .seo-stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; }
+  .seo-stat {
+    background: var(--card); border-radius: 16px; padding: 16px 18px; text-align: center;
+    box-shadow: 0 10px 30px rgba(154, 52, 18, .1);
+  }
+  html[data-theme="dark"] .seo-stat { box-shadow: 0 12px 32px rgba(0, 0, 0, .35); }
+  .seo-stat strong { display: block; font-size: clamp(22px,3vw,30px); line-height: 1.1; color: var(--orange); }
+  .seo-stat small { font-size: 12.5px; font-weight: 800; color: var(--text-2); }
+
+  /* ── Sebelum–sesudah berpasangan ── */
+  .seo-ss-head, .seo-ss li {
+    display: grid; grid-template-columns: 1fr 44px 1.08fr; gap: 12px; align-items: stretch;
+  }
+  .seo-ss-head { margin-bottom: 10px; align-items: center; }
+  .seo-ss-label {
+    font-size: 12.5px; font-weight: 800; letter-spacing: .03em;
+    text-transform: uppercase; line-height: 1.4;
+  }
+  .seo-ss-sebelum { color: #b91c1c; }
+  html[data-theme="dark"] .seo-ss-sebelum { color: #fca5a5; }
+  .seo-ss-sesudah { color: #15803d; }
+  html[data-theme="dark"] .seo-ss-sesudah { color: #86efac; }
+  .seo-ss { list-style: none; display: grid; gap: 10px; }
+  .seo-ss p {
+    display: flex; align-items: center;
+    border-radius: 14px; padding: 13px 16px;
+    font-size: 14.5px; font-weight: 600; line-height: 1.5;
+  }
+  .seo-ss-awal { background: var(--dim); color: var(--text-2); }
+  .seo-ss-akhir {
+    background: var(--card); color: var(--heading);
+    box-shadow: 0 10px 26px rgba(154,52,18,.12);
+  }
+  html[data-theme="dark"] .seo-ss-akhir { box-shadow: 0 10px 26px rgba(0,0,0,.38); }
+  .seo-ss-panah {
+    align-self: center; justify-self: center;
+    width: 36px; height: 36px; border-radius: 999px;
+    display: grid; place-items: center;
+    background: linear-gradient(135deg, #c2410c, #9a3412); color: #fff;
+    font-size: 16px; font-weight: 800;
+    box-shadow: 0 8px 18px rgba(194,65,12,.35);
+  }
+  html[data-theme="dark"] .seo-ss-panah { background: linear-gradient(135deg, #d94a02, #9a3412); }
+  .seo-ss-cta {
+    margin-top: 16px; display: flex; align-items: center; gap: 16px; flex-wrap: wrap;
+    justify-content: space-between;
+  }
+  .seo-ss-cta p { max-width: 640px; font-size: 13.5px; font-weight: 700; line-height: 1.55; color: #9a3412; }
+  html[data-theme="dark"] .seo-ss-cta p { color: #fdba74; }
+
+  /* ── Checklist audit ── */
+  .seo-count {
+    flex: 0 0 auto; background: var(--dim); color: var(--orange);
+    font-size: 12.5px; font-weight: 800; line-height: 1.4;
+    border-radius: 999px; padding: 7px 14px;
+  }
+  .seo-checklist {
+    list-style: none; display: grid; grid-template-columns: 1fr 1fr; gap: 12px;
+  }
+  .seo-checklist li {
+    display: flex; gap: 13px; align-items: flex-start;
+    background: var(--card); border-radius: 16px; padding: 16px 18px;
+    box-shadow: 0 10px 30px rgba(154, 52, 18, .1);
+  }
+  html[data-theme="dark"] .seo-checklist li { box-shadow: 0 12px 32px rgba(0, 0, 0, .35); }
+  .seo-check {
+    flex: 0 0 auto; width: 27px; height: 27px; border-radius: 8px;
+    display: grid; place-items: center;
+    background: linear-gradient(135deg, #16a34a, #15803d); color: #fff;
+    font-size: 15px; font-weight: 800; line-height: 1;
+    box-shadow: 0 8px 18px rgba(21,128,61,.35);
+  }
+  .seo-checklist h3 { font-size: 16px; line-height: 1.35; color: var(--heading); }
+  .seo-checklist h3 small {
+    margin-right: 8px; font-size: 12px; font-weight: 800; color: var(--orange);
+  }
+  .seo-checklist p { margin-top: 5px; color: var(--text-2); font-size: 14px; line-height: 1.55; }
+
+  /* ── Panel Google Bisnis dijual terpisah ── */
+  .seo-terpisah {
+    display: grid; grid-template-columns: 1.1fr .9fr;
+    gap: clamp(18px, 3vw, 36px); align-items: center;
+    background: var(--card); border-radius: 20px;
+    padding: clamp(20px, 3vw, 30px);
+    box-shadow: 0 14px 38px rgba(154, 52, 18, .13);
+  }
+  html[data-theme="dark"] .seo-terpisah { box-shadow: 0 14px 38px rgba(0, 0, 0, .42); }
+  .seo-terpisah-badge {
+    display: inline-block; background: var(--dim); color: var(--orange);
+    font-size: 11.5px; font-weight: 800; letter-spacing: 0.04em;
+    text-transform: uppercase; line-height: 1.4;
+    padding: 5px 12px; border-radius: 999px;
+  }
+  .seo-terpisah-copy h2 {
+    margin-top: 12px; font-size: clamp(21px, 2.6vw, 27px);
+    line-height: 1.25; color: var(--heading);
+  }
+  .seo-terpisah-copy p {
+    margin-top: 9px; color: var(--text-2);
+    font-size: 14.5px; line-height: 1.55; max-width: 560px;
+  }
+  .seo-terpisah-copy .seo-btn { margin-top: 16px; }
+  .seo-terpisah-items {
+    list-style: none; display: grid; gap: 12px;
+    background: var(--dim); border-radius: 16px; padding: 18px 20px;
+  }
+  .seo-terpisah-items li {
+    display: flex; align-items: flex-start; gap: 11px;
+    font-size: 14px; font-weight: 700; line-height: 1.45; color: var(--heading);
+  }
+  .seo-terpisah-items li::before {
+    content: '✓'; flex: 0 0 auto;
+    width: 24px; height: 24px; border-radius: 999px;
+    display: grid; place-items: center;
+    background: #fff; color: #c2410c;
+    font-size: 13px; font-weight: 800; line-height: 1;
+    box-shadow: 0 6px 14px rgba(154, 52, 18, .22);
+  }
+  html[data-theme="dark"] .seo-terpisah-items li::before {
+    background: #d94a02; color: #fff;
+    box-shadow: 0 6px 14px rgba(0, 0, 0, .4);
+  }
+
+  /* ── Bukti: kartu proyek landscape (tanpa galeri capture) ── */
+  .seo-kosong {
+    background: var(--card); border-radius: 16px; padding: 20px;
+    box-shadow: 0 10px 30px rgba(154, 52, 18, .1);
+  }
+  html[data-theme="dark"] .seo-kosong { box-shadow: 0 12px 32px rgba(0, 0, 0, .35); }
+  .seo-kosong p { color: var(--text-2); font-size: 14.5px; line-height: 1.55; max-width: 640px; }
+  .seo-kosong a {
+    display: inline-block; margin-top: 10px;
+    color: var(--orange); font-size: 14px; font-weight: 800; text-decoration: none;
+  }
+  .seo-bukti { min-width: 0; }
+  .seo-dua-judul {
+    display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap;
+    font-size: 16px; line-height: 1.35; color: var(--heading);
+    margin-bottom: 13px;
+  }
+  .seo-kartu-landscape {
+    display: grid; grid-template-columns: repeat(2, 1fr); gap: 12px;
+  }
+  .seo-kartu-landscape :global(.kp-card) { flex-direction: row; align-items: stretch; }
+  .seo-kartu-landscape :global(.kp-thumb) { flex: 0 0 38%; min-width: 0; }
+  .seo-kartu-landscape :global(.kp-thumb img) {
+    height: 100%; min-height: 0; aspect-ratio: auto;
+  }
+  .seo-kartu-landscape :global(.kp-city) { left: 8px; bottom: 8px; padding: 3px 8px; }
+  .seo-kartu-landscape :global(.kp-body) {
+    padding: 9px 13px 10px; gap: 2px; justify-content: center; min-width: 0;
+  }
+  .seo-kartu-landscape :global(.kp-tag) { display: none; }
+  .seo-kartu-landscape :global(.kp-title) { font-size: 14px; -webkit-line-clamp: 1; }
+  .seo-kartu-landscape :global(.kp-desc) { display: none; }
+  .seo-kartu-landscape :global(.kp-more) { margin-top: 1px; padding-top: 0; font-size: 12.5px; }
+
+  /* ── Timeline hasil + kenapa ── */
+  .seo-timeline-grid {
+    display: grid; grid-template-columns: 1.08fr .92fr;
+    gap: clamp(20px, 3vw, 40px); align-items: start;
+  }
+  .seo-timeline { list-style: none; position: relative; display: grid; gap: 12px; }
+  .seo-timeline::before {
+    content: ''; position: absolute; left: 19px; top: 14px; bottom: 14px;
+    width: 3px; border-radius: 999px;
+    background: linear-gradient(#f59e0b, #c2410c);
+    opacity: .45;
+  }
+  .seo-timeline li {
+    position: relative; display: grid;
+    grid-template-columns: 40px 1fr; gap: 14px; align-items: start;
+  }
+  .seo-tl-dot {
+    position: relative; z-index: 1;
+    width: 40px; height: 40px; border-radius: 999px;
+    display: grid; place-items: center;
+    background: linear-gradient(135deg, #c2410c, #9a3412); color: #fff;
+    font-size: 16px; font-weight: 800; line-height: 1;
+    box-shadow: 0 10px 22px rgba(194,65,12,.35);
+  }
+  html[data-theme="dark"] .seo-tl-dot {
+    background: linear-gradient(135deg, #d94a02, #9a3412);
+    box-shadow: 0 10px 22px rgba(0,0,0,.45);
+  }
+  .seo-tl-card {
+    background: var(--card); border-radius: 16px; padding: 15px 18px;
+    box-shadow: 0 10px 30px rgba(154, 52, 18, .1);
+  }
+  html[data-theme="dark"] .seo-tl-card { box-shadow: 0 12px 32px rgba(0, 0, 0, .35); }
+  .seo-tl-card small {
+    font-size: 11.5px; font-weight: 800; letter-spacing: .04em;
+    text-transform: uppercase; line-height: 1.4; color: var(--orange);
+  }
+  .seo-tl-card h3 { margin-top: 3px; font-size: 17px; line-height: 1.35; color: var(--heading); }
+  .seo-tl-card p { margin-top: 5px; color: var(--text-2); font-size: 14px; line-height: 1.55; }
+  .seo-kenapa h2 {
+    margin-top: 8px; font-size: clamp(22px, 2.8vw, 30px);
+    line-height: 1.2; color: var(--heading);
+  }
+  .seo-kenapa h2 :global(.hl) { color: var(--orange); }
+  .seo-kenapa article {
+    margin-top: 12px; background: var(--dim);
+    border-radius: 16px; padding: 15px 18px;
+  }
+  .seo-kenapa h3 { font-size: 15.5px; line-height: 1.35; color: var(--heading); }
+  .seo-kenapa p { margin-top: 5px; color: var(--text-2); font-size: 14px; line-height: 1.55; }
+
+  /* ── CTA nempel HP (kelas lw-sticky dibaca logic bersama) ── */
+  .seo-sticky { display: none; }
+  @media (max-width: 860px) {
+    .seo-hero-grid, .seo-terpisah, .seo-timeline-grid { grid-template-columns: 1fr; }
+    .seo-kartu-landscape { grid-template-columns: 1fr; }
+  }
+  @media (max-width: 760px) {
+    /* Kepala seksi HP: judul selebar layar, pill/tautan di bawahnya
+       (teks Inggris lebih panjang, jangan menyempitkan judul). */
+    .seo-section .dense-head { flex-wrap: wrap; align-items: start; }
+    .seo-section .dense-head > div { flex: 1 1 100%; min-width: 0; }
+    .seo-stats { grid-template-columns: repeat(2, 1fr); }
+    .seo-checklist { grid-template-columns: 1fr; }
+    .seo-ss-head { display: none; }
+    .seo-ss li { grid-template-columns: 1fr; gap: 6px; }
+    .seo-ss-panah { transform: rotate(90deg); margin: -2px 0; }
+    .seo-kartu-landscape {
+      display: flex; gap: 14px;
+      overflow-x: auto; overscroll-behavior-x: contain;
+      scroll-snap-type: x mandatory; scroll-padding-left: 18px;
+      margin: 0 -18px; padding: 4px 18px 18px;
+      scrollbar-width: none;
+    }
+    .seo-kartu-landscape::-webkit-scrollbar { display: none; }
+    .seo-kartu-landscape :global(.kp-card) {
+      flex: 0 0 min(86vw, 340px);
+      scroll-snap-align: start;
+    }
+    .seo-kartu-landscape :global(.kp-thumb) { flex-basis: 36%; }
+    .seo-kartu-landscape :global(.kp-thumb img) { min-height: 96px; }
+    .seo-sticky {
+      display: flex; align-items: center; justify-content: space-between; gap: 12px;
+      position: fixed; left: 12px; right: 12px; z-index: 60;
+      bottom: calc(var(--tabbar-h, 64px) + var(--bottom-padding, 0px) + 10px);
+      background: var(--card); border-radius: 18px; padding: 10px 10px 10px 16px;
+      box-shadow: 0 18px 42px rgba(154,52,18,.32);
+      transform: translateY(140%); opacity: 0; pointer-events: none;
+      transition: transform .3s ease, opacity .3s ease;
+    }
+    html[data-theme="dark"] .seo-sticky { box-shadow: 0 18px 42px rgba(0,0,0,.6); }
+    .seo-sticky.tampil { transform: translateY(0); opacity: 1; pointer-events: auto; }
+    .seo-sticky strong { display: block; font-size: 14.5px; line-height: 1.3; color: var(--heading); }
+    .seo-sticky small { font-size: 12px; font-weight: 700; color: var(--text-2); }
+    .seo-sticky-btn {
+      flex: 0 0 auto; height: 46px; padding: 0 20px; border-radius: 999px;
+      text-transform: none; letter-spacing: 0; font-size: 14px;
+    }
+  }
+  @media (max-width: 560px) {
+    .seo-hero-cta .seo-btn, .seo-ss-cta .seo-btn { flex: 1 1 auto; }
+    .seo-query { font-size: 13.5px; }
+  }
+  /* ── Tema gelap: kontras label oranye kecil + mock + panel ──
+     Oranye tema gelap (#d94a02) cukup buat aksen besar, tapi
+     label kecil di atas cokelat gelap diganti oranye muda. */
+  html[data-theme="dark"] .seo-tag,
+  html[data-theme="dark"] .seo-count,
+  html[data-theme="dark"] .seo-terpisah-badge {
+    color: #fdba74;
+  }
+  html[data-theme="dark"] .seo-section .dense-kicker,
+  html[data-theme="dark"] .seo-kenapa .dense-kicker,
+  html[data-theme="dark"] .seo-section .dense-more,
+  html[data-theme="dark"] .seo-checklist h3 small,
+  html[data-theme="dark"] .seo-tl-card small,
+  html[data-theme="dark"] .seo-stat strong,
+  html[data-theme="dark"] .seo-kosong a {
+    color: var(--glow);
+  }
+  html[data-theme="dark"] .seo-hero-copy h1 :global(.hl) {
+    color: var(--glow);
+    background: linear-gradient(transparent 62%, rgba(245,158,11,.3) 62%);
+  }
+  html[data-theme="dark"] .seo-section .dense-head h2 :global(.hl),
+  html[data-theme="dark"] .seo-kenapa h2 :global(.hl) {
+    color: var(--glow);
+  }
+  html[data-theme="dark"] .seo-query { background: var(--dark); }
+  html[data-theme="dark"] .seo-result-pesaing { background: var(--dark); }
+  html[data-theme="dark"] .seo-result-kamu {
+    background: linear-gradient(150deg, #c2410c, #7c2d12);
+  }
+  .seo-badge-kamu { background: #166534; }
+  html[data-theme="dark"] .seo-ss-panah,
+  html[data-theme="dark"] .seo-tl-dot {
+    background: linear-gradient(135deg, #c2410c, #9a3412);
+  }
+  html[data-theme="dark"] .seo-terpisah-items,
+  html[data-theme="dark"] .seo-kenapa article {
+    background: var(--dark);
+  }
+  html[data-theme="dark"] .seo-crumbs a:hover { color: var(--glow); }
+  .seo-btn:focus-visible,
+  .seo-section .dense-more:focus-visible,
+  .seo-kartu-landscape:focus-visible {
+    outline: 3px solid var(--orange); outline-offset: 3px;
+  }
+  html[data-theme="dark"] .seo-btn:focus-visible,
+  html[data-theme="dark"] .seo-section .dense-more:focus-visible,
+  html[data-theme="dark"] .seo-kartu-landscape:focus-visible {
+    outline-color: #fdba74;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .seo-hero .anim-fade { animation: none; opacity: 1; }
+    .seo-btn-utama, .seo-dot, .seo-query i { animation: none; }
+    .seo-sticky { transition: none; }
+  }
+</style>

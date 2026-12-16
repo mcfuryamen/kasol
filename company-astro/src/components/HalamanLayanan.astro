@@ -1,0 +1,737 @@
+---
+/**
+ * HalamanLayanan — komponen VISUAL halaman sub-layanan (pola FOMO
+ * Company Profile, dipakai Webapp & Jasa Digital). Padat
+ * high-density dua tema terang konsep 1 / gelap konsep 2:
+ * breadcrumb, hero tegas dua kolom (copy + CTA | mock bukti +
+ * panel oranye), angka bukti + jangan kalah start, yang didapat,
+ * panel dijual-terpisah opsional (mis. Google Bisnis di halaman
+ * Optimasi SEO), bukti portofolio database (kiri capture gede,
+ * kanan kartu landscape presisi setinggi galeri), cara kerja,
+ * kenapa di sini, CTA konsultasi WhatsApp menyatu + CTA nempel HP.
+ * Editorial dari Supabase site_content (data/layanan-*.ts +
+ * portfolio.ts); halaman hanya merakit props + SEO/JSON-LD.
+ */
+import KartuProyek from './KartuProyek.astro';
+import KartuCtaLayanan from './KartuCtaLayanan.astro';
+import GaleriProyek from './GaleriProyek.astro';
+import type { CompanyProfile } from '../data/layanan-webapp';
+import type { FotoProyek, Project } from '../data/local';
+
+interface Crumb {
+  label: string;
+  href?: string;
+}
+interface Terpisah {
+  label: string;
+  title: string;
+  desc: string;
+  items: string[];
+  button: string;
+  href: string;
+}
+interface Props {
+  /** Editorial halaman (bentuk CompanyProfile, dari Supabase). */
+  data: CompanyProfile;
+  crumbs: Crumb[];
+  waKonsultasi: string;
+  bukti: Project[];
+  capture: FotoProyek[];
+  statistik: { value: string; label: string }[];
+  /** Teks bilah alamat mock browser di hero. */
+  mockLabel: string;
+  /** Pill hijau melayang di mock hero. */
+  floatLabel: string;
+  vsBadge?: string;
+  /** Teks jujur bila portofolio database kosong. */
+  buktiKosong: string;
+  stickySub: string;
+  /** Panel layanan dijual terpisah; kosong = tidak tampil. */
+  terpisah?: Terpisah;
+}
+const {
+  data, crumbs, waKonsultasi, bukti, capture, statistik,
+  mockLabel, floatLabel, vsBadge = 'Pilihan usaha yang tampil',
+  buktiKosong, stickySub, terpisah,
+} = Astro.props;
+const buktiUtama = bukti[0] ?? null;
+const fotoUtama = buktiUtama?.gallery?.[0]?.url || buktiUtama?.image || null;
+---
+{/* ============ HERO: copy tegas + CTA | panel oranye ============ */}
+<section class="lw-hero">
+  <div class="hero-bg" aria-hidden="true">
+    <div class="orb-1"></div>
+    <div class="grid-lines"></div>
+  </div>
+  <div class="container">
+    <nav class="lw-crumbs" aria-label="Breadcrumb">
+      {crumbs.map((c, i) => (
+        <>
+          {i > 0 && <span aria-hidden="true">/</span>}
+          {i === crumbs.length - 1 ? (
+            <em aria-current="page">{c.label}</em>
+          ) : c.href ? (
+            <a href={c.href}>{c.label}</a>
+          ) : (
+            <span>{c.label}</span>
+          )}
+        </>
+      ))}
+    </nav>
+
+    <div class="lw-hero-grid">
+      <div class="lw-hero-copy">
+        <span class="lw-tag anim-fade">{data.heroBadge}</span>
+        <h1 class="anim-fade anim-d1" set:html={data.heroTitle} />
+        <p class="lw-lead anim-fade anim-d2">{data.heroSub}</p>
+        <div class="lw-hero-cta anim-fade anim-d3">
+          <a class="btn btn-primary lw-btn lw-btn-utama" href={waKonsultasi} target="_blank" rel="noopener">
+            <span>{data.heroPrimary}</span><span class="shine"></span>
+          </a>
+          <a class="btn btn-outline lw-btn" href="#bukti">
+            <span>{data.heroSecondary}</span>
+          </a>
+        </div>
+        <p class="lw-slot anim-fade anim-d3"><span class="lw-dot" aria-hidden="true"></span>{data.slotChip}</p>
+        <ul class="lw-proof anim-fade anim-d3">
+          {data.heroProof.map((item) => <li>{item}</li>)}
+        </ul>
+      </div>
+
+      <div class="lw-visual anim-fade anim-d2">
+        {buktiUtama && fotoUtama && (
+          <figure class="lw-mock">
+            <div class="lw-mock-bar" aria-hidden="true">
+              <span></span><span></span><span></span>
+              <em>{mockLabel}</em>
+            </div>
+            <div class="lw-mock-foto">
+              <img src={fotoUtama} alt={buktiUtama.title} width="900" height="506" loading="eager" />
+              <figcaption>
+                <strong>{buktiUtama.title}</strong>
+                <small>{buktiUtama.city}{buktiUtama.duration ? ` · selesai ${buktiUtama.duration}` : ''}</small>
+              </figcaption>
+            </div>
+            {statistik[0] && (
+              <div class="lw-float-stat">
+                <strong>{statistik[0].value}</strong>
+                <small>{statistik[0].label}</small>
+              </div>
+            )}
+            <div class="lw-float-wa" aria-hidden="true">{floatLabel}</div>
+          </figure>
+        )}
+        <aside class="lw-panel">
+          <small>{data.panelLabel}</small>
+          <h2>{data.panelTitle}</h2>
+          <ul>
+            {data.panelItems.map((item) => <li>{item}</li>)}
+          </ul>
+        </aside>
+      </div>
+    </div>
+  </div>
+</section>
+
+{/* ============ ANGKA BUKTI + JANGAN KALAH START ============ */}
+<section class="block dense lw-section lw-banding-section">
+  <div class="container">
+    {statistik.length > 0 && (
+      <div class="lw-stats">
+        {statistik.map((st) => (
+          <div class="lw-stat"><strong>{st.value}</strong><small>{st.label}</small></div>
+        ))}
+      </div>
+    )}
+    <div class="dense-head">
+      <div>
+        <span class="dense-kicker">{data.bandingKicker}</span>
+        <h2 set:html={data.bandingTitle} />
+        <p class="lw-sub">{data.bandingSub}</p>
+      </div>
+    </div>
+    <div class="lw-banding">
+      <article class="lw-vs lw-vs-tanpa">
+        <h3>{data.tanpaTitle}</h3>
+        <ul>{data.tanpaItems.map((item) => <li>{item}</li>)}</ul>
+      </article>
+      <div class="lw-vs-tengah" aria-hidden="true">VS</div>
+      <article class="lw-vs lw-vs-dengan">
+        <span class="lw-vs-badge">{vsBadge}</span>
+        <h3>{data.denganTitle}</h3>
+        <ul>{data.denganItems.map((item) => <li>{item}</li>)}</ul>
+        <a class="btn btn-primary lw-btn lw-btn-utama" href={waKonsultasi} target="_blank" rel="noopener">
+          <span>{data.heroPrimary}</span><span class="shine"></span>
+        </a>
+      </article>
+    </div>
+  </div>
+</section>
+
+{/* ============ YANG DIDAPAT ============ */}
+<section class="block dense lw-section">
+  <div class="container">
+    <div class="dense-head">
+      <div>
+        <span class="dense-kicker">{data.dapatKicker}</span>
+        <h2 set:html={data.dapatTitle} />
+        <p class="lw-sub">{data.dapatSub}</p>
+      </div>
+    </div>
+    <div class="lw-grid lw-grid-3">
+      {data.dapat.map((item, i) => (
+        <article class="card dense-card jasa-card lw-card">
+          <span class="jasa-num" aria-hidden="true">{String(i + 1).padStart(2, '0')}</span>
+          <h3>{item.title}</h3>
+          <p>{item.desc}</p>
+        </article>
+      ))}
+    </div>
+  </div>
+</section>
+
+{/* ============ DIJUAL TERPISAH (opsional, mis. Google Bisnis) ============ */}
+{terpisah && (
+  <section class="block dense lw-section">
+    <div class="container">
+      <div class="lw-terpisah">
+        <div class="lw-terpisah-copy">
+          <span class="lw-terpisah-badge">{terpisah.label}</span>
+          <h2>{terpisah.title}</h2>
+          <p>{terpisah.desc}</p>
+          <a class="btn btn-outline lw-btn" href={terpisah.href} target="_blank" rel="noopener">
+            <span>{terpisah.button}</span>
+          </a>
+        </div>
+        <ul class="lw-terpisah-items">
+          {terpisah.items.map((item) => <li>{item}</li>)}
+        </ul>
+      </div>
+    </div>
+  </section>
+)}
+
+{/* ============ BUKTI PORTOFOLIO DATABASE ============ */}
+<section class="block dense lw-section" id="bukti">
+  <div class="container">
+    <div class="dense-head">
+      <div>
+        <span class="dense-kicker">{data.buktiKicker}</span>
+        <h2 set:html={data.buktiTitle} />
+        <p class="lw-sub">{data.buktiSub}</p>
+      </div>
+      <a class="dense-more" href="/portfolio">Semua Proyek →</a>
+    </div>
+    {bukti.length > 0 ? (
+      <div class:list={['lw-dua-grid', { 'lw-dua-satu': capture.length === 0 }]}>
+        {capture.length > 0 && (
+          <div class="lw-dua-kiri">
+            <h3 class="lw-dua-judul">Capture proyek <span>klik buat membesar</span></h3>
+            <GaleriProyek photos={capture} tanpaJudul geserMobile besar />
+          </div>
+        )}
+        <div class="lw-dua-kanan">
+          <h3 class="lw-dua-judul">Proyek selesai</h3>
+          <div class="lw-kartu-landscape" role="region" aria-label="Kartu proyek selesai, geser untuk melihat lainnya" tabindex="0">
+            {bukti.map((p) => <KartuProyek project={p} />)}
+          </div>
+        </div>
+      </div>
+    ) : (
+      <div class="lw-kosong">
+        <p>{buktiKosong}</p>
+        <a href={waKonsultasi} target="_blank" rel="noopener">Minta Contohnya →</a>
+      </div>
+    )}
+  </div>
+</section>
+
+{/* ============ CARA KERJA ============ */}
+<section class="block dense lw-section">
+  <div class="container">
+    <div class="dense-head">
+      <div>
+        <span class="dense-kicker">{data.caraKicker}</span>
+        <h2 set:html={data.caraTitle} />
+        <p class="lw-sub">{data.caraSub}</p>
+      </div>
+    </div>
+    <ol class="lw-grid lw-grid-4 lw-langkah">
+      {data.cara.map((item, i) => (
+        <li class="lw-step">
+          <span class="lw-step-num" aria-hidden="true">{i + 1}</span>
+          <h3>{item.title}</h3>
+          <p>{item.desc}</p>
+        </li>
+      ))}
+    </ol>
+  </div>
+</section>
+
+{/* ============ KENAPA DI SINI + CTA ============ */}
+<section class="block dense lw-section lw-last">
+  <div class="container">
+    <div class="dense-head">
+      <div>
+        <span class="dense-kicker">{data.kenapaKicker}</span>
+        <h2 set:html={data.kenapaTitle} />
+      </div>
+    </div>
+    <div class="lw-grid lw-grid-3">
+      {data.kenapa.map((item) => (
+        <article class="card dense-card lw-card lw-kenapa">
+          <h3>{item.title}</h3>
+          <p>{item.desc}</p>
+        </article>
+      ))}
+    </div>
+
+    <KartuCtaLayanan
+      slotChip={data.slotChip}
+      title={data.ctaTitle}
+      sub={data.ctaSub}
+      note={data.ctaNote}
+      button={data.ctaButton}
+      href={waKonsultasi}
+    />
+  </div>
+</section>
+<div class="lw-sticky">
+  <div>
+    <strong>Konsultasi gratis</strong>
+    <small>{stickySub}</small>
+  </div>
+  <a href={waKonsultasi} target="_blank" rel="noopener" class="btn btn-primary lw-sticky-btn">
+    <span>{data.ctaButton}</span><span class="shine"></span>
+  </a>
+</div>
+
+<script>
+  import { pasangCtaNempel } from '../logic/layanan-webapp';
+  import { pasangGaleriPortofolio } from '../logic/galeri-portofolio';
+  pasangCtaNempel();
+  pasangGaleriPortofolio();
+</script>
+
+<style>
+  /* ── Hero tegas dua kolom ── */
+  .lw-hero { position: relative; overflow: hidden; isolation: isolate; }
+  .lw-hero .container { padding-top: calc(var(--header-h) + clamp(18px, 3vw, 30px)); }
+  .lw-crumbs {
+    display: flex; flex-wrap: wrap; gap: 8px; align-items: center;
+    font-size: 13px; font-weight: 600; color: var(--text-2); margin-bottom: 18px;
+  }
+  .lw-crumbs a { color: var(--text-2); text-decoration: none; }
+  .lw-crumbs a:hover { color: var(--orange); }
+  .lw-crumbs em { font-style: normal; color: var(--heading); font-weight: 800; }
+  .lw-hero-grid {
+    display: grid; grid-template-columns: 1.05fr .95fr;
+    gap: clamp(20px, 3.5vw, 44px); align-items: start;
+  }
+  .lw-hero-copy { display: flex; flex-direction: column; align-items: flex-start; min-width: 0; padding-top: clamp(6px, 2vw, 26px); }
+  .lw-tag {
+    background: var(--dim); color: var(--orange);
+    font-size: 11.5px; font-weight: 800; letter-spacing: 0.04em;
+    text-transform: uppercase; line-height: 1.4;
+    padding: 5px 12px; border-radius: 999px; margin-bottom: 15px;
+    box-shadow: 0 6px 14px rgba(154, 52, 18, .12);
+  }
+  html[data-theme="dark"] .lw-tag { box-shadow: 0 6px 14px rgba(0, 0, 0, .35); }
+  .lw-hero-copy h1 {
+    font-size: clamp(30px, 4.2vw, 48px); font-weight: 700; line-height: 1.12;
+    letter-spacing: -.02em; color: var(--heading);
+  }
+  .lw-hero-copy h1 :global(.hl) { color: var(--orange); }
+  .lw-lead { margin-top: 13px; max-width: 560px; color: var(--text-2); font-size: 15.5px; line-height: 1.55; }
+  .lw-hero-cta { margin-top: 20px; display: flex; gap: 12px; flex-wrap: wrap; }
+  .lw-btn { height: 50px; padding: 0 26px; border-radius: 999px; text-transform: none; letter-spacing: 0; font-size: 14.5px; }
+
+  /* Panel oranye gelap: ikon/centang putih solid berbayangan */
+  .lw-panel {
+    min-width: 0; border-radius: 20px; padding: clamp(20px, 3vw, 28px);
+    background: linear-gradient(150deg, #c2410c, #9a3412);
+    color: #fff; box-shadow: 0 18px 44px rgba(154, 52, 18, .3);
+  }
+  html[data-theme="dark"] .lw-panel {
+    background: linear-gradient(150deg, #d94a02, #9a3412);
+    box-shadow: 0 18px 44px rgba(0, 0, 0, .45);
+  }
+  .lw-panel small {
+    display: block; font-size: 11.5px; font-weight: 800;
+    letter-spacing: 0.04em; text-transform: uppercase; line-height: 1.4; color: #ffe3cc;
+  }
+  .lw-panel h2 { margin-top: 8px; font-size: clamp(21px, 2.6vw, 27px); line-height: 1.25; color: #fff; }
+  .lw-panel ul { list-style: none; margin-top: 14px; display: grid; grid-template-columns: 1fr 1fr; gap: 10px 14px; }
+  .lw-panel li {
+    display: flex; align-items: flex-start; gap: 11px;
+    font-size: 13.5px; font-weight: 600; line-height: 1.45; color: #fff3e4;
+  }
+  .lw-panel li::before {
+    content: '✓'; flex: 0 0 auto;
+    width: 24px; height: 24px; border-radius: 999px;
+    display: grid; place-items: center;
+    background: #fff; color: #c2410c;
+    font-size: 13px; font-weight: 800; line-height: 1;
+    box-shadow: 0 6px 14px rgba(0, 0, 0, .28);
+  }
+
+  /* ── Seksi padat ── */
+  .lw-section { padding-bottom: clamp(24px, 3.2vw, 38px); }
+  .lw-dua-kiri :global(.pd-galeri) { margin-top: 0; }
+  .lw-last { padding-bottom: 0; }
+  .lw-section .dense-head h2 :global(.hl) { color: var(--orange); }
+  .lw-sub { margin-top: 7px; max-width: 680px; color: var(--text-2); font-size: 14.5px; line-height: 1.55; }
+  .lw-grid { display: grid; gap: 14px; }
+  .lw-grid-3 { grid-template-columns: repeat(3, 1fr); }
+  .lw-grid-4 { grid-template-columns: repeat(4, 1fr); }
+  .lw-card { border: none; box-shadow: 0 10px 30px rgba(154, 52, 18, .1); }
+  html[data-theme="dark"] .lw-card { box-shadow: 0 12px 32px rgba(0, 0, 0, .35); }
+  .lw-card h3 { padding-right: 34px; }
+  .lw-kenapa h3 { padding-right: 0; }
+
+  .lw-kosong {
+    background: var(--card); border-radius: 16px; padding: 20px;
+    box-shadow: 0 10px 30px rgba(154, 52, 18, .1);
+  }
+  html[data-theme="dark"] .lw-kosong { box-shadow: 0 12px 32px rgba(0, 0, 0, .35); }
+  .lw-kosong p { color: var(--text-2); font-size: 14.5px; line-height: 1.55; max-width: 640px; }
+  .lw-kosong a {
+    display: inline-block; margin-top: 10px;
+    color: var(--orange); font-size: 14px; font-weight: 800; text-decoration: none;
+  }
+  .lw-kosong a:hover { text-decoration: underline; }
+
+  /* ── Cara kerja: nomor solid tanpa outline ── */
+  .lw-langkah { list-style: none; }
+  .lw-step {
+    background: var(--card); border-radius: 16px; padding: 18px;
+    box-shadow: 0 10px 30px rgba(154, 52, 18, .1);
+  }
+  html[data-theme="dark"] .lw-step { box-shadow: 0 12px 32px rgba(0, 0, 0, .35); }
+  .lw-step-num {
+    width: 34px; height: 34px; border-radius: 999px;
+    display: grid; place-items: center;
+    background: linear-gradient(135deg, #c2410c, #9a3412); color: #fff;
+    font-size: 15px; font-weight: 800; line-height: 1;
+    box-shadow: 0 8px 18px rgba(194, 65, 12, .32);
+  }
+  html[data-theme="dark"] .lw-step-num {
+    background: linear-gradient(135deg, #d94a02, #9a3412);
+    box-shadow: 0 8px 18px rgba(0, 0, 0, .4);
+  }
+  .lw-step h3 { margin-top: 13px; font-size: 17px; line-height: 1.35; color: var(--heading); }
+  .lw-step p { margin-top: 6px; color: var(--text-2); font-size: 14px; line-height: 1.55; }
+
+  /* ── FOMO jujur: slot, bukti, mock portofolio ── */
+  .lw-btn-utama { animation: lwPulse 2.6s ease-in-out infinite; }
+  @keyframes lwPulse {
+    0%, 100% { box-shadow: 0 10px 26px rgba(194,65,12,.35), 0 0 0 0 rgba(217,74,2,.35); }
+    50% { box-shadow: 0 12px 30px rgba(194,65,12,.45), 0 0 0 9px rgba(217,74,2,0); }
+  }
+  .lw-hero-copy h1 :global(.hl) {
+    background: linear-gradient(transparent 62%, rgba(245,158,11,.45) 62%);
+    padding: 0 2px; border-radius: 3px;
+  }
+  .lw-slot {
+    margin-top: 16px; display: inline-flex; align-items: center; gap: 8px;
+    font-size: 13px; font-weight: 800; color: #9a3412;
+    background: #ffedd5; border-radius: 999px; padding: 7px 14px; line-height: 1.4;
+  }
+  html[data-theme="dark"] .lw-slot { background: #3a2110; color: #fdba74; }
+  .lw-dot {
+    width: 9px; height: 9px; border-radius: 999px; background: #ea580c; flex: 0 0 auto;
+    box-shadow: 0 0 0 0 rgba(234,88,12,.5); animation: lwDot 1.8s ease-out infinite;
+  }
+  @keyframes lwDot { 70% { box-shadow: 0 0 0 8px rgba(234,88,12,0); } 100% { box-shadow: 0 0 0 0 rgba(234,88,12,0); } }
+  .lw-proof {
+    list-style: none; margin-top: 14px; display: flex; flex-wrap: wrap; gap: 6px 18px;
+    font-size: 13.5px; font-weight: 700; color: var(--text-2);
+  }
+  .lw-proof li::before { content: '✓ '; color: var(--orange); font-weight: 800; }
+
+  .lw-visual { display: grid; gap: 14px; min-width: 0; }
+  .lw-mock {
+    position: relative; margin: 0; background: var(--card); border-radius: 20px;
+    box-shadow: 0 22px 50px rgba(154,52,18,.22); overflow: visible;
+  }
+  html[data-theme="dark"] .lw-mock { box-shadow: 0 22px 50px rgba(0,0,0,.5); }
+  .lw-mock-bar {
+    display: flex; align-items: center; gap: 6px; padding: 11px 14px;
+    border-bottom: 1px solid var(--line-2, rgba(154,52,18,.14));
+  }
+  .lw-mock-bar span { width: 10px; height: 10px; border-radius: 999px; background: #fca5a5; }
+  .lw-mock-bar span:nth-child(2) { background: #fcd34d; }
+  .lw-mock-bar span:nth-child(3) { background: #86efac; }
+  .lw-mock-bar em {
+    font-style: normal; margin-left: 8px; flex: 1; text-align: center;
+    font-size: 12.5px; font-weight: 700; color: var(--text-2);
+    background: var(--dim); border-radius: 999px; padding: 4px 12px;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
+  .lw-mock-foto { position: relative; border-radius: 0 0 20px 20px; overflow: hidden; background: linear-gradient(140deg, #ffedd5, #fed7aa 55%, #fdba74); }
+  .lw-mock-foto img {
+    display: block; width: 100%; height: auto; aspect-ratio: 16/7.8; object-fit: cover;
+  }
+  .lw-mock-foto figcaption {
+    position: absolute; inset: auto 0 0; padding: 34px 18px 14px; color: #fff;
+    background: linear-gradient(transparent, rgba(43,22,8,.82));
+    display: flex; flex-direction: column; gap: 2px;
+  }
+  .lw-mock-foto figcaption strong { font-size: 16px; line-height: 1.35; }
+  .lw-mock-foto figcaption small { font-size: 12.5px; font-weight: 700; color: #ffe3cc; }
+  .lw-float-stat {
+    position: absolute; left: -14px; bottom: 54px; z-index: 2;
+    background: var(--card); border-radius: 16px; padding: 10px 16px;
+    box-shadow: 0 16px 36px rgba(154,52,18,.28); display: flex; flex-direction: column;
+    animation: floaty 5s ease-in-out infinite;
+  }
+  html[data-theme="dark"] .lw-float-stat { box-shadow: 0 16px 36px rgba(0,0,0,.55); }
+  .lw-float-stat strong { font-size: 24px; line-height: 1.1; color: var(--orange); }
+  .lw-float-stat small { font-size: 11.5px; font-weight: 800; color: var(--text-2); }
+  .lw-float-wa {
+    position: absolute; right: -10px; top: 52px; z-index: 2;
+    background: #15803d; color: #fff; font-size: 12.5px; font-weight: 800;
+    border-radius: 999px; padding: 8px 14px; box-shadow: 0 14px 30px rgba(21,128,61,.4);
+    animation: floaty 6s ease-in-out infinite reverse;
+  }
+  .lw-visual .lw-panel { padding: 16px 20px; }
+  .lw-visual .lw-panel h2 { font-size: 21px; margin-top: 5px; }
+
+  /* ── Strip angka + perbandingan ── */
+  .lw-stats {
+    display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; margin-bottom: 26px;
+  }
+  .lw-stat {
+    background: var(--card); border-radius: 16px; padding: 16px 18px; text-align: center;
+    box-shadow: 0 10px 30px rgba(154,52,18,.1);
+  }
+  html[data-theme="dark"] .lw-stat { box-shadow: 0 12px 32px rgba(0,0,0,.35); }
+  .lw-stat strong { display: block; font-size: clamp(22px,3vw,30px); line-height: 1.1; color: var(--orange); }
+  .lw-stat small { font-size: 12.5px; font-weight: 800; color: var(--text-2); }
+  .lw-banding {
+    display: grid; grid-template-columns: 1fr auto 1.08fr; gap: 14px; align-items: stretch;
+  }
+  .lw-vs { border-radius: 20px; padding: clamp(20px,3vw,28px); }
+  .lw-vs h3 { font-size: 20px; line-height: 1.3; }
+  .lw-vs ul { list-style: none; margin-top: 16px; display: grid; gap: 12px; }
+  .lw-vs li { display: flex; gap: 11px; align-items: flex-start; font-size: 14.5px; line-height: 1.5; font-weight: 600; }
+  .lw-vs li::before {
+    flex: 0 0 auto; width: 24px; height: 24px; border-radius: 999px;
+    display: grid; place-items: center; font-size: 13px; font-weight: 800; line-height: 1;
+  }
+  .lw-vs-tanpa { background: var(--dim); color: var(--text-2); }
+  .lw-vs-tanpa h3 { color: var(--text-2); }
+  .lw-vs-tanpa li::before { content: '✕'; background: #fecaca; color: #b91c1c; }
+  html[data-theme="dark"] .lw-vs-tanpa li::before { background: #450a0a; color: #fca5a5; }
+  .lw-vs-dengan {
+    position: relative; color: #fff;
+    background: linear-gradient(150deg, #c2410c, #9a3412);
+    box-shadow: 0 22px 48px rgba(154,52,18,.35);
+  }
+  html[data-theme="dark"] .lw-vs-dengan {
+    background: linear-gradient(150deg, #d94a02, #9a3412);
+    box-shadow: 0 22px 48px rgba(0,0,0,.5);
+  }
+  .lw-vs-dengan h3 { color: #fff; }
+  .lw-vs-dengan li { color: #fff3e4; }
+  .lw-vs-dengan li::before {
+    content: '✓'; background: #fff; color: #c2410c;
+    box-shadow: 0 6px 14px rgba(0,0,0,.28);
+  }
+  .lw-vs-dengan .lw-btn { margin-top: 20px; background: #fff; color: #c2410c; }
+  .lw-vs-badge {
+    display: inline-block; margin-bottom: 12px; background: #fff; color: #9a3412;
+    font-size: 11.5px; font-weight: 800; letter-spacing: .04em; text-transform: uppercase;
+    border-radius: 999px; padding: 5px 12px; line-height: 1.4;
+    box-shadow: 0 8px 18px rgba(0,0,0,.25);
+  }
+  .lw-vs-tengah {
+    align-self: center; width: 46px; height: 46px; border-radius: 999px;
+    display: grid; place-items: center; background: var(--card); color: var(--orange);
+    font-size: 14px; font-weight: 800; box-shadow: 0 12px 28px rgba(154,52,18,.22);
+  }
+  html[data-theme="dark"] .lw-vs-tengah { box-shadow: 0 12px 28px rgba(0,0,0,.5); }
+
+  /* ── CTA nempel HP ── */
+  .lw-sticky { display: none; }
+  @media (max-width: 760px) {
+    .lw-sticky {
+      display: flex; align-items: center; justify-content: space-between; gap: 12px;
+      position: fixed; left: 12px; right: 12px; z-index: 60;
+      bottom: calc(var(--tabbar-h, 64px) + var(--bottom-padding, 0px) + 10px);
+      background: var(--card); border-radius: 18px; padding: 10px 10px 10px 16px;
+      box-shadow: 0 18px 42px rgba(154,52,18,.32);
+      transform: translateY(140%); opacity: 0; pointer-events: none;
+      transition: transform .3s ease, opacity .3s ease;
+    }
+    html[data-theme="dark"] .lw-sticky { box-shadow: 0 18px 42px rgba(0,0,0,.6); }
+    .lw-sticky.tampil { transform: translateY(0); opacity: 1; pointer-events: auto; }
+    .lw-sticky strong { display: block; font-size: 14.5px; line-height: 1.3; color: var(--heading); }
+    .lw-sticky small { font-size: 12px; font-weight: 700; color: var(--text-2); }
+    .lw-sticky-btn {
+      flex: 0 0 auto; height: 46px; padding: 0 20px; border-radius: 999px;
+      text-transform: none; letter-spacing: 0; font-size: 14px;
+    }
+    .lw-float-stat { left: 10px; bottom: 64px; padding: 8px 13px; }
+    .lw-float-stat strong { font-size: 20px; }
+    .lw-float-wa { right: 10px; }
+    .lw-stats { grid-template-columns: repeat(2, 1fr); }
+    .lw-banding { grid-template-columns: 1fr; }
+    .lw-vs-tengah { justify-self: center; margin: -4px 0; }
+    .lw-panel ul { grid-template-columns: 1fr; }
+  }
+
+  @media (max-width: 1023px) {
+    .lw-grid-4 { grid-template-columns: repeat(2, 1fr); }
+    .lw-grid-3 { grid-template-columns: repeat(2, 1fr); }
+  }
+  @media (max-width: 860px) {
+    .lw-hero-grid { grid-template-columns: 1fr; }
+  }
+  @media (max-width: 560px) {
+    .lw-grid-3, .lw-grid-4 { grid-template-columns: 1fr; }
+    .lw-hero-cta .lw-btn { flex: 1 1 auto; }
+  }
+  /* ── Dua grid bukti: kiri capture gede, kanan kartu proyek landscape ── */
+  .lw-dua-grid {
+    display: grid; grid-template-columns: 1.15fr .85fr;
+    gap: clamp(18px, 2.6vw, 30px); align-items: stretch;
+  }
+  .lw-dua-grid.lw-dua-satu { grid-template-columns: 1fr; }
+  .lw-dua-kiri, .lw-dua-kanan {
+    min-width: 0; min-height: 0;
+    display: flex; flex-direction: column;
+  }
+  .lw-dua-kanan { position: relative; }
+  .lw-dua-judul {
+    display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap;
+    font-size: 16px; line-height: 1.35; color: var(--heading);
+    height: 22px; margin-bottom: 13px; flex: 0 0 auto;
+  }
+  /* Tinggi area kartu kanan presisi sama galeri kiri: galeri kiri
+     yang menentukan tinggi baris, daftar kartu mengisi sisa kolom
+     kanan persis (atas sejajar galeri, bawah sejajar galeri) dan
+     digeser ke bawah bila kartunya lebih banyak. */
+  .lw-dua-kiri :global(.pd-galeri) {
+    flex: 1; min-height: 0; display: flex; flex-direction: column;
+  }
+  .lw-dua-kiri :global(.pd-galeri-grid) {
+    flex: 1; min-height: 0; grid-auto-rows: 1fr;
+  }
+  .lw-dua-kiri :global(.pd-galeri-item) { min-height: 0; }
+  .lw-dua-kiri :global(.pd-galeri-item img) { height: 100%; }
+  .lw-dua-judul span { font-size: 12.5px; font-weight: 700; color: var(--text-2); }
+  /* Kartu proyek selesai: landscape memanjang horizontal,
+     foto kiri + teks kanan, satu kolom bertumpuk. */
+  .lw-kartu-landscape {
+    display: grid; grid-template-columns: 1fr; gap: 12px;
+    /* Kartu membagi tinggi area sama rata; bila layar sempit dan
+       isi kartu tidak muat, area kartu digeser ke bawah. */
+    grid-auto-rows: minmax(min-content, 1fr);
+    position: absolute; top: 35px; right: 0; bottom: 0; left: 0;
+    overflow-y: auto; overscroll-behavior-y: contain;
+    scroll-snap-type: y proximity; padding: 2px 6px 2px 2px;
+    scrollbar-width: thin; scrollbar-color: rgba(194, 65, 12, .45) transparent;
+  }
+  .lw-kartu-landscape :global(.kp-card) { scroll-snap-align: start; }
+  /* Tanpa capture: kartu landscape dua kolom, tinggi alami. */
+  .lw-dua-satu .lw-kartu-landscape {
+    position: static; overflow: visible;
+    grid-template-columns: repeat(2, 1fr); padding: 0;
+  }
+  .lw-kartu-landscape :global(.kp-card) { flex-direction: row; align-items: stretch; }
+  .lw-kartu-landscape :global(.kp-thumb) { flex: 0 0 38%; min-width: 0; }
+  .lw-kartu-landscape :global(.kp-thumb img) {
+    height: 100%; min-height: 0; aspect-ratio: auto;
+  }
+  .lw-kartu-landscape :global(.kp-city) { left: 8px; bottom: 8px; padding: 3px 8px; }
+  .lw-kartu-landscape :global(.kp-body) {
+    padding: 9px 13px 10px; gap: 2px; justify-content: center; min-width: 0;
+  }
+  /* Tag kategori sama semua di sini; judul satu baris supaya enam
+     kartu pas mengisi tinggi galeri tanpa terpotong. */
+  .lw-kartu-landscape :global(.kp-tag) { display: none; }
+  .lw-kartu-landscape :global(.kp-title) { font-size: 14px; -webkit-line-clamp: 1; }
+  .lw-kartu-landscape :global(.kp-desc) { display: none; }
+  .lw-kartu-landscape :global(.kp-more) { margin-top: 1px; padding-top: 0; font-size: 12.5px; }
+  /* HP: bertumpuk, capture + kartu sama-sama swipe menyamping snap */
+  @media (max-width: 860px) {
+    .lw-dua-grid { grid-template-columns: 1fr; }
+    .lw-dua-judul { height: auto; }
+    .lw-kartu-landscape, .lw-dua-satu .lw-kartu-landscape {
+      position: static; overflow: visible; padding: 0;
+      grid-template-columns: 1fr;
+    }
+  }
+  @media (max-width: 760px) {
+    .lw-kartu-landscape {
+      display: flex; gap: 14px;
+      overflow-x: auto; overscroll-behavior-x: contain;
+      scroll-snap-type: x mandatory; scroll-padding-left: 18px;
+      margin: 0 -18px; padding: 4px 18px 18px;
+      scrollbar-width: none;
+    }
+    .lw-kartu-landscape::-webkit-scrollbar { display: none; }
+    .lw-kartu-landscape :global(.kp-card) {
+      flex: 0 0 min(86vw, 340px);
+      scroll-snap-align: start;
+    }
+    .lw-kartu-landscape :global(.kp-thumb) { flex-basis: 36%; }
+    .lw-kartu-landscape :global(.kp-thumb img) { min-height: 96px; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .lw-hero .anim-fade { animation: none; opacity: 1; }
+    .lw-btn-utama, .lw-dot, .lw-float-stat, .lw-float-wa { animation: none; }
+    .lw-sticky { transition: none; }
+  }
+
+  /* ── Panel dijual terpisah (mis. Google Bisnis) ── */
+  .lw-terpisah {
+    display: grid; grid-template-columns: 1.1fr .9fr;
+    gap: clamp(18px, 3vw, 36px); align-items: center;
+    background: var(--card); border-radius: 20px;
+    padding: clamp(20px, 3vw, 30px);
+    box-shadow: 0 14px 38px rgba(154, 52, 18, .13);
+  }
+  html[data-theme="dark"] .lw-terpisah { box-shadow: 0 14px 38px rgba(0, 0, 0, .42); }
+  .lw-terpisah-badge {
+    display: inline-block; background: var(--dim); color: var(--orange);
+    font-size: 11.5px; font-weight: 800; letter-spacing: 0.04em;
+    text-transform: uppercase; line-height: 1.4;
+    padding: 5px 12px; border-radius: 999px;
+    box-shadow: 0 6px 14px rgba(154, 52, 18, .12);
+  }
+  html[data-theme="dark"] .lw-terpisah-badge { box-shadow: 0 6px 14px rgba(0, 0, 0, .35); }
+  .lw-terpisah-copy h2 {
+    margin-top: 12px; font-size: clamp(21px, 2.6vw, 27px);
+    line-height: 1.25; color: var(--heading);
+  }
+  .lw-terpisah-copy p {
+    margin-top: 9px; color: var(--text-2);
+    font-size: 14.5px; line-height: 1.55; max-width: 560px;
+  }
+  .lw-terpisah-copy .lw-btn { margin-top: 16px; }
+  .lw-terpisah-items {
+    list-style: none; display: grid; gap: 12px;
+    background: var(--dim); border-radius: 16px; padding: 18px 20px;
+  }
+  .lw-terpisah-items li {
+    display: flex; align-items: flex-start; gap: 11px;
+    font-size: 14px; font-weight: 700; line-height: 1.45; color: var(--heading);
+  }
+  .lw-terpisah-items li::before {
+    content: '✓'; flex: 0 0 auto;
+    width: 24px; height: 24px; border-radius: 999px;
+    display: grid; place-items: center;
+    background: #fff; color: #c2410c;
+    font-size: 13px; font-weight: 800; line-height: 1;
+    box-shadow: 0 6px 14px rgba(154, 52, 18, .22);
+  }
+  html[data-theme="dark"] .lw-terpisah-items li::before {
+    background: #d94a02; color: #fff;
+    box-shadow: 0 6px 14px rgba(0, 0, 0, .4);
+  }
+  @media (max-width: 860px) {
+    .lw-terpisah { grid-template-columns: 1fr; }
+  }
+</style>

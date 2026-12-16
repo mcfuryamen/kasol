@@ -1,0 +1,115 @@
+---
+/**
+ * PaginasiArtikel — komponen VISUAL navigasi halaman daftar artikel.
+ * Maks 12 kartu per halaman (MAKS_ARTIKEL_PER_HALAMAN, logic/artikel.ts);
+ * nomor halaman dirender ulang di sana saat filter/halaman berubah,
+ * jadi gaya tombol nomor memakai selektor :global. Pola sama dengan
+ * Paginasi portofolio, aksen oranye artikel.
+ */
+import { MAKS_ARTIKEL_PER_HALAMAN } from '../logic/artikel';
+import { daftarNomorHalaman, hitungPaginasi } from '../logic/portofolio';
+
+interface Props {
+  /** Jumlah artikel pada filter awal (Semua). */
+  total: number;
+}
+const { total } = Astro.props;
+const awal = hitungPaginasi(total, 1, MAKS_ARTIKEL_PER_HALAMAN);
+const nomorAwal = daftarNomorHalaman(awal.totalHalaman, awal.halaman);
+---
+<nav
+  class="art-paginasi"
+  aria-label="Paginasi artikel"
+  data-i18n-aria="art.paginasiAria"
+  data-art-paginasi
+  hidden={awal.totalHalaman <= 1}
+>
+  <p class="art-page-info" data-art-page-info aria-live="polite">
+    {total > 0 && `Menampilkan ${awal.mulai + 1}–${awal.akhir} dari ${total} artikel`}
+  </p>
+  <div class="art-page-kontrol">
+    <button type="button" class="art-page-nav" data-art-page-prev disabled={awal.halaman <= 1}>
+      <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg>
+      <span data-i18n="art.prev">Sebelumnya</span>
+    </button>
+    <div class="art-page-nomor" data-art-page-nomor>
+      {nomorAwal.map((n) =>
+        n === '…' ? (
+          <span class="art-page-elipsis" aria-hidden="true">…</span>
+        ) : (
+          <button
+            type="button"
+            class:list={['art-page-btn', { aktif: n === awal.halaman }]}
+            aria-label={`Halaman ${n}`}
+            aria-current={n === awal.halaman ? 'page' : undefined}
+          >
+            {n}
+          </button>
+        ),
+      )}
+    </div>
+    <button type="button" class="art-page-nav" data-art-page-next disabled={awal.halaman >= awal.totalHalaman}>
+      <span data-i18n="art.next">Berikutnya</span>
+      <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg>
+    </button>
+  </div>
+</nav>
+
+<style>
+  /* :global karena tombol nomor dirender ulang logic saat filter berubah. */
+  :global(.art-paginasi) {
+    display: flex; align-items: center; justify-content: space-between;
+    gap: 14px 20px; flex-wrap: wrap;
+    margin-top: clamp(22px, 3.2vw, 32px);
+  }
+  :global(.art-paginasi[hidden]) { display: none; }
+  :global(.art-page-info) {
+    color: var(--text-2); font-size: 13.5px; font-weight: 600; line-height: 1.5;
+  }
+  :global(.art-page-kontrol) {
+    display: flex; align-items: center; gap: 9px; flex-wrap: wrap;
+  }
+  :global(.art-page-nomor) { display: flex; align-items: center; gap: 7px; flex-wrap: wrap; }
+  :global(.art-page-nav),
+  :global(.art-page-btn) {
+    display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+    height: 42px; border: none; border-radius: 999px; cursor: pointer;
+    background: var(--card); color: var(--text);
+    font: inherit; font-size: 13.5px; font-weight: 700; line-height: 1.3;
+    box-shadow: 0 8px 22px rgba(154, 52, 18, .1);
+    transition: background .2s ease, color .2s ease, transform .2s ease, opacity .2s ease;
+  }
+  :global(html[data-theme="dark"] .art-page-nav),
+  :global(html[data-theme="dark"] .art-page-btn) {
+    box-shadow: 0 8px 22px rgba(0, 0, 0, .35);
+  }
+  :global(.art-page-nav) { padding: 0 17px; }
+  :global(.art-page-btn) { min-width: 42px; padding: 0 10px; }
+  :global(.art-page-nav:hover:not(:disabled)),
+  :global(.art-page-btn:hover:not(.aktif)) {
+    transform: translateY(-1px); color: var(--orange);
+  }
+  :global(.art-page-btn.aktif) {
+    background: linear-gradient(135deg, #c2410c, #9a3412); color: #fff; cursor: default;
+  }
+  :global(html[data-theme="dark"] .art-page-btn.aktif) {
+    background: linear-gradient(135deg, #d94a02, #9a3412);
+  }
+  :global(.art-page-nav:disabled) { opacity: .42; cursor: not-allowed; box-shadow: none; }
+  :global(.art-page-nav:focus-visible),
+  :global(.art-page-btn:focus-visible) {
+    outline: 2px solid var(--orange); outline-offset: 2px;
+  }
+  :global(.art-page-elipsis) {
+    color: var(--text-2); font-weight: 800; padding: 0 2px; line-height: 1.4;
+  }
+  @media (max-width: 640px) {
+    :global(.art-paginasi) { flex-direction: column; justify-content: center; text-align: center; }
+    :global(.art-page-kontrol) { justify-content: center; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    :global(.art-page-nav), :global(.art-page-btn) { transition: none; }
+    :global(.art-page-nav:hover:not(:disabled)),
+    :global(.art-page-btn:hover:not(.aktif)) { transform: none; }
+  }
+</style>

@@ -1,0 +1,692 @@
+---
+/**
+ * /hardware — Semua Mesin Kasir (rombak padat dua tema).
+ * Data hardware: Supabase site_content koleksi `hardware` dari
+ * Control (build + disegarkan saat dibuka, logic/segarkan-
+ * hardware.ts). Server gagal = katalog kosong jujur, tidak
+ * memakai daftar harga lama. Visual halaman ini saja; interaksi
+ * (filter/cari/urut/modal/galeri) di logic/mesin-kasir.ts.
+ * Bahasa Inggris: kunci hw.* di i18n/dictionary.ts; nama,
+ * deskripsi, dan spesifikasi mesin tetap teks database.
+ */
+import Base from '../layouts/Base.astro';
+import KartuProyek from '../components/KartuProyek.astro';
+import KartuCtaLayanan from '../components/KartuCtaLayanan.astro';
+import { site, hardware, hwCategoryLabel, projects, formatRupiah } from '../data/portfolio';
+
+const title = 'Semua Mesin Kasir — POS Android, PC Touchscreen & Aksesoris | PT Mesin Kasir Solo';
+const description =
+  'Semua mesin kasir PT Mesin Kasir Solo: POS Android, PC touchscreen, printer thermal, scanner, dan cash drawer. Harga jelas, kirim se-Indonesia, konsultasi paket gratis via WhatsApp.';
+
+const wa = (text: string) => `https://wa.me/${site.whatsapp}?text=${encodeURIComponent(text)}`;
+const waOrder = (n: string) => wa(`Halo, saya mau tanya *${n}*. Info stok dan ongkir ke lokasi saya.`);
+const waBuy = (n: string) => wa(`Halo, saya mau pesan *${n}*. Info total harga + ongkir ke lokasi saya.`);
+const waNego = (n: string) => wa(`Halo, saya minat *${n}*. Harga terbaiknya berapa?`);
+
+const physical = projects.filter((p) => p.category === 'PHYSICAL').slice(0, 3);
+const hargaMulai = hardware.length ? Math.min(...hardware.map((p) => p.price)) : 0;
+
+const FILTERS = [
+  { key: 'ALL', label: 'Semua' },
+  { key: 'ANDROID', label: 'POS Android' },
+  { key: 'PC', label: 'Desktop PC' },
+  { key: 'PERIPHERALS', label: 'Aksesoris' },
+];
+const jumlahKategori = (key: string) =>
+  key === 'ALL' ? hardware.length : hardware.filter((p) => p.category === key).length;
+
+const PANDUAN = [
+  {
+    key: 'ANDROID',
+    kunci: 'android',
+    judul: 'Warung, kafe & booth',
+    desc: 'POS Android ringkas, printer nempel, transaksi cepat di meja kecil.',
+  },
+  {
+    key: 'PC',
+    kunci: 'pc',
+    judul: 'Minimarket & toko ramai',
+    desc: 'PC touchscreen layar besar buat kasir yang nyala seharian.',
+  },
+  {
+    key: 'PERIPHERALS',
+    kunci: 'periph',
+    judul: 'Melengkapi kasir lama',
+    desc: 'Printer thermal, scanner barcode, dan cash drawer baja.',
+  },
+];
+
+// JSON-LD ItemList > Product (pola /shop kasol-v2)
+const jsonLd = {
+  '@context': 'https://schema.org',
+  '@type': 'ItemList',
+  name: 'Semua Mesin Kasir — PT Mesin Kasir Solo',
+  itemListElement: hardware.map((p, i) => ({
+    '@type': 'ListItem',
+    position: i + 1,
+    item: {
+      '@type': 'Product',
+      name: p.name,
+      description: p.desc,
+      image: p.image,
+      sku: `MKS-SKU-${p.id}`,
+      brand: { '@type': 'Brand', name: 'PT Mesin Kasir Solo' },
+      offers: {
+        '@type': 'Offer',
+        price: p.price,
+        priceCurrency: 'IDR',
+        itemCondition: 'https://schema.org/NewCondition',
+      },
+    },
+  })),
+};
+---
+<Base title={title} description={description}>
+  {/* ============ HERO PADAT ============ */}
+  <section class="mk-hero">
+    <div class="hero-bg" aria-hidden="true">
+      <div class="orb-1"></div>
+      <div class="grid-lines"></div>
+    </div>
+    <div class="container">
+      <nav class="mk-crumbs" aria-label="Breadcrumb">
+        <a href="/" data-i18n="hw.crumbHome">Beranda</a>
+        <span aria-hidden="true">/</span>
+        <span data-i18n="hw.crumbMesin">Mesin Kasir</span>
+        <span aria-hidden="true">/</span>
+        <em aria-current="page" data-i18n="hw.crumbSemua">Semua Mesin Kasir</em>
+      </nav>
+      <div class="mk-hero-grid">
+        <div class="mk-hero-copy">
+          <span class="kicker-pill anim-fade" data-i18n="hw.kicker">Katalog mesin kasir</span>
+          <h1 class="anim-fade anim-d1" data-i18n="hw.title">Semua <span class="accent">Mesin Kasir</span></h1>
+          <p class="mk-hero-sub anim-fade anim-d2" data-i18n="hw.sub">
+            POS Android, PC touchscreen, sampai printer dan scanner — semua mesin
+            kasir kami dalam satu halaman. Harga jelas, tinggal pilih yang pas
+            buat usahamu, pesan langsung via WhatsApp.
+          </p>
+          <div class="mk-trust anim-fade anim-d3">
+            <span><svg xmlns="http://www.w3.org/2000/svg" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 18V6a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v11a1 1 0 0 0 1 1h2"/><path d="M15 18h-5"/><path d="M15 8h4l3 5v4a1 1 0 0 1-1 1h-2"/><circle cx="7" cy="18" r="2"/><circle cx="17" cy="18" r="2"/></svg><span data-i18n="hw.trustKirim">Kirim se-Indonesia</span></span>
+            <span><svg xmlns="http://www.w3.org/2000/svg" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/></svg><span data-i18n="hw.trustSupport">Support WhatsApp</span></span>
+            <span><svg xmlns="http://www.w3.org/2000/svg" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="m9 12 2 2 4-4"/></svg><span data-i18n="hw.trustKonsultasi">Konsultasi paket gratis</span></span>
+          </div>
+        </div>
+        {hardware.length > 0 && (
+          <aside class="mk-panel anim-fade anim-d2" aria-label="Ringkasan katalog">
+            <p class="mk-panel-title" data-i18n="hw.panelTitle">Ringkasan katalog</p>
+            <div class="mk-panel-angka">
+              <div><b data-hw-total>{hardware.length}</b><small data-i18n="hw.panelTotal">mesin &amp; aksesoris</small></div>
+              <div><b data-hw-min>{formatRupiah(hargaMulai)}</b><small data-i18n="hw.panelMulai">harga mulai dari</small></div>
+            </div>
+            <div class="mk-panel-kategori">
+              {FILTERS.slice(1).map((f) => (
+                <button type="button" data-hw-guide={f.key}>
+                  <span data-i18n={`hw.filter.${f.key}`}>{f.label}</span>
+                  <b data-hw-count={f.key}>{jumlahKategori(f.key)}</b>
+                </button>
+              ))}
+            </div>
+          </aside>
+        )}
+      </div>
+    </div>
+  </section>
+
+  {/* ============ KATALOG ============ */}
+  <section class="block dense mk-katalog" id="katalog" data-wa-number={site.whatsapp}>
+    <div class="container">
+      <div class="hw-toolbar">
+        <div class="hw-filter" role="tablist" aria-label="Filter kategori mesin kasir">
+          {FILTERS.map((f, i) => (
+            <button
+              type="button"
+              class={`hw-chip${i === 0 ? ' active' : ''}`}
+              data-hw-filter={f.key}
+              role="tab"
+              aria-selected={i === 0 ? 'true' : 'false'}
+            >
+              <span data-i18n={`hw.filter.${f.key}`}>{f.label}</span>
+              <b data-hw-count={f.key}>{jumlahKategori(f.key)}</b>
+            </button>
+          ))}
+        </div>
+        <div class="hw-tools">
+          <label class="hw-search">
+            <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg>
+            <input
+              id="hwSearch"
+              type="search"
+              placeholder="Cari mesin…"
+              data-i18n-ph="hw.searchPh"
+              data-i18n-aria="hw.searchAria"
+              aria-label="Cari mesin kasir"
+              autocomplete="off"
+            />
+          </label>
+          <div class="hw-sort" role="group" aria-label="Urutkan harga">
+            <button type="button" data-hw-sort="murah" aria-pressed="false"><span data-i18n="hw.sortMurah">Termurah</span></button>
+            <button type="button" data-hw-sort="mahal" aria-pressed="false"><span data-i18n="hw.sortMahal">Termahal</span></button>
+          </div>
+        </div>
+      </div>
+      <p class="hw-count" id="hwCount" aria-live="polite"></p>
+
+      <div class="hw-grid" id="hwGrid">
+        {hardware.map((p, i) => (
+          <article
+            class="hw-card"
+            data-cat={p.category}
+            data-index={i}
+            data-price={p.price}
+            data-search={`${p.name} ${p.desc} ${p.specs.join(' ')}`.toLowerCase()}
+            id={`p${p.id}`}
+          >
+            <button type="button" class="hw-thumb" data-open={`hw-detail-${p.id}`} aria-label={`Detail ${p.name}`}>
+              <img data-hw-img src={p.image} alt={p.name} loading="lazy" width="800" height="450" />
+              <span class="hw-tag" data-hw-tag hidden={!p.tag}>{p.tag}</span>
+            </button>
+            <div class="hw-body">
+              <span class="hw-cat" data-hw-cat data-i18n={`hw.filter.${p.category}`}>{hwCategoryLabel[p.category] || p.category}</span>
+              <h3 data-hw-name>{p.name}</h3>
+              <p class="hw-price" data-hw-price>{formatRupiah(p.price)}</p>
+              <p class="hw-desc" data-hw-desc>{p.desc}</p>
+              <ul class="hw-specs" data-hw-specs>
+                {p.specs.slice(0, 3).map((s) => <li class="hw-spec-chip">{s}</li>)}
+              </ul>
+              <div class="hw-actions">
+                <button type="button" class="btn btn-outline hw-btn" data-open={`hw-detail-${p.id}`} aria-label={`Detail ${p.name}`}>
+                  <span data-i18n="hw.more">Detail</span>
+                </button>
+                <a class="btn btn-primary hw-btn hw-btn-wa" data-hw-wa="order" href={waOrder(p.name)} target="_blank" rel="noopener">
+                  <span data-i18n="hw.order">Pesan via WA</span><span class="shine"></span>
+                </a>
+              </div>
+            </div>
+          </article>
+        ))}
+      </div>
+      {hardware.length === 0 ? (
+        <p class="hw-empty" data-i18n="hw.kosong">Katalog mesin belum bisa dimuat. Coba muat ulang halaman ini.</p>
+      ) : (
+        <p class="hw-empty" id="hwEmpty" hidden data-i18n="hw.empty">Tidak ada mesin yang cocok. Coba kata kunci atau kategori lain.</p>
+      )}
+
+      {/* ============ PANDUAN PILIH ============ */}
+      {hardware.length > 0 && (
+        <div class="mk-panduan">
+          <div class="dense-head">
+            <div>
+              <span class="dense-kicker" data-i18n="hw.guideKicker">Bingung mulai dari mana?</span>
+              <h2 data-i18n="hw.guideTitle">Pilih sesuai cara usahamu jalan</h2>
+            </div>
+          </div>
+          <div class="mk-panduan-grid">
+            {PANDUAN.map((g) => (
+              <button type="button" class="mk-panduan-card" data-hw-guide={g.key}>
+                <span class="mk-panduan-cat" data-i18n={`hw.filter.${g.key}`}>{hwCategoryLabel[g.key as keyof typeof hwCategoryLabel]}</span>
+                <b data-i18n={`hw.guide.${g.kunci}.title`}>{g.judul}</b>
+                <span class="mk-panduan-desc" data-i18n={`hw.guide.${g.kunci}.desc`}>{g.desc}</span>
+                <span class="mk-panduan-cta" data-i18n="hw.guideCta">Lihat mesinnya →</span>
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
+    </div>
+  </section>
+
+  {/* ============ BUKTI LAPANGAN ============ */}
+  {physical.length > 0 && (
+    <section class="block dense">
+      <div class="container">
+        <div class="dense-head">
+          <div>
+            <span class="dense-kicker" data-i18n="hw.buktiKicker">Bukti lapangan</span>
+            <h2 data-i18n="hw.buktiTitle">Sudah terpasang &amp; <span class="hl">jalan.</span></h2>
+          </div>
+          <a class="dense-more" href="/portfolio" data-i18n="hw.buktiMore">Semua portofolio →</a>
+        </div>
+        <div class="mk-bukti-grid">
+          {physical.map((p) => <KartuProyek project={p} />)}
+        </div>
+      </div>
+    </section>
+  )}
+
+  {/* ============ CTA ============ */}
+  <section class="block dense">
+    <div class="container">
+      <KartuCtaLayanan
+        slotChip="Konsultasi paket gratis — dibantu founder langsung"
+        title="Bingung pilih mesin yang pas?"
+        sub="Ceritakan bentuk usahamu, kami bantu susun paket mesin + aplikasi yang pas. Tanpa kewajiban beli."
+        note="Harga di halaman ini harga mesinnya — ongkir dan kebutuhan tambahan dibahas terbuka sebelum kamu bayar."
+        button="Chat Founder"
+        href={wa('Halo, saya mau konsultasi paket mesin kasir buat usaha saya.')}
+        kunciSlot="hw.ctaSlot"
+        kunciTitle="hw.ctaTitle"
+        kunciSub="hw.ctaSub"
+        kunciNote="hw.ctaNote"
+        kunciButton="hw.ctaBtn"
+      />
+    </div>
+  </section>
+
+  {/* ============ MODAL DETAIL ============ */}
+  {hardware.map((p) => (
+    <div class="hw-modal" id={`hw-detail-${p.id}`} hidden role="dialog" aria-modal="true" aria-label={p.name}>
+      <div class="hw-modal-backdrop" data-close></div>
+      <div class="hw-modal-panel">
+        <button type="button" class="hw-modal-close" data-close data-i18n-aria="hw.close" aria-label="Tutup">&times;</button>
+        <div class="hw-modal-gallery">
+          <div class="hw-stage">
+            <img class="hw-stage-img" src={p.gallery[0] || p.image} alt={p.name} width="800" height="600" />
+            {/* Nama produk overlay pojok kiri atas foto, harga
+                overlay pojok kiri bawah foto. */}
+            <h2 class="hw-stage-name" data-hw-name>{p.name}</h2>
+            <p class="hw-stage-price"><span data-hw-price>{formatRupiah(p.price)}</span> <small data-i18n="hw.perUnit">per unit</small></p>
+            <button type="button" class="hw-nav hw-nav-prev" data-dir="-1" hidden={p.gallery.length < 2} data-i18n-aria="hw.prev" aria-label="Foto sebelumnya">‹</button>
+            <button type="button" class="hw-nav hw-nav-next" data-dir="1" hidden={p.gallery.length < 2} data-i18n-aria="hw.next" aria-label="Foto berikutnya">›</button>
+          </div>
+        </div>
+        <div class="hw-modal-info">
+          <div class="hw-modal-badges">
+            <span class="hw-cat" data-hw-cat data-i18n={`hw.filter.${p.category}`}>{hwCategoryLabel[p.category] || p.category}</span>
+            <span class="hw-modal-tag" data-hw-tag hidden={!p.tag}>{p.tag}</span>
+          </div>
+          <div class="hw-modal-block">
+            <h4 data-i18n="hw.worth">Kenapa cocok?</h4>
+            <p data-hw-review>{p.review}</p>
+          </div>
+          <div class="hw-modal-phys">
+            <div><h4 data-i18n="hw.weight">Berat</h4><p data-hw-weight>{p.weight}</p></div>
+            <div><h4 data-i18n="hw.dim">Dimensi</h4><p data-hw-dim>{p.dimensions}</p></div>
+          </div>
+          <div class="hw-modal-block">
+            <h4 data-i18n="hw.specs">Spesifikasi teknis</h4>
+            <ul data-hw-specs>{p.specs.map((s) => <li>{s}</li>)}</ul>
+          </div>
+          <div class="hw-modal-block">
+            <h4 data-i18n="hw.inbox">Isi paket</h4>
+            <ul data-hw-inbox>{p.inBox.map((s) => <li>{s}</li>)}</ul>
+          </div>
+        </div>
+        {/* Baris bawah satu band: thumbnail kecil kiri, tombol aksi
+            kanan sejajar thumbnail — tidak ada band footer kosong
+            terpisah; nama + harga overlay di foto. */}
+        <div class="hw-modal-bottom">
+          <div class="hw-thumbs" hidden={p.gallery.length < 2}>
+            {p.gallery.map((g, gi) => (
+              <button type="button" class={`hw-thumb-btn${gi === 0 ? ' active' : ''}`} data-src={g} aria-label={`Foto ${gi + 1}`}>
+                <img src={g} alt="" loading="lazy" width="120" height="90" />
+              </button>
+            ))}
+          </div>
+          <div class="hw-modal-actions">
+            <a class="btn btn-primary" data-hw-wa="buy" href={waBuy(p.name)} target="_blank" rel="noopener"><span data-i18n="hw.buy">Pesan Sekarang</span><span class="shine"></span></a>
+            <a class="btn btn-outline" data-hw-wa="nego" href={waNego(p.name)} target="_blank" rel="noopener"><span data-i18n="hw.nego">Tanya Harga Terbaik</span><span class="shine"></span></a>
+          </div>
+        </div>
+      </div>
+    </div>
+  ))}
+
+  <script type="application/ld+json" set:html={JSON.stringify(jsonLd)} />
+  <script>
+    import { pasangMesinKasir } from '../logic/mesin-kasir';
+    import { segarkanHardware } from '../logic/segarkan-hardware';
+    pasangMesinKasir();
+    segarkanHardware();
+  </script>
+</Base>
+
+<style>
+  /* ---- Hero padat ---- */
+  .mk-hero { position: relative; padding: calc(var(--header-h) + clamp(18px, 3vw, 34px)) 0 0; overflow: hidden; }
+  .mk-hero .container { position: relative; z-index: 1; }
+  .mk-crumbs { display: flex; flex-wrap: wrap; gap: 7px; align-items: center; font-size: 13px; color: var(--text-2); margin-bottom: 16px; }
+  .mk-crumbs a { color: var(--text-2); text-decoration: none; font-weight: 700; }
+  .mk-crumbs a:hover { color: var(--orange); }
+  .mk-crumbs em { font-style: normal; font-weight: 800; color: var(--orange); }
+  html[data-theme="dark"] .mk-crumbs em { color: #fdba74; }
+  .mk-hero-grid { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(270px, 1fr); gap: clamp(16px, 3vw, 36px); align-items: start; }
+  .mk-hero-copy h1 { font-size: clamp(34px, 5.4vw, 58px); line-height: 1.05; color: var(--heading); margin: 12px 0 10px; }
+  .mk-hero-copy h1 .accent { color: var(--orange); }
+  .mk-hero-sub { color: var(--text-2); font-size: clamp(14.5px, 1.8vw, 16.5px); line-height: 1.55; max-width: 620px; }
+  .mk-trust { display: flex; flex-wrap: wrap; gap: 8px 20px; margin-top: 16px; }
+  .mk-trust > span { display: inline-flex; align-items: center; gap: 8px; font-size: 13.5px; font-weight: 700; color: var(--text); }
+  .mk-trust svg { color: var(--orange); flex: 0 0 auto; }
+  html[data-theme="dark"] .mk-trust svg { color: #fdba74; }
+
+  .mk-panel { background: var(--card); border: 1px solid var(--line); border-radius: 18px; padding: 16px 18px; box-shadow: var(--shadow-card); }
+  .mk-panel-title { font-size: 11.5px; font-weight: 800; letter-spacing: 0.04em; text-transform: uppercase; color: var(--orange); margin-bottom: 12px; }
+  html[data-theme="dark"] .mk-panel-title { color: #fdba74; }
+  .mk-panel-angka { display: grid; grid-template-columns: 1fr 1.4fr; gap: 12px; padding-bottom: 13px; border-bottom: 1px solid var(--line); }
+  .mk-panel-angka b { display: block; font-family: var(--font-display); font-size: clamp(20px, 2.6vw, 27px); color: var(--heading); line-height: 1.15; }
+  .mk-panel-angka small { color: var(--text-2); font-size: 12.5px; font-weight: 600; }
+  .mk-panel-kategori { display: flex; flex-direction: column; margin-top: 6px; }
+  .mk-panel-kategori button {
+    display: flex; align-items: center; justify-content: space-between; gap: 10px;
+    background: none; border: none; cursor: pointer; padding: 9px 2px;
+    font-family: var(--font-body); font-size: 14px; font-weight: 700; color: var(--text);
+    border-bottom: 1px solid var(--line); text-align: left;
+  }
+  .mk-panel-kategori button:last-child { border-bottom: none; }
+  .mk-panel-kategori button:hover { color: var(--orange); }
+  .mk-panel-kategori b {
+    font-size: 12px; background: var(--surface-soft); color: var(--orange);
+    border-radius: 999px; padding: 2px 9px;
+  }
+  html[data-theme="dark"] .mk-panel-kategori b { color: #fdba74; }
+
+  /* ---- Toolbar filter/cari/urut ---- */
+  .mk-katalog { scroll-margin-top: calc(var(--header-h) + 8px); }
+  .hw-toolbar {
+    position: sticky; top: calc(var(--header-h) + 8px); z-index: 40;
+    display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px;
+    background: var(--header-bg); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
+    border: 1px solid var(--line); border-radius: 16px; padding: 10px 12px;
+  }
+  .hw-filter { display: flex; flex-wrap: wrap; gap: 8px; }
+  .hw-chip {
+    display: inline-flex; align-items: center; gap: 7px;
+    background: var(--card); border: 1px solid var(--line-2); color: var(--text-2);
+    border-radius: 999px; padding: 8px 14px; cursor: pointer;
+    font-family: var(--font-body); font-size: 12.5px; font-weight: 800;
+    transition: border-color .18s ease, background .18s ease, color .18s ease;
+  }
+  .hw-chip b { font-size: 11.5px; background: var(--surface-soft); color: var(--orange); border-radius: 999px; padding: 1px 8px; }
+  html[data-theme="dark"] .hw-chip b { color: #fdba74; }
+  .hw-chip:hover { border-color: var(--orange); color: var(--heading); }
+  .hw-chip.active { background: var(--orange); border-color: var(--orange); color: #fff; box-shadow: var(--shadow-neon); }
+  .hw-chip.active b { background: rgba(255, 255, 255, .22); color: #fff; }
+  .hw-tools { display: flex; flex-wrap: wrap; gap: 8px; margin-left: auto; }
+  .hw-search {
+    display: inline-flex; align-items: center; gap: 8px;
+    background: var(--card); border: 1px solid var(--line-2); border-radius: 999px;
+    padding: 0 14px; height: 38px; color: var(--text-3);
+  }
+  .hw-search:focus-within { border-color: var(--orange); color: var(--orange); }
+  .hw-search input {
+    border: none; background: none; outline: none; width: 190px;
+    font-family: var(--font-body); font-size: 13.5px; color: var(--text);
+  }
+  .hw-search input::placeholder { color: var(--text-3); }
+  .hw-sort { display: inline-flex; background: var(--card); border: 1px solid var(--line-2); border-radius: 999px; padding: 3px; }
+  .hw-sort button {
+    border: none; background: none; cursor: pointer; border-radius: 999px;
+    padding: 6px 13px; font-family: var(--font-body); font-size: 12.5px; font-weight: 800; color: var(--text-2);
+  }
+  .hw-sort button.active { background: var(--orange); color: #fff; }
+  .hw-chip:focus-visible, .hw-sort button:focus-visible,
+  .mk-panel-kategori button:focus-visible, .mk-panduan-card:focus-visible,
+  .hw-thumb:focus-visible, .hw-modal-close:focus-visible, .hw-nav:focus-visible,
+  .hw-thumb-btn:focus-visible {
+    outline: 3px solid var(--orange); outline-offset: 2px;
+  }
+  html[data-theme="dark"] .hw-chip:focus-visible,
+  html[data-theme="dark"] .hw-sort button:focus-visible,
+  html[data-theme="dark"] .mk-panel-kategori button:focus-visible,
+  html[data-theme="dark"] .mk-panduan-card:focus-visible,
+  html[data-theme="dark"] .hw-thumb:focus-visible,
+  html[data-theme="dark"] .hw-modal-close:focus-visible,
+  html[data-theme="dark"] .hw-nav:focus-visible,
+  html[data-theme="dark"] .hw-thumb-btn:focus-visible {
+    outline-color: #fdba74;
+  }
+  .hw-count { color: var(--text-2); font-size: 13px; font-weight: 600; margin: 12px 2px 0; }
+
+  /* ---- Grid & kartu mesin ---- */
+  .hw-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; margin-top: 12px; }
+  .hw-card {
+    display: flex; flex-direction: column; min-width: 0;
+    background: var(--card); border: 1px solid var(--line); border-radius: 18px;
+    overflow: hidden; box-shadow: var(--shadow-card);
+    transition: transform .2s ease, box-shadow .2s ease;
+  }
+  .hw-card:hover { transform: translateY(-3px); }
+  .hw-card[hidden] { display: none; }
+  .hw-thumb { position: relative; display: block; width: 100%; border: none; padding: 0; cursor: pointer; background: var(--dark); }
+  .hw-thumb img { width: 100%; height: auto; aspect-ratio: 16 / 9; object-fit: cover; display: block; }
+  .hw-tag {
+    position: absolute; top: 10px; left: 10px; z-index: 2;
+    background: #c2410c; color: #fff; font-size: 11.5px; font-weight: 800;
+    letter-spacing: 0.04em; text-transform: uppercase;
+    padding: 4px 10px; border-radius: 999px; line-height: 1.4;
+    box-shadow: 0 6px 14px rgba(0, 0, 0, .28);
+  }
+  .hw-tag[hidden] { display: none; }
+  .hw-body { display: flex; flex-direction: column; flex: 1; padding: 14px 16px 16px; }
+  .hw-cat { color: var(--orange); font-size: 11.5px; font-weight: 800; letter-spacing: 0.04em; text-transform: uppercase; line-height: 1.4; }
+  html[data-theme="dark"] .hw-cat { color: #fdba74; }
+  .hw-body h3 { font-size: 17.5px; color: var(--heading); line-height: 1.3; margin: 4px 0 2px; }
+  .hw-price { font-family: var(--font-display); font-size: 21px; font-weight: 700; color: var(--orange); margin: 0 0 7px; }
+  html[data-theme="dark"] .hw-price { color: var(--glow); }
+  .hw-desc {
+    color: var(--text-2); font-size: 13.5px; line-height: 1.5;
+    display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+  }
+  .hw-specs { margin: 11px 0 0; padding: 0; list-style: none; display: flex; flex-wrap: wrap; gap: 6px; }
+  .hw-spec-chip {
+    background: var(--surface-soft); color: var(--text-2);
+    font-size: 12px; font-weight: 700; line-height: 1.4;
+    padding: 4px 10px; border-radius: 999px;
+  }
+  .hw-actions { display: flex; gap: 8px; margin-top: auto; padding-top: 14px; }
+  .hw-btn { flex: 1; height: 42px; padding: 0 12px; font-size: 12px; border-radius: 999px; }
+  .hw-btn-wa { flex: 1.35; }
+  .hw-empty { text-align: center; color: var(--text-2); font-size: 14.5px; padding: 36px 0 8px; }
+
+  /* ---- Panduan pilih ---- */
+  .mk-panduan { margin-top: clamp(26px, 3.5vw, 40px); }
+  .mk-panduan-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; }
+  .mk-panduan-card {
+    display: flex; flex-direction: column; align-items: flex-start; gap: 5px; text-align: left;
+    background: var(--card); border: 1px solid var(--line); border-radius: 18px;
+    padding: 16px 18px; cursor: pointer; font-family: var(--font-body);
+    box-shadow: var(--shadow-card); transition: transform .2s ease, border-color .2s ease;
+  }
+  .mk-panduan-card:hover { transform: translateY(-3px); border-color: var(--orange); }
+  .mk-panduan-cat { color: var(--orange); font-size: 11.5px; font-weight: 800; letter-spacing: 0.04em; text-transform: uppercase; }
+  html[data-theme="dark"] .mk-panduan-cat { color: #fdba74; }
+  .mk-panduan-card b { font-size: 16.5px; color: var(--heading); line-height: 1.3; }
+  .mk-panduan-desc { color: var(--text-2); font-size: 13.5px; line-height: 1.5; }
+  .mk-panduan-cta { margin-top: auto; padding-top: 8px; color: var(--orange); font-size: 13.5px; font-weight: 800; }
+  html[data-theme="dark"] .mk-panduan-cta { color: #fdba74; }
+
+  .mk-bukti-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; }
+  .dense-head h2 .hl { color: var(--orange); }
+  html[data-theme="dark"] .dense-kicker { color: #fdba74; }
+
+  /* ---- Modal detail (ikut tema) ----
+     Tinggi panel presisi: foto kiri mengisi penuh baris utama,
+     thumbnail + tombol aksi sejajar satu baris di bawahnya
+     (tanpa ruang kosong), info kanan scroll sendiri. */
+  .hw-modal { position: fixed; inset: 0; z-index: 100; display: flex; align-items: center; justify-content: center; padding: 18px; }
+  .hw-modal[hidden] { display: none; }
+  .hw-modal-backdrop { position: absolute; inset: 0; background: rgba(20, 10, 4, .72); backdrop-filter: blur(6px); }
+  .hw-modal-panel {
+    position: relative; z-index: 1; width: min(1020px, 100%);
+    height: min(92dvh, 700px); overflow: hidden;
+    background: var(--card); color: var(--text); border: 1px solid var(--line-2); border-radius: 20px;
+    display: grid; grid-template-columns: 3fr 2fr;
+    grid-template-rows: minmax(0, 1fr) auto;
+    box-shadow: 0 30px 70px rgba(0, 0, 0, .4);
+  }
+  .hw-modal-close {
+    position: absolute; top: 12px; right: 12px; z-index: 4;
+    width: 38px; height: 38px; border-radius: 999px;
+    background: var(--card); border: 1px solid var(--line-2);
+    color: var(--text); font-size: 20px; cursor: pointer; line-height: 1;
+    box-shadow: 0 6px 16px rgba(0, 0, 0, .18);
+  }
+  .hw-modal-close:hover { background: var(--orange); border-color: var(--orange); color: #fff; }
+  .hw-modal-gallery {
+    display: flex; flex-direction: column; gap: 12px;
+    padding: 20px; min-width: 0; min-height: 0;
+    border-right: 1px solid var(--line); background: var(--dark);
+  }
+  html[data-theme="dark"] .hw-modal-gallery { background: #171310; }
+  .hw-stage {
+    position: relative; flex: 1 1 auto; min-height: 0;
+    border-radius: 14px; overflow: hidden; background: var(--dark);
+  }
+  .hw-stage-img {
+    position: absolute; inset: 0; width: 100%; height: 100%;
+    object-fit: cover; display: block;
+  }
+  /* Nama produk overlay pojok kiri atas foto, harga overlay
+     pojok kiri bawah foto: teks di atas gradasi gelap halus dari
+     tepi masing-masing, terbaca di foto terang maupun gelap,
+     kedua tema sama. Nama panjang membungkus. */
+  .hw-stage-name {
+    position: absolute; left: 0; right: 0; top: 0; z-index: 1;
+    margin: 0; padding: 14px 18px 46px; pointer-events: none;
+    font-size: clamp(20px, 2.4vw, 26px); line-height: 1.2;
+    color: #fff; overflow-wrap: break-word;
+    background: linear-gradient(to bottom, rgba(18, 8, 2, .8), rgba(18, 8, 2, .38) 55%, transparent);
+    text-shadow: 0 1px 10px rgba(0, 0, 0, .45);
+  }
+  .hw-stage-price {
+    position: absolute; left: 0; right: 0; bottom: 0; z-index: 1;
+    margin: 0; padding: 46px 18px 14px; pointer-events: none;
+    font-family: var(--font-display); font-size: clamp(22px, 2.6vw, 28px);
+    font-weight: 800; line-height: 1.2; color: #ffc38f;
+    background: linear-gradient(to top, rgba(10, 4, 1, .94), rgba(10, 4, 1, .62) 52%, transparent);
+    text-shadow: 0 2px 14px rgba(0, 0, 0, .7), 0 1px 3px rgba(0, 0, 0, .8);
+  }
+  .hw-stage-price small { font-size: 12.5px; color: #fff3e4; font-weight: 700; }
+  .hw-nav {
+    position: absolute; top: 50%; transform: translateY(-50%); z-index: 2;
+    width: 38px; height: 38px; border-radius: 999px; border: none; cursor: pointer;
+    background: rgba(20, 10, 4, .6); color: #fff; font-size: 20px; line-height: 1;
+  }
+  .hw-nav[hidden] { display: none; }
+  .hw-nav:hover { background: var(--orange); }
+  .hw-nav-prev { left: 12px; }
+  .hw-nav-next { right: 12px; }
+  /* Thumbnail satu baris sejajar tombol aksi di baris bawah panel:
+     ukuran tetap proporsional (tidak ditarik melebar mengisi
+     ruang, jadi tidak gepeng), tepi kiri sejajar foto utama;
+     kelebihan foto geser menyamping. */
+  .hw-thumbs {
+    flex: 1 1 auto; min-width: 0; display: flex; gap: 10px; margin: 0;
+    flex-wrap: nowrap; overflow-x: auto; overflow-y: hidden;
+    padding-bottom: 2px; scrollbar-width: thin;
+    scrollbar-color: var(--line-2) transparent;
+  }
+  .hw-thumbs[hidden] { display: none; }
+  .hw-thumb-btn {
+    flex: 0 0 auto; width: 88px; height: 64px;
+    border: 2px solid transparent; border-radius: 10px;
+    overflow: hidden; padding: 0; cursor: pointer; background: var(--dark);
+  }
+  .hw-thumb-btn.active { border-color: var(--orange); }
+  .hw-thumb-btn img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .hw-modal-info {
+    padding: 24px; min-width: 0; min-height: 0;
+    overflow-y: auto; overscroll-behavior: contain;
+    scrollbar-gutter: stable; scrollbar-width: thin;
+    scrollbar-color: var(--line-2) transparent;
+  }
+  .hw-modal-info::-webkit-scrollbar { width: 8px; }
+  .hw-modal-info::-webkit-scrollbar-track { background: transparent; }
+  .hw-modal-info::-webkit-scrollbar-thumb {
+    background: var(--line-2); border-radius: 999px;
+    border: 2px solid var(--card);
+  }
+  .hw-modal-info::-webkit-scrollbar-thumb:hover { background: var(--orange); }
+  .hw-modal-badges { display: flex; align-items: center; gap: 9px; flex-wrap: wrap; padding-right: 44px; }
+  .hw-modal-tag {
+    background: #c2410c; color: #fff; font-size: 11.5px; font-weight: 800;
+    letter-spacing: 0.04em; text-transform: uppercase; padding: 4px 10px; border-radius: 999px; line-height: 1.4;
+  }
+  .hw-modal-tag[hidden] { display: none; }
+  /* Baris bawah modal satu band selebar panel: thumbnail kecil
+     kiri + tombol aksi kanan sejajar thumbnail, latar meneruskan
+     kolom galeri (60%) dan info (40%) di atasnya — tidak ada
+     band footer kosong terpisah. */
+  .hw-modal-bottom {
+    grid-column: 1 / -1; display: flex; align-items: center; gap: 16px;
+    padding: 12px 20px;
+    border-top: 1px solid var(--line);
+    background: linear-gradient(to right, var(--dark) 0 60%, var(--card) 60% 100%);
+  }
+  html[data-theme="dark"] .hw-modal-bottom {
+    background: linear-gradient(to right, #171310 0 60%, var(--card) 60% 100%);
+  }
+  .hw-modal-actions {
+    flex: 0 0 auto; display: flex; gap: 10px; align-items: center;
+    justify-content: flex-end; min-width: 0; margin-left: auto;
+  }
+  .hw-modal-actions .btn {
+    flex: 0 1 auto; min-width: 0; height: 46px; min-height: 46px;
+    padding: 0 24px; border-radius: 999px; font-size: 14px;
+    white-space: nowrap; text-align: center; line-height: 1.3;
+  }
+  .hw-modal-actions .btn-outline { border-width: 1.5px; }
+  .hw-modal-block { border-top: 1px solid var(--line); padding-top: 15px; margin-top: 15px; }
+  /* Blok pertama info kanan rapat di bawah badge (judul/harga
+     sudah pindah ke kiri, jadi tidak perlu jarak dobel). */
+  .hw-modal-badges + .hw-modal-block { border-top: none; padding-top: 12px; margin-top: 0; }
+  .hw-modal-block h4, .hw-modal-phys h4 {
+    font-size: 11.5px; letter-spacing: 0.04em; text-transform: uppercase;
+    color: var(--orange); margin: 0 0 8px;
+  }
+  html[data-theme="dark"] .hw-modal-block h4,
+  html[data-theme="dark"] .hw-modal-phys h4 { color: #fdba74; }
+  .hw-modal-block p { color: var(--text-2); font-size: 13.5px; line-height: 1.55; margin: 0; }
+  .hw-modal-block ul { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 6px; }
+  .hw-modal-block li { position: relative; padding-left: 16px; color: var(--text-2); font-size: 13.5px; line-height: 1.5; }
+  .hw-modal-block li::before { content: '▪'; position: absolute; left: 0; color: var(--orange); }
+  .hw-modal-phys { display: grid; grid-template-columns: 1fr 1fr; gap: 11px; border-top: 1px solid var(--line); padding-top: 15px; margin-top: 15px; }
+  .hw-modal-phys > div { background: var(--surface-soft); border: 1px solid var(--line); border-radius: 12px; padding: 13px 14px; }
+  .hw-modal-phys p { margin: 0; font-weight: 700; color: var(--heading); font-size: 14px; }
+
+  /* ---- Responsive ---- */
+  @media (max-width: 1020px) {
+    .hw-grid, .mk-bukti-grid { grid-template-columns: repeat(2, 1fr); }
+    .mk-panduan-grid { grid-template-columns: 1fr; }
+    .mk-panduan-card { padding: 14px 16px; }
+  }
+  @media (max-width: 900px) {
+    .mk-hero-grid { grid-template-columns: 1fr; }
+    /* HP/tablet: foto tetap di atas (tinggi presisi), info scroll
+       di bawahnya — tidak ada ruang kosong dan foto tidak ikut
+       tergulir hilang. */
+    .hw-modal-panel {
+      grid-template-columns: 1fr;
+      grid-template-rows: auto minmax(0, 1fr) auto;
+    }
+    .hw-modal-gallery { border-right: none; border-bottom: 1px solid var(--line); padding: 14px; gap: 10px; }
+    .hw-stage { flex: 0 0 auto; height: clamp(180px, 30dvh, 300px); }
+    .hw-thumb-btn { width: 80px; height: 58px; }
+    /* HP: nama kiri atas + harga kiri bawah tetap overlay foto;
+       thumbnail + tombol satu baris bawah. */
+    .hw-stage-name { font-size: 20px; padding: 12px 14px 38px; }
+    .hw-stage-price { font-size: 22px; padding: 38px 14px 12px; }
+    .hw-modal-bottom { padding: 12px 14px; gap: 12px; }
+    .hw-modal-actions .btn { height: 46px; min-height: 46px; padding: 0 16px; }
+    .hw-modal-info { padding: 18px; }
+  }
+  @media (max-width: 640px) {
+    .hw-grid, .mk-bukti-grid { grid-template-columns: 1fr; }
+    .hw-toolbar { top: calc(var(--header-h) + 6px); padding: 9px 10px; }
+    .hw-tools { margin-left: 0; width: 100%; }
+    .hw-search { flex: 1; }
+    .hw-search input { width: 100%; min-width: 0; }
+    .hw-chip { padding: 8px 12px; }
+    .hw-modal { padding: 0; align-items: stretch; }
+    .hw-modal-panel { border-radius: 0; height: 100dvh; }
+    /* HP sempit: thumbnail satu baris penuh, tombol sejajar penuh
+       di bawahnya — tetap tanpa ruang kosong. */
+    .hw-modal-bottom { flex-direction: column; align-items: stretch; background: var(--dark); }
+    html[data-theme="dark"] .hw-modal-bottom { background: #171310; }
+    .hw-modal-actions { margin-left: 0; }
+    .hw-modal-actions .btn { flex: 1 1 0; padding: 0 10px; font-size: 13px; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .hw-card, .mk-panduan-card, .hw-chip { transition: none; }
+    .hw-card:hover, .mk-panduan-card:hover { transform: none; }
+  }
+</style>

@@ -1,0 +1,67 @@
+---
+/**
+ * /layanan/webapp/company-profile — halaman hanya merakit (atomic).
+ * Visual: components/HalamanLayanan.astro (pola FOMO sub-layanan).
+ * Editorial dari Supabase site_content.layananWebapp
+ * (data/layanan-webapp.ts + portfolio.ts, cadangan per field);
+ * bukti portofolio + tautan konsultasi: logic/layanan-webapp.ts.
+ * WhatsApp dari settings.company_contact. Harga tidak ditulis
+ * angka — konsultasi dulu, tiap usaha beda isinya.
+ */
+import Base from '../../../layouts/Base.astro';
+import HalamanLayanan from '../../../components/HalamanLayanan.astro';
+import { companyProfile as cp, projects, site } from '../../../data/portfolio';
+import { buktiCompanyProfile, galeriCapture, tautanKonsultasi, PATH_COMPANY_PROFILE } from '../../../logic/layanan-webapp';
+
+const bukti = buktiCompanyProfile(projects, 6);
+const capture = galeriCapture(bukti, 6);
+const statistik: { value: string; label: string }[] = Array.isArray(site.stats)
+  ? site.stats.slice(0, 4)
+  : [];
+const waKonsultasi = tautanKonsultasi(site.whatsapp, cp.waMessage);
+
+const title = `Jasa Pembuatan Company Profile — Layanan Webapp | ${site.legalName}`;
+const description =
+  'Jasa pembuatan company profile buat usaha: profil jelas, layanan rapi, galeri bukti, tombol WhatsApp dan peta sekali klik, siap ditemukan di Google. Konsultasi gratis langsung dengan founder.';
+const breadcrumb = {
+  '@context': 'https://schema.org',
+  '@type': 'BreadcrumbList',
+  itemListElement: [
+    { '@type': 'ListItem', position: 1, name: 'Beranda', item: `${Astro.site}` },
+    { '@type': 'ListItem', position: 2, name: 'Layanan', item: new URL('/#jasa', Astro.site).toString() },
+    { '@type': 'ListItem', position: 3, name: 'Webapp', item: new URL(PATH_COMPANY_PROFILE, Astro.site).toString() },
+    { '@type': 'ListItem', position: 4, name: 'Company Profile', item: new URL(PATH_COMPANY_PROFILE, Astro.site).toString() },
+  ],
+};
+const serviceLd = {
+  '@context': 'https://schema.org',
+  '@type': 'Service',
+  name: 'Jasa Pembuatan Company Profile',
+  serviceType: 'Pembuatan website company profile',
+  description,
+  provider: { '@type': 'Organization', name: site.legalName, url: `${Astro.site}` },
+  areaServed: 'ID',
+  url: new URL(PATH_COMPANY_PROFILE, Astro.site).toString(),
+};
+---
+<Base title={title} description={description}>
+  <script type="application/ld+json" set:html={JSON.stringify(breadcrumb)} />
+  <script type="application/ld+json" set:html={JSON.stringify(serviceLd)} />
+  <HalamanLayanan
+    data={cp}
+    crumbs={[
+      { label: 'Beranda', href: '/' },
+      { label: 'Layanan', href: '/#jasa' },
+      { label: 'Webapp' },
+      { label: 'Company Profile' },
+    ]}
+    waKonsultasi={waKonsultasi}
+    bukti={bukti}
+    capture={capture}
+    statistik={statistik}
+    mockLabel="company profile usaha"
+    floatLabel="WhatsApp sekali klik"
+    buktiKosong="Portofolio digital belum tampil saat ini. Tanya langsung ke founder, nanti dikirimkan contoh yang paling mirip usahamu."
+    stickySub="Slot terbatas, dibalas founder"
+  />
+</Base>
