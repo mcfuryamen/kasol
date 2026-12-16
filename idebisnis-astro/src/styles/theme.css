@@ -6226,3 +6226,1149 @@ h1.sec, h2.sec, h3.sec { margin: 10px 0 8px; }
 .pay-detail { min-height: 132px; }
 .pay-detail .pay-qr { aspect-ratio: 1; object-fit: contain; }
 .checkout-submit-stable { min-height: 52px; }
+
+/* Unggulan beranda 4 kartu (keputusan pemilik 2026-12-16):
+   desktop 4 sejajar; tablet/HP 2x2 supaya kartu tidak sempit.
+   Hanya grid unggulan (.featured-grid), katalog tetap .grid3. */
+.featured-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+@media (max-width: 1024px) {
+  .featured-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+
+/* ===== Dashboard Blueprint Saya (port layout ruang 2026-12-16) =====
+   Hero gradasi + panel Tier bulan ini kanan, kode referral bawah
+   sapaan, tab Blueprint Saya/Favorit/Referral & Fee, kartu grid
+   2 kolom padat, panel referral kompak. Aturan di-scope .mine-dash
+   dan ditaruh di akhir supaya menang atas gaya dasar di atas. */
+/* ===== Rombak dashboard Blueprint Saya: cakep & padat =====
+   Satu panel hero (sapaan + akun + ringkasan stat), tab berikon,
+   kartu pesanan rapat, panel referral ringkas. Semua aturan
+   di-scope .mine-dash supaya halaman lain tidak ikut berubah;
+   dipakai dashboard asli Blueprint Saya (island mine.tsx). */
+.mine-dash{padding-top:18px}
+.mine-dash .dash-hero{
+  padding:16px 20px 14px;border:1px solid var(--line);border-radius:22px;
+  background:linear-gradient(120deg,var(--soft),var(--warn) 130%),var(--surface);
+  box-shadow:var(--shadow-sm);
+}
+.mine-dash .dash-hero-top{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.mine-dash .dash-hero .eyebrow{padding:3px 10px;font-size:10.5px}
+.mine-dash .dash-hero .mine-head{margin-top:14px;padding-bottom:0;border-bottom:0;gap:14px;flex-wrap:nowrap}
+.mine-dash .dash-hero .account-avatar{width:54px;height:54px;font-size:20px;border-radius:18px}
+.mine-dash .dash-greet{margin:0;font-size:clamp(22px,2.6vw,28px);font-weight:800;line-height:1.15;letter-spacing:-.02em}
+.mine-dash .dash-account{margin:4px 0 0;color:var(--muted);font-size:12.5px;line-height:1.5;overflow-wrap:anywhere}
+.mine-dash .dash-account b{color:var(--ink)}
+.mine-dash .dash-account .dash-ref-code{font-family:"JetBrains Mono",ui-monospace,monospace;font-size:11.5px;font-weight:700;color:var(--accent-ink)}
+.mine-dash .dash-hero .lead{margin:8px 0 0;max-width:none;font-size:13.5px;line-height:1.6;color:var(--muted)}
+/* Ringkasan hero ringkas: satu statistik saja (jumlah blueprint),
+   sebaris angka + label. Keluar tidak di hero — tombol cerdas
+   Daftar/Masuk di header yang berubah jadi Keluar di dashboard. */
+.mine-dash .dash-hero .mine-summary{
+  display:flex;align-items:center;margin-top:12px;padding:11px 0 0;
+  background:none;border:0;border-top:1px solid var(--line);border-radius:0;box-shadow:none;
+}
+.mine-dash .dash-hero .mine-stat{
+  flex-direction:row;align-items:baseline;justify-content:flex-start;gap:8px;
+  padding:0;background:none;border:0;border-radius:0;box-shadow:none;
+}
+.mine-dash .dash-hero .mine-stat b{order:1;font-size:23px;line-height:1.15;color:var(--accent-ink);letter-spacing:-.01em;white-space:nowrap}
+.mine-dash .dash-hero .mine-stat span{order:2;font-size:12.5px;font-weight:600;line-height:1.4;color:var(--muted)}
+.mine-dash .mine-layout{grid-template-columns:248px minmax(0,1fr);gap:14px;margin-top:14px}
+.mine-dash .mine-rail{gap:12px}
+.mine-dash .mine-tabs{padding:6px;border-radius:18px}
+.mine-dash .mine-tab{gap:10px;min-height:46px;padding:9px 12px;font-size:13.5px}
+.mine-dash .mine-tab-icon{width:18px;height:18px;color:var(--accent-ink)}
+.mine-dash .mine-tab.on .mine-tab-icon{color:var(--on-accent)}
+.mine-dash .mine-rec-section{padding:14px;border-radius:18px}
+.mine-dash .mine-rec-head{margin-bottom:10px}
+.mine-dash .mine-rec-head h4{font-size:14.5px}
+.mine-dash .mine-rec-head p{margin-top:2px;font-size:12px;line-height:1.5}
+.mine-dash .dash-rec{gap:9px}
+.mine-dash .dash-rec .thumb{width:52px;height:52px;border-radius:13px}
+.mine-dash .dash-rec .dash-head h4{font-size:15px}
+.mine-dash .dash-rec .dash-tagline{font-size:12.5px;line-height:1.55}
+.mine-dash .mine-grid{gap:12px}
+.mine-dash .mine-main .dash-card{padding:14px 16px;border-radius:20px;gap:10px;transition:border-color .15s ease,box-shadow .15s ease}
+@media(hover:hover){.mine-dash .mine-main .dash-card:hover{border-color:var(--card-line-hover);box-shadow:var(--shadow-sm)}}
+.mine-dash .mine-main .dash-head{column-gap:13px;row-gap:5px}
+.mine-dash .mine-main .dash-card .thumb{width:76px;height:76px;border-radius:16px}
+.mine-dash .mine-main .dash-head h4{font-size:17px;line-height:1.25}
+.mine-dash .dash-chip{padding:3px 9px;font-size:10.5px}
+.mine-dash .dash-meta{align-items:center;gap:12px;padding:9px 0;border:0;border-top:1px solid var(--line);border-bottom:1px solid var(--line);border-radius:0;background:none}
+.mine-dash .dash-pkg{font-size:13px;line-height:1.4;color:var(--muted)}
+.mine-dash .dash-price{font-size:17px}
+.mine-dash .dash-progress-row{font-size:12px}
+.mine-dash .dash-progress-row b{color:var(--accent-ink);font-size:13px}
+.mine-dash .dash-card .bar{height:7px;margin-top:6px}
+.mine-dash .dash-status{font-size:12px;line-height:1.5}
+.mine-dash .dash-order{font-family:"JetBrains Mono",ui-monospace,monospace;font-size:10.5px}
+.mine-dash .fav-meta{font-size:12px;gap:6px 10px;margin-left:89px}
+.mine-dash .mine-main .dash-actions{display:grid;grid-template-columns:1.25fr 1fr 1fr;gap:8px;margin-top:2px}
+.mine-dash .mine-main .dash-actions .btn{width:100%;min-height:42px;padding:9px 12px;font-size:13px;white-space:normal}
+.mine-dash .mine-main .dash-actions .dash-primary{grid-column:auto}
+.mine-dash .mine-main .dash-actions:has(>.btn:only-child){grid-template-columns:minmax(0,1fr)}
+.mine-dash .mine-main .dash-actions:has(.btn-smart.solo){grid-template-columns:1fr 1fr}
+.mine-dash .ref-card{padding:18px;border-radius:20px}
+.mine-dash .ref-head{gap:10px}
+.mine-dash .ref-head-icon{width:40px;height:40px;border-radius:12px}
+.mine-dash .ref-head h4{font-size:18px}
+.mine-dash .ref-lead{margin-top:9px;font-size:13px;line-height:1.6}
+.mine-dash .ref-code-row{margin-top:12px;padding:11px 14px;border-radius:14px}
+.mine-dash .ref-code{font-size:18px}
+.mine-dash .ref-tiers{gap:8px;margin-top:12px}
+.mine-dash .ref-tier{padding:10px 12px;border-radius:14px}
+.mine-dash .ref-tier-pct{font-size:21px}
+.mine-dash .ref-progress{margin-top:12px}
+.mine-dash .ref-fee-hero{margin-top:12px;padding:13px 14px;border-radius:14px}
+.mine-dash .ref-fee-value{font-size:clamp(25px,4.5vw,31px)}
+.mine-dash .ref-stats{gap:8px;margin-top:12px}
+.mine-dash .ref-stat{padding:10px 12px;border-radius:14px}
+.mine-dash .ref-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+.mine-dash .ref-actions .btn{min-height:42px;padding:9px 16px;font-size:13px}
+.mine-dash .ref-note{margin-top:10px;font-size:12px;line-height:1.55}
+@media(max-width:820px){
+  .mine-dash{padding-top:14px}
+  .mine-dash .dash-hero{padding:15px 16px 14px;border-radius:20px}
+  .mine-dash .dash-hero .mine-head{margin-top:12px;gap:12px}
+  .mine-dash .dash-hero .account-avatar{width:46px;height:46px;font-size:17px;border-radius:15px}
+  .mine-dash .dash-greet{font-size:19px}
+  .mine-dash .dash-account{font-size:12px}
+  .mine-dash .fav-meta{margin-left:73px}
+  .mine-dash .dash-hero .lead{font-size:13px}
+  .mine-dash .dash-hero .mine-summary{margin-top:11px;padding-top:10px}
+  .mine-dash .dash-hero .mine-stat{padding:0}
+  .mine-dash .dash-hero .mine-stat b{font-size:19px}
+  .mine-dash .dash-hero .mine-stat span{font-size:11.5px;line-height:1.35}
+  .mine-dash .mine-layout{gap:12px;margin-top:12px}
+  .mine-dash .mine-tabs{order:1;width:100%;grid-template-columns:repeat(3,minmax(0,1fr));border-radius:16px}
+  .mine-dash .mine-tab{position:relative;flex-direction:column;justify-content:center;gap:3px;min-height:54px;padding:7px 4px;border-radius:12px;font-size:11.5px;text-align:center}
+  .mine-dash .mine-tab-icon{width:17px;height:17px}
+  .mine-dash .mine-tab-label{white-space:nowrap}
+  .mine-dash .mine-tab-count{position:absolute;top:5px;right:5px;margin-left:0;min-width:20px;padding:0 5px;font-size:10.5px;line-height:1.5}
+  .mine-dash .mine-main{order:2}
+  .mine-dash .mine-rec-section{order:3}
+  .mine-dash .mine-main .dash-card{padding:13px 14px}
+  .mine-dash .mine-main .dash-card .thumb{width:60px;height:60px;border-radius:14px}
+  .mine-dash .mine-main .dash-head h4{font-size:16px}
+  .mine-dash .mine-main .dash-actions{grid-template-columns:1fr 1fr}
+  .mine-dash .mine-main .dash-actions .dash-primary{grid-column:1 / -1}
+  .mine-dash .mine-main .dash-actions:has(.btn-smart.solo) .dash-primary{grid-column:auto}
+  .mine-dash .mine-main .dash-actions .btn{min-height:44px;padding:8px 10px;font-size:12.5px}
+  .mine-dash .ref-card{padding:15px 14px}
+  .mine-dash .ref-tier-badge{margin-left:0}
+}
+@media(prefers-reduced-motion:reduce){
+  .mine-dash .mine-main .dash-card{transition:none}
+}
+
+/* Kartu blueprint/pesanan dashboard lebih padat lagi (permintaan
+   pengguna sesudah rombak): hanya kartu di panel Blueprint Saya,
+   bagian dashboard lain tidak berubah. Foto mengecil, gap dan
+   padding vertikal dipangkas, baris paket+harga tanpa sekat,
+   aksi menempel di dasar kartu supaya tidak ada ruang kosong
+   saat kartu sebelahnya lebih tinggi. */
+.mine-dash .mine-main :is([data-mine-panel="blueprint"],[data-mine-panel="favorit"]) .mine-grid{gap:10px}
+.mine-dash .mine-main :is([data-mine-panel="blueprint"],[data-mine-panel="favorit"]) .dash-card{padding:12px 14px;gap:8px;border-radius:18px}
+.mine-dash .mine-main :is([data-mine-panel="blueprint"],[data-mine-panel="favorit"]) .dash-head{column-gap:11px;row-gap:3px}
+.mine-dash .mine-main :is([data-mine-panel="blueprint"],[data-mine-panel="favorit"]) .dash-card .thumb{width:60px;height:60px;border-radius:14px}
+.mine-dash .mine-main :is([data-mine-panel="blueprint"],[data-mine-panel="favorit"]) .dash-head h4{font-size:16px;line-height:1.22}
+.mine-dash .mine-main :is([data-mine-panel="blueprint"],[data-mine-panel="favorit"]) .dash-chip{padding:2px 8px;font-size:10px;line-height:1.4}
+.mine-dash .mine-main :is([data-mine-panel="blueprint"],[data-mine-panel="favorit"]) .dash-meta{gap:10px;padding:1px 0 0;border:0}
+.mine-dash .mine-main :is([data-mine-panel="blueprint"],[data-mine-panel="favorit"]) .dash-pkg{font-size:12.5px;line-height:1.35}
+.mine-dash .mine-main :is([data-mine-panel="blueprint"],[data-mine-panel="favorit"]) .dash-price{font-size:16px;line-height:1.2}
+.mine-dash .mine-main :is([data-mine-panel="blueprint"],[data-mine-panel="favorit"]) .dash-progress-row{font-size:11.5px;line-height:1.4}
+.mine-dash .mine-main :is([data-mine-panel="blueprint"],[data-mine-panel="favorit"]) .dash-progress-row b{font-size:12.5px}
+.mine-dash .mine-main :is([data-mine-panel="blueprint"],[data-mine-panel="favorit"]) .dash-card .bar{height:6px;margin-top:4px}
+.mine-dash .mine-main :is([data-mine-panel="blueprint"],[data-mine-panel="favorit"]) .dash-status{font-size:11.5px;line-height:1.45;gap:3px 7px}
+.mine-dash .mine-main :is([data-mine-panel="blueprint"],[data-mine-panel="favorit"]) .dash-actions{gap:7px;margin-top:auto;padding-top:2px}
+.mine-dash .mine-main :is([data-mine-panel="blueprint"],[data-mine-panel="favorit"]) .dash-actions .btn{min-height:40px;padding:7px 10px;font-size:12.5px;line-height:1.3}
+@media(max-width:820px){
+  .mine-dash .mine-main :is([data-mine-panel="blueprint"],[data-mine-panel="favorit"]) .mine-grid{gap:9px}
+  .mine-dash .mine-main :is([data-mine-panel="blueprint"],[data-mine-panel="favorit"]) .dash-card{padding:11px 12px;gap:7px}
+  .mine-dash .mine-main :is([data-mine-panel="blueprint"],[data-mine-panel="favorit"]) .dash-head{column-gap:10px}
+  .mine-dash .mine-main :is([data-mine-panel="blueprint"],[data-mine-panel="favorit"]) .dash-card .thumb{width:52px;height:52px;border-radius:13px}
+  .mine-dash .mine-main :is([data-mine-panel="blueprint"],[data-mine-panel="favorit"]) .dash-head h4{font-size:15.5px}
+  .mine-dash .mine-main :is([data-mine-panel="blueprint"],[data-mine-panel="favorit"]) .dash-actions .btn{min-height:44px;padding:8px 9px;font-size:12.5px}
+}
+
+/* Kartu blueprint/pesanan dashboard disusun grid 2 kolom
+   (konsep kartu tetap, hanya susunannya): dua kartu sejajar
+   dengan tinggi sebaris sama rata (stretch) dan gap konsisten,
+   aksi tetap menempel di dasar kartu. Karena kartu jadi
+   separuh lebar, tombol utama selebar kartu dan dua tombol
+   lain berbagi baris di bawahnya; teks bab progress dibiarkan
+   membungkus, bukan terpotong ellipsis. Di HP grid tetap
+   2 kolom dengan isi dipadatkan (foto/judul mengecil, chip
+   boleh membungkus, paket di atas harga, tombol bertumpuk
+   selebar kartu), dan hanya turun ke 1 kolom di layar
+   terkecil (<=380px) supaya tidak sempit/kepotong. */
+.mine-dash .mine-main :is([data-mine-panel="blueprint"],[data-mine-panel="favorit"]) .mine-grid{
+  grid-template-columns:repeat(2,minmax(0,1fr));
+  gap:12px;
+  align-items:stretch;
+}
+.mine-dash .mine-main :is([data-mine-panel="blueprint"],[data-mine-panel="favorit"]) .dash-progress-row span{
+  white-space:normal;
+  overflow:visible;
+  text-overflow:clip;
+}
+.mine-dash .mine-main :is([data-mine-panel="blueprint"],[data-mine-panel="favorit"]) .dash-actions{
+  grid-template-columns:1fr 1fr;
+}
+.mine-dash .mine-main :is([data-mine-panel="blueprint"],[data-mine-panel="favorit"]) .dash-actions .dash-primary{
+  grid-column:1 / -1;
+}
+/* Kartu 2 tombol (tanpa template) ikut pola yang sama, bukan
+   aturan lama yang membagi tombol utama jadi separuh lebar. */
+.mine-dash .mine-main :is([data-mine-panel="blueprint"],[data-mine-panel="favorit"]) .dash-actions:has(.btn-smart.solo){
+  grid-template-columns:1fr 1fr;
+}
+.mine-dash .mine-main :is([data-mine-panel="blueprint"],[data-mine-panel="favorit"]) .dash-actions:has(.btn-smart.solo) .dash-primary{
+  grid-column:1 / -1;
+}
+@media(max-width:820px){
+  .mine-dash .mine-main :is([data-mine-panel="blueprint"],[data-mine-panel="favorit"]) .mine-grid{gap:10px}
+}
+@media(max-width:640px){
+  .mine-dash .mine-main :is([data-mine-panel="blueprint"],[data-mine-panel="favorit"]) .mine-grid{gap:9px}
+  .mine-dash .mine-main :is([data-mine-panel="blueprint"],[data-mine-panel="favorit"]) .dash-card{padding:11px 10px;gap:7px}
+  .mine-dash .mine-main :is([data-mine-panel="blueprint"],[data-mine-panel="favorit"]) .dash-head{column-gap:8px;row-gap:3px}
+  .mine-dash .mine-main :is([data-mine-panel="blueprint"],[data-mine-panel="favorit"]) .dash-card .thumb{width:44px;height:44px;border-radius:12px}
+  .mine-dash .mine-main :is([data-mine-panel="blueprint"],[data-mine-panel="favorit"]) .dash-head h4{font-size:14.5px;line-height:1.25}
+  .mine-dash .mine-main :is([data-mine-panel="blueprint"],[data-mine-panel="favorit"]) .dash-chip{white-space:normal;padding:2px 7px;font-size:9.5px;line-height:1.35}
+  .mine-dash .mine-main :is([data-mine-panel="blueprint"],[data-mine-panel="favorit"]) .dash-meta{flex-direction:column;align-items:flex-start;gap:2px}
+  .mine-dash .mine-main :is([data-mine-panel="blueprint"],[data-mine-panel="favorit"]) .dash-pkg{font-size:12px}
+  .mine-dash .mine-main :is([data-mine-panel="blueprint"],[data-mine-panel="favorit"]) .dash-price{font-size:15px}
+  .mine-dash .mine-main :is([data-mine-panel="blueprint"],[data-mine-panel="favorit"]) .dash-status{font-size:11px}
+  .mine-dash .mine-main :is([data-mine-panel="blueprint"],[data-mine-panel="favorit"]) .dash-order{margin-left:0}
+  .mine-dash .mine-main :is([data-mine-panel="blueprint"],[data-mine-panel="favorit"]) .dash-actions{grid-template-columns:minmax(0,1fr);gap:6px}
+  .mine-dash .mine-main :is([data-mine-panel="blueprint"],[data-mine-panel="favorit"]) .dash-actions:has(.btn-smart.solo){grid-template-columns:minmax(0,1fr)}
+  .mine-dash .mine-main :is([data-mine-panel="blueprint"],[data-mine-panel="favorit"]) .dash-actions .btn{min-height:42px;padding:7px 8px;font-size:12px}
+}
+@media(max-width:380px){
+  .mine-dash .mine-main :is([data-mine-panel="blueprint"],[data-mine-panel="favorit"]) .mine-grid{grid-template-columns:minmax(0,1fr)}
+  .mine-dash .mine-main :is([data-mine-panel="blueprint"],[data-mine-panel="favorit"]) .dash-card{padding:11px 12px}
+  .mine-dash .mine-main :is([data-mine-panel="blueprint"],[data-mine-panel="favorit"]) .dash-card .thumb{width:52px;height:52px;border-radius:13px}
+  .mine-dash .mine-main :is([data-mine-panel="blueprint"],[data-mine-panel="favorit"]) .dash-head h4{font-size:15.5px}
+  .mine-dash .mine-main :is([data-mine-panel="blueprint"],[data-mine-panel="favorit"]) .dash-chip{white-space:nowrap;font-size:10px;padding:2px 8px}
+  .mine-dash .mine-main :is([data-mine-panel="blueprint"],[data-mine-panel="favorit"]) .dash-meta{flex-direction:row;align-items:center;gap:10px}
+  .mine-dash .mine-main :is([data-mine-panel="blueprint"],[data-mine-panel="favorit"]) .dash-order{margin-left:auto}
+  .mine-dash .mine-main :is([data-mine-panel="blueprint"],[data-mine-panel="favorit"]) .dash-actions{grid-template-columns:1fr 1fr;gap:7px}
+  .mine-dash .mine-main :is([data-mine-panel="blueprint"],[data-mine-panel="favorit"]) .dash-actions .btn{min-height:44px;font-size:12.5px}
+}
+
+/* ===== Poles visual dashboard Blueprint Saya =====
+   Konsep grid 2 kolom, isi dan tab tetap.
+   Fokusnya hierarki yang lebih tegas: status terbaca sekilas,
+   progress terasa hidup, foto jadi jangkar kartu, dan tombol
+   utama/pendukung/aksi-bayar punya peran visual berbeda. */
+.mine-dash{
+  --dash-radius:18px;
+  --dash-radius-sm:12px;
+  --dash-shadow:0 1px 2px rgba(24,16,90,.05),0 12px 28px rgba(24,16,90,.08);
+  --dash-shadow-hover:0 2px 4px rgba(24,16,90,.06),0 18px 36px rgba(24,16,90,.13);
+}
+.mine-dash .dash-hero{
+  border-color:var(--card-line);
+  background:
+    radial-gradient(420px 190px at 96% -30%,color-mix(in srgb,var(--cta-2) 16%,transparent),transparent 68%),
+    radial-gradient(460px 220px at -8% 0%,color-mix(in srgb,var(--accent) 18%,transparent),transparent 70%),
+    linear-gradient(120deg,var(--soft),var(--warn) 135%),var(--surface);
+  box-shadow:var(--dash-shadow);
+}
+.mine-dash .dash-greet{text-wrap:balance}
+.mine-dash .dash-account{font-weight:550}
+.mine-dash .dash-hero .lead{max-width:68ch}
+.mine-dash .dash-hero .mine-stat b{font-variant-numeric:tabular-nums}
+.mine-dash .dash-hero .mine-stat span{letter-spacing:.01em}
+.mine-dash .mine-tabs{
+  border-color:var(--card-line);
+  box-shadow:var(--dash-shadow);
+}
+.mine-dash .mine-tab{
+  border-radius:13px;
+  font-weight:750;
+  transition:background .16s ease,color .16s ease,box-shadow .16s ease,transform .16s ease;
+}
+@media(hover:hover){
+  .mine-dash .mine-tab:not(.on):hover{background:var(--soft2);color:var(--ink)}
+}
+.mine-dash .mine-tab.on{
+  background:linear-gradient(135deg,var(--accent-2),var(--accent));
+  box-shadow:0 8px 20px color-mix(in srgb,var(--accent) 34%,transparent);
+}
+.mine-dash .mine-tab:focus-visible,
+.mine-dash .dash-actions .btn:focus-visible,
+.mine-dash .ref-actions .btn:focus-visible,
+.mine-dash .dash-favorite:focus-visible{
+  outline:3px solid color-mix(in srgb,var(--accent) 58%,transparent);
+  outline-offset:2px;
+}
+.mine-dash .mine-tab-count{font-variant-numeric:tabular-nums}
+.mine-dash .mine-rec-section,
+.mine-dash .ref-card{box-shadow:var(--dash-shadow)}
+
+/* Kartu blueprint: permukaan halus, aksen status di tepi atas,
+   dan bayangan yang naik sedikit saat diarahkan/difokuskan. */
+.mine-dash .mine-main :is([data-mine-panel="blueprint"],[data-mine-panel="favorit"]) .mine-grid{gap:14px}
+.mine-dash .mine-main :is([data-mine-panel="blueprint"],[data-mine-panel="favorit"]) .dash-card{
+  position:relative;
+  overflow:hidden;
+  padding:14px;
+  gap:9px;
+  border-color:var(--card-line);
+  border-radius:var(--dash-radius);
+  background:linear-gradient(180deg,color-mix(in srgb,var(--surface) 94%,var(--soft)),var(--surface) 58%);
+  box-shadow:var(--dash-shadow);
+  transition:border-color .16s ease,box-shadow .16s ease,transform .16s ease;
+}
+.mine-dash .mine-main :is([data-mine-panel="blueprint"],[data-mine-panel="favorit"]) .dash-card::before{
+  content:"";
+  position:absolute;
+  inset:0 14px auto;
+  height:3px;
+  border-radius:0 0 999px 999px;
+  background:linear-gradient(90deg,var(--accent-2),var(--accent));
+}
+.mine-dash .mine-main :is([data-mine-panel="blueprint"],[data-mine-panel="favorit"]) .dash-card.tone-ok::before{
+  background:linear-gradient(90deg,#22c55e,var(--accent));
+}
+.mine-dash .mine-main :is([data-mine-panel="blueprint"],[data-mine-panel="favorit"]) .dash-card.tone-need::before{
+  background:linear-gradient(90deg,var(--cta-2),#f59e0b);
+}
+@media(hover:hover){
+  .mine-dash .mine-main :is([data-mine-panel="blueprint"],[data-mine-panel="favorit"]) .dash-card:hover{
+    border-color:var(--card-line-hover);
+    box-shadow:var(--dash-shadow-hover);
+    transform:translateY(-2px);
+  }
+}
+.mine-dash .mine-main :is([data-mine-panel="blueprint"],[data-mine-panel="favorit"]) .dash-card:focus-within{
+  border-color:var(--card-line-active);
+  box-shadow:0 0 0 3px color-mix(in srgb,var(--accent) 20%,transparent),var(--dash-shadow-hover);
+}
+.mine-dash .mine-main :is([data-mine-panel="blueprint"],[data-mine-panel="favorit"]) .dash-head{column-gap:12px;row-gap:4px}
+.mine-dash .mine-main :is([data-mine-panel="blueprint"],[data-mine-panel="favorit"]) .dash-card .thumb{
+  width:64px;
+  height:64px;
+  border:1px solid color-mix(in srgb,var(--surface) 55%,var(--line));
+  border-radius:15px;
+  box-shadow:0 8px 18px rgba(24,16,90,.16);
+  filter:saturate(1.07) contrast(1.03);
+}
+.mine-dash .mine-main :is([data-mine-panel="blueprint"],[data-mine-panel="favorit"]) .dash-head h4{
+  color:var(--ink);
+  font-size:16.5px;
+  font-weight:800;
+  line-height:1.24;
+  letter-spacing:-.015em;
+  text-wrap:balance;
+}
+
+/* Chip status: titik + warna keadaan yang kontras di dua tema. */
+.mine-dash .dash-chip{
+  display:inline-flex;
+  align-items:center;
+  gap:5px;
+  font-weight:800;
+  letter-spacing:.005em;
+}
+.mine-dash .dash-chip::before{
+  content:"";
+  flex:0 0 auto;
+  width:6px;
+  height:6px;
+  border-radius:50%;
+  background:currentColor;
+  box-shadow:0 0 0 3px color-mix(in srgb,currentColor 16%,transparent);
+}
+.mine-dash .mine-main :is([data-mine-panel="blueprint"],[data-mine-panel="favorit"]) .dash-chip{
+  padding:3px 9px;
+  font-size:10.5px;
+  line-height:1.4;
+}
+.mine-dash .dash-chip.ok{background:#dcfce7;border-color:#4ade80;color:#14532d}
+.mine-dash .dash-chip.wait{background:#e0f2fe;border-color:#38bdf8;color:#075985}
+.mine-dash .dash-chip.need,.mine-dash .dash-chip.off{background:#fce7f3;border-color:#f472b6;color:#9d174d}
+
+/* Paket + harga sebagai panel inset ringkas. */
+.mine-dash .mine-main :is([data-mine-panel="blueprint"],[data-mine-panel="favorit"]) .dash-meta{
+  align-items:center;
+  gap:10px;
+  padding:8px 10px;
+  border:1px solid var(--line);
+  border-radius:var(--dash-radius-sm);
+  background:color-mix(in srgb,var(--soft2) 76%,var(--surface));
+}
+.mine-dash .mine-main :is([data-mine-panel="blueprint"],[data-mine-panel="favorit"]) .dash-pkg{
+  color:color-mix(in srgb,var(--ink) 78%,var(--muted));
+  font-size:12.5px;
+  font-weight:650;
+  line-height:1.38;
+}
+.mine-dash .mine-main :is([data-mine-panel="blueprint"],[data-mine-panel="favorit"]) .dash-price{
+  color:var(--back-ink);
+  font-size:16.5px;
+  font-weight:800;
+  letter-spacing:-.02em;
+  font-variant-numeric:tabular-nums;
+}
+
+/* Progress: label bab, persen berbentuk pill, dan isian
+   bergradasi per keadaan dengan kilau halus. */
+.mine-dash .mine-main :is([data-mine-panel="blueprint"],[data-mine-panel="favorit"]) .dash-progress-row{
+  align-items:center;
+  gap:10px;
+  color:var(--muted);
+  font-size:11.5px;
+  font-weight:600;
+  line-height:1.42;
+}
+.mine-dash .mine-main :is([data-mine-panel="blueprint"],[data-mine-panel="favorit"]) .dash-progress-row b{
+  padding:2px 8px;
+  border-radius:999px;
+  background:var(--soft);
+  color:var(--accent-ink);
+  font-size:12px;
+  font-weight:800;
+  line-height:1.35;
+  font-variant-numeric:tabular-nums;
+}
+.mine-dash .mine-main :is([data-mine-panel="blueprint"],[data-mine-panel="favorit"]) .tone-ok .dash-progress-row b{background:#dcfce7;color:#166534}
+.mine-dash .mine-main :is([data-mine-panel="blueprint"],[data-mine-panel="favorit"]) .tone-need .dash-progress-row b{background:#fce7f3;color:#9d174d}
+.mine-dash .mine-main :is([data-mine-panel="blueprint"],[data-mine-panel="favorit"]) .dash-card .bar{
+  position:relative;
+  height:8px;
+  margin-top:6px;
+  background:color-mix(in srgb,var(--soft2) 72%,var(--line));
+  box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--line) 78%,transparent);
+}
+.mine-dash .mine-main :is([data-mine-panel="blueprint"],[data-mine-panel="favorit"]) .dash-card .bar::before{
+  content:"";
+  position:absolute;
+  left:3px;
+  top:50%;
+  width:4px;
+  height:4px;
+  border-radius:50%;
+  background:var(--muted);
+  opacity:.42;
+  transform:translateY(-50%);
+}
+.mine-dash .mine-main :is([data-mine-panel="blueprint"],[data-mine-panel="favorit"]) .dash-card .bar i{
+  position:relative;
+  z-index:1;
+  overflow:hidden;
+  background:linear-gradient(90deg,var(--accent-2),var(--accent));
+}
+.mine-dash .mine-main :is([data-mine-panel="blueprint"],[data-mine-panel="favorit"]) .tone-ok .bar i{
+  background:linear-gradient(90deg,#22c55e,var(--accent));
+}
+.mine-dash .mine-main :is([data-mine-panel="blueprint"],[data-mine-panel="favorit"]) .tone-need .bar i{
+  background:linear-gradient(90deg,var(--cta-2),#f59e0b);
+}
+.mine-dash .mine-main :is([data-mine-panel="blueprint"],[data-mine-panel="favorit"]) .dash-card .bar i::after{
+  content:"";
+  position:absolute;
+  inset:0;
+  background:linear-gradient(105deg,transparent 18%,rgba(255,255,255,.34) 48%,transparent 76%);
+  transform:translateX(-110%);
+  animation:dash-progress-shine 3.6s ease-in-out infinite;
+}
+@keyframes dash-progress-shine{
+  0%,58%{transform:translateX(-110%)}
+  88%,100%{transform:translateX(110%)}
+}
+.mine-dash .mine-main :is([data-mine-panel="blueprint"],[data-mine-panel="favorit"]) .dash-status{
+  color:color-mix(in srgb,var(--muted) 82%,var(--ink));
+  font-size:11.5px;
+  font-weight:600;
+  line-height:1.48;
+}
+.mine-dash .mine-main :is([data-mine-panel="blueprint"],[data-mine-panel="favorit"]) .dash-status i{
+  width:8px;
+  height:8px;
+  box-shadow:0 0 0 3px color-mix(in srgb,currentColor 14%,transparent);
+}
+.mine-dash .mine-main :is([data-mine-panel="blueprint"],[data-mine-panel="favorit"]) .dash-status.ok{color:#166534}
+.mine-dash .mine-main :is([data-mine-panel="blueprint"],[data-mine-panel="favorit"]) .dash-status.wait{color:#075985}
+.mine-dash .mine-main :is([data-mine-panel="blueprint"],[data-mine-panel="favorit"]) .dash-status.need{color:#9d174d}
+.mine-dash .mine-main :is([data-mine-panel="blueprint"],[data-mine-panel="favorit"]) .dash-order{
+  margin-left:auto;
+  color:var(--muted);
+  font-size:10px;
+  font-weight:650;
+  letter-spacing:.01em;
+  font-variant-numeric:tabular-nums;
+}
+
+/* Tombol: utama cyan, template magenta lembut, bukti hijau,
+   dan upload bukti magenta solid karena butuh tindakan. */
+.mine-dash .mine-main :is([data-mine-panel="blueprint"],[data-mine-panel="favorit"]) .dash-actions{gap:8px;padding-top:3px}
+.mine-dash .mine-main :is([data-mine-panel="blueprint"],[data-mine-panel="favorit"]) .dash-actions .btn{
+  min-height:42px;
+  padding:8px 10px;
+  border-radius:var(--dash-radius-sm);
+  font-size:12.5px;
+  font-weight:800;
+  letter-spacing:-.01em;
+  box-shadow:0 5px 14px rgba(24,16,90,.10);
+  transition:transform .15s ease,box-shadow .15s ease,filter .15s ease,background .15s ease,border-color .15s ease,color .15s ease;
+}
+.mine-dash .mine-main :is([data-mine-panel="blueprint"],[data-mine-panel="favorit"]) .dash-actions .dash-primary{
+  background:linear-gradient(135deg,var(--accent-2),var(--accent));
+  border-color:transparent;
+  color:var(--on-accent);
+  box-shadow:0 8px 20px color-mix(in srgb,var(--accent) 30%,transparent);
+}
+.mine-dash .mine-main :is([data-mine-panel="blueprint"],[data-mine-panel="favorit"]) .dash-actions .btn-lime{
+  background:var(--warn);
+  border-color:color-mix(in srgb,var(--cta-2) 42%,transparent);
+  color:var(--back-ink);
+  text-shadow:none;
+  box-shadow:none;
+}
+.mine-dash .mine-main :is([data-mine-panel="blueprint"],[data-mine-panel="favorit"]) .dash-actions .btn-smart.done,
+.mine-dash .mine-main :is([data-mine-panel="blueprint"],[data-mine-panel="favorit"]) .dash-actions .btn-smart.sent{
+  background:#dcfce7;
+  border-color:#4ade80;
+  color:#14532d;
+  box-shadow:none;
+}
+.mine-dash .mine-main :is([data-mine-panel="blueprint"],[data-mine-panel="favorit"]) .dash-actions .btn-smart.need{
+  background:linear-gradient(135deg,var(--cta-2),var(--cta));
+  border-color:transparent;
+  color:var(--on-cta);
+  box-shadow:0 8px 20px rgba(216,17,127,.28);
+}
+@media(hover:hover){
+  .mine-dash .mine-main :is([data-mine-panel="blueprint"],[data-mine-panel="favorit"]) .dash-actions .btn:hover{
+    opacity:1;
+    filter:brightness(1.035);
+    transform:translateY(-1px);
+    box-shadow:0 10px 22px rgba(24,16,90,.16);
+  }
+  .mine-dash .mine-main :is([data-mine-panel="blueprint"],[data-mine-panel="favorit"]) .dash-actions .btn-lime:hover{
+    background:color-mix(in srgb,var(--warn) 72%,var(--surface));
+    border-color:var(--cta-2);
+  }
+}
+.mine-dash .mine-main :is([data-mine-panel="blueprint"],[data-mine-panel="favorit"]) .dash-actions .btn:active{transform:translateY(0)}
+
+/* Favorit, ide pendamping, dan referral ikut bahasa visual sama. */
+.mine-dash .mine-main .dash-card,
+.mine-dash .dash-rec{
+  border-color:var(--card-line);
+  border-radius:var(--dash-radius);
+  box-shadow:var(--dash-shadow);
+}
+.mine-dash .mine-main .dash-card .thumb,
+.mine-dash .dash-rec .thumb{
+  border:1px solid color-mix(in srgb,var(--surface) 55%,var(--line));
+  box-shadow:0 8px 18px rgba(24,16,90,.14);
+  filter:saturate(1.06) contrast(1.02);
+}
+.mine-dash .dash-favorite{
+  transition:transform .15s ease,background .15s ease,color .15s ease,box-shadow .15s ease;
+}
+@media(hover:hover){
+  .mine-dash .dash-favorite:hover{transform:scale(1.06)}
+}
+.mine-dash .ref-tier,
+.mine-dash .ref-stat,
+.mine-dash .ref-code-row,
+.mine-dash .ref-fee-hero{border-radius:14px}
+.mine-dash .ref-actions .btn{
+  border-radius:var(--dash-radius-sm);
+  font-weight:800;
+  transition:transform .15s ease,box-shadow .15s ease,filter .15s ease;
+}
+@media(hover:hover){
+  .mine-dash .ref-actions .btn:hover{opacity:1;filter:brightness(1.035);transform:translateY(-1px)}
+}
+
+/* Tema gelap: permukaan lebih dalam, status tetap menyala
+   secukupnya tanpa mengorbankan kontras teks. */
+[data-theme=dark] .mine-dash{
+  --dash-shadow:0 1px 2px rgba(0,0,0,.34),0 14px 32px rgba(0,0,0,.38);
+  --dash-shadow-hover:0 2px 5px rgba(0,0,0,.38),0 20px 42px rgba(0,0,0,.48);
+}
+[data-theme=dark] .mine-dash .dash-chip.ok{background:#0d2b18;border-color:#2f9e5f;color:#86efac}
+[data-theme=dark] .mine-dash .dash-chip.wait{background:rgba(0,229,255,.12);border-color:rgba(0,229,255,.48);color:#7df3ff}
+[data-theme=dark] .mine-dash .dash-chip.need,
+[data-theme=dark] .mine-dash .dash-chip.off{background:rgba(255,46,158,.16);border-color:rgba(255,46,158,.58);color:#ff9ccc}
+[data-theme=dark] .mine-dash .mine-main :is([data-mine-panel="blueprint"],[data-mine-panel="favorit"]) .dash-card{
+  background:linear-gradient(180deg,rgba(27,27,70,.96),rgba(18,18,52,.96) 58%);
+}
+[data-theme=dark] .mine-dash .mine-main :is([data-mine-panel="blueprint"],[data-mine-panel="favorit"]) .dash-meta{
+  background:rgba(0,229,255,.055);
+}
+[data-theme=dark] .mine-dash .mine-main :is([data-mine-panel="blueprint"],[data-mine-panel="favorit"]) .tone-ok .dash-progress-row b{background:#0d2b18;color:#86efac}
+[data-theme=dark] .mine-dash .mine-main :is([data-mine-panel="blueprint"],[data-mine-panel="favorit"]) .tone-need .dash-progress-row b{background:rgba(255,46,158,.16);color:#ff9ccc}
+[data-theme=dark] .mine-dash .mine-main :is([data-mine-panel="blueprint"],[data-mine-panel="favorit"]) .dash-status.ok{color:#86efac}
+[data-theme=dark] .mine-dash .mine-main :is([data-mine-panel="blueprint"],[data-mine-panel="favorit"]) .dash-status.wait{color:#7df3ff}
+[data-theme=dark] .mine-dash .mine-main :is([data-mine-panel="blueprint"],[data-mine-panel="favorit"]) .dash-status.need{color:#ff9ccc}
+[data-theme=dark] .mine-dash .mine-main :is([data-mine-panel="blueprint"],[data-mine-panel="favorit"]) .dash-actions .btn-smart.done,
+[data-theme=dark] .mine-dash .mine-main :is([data-mine-panel="blueprint"],[data-mine-panel="favorit"]) .dash-actions .btn-smart.sent{
+  background:#0d2b18;
+  border-color:#2f9e5f;
+  color:#86efac;
+}
+[data-theme=dark] .mine-dash .mine-main :is([data-mine-panel="blueprint"],[data-mine-panel="favorit"]) .dash-actions .btn-lime{
+  background:rgba(255,46,158,.13);
+  border-color:rgba(255,46,158,.48);
+  color:#ff9ccc;
+}
+
+@media(max-width:820px){
+  .mine-dash .mine-main :is([data-mine-panel="blueprint"],[data-mine-panel="favorit"]) .mine-grid{gap:11px}
+  .mine-dash .mine-main :is([data-mine-panel="blueprint"],[data-mine-panel="favorit"]) .dash-card{padding:13px;gap:8px}
+  .mine-dash .mine-main :is([data-mine-panel="blueprint"],[data-mine-panel="favorit"]) .dash-card .thumb{width:56px;height:56px;border-radius:14px}
+  .mine-dash .mine-main :is([data-mine-panel="blueprint"],[data-mine-panel="favorit"]) .dash-head h4{font-size:15.5px}
+  .mine-dash .mine-main :is([data-mine-panel="blueprint"],[data-mine-panel="favorit"]) .dash-actions .btn{min-height:44px}
+}
+@media(max-width:640px){
+  .mine-dash .dash-hero .mine-stat span{font-size:11px}
+  .mine-dash .mine-main :is([data-mine-panel="blueprint"],[data-mine-panel="favorit"]) .mine-grid{gap:10px}
+  .mine-dash .mine-main :is([data-mine-panel="blueprint"],[data-mine-panel="favorit"]) .dash-card{padding:12px 11px;gap:8px;border-radius:16px}
+  .mine-dash .mine-main :is([data-mine-panel="blueprint"],[data-mine-panel="favorit"]) .dash-card::before{inset:0 11px auto}
+  .mine-dash .mine-main :is([data-mine-panel="blueprint"],[data-mine-panel="favorit"]) .dash-head{column-gap:9px}
+  .mine-dash .mine-main :is([data-mine-panel="blueprint"],[data-mine-panel="favorit"]) .dash-card .thumb{width:48px;height:48px;border-radius:13px}
+  .mine-dash .mine-main :is([data-mine-panel="blueprint"],[data-mine-panel="favorit"]) .dash-head h4{font-size:14.5px;line-height:1.28}
+  .mine-dash .mine-main :is([data-mine-panel="blueprint"],[data-mine-panel="favorit"]) .dash-chip{padding:3px 8px;font-size:10px}
+  .mine-dash .mine-main :is([data-mine-panel="blueprint"],[data-mine-panel="favorit"]) .dash-meta{
+    flex-direction:column;
+    align-items:flex-start;
+    gap:2px;
+    padding:7px 9px;
+  }
+  .mine-dash .mine-main :is([data-mine-panel="blueprint"],[data-mine-panel="favorit"]) .dash-pkg{font-size:12px}
+  .mine-dash .mine-main :is([data-mine-panel="blueprint"],[data-mine-panel="favorit"]) .dash-price{font-size:15.5px}
+  .mine-dash .mine-main :is([data-mine-panel="blueprint"],[data-mine-panel="favorit"]) .dash-progress-row{font-size:11.5px}
+  .mine-dash .mine-main :is([data-mine-panel="blueprint"],[data-mine-panel="favorit"]) .dash-status{font-size:11.5px}
+  .mine-dash .mine-main :is([data-mine-panel="blueprint"],[data-mine-panel="favorit"]) .dash-order{margin-left:0}
+  .mine-dash .mine-main :is([data-mine-panel="blueprint"],[data-mine-panel="favorit"]) .dash-actions{gap:6px}
+  .mine-dash .mine-main :is([data-mine-panel="blueprint"],[data-mine-panel="favorit"]) .dash-actions .btn{
+    min-height:44px;
+    padding:8px;
+    font-size:12px;
+    line-height:1.3;
+  }
+}
+@media(max-width:380px){
+  .mine-dash .mine-main :is([data-mine-panel="blueprint"],[data-mine-panel="favorit"]) .dash-card{padding:13px}
+  .mine-dash .mine-main :is([data-mine-panel="blueprint"],[data-mine-panel="favorit"]) .dash-card .thumb{width:56px;height:56px;border-radius:14px}
+  .mine-dash .mine-main :is([data-mine-panel="blueprint"],[data-mine-panel="favorit"]) .dash-head h4{font-size:16px}
+  .mine-dash .mine-main :is([data-mine-panel="blueprint"],[data-mine-panel="favorit"]) .dash-chip{padding:3px 9px;font-size:10.5px}
+  .mine-dash .mine-main :is([data-mine-panel="blueprint"],[data-mine-panel="favorit"]) .dash-meta{
+    flex-direction:row;
+    align-items:center;
+    gap:10px;
+    padding:8px 10px;
+  }
+  .mine-dash .mine-main :is([data-mine-panel="blueprint"],[data-mine-panel="favorit"]) .dash-order{margin-left:auto}
+  .mine-dash .mine-main :is([data-mine-panel="blueprint"],[data-mine-panel="favorit"]) .dash-actions{gap:7px}
+  .mine-dash .mine-main :is([data-mine-panel="blueprint"],[data-mine-panel="favorit"]) .dash-actions .btn{min-height:44px;font-size:12.5px}
+}
+@media(prefers-reduced-motion:reduce){
+  .mine-dash .mine-tab,
+  .mine-dash .mine-main :is([data-mine-panel="blueprint"],[data-mine-panel="favorit"]) .dash-card,
+  .mine-dash .mine-main :is([data-mine-panel="blueprint"],[data-mine-panel="favorit"]) .dash-actions .btn,
+  .mine-dash .dash-favorite,
+  .mine-dash .ref-actions .btn{transition:none}
+  .mine-dash .mine-main :is([data-mine-panel="blueprint"],[data-mine-panel="favorit"]) .dash-card .bar i::after{animation:none}
+  .mine-dash .mine-main :is([data-mine-panel="blueprint"],[data-mine-panel="favorit"]) .dash-card:hover,
+  .mine-dash .mine-main :is([data-mine-panel="blueprint"],[data-mine-panel="favorit"]) .dash-actions .btn:hover,
+  .mine-dash .dash-favorite:hover,
+  .mine-dash .ref-actions .btn:hover{transform:none}
+}
+
+/* ===== Tab Favorit disamakan + tab Referral & Fee dirombak =====
+   Favorit: scope gaya kartu Blueprint di atas sudah diperluas ke
+   panel favorit (:is blueprint/favorit), jadi grid 2 kolom, kartu
+   padat, chip, panel modal/harga, progress, status, tombol, tema
+   gelap, dan responsifnya identik. Di sini hanya aksen khas
+   favorit (hati, tone magenta-cyan, tombol bandingkan/bagikan).
+   Referral: panel kompak selaras kartu dashboard — kode/link,
+   tier, ringkasan fee, pencairan, riwayat; isi & handler tetap. */
+
+/* --- Favorit --- */
+.mine-dash .mine-main [data-mine-panel="favorit"] .dash-head{
+  grid-template-columns:auto minmax(0,1fr) auto;
+  grid-template-areas:"thumb title heart" "thumb chip heart";
+}
+.mine-dash .mine-main [data-mine-panel="favorit"] .dash-head h4{align-self:end}
+.mine-dash .mine-main [data-mine-panel="favorit"] .dash-chip{justify-self:start;align-self:start}
+.mine-dash .mine-main [data-mine-panel="favorit"] .dash-card.tone-fav::before{
+  background:linear-gradient(90deg,var(--cta-2),var(--accent));
+}
+.mine-dash .dash-favorite{
+  width:40px;height:40px;min-height:40px;border-radius:12px;outline:none;
+}
+.mine-dash .dash-favorite:focus-visible{
+  outline:3px solid color-mix(in srgb,var(--accent) 58%,transparent);
+  outline-offset:2px;
+}
+.mine-dash .mine-main [data-mine-panel="favorit"] .tone-fav .dash-progress-row b{
+  background:var(--warn);color:var(--back-ink);
+}
+.mine-dash .mine-main [data-mine-panel="favorit"] .tone-fav .bar i{
+  background:linear-gradient(90deg,var(--cta-2),var(--accent));
+}
+.mine-dash .mine-main [data-mine-panel="favorit"] .dash-status.fav{color:var(--back-ink)}
+.mine-dash .mine-main [data-mine-panel="favorit"] .dash-status.fav i{background:var(--cta-2)}
+.mine-dash .mine-main [data-mine-panel="favorit"] .dash-actions .fav-share{
+  background:var(--surface);
+  border-color:var(--line);
+  color:var(--ink);
+  box-shadow:none;
+}
+.mine-dash .mine-main [data-mine-panel="favorit"] .dash-actions .fav-compare.on{
+  background:linear-gradient(135deg,var(--accent-2),var(--accent));
+  border-color:transparent;
+  color:var(--on-accent);
+  box-shadow:0 8px 20px color-mix(in srgb,var(--accent) 30%,transparent);
+}
+[data-theme=dark] .mine-dash .mine-main [data-mine-panel="favorit"] .tone-fav .dash-progress-row b{
+  background:rgba(255,46,158,.16);color:#ff9ccc;
+}
+[data-theme=dark] .mine-dash .mine-main [data-mine-panel="favorit"] .dash-status.fav{color:#ff9ccc}
+[data-theme=dark] .mine-dash .mine-main [data-mine-panel="favorit"] .dash-actions .fav-share{
+  background:rgba(0,229,255,.06);border-color:rgba(185,190,224,.22);color:var(--ink);
+}
+@media(max-width:640px){
+  .mine-dash .dash-favorite{width:34px;height:34px;min-height:34px;border-radius:11px}
+  .mine-dash .mine-main [data-mine-panel="favorit"] .dash-head{
+    grid-template-columns:auto minmax(0,1fr) auto;
+    grid-template-areas:"thumb title title" "thumb chip heart";
+  }
+  .mine-dash .mine-main [data-mine-panel="favorit"] .dash-head h4{overflow-wrap:break-word}
+  .mine-dash .mine-main [data-mine-panel="favorit"] .dash-favorite{justify-self:end;align-self:center}
+}
+
+/* --- Referral & Fee --- */
+.mine-dash [data-mine-panel="referral"] .ref-card{
+  position:relative;overflow:hidden;
+  padding:16px;border:1px solid var(--card-line);border-radius:var(--dash-radius);
+  background:linear-gradient(180deg,color-mix(in srgb,var(--surface) 94%,var(--soft)),var(--surface) 58%);
+  box-shadow:var(--dash-shadow);
+}
+.mine-dash [data-mine-panel="referral"] .ref-card::before{
+  content:"";position:absolute;inset:0 14px auto;height:3px;
+  border-radius:0 0 999px 999px;
+  background:linear-gradient(90deg,var(--accent-2),var(--accent) 55%,var(--cta-2));
+}
+.mine-dash [data-mine-panel="referral"] .ref-head{gap:11px}
+.mine-dash [data-mine-panel="referral"] .ref-head-text{flex:1 1 0;min-width:0}
+.mine-dash [data-mine-panel="referral"] .ref-head h4{font-size:17px;letter-spacing:-.015em}
+.mine-dash [data-mine-panel="referral"] .ref-head-text p{
+  margin:2px 0 0;font-size:12px;line-height:1.45;color:var(--muted);
+}
+.mine-dash [data-mine-panel="referral"] .ref-tier-badge{
+  margin-left:auto;padding:5px 11px;font-size:11px;
+}
+.mine-dash [data-mine-panel="referral"] .ref-lead{
+  margin-top:10px;font-size:12.5px;line-height:1.6;max-width:68ch;
+}
+.mine-dash [data-mine-panel="referral"] .ref-grid{
+  display:grid;grid-template-columns:repeat(2,minmax(0,1fr));
+  gap:10px;margin-top:12px;align-items:stretch;
+}
+.mine-dash [data-mine-panel="referral"] .ref-panel{
+  display:flex;flex-direction:column;min-width:0;
+  padding:12px;border:1px solid var(--line);border-radius:14px;
+  background:color-mix(in srgb,var(--soft2) 72%,var(--surface));
+}
+.mine-dash [data-mine-panel="referral"] .ref-panel-head{
+  display:flex;align-items:center;justify-content:space-between;gap:10px;
+}
+.mine-dash [data-mine-panel="referral"] .ref-panel-head h5{
+  margin:0;font-size:13px;font-weight:800;line-height:1.35;letter-spacing:-.01em;color:var(--ink);
+}
+.mine-dash [data-mine-panel="referral"] .ref-panel-tag{
+  flex:0 0 auto;padding:3px 9px;border-radius:999px;
+  background:var(--soft);color:var(--accent-ink);
+  font-size:10.5px;font-weight:800;line-height:1.4;white-space:nowrap;
+}
+.mine-dash [data-mine-panel="referral"] .ref-status-chip{
+  flex:0 0 auto;display:inline-flex;align-items:center;gap:5px;
+  padding:3px 9px;border-radius:999px;border:1px solid #4ade80;
+  background:#dcfce7;color:#14532d;
+  font-size:10.5px;font-weight:800;line-height:1.4;white-space:nowrap;
+}
+.mine-dash [data-mine-panel="referral"] .ref-status-chip::before{
+  content:"";width:6px;height:6px;border-radius:50%;background:currentColor;
+  box-shadow:0 0 0 3px color-mix(in srgb,currentColor 16%,transparent);
+}
+.mine-dash [data-mine-panel="referral"] .ref-code-row{
+  justify-content:center;margin-top:10px;padding:11px 12px;border-radius:12px;
+  background:var(--surface);
+}
+.mine-dash [data-mine-panel="referral"] .ref-code{
+  font-size:19px;letter-spacing:.08em;text-align:center;
+}
+.mine-dash [data-mine-panel="referral"] .ref-code-actions{
+  display:grid;grid-template-columns:1fr 1fr;gap:8px;margin:8px 0 0;width:100%;
+}
+.mine-dash [data-mine-panel="referral"] .ref-code-actions .btn,
+.mine-dash [data-mine-panel="referral"] .ref-actions .btn{
+  width:100%;min-height:42px;padding:8px 10px;border-radius:var(--dash-radius-sm);
+  font-size:12.5px;font-weight:800;letter-spacing:-.01em;white-space:normal;
+  transition:transform .15s ease,box-shadow .15s ease,filter .15s ease,background .15s ease,border-color .15s ease,color .15s ease;
+}
+.mine-dash [data-mine-panel="referral"] .ref-code-actions .btn-deep{
+  background:linear-gradient(135deg,var(--accent-2),var(--accent));
+  border-color:transparent;color:var(--on-accent);
+  box-shadow:0 8px 20px color-mix(in srgb,var(--accent) 30%,transparent);
+}
+.mine-dash [data-mine-panel="referral"] .ref-code-actions .btn-ghost,
+.mine-dash [data-mine-panel="referral"] .ref-actions .btn-ghost{
+  background:var(--warn);
+  border-color:color-mix(in srgb,var(--cta-2) 42%,transparent);
+  color:var(--back-ink);box-shadow:none;
+}
+.mine-dash [data-mine-panel="referral"] .ref-tiers{
+  grid-template-columns:minmax(0,1fr);gap:6px;margin-top:10px;
+}
+.mine-dash [data-mine-panel="referral"] .ref-tier{
+  display:flex;align-items:center;justify-content:space-between;gap:12px;
+  padding:7px 11px;border-radius:12px;background:var(--surface);
+}
+.mine-dash [data-mine-panel="referral"] .ref-tier-main{display:grid;gap:0;min-width:0}
+.mine-dash [data-mine-panel="referral"] .ref-tier-name{
+  font-size:12.5px;font-weight:800;line-height:1.35;color:var(--ink);
+}
+.mine-dash [data-mine-panel="referral"] .ref-tier-range{font-size:11px;line-height:1.4}
+.mine-dash [data-mine-panel="referral"] .ref-tier-pct{
+  flex:0 0 auto;font-size:17px;font-weight:800;line-height:1.15;
+  font-variant-numeric:tabular-nums;color:var(--accent-ink);
+}
+.mine-dash [data-mine-panel="referral"] .ref-tier.active{
+  background:linear-gradient(120deg,var(--accent-ink),var(--cta-2));
+  box-shadow:0 8px 20px rgba(216,17,127,.26);
+}
+.mine-dash [data-mine-panel="referral"] .ref-tier.active .ref-tier-name,
+.mine-dash [data-mine-panel="referral"] .ref-tier.active .ref-tier-pct{color:#fff}
+.mine-dash [data-mine-panel="referral"] .ref-progress{margin-top:auto;padding-top:11px}
+.mine-dash [data-mine-panel="referral"] .ref-progress-row{font-size:11.5px;line-height:1.45}
+.mine-dash [data-mine-panel="referral"] .ref-progress .bar{
+  height:8px;margin-top:6px;
+  background:color-mix(in srgb,var(--soft2) 72%,var(--line));
+  box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--line) 78%,transparent);
+}
+.mine-dash [data-mine-panel="referral"] .ref-progress .bar i{
+  background:linear-gradient(90deg,var(--accent-2),var(--accent) 58%,var(--cta-2));
+}
+/* Kolom kanan: Item + Cap (2 grid) di atas Riwayat; tepi atasnya
+   sejajar presisi dengan kartu Pencairan, tepi bawah Riwayat
+   sejajar dengan tepi bawah Pencairan. Daftar transaksi mengisi
+   sisa tinggi kartu Riwayat dan discroll kalau panjang. */
+.mine-dash [data-mine-panel="referral"] .ref-side{
+  display:flex;flex-direction:column;gap:10px;min-width:0;min-height:0;
+}
+.mine-dash [data-mine-panel="referral"] .ref-stats{
+  display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin-top:0;
+}
+.mine-dash [data-mine-panel="referral"] .ref-history{flex:1 1 auto;min-height:0}
+.mine-dash [data-mine-panel="referral"] .ref-tx-list{
+  flex:1 1 0;min-height:120px;overflow-y:auto;overscroll-behavior:contain;
+  list-style:none;margin:6px -4px 0;padding:0 4px 0 0;
+  scrollbar-width:thin;scrollbar-color:color-mix(in srgb,var(--accent) 45%,transparent) transparent;
+}
+.mine-dash [data-mine-panel="referral"] .ref-tx-list::-webkit-scrollbar{width:5px}
+.mine-dash [data-mine-panel="referral"] .ref-tx-list::-webkit-scrollbar-thumb{
+  border-radius:999px;background:color-mix(in srgb,var(--accent) 45%,transparent);
+}
+.mine-dash [data-mine-panel="referral"] .ref-tx-list:focus-visible{
+  outline:3px solid color-mix(in srgb,var(--accent) 58%,transparent);outline-offset:2px;border-radius:8px;
+}
+.mine-dash [data-mine-panel="referral"] .ref-tx-list li{
+  display:flex;align-items:center;justify-content:space-between;gap:12px;
+  padding:7px 0;border-top:1px solid var(--line);
+}
+.mine-dash [data-mine-panel="referral"] .ref-tx-list li:first-child{border-top:0}
+.mine-dash [data-mine-panel="referral"] .ref-tx-main{display:grid;gap:0;min-width:0}
+.mine-dash [data-mine-panel="referral"] .ref-tx-name{
+  font-size:12.5px;font-weight:700;line-height:1.4;color:var(--ink);overflow-wrap:anywhere;
+}
+.mine-dash [data-mine-panel="referral"] .ref-tx-meta{
+  font-size:11px;line-height:1.45;color:var(--muted);
+}
+.mine-dash [data-mine-panel="referral"] .ref-tx-list b,
+.mine-dash [data-mine-panel="referral"] .ref-tx-total b{
+  flex:0 0 auto;text-align:right;font-size:12.5px;line-height:1.45;
+  font-variant-numeric:tabular-nums;white-space:nowrap;
+}
+/* Total dibedakan dari daftar riwayat lewat latar gradasi cyan–magenta
+   lembut (mengikuti surface tema, jadi terbaca di terang & gelap). */
+.mine-dash [data-mine-panel="referral"] .ref-tx-total{
+  display:flex;align-items:baseline;justify-content:space-between;gap:12px;
+  margin-top:8px;padding:9px 11px;border-radius:10px;
+  border:1px solid color-mix(in srgb,var(--cta-2) 34%,var(--line));
+  background:linear-gradient(90deg,
+    color-mix(in srgb,var(--accent) 15%,var(--surface)),
+    color-mix(in srgb,var(--cta-2) 15%,var(--surface)));
+}
+.mine-dash [data-mine-panel="referral"] .ref-tx-total span{
+  font-size:12px;font-weight:700;line-height:1.45;color:var(--ink);
+}
+.mine-dash [data-mine-panel="referral"] .ref-stat{
+  padding:10px 12px;border:1px solid var(--line);border-radius:14px;
+  background:color-mix(in srgb,var(--soft2) 72%,var(--surface));
+}
+.mine-dash [data-mine-panel="referral"] .ref-stat span{font-size:11px;line-height:1.4}
+.mine-dash [data-mine-panel="referral"] .ref-stat b{
+  font-size:16.5px;letter-spacing:-.015em;font-variant-numeric:tabular-nums;
+}
+.mine-dash [data-mine-panel="referral"] .ref-fee-hero{
+  margin-top:9px;padding:0;border:0;background:none;gap:1px;
+}
+.mine-dash [data-mine-panel="referral"] .ref-fee-hero>span{
+  font-size:11.5px;font-weight:700;color:var(--muted);
+}
+.mine-dash [data-mine-panel="referral"] .ref-fee-hero>.ref-fee-value{
+  font-size:clamp(25px,4vw,30px);letter-spacing:-.02em;font-variant-numeric:tabular-nums;
+}
+/* Minimum pencairan menempel tepat di bawah nominal saldo siap cair. */
+.mine-dash [data-mine-panel="referral"] .ref-fee-hero>.ref-fee-min{
+  margin-top:1px;font-size:11.5px;font-weight:600;line-height:1.45;
+  color:var(--muted);font-variant-numeric:tabular-nums;
+}
+.mine-dash [data-mine-panel="referral"] .ref-fee-min b{color:#166534;font-weight:800}
+[data-theme=dark] .mine-dash [data-mine-panel="referral"] .ref-fee-min b{color:#86efac}
+.mine-dash [data-mine-panel="referral"] .ref-rows b.ref-held{color:#b45309}
+[data-theme=dark] .mine-dash [data-mine-panel="referral"] .ref-rows b.ref-held{color:#fbbf24}
+.mine-dash [data-mine-panel="referral"] .ref-rows{
+  list-style:none;margin:9px 0 0;padding:0;
+}
+.mine-dash [data-mine-panel="referral"] .ref-rows li{
+  display:flex;align-items:baseline;justify-content:space-between;gap:12px;
+  padding:7px 0;border-top:1px solid var(--line);
+}
+.mine-dash [data-mine-panel="referral"] .ref-rows span{
+  min-width:0;font-size:12px;line-height:1.45;color:var(--muted);
+}
+.mine-dash [data-mine-panel="referral"] .ref-rows b{
+  flex:0 1 auto;text-align:right;font-size:12.5px;line-height:1.45;color:var(--ink);
+  font-variant-numeric:tabular-nums;overflow-wrap:anywhere;
+}
+.mine-dash [data-mine-panel="referral"] .ref-rows b.ref-plus,
+.mine-dash [data-mine-panel="referral"] .ref-tx-list b.ref-plus,
+.mine-dash [data-mine-panel="referral"] .ref-tx-total b.ref-plus{color:#166534}
+.mine-dash [data-mine-panel="referral"] .ref-actions{
+  display:grid;grid-template-columns:minmax(0,1fr);gap:8px;margin-top:auto;padding-top:12px;
+}
+.mine-dash [data-mine-panel="referral"] .ref-actions .btn-lime{
+  background:linear-gradient(135deg,var(--cta-2),var(--cta));
+  border-color:transparent;color:var(--on-cta);text-shadow:none;
+  box-shadow:0 8px 20px rgba(216,17,127,.28);
+}
+.mine-dash [data-mine-panel="referral"] .ref-notes{
+  list-style:none;margin:11px 0 0;padding:0;display:grid;gap:3px;
+}
+.mine-dash [data-mine-panel="referral"] .ref-notes li{
+  position:relative;padding-left:15px;
+  font-size:11.5px;line-height:1.55;color:var(--muted);
+}
+.mine-dash [data-mine-panel="referral"] .ref-notes li::before{
+  content:"";position:absolute;left:2px;top:.52em;width:5px;height:5px;
+  border-radius:50%;background:var(--cta-2);
+}
+@media(hover:hover){
+  .mine-dash [data-mine-panel="referral"] .ref-code-actions .btn:hover,
+  .mine-dash [data-mine-panel="referral"] .ref-actions .btn:hover{
+    opacity:1;filter:brightness(1.035);transform:translateY(-1px);
+    box-shadow:0 10px 22px rgba(24,16,90,.16);
+  }
+  .mine-dash [data-mine-panel="referral"] .ref-code-actions .btn-ghost:hover,
+  .mine-dash [data-mine-panel="referral"] .ref-actions .btn-ghost:hover{
+    background:color-mix(in srgb,var(--warn) 72%,var(--surface));border-color:var(--cta-2);
+  }
+}
+.mine-dash [data-mine-panel="referral"] .ref-code-actions .btn:focus-visible,
+.mine-dash [data-mine-panel="referral"] .ref-actions .btn:focus-visible{
+  outline:3px solid color-mix(in srgb,var(--accent) 58%,transparent);outline-offset:2px;
+}
+[data-theme=dark] .mine-dash [data-mine-panel="referral"] .ref-card{
+  background:linear-gradient(180deg,rgba(27,27,70,.96),rgba(18,18,52,.96) 58%);
+}
+[data-theme=dark] .mine-dash [data-mine-panel="referral"] .ref-panel,
+[data-theme=dark] .mine-dash [data-mine-panel="referral"] .ref-stat{
+  background:rgba(0,229,255,.045);
+}
+[data-theme=dark] .mine-dash [data-mine-panel="referral"] .ref-code-row,
+[data-theme=dark] .mine-dash [data-mine-panel="referral"] .ref-tier{
+  background:rgba(7,7,26,.45);
+}
+[data-theme=dark] .mine-dash [data-mine-panel="referral"] .ref-tier.active{
+  background:linear-gradient(120deg,#0090b3,#ff2e9e);
+}
+[data-theme=dark] .mine-dash [data-mine-panel="referral"] .ref-status-chip{
+  background:#0d2b18;border-color:#2f9e5f;color:#86efac;
+}
+[data-theme=dark] .mine-dash [data-mine-panel="referral"] .ref-rows b.ref-plus,
+[data-theme=dark] .mine-dash [data-mine-panel="referral"] .ref-tx-list b.ref-plus,
+[data-theme=dark] .mine-dash [data-mine-panel="referral"] .ref-tx-total b.ref-plus{color:#86efac}
+[data-theme=dark] .mine-dash [data-mine-panel="referral"] .ref-code-actions .btn-ghost,
+[data-theme=dark] .mine-dash [data-mine-panel="referral"] .ref-actions .btn-ghost{
+  background:rgba(255,46,158,.13);border-color:rgba(255,46,158,.48);color:#ff9ccc;
+}
+@media(max-width:640px){
+  .mine-dash [data-mine-panel="referral"] .ref-card{padding:13px 12px;border-radius:16px}
+  .mine-dash [data-mine-panel="referral"] .ref-card::before{inset:0 11px auto}
+  .mine-dash [data-mine-panel="referral"] .ref-head h4{font-size:15.5px}
+  .mine-dash [data-mine-panel="referral"] .ref-tier-badge{margin-left:51px}
+  .mine-dash [data-mine-panel="referral"] .ref-grid{grid-template-columns:minmax(0,1fr);gap:9px;margin-top:10px}
+  .mine-dash [data-mine-panel="referral"] .ref-panel{padding:11px}
+  .mine-dash [data-mine-panel="referral"] .ref-stats{gap:8px;margin-top:0}
+  .mine-dash [data-mine-panel="referral"] .ref-stat{padding:9px 10px}
+  .mine-dash [data-mine-panel="referral"] .ref-stat span{font-size:10px}
+  .mine-dash [data-mine-panel="referral"] .ref-stat b{font-size:14px;overflow-wrap:anywhere}
+  .mine-dash [data-mine-panel="referral"] .ref-code{font-size:17.5px}
+  .mine-dash [data-mine-panel="referral"] .ref-actions{grid-template-columns:minmax(0,1fr)}
+  .mine-dash [data-mine-panel="referral"] .ref-tx-list{flex:none;height:196px;min-height:0}
+}
+@media(max-width:380px){
+  .mine-dash [data-mine-panel="referral"] .ref-stat b{font-size:12.5px}
+  .mine-dash [data-mine-panel="referral"] .ref-rows b{font-size:12px}
+}
+@media(prefers-reduced-motion:reduce){
+  .mine-dash [data-mine-panel="referral"] .ref-code-actions .btn,
+  .mine-dash [data-mine-panel="referral"] .ref-actions .btn{transition:none}
+  .mine-dash [data-mine-panel="referral"] .ref-code-actions .btn:hover,
+  .mine-dash [data-mine-panel="referral"] .ref-actions .btn:hover{transform:none}
+}
+
+[data-theme=dark] .compare-toast{background:#1b1b46;color:#f2f3ff;border-color:rgba(185,190,224,.28)}
+
+/* Panel "Tier bulan ini" pindah dari tab Referral ke sisi kanan
+   hero dashboard (sejajar sapaan, tampil di semua tab), statistik
+   "3 Blueprint di akunmu" dihapus. Gaya baris tier disalin dari
+   scope tab Referral supaya tampilannya sama persis di hero. */
+.mine-dash .dash-hero{
+  display:grid;grid-template-columns:minmax(0,1fr) minmax(300px,380px);
+  gap:14px 22px;align-items:center;
+}
+.mine-dash .dash-hero-main{min-width:0}
+.mine-dash .dash-tier-panel{
+  display:flex;flex-direction:column;min-width:0;
+  padding:12px;border:1px solid var(--line);border-radius:16px;
+  background:color-mix(in srgb,var(--soft2) 72%,var(--surface));
+  box-shadow:var(--shadow-sm);
+}
+.mine-dash .dash-tier-panel .ref-panel-head{
+  display:flex;align-items:center;justify-content:space-between;gap:10px;
+}
+.mine-dash .dash-tier-panel .ref-panel-head h5{
+  margin:0;font-size:13px;font-weight:800;line-height:1.35;letter-spacing:-.01em;color:var(--ink);
+}
+.mine-dash .dash-tier-panel .ref-panel-tag,
+.mine-dash .dash-refcode-label .ref-panel-tag{
+  flex:0 0 auto;padding:3px 9px;border-radius:999px;
+  background:var(--soft);color:var(--accent-ink);
+  font-size:10.5px;font-weight:800;line-height:1.4;white-space:nowrap;
+}
+.mine-dash .dash-tier-panel .ref-tiers{
+  grid-template-columns:minmax(0,1fr);gap:6px;margin-top:10px;
+}
+.mine-dash .dash-tier-panel .ref-tier{
+  display:flex;align-items:center;justify-content:space-between;gap:12px;
+  padding:7px 11px;border-radius:12px;background:var(--surface);
+}
+.mine-dash .dash-tier-panel .ref-tier-main{display:grid;gap:0;min-width:0}
+.mine-dash .dash-tier-panel .ref-tier-name{
+  font-size:12.5px;font-weight:800;line-height:1.35;color:var(--ink);
+}
+.mine-dash .dash-tier-panel .ref-tier-range{font-size:11px;line-height:1.4}
+.mine-dash .dash-tier-panel .ref-tier-pct{
+  flex:0 0 auto;font-size:17px;font-weight:800;line-height:1.15;
+  font-variant-numeric:tabular-nums;color:var(--accent-ink);
+}
+.mine-dash .dash-tier-panel .ref-tier.active{
+  background:linear-gradient(120deg,var(--accent-ink),var(--cta-2));
+  box-shadow:0 8px 20px rgba(216,17,127,.26);
+}
+.mine-dash .dash-tier-panel .ref-tier.active .ref-tier-name,
+.mine-dash .dash-tier-panel .ref-tier.active .ref-tier-pct{color:#fff}
+.mine-dash .dash-tier-panel .ref-progress{margin-top:11px}
+.mine-dash .dash-tier-panel .ref-progress-row{font-size:11.5px;line-height:1.45}
+.mine-dash .dash-tier-panel .ref-progress .bar{
+  height:8px;margin-top:6px;
+  background:color-mix(in srgb,var(--soft2) 72%,var(--line));
+  box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--line) 78%,transparent);
+}
+.mine-dash .dash-tier-panel .ref-progress .bar i{
+  background:linear-gradient(90deg,var(--accent-2),var(--accent) 58%,var(--cta-2));
+}
+[data-theme=dark] .mine-dash .dash-tier-panel{background:rgba(0,229,255,.045)}
+[data-theme=dark] .mine-dash .dash-tier-panel .ref-tier{background:rgba(7,7,26,.45)}
+[data-theme=dark] .mine-dash .dash-tier-panel .ref-tier.active{
+  background:linear-gradient(120deg,#0090b3,#ff2e9e);
+}
+@media(max-width:900px){
+  .mine-dash .dash-hero{grid-template-columns:minmax(0,1fr);gap:14px}
+  .mine-dash .dash-tier-panel{width:100%}
+}
+/* Kode referral pindah ke hero di bawah sapaan (menggantikan
+   statistik blueprint yang dihapus): kotak kode putus-putus
+   dengan dua tombol ikon kecil 1:1 di kanan dalamnya — salin
+   kode dan bagikan link. Panel kode di tab Referral dihapus. */
+.mine-dash .dash-refcode{margin-top:13px;max-width:440px}
+.mine-dash .dash-refcode-label{
+  display:flex;align-items:center;gap:8px;
+  font-size:11.5px;font-weight:800;line-height:1.4;color:var(--muted);
+}
+.mine-dash .dash-refcode-label .ref-panel-tag{padding:2px 8px;font-size:10px}
+.mine-dash .dash-refcode-box{
+  display:flex;align-items:center;gap:8px;margin-top:6px;
+  padding:6px 6px 6px 14px;border-radius:14px;
+  border:1.5px dashed color-mix(in srgb,var(--accent) 55%,var(--control-border));
+  background:var(--surface);
+}
+.mine-dash .dash-refcode-value{
+  flex:1 1 auto;min-width:0;text-align:center;
+  font-family:"JetBrains Mono",ui-monospace,monospace;
+  font-size:17px;font-weight:700;letter-spacing:.08em;color:var(--ink);
+  overflow-wrap:anywhere;
+}
+.mine-dash .dash-refcode-btn{
+  flex:0 0 auto;width:38px;height:38px;min-height:38px;aspect-ratio:1;
+  display:grid;place-items:center;padding:0;border-radius:10px;
+  border:1px solid transparent;cursor:pointer;font-family:inherit;
+  transition:filter .15s ease,transform .15s ease,background .15s ease,border-color .15s ease;
+}
+.mine-dash .dash-refcode-btn svg{display:block}
+.mine-dash .dash-refcode-btn.is-copy{
+  background:linear-gradient(135deg,var(--accent-2),var(--accent));
+  color:var(--on-accent);
+  box-shadow:0 6px 16px color-mix(in srgb,var(--accent) 30%,transparent);
+}
+.mine-dash .dash-refcode-btn.is-share{
+  background:var(--warn);
+  border-color:color-mix(in srgb,var(--cta-2) 42%,transparent);
+  color:var(--back-ink);
+}
+@media(hover:hover){
+  .mine-dash .dash-refcode-btn:hover{filter:brightness(1.05);transform:translateY(-1px)}
+  .mine-dash .dash-refcode-btn.is-share:hover{
+    background:color-mix(in srgb,var(--warn) 72%,var(--surface));border-color:var(--cta-2);
+  }
+}
+.mine-dash .dash-refcode-btn:focus-visible{
+  outline:3px solid color-mix(in srgb,var(--accent) 58%,transparent);outline-offset:2px;
+}
+.mine-dash .dash-refcode-note{
+  margin:6px 0 0;font-size:11.5px;line-height:1.55;color:var(--muted);
+}
+[data-theme=dark] .mine-dash .dash-refcode-box{background:rgba(7,7,26,.45)}
+[data-theme=dark] .mine-dash .dash-refcode-btn.is-share{
+  background:rgba(255,46,158,.13);border-color:rgba(255,46,158,.48);color:#ff9ccc;
+}
+@media(max-width:900px){
+  .mine-dash .dash-refcode{max-width:none}
+}
+@media(prefers-reduced-motion:reduce){
+  .mine-dash .dash-refcode-btn{transition:none}
+  .mine-dash .dash-refcode-btn:hover{transform:none}
+}

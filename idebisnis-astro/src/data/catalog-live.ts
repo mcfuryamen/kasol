@@ -85,11 +85,11 @@ export const catalogSorted = [...LIVE_ENTRIES].sort(
   (a, b) => sortPrice(a) - sortPrice(b),
 );
 
-/* Kartu pilihan Control (featured + featuredOrder), maks 3 —
-   sekarang 3 hampers Natal. */
+/* Kartu pilihan Control (featured + featuredOrder), maks 4 —
+   sekarang 3 hampers Natal + Jasa Foto Produk UMKM (urutan 4). */
 export const picks = LIVE_ENTRIES.filter((e) => e.featured)
   .sort((a, b) => (a.featuredOrder ?? 99) - (b.featuredOrder ?? 99))
-  .slice(0, 3);
+  .slice(0, 4);
 export const picksAreHampers =
   picks.length > 0 && picks.every((e) => e.slug.startsWith("hampers-"));
 

@@ -1,7 +1,8 @@
 ---
 /* Beranda sama React sekarang (2026-12-14): hero "Bingung mulai
    usaha apa? Ini jalannya." + pencarian, kartu Blueprint Saya
-   berilustrasi, unggulan kartu pilihan Control (3 hampers Natal),
+   berilustrasi, unggulan 4 kartu pilihan Control (3 hampers Natal +
+   Jasa Foto Produk UMKM),
    cara kerja, kenapa bukan ide mentah, FAQ 5 terpenting. */
 import BaseLayout from "../layouts/BaseLayout.astro";
 import BlueprintCard from "../components/public/BlueprintCard.astro";
@@ -111,7 +112,7 @@ const jsonLd = {
       Angka estimasi modal, margin kotor, BEP, dan harga paket ada di
       detail blueprint.
     </p>
-    <div class="grid3">
+    <div class="grid3 featured-grid">
       {picks.map((e) => <BlueprintCard e={e} />)}
     </div>
     <div style="text-align:center;margin-top:20px">

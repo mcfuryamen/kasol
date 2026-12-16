@@ -274,6 +274,8 @@ function PrivateInner({ page, slug, doc }: PrivateAppProps) {
           ordersError={state.data?.ordersError ?? null}
           progress={progress}
           worksheet={worksheet}
+          favorites={state.data?.favorites ?? []}
+          referral={state.data?.referral ?? null}
         />
       );
     case "belajar": {

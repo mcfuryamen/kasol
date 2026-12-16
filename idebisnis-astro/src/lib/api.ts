@@ -142,6 +142,12 @@ export interface AppState {
      dilihat. Salinan lokal lama yang belum termigrasi ikut tampil
      berlabel source "device". */
   templateEdits: TemplateEdit[];
+  /* Slug blueprint favorit akun ini (terbaru dulu). Tanpa login
+     kosong — favorit wajib Akun Kasol. */
+  favorites: string[];
+  /* Ringkasan referral akun ini; tanpa login null. Angka hanya
+     dari Control (referral_stats), selain itu null jujur. */
+  referral: ReferralSummary | null;
 }
 
 export interface PaymentConfig {
@@ -180,6 +186,11 @@ export interface CatalogEntry {
   featured: boolean;
   bundleApp: string;
   chapterCount: number | null;
+  /* Estimasi katalog untuk kartu favorit dashboard: label modal +
+     margin + jumlah dokumen SOP dari entri katalog Control. */
+  modalLabel: string;
+  margin: string;
+  templateCount: number | null;
   status: string;
   visible: boolean;
   packages: Record<PackageKey, CatalogPackage>;
@@ -415,6 +426,19 @@ function parseCatalogEntry(value: unknown): CatalogEntry | null {
       typeof row.chapterCount === "number" && row.chapterCount > 0
         ? Math.round(row.chapterCount)
         : null,
+    modalLabel:
+      nullText(row.modalLabel) ??
+      nullText(asRecord(row.estimate).modal) ??
+      nullText(row.modal) ??
+      "",
+    margin:
+      nullText(row.margin) ?? nullText(asRecord(row.estimate).margin) ?? "",
+    templateCount:
+      typeof row.documentCount === "number" && row.documentCount > 0
+        ? Math.round(row.documentCount)
+        : typeof row.templateCount === "number" && row.templateCount > 0
+          ? Math.round(row.templateCount)
+          : null,
     status: nullText(row.status) ?? "draft",
     visible: row.visible !== false,
     packages,
@@ -1393,6 +1417,267 @@ function assertTemplateTarget(blueprintSlug: string, documentId: string): void {
   }
 }
 
+
+/* --- Referral: tier fee + statistik dari Control ---
+   Skema keputusan pemilik 2026-12-13 (sama dengan React): fee
+   bertingkat per bulan kalender dari item terverifikasi bulan itu
+   (Bronze 1-10 item 8%, Silver 11-50 item 10%, Gold 51+ item
+   15%); persen tier final berlaku ke semua item bulan itu, tier
+   reset tiap bulan, cap Rp300.000/item, minimal pencairan
+   Rp100.000. Angka per akun HANYA dari aksi referral_stats Edge
+   Function ide-bisnis-orders apa adanya — client tidak menghitung
+   fee/tier sendiri; bila aksi belum tersedia hasilnya jujur belum
+   tersedia, saldo tidak pernah dikarang. Riwayat transaksi hanya
+   diisi bila server mengirim daftar penjualannya. */
+export interface ReferralTransaction {
+  name: string;
+  packageLabel: string;
+  amount: number;
+  fee: number | null;
+  verified: boolean;
+  date: string | null;
+}
+
+export interface ReferralSummary {
+  code: string;
+  statsAvailable: boolean;
+  verifiedSales: number | null;
+  monthItems: number | null;
+  tier: number | null;
+  tierPct: number | null;
+  nextTierAt: number | null;
+  feeAccrued: number | null;
+  feeReady: number | null;
+  feePending: number | null;
+  payoutMin: number;
+  feeCap: number;
+  transactions: ReferralTransaction[];
+}
+
+const REFERRAL_FEE_CAP = 300_000;
+const REFERRAL_PAYOUT_MIN = 100_000;
+
+interface ReferralStats {
+  available: boolean;
+  verifiedSales: number | null;
+  monthItems: number | null;
+  tier: number | null;
+  tierPct: number | null;
+  nextTierAt: number | null;
+  feeAccrued: number | null;
+  feeReady: number | null;
+  feePending: number | null;
+  transactions: ReferralTransaction[];
+}
+
+const REFERRAL_STATS_UNAVAILABLE: ReferralStats = {
+  available: false,
+  verifiedSales: null,
+  monthItems: null,
+  tier: null,
+  tierPct: null,
+  nextTierAt: null,
+  feeAccrued: null,
+  feeReady: null,
+  feePending: null,
+  transactions: [],
+};
+
+const referralStatsCache = new Map<
+  string,
+  { stats: ReferralStats; expiresAt: number }
+>();
+
+function parseReferralTransactions(raw: unknown): ReferralTransaction[] {
+  if (!Array.isArray(raw)) return [];
+  const txs: ReferralTransaction[] = [];
+  for (const item of raw) {
+    const row = asRecord(item);
+    const amount =
+      priceOrNull(row.amount) ??
+      priceOrNull(row.final_amount) ??
+      priceOrNull(row.total_amount) ??
+      priceOrNull(row.price);
+    if (amount === null || amount <= 0) continue;
+    const status = nullText(row.status);
+    txs.push({
+      name:
+        nullText(row.blueprint_name) ??
+        nullText(row.product_name) ??
+        nullText(row.name) ??
+        nullText(row.title) ??
+        "Item Kasir Solo",
+      packageLabel:
+        nullText(row.package_label) ?? nullText(row.package) ?? "",
+      amount,
+      fee:
+        priceOrNull(row.fee) ??
+        priceOrNull(row.fee_amount) ??
+        priceOrNull(row.commission),
+      verified: status === null || status === "terverifikasi",
+      date:
+        nullText(row.verified_at) ??
+        nullText(row.verifiedAt) ??
+        nullText(row.created_at) ??
+        nullText(row.date),
+    });
+  }
+  return txs;
+}
+
+async function fetchReferralStats(gid: string): Promise<ReferralStats> {
+  const cached = referralStatsCache.get(gid);
+  if (cached && cached.expiresAt > Date.now()) return cached.stats;
+  let stats: ReferralStats = REFERRAL_STATS_UNAVAILABLE;
+  try {
+    const data = await callEdgeFunction(
+      "ide-bisnis-orders",
+      { action: "referral_stats" },
+      (code) =>
+        ordersErrorMessage(
+          code,
+          "Data referral lagi nggak bisa dibaca. Coba lagi sebentar ya.",
+        ),
+    );
+    const root =
+      Object.keys(asRecord(data.referral)).length > 0
+        ? asRecord(data.referral)
+        : Object.keys(asRecord(data.referral_stats)).length > 0
+          ? asRecord(data.referral_stats)
+          : Object.keys(asRecord(data.stats)).length > 0
+            ? asRecord(data.stats)
+            : data;
+    const transactions = parseReferralTransactions(
+      [root.sales, root.orders, root.items, root.transactions, data.sales].find(
+        Array.isArray,
+      ),
+    );
+    const verifiedSales =
+      priceOrNull(root.verified_sales) ??
+      priceOrNull(root.verifiedSales) ??
+      priceOrNull(root.sales_count) ??
+      priceOrNull(root.total_sales) ??
+      (transactions.length
+        ? transactions.filter((t) => t.verified).length
+        : null);
+    if (verifiedSales !== null) {
+      const feeAccrued =
+        priceOrNull(root.fee_accrued) ??
+        priceOrNull(root.feeAccrued) ??
+        priceOrNull(root.total_fee);
+      const feeReady =
+        priceOrNull(root.fee_ready) ??
+        priceOrNull(root.feeReady) ??
+        priceOrNull(root.payout_ready);
+      const feePending =
+        priceOrNull(root.fee_pending) ??
+        priceOrNull(root.feePending) ??
+        (feeAccrued !== null && feeReady !== null
+          ? Math.max(0, feeAccrued - feeReady)
+          : null);
+      stats = {
+        available: true,
+        verifiedSales,
+        monthItems:
+          priceOrNull(root.month_items) ??
+          priceOrNull(root.monthItems) ??
+          priceOrNull(root.items_this_month),
+        tier: priceOrNull(root.tier),
+        tierPct: priceOrNull(root.tier_pct) ?? priceOrNull(root.tierPct),
+        nextTierAt:
+          priceOrNull(root.next_tier_at) ?? priceOrNull(root.nextTierAt),
+        feeAccrued,
+        feeReady,
+        feePending,
+        transactions,
+      };
+    }
+  } catch {
+    stats = REFERRAL_STATS_UNAVAILABLE;
+  }
+  referralStatsCache.set(gid, {
+    stats,
+    expiresAt: Date.now() + (stats.available ? 5 * 60_000 : 10 * 60_000),
+  });
+  return stats;
+}
+
+async function referralSummaryFor(
+  profile: KasolProfile,
+): Promise<ReferralSummary> {
+  const stats = await fetchReferralStats(profile.gid || profile.wa);
+  return {
+    code: profile.referralCode,
+    statsAvailable: stats.available,
+    verifiedSales: stats.verifiedSales,
+    monthItems: stats.monthItems,
+    tier: stats.tier,
+    tierPct: stats.tierPct,
+    nextTierAt: stats.nextTierAt,
+    feeAccrued: stats.feeAccrued,
+    feeReady: stats.feeReady,
+    feePending: stats.feePending,
+    payoutMin: REFERRAL_PAYOUT_MIN,
+    feeCap: REFERRAL_FEE_CAP,
+    transactions: stats.transactions,
+  };
+}
+
+/* --- Favorit blueprint per Akun Kasol ---
+   Jalur utama: Edge Function ide-bisnis-learning aksi
+   toggle_favorite + get_state.favorites (JWT sesi, sama seperti
+   progress/worksheet) supaya favorit mengikuti akun
+   antarperangkat. Selama aksi itu belum tersedia di Control,
+   favorit disimpan per akun (gid) di perangkat ini saja — wajib
+   login tetap ditegakkan, daftar tanpa login kosong. Begitu aksi
+   server hidup, daftar server yang menang dan cermin lokal
+   diselaraskan. */
+function parseFavoriteSlugs(value: unknown): string[] | null {
+  if (!Array.isArray(value)) return null;
+  const slugs: string[] = [];
+  for (const item of value) {
+    let slug: string | null = null;
+    if (typeof item === "string") {
+      slug = WEBSITE_SLUG_BY_KEY[item] ?? websiteSlugFor(item);
+    } else {
+      const row = asRecord(item);
+      const key = nullText(row.blueprint_key);
+      const raw =
+        nullText(row.website_slug) ?? nullText(row.blueprint_slug);
+      slug =
+        (key ? (WEBSITE_SLUG_BY_KEY[key] ?? null) : null) ??
+        (raw ? websiteSlugFor(raw) : null);
+    }
+    if (slug && !slugs.includes(slug)) slugs.push(slug);
+  }
+  return slugs;
+}
+
+function favoritesKey(gid: string): string {
+  return `idebisnis-favorites-akun-${gid}`;
+}
+
+function readLocalFavorites(gid: string): string[] {
+  try {
+    const raw = window.localStorage.getItem(favoritesKey(gid));
+    return parseFavoriteSlugs(raw ? (JSON.parse(raw) as unknown) : []) ?? [];
+  } catch {
+    return [];
+  }
+}
+
+function writeLocalFavorites(gid: string, favorites: string[]): void {
+  try {
+    if (favorites.length === 0) {
+      window.localStorage.removeItem(favoritesKey(gid));
+    } else {
+      window.localStorage.setItem(favoritesKey(gid), JSON.stringify(favorites));
+    }
+  } catch {
+    /* cermin favorit perangkat bersifat best-effort */
+  }
+}
+
 /* Sinyal perangkat stabil untuk reservasi kode unik anon
    (anti-abuse server, pola React): id acak per browser, bukan
    identitas pengguna. */
@@ -1423,6 +1708,8 @@ export const api = {
       progress: [],
       worksheet: [],
       templateEdits: [],
+      favorites: [],
+      referral: null,
     };
     if (!supabaseConfigured) return empty;
     let profile: KasolProfile | null;
@@ -1441,6 +1728,8 @@ export const api = {
     let worksheet: AppState["worksheet"] = [];
     let templateEdits: TemplateEdit[] = [];
     let learningError: string | null = null;
+    let favorites: string[] = readLocalFavorites(profile.gid || profile.wa);
+    const referralPromise = referralSummaryFor(profile).catch(() => null);
 
     const [ordersResult, learningResult] = await Promise.allSettled([
       callEdgeFunction(
@@ -1536,6 +1825,11 @@ export const api = {
       // Salinan lokal lama dimigrasikan sekali saat login bila server
       // kosong untuk dokumen itu (lihat migrateLocalTemplateEdits).
       templateEdits = await migrateLocalTemplateEdits(profile.gid, templateEdits);
+      const serverFavorites = parseFavoriteSlugs(data.favorites);
+      if (serverFavorites) {
+        favorites = serverFavorites;
+        writeLocalFavorites(profile.gid || profile.wa, favorites);
+      }
     } else {
       learningError =
         learningResult.reason instanceof Error
@@ -1556,11 +1850,71 @@ export const api = {
         learningResult.status === "fulfilled"
           ? templateEdits
           : readLocalTemplateEdits(profile.gid),
+      favorites,
+      referral: await referralPromise,
     };
   },
 
   /* Daftar Akun Kasol baru (account-register) lalu langsung masuk;
      akun yang sama berlaku di kaki5/mitra. */
+  /* Tambah/hapus favorit blueprint akun yang sedang masuk (wajib
+     login). Jalur utama ide-bisnis-learning toggle_favorite;
+     selama aksi itu belum tersedia di Control, favorit per akun
+     disimpan di perangkat ini. */
+  async toggleFavorite(args: {
+    sessionToken?: string;
+    blueprintSlug: string;
+    favorite: boolean;
+  }): Promise<{ ok: boolean; favorite: boolean; favorites: string[] }> {
+    const profile = await currentProfile().catch(() => null);
+    if (!profile) {
+      throw new Error(
+        "Sesi habis — masuk Akun Kasol dulu untuk menyimpan favorit ya.",
+      );
+    }
+    const gid = profile.gid || profile.wa;
+    const localNext = args.favorite
+      ? [
+          args.blueprintSlug,
+          ...readLocalFavorites(gid).filter((x) => x !== args.blueprintSlug),
+        ]
+      : readLocalFavorites(gid).filter((x) => x !== args.blueprintSlug);
+    try {
+      const data = await callEdgeFunction(
+        "ide-bisnis-learning",
+        {
+          action: "toggle_favorite",
+          blueprint_key: controlKeyForSlug(args.blueprintSlug) ?? args.blueprintSlug,
+          favorite: args.favorite,
+        },
+        (code, errData) =>
+          learningErrorMessage(
+            code,
+            errData,
+            "Favorit gagal disimpan. Coba lagi sebentar ya.",
+          ),
+      );
+      const favorites = parseFavoriteSlugs(data.favorites) ?? localNext;
+      writeLocalFavorites(gid, favorites);
+      return { ok: true, favorite: args.favorite, favorites };
+    } catch (e) {
+      /* Aksi belum tersedia di Control: simpan per akun di
+         perangkat ini. Kegagalan sesi/origin/rate-limit diteruskan
+         apa adanya, tidak disamarkan. */
+      const unsupported =
+        e instanceof EdgeFunctionError &&
+        (e.status === 404 ||
+          e.code === "unknown_action" ||
+          e.code === "invalid_action" ||
+          e.code === "action_not_found" ||
+          e.code === "not_found" ||
+          e.code === "invalid_request");
+      if (!unsupported) throw e;
+      writeLocalFavorites(gid, localNext);
+      return { ok: true, favorite: args.favorite, favorites: localNext };
+    }
+  },
+
   async registerAccount(args: {
     name: string;
     whatsapp: string;

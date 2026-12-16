@@ -7,9 +7,14 @@ assets/chunk-N.js + assets/img-N.*.
 
 Isi halaman/chunk/beranda selalu dari build Astro terbaru;
 yang dipertahankan dari index lama hanya pembungkus ruang Muse
-(head SEO/CSS audit, router hash, guard aliran database, sesi
-contoh pratinjau, seo-runtime) karena ruang statis satu entry
-tidak bisa melayani rute URL bersih dist/ apa adanya.
+(head SEO/CSS audit, router hash + sinkron katalog asli, guard
+aliran database, seo-runtime) karena ruang statis satu entry
+tidak bisa melayani rute URL bersih dist/ apa adanya. Ruang
+tidak memakai sesi/data contoh (dibersihkan 2026-12-16 atas
+keputusan pemilik): /saya/ dan /checkout/ memakai pulau
+PrivateApp asli dengan gerbang login Akun Kasol. CSS tema di
+index wajib disegarkan dari dist/_astro/*.css tiap build supaya
+gaya dashboard terbaru ikut.
 
 Jalankan sesudah: fetch-catalog -> astro build -> package-space.
   python3 scripts/package-artifact.py
