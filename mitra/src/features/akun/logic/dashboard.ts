@@ -458,17 +458,24 @@ function renderKatalogMini() {
     daftar.length
       ? `<div data-mseksi="${tab}"><h4 class="mini-sesi">${judul}</h4><div class="katalog-mini">${daftar.map(kartu).join('')}</div></div>`
       : '';
-  // Seksi hardware & layanan selalu ada di tab-nya; belum ada
-  // barisnya di Supabase -> kosong jujur, bukan produk karangan.
-  const sesiKosong = (judul: string, daftar: ProdukKatalog[], tab: string, pesanKosong: string) =>
-    daftar.length
-      ? sesi(judul, daftar, tab)
-      : `<div data-mseksi="${tab}"><h4 class="mini-sesi">${judul}</h4><p class="muted" style="margin-top:12px">${pesanKosong}</p></div>`;
+  // Kategori yang kosong / nonaktif semua di Supabase
+  // (keputusan pemilik 2026-12-16): seksinya ikut sembunyi dan
+  // tab kategorinya juga disembunyikan, tidak tampil sebagai
+  // seksi kosong. Begitu ada produk aktif lagi di kategori
+  // itu, seksi + tab-nya tampil sendiri.
   el.innerHTML =
     sesi('Aplikasi sudah tayang', katalogProduk.filter((x) => x.status === 'live' && x.jenisProduk === 'aplikasi'), 'aplikasi') +
-    sesiKosong('Hardware', katalogProduk.filter((x) => x.jenisProduk === 'hardware'), 'hardware', 'Belum ada hardware yang tayang saat ini.') +
-    sesiKosong('Layanan & jasa', katalogProduk.filter((x) => x.jenisProduk === 'layanan'), 'layanan', 'Belum ada layanan jasa yang tayang saat ini.') +
+    sesi('Hardware', katalogProduk.filter((x) => x.jenisProduk === 'hardware'), 'hardware') +
+    sesi('Layanan & jasa', katalogProduk.filter((x) => x.jenisProduk === 'layanan'), 'layanan') +
     sesi('Aplikasi dalam pengembangan', katalogProduk.filter((x) => x.status !== 'live' && x.jenisProduk === 'aplikasi'), 'aplikasi');
+  document.querySelectorAll<HTMLElement>('[data-mtab]').forEach((tabEl) => {
+    tabEl.hidden = !katalogProduk!.some((x) => x.jenisProduk === tabEl.dataset.mtab);
+  });
+  if (!katalogProduk.some((x) => x.jenisProduk === tabMiniAktif)) {
+    tabMiniAktif = katalogProduk[0]!.jenisProduk;
+    document.querySelectorAll('[data-mtab]').forEach((b) =>
+      b.setAttribute('aria-selected', String((b as HTMLElement).dataset.mtab === tabMiniAktif)));
+  }
   $('katalogMiniCount')!.textContent = `${el.querySelectorAll('.mini-card').length} produk`;
   saringKatalogMini();
 }

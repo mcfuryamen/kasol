@@ -93,16 +93,20 @@ async function muat() {
       const pengembangan = produk.filter((p) => p.status !== 'live' && p.jenisProduk === 'aplikasi');
       const seksi = (judul: string, daftar: ProdukKatalog[], jenis: string, kelas = '') => daftar.length
         ? `<div class="katalog-seksi${kelas ? ` ${kelas}` : ''}" data-seksi-jenis="${jenis}"><h3 class="katalog-kategori">${judul}</h3><div class="katalog-grid">${daftar.map(kartu).join('')}</div></div>` : '';
-      // Seksi hardware & layanan selalu tampil; isinya murni dari
-      // Supabase (jenis_produk). Belum ada barisnya -> kosong
-      // jujur, bukan produk karangan.
-      const seksiKosong = (judul: string, daftar: ProdukKatalog[], jenis: string, pesanKosong: string) => daftar.length
-        ? seksi(judul, daftar, jenis)
-        : `<div class="katalog-seksi" data-seksi-jenis="${jenis}" data-seksi-kosong="1"><h3 class="katalog-kategori">${judul}</h3><p class="muted">${pesanKosong}</p></div>`;
+      // Kategori yang kosong / nonaktif semua di Supabase
+      // (keputusan pemilik 2026-12-16): seksinya ikut sembunyi,
+      // tidak tampil sebagai seksi kosong. Chip filter kategori
+      // yang isinya kosong juga disembunyikan supaya tidak
+      // mengarah ke hasil kosong. Begitu ada produk aktif lagi
+      // di kategori itu, seksi + chip-nya tampil sendiri.
       gridEl.innerHTML = seksi('Aplikasi sudah tayang', tayang, 'aplikasi')
-        + seksiKosong('Hardware', hardware, 'hardware', 'Belum ada hardware yang tayang saat ini.')
-        + seksiKosong('Layanan & jasa', layanan, 'layanan', 'Belum ada layanan jasa yang tayang saat ini.')
+        + seksi('Hardware', hardware, 'hardware')
+        + seksi('Layanan & jasa', layanan, 'layanan')
         + seksi('Aplikasi dalam pengembangan', pengembangan, 'aplikasi', 'katalog-grid-dev');
+      document.querySelectorAll<HTMLElement>('[data-filter-jenis]').forEach((chip) => {
+        const jenis = chip.dataset.filterJenis || '';
+        if (jenis) chip.hidden = !produk.some((p) => p.jenisProduk === jenis);
+      });
       stateEl.hidden = true;
       gridEl.hidden = false;
       saringKatalog();
@@ -168,12 +172,9 @@ function saringKatalog() {
     if (cocok) tampil++;
   }
   gridEl.querySelectorAll<HTMLElement>('.katalog-seksi').forEach((seksiEl) => {
-    const adaKartuTampil = !!seksiEl.querySelector('.app-card:not([hidden])');
-    // Seksi kosong jujur (hardware/layanan belum ada barisnya)
-    // hanya tampil saat tidak sedang menyaring dan kategorinya
-    // tidak disaring keluar.
-    const kosongJujur = seksiEl.dataset.seksiKosong === '1' && !aktif;
-    seksiEl.hidden = !(adaKartuTampil || kosongJujur);
+    // Seksi tanpa kartu cocok disembunyikan; kategori kosong/
+    // nonaktif semua memang tidak dirender sejak awal (muat()).
+    seksiEl.hidden = !seksiEl.querySelector('.app-card:not([hidden])');
   });
   const hasilEl = document.getElementById('katalogHasil');
   if (hasilEl) hasilEl.textContent = kartuSemua.length
