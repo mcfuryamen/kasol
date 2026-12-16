@@ -17,6 +17,8 @@ import { accountUrl, accountAnonKey } from './account';
 export interface ProdukKatalog {
   id: string;
   appType: string;
+  cardTemplate: string;
+  jenisProduk: string;
   name: string;
   tagline: string;
   description: string;
@@ -30,6 +32,8 @@ export interface ProdukKatalog {
   storeUrl: string | null;
   vercelUrl: string | null;
   status: string;
+  visible: boolean;
+  active: boolean;
   kodeProduk: string | null;
   imageUrl: string | null;
   /** URL akhir tombol "Lihat & beli" / "Buka aplikasi". */
@@ -37,7 +41,7 @@ export interface ProdukKatalog {
 }
 
 const KOLOM_AMAN =
-  'id,app_type,name,tagline,description,price_label,price_before_label,price_status_label,features,icon,color,order_index,visible,store_url,vercel_url,status,kode_produk,active,image_url';
+  'id,app_type,name,tagline,description,price_label,price_before_label,price_status_label,features,icon,color,order_index,visible,store_url,vercel_url,status,kode_produk,active,image_url,card_template,jenis_produk';
 
 async function ambilJson(path: string): Promise<unknown> {
   if (!accountUrl || !accountAnonKey) throw new Error('katalog_belum_siap');
@@ -90,6 +94,8 @@ export async function ambilKatalog(
       return {
         id: String(r.id || ''),
         appType,
+        cardTemplate: String(r.card_template || 'standar'),
+        jenisProduk: String(r.jenis_produk || 'aplikasi'),
         name: String(r.name || ''),
         tagline: String(r.tagline || ''),
         description: String(r.description || ''),
@@ -103,6 +109,8 @@ export async function ambilKatalog(
         storeUrl,
         vercelUrl,
         status: String(r.status || ''),
+        visible: r.visible === true,
+        active: r.active === true,
         kodeProduk: (r.kode_produk as string) || null,
         imageUrl: urlAman(r.image_url),
         url: storeUrl || appLinks[appType] || vercelUrl || null,

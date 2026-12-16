@@ -15,17 +15,26 @@ const eyeSvg = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strok
 
 <Base noindex
   title="Akun Kasol — Program Mitra Kasir Solo"
-  description="Masuk atau daftar Akun Kasol dengan nomor WhatsApp dan PIN. Lihat fee referral, tier mitra, aplikasi, dan dompetmu dalam satu dashboard."
+  description="Masuk atau daftar Akun Kasol dengan nomor WhatsApp dan PIN. Lihat fee referral, tier mitra, aplikasi, dan penghasilanmu dalam satu dashboard."
 >
   <!-- ===== BELUM LOGIN: form Masuk / Daftar ===== -->
   <section class="auth-wrap" id="authWrap">
+    <!-- Logo branding di atas kartu login (header publik disembunyikan
+         di halaman ini, jadi brand tampil di sini). -->
+    <a href="/" class="brand auth-brand" aria-label="Kasir Solo Program Mitra">
+      <img src="/icon-192.png" alt="" width="52" height="52" />
+      <span class="brand-text">
+        <strong>KASIR<span class="solo">SOLO</span></strong>
+        <small>Program Mitra</small>
+      </span>
+    </a>
     <div class="auth-head">
       <span class="kicker">Akun Kasol</span>
       <h1>Satu akun untuk semuanya</h1>
       <p>Nomor WhatsApp + PIN untuk masuk ke semua aplikasi Kasir Solo dan dashboard mitramu.</p>
     </div>
 
-    <div class="card" style="display:grid;gap:16px">
+    <div class="card" style="display:grid;gap:14px">
       <div class="tabs" role="tablist" aria-label="Masuk atau daftar">
         <button class="tab-btn" type="button" role="tab" data-auth-tab="masuk" aria-selected="true">Masuk</button>
         <button class="tab-btn" type="button" role="tab" data-auth-tab="daftar" aria-selected="false">Daftar</button>
@@ -52,7 +61,7 @@ const eyeSvg = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strok
       <form id="formDaftar" class="form-grid" novalidate hidden>
         <label class="field">
           <span>Nama lengkap</span>
-          <input id="daftarNama" type="text" autocomplete="name" placeholder="mis. Budi Santoso" required />
+          <input id="daftarNama" type="text" maxlength="60" autocomplete="name" placeholder="mis. Budi Santoso" required />
         </label>
         <label class="field">
           <span>Nomor WhatsApp</span>
@@ -109,17 +118,17 @@ const eyeSvg = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strok
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>
           Ringkasan
         </button>
-        <button class="dash-nav-btn" type="button" role="tab" data-dtab="referral" aria-selected="false">
+        <button class="dash-nav-btn" type="button" role="tab" data-dtab="penghasilan" aria-selected="false">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="m8.6 13.5 6.8 4M15.4 6.5l-6.8 4"/></svg>
-          Referral
+          Penghasilan
         </button>
         <button class="dash-nav-btn" type="button" role="tab" data-dtab="aplikasi" aria-selected="false">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/></svg>
           Aplikasi
         </button>
-        <button class="dash-nav-btn" type="button" role="tab" data-dtab="dompet" aria-selected="false">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12V7H5a2 2 0 0 1 0-4h14v4"/><path d="M3 5v14a2 2 0 0 0 2 2h16v-5"/><path d="M18 12a2 2 0 0 0 0 4h4v-4Z"/></svg>
-          Dompet
+        <button class="dash-nav-btn" type="button" role="tab" data-dtab="katalog" aria-selected="false">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
+          Katalog
         </button>
         <button class="dash-nav-btn" type="button" role="tab" data-dtab="profil" aria-selected="false">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
@@ -129,53 +138,72 @@ const eyeSvg = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strok
 
       <div class="dash-main">
         <!-- RINGKASAN -->
-        <div data-dpanel="ringkasan" style="display:grid;gap:16px">
-          <div class="card identity">
-            <div class="avatar" id="avaBox"><span id="avaInisial">A</span><img id="avaFoto" alt="" hidden /></div>
-            <div style="min-width:0">
-              <h2 id="idNama">—</h2>
-              <p class="muted" id="idWa">—</p>
+        <div data-dpanel="ringkasan" style="display:grid;gap:12px">
+          <div class="dash-hero">
+            <div class="identity">
+              <div class="avatar" id="avaBox"><span id="avaInisial">A</span><img id="avaFoto" alt="" hidden /></div>
+              <div style="min-width:0">
+                <p class="hero-halo">Selamat datang kembali</p>
+                <h2 id="idNama">—</h2>
+                <p class="hero-wa" id="idWa">—</p>
+              </div>
+              <span class="chip hero-tier" id="idTier">Tier —</span>
             </div>
-            <span class="chip chip-accent" id="idTier" style="margin-left:auto">Tier —</span>
+            <div class="hero-fee">
+              <span class="hero-fee-l">Fee siap dicairkan</span>
+              <span class="hero-fee-n" id="statFeeReady">—</span>
+              <button class="btn hero-fee-btn" type="button" id="btnKeDompet">Ajukan pencairan</button>
+            </div>
           </div>
           <div class="stat-grid">
-            <div class="card stat-card"><span class="n" id="statFeeReady">—</span><span class="l">Fee siap dicairkan</span></div>
-            <div class="card stat-card"><span class="n" id="statSales">—</span><span class="l">Item terverifikasi bulan ini</span></div>
-            <div class="card stat-card"><span class="n" id="statReferral">—</span><span class="l">Referral tercatat</span></div>
-            <div class="card stat-card"><span class="n" id="statLisensi">—</span><span class="l">Lisensi aktif</span></div>
+            <div class="card stat-card">
+              <span class="stat-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 11.1V12a10 10 0 1 1-5.9-9.1"/><polyline points="22 4 12 14 9 11"/></svg></span>
+              <span class="n" id="statSales">—</span><span class="l">Item terverifikasi bulan ini</span>
+            </div>
+            <div class="card stat-card">
+              <span class="stat-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.9M16 3.1a4 4 0 0 1 0 7.8"/></svg></span>
+              <span class="n" id="statReferral">—</span><span class="l">Referral tercatat</span>
+            </div>
+            <div class="card stat-card">
+              <span class="stat-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/></svg></span>
+              <span class="n" id="statLisensi">—</span><span class="l">Lisensi aktif</span>
+            </div>
           </div>
-          <div class="card">
-            <div class="card-head">
-              <h3>Tier Mitra</h3>
-              <span class="chip" id="miniTierChip">—</span>
+          <div class="ring-duo">
+            <div class="card">
+              <div class="card-head">
+                <h3>Tier Mitra</h3>
+                <span class="chip chip-accent" id="miniTierChip">—</span>
+              </div>
+              <div class="tier-chips" id="miniTierChips">
+                <span class="tier-chip" data-tier="Bronze">Bronze</span>
+                <span class="tier-chip" data-tier="Silver">Silver</span>
+                <span class="tier-chip" data-tier="Gold">Gold</span>
+              </div>
+              <p class="muted" id="miniTierNote" style="margin-top:12px">Memuat tier kamu…</p>
+              <div class="progress" aria-hidden="true"><div id="miniTierBar" style="width:0%"></div></div>
             </div>
-            <div class="tier-chips" id="miniTierChips">
-              <span class="tier-chip" data-tier="Bronze">Bronze</span>
-              <span class="tier-chip" data-tier="Silver">Silver</span>
-              <span class="tier-chip" data-tier="Gold">Gold</span>
+            <div class="card kode-card">
+              <div class="card-head"><h3>Kode referral kamu</h3></div>
+              <div class="code-row">
+                <code class="mono" id="ringKode">—</code>
+                <button class="btn btn-primary" type="button" data-copy-kode>Salin kode</button>
+              </div>
+              <a class="reflink" id="ringLink" href="#" target="_blank" rel="noopener">—</a>
+              <p class="muted kode-note">Temanmu diskon 5% pembelian pertama, kamu dapat fee tunai.</p>
             </div>
-            <p class="muted" id="miniTierNote" style="margin-top:12px">Memuat tier kamu…</p>
-            <div class="progress" aria-hidden="true"><div id="miniTierBar" style="width:0%"></div></div>
-          </div>
-          <div class="card">
-            <div class="card-head"><h3>Kode referral kamu</h3></div>
-            <div class="code-row">
-              <code class="mono" id="ringKode">—</code>
-              <button class="btn btn-ghost" type="button" data-copy-kode>Salin kode</button>
-            </div>
-            <a class="reflink" id="ringLink" href="#" target="_blank" rel="noopener">—</a>
           </div>
         </div>
 
-        <!-- REFERRAL -->
-        <div data-dpanel="referral" style="display:grid;gap:16px" hidden>
+        <!-- PENGHASILAN: gabungan referral + dompet -->
+        <div data-dpanel="penghasilan" style="display:grid;gap:12px" hidden>
           <div class="card">
             <div class="card-head">
               <h3>Kode referral</h3>
               <span class="chip chip-ok" id="refBadge">Aktif</span>
             </div>
             <p class="muted">Satu kode berlaku untuk semua produk dan jasa Kasir Solo. Temanmu dapat diskon 5% pembelian pertama, kamu dapat fee tunai.</p>
-            <div class="code-row" style="margin-top:14px">
+            <div class="code-row" style="margin-top:12px">
               <code class="mono" id="refKode">—</code>
               <button class="btn btn-ghost" type="button" data-copy-kode>Salin kode</button>
               <a class="btn btn-primary" id="refShareWa" href="#" target="_blank" rel="noopener">Bagikan ke WhatsApp</a>
@@ -199,13 +227,34 @@ const eyeSvg = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strok
               Rp300.000 per item, tier mulai lagi bulan berikutnya. Pengguna
               biasa tetap Bronze 8%. Beli pakai kode sendiri tidak menghasilkan fee.
             </p>
-            <div class="balance-grid" style="margin-top:16px">
+            <div class="balance-grid" style="margin-top:12px">
               <div><span class="l">Item bulan ini</span><span class="n" id="tierSales">—</span></div>
               <div><span class="l">Perkiraan fee bulan ini</span><span class="n" id="tierFeeTotal">—</span></div>
               <div><span class="l">Siap dicairkan</span><span class="n" id="tierFeeReady">—</span></div>
             </div>
             <p class="muted" id="tierProgress" style="margin-top:12px">—</p>
             <div class="progress" aria-hidden="true"><div id="tierBar" style="width:0%"></div></div>
+          </div>
+          <div class="card">
+            <div class="card-head">
+              <h3>Saldo &amp; pencairan</h3>
+              <span class="chip" id="dompetTier">—</span>
+            </div>
+            <div class="balance-grid">
+              <div><span class="l">Fee siap dicairkan</span><span class="n" id="dompetReady">—</span></div>
+              <div><span class="l">Fee terkumpul</span><span class="n" id="dompetTotal">—</span></div>
+              <div><span class="l">Saldo rupiah</span><span class="n" id="dompetSaldo">—</span></div>
+            </div>
+            <p class="muted" style="margin-top:12px" id="dompetCatatan">
+              Fee bulan ini cair bulan berikutnya — mitra maksimal tanggal 7,
+              pengguna biasa maksimal tanggal 14. Pengajuan minimal Rp100.000
+              ke rekening tujuanmu, atau saldo fee dipakai membeli lisensi.
+            </p>
+            <button class="btn btn-primary" type="button" id="btnBukaPayout" style="margin-top:12px;min-height:46px">Ajukan pencairan</button>
+          </div>
+          <div class="card">
+            <div class="card-head"><h3>Riwayat pencairan</h3></div>
+            <div class="row-list" id="payoutList"><p class="muted">Memuat…</p></div>
           </div>
           <div class="card">
             <div class="card-head"><h3>Item dari kodemu</h3></div>
@@ -218,7 +267,7 @@ const eyeSvg = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strok
         </div>
 
         <!-- APLIKASI -->
-        <div data-dpanel="aplikasi" style="display:grid;gap:16px" hidden>
+        <div data-dpanel="aplikasi" style="display:grid;gap:12px" hidden>
           <div class="card">
             <div class="card-head">
               <h3>Aplikasi Saya</h3>
@@ -233,39 +282,70 @@ const eyeSvg = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strok
               Keluar dari semua perangkat mengakhiri sesi akun ini di semua
               tempat — kamu harus masuk ulang di tiap aplikasi setelahnya.
             </p>
-            <button class="btn btn-ghost" type="button" id="btnKeluarSemua" style="margin-top:14px">Keluar dari semua perangkat</button>
+            <button class="btn btn-ghost" type="button" id="btnKeluarSemua" style="margin-top:12px">Keluar dari semua perangkat</button>
           </div>
         </div>
 
-        <!-- DOMPET -->
-        <div data-dpanel="dompet" style="display:grid;gap:16px" hidden>
+        <!-- KATALOG MINI -->
+        <div data-dpanel="katalog" style="display:grid;gap:12px" hidden>
           <div class="card">
             <div class="card-head">
-              <h3>Dompet fee referral</h3>
-              <span class="chip" id="dompetTier">—</span>
+              <h3>Katalog mini</h3>
+              <span class="chip" id="katalogMiniCount">—</span>
             </div>
-            <div class="balance-grid">
-              <div><span class="l">Fee siap dicairkan</span><span class="n" id="dompetReady">—</span></div>
-              <div><span class="l">Fee terkumpul</span><span class="n" id="dompetTotal">—</span></div>
-              <div><span class="l">Saldo rupiah</span><span class="n" id="dompetSaldo">—</span></div>
+            <p class="muted">Semua produk ekosistem Kasir Solo. Bagikan yang sudah tayang langsung dari sini, kode referralmu ikut terbawa dan temanmu dapat diskon 5% pembelian pertama.</p>
+            <!-- Satu baris: tab kategori seukuran labelnya di kiri,
+                 pencarian + filter status jadi tombol ikon rasio
+                 1:1 akordeon di kanan; panelnya membuka di bawah
+                 baris ini (bukan select/input bawaan). -->
+            <div class="katalog-tools katalog-tools-mini" id="miniTools">
+              <div class="mini-bar">
+                <div class="tabs katalog-mini-tabs" role="tablist" aria-label="Kategori katalog mini">
+                  <button class="tab-btn" type="button" role="tab" data-mtab="aplikasi" aria-selected="true">Software</button>
+                  <button class="tab-btn" type="button" role="tab" data-mtab="hardware" aria-selected="false">Hardware</button>
+                  <button class="tab-btn" type="button" role="tab" data-mtab="layanan" aria-selected="false">Layanan</button>
+                </div>
+                <div class="mini-bar-aksi">
+                  <button class="mini-ikon-btn" type="button" id="miniCariBtn" aria-expanded="false" aria-controls="miniCariPanel" aria-label="Pencarian katalog mini" title="Cari produk">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><line x1="16.5" y1="16.5" x2="21" y2="21"></line></svg>
+                    <span class="mini-ikon-dot" aria-hidden="true"></span>
+                  </button>
+                  <button class="mini-ikon-btn" type="button" id="miniAkorStatusBtn" aria-expanded="false" aria-controls="miniAkorStatusPanel" aria-label="Filter status katalog mini" title="Filter status">
+                    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5h16l-6.2 7.2V19l-3.6 2v-8.8L4 5z"></path></svg>
+                    <span class="mini-ikon-dot" aria-hidden="true"></span>
+                  </button>
+                </div>
+              </div>
+              <div class="katalog-akor-panel mini-cari-panel" id="miniCariPanel" hidden>
+                <div class="katalog-cari">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><line x1="16.5" y1="16.5" x2="21" y2="21"></line></svg>
+                  <input id="miniCari" type="text" inputmode="search" aria-label="Cari produk di katalog mini" placeholder="Cari produk… mis. rosok, printer, SEO" autocomplete="off" />
+                  <button class="katalog-cari-hapus" type="button" id="miniCariHapus" aria-label="Hapus pencarian katalog mini" hidden>×</button>
+                </div>
+              </div>
+              <div class="katalog-akor-panel" id="miniAkorStatusPanel" role="group" aria-label="Filter status katalog mini" hidden>
+                <button class="chip-filter active" type="button" data-filter-mini-status="" aria-pressed="true">Semua status</button>
+                <button class="chip-filter" type="button" data-filter-mini-status="live" aria-pressed="false">Sudah tayang</button>
+                <button class="chip-filter" type="button" data-filter-mini-status="pengembangan" aria-pressed="false">Dalam pengembangan</button>
+              </div>
+              <div class="katalog-hasil-row">
+                <p class="katalog-hasil" id="miniHasil" aria-live="polite"></p>
+                <button class="katalog-reset" type="button" id="miniReset" hidden>Atur ulang</button>
+              </div>
             </div>
-            <p class="muted" style="margin-top:12px" id="dompetCatatan">
-              Fee bulan ini cair bulan berikutnya — mitra maksimal tanggal 7,
-              pengguna biasa maksimal tanggal 14. Pengajuan minimal Rp100.000
-              ke rekening tujuanmu, atau saldo fee dipakai membeli lisensi.
-            </p>
-            <div class="row-list" id="dompetRincian" style="margin-top:12px"></div>
-            <button class="btn btn-primary" type="button" id="btnBukaPayout" style="margin-top:14px;min-height:46px">Ajukan pencairan</button>
-          </div>
-          <div class="card">
-            <div class="card-head"><h3>Riwayat pencairan</h3></div>
-            <div class="row-list" id="payoutList"><p class="muted">Memuat…</p></div>
+            <div id="katalogMini"><p class="muted" style="margin-top:12px">Memuat katalog…</p></div>
+            <div class="katalog-kosong" id="miniKosong" hidden>
+              <strong>Tidak ada produk yang cocok</strong>
+              <p>Coba kata kunci lain, atau longgarkan filter statusnya.</p>
+              <button class="btn btn-ghost" type="button" id="miniKosongReset">Atur ulang pencarian &amp; filter</button>
+            </div>
+            <a class="btn btn-ghost" href="/katalog" style="margin-top:12px">Lihat katalog lengkap</a>
           </div>
         </div>
 
         <!-- PROFIL -->
-        <div data-dpanel="profil" style="display:grid;gap:16px" hidden>
-          <div class="card" style="display:grid;gap:16px">
+        <div data-dpanel="profil" style="display:grid;gap:12px" hidden>
+          <div class="card" style="display:grid;gap:12px">
             <div class="card-head" style="margin-bottom:0"><h3>Data diri</h3></div>
             <div class="foto-row">
               <div class="foto-prev" id="fotoPrev"><span id="fotoInisial">A</span><img id="fotoImg" alt="" hidden /></div>
@@ -292,10 +372,10 @@ const eyeSvg = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strok
                   <input id="profilWa" type="text" disabled />
                   <small class="field-help">Nomor WhatsApp adalah identitas masukmu.</small>
                 </label>
-                <label class="field"><span>Provinsi</span><input id="profilProvinsi" type="text" placeholder="mis. Jawa Tengah" /></label>
-                <label class="field"><span>Kabupaten/Kota</span><input id="profilKota" type="text" placeholder="mis. Sukoharjo" /></label>
-                <label class="field"><span>Kecamatan</span><input id="profilKecamatan" type="text" placeholder="mis. Kartasura" /></label>
-                <label class="field"><span>Desa/Kelurahan</span><input id="profilDesa" type="text" placeholder="mis. Pucangan" /></label>
+                <label class="field"><span>Provinsi</span><input id="profilProvinsi" type="text" maxlength="60" placeholder="mis. Jawa Tengah" /></label>
+                <label class="field"><span>Kabupaten/Kota</span><input id="profilKota" type="text" maxlength="60" placeholder="mis. Sukoharjo" /></label>
+                <label class="field"><span>Kecamatan</span><input id="profilKecamatan" type="text" maxlength="60" placeholder="mis. Kartasura" /></label>
+                <label class="field"><span>Desa/Kelurahan</span><input id="profilDesa" type="text" maxlength="60" placeholder="mis. Pucangan" /></label>
               </div>
               <label class="field">
                 <span>Alamat detail</span>
@@ -305,7 +385,7 @@ const eyeSvg = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strok
               <p class="msg" id="profilMsg" hidden></p>
             </div>
           </div>
-          <div class="card" style="display:grid;gap:14px">
+          <div class="card" style="display:grid;gap:12px">
             <div class="card-head" style="margin-bottom:0"><h3>Keamanan</h3></div>
             <p class="muted">PIN dipakai untuk masuk di semua aplikasi Kasir Solo. Jangan bagikan ke siapa pun.</p>
             <div class="form-grid-2">
@@ -500,11 +580,14 @@ const eyeSvg = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strok
         });
         window.scrollTo({ top: 0 });
       }));
+    $('btnKeDompet')?.addEventListener('click', () =>
+      document.querySelector<HTMLElement>('[data-dtab="penghasilan"]')?.click());
 
     // ── Keadaan dashboard ──────────────────────────────────────────────────
     let profilData: ProfilAkun | null = null;
     let ideData: IdeReferral | null = null;
     let katalogMap = new Map<string, ProdukKatalog>();
+    let katalogProduk: ProdukKatalog[] = [];
     let kodeSaya = '';
 
     const tierDariSales = (sales: number) =>
@@ -573,7 +656,6 @@ const eyeSvg = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strok
       $('dompetCatatan')!.textContent = feeTes > 0 && (ideData?.feeReady ?? 0) === 0
         ? `Fee bulan ini ${rp(feeBulan)} seluruhnya fee TES, jadi siap dicairkan Rp0 — fee TES tidak bisa dicairkan. Fee asli bulan ini cair maksimal ${jadwal}, pengajuan minimal Rp100.000 atau saldo dipakai membeli lisensi.`
         : `Fee bulan ini ${rp(feeBulan)} cair maksimal ${jadwal}. Pengajuan minimal Rp100.000 ke rekening tujuanmu, atau saldo fee dipakai membeli lisensi.`;
-      $('dompetRincian')!.innerHTML = (ideData?.orders ?? []).map((o) => `<div class="row-item"><div class="row-main"><strong>${esc(o.blueprint)}</strong><span>Item ke-${o.saleNo} · ${rp(o.amount)} · tier ${o.tierPct}%${o.verifiedAt ? ' · terverifikasi ' + tgl(o.verifiedAt) : ''}</span></div><strong>${rp(o.fee)}</strong></div>`).join('') || '<p class="muted">Belum ada item bulan ini.</p>';
       $('payoutAmount')!.textContent = rp(ideData?.feeReady ?? 0);
     }
 
@@ -649,6 +731,7 @@ const eyeSvg = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strok
 
     async function renderPayouts() {
       const rows = await riwayatPencairanFee();
+      const bankTerakhir = rows.find((r) => r.bankInfo); const bankEl = $('payoutBank') as HTMLInputElement; if (bankTerakhir && !bankEl.value) bankEl.value = bankTerakhir.bankInfo;
       const el = $('payoutList')!;
       if (!rows.length) {
         el.innerHTML = '<p class="muted">Belum ada pencairan. Fee siap cair minimal Rp100.000 bisa diajukan dari sini.</p>';
@@ -672,6 +755,179 @@ const eyeSvg = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strok
         )
         .join('');
     }
+
+
+    // Katalog mini: semua produk ekosistem (tayang + pengembangan)
+    // dari katalog Supabase yang sama dengan halaman katalog.
+    // Tab kategori hanya di katalog mini profil mitra ini (katalog
+    // publik tanpa tab): Software (aplikasi tayang + pengembangan),
+    // Hardware, Layanan. Seksi ditandai
+    // data-mseksi sesuai tab-nya; hanya seksi tab aktif yang tampil,
+    // tidak numpuk vertikal.
+    let tabMiniAktif = 'aplikasi';
+    // Pencarian + filter status katalog mini (tombol ikon 1:1
+    // akordeon sejajar tab kategori, panelnya membuka di bawah
+    // baris tab; bukan select bawaan). Saat pencarian/filter aktif, hasil
+    // dicari di semua kategori (seksi tanpa kartu cocok
+    // disembunyikan) supaya produk hardware/layanan tetap ketemu
+    // walau tab Software yang aktif. Klik tab kategori
+    // mengembalikan tampilan tab itu dan mengosongkan
+    // pencarian/filter.
+    let filterMiniStatus = '';
+    const miniAkorBtn = document.getElementById('miniAkorStatusBtn');
+    const miniAkorPanel = document.getElementById('miniAkorStatusPanel');
+    const miniCariBtn = document.getElementById('miniCariBtn');
+    const miniCariPanel = document.getElementById('miniCariPanel');
+    const miniCariEl = document.getElementById('miniCari') as HTMLInputElement | null;
+    function tutupAkorMini() {
+      if (miniAkorPanel) miniAkorPanel.hidden = true;
+      miniAkorBtn?.setAttribute('aria-expanded', 'false');
+    }
+    function tutupCariMini() {
+      if (miniCariPanel) miniCariPanel.hidden = true;
+      miniCariBtn?.setAttribute('aria-expanded', 'false');
+    }
+    // Akordeon: membuka satu panel menutup panel sebelahnya.
+    miniCariBtn?.addEventListener('click', () => {
+      const buka = !!miniCariPanel?.hidden;
+      tutupAkorMini();
+      if (miniCariPanel) miniCariPanel.hidden = !buka;
+      miniCariBtn.setAttribute('aria-expanded', String(buka));
+      if (buka) miniCariEl?.focus();
+    });
+    miniAkorBtn?.addEventListener('click', () => {
+      const buka = !!miniAkorPanel?.hidden;
+      tutupCariMini();
+      if (miniAkorPanel) miniAkorPanel.hidden = !buka;
+      miniAkorBtn.setAttribute('aria-expanded', String(buka));
+    });
+    document.getElementById('miniTools')?.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') { tutupAkorMini(); tutupCariMini(); }
+    });
+    function saringKatalogMini() {
+      const kata = (miniCariEl?.value || '').trim().toLowerCase().split(/\s+/).filter(Boolean);
+      const aktif = kata.length > 0 || !!filterMiniStatus;
+      const wadah = $('katalogMini');
+      const kartuSemua = Array.from(wadah?.querySelectorAll<HTMLElement>('.mini-card') || []);
+      let tampil = 0;
+      for (const el of kartuSemua) {
+        const cocok = kata.every((k) => (el.dataset.cari || '').includes(k))
+          && (!filterMiniStatus || el.dataset.status === filterMiniStatus);
+        el.hidden = !cocok;
+        if (cocok) tampil++;
+      }
+      wadah?.querySelectorAll<HTMLElement>('[data-mseksi]').forEach((seksiEl) => {
+        seksiEl.hidden = aktif
+          ? !seksiEl.querySelector('.mini-card:not([hidden])')
+          : seksiEl.dataset.mseksi !== tabMiniAktif;
+      });
+      const hasilEl = document.getElementById('miniHasil');
+      if (hasilEl) hasilEl.textContent = aktif && kartuSemua.length
+        ? `Menampilkan ${tampil} dari ${kartuSemua.length} produk`
+        : '';
+      const resetEl = document.getElementById('miniReset');
+      if (resetEl) resetEl.hidden = !aktif;
+      const hapusEl = document.getElementById('miniCariHapus');
+      if (hapusEl) hapusEl.hidden = !(miniCariEl?.value || '');
+      // Titik penanda di tombol ikon 1:1 saat kata kunci terisi,
+      // walau panel pencariannya sedang tertutup.
+      miniCariBtn?.classList.toggle('terpilih', !!(miniCariEl?.value || '').trim());
+      const kosongEl = document.getElementById('miniKosong');
+      if (kosongEl) kosongEl.hidden = !(aktif && kartuSemua.length > 0 && tampil === 0);
+    }
+    function aturUlangKatalogMini() {
+      if (miniCariEl) miniCariEl.value = '';
+      filterMiniStatus = '';
+      document.querySelectorAll<HTMLElement>('[data-filter-mini-status]').forEach((chip) => {
+        const nilai = chip.dataset.filterMiniStatus || '';
+        chip.classList.toggle('active', nilai === '');
+        chip.setAttribute('aria-pressed', String(nilai === ''));
+      });
+      miniAkorBtn?.classList.remove('terpilih');
+      tutupAkorMini();
+      tutupCariMini();
+      saringKatalogMini();
+    }
+    function terapkanTabMini(tab: string) {
+      tabMiniAktif = tab;
+      document.querySelectorAll('[data-mtab]').forEach((b) =>
+        b.setAttribute('aria-selected', String((b as HTMLElement).dataset.mtab === tab)));
+      aturUlangKatalogMini();
+    }
+    document.querySelectorAll('[data-mtab]').forEach((b) =>
+      b.addEventListener('click', () => terapkanTabMini((b as HTMLElement).dataset.mtab!)));
+    miniCariEl?.addEventListener('input', saringKatalogMini);
+    document.getElementById('miniCariHapus')?.addEventListener('click', () => {
+      if (miniCariEl) { miniCariEl.value = ''; miniCariEl.focus(); }
+      saringKatalogMini();
+    });
+    document.querySelectorAll<HTMLElement>('[data-filter-mini-status]').forEach((chip) =>
+      chip.addEventListener('click', () => {
+        filterMiniStatus = chip.dataset.filterMiniStatus || '';
+        document.querySelectorAll<HTMLElement>('[data-filter-mini-status]').forEach((x) => {
+          x.classList.toggle('active', x === chip);
+          x.setAttribute('aria-pressed', String(x === chip));
+        });
+        miniAkorBtn?.classList.toggle('terpilih', !!filterMiniStatus);
+        tutupAkorMini();
+        saringKatalogMini();
+      }));
+    document.getElementById('miniReset')?.addEventListener('click', aturUlangKatalogMini);
+    document.getElementById('miniKosongReset')?.addEventListener('click', aturUlangKatalogMini);
+    function renderKatalogMini() {
+      const el = $('katalogMini');
+      if (!el) return;
+      $('katalogMiniCount')!.textContent = `${katalogProduk.length} produk`;
+      if (!katalogProduk.length) {
+        el.innerHTML = '<p class="muted" style="margin-top:12px">Katalog belum bisa dimuat. Coba muat ulang halaman ini.</p>';
+        return;
+      }
+      const kartu = (x: ProdukKatalog) => {
+        const tayang = x.status === 'live';
+        const harga = x.priceLabel || x.priceStatusLabel || '';
+        const thumb = x.imageUrl
+          ? `<img src="${esc(x.imageUrl)}" alt="${esc(x.name)}" loading="lazy" />`
+          : `<span class="mini-thumb-ph" aria-hidden="true" style="background:${esc(x.color || '#ea522a')}22">${esc(x.icon || x.name.slice(0, 1))}</span>`;
+        const aksi = !tayang
+          ? '<button class="btn btn-ghost" type="button" disabled>Dalam pengembangan</button>'
+          : x.cardTemplate === 'etalase'
+            ? `<a class="btn btn-primary" href="${esc(x.url ? x.url + (x.url.includes('?') ? '&' : '?') + 'ref=' + encodeURIComponent(kodeSaya) : '/katalog')}" target="_blank" rel="noopener">Lihat blueprint</a>`
+            : x.url
+              ? `<button class="btn btn-primary" type="button" data-bagikan-mini="${esc(x.url)}" data-nama="${esc(x.name)}" data-apptype="${esc(x.appType)}">Bagikan</button>`
+              : '<button class="btn btn-ghost" type="button" disabled>Belum ada tautan</button>';
+        const labelJenis = x.jenisProduk === 'hardware' ? 'hardware' : x.jenisProduk === 'layanan' ? 'layanan jasa' : 'software aplikasi';
+        const teksCari = [x.name, x.tagline, x.description, ...(x.features || []), labelJenis, tayang ? 'sudah tayang' : 'dalam pengembangan', harga].join(' ').toLowerCase();
+        return `<div class="mini-card" data-cari="${esc(teksCari)}" data-jenis="${esc(x.jenisProduk)}" data-status="${tayang ? 'live' : 'pengembangan'}">${thumb}<strong>${esc(x.name)}</strong>${harga ? `<span class="mini-harga">${esc(harga)}</span>` : ''}${aksi}</div>`;
+      };
+      const sesi = (judul: string, daftar: ProdukKatalog[], tab: string) =>
+        daftar.length
+          ? `<div data-mseksi="${tab}"><h4 class="mini-sesi">${judul}</h4><div class="katalog-mini">${daftar.map(kartu).join('')}</div></div>`
+          : '';
+      // Seksi hardware & layanan selalu ada di tab-nya; belum ada
+      // barisnya di Supabase -> kosong jujur, bukan produk karangan.
+      const sesiKosong = (judul: string, daftar: ProdukKatalog[], tab: string, pesanKosong: string) =>
+        daftar.length
+          ? sesi(judul, daftar, tab)
+          : `<div data-mseksi="${tab}"><h4 class="mini-sesi">${judul}</h4><p class="muted" style="margin-top:12px">${pesanKosong}</p></div>`;
+      el.innerHTML =
+        sesi('Aplikasi sudah tayang', katalogProduk.filter((x) => x.status === 'live' && x.jenisProduk === 'aplikasi'), 'aplikasi') +
+        sesiKosong('Hardware', katalogProduk.filter((x) => x.jenisProduk === 'hardware'), 'hardware', 'Belum ada hardware yang tayang saat ini.') +
+        sesiKosong('Layanan & jasa', katalogProduk.filter((x) => x.jenisProduk === 'layanan'), 'layanan', 'Belum ada layanan jasa yang tayang saat ini.') +
+        sesi('Aplikasi dalam pengembangan', katalogProduk.filter((x) => x.status !== 'live' && x.jenisProduk === 'aplikasi'), 'aplikasi');
+      saringKatalogMini();
+    }
+    $('katalogMini')?.addEventListener('click', async (e) => {
+      const b = (e.target as HTMLElement).closest('[data-bagikan-mini]') as HTMLElement | null;
+      if (!b) return;
+      const dasar = b.dataset.bagikanMini!;
+      const tautan = kodeSaya ? dasar + (dasar.includes('?') ? '&' : '?') + 'ref=' + encodeURIComponent(kodeSaya) : dasar;
+      const teks = `${b.dataset.nama} dari Kasir Solo${kodeSaya ? ' — pakai kode referral ' + kodeSaya + ' untuk diskon 5% pembelian pertama' : ''}`;
+      try {
+        if (navigator.share) await navigator.share({ title: b.dataset.nama, text: teks, url: tautan });
+        else { await navigator.clipboard.writeText(teks + ' ' + tautan); toast('Tautan disalin, tinggal tempel untuk dibagikan.'); }
+        try { const { accountClient } = await import('../lib/account'); await accountClient()?.rpc('record_product_share', { p_item_type: 'product', p_item_slug: b.dataset.apptype, p_channel: navigator.share ? 'perangkat' : 'salin', p_device_type: innerWidth < 640 ? 'hp' : 'desktop', p_source_app: 'mitra', p_event_id: crypto.randomUUID() }); } catch {}
+      } catch { /* share dibatalkan pengguna */ }
+    });
 
     const labelFallback = (key: string) =>
       key ? key.replace(/[-_]/g, ' ').replace(/\b\w/g, (c) => c.toUpperCase()) : 'Aplikasi Kasir Solo';
@@ -813,6 +1069,7 @@ const eyeSvg = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strok
       profilData = p;
       ideData = ide;
       katalogMap = petaKatalog(katalog.produk);
+      katalogProduk = katalog.produk;
       kodeSaya = ide?.code || p?.mitra?.code || '';
       if (!p?.mitra && !kodeSaya) {
         const gabung = await jadiMitra({});
@@ -821,6 +1078,7 @@ const eyeSvg = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strok
       $('statReferral')!.textContent = String(Math.max(ring?.referrals ?? 0, ide?.orders?.length ?? 0, ide?.itemsThisMonth ?? 0));
       $('dompetSaldo')!.textContent = rp(ring?.rupiahBalance ?? 0);
       renderProfil();
+      renderKatalogMini();
       renderKode();
       renderTier();
       renderOrders();
@@ -829,6 +1087,8 @@ const eyeSvg = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strok
       void renderAplikasi();
     }
 
+    // Penyimpanan sesi: nomor terakhir diingat, sesi login tetap tersimpan sampai Keluar.
+    try { const waTerakhir = localStorage.getItem('kasol-wa-terakhir'); if (waTerakhir) ($('masukWa') as HTMLInputElement).value = waTerakhir; } catch {}
     // ── Masuk / Daftar ─────────────────────────────────────────────────────
     $('formMasuk')?.addEventListener('submit', async (e) => {
       e.preventDefault();
@@ -844,6 +1104,7 @@ const eyeSvg = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strok
         setMsg('authMsg', hasil.reason || 'Nomor WhatsApp atau PIN tidak valid.');
         return;
       }
+      try { localStorage.setItem('kasol-wa-terakhir', ($('masukWa') as HTMLInputElement).value); } catch {}
       await muatDashboard();
     });
 
@@ -902,6 +1163,10 @@ const eyeSvg = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strok
     // ── Profil, foto, PIN ──────────────────────────────────────────────────
     $('btnSimpanProfil')?.addEventListener('click', async () => {
       const btn = $('btnSimpanProfil') as HTMLButtonElement;
+      if (($('profilNama') as HTMLInputElement).value.trim().length < 2) {
+        setMsg('profilMsg', 'Nama lengkap wajib diisi, minimal 2 huruf.');
+        return;
+      }
       btn.disabled = true;
       setMsg('profilMsg', '');
       const hasil = await gantiProfil({

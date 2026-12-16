@@ -352,8 +352,8 @@ export async function jadiMitra(input: { kota?: string; provinsi?: string; catat
   const sb = accountClient();
   if (!sb) return { ok: false, code: 'not_ready' };
   const { data, error } = await sb.rpc('account_become_partner', {
-    p_kota: input.kota || null,
-    p_provinsi: input.provinsi || null,
+    p_kota: input.kota ?? '',
+    p_provinsi: input.provinsi ?? '',
     p_catatan: input.catatan || null,
   });
   if (error) return { ok: false, code: 'rpc_failed', reason: 'Gagal menghubungi server.' };
@@ -381,13 +381,18 @@ export async function gantiProfil(input: {
 }): Promise<HasilGantiProfil> {
   const sb = accountClient();
   if (!sb) return { ok: false, code: 'not_ready' };
+  // Nama kosong tidak boleh terkirim: RPC menulis p_nama apa adanya ke
+  // display_name, jadi '' akan menghapus nama akun di server.
+  if (input.nama !== undefined && input.nama.trim().length < 2) {
+    return { ok: false, code: 'invalid_nama', reason: 'Nama lengkap wajib diisi, minimal 2 huruf.' };
+  }
   const { data, error } = await sb.rpc('account_update_profile', {
-    p_nama: input.nama || null,
-    p_kota: input.kota || null,
-    p_provinsi: input.provinsi || null,
-    p_alamat_detail: input.alamat_detail || null,
-    p_kecamatan: input.kecamatan || null,
-    p_desa: input.desa || null,
+    p_nama: input.nama ?? '',
+    p_kota: input.kota ?? '',
+    p_provinsi: input.provinsi ?? '',
+    p_alamat_detail: input.alamat_detail ?? '',
+    p_kecamatan: input.kecamatan ?? '',
+    p_desa: input.desa ?? '',
   });
   if (error) return { ok: false, code: 'rpc_failed', reason: 'Gagal menghubungi server.' };
   const d = (data || {}) as Record<string, unknown>;
@@ -639,7 +644,6 @@ export async function ideReferral(): Promise<IdeReferral|null> {
     feeTestThisMonth: d.fee_test_this_month==null?null:Number(d.fee_test_this_month),
     payoutDueDate: d.payout_due_date==null?null:String(d.payout_due_date),
     balanceForLicense: d.balance_for_license==null?null:Number(d.balance_for_license),
-    feeTestThisMonth: d.fee_test_this_month==null?null:Number(d.fee_test_this_month),
     orders: Array.isArray(d.orders ?? d.items)?((d.orders ?? d.items) as Array<Record<string,unknown>>).map((o,i)=>{
       const amount=Number(o.amount||o.item_price||0);
       const tierPct=Number(o.tier_pct||d.tier_pct||0);

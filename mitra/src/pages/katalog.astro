@@ -10,15 +10,14 @@ import Base from '../layouts/Base.astro';
 
 <Base
   title="Katalog — Kasir Solo Program Mitra"
-  description="Pilih aplikasi Kasir Solo. Yang sudah tayang dan yang masih dalam pengembangan dipisah kategorinya. Pakai kode referral temanmu untuk diskon 5% pembelian pertama."
+  description="Pilih aplikasi, hardware, dan layanan jasa Kasir Solo. Yang sudah tayang dan yang masih dalam pengembangan dipisah kategorinya. Pakai kode referral temanmu untuk diskon 5% pembelian pertama."
 >
   <section class="katalog-head">
     <div class="container">
       <span class="kicker">Kode referral mitra</span>
-      <h1>Kamu dapat diskon 5% pembelian pertama</h1>
+      <h1>Link kamu, gaji tambahanmu.</h1>
       <p>
-        Pakai kode dari temanmu ini buat beli produk atau jasa Kasir Solo lebih
-        murah. Satu kode berlaku untuk semua produk dan jasa Kasir Solo.
+        Pilih produknya, pakai kode dari temanmu ini buat beli produk atau jasa Kasir Solo lebih murah. Satu kode berlaku untuk semua produk dan jasa Kasir Solo.
       </p>
       <div class="kode-chip-row" id="kodeRow" hidden>
         <div class="kode-chip">
@@ -33,11 +32,51 @@ import Base from '../layouts/Base.astro';
 
   <section>
     <div class="container katalog-area">
-      <h2 style="font-size:22px;font-weight:800">Pilih aplikasinya</h2>
+      <!-- Pencarian + filter custom: kolom cari, filter kategori &
+           status jadi tombol akordeon per filter di sebelah kanan
+           pencarian; panel pilihannya membuka di bawah baris cari.
+           Bukan select bawaan browser. -->
+      <div class="katalog-tools" id="katalogTools">
+        <div class="katalog-cari-row">
+          <div class="katalog-cari">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><line x1="16.5" y1="16.5" x2="21" y2="21"></line></svg>
+            <input id="katalogCari" type="text" inputmode="search" aria-label="Cari produk" placeholder="Cari produk… mis. rosok, printer, SEO" autocomplete="off" />
+            <button class="katalog-cari-hapus" type="button" id="katalogCariHapus" aria-label="Hapus pencarian" hidden>×</button>
+          </div>
+          <button class="katalog-akor-btn" type="button" id="akorKategoriBtn" aria-expanded="false" aria-controls="akorKategoriPanel" aria-label="Filter kategori">
+            <span class="katalog-akor-teks"><span class="katalog-akor-label">Kategori</span><span class="katalog-akor-nilai" id="akorKategoriNilai">Semua</span></span>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"></polyline></svg>
+          </button>
+          <button class="katalog-akor-btn" type="button" id="akorStatusBtn" aria-expanded="false" aria-controls="akorStatusPanel" aria-label="Filter status">
+            <span class="katalog-akor-teks"><span class="katalog-akor-label">Status</span><span class="katalog-akor-nilai" id="akorStatusNilai">Semua</span></span>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9"></polyline></svg>
+          </button>
+        </div>
+        <div class="katalog-akor-panel" id="akorKategoriPanel" role="group" aria-label="Filter kategori" hidden>
+          <button class="chip-filter active" type="button" data-filter-jenis="" data-ringkas="Semua" aria-pressed="true">Semua</button>
+          <button class="chip-filter" type="button" data-filter-jenis="aplikasi" data-ringkas="Software" aria-pressed="false">Software</button>
+          <button class="chip-filter" type="button" data-filter-jenis="hardware" data-ringkas="Hardware" aria-pressed="false">Hardware</button>
+          <button class="chip-filter" type="button" data-filter-jenis="layanan" data-ringkas="Layanan" aria-pressed="false">Layanan</button>
+        </div>
+        <div class="katalog-akor-panel" id="akorStatusPanel" role="group" aria-label="Filter status" hidden>
+          <button class="chip-filter active" type="button" data-filter-status="" data-ringkas="Semua" aria-pressed="true">Semua status</button>
+          <button class="chip-filter" type="button" data-filter-status="live" data-ringkas="Tayang" aria-pressed="false">Sudah tayang</button>
+          <button class="chip-filter" type="button" data-filter-status="pengembangan" data-ringkas="Pengembangan" aria-pressed="false">Dalam pengembangan</button>
+        </div>
+        <div class="katalog-hasil-row">
+          <p class="katalog-hasil" id="katalogHasil" aria-live="polite"></p>
+          <button class="katalog-reset" type="button" id="katalogReset" hidden>Atur ulang</button>
+        </div>
+      </div>
       <div class="katalog-state" id="katalogState">
         <p>Memuat katalog…</p>
       </div>
       <div id="katalogGrid" hidden></div>
+      <div class="katalog-kosong" id="katalogKosong" hidden>
+        <strong>Tidak ada produk yang cocok</strong>
+        <p>Coba kata kunci lain, atau longgarkan filter kategori dan statusnya.</p>
+        <button class="btn btn-ghost" type="button" id="katalogKosongReset">Atur ulang pencarian &amp; filter</button>
+      </div>
     </div>
   </section>
 
@@ -110,7 +149,7 @@ import Base from '../layouts/Base.astro';
       s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]!);
 
     function kartu(p: ProdukKatalog): string {
-      const dijual = p.status === 'live';
+      const dijual = p.status === 'live' && p.active && p.visible;
       // Harga jadi badge pojok kanan bawah thumbnail. Harga kosong
       // tapi ada label status harga dari katalog (mis. Ide Bisnis
       // "Harga per blueprint") -> badge menampilkan label itu apa
@@ -124,43 +163,180 @@ import Base from '../layouts/Base.astro';
       const tombol = !dijual
         ? `<button class="btn btn-ghost btn-block" type="button" disabled>${p.status === 'live' ? 'Segera dijual' : 'Dalam pengembangan'}</button>`
         : p.url
-          ? `<div class="app-aksi"><a class="btn btn-ghost btn-lihat" href="${esc(kode ? p.url + (p.url.includes('?') ? '&' : '?') + 'ref=' + encodeURIComponent(kode) : p.url)}" target="_blank" rel="noopener">Lihat &amp; beli</a><button class="btn btn-primary btn-bagikan" type="button" data-bagikan="${esc(p.url)}" data-nama="${esc(p.name)}">Bagikan</button></div>`
+          ? p.cardTemplate === 'etalase'
+            ? `<div class="app-aksi"><a class="btn btn-primary btn-block" href="${esc(kode ? p.url + (p.url.includes('?') ? '&' : '?') + 'ref=' + encodeURIComponent(kode) : p.url)}" target="_blank" rel="noopener">Lihat blueprint</a></div>`
+            : `<div class="app-aksi"><a class="btn btn-ghost btn-lihat" href="${esc(kode ? p.url + (p.url.includes('?') ? '&' : '?') + 'ref=' + encodeURIComponent(kode) : p.url)}" target="_blank" rel="noopener">Lihat &amp; beli</a><button class="btn btn-primary btn-bagikan" type="button" data-bagikan="${esc(p.url)}" data-nama="${esc(p.name)}" data-apptype="${esc(p.appType)}">Bagikan</button></div>`
           : `<button class="btn btn-ghost btn-block" type="button" disabled>Belum tersedia</button>`;
       const thumb = p.imageUrl
         ? `<div class="app-thumb"><img src="${esc(p.imageUrl)}" alt="${esc(p.name)}" loading="lazy" />${badgeHarga}</div>`
         : `<div class="app-thumb" style="background:${esc(p.color || '#f5821f')}22"><span aria-hidden="true">${esc(p.icon || p.name.slice(0,1))}</span>${badgeHarga}</div>`;
-      return `<article class="app-card${dijual ? '' : ' app-card-dev'}">${thumb}<div class="app-card-isi">
+      const labelJenis = p.jenisProduk === 'hardware' ? 'hardware' : p.jenisProduk === 'layanan' ? 'layanan jasa' : 'software aplikasi';
+      const teksCari = [p.name, p.tagline, p.description, ...(p.features || []), labelJenis, p.status === 'live' ? 'sudah tayang' : 'dalam pengembangan', p.priceLabel || '', p.priceStatusLabel || ''].join(' ').toLowerCase();
+      return `<article class="app-card${dijual ? '' : ' app-card-dev'}" data-cari="${esc(teksCari)}" data-jenis="${esc(p.jenisProduk)}" data-status="${p.status === 'live' ? 'live' : 'pengembangan'}">${thumb}<div class="app-card-isi">
         <div class="app-card-top"><h3>${esc(p.name)}</h3></div>
         <p class="app-desc">${esc(p.description || p.tagline)}</p>
         ${tombol}</div>
       </article>`;
     }
 
+    // Katalog publik tanpa tab: semua seksi (aplikasi tayang,
+    // hardware, layanan, pengembangan) tampil berurutan. Tab
+    // kategori hanya di katalog mini dashboard profil mitra.
     async function muat() {
       stateEl.hidden = false;
       gridEl.hidden = true;
+      document.getElementById('katalogTools')!.hidden = false;
+      document.getElementById('katalogKosong')!.hidden = true;
       stateEl.innerHTML = '<p>Memuat katalog…</p>';
       try {
         const { produk } = await ambilKatalog(false);
         if (!produk.length) {
+          document.getElementById('katalogTools')!.hidden = true;
           stateEl.innerHTML =
             '<p>Belum ada aplikasi yang tayang saat ini.</p><button class="btn btn-ghost" type="button" id="katalogRetry">Coba lagi</button>';
         } else {
-          const tayang = produk.filter((p) => p.status === 'live');
-          const pengembangan = produk.filter((p) => p.status !== 'live');
-          const seksi = (judul: string, daftar: ProdukKatalog[], kelas = '') => daftar.length
-            ? `<h3 class="katalog-kategori">${judul}</h3><div class="katalog-grid ${kelas}">${daftar.map(kartu).join('')}</div>` : '';
-          gridEl.innerHTML = seksi('Sudah tayang', tayang) + seksi('Dalam pengembangan', pengembangan, 'katalog-grid-dev');
+          const tayang = produk.filter((p) => p.status === 'live' && p.jenisProduk === 'aplikasi');
+          const hardware = produk.filter((p) => p.jenisProduk === 'hardware');
+          const layanan = produk.filter((p) => p.jenisProduk === 'layanan');
+          const pengembangan = produk.filter((p) => p.status !== 'live' && p.jenisProduk === 'aplikasi');
+          const seksi = (judul: string, daftar: ProdukKatalog[], jenis: string, kelas = '') => daftar.length
+            ? `<div class="katalog-seksi${kelas ? ` ${kelas}` : ''}" data-seksi-jenis="${jenis}"><h3 class="katalog-kategori">${judul}</h3><div class="katalog-grid">${daftar.map(kartu).join('')}</div></div>` : '';
+          // Seksi hardware & layanan selalu tampil; isinya murni dari
+          // Supabase (jenis_produk). Belum ada barisnya -> kosong
+          // jujur, bukan produk karangan.
+          const seksiKosong = (judul: string, daftar: ProdukKatalog[], jenis: string, pesanKosong: string) => daftar.length
+            ? seksi(judul, daftar, jenis)
+            : `<div class="katalog-seksi" data-seksi-jenis="${jenis}" data-seksi-kosong="1"><h3 class="katalog-kategori">${judul}</h3><p class="muted">${pesanKosong}</p></div>`;
+          gridEl.innerHTML = seksi('Aplikasi sudah tayang', tayang, 'aplikasi')
+            + seksiKosong('Hardware', hardware, 'hardware', 'Belum ada hardware yang tayang saat ini.')
+            + seksiKosong('Layanan & jasa', layanan, 'layanan', 'Belum ada layanan jasa yang tayang saat ini.')
+            + seksi('Aplikasi dalam pengembangan', pengembangan, 'aplikasi', 'katalog-grid-dev');
           stateEl.hidden = true;
           gridEl.hidden = false;
+          saringKatalog();
           return;
         }
       } catch {
+        document.getElementById('katalogTools')!.hidden = true;
         stateEl.innerHTML =
           '<p>Katalog belum bisa dimuat. Periksa koneksimu lalu coba lagi.</p><button class="btn btn-ghost" type="button" id="katalogRetry">Coba lagi</button>';
       }
       document.getElementById('katalogRetry')?.addEventListener('click', muat);
     }
+    // Pencarian + filter katalog publik (komponen custom: tombol
+    // akordeon kategori/status di kanan pencarian, panel chip-nya
+    // membuka di bawah baris cari; bukan select bawaan). Menyaring
+    // kartu yang sudah dimuat dari Supabase; seksi tanpa kartu cocok
+    // disembunyikan, hasil kosong tampil jujur dengan tombol atur
+    // ulang.
+    let filterJenis = '';
+    let filterStatus = '';
+    // Akordeon per filter: satu panel terbuka pada satu waktu,
+    // tombolnya menampilkan nilai terpilih (ringkas) dan chevron
+    // berputar saat panel terbuka.
+    const akorPasangan = [
+      { btn: document.getElementById('akorKategoriBtn'), panel: document.getElementById('akorKategoriPanel'), nilai: document.getElementById('akorKategoriNilai') },
+      { btn: document.getElementById('akorStatusBtn'), panel: document.getElementById('akorStatusPanel'), nilai: document.getElementById('akorStatusNilai') },
+    ];
+    function tutupAkorKatalog(kecuali?: HTMLElement | null) {
+      for (const a of akorPasangan) {
+        if (a.panel && a.panel !== kecuali) a.panel.hidden = true;
+        if (a.btn && a.panel !== kecuali) a.btn.setAttribute('aria-expanded', 'false');
+      }
+    }
+    for (const a of akorPasangan) {
+      a.btn?.addEventListener('click', () => {
+        const buka = !!a.panel?.hidden;
+        tutupAkorKatalog(buka ? a.panel : null);
+        if (a.panel) a.panel.hidden = !buka;
+        a.btn?.setAttribute('aria-expanded', String(buka));
+      });
+    }
+    document.getElementById('katalogTools')?.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') tutupAkorKatalog();
+    });
+    function tandaiAkorKatalog(indeks: number, chip: HTMLElement) {
+      const a = akorPasangan[indeks];
+      if (!a) return;
+      if (a.nilai) a.nilai.textContent = chip.dataset.ringkas || chip.textContent?.trim() || 'Semua';
+      a.btn?.classList.toggle('terpilih', !!(chip.dataset.filterJenis ?? chip.dataset.filterStatus));
+      tutupAkorKatalog();
+    }
+    const cariEl = document.getElementById('katalogCari') as HTMLInputElement | null;
+    function saringKatalog() {
+      const kata = (cariEl?.value || '').trim().toLowerCase().split(/\s+/).filter(Boolean);
+      const aktif = kata.length > 0 || !!filterJenis || !!filterStatus;
+      const kartuSemua = Array.from(gridEl.querySelectorAll<HTMLElement>('.app-card'));
+      let tampil = 0;
+      for (const el of kartuSemua) {
+        const cocok = kata.every((k) => (el.dataset.cari || '').includes(k))
+          && (!filterJenis || el.dataset.jenis === filterJenis)
+          && (!filterStatus || el.dataset.status === filterStatus);
+        el.hidden = !cocok;
+        if (cocok) tampil++;
+      }
+      gridEl.querySelectorAll<HTMLElement>('.katalog-seksi').forEach((seksiEl) => {
+        const adaKartuTampil = !!seksiEl.querySelector('.app-card:not([hidden])');
+        // Seksi kosong jujur (hardware/layanan belum ada barisnya)
+        // hanya tampil saat tidak sedang menyaring dan kategorinya
+        // tidak disaring keluar.
+        const kosongJujur = seksiEl.dataset.seksiKosong === '1' && !aktif;
+        seksiEl.hidden = !(adaKartuTampil || kosongJujur);
+      });
+      const hasilEl = document.getElementById('katalogHasil');
+      if (hasilEl) hasilEl.textContent = kartuSemua.length
+        ? aktif ? `Menampilkan ${tampil} dari ${kartuSemua.length} produk` : `${kartuSemua.length} produk`
+        : '';
+      const resetEl = document.getElementById('katalogReset');
+      if (resetEl) resetEl.hidden = !aktif;
+      const hapusEl = document.getElementById('katalogCariHapus');
+      if (hapusEl) hapusEl.hidden = !(cariEl?.value || '');
+      const kosongEl = document.getElementById('katalogKosong');
+      if (kosongEl) kosongEl.hidden = !(aktif && kartuSemua.length > 0 && tampil === 0);
+    }
+    function aturUlangKatalog() {
+      if (cariEl) cariEl.value = '';
+      filterJenis = '';
+      filterStatus = '';
+      document.querySelectorAll<HTMLElement>('[data-filter-jenis], [data-filter-status]').forEach((chip) => {
+        const nilai = chip.dataset.filterJenis ?? chip.dataset.filterStatus ?? '';
+        chip.classList.toggle('active', nilai === '');
+        chip.setAttribute('aria-pressed', String(nilai === ''));
+      });
+      for (const a of akorPasangan) {
+        if (a.nilai) a.nilai.textContent = 'Semua';
+        a.btn?.classList.remove('terpilih');
+      }
+      tutupAkorKatalog();
+      saringKatalog();
+    }
+    cariEl?.addEventListener('input', saringKatalog);
+    document.getElementById('katalogCariHapus')?.addEventListener('click', () => {
+      if (cariEl) { cariEl.value = ''; cariEl.focus(); }
+      saringKatalog();
+    });
+    document.querySelectorAll<HTMLElement>('[data-filter-jenis]').forEach((chip) =>
+      chip.addEventListener('click', () => {
+        filterJenis = chip.dataset.filterJenis || '';
+        document.querySelectorAll<HTMLElement>('[data-filter-jenis]').forEach((x) => {
+          x.classList.toggle('active', x === chip);
+          x.setAttribute('aria-pressed', String(x === chip));
+        });
+        tandaiAkorKatalog(0, chip);
+        saringKatalog();
+      }));
+    document.querySelectorAll<HTMLElement>('[data-filter-status]').forEach((chip) =>
+      chip.addEventListener('click', () => {
+        filterStatus = chip.dataset.filterStatus || '';
+        document.querySelectorAll<HTMLElement>('[data-filter-status]').forEach((x) => {
+          x.classList.toggle('active', x === chip);
+          x.setAttribute('aria-pressed', String(x === chip));
+        });
+        tandaiAkorKatalog(1, chip);
+        saringKatalog();
+      }));
+    document.getElementById('katalogReset')?.addEventListener('click', aturUlangKatalog);
+    document.getElementById('katalogKosongReset')?.addEventListener('click', aturUlangKatalog);
     gridEl.addEventListener('click', async (e) => {
       const b = (e.target as HTMLElement).closest('[data-bagikan]') as HTMLElement | null;
       if (!b) return;
@@ -173,6 +349,7 @@ import Base from '../layouts/Base.astro';
       try {
         if (navigator.share) await navigator.share({ title: b.dataset.nama, text: teks, url: tautan });
         else { await navigator.clipboard.writeText(teks + ' ' + tautan); tampilToast('Tautan disalin, tinggal tempel untuk dibagikan.'); }
+        try { const { accountClient } = await import('../lib/account'); await accountClient()?.rpc('record_product_share', { p_item_type: 'product', p_item_slug: b.dataset.apptype, p_channel: navigator.share ? 'perangkat' : 'salin', p_device_type: innerWidth < 640 ? 'hp' : 'desktop', p_source_app: 'mitra', p_event_id: crypto.randomUUID() }); } catch {}
       } catch { /* dibatalkan pengguna */ }
     });
     // Modul request produk/layanan
@@ -187,8 +364,8 @@ import Base from '../layouts/Base.astro';
         try {
           const { profil, ideReferral } = await import('../lib/account');
           const [pr, ide] = await Promise.all([profil().catch(() => null), ideReferral().catch(() => null)]);
-          const nama = (pr as any)?.client?.nama || (pr as any)?.mitra?.nama || '';
-          const wa = (pr as any)?.client?.whatsapp || (pr as any)?.mitra?.whatsapp || '';
+          const nama = pr?.nama || '';
+          const wa = pr?.wa || '';
           if (nama) (document.getElementById('reqNama') as HTMLInputElement).value = nama;
           if (wa) (document.getElementById('reqWa') as HTMLInputElement).value = wa;
           if (ide?.code && !kode) kode = ide.code;
@@ -199,7 +376,10 @@ import Base from '../layouts/Base.astro';
     document.getElementById('requestModal')?.addEventListener('click', (e) => { if (e.target === e.currentTarget) (e.currentTarget as HTMLElement).hidden = true; });
     document.getElementById('requestForm')?.addEventListener('submit', async (e) => {
       e.preventDefault();
-      const status = document.getElementById('reqStatus')!; status.hidden = false; status.textContent = 'Mengirim…';
+      const status = document.getElementById('reqStatus')!; status.hidden = false;
+      const waReq = (document.getElementById('reqWa') as HTMLInputElement).value.replace(/[^0-9]/g, '');
+      if (waReq.length < 9 || waReq.length > 15) { status.textContent = 'Nomor WhatsApp belum valid. Periksa lagi ya.'; return; }
+      status.textContent = 'Mengirim…';
       try {
         const { accountUrl, accountAnonKey } = await import('../lib/account');
         const res = await fetch(`${accountUrl}/rest/v1/product_requests`, {
