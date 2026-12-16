@@ -1,0 +1,10 @@
+---
+import BaseLayout from "../layouts/BaseLayout.astro";
+import PrivateApp from "../islands/PrivateApp";
+---
+{/* Satu halaman dengan Blueprint Saya (keputusan pemilik 2026-12-12):
+    /masuk/ alias /saya/ — belum masuk tampil form Masuk/Daftar,
+    sesudah masuk tampil dashboard di rute yang sama. */}
+<BaseLayout heading="Blueprint Saya" title="Blueprint Saya" description="Masuk atau daftar Akun Kasol dengan nomor WhatsApp dan PIN 6 digit, lalu kelola blueprint IdeBisnis kamu." noindex>
+  <PrivateApp client:only="react" page="saya" />
+</BaseLayout>

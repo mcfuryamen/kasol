@@ -1,0 +1,15 @@
+---
+import BaseLayout from "../layouts/BaseLayout.astro";
+import LegalPage from "../components/public/LegalPage.astro";
+import { LEGAL_CONTENT } from "../data/legal";
+
+const content = LEGAL_CONTENT.privasi;
+---
+
+<BaseLayout
+  title={content.title}
+  description="Kebijakan Privasi Ide Bisnis by KasirSolo: data yang dikumpulkan, tujuan pemakaian, bukti bayar privat, pihak pemroses, dan hakmu atas data."
+  canonicalPath="/privasi/"
+>
+  <LegalPage page="privasi" />
+</BaseLayout>

@@ -1,0 +1,15 @@
+---
+import BaseLayout from "../layouts/BaseLayout.astro";
+import LegalPage from "../components/public/LegalPage.astro";
+import { LEGAL_CONTENT } from "../data/legal";
+
+const content = LEGAL_CONTENT.syarat;
+---
+
+<BaseLayout
+  title={content.title}
+  description="Syarat & Ketentuan Ide Bisnis by KasirSolo: produk blueprint, Akun Kasol, pemesanan, pembayaran manual, lisensi aplikasi bundle, dan hak pakai materi."
+  canonicalPath="/syarat/"
+>
+  <LegalPage page="syarat" />
+</BaseLayout>

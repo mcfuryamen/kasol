@@ -1,0 +1,11 @@
+# Ide Bisnis by KasirSolo — halaman publik boleh diindeks,
+# halaman privat (butuh Akun Kasol) tidak.
+User-agent: *
+Allow: /
+Disallow: /saya/
+Disallow: /belajar/
+Disallow: /template/
+Disallow: /checkout/
+Disallow: /masuk/
+
+Sitemap: https://idebisnis.kasirsolo.com/sitemap.xml

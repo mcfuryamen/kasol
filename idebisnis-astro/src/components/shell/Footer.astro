@@ -1,0 +1,27 @@
+---
+/* Footer sama React sekarang (keputusan pemilik 2026-12-14):
+   identitas di tengah + satu baris FAQ · legal. Tidak sticky,
+   di akhir halaman. */
+const links = [
+  { label: "FAQ", href: "/faq/" },
+  { label: "Syarat & Ketentuan", href: "/syarat/" },
+  { label: "Kebijakan Refund", href: "/refund/" },
+  { label: "Kebijakan Privasi", href: "/privasi/" },
+];
+---
+
+<footer class="foot">
+  <span class="foot-identity">
+    <b>IdeBisnis by KasirSolo</b>, PT Mesin Kasir Solo, Solo–Sukoharjo
+  </span>
+  <span class="foot-legal">
+    {
+      links.map((link, i) => (
+        <>
+          {i > 0 && <span aria-hidden="true"> · </span>}
+          <a href={link.href}>{link.label}</a>
+        </>
+      ))
+    }
+  </span>
+</footer>

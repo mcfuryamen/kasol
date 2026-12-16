@@ -1,0 +1,19 @@
+dist/
+.astro/
+node_modules/
+.env
+.env.*
+!.env.example
+
+# Aset biner hasil decode scripts/prepare-public.mjs (sumber .b64 di scripts/public-assets/)
+public/logo-kasirsolo.png
+public/favicon-16x16.png
+public/favicon-32x32.png
+public/icon-192.png
+public/icon-512.png
+public/apple-touch-icon.png
+public/icon-maskable-512.png
+public/og-default.png
+public/mitra-bagikan-blueprint.webp
+public/blueprint-package-3d.webp
+public/mentor-avatar.webp

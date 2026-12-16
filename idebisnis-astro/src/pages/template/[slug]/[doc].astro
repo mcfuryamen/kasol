@@ -1,0 +1,19 @@
+---
+import BaseLayout from "../../../layouts/BaseLayout.astro";
+import PrivateApp from "../../../islands/PrivateApp";
+import { BLUEPRINTS, templatesFor } from "../../../islands/deps";
+
+export function getStaticPaths() {
+  return BLUEPRINTS.flatMap((b) =>
+    templatesFor(b.slug).documents.map((d) => ({
+      params: { slug: b.slug, doc: d.id },
+      props: { title: b.title, docTitle: d.title },
+    })),
+  );
+}
+const { slug, doc } = Astro.params;
+const { title, docTitle } = Astro.props;
+---
+<BaseLayout heading={`${docTitle} — Template SOP ${title}`} title={`${docTitle} — Template SOP ${title}`} description={`Baca, sesuaikan, salin, dan unduh PDF dokumen ${docTitle} dari Template SOP blueprint ${title}.`} noindex>
+  <PrivateApp client:only="react" page="template" slug={slug} doc={doc} />
+</BaseLayout>

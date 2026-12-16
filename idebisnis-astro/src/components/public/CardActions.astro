@@ -1,0 +1,107 @@
+---
+/* Aksi kartu ringkas: klik kartu membuka detail, favorit tersimpan
+   di perangkat, bagikan menyalin tautan detail (membawa kode
+   referral tersimpan bila ada dari tautan ?ref=). */
+---
+
+<div id="card-toast" class="compare-toast" role="alert" hidden>
+  <span id="card-toast-text"></span>
+  <button type="button" aria-label="Tutup pemberitahuan" data-card-toast-close>×</button>
+</div>
+
+<script>
+  const toast = document.getElementById("card-toast");
+  const toastText = document.getElementById("card-toast-text");
+  let toastTimer = 0;
+  function showToast(message: string) {
+    if (!toast || !toastText) return;
+    toastText.textContent = message;
+    toast.hidden = false;
+    window.clearTimeout(toastTimer);
+    toastTimer = window.setTimeout(() => (toast.hidden = true), 3200);
+  }
+  document
+    .querySelector("[data-card-toast-close]")
+    ?.addEventListener("click", () => toast && (toast.hidden = true));
+
+  /* Favorit perangkat: slug tersimpan lokal, ikon terisi saat aktif. */
+  const FAV_KEY = "idebisnis-favorites";
+  const readFavs = (): string[] => {
+    try {
+      const raw = JSON.parse(localStorage.getItem(FAV_KEY) ?? "[]");
+      return Array.isArray(raw) ? raw.filter((x) => typeof x === "string") : [];
+    } catch {
+      return [];
+    }
+  };
+  const syncFavs = () => {
+    const favs = readFavs();
+    document
+      .querySelectorAll<HTMLButtonElement>("[data-favorite-toggle]")
+      .forEach((btn) => {
+        const slug = btn.dataset.favoriteToggle ?? "";
+        const on = favs.includes(slug);
+        btn.classList.toggle("on", on);
+        btn.setAttribute("aria-pressed", String(on));
+        btn.setAttribute(
+          "aria-label",
+          on
+            ? `Hapus ${btn.dataset.favoriteTitle} dari favorit`
+            : `Tambahkan ${btn.dataset.favoriteTitle} ke favorit`,
+        );
+        const svg = btn.querySelector("svg");
+        if (svg) svg.setAttribute("fill", on ? "currentColor" : "none");
+      });
+  };
+  document.addEventListener("click", (event) => {
+    const target = event.target as HTMLElement;
+    const favBtn = target.closest<HTMLButtonElement>("[data-favorite-toggle]");
+    if (favBtn) {
+      const slug = favBtn.dataset.favoriteToggle ?? "";
+      const favs = readFavs();
+      const next = favs.includes(slug)
+        ? favs.filter((s) => s !== slug)
+        : [...favs, slug];
+      try {
+        localStorage.setItem(FAV_KEY, JSON.stringify(next));
+      } catch {}
+      syncFavs();
+      showToast(
+        next.includes(slug)
+          ? "Ditambahkan ke favorit."
+          : "Dihapus dari favorit.",
+      );
+      return;
+    }
+    const shareBtn = target.closest<HTMLButtonElement>("[data-share]");
+    if (shareBtn) {
+      const slug = shareBtn.dataset.share ?? "";
+      let ref = "";
+      try {
+        ref = localStorage.getItem("idebisnis-referral-code") ?? "";
+      } catch {}
+      const url =
+        `https://idebisnis.kasirsolo.com/blueprint/${slug}/` +
+        (ref ? `?ref=${encodeURIComponent(ref)}` : "");
+      const title = `Blueprint ${shareBtn.dataset.shareTitle} — Ide Bisnis by KasirSolo`;
+      if (navigator.share) {
+        navigator.share({ title, url }).catch(() => {});
+      } else if (navigator.clipboard) {
+        navigator.clipboard
+          .writeText(url)
+          .then(() => showToast("Tautan blueprint disalin."))
+          .catch(() => showToast(url));
+      } else {
+        showToast(url);
+      }
+      return;
+    }
+    /* Klik kartu (di luar tombol/tautan) membuka detail. */
+    if (target.closest("button, a")) return;
+    const card = target.closest<HTMLElement>("[data-blueprint-card]");
+    if (card?.dataset.slug) {
+      window.location.href = `/blueprint/${card.dataset.slug}/`;
+    }
+  });
+  syncFavs();
+</script>

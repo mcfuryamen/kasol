@@ -1,0 +1,207 @@
+---
+/* Layout utama Ide Bisnis (Astro) — <head> SEO lengkap + shell.
+   Pemakaian halaman publik (tim C) dan privat (tim D):
+
+     <BaseLayout title="Katalog Ide Bisnis" description="...">
+       ...isi halaman...
+     </BaseLayout>
+
+   - title: judul halaman; akhiran "— Ide Bisnis by KasirSolo"
+     ditambahkan otomatis kecuali judul sudah memuat "Ide Bisnis".
+     Tanpa title, judul bawaan situs dipakai apa adanya.
+   - description: meta description + OG/Twitter (bawaan dari
+     index.html aplikasi React).
+   - canonicalPath: path canonical bila beda dari URL halaman
+     (mis. varian query); bawaan pathname halaman ini.
+   - image / imageAlt: gambar OG/Twitter (bawaan /og-default.png).
+   - type: og:type, bawaan "website" ("article" untuk materi).
+   - noindex: true untuk halaman privat (belajar/template/checkout/
+     saya) — robots.txt juga memblokir path itu.
+   - jsonLd: objek/array JSON-LD, atau isi lewat slot "json-ld".
+   - Slot "head": meta/link tambahan per halaman.
+   - shell: false bila halaman menyediakan header/footer sendiri. */
+import Header from "../components/shell/Header.astro";
+import Footer from "../components/shell/Footer.astro";
+import Assistant from "../components/public/Assistant.astro";
+import "../styles/theme.css";
+import "../styles/shell.css";
+
+interface Props {
+  title?: string;
+  description?: string;
+  canonicalPath?: string;
+  image?: string;
+  imageAlt?: string;
+  type?: string;
+  noindex?: boolean;
+  jsonLd?: unknown;
+  shell?: boolean;
+  /* Judul utama sr-only untuk halaman island tanpa h1 statis. */
+  heading?: string;
+}
+
+const SITE_NAME = "Ide Bisnis by KasirSolo";
+const {
+  title,
+  description = "Blueprint bisnis siap jalan by KasirSolo: riset, hitungan modal, SOP, dan checklist eksekusi untuk usaha kuliner, jasa, dan toko — dipelajari di web, nempel ke Akun Kasol kamu.",
+  canonicalPath,
+  image = "/og-default.png",
+  imageAlt = "Logo PT Mesin Kasir Solo — Ide Bisnis by KasirSolo",
+  type = "website",
+  noindex = false,
+  jsonLd,
+  shell = true,
+  heading,
+} = Astro.props;
+
+const fullTitle = !title
+  ? SITE_NAME
+  : title.includes("Ide Bisnis")
+    ? title
+    : `${title} — ${SITE_NAME}`;
+
+const site = Astro.site ?? new URL("https://idebisnis.kasirsolo.com");
+const canonical = new URL(canonicalPath ?? Astro.url.pathname, site);
+if (!canonical.pathname.endsWith("/")) canonical.pathname += "/";
+const ogImage = new URL(image, site);
+const jsonLdText = jsonLd ? JSON.stringify(jsonLd).replace(/</g, "\\u003c") : null;
+---
+
+<!doctype html>
+<html lang="id">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    {/* Anti-flash tema: sinkron, sebelum CSS/paint. Kunci localStorage
+        "idebisnis-theme" sama dengan aplikasi React. */}
+    <script is:inline src="/theme-init.js"></script>
+    {/* Redirect hash lama aplikasi React -> URL bersih Astro.
+        Hanya berjalan di root "/" (tempat tautan lama mendarat) supaya
+        anchor sah di halaman baru tidak dibajak. Pemetaan lengkap
+        didokumentasikan di README proyek. */}
+    <script is:inline data-legacy-redirect>
+      (function () {
+        if (location.pathname !== "/" || !location.hash) return;
+        var SLUGS = null; /* semua slug katalog live sah */
+        var PKGS = ["blueprint", "blueprint_app", "blueprint_app_template", "blueprint_template"];
+        var parts = location.hash.replace(/^#\/?/, "").split("/").filter(Boolean);
+        var head = parts[0], a = parts[1], b = parts[2], c = parts[3];
+        var slug = a && /^[a-z0-9][a-z0-9-]{0,79}$/.test(a) ? a : null;
+        var target = null;
+        if (head === "beranda") target = "/";
+        else if (head === "katalog") target = "/katalog/";
+        else if (head === "detail") {
+          if (!slug) target = "/katalog/";
+          else {
+            var q = [];
+            if (PKGS.indexOf(b) >= 0) q.push("paket=" + b);
+            if (b === "template" || c === "template") q.push("tab=template");
+            target = "/blueprint/" + slug + "/" + (q.length ? "?" + q.join("&") : "");
+          }
+        } else if (head === "belajar") target = slug ? "/belajar/" + slug + "/" : "/saya/";
+        else if (head === "template") {
+          target = slug
+            ? "/template/" + slug + "/" + (b && /^[\w-]+$/.test(b) ? b + "/" : "")
+            : "/saya/";
+        } else if (head === "checkout") {
+          target = slug
+            ? "/checkout/?slug=" + slug + "&paket=" + (PKGS.indexOf(b) >= 0 ? b : "blueprint_app")
+            : "/katalog/";
+        } else if (head === "blueprint-saya" || head === "verifikasi") target = "/saya/";
+        else if (head === "syarat" || head === "refund" || head === "privasi" || head === "faq") target = "/" + head + "/";
+        else if (head === "kalkulator") target = "/kalkulator/" + (slug ? "?blueprint=" + slug : "");
+        if (target && target !== location.pathname + location.search) location.replace(target);
+      })();
+    </script>
+    <title>{fullTitle}</title>
+    <meta name="description" content={description} />
+    <link rel="canonical" href={canonical} />
+    <meta
+      name="robots"
+      content={noindex ? "noindex, nofollow" : "index, follow, max-image-preview:large, max-snippet:-1"}
+    />
+    <meta name="color-scheme" content="light dark" />
+    <meta name="application-name" content={SITE_NAME} />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="apple-mobile-web-app-title" content="Ide Bisnis" />
+    <meta name="theme-color" media="(prefers-color-scheme: light)" content="#f4f6ff" />
+    <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#07071a" />
+    <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png" />
+    <link rel="icon" type="image/png" sizes="16x16" href="/favicon-16x16.png" />
+    <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <link rel="sitemap" type="application/xml" href="/sitemap.xml" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <meta property="og:site_name" content={SITE_NAME} />
+    <meta property="og:locale" content="id_ID" />
+    <meta property="og:type" content={type} />
+    <meta property="og:title" content={fullTitle} />
+    <meta property="og:description" content={description} />
+    <meta property="og:url" content={canonical} />
+    <meta property="og:image" content={ogImage} />
+    <meta property="og:image:alt" content={imageAlt} />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content={fullTitle} />
+    <meta name="twitter:description" content={description} />
+    <meta name="twitter:image" content={ogImage} />
+    <meta name="twitter:image:alt" content={imageAlt} />
+    {jsonLdText && <script is:inline type="application/ld+json" set:html={jsonLdText} />}
+    <slot name="json-ld" />
+    <slot name="head" />
+  </head>
+  <body>
+    <a class="skip-link" href="#konten">Lewati ke konten</a>
+    <div class="wrap">
+      <div class="site-frame">
+        {shell && <Header />}
+        <main id="konten" tabindex="-1">
+          {heading && <h1 class="sr-only">{heading}</h1>}
+          <slot />
+        </main>
+        {shell && <Footer />}
+        {shell && <Assistant />}
+      </div>
+    </div>
+    {/* Atribusi referral otomatis: ?ref=KODE tersimpan 30 hari,
+        klik terakhir menang, terbawa sampai checkout. */}
+    <script is:inline>
+      (function () {
+        try {
+          var ref = new URLSearchParams(location.search).get("ref");
+          if (ref && /^[A-Za-z0-9-]{3,40}$/.test(ref)) {
+            localStorage.setItem(
+              "idebisnis-referral",
+              JSON.stringify({ code: ref.toUpperCase(), at: Date.now() }),
+            );
+            localStorage.setItem("idebisnis-referral-code", ref.toUpperCase());
+          }
+        } catch (e) {}
+      })();
+    </script>
+    {/* Toggle tema: kunci + nilai sama dengan React
+        ("idebisnis-theme" = "light" | "dark", terang default). */}
+    <script is:inline>
+      (function () {
+        var btn = document.getElementById("theme-toggle");
+        if (!btn) return;
+        function sync() {
+          var dark = document.documentElement.dataset.theme === "dark";
+          btn.setAttribute("aria-pressed", String(dark));
+          btn.setAttribute("aria-label", dark ? "Ganti ke tema terang" : "Ganti ke tema gelap");
+          btn.setAttribute("data-tooltip", dark ? "Tema terang" : "Tema gelap");
+        }
+        btn.addEventListener("click", function () {
+          var next = document.documentElement.dataset.theme === "dark" ? "light" : "dark";
+          if (next === "dark") document.documentElement.dataset.theme = "dark";
+          else delete document.documentElement.dataset.theme;
+          try { localStorage.setItem("idebisnis-theme", next); } catch (e) {}
+          sync();
+        });
+        sync();
+      })();
+    </script>
+  </body>
+</html>

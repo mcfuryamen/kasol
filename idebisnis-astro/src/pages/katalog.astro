@@ -1,0 +1,456 @@
+---
+/* Katalog sama React sekarang (2026-12-14): kepala panel mitra
+   "Bagikan blueprint, dapat fee" + ilustrasi fee pink, 3 kartu
+   pilihan di bawahnya, cari/filter sticky (Modal/Kategori/Tempat/
+   Materi), grid urutan gratis→termurah, paginasi maks 12/halaman.
+   Semua kartu tampil ada di HTML statis; JS menyaring + paginasi. */
+import BaseLayout from "../layouts/BaseLayout.astro";
+import BlueprintCard from "../components/public/BlueprintCard.astro";
+import CardActions from "../components/public/CardActions.astro";
+import Compare from "../components/public/Compare.astro";
+import SearchField from "../components/public/SearchField.astro";
+import {
+  LIVE_ENTRIES,
+  catalogSorted,
+  isFreeEntry,
+  picks,
+} from "../data/catalog-live";
+
+const pickSlugs = new Set(picks.map((e) => e.slug));
+const gridEntries = catalogSorted.filter((e) => !pickSlugs.has(e.slug));
+const categories = ["Semua", ...new Set(LIVE_ENTRIES.map((e) => e.category))];
+const freeCount = LIVE_ENTRIES.filter(isFreeEntry).length;
+
+const filters = [
+  { key: "modal", label: "Modal" },
+  { key: "kategori", label: "Kategori" },
+  { key: "tempat", label: "Tempat" },
+  { key: "materi", label: "Materi" },
+] as const;
+
+const jsonLd = {
+  "@context": "https://schema.org",
+  "@type": "ItemList",
+  name: "Semua blueprint ide bisnis",
+  numberOfItems: LIVE_ENTRIES.length,
+  itemListElement: LIVE_ENTRIES.map((e, i) => ({
+    "@type": "ListItem",
+    position: i + 1,
+    name: e.name,
+    url: `https://idebisnis.kasirsolo.com/blueprint/${e.slug}/`,
+  })),
+};
+---
+
+<BaseLayout
+  title="Katalog Blueprint Ide Bisnis"
+  description="Semua blueprint ide bisnis siap jalan: bab materi, Template SOP, dan pilihan paket bundle aplikasi Kasol. Bab 1–2 gratis sebelum membeli."
+  canonicalPath="/katalog/"
+  jsonLd={jsonLd}
+>
+  <div class="section" id="katalog-top">
+    <div class="catalog-head">
+      <div class="catalog-head-copy">
+        <h1 class="catalog-head-title">Bagikan blueprint, dapat fee</h1>
+        <p class="catalog-head-text">
+          Panduan usaha siap jalan: bab materi, SOP &amp; SDM, dan
+          pilihan paket. Bab 1–2 gratis sebelum membeli.{" "}
+          <a
+            class="catalog-head-login-link"
+            href="/saya/"
+            aria-label="Daftar/Masuk — Akun Kasol"
+          >
+            Daftar/Masuk
+          </a>{" "}
+          dapat kode referral, fee <b>8–15%</b> per item terverifikasi.
+        </p>
+      </div>
+      <img
+        class="catalog-head-img"
+        src="/mitra-bagikan-blueprint.webp"
+        alt="Ilustrasi membagikan blueprint — Fee 8-15% per item"
+        width="2688"
+        height="864"
+        loading="lazy"
+        decoding="async"
+        draggable="false"
+      />
+    </div>
+
+    {
+      picks.length > 0 && (
+        <div class="catalog-picks">
+          <div
+            class="grid3 catalog-picks-grid"
+            role="group"
+            aria-label="Kartu pilihan"
+            id="catalog-picks-grid"
+          >
+            {picks.map((e) => (
+              <BlueprintCard e={e} />
+            ))}
+          </div>
+          <div class="catalog-picks-dots" role="group" aria-label="Posisi kartu pilihan">
+            {picks.map((e, i) => (
+              <button
+                type="button"
+                class={`catalog-picks-dot${i === 0 ? " on" : ""}`}
+                aria-label={`Kartu pilihan ${i + 1} dari ${picks.length}: ${e.name}`}
+                data-pick-dot={i}
+              >
+                <span aria-hidden="true" />
+              </button>
+            ))}
+          </div>
+        </div>
+      )
+    }
+
+    <div class="catalog-toolbar">
+      <form
+        class="searchbar catalog-search"
+        action="/katalog/"
+        method="get"
+        data-catalog-search
+      >
+        <SearchField
+          id="catalog-search"
+          placeholder="Cari ide: snack box, laundry, kopi…"
+          ariaLabel="Cari blueprint"
+        />
+      </form>
+      <div class="catalog-filter-btns" role="group" aria-label="Filter katalog">
+        {
+          filters.map((f) => (
+            <span class="filter-accordion-wrap">
+              <button
+                type="button"
+                id={`filter-btn-${f.key}`}
+                class="filter-accordion-btn"
+                aria-expanded="false"
+                aria-controls={`filter-panel-${f.key}`}
+                aria-label={`Filter ${f.label}: Semua`}
+                data-filter-btn={f.key}
+              >
+                <span class="filter-accordion-name">{f.label}</span>
+                <span class="filter-accordion-value" data-filter-value={f.key} />
+                <svg class="filter-accordion-chev" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="m6 9 6 6 6-6" />
+                </svg>
+              </button>
+              <button
+                type="button"
+                class="filter-accordion-clear"
+                aria-label={`Reset filter ${f.label}`}
+                data-filter-clear={f.key}
+                hidden
+              >
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true">
+                  <path d="M18 6 6 18M6 6l12 12" />
+                </svg>
+              </button>
+            </span>
+          ))
+        }
+      </div>
+      {
+        filters.map((f) => (
+          <div
+            class="filter-accordion-panel"
+            id={`filter-panel-${f.key}`}
+            role="group"
+            aria-labelledby={`filter-btn-${f.key}`}
+            data-filter-panel={f.key}
+            hidden
+          >
+            {f.key === "modal" &&
+              [
+                [2, "< Rp2 jt"],
+                [5, "< Rp5 jt"],
+                [10, "< Rp10 jt"],
+                [99, "Semua"],
+              ].map(([value, label]) => (
+                <button
+                  type="button"
+                  class={`chip${value === 99 ? " on" : ""}`}
+                  aria-pressed={value === 99 ? "true" : "false"}
+                  data-chip-modal={value}
+                >
+                  {label}
+                </button>
+              ))}
+            {f.key === "kategori" &&
+              categories.map((c) => (
+                <button
+                  type="button"
+                  class={`chip${c === "Semua" ? " on" : ""}`}
+                  aria-pressed={c === "Semua" ? "true" : "false"}
+                  data-chip-kategori={c}
+                >
+                  {c}
+                </button>
+              ))}
+            {f.key === "tempat" && (
+              <>
+                <button type="button" class="chip on" aria-pressed="true" data-chip-tempat="semua">
+                  Semua
+                </button>
+                <button type="button" class="chip" aria-pressed="false" data-chip-tempat="rumah">
+                  Bisa dari rumah
+                </button>
+              </>
+            )}
+            {f.key === "materi" && (
+              <>
+                <button type="button" class="chip on" aria-pressed="true" data-chip-materi="semua">
+                  Semua materi
+                </button>
+                <button type="button" class="chip free-chip" aria-pressed="false" data-chip-materi="gratis">
+                  Materi gratis · {freeCount}
+                </button>
+              </>
+            )}
+          </div>
+        ))
+      }
+    </div>
+
+    <div class="empty" id="catalog-empty" hidden>
+      <b>Tidak ada blueprint yang cocok.</b>
+      <br />
+      Coba longgarkan pencarian atau filternya ya.
+      <br />
+      <button type="button" class="btn btn-deep btn-sm" data-catalog-reset>
+        Reset pencarian &amp; filter
+      </button>
+    </div>
+    <div class="grid3" id="catalog-grid" aria-label="Blueprint urutan gratis lalu termurah">
+      {gridEntries.map((e) => <BlueprintCard e={e} />)}
+    </div>
+    <nav class="catalog-pagination" aria-label="Paginasi katalog blueprint" id="catalog-pagination">
+      <button
+        type="button"
+        class="catalog-page-btn catalog-page-nav"
+        aria-label="Halaman katalog sebelumnya"
+        data-page-prev
+      >
+        ←
+      </button>
+      <span class="catalog-page-numbers" id="catalog-page-numbers"></span>
+      <button
+        type="button"
+        class="catalog-page-btn catalog-page-nav"
+        aria-label="Halaman katalog berikutnya"
+        data-page-next
+      >
+        →
+      </button>
+    </nav>
+  </div>
+
+  <Compare />
+  <CardActions />
+
+  <script>
+    const PAGE_SIZE = 12;
+    const state = { q: "", modal: 99, kategori: "Semua", rumah: false, gratis: false, page: 1 };
+    const grid = document.getElementById("catalog-grid");
+    const cards = Array.from(
+      grid?.querySelectorAll<HTMLElement>("[data-blueprint-card]") ?? [],
+    );
+    const empty = document.getElementById("catalog-empty");
+    const pagination = document.getElementById("catalog-pagination");
+    const pageNumbers = document.getElementById("catalog-page-numbers");
+    const searchInput = document.querySelector<HTMLInputElement>("#catalog-search");
+
+    function matches(card: HTMLElement) {
+      if (state.q && !(card.dataset.search ?? "").includes(state.q)) return false;
+      const modalMin = Number(card.dataset.modalMin || 0);
+      if (modalMin > state.modal * 1_000_000) return false;
+      if (state.kategori !== "Semua" && card.dataset.category !== state.kategori)
+        return false;
+      if (state.rumah && !(card.dataset.tempat ?? "").toLowerCase().includes("rumah"))
+        return false;
+      if (state.gratis && card.dataset.free !== "1") return false;
+      return true;
+    }
+
+    function render() {
+      const filtered = cards.filter(matches);
+      const pageCount = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
+      state.page = Math.min(Math.max(1, state.page), pageCount);
+      const start = (state.page - 1) * PAGE_SIZE;
+      const visible = new Set(filtered.slice(start, start + PAGE_SIZE));
+      cards.forEach((card) => (card.hidden = !visible.has(card)));
+      if (empty) empty.hidden = filtered.length > 0;
+      if (pagination) pagination.hidden = pageCount <= 1;
+      if (pageNumbers) {
+        pageNumbers.innerHTML = "";
+        for (let n = 1; n <= pageCount; n++) {
+          const btn = document.createElement("button");
+          btn.type = "button";
+          btn.className =
+            "catalog-page-btn catalog-page-number" + (n === state.page ? " on" : "");
+          btn.textContent = String(n);
+          btn.setAttribute(
+            "aria-label",
+            `Halaman katalog ${n}${n === state.page ? " (halaman aktif)" : ""}`,
+          );
+          btn.addEventListener("click", () => goToPage(n));
+          pageNumbers.appendChild(btn);
+        }
+      }
+      const prev = document.querySelector<HTMLButtonElement>("[data-page-prev]");
+      const next = document.querySelector<HTMLButtonElement>("[data-page-next]");
+      if (prev) prev.disabled = state.page <= 1;
+      if (next) next.disabled = state.page >= pageCount;
+    }
+    function goToPage(n: number) {
+      state.page = n;
+      render();
+      document
+        .getElementById("katalog-top")
+        ?.scrollIntoView({ behavior: "smooth", block: "start" });
+    }
+    document
+      .querySelector("[data-page-prev]")
+      ?.addEventListener("click", () => goToPage(state.page - 1));
+    document
+      .querySelector("[data-page-next]")
+      ?.addEventListener("click", () => goToPage(state.page + 1));
+
+    const initialQ = new URLSearchParams(location.search).get("q") ?? "";
+    if (initialQ && searchInput) {
+      searchInput.value = initialQ;
+      state.q = initialQ.trim().toLowerCase();
+    }
+    document
+      .querySelector("[data-catalog-search]")
+      ?.addEventListener("submit", (e) => e.preventDefault());
+    searchInput?.addEventListener("input", () => {
+      state.q = searchInput.value.trim().toLowerCase();
+      state.page = 1;
+      render();
+    });
+
+    const labels: Record<string, string> = {
+      modal: "Modal",
+      kategori: "Kategori",
+      tempat: "Tempat",
+      materi: "Materi",
+    };
+    function syncFilterUi() {
+      const values: Record<string, string> = {
+        modal: state.modal === 99 ? "" : `< Rp${state.modal} jt`,
+        kategori: state.kategori === "Semua" ? "" : state.kategori,
+        tempat: state.rumah ? "Dari rumah" : "",
+        materi: state.gratis ? "Gratis" : "",
+      };
+      for (const key of Object.keys(labels)) {
+        const valueEl = document.querySelector(`[data-filter-value="${key}"]`);
+        if (valueEl) {
+          valueEl.textContent = values[key] ?? "";
+          valueEl.classList.toggle("free-label", key === "materi" && state.gratis);
+        }
+        const btn = document.querySelector(`[data-filter-btn="${key}"]`);
+        btn?.classList.toggle("active", Boolean(values[key]));
+        btn?.setAttribute(
+          "aria-label",
+          `Filter ${labels[key]}: ${values[key] || "Semua"}`,
+        );
+        const clear = document.querySelector<HTMLElement>(
+          `[data-filter-clear="${key}"]`,
+        );
+        if (clear) clear.hidden = !values[key];
+      }
+    }
+    document.querySelectorAll<HTMLButtonElement>("[data-filter-btn]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const key = btn.dataset.filterBtn ?? "";
+        document.querySelectorAll("[data-filter-panel]").forEach((panel) => {
+          const el = panel as HTMLElement;
+          const open = el.dataset.filterPanel === key && el.hidden;
+          el.hidden = !open;
+        });
+        document.querySelectorAll("[data-filter-btn]").forEach((other) => {
+          const el = other as HTMLButtonElement;
+          const panel = document.querySelector<HTMLElement>(
+            `[data-filter-panel="${el.dataset.filterBtn}"]`,
+          );
+          const open = panel ? !panel.hidden : false;
+          el.classList.toggle("open", open);
+          el.setAttribute("aria-expanded", String(open));
+        });
+      });
+    });
+    const chipGroups: [string, (v: string) => void][] = [
+      ["data-chip-modal", (v) => (state.modal = Number(v))],
+      ["data-chip-kategori", (v) => (state.kategori = v)],
+      ["data-chip-tempat", (v) => (state.rumah = v === "rumah")],
+      ["data-chip-materi", (v) => (state.gratis = v === "gratis")],
+    ];
+    for (const [attr, apply] of chipGroups) {
+      document.querySelectorAll<HTMLButtonElement>(`[${attr}]`).forEach((chip) => {
+        chip.addEventListener("click", () => {
+          apply(chip.getAttribute(attr) ?? "");
+          document.querySelectorAll(`[${attr}]`).forEach((other) => {
+            other.classList.toggle("on", other === chip);
+            other.setAttribute("aria-pressed", String(other === chip));
+          });
+          state.page = 1;
+          syncFilterUi();
+          render();
+        });
+      });
+    }
+    const resets: Record<string, () => void> = {
+      modal: () => (state.modal = 99),
+      kategori: () => (state.kategori = "Semua"),
+      tempat: () => (state.rumah = false),
+      materi: () => (state.gratis = false),
+    };
+    document.querySelectorAll<HTMLButtonElement>("[data-filter-clear]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        resets[btn.dataset.filterClear ?? ""]?.();
+        state.page = 1;
+        syncFilterUi();
+        render();
+      });
+    });
+    document.querySelector("[data-catalog-reset]")?.addEventListener("click", () => {
+      Object.assign(state, { q: "", modal: 99, kategori: "Semua", rumah: false, gratis: false, page: 1 });
+      if (searchInput) searchInput.value = "";
+      syncFilterUi();
+      render();
+    });
+
+    /* Titik indikator kartu pilihan (swipe HP). */
+    const picksGrid = document.getElementById("catalog-picks-grid");
+    const dots = Array.from(
+      document.querySelectorAll<HTMLButtonElement>("[data-pick-dot]"),
+    );
+    picksGrid?.addEventListener("scroll", () => {
+      const children = Array.from(picksGrid.children) as HTMLElement[];
+      const center = picksGrid.scrollLeft + picksGrid.clientWidth / 2;
+      let best = 0;
+      let bestDist = Infinity;
+      children.forEach((child, i) => {
+        const dist = Math.abs(child.offsetLeft + child.clientWidth / 2 - center);
+        if (dist < bestDist) {
+          bestDist = dist;
+          best = i;
+        }
+      });
+      dots.forEach((dot, i) => dot.classList.toggle("on", i === best));
+    });
+    dots.forEach((dot, i) => {
+      dot.addEventListener("click", () => {
+        const child = picksGrid?.children[i] as HTMLElement | undefined;
+        child?.scrollIntoView({ behavior: "smooth", inline: "center", block: "nearest" });
+      });
+    });
+
+    syncFilterUi();
+    render();
+  </script>
+</BaseLayout>

@@ -1,0 +1,209 @@
+---
+/* Beranda sama React sekarang (2026-12-14): hero "Bingung mulai
+   usaha apa? Ini jalannya." + pencarian, kartu Blueprint Saya
+   berilustrasi, unggulan kartu pilihan Control (3 hampers Natal),
+   cara kerja, kenapa bukan ide mentah, FAQ 5 terpenting. */
+import BaseLayout from "../layouts/BaseLayout.astro";
+import BlueprintCard from "../components/public/BlueprintCard.astro";
+import CardActions from "../components/public/CardActions.astro";
+import Compare from "../components/public/Compare.astro";
+import Faq from "../components/public/Faq.astro";
+import SearchField from "../components/public/SearchField.astro";
+import { LIVE_ENTRIES, picks, picksAreHampers } from "../data/catalog-live";
+
+const mockB = LIVE_ENTRIES[0]!;
+
+const jsonLd = {
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@type": "WebSite",
+      name: "Ide Bisnis by KasirSolo",
+      url: "https://idebisnis.kasirsolo.com/",
+      inLanguage: "id-ID",
+    },
+    {
+      "@type": "Organization",
+      name: "PT Mesin Kasir Solo",
+      url: "https://idebisnis.kasirsolo.com/",
+    },
+    {
+      "@type": "ItemList",
+      name: "Katalog blueprint ide bisnis",
+      itemListElement: LIVE_ENTRIES.map((e, i) => ({
+        "@type": "ListItem",
+        position: i + 1,
+        name: e.name,
+        url: `https://idebisnis.kasirsolo.com/blueprint/${e.slug}/`,
+      })),
+    },
+  ],
+};
+---
+
+<BaseLayout
+  title="Ide Bisnis by KasirSolo — Blueprint Bisnis Siap Jalan"
+  description="Blueprint bisnis siap jalan by KasirSolo: riset, hitungan modal, SOP, dan checklist eksekusi untuk usaha kuliner, jasa, dan toko — dipelajari di web, nempel ke Akun Kasol kamu."
+  canonicalPath="/"
+  jsonLd={jsonLd}
+>
+  <div class="hero">
+    <div class="hero-copy">
+      <span class="eyebrow">Blueprint bisnis siap jalan</span>
+      <h1 class="big">
+        Bingung mulai usaha apa? <span class="hl">Ini jalannya.</span>
+      </h1>
+      <p class="lead">
+        Bukan sekadar ide. Setiap blueprint berisi riset, hitungan modal,
+        SOP, sampai checklist eksekusi — jumlah babnya mengikuti konteks
+        usahanya, dipelajari langsung di web, nempel ke Akun Kasol kamu.
+      </p>
+      <form class="searchbar" action="/katalog/" method="get">
+        <SearchField
+          id="hero-search"
+          placeholder="Cari ide: snack box, laundry, kopi…"
+          ariaLabel="Cari ide bisnis"
+        />
+        <button type="submit" class="btn btn-lime">Cari Ide</button>
+      </form>
+    </div>
+    <a
+      class="mock"
+      href="/saya/"
+      aria-label="Masuk dengan Akun Kasol untuk membuka Blueprint Saya"
+    >
+      <span class="mock-head">
+        <b>Blueprint Saya</b>
+        <span>Masuk Akun Kasol dulu</span>
+      </span>
+      <span class="mock-art" aria-hidden="true">
+        <img src="/blueprint-package-3d.webp" alt="" loading="eager" decoding="async" />
+      </span>
+      <span class="mock-grid">
+        <span class="mock-card mock-card--wide">
+          <b class="num">Kasirsolo App</b>
+          <span>
+            Aplikasi pendukung usaha dari KasirSolo di paket bundle · akses
+            belajar sesudah terverifikasi
+          </span>
+        </span>
+        <span class="mock-card">
+          <b class="num">Materi Belajar</b>
+          <span>{mockB.chapterCount} bab: riset, hitungan, sampai eksekusi usaha</span>
+        </span>
+        <span class="mock-card">
+          <b class="num">Template SOP</b>
+          <span>{mockB.documentCount} dokumen siap pakai, bisa diedit &amp; unduh PDF</span>
+        </span>
+      </span>
+    </a>
+  </div>
+
+  <div class="section">
+    <span class="eyebrow">Unggulan</span>
+    <h2 class="sec">
+      {picksAreHampers
+        ? "Hampers Natal, siap jualan musim ini"
+        : "Blueprint pilihan untukmu"}
+    </h2>
+    <p class="lead">
+      Preview Bab 1–2 gratis. Tanpa kartu kredit, tanpa wajib beli.
+      Angka estimasi modal, margin kotor, BEP, dan harga paket ada di
+      detail blueprint.
+    </p>
+    <div class="grid3">
+      {picks.map((e) => <BlueprintCard e={e} />)}
+    </div>
+    <div style="text-align:center;margin-top:20px">
+      <a class="btn btn-lime" href="/katalog/">Lihat semua katalog →</a>
+    </div>
+  </div>
+
+  <div class="section" id="cara-kerja">
+    <span class="eyebrow">Cara kerja</span>
+    <h2 class="sec">Dari bingung jadi jualan, 3 langkah</h2>
+    <div class="steps">
+      <div class="step">
+        <div class="no">01</div>
+        <h3>Pilih ide sesuai modal</h3>
+        <p>
+          Mulai dari yang kamu punya, bukan ikut-ikutan orang. Saring katalog
+          berdasarkan modal dan kondisimu — bisa dari rumah atau yang perlu tempat
+          usaha. Sebelum memutuskan, coba kalkulator untungnya dulu, gratis:
+          pilihanmu berdasarkan angka, bukan tebakan atau ikut tren.
+        </p>
+      </div>
+      <div class="step">
+        <div class="no">02</div>
+        <h3>Belajar bab sesuai usaha</h3>
+        <p>
+          Nggak ada materi generik yang asal tempel. Jumlah dan isi bab mengikuti
+          jenis usahamu — riset, modal, SOP, marketing, manajemen SDM, sampai
+          target jalan. Tiap bab merujuk dokumen panduan menjalankannya, ada
+          checklist interaktif dan progress tersimpan per akun.
+        </p>
+      </div>
+      <div class="step">
+        <div class="no">03</div>
+        <h3>Jualan pakai app Kasol</h3>
+        <p>
+          Belajar saja nggak cukup, langsung jualan. Ambil paket yang sesuai:
+          blueprint saja, plus aplikasi Kasol pendukungnya bila blueprintnya
+          memakai aplikasi, atau plus Template SOP. Template SOP menambah dokumen
+          operasional dan SDM khas usaha yang dirujuk bab materinya dan bisa
+          diedit jadi versimu. Lisensi dan aktivasi mengikuti ketentuan tiap
+          aplikasi.
+        </p>
+      </div>
+    </div>
+  </div>
+
+  <div class="section split">
+    <div>
+      <span class="eyebrow">Kenapa bukan ide mentah</span>
+      <h2 class="sec">Yang kamu beli itu sistemnya, bukan judulnya</h2>
+      <ul class="check-list">
+        <li>
+          <span class="tick">✓</span>
+          <span>
+            <b>Hitungan nyata</b> — HPP, margin, dan BEP dihitung dari harga bahan, bukan
+            janji manis.
+          </span>
+        </li>
+        <li>
+          <span class="tick">✓</span>
+          <span>
+            <b>Sistem panduan per blueprint</b> — bab materi merujuk dokumen
+            SOP dan SDM yang dipakai menjalankannya, disesuaikan konteks
+            usahanya, bukan satu template umum untuk semua bisnis.
+          </span>
+        </li>
+        <li>
+          <span class="tick">✓</span>
+          <span>
+            <b>Nempel ke akunmu</b> — blueprint, progress, dan referral tersimpan satu
+            akun, bundle aplikasinya mengikuti jenis ide.
+          </span>
+        </li>
+        <li>
+          <span class="tick">✓</span>
+          <span>
+            <b>Belajar di web</b> — tidak ada PDF yang bisa di-forward; akses terikat akunmu.
+          </span>
+        </li>
+      </ul>
+      <a class="btn btn-free" style="margin-top:18px" href="/kalkulator/">
+        Coba Kalkulator Untung — Gratis
+      </a>
+    </div>
+    <div id="faq" class="faq">
+      <span class="eyebrow">FAQ</span>
+      <h2 class="sec" style="margin-bottom:10px">Sering ditanyakan</h2>
+      <Faq mode="home" />
+      <a class="btn btn-lime faq-more-btn" href="/faq/">Lihat FAQ lengkap →</a>
+    </div>
+  </div>
+
+  <Compare />
+  <CardActions />
+</BaseLayout>

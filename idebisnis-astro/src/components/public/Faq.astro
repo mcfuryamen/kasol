@@ -1,0 +1,88 @@
+---
+/* Akordeon FAQ sama React: satu terbuka, jawaban selalu di DOM.
+   mode "home": 5 terpenting jawaban ringkas; mode "full": semua
+   berkategori jawaban lengkap. */
+import { FAQ_CATEGORIES, HOME_FAQS } from "./faq-data";
+
+interface Props {
+  mode?: "home" | "full";
+}
+const { mode = "home" } = Astro.props;
+const groups =
+  mode === "home"
+    ? [{ id: "home", title: "", items: HOME_FAQS }]
+    : FAQ_CATEGORIES;
+---
+
+{
+  groups.map((group) => (
+    <>
+      {group.title && <h2 class="faq-category-title">{group.title}</h2>}
+      {group.items.map((entry, i) => (
+        <div
+          class={`faq-item${mode === "home" && i === 0 ? " open" : ""}`}
+          data-faq-item
+          data-faq-search={`${entry.question} ${entry.answer.join(" ")}`.toLowerCase()}
+        >
+          <button
+            type="button"
+            class="faq-question"
+            aria-expanded={mode === "home" && i === 0 ? "true" : "false"}
+            aria-controls={entry.id}
+            data-faq-toggle
+          >
+            <span>{entry.question}</span>
+            <span class="faq-icon" aria-hidden="true">
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+                <path d="m6 9 6 6 6-6" />
+              </svg>
+            </span>
+          </button>
+          <div
+            id={entry.id}
+            class="faq-answer"
+            role="region"
+            aria-label={entry.question}
+            hidden={!(mode === "home" && i === 0)}
+          >
+            {mode === "home" ? (
+              <p>{entry.short ?? entry.answer[0]}</p>
+            ) : (
+              entry.answer.map((p) => <p>{p}</p>)
+            )}
+          </div>
+        </div>
+      ))}
+    </>
+  ))
+}
+<noscript>
+  <style>
+    .faq-answer[hidden] {
+      display: block;
+    }
+  </style>
+</noscript>
+
+<script>
+  document.querySelectorAll("[data-faq-item]").forEach((item) => {
+    const button = item.querySelector<HTMLButtonElement>("[data-faq-toggle]");
+    const answer = item.querySelector<HTMLElement>(".faq-answer");
+    if (!button || !answer) return;
+    button.addEventListener("click", () => {
+      const willOpen = !item.classList.contains("open");
+      document.querySelectorAll("[data-faq-item].open").forEach((other) => {
+        if (other === item) return;
+        other.classList.remove("open");
+        other
+          .querySelector("[data-faq-toggle]")
+          ?.setAttribute("aria-expanded", "false");
+        const otherAnswer = other.querySelector<HTMLElement>(".faq-answer");
+        if (otherAnswer) otherAnswer.hidden = true;
+      });
+      item.classList.toggle("open", willOpen);
+      button.setAttribute("aria-expanded", String(willOpen));
+      answer.hidden = !willOpen;
+    });
+  });
+</script>

@@ -1,0 +1,15 @@
+---
+import BaseLayout from "../layouts/BaseLayout.astro";
+import LegalPage from "../components/public/LegalPage.astro";
+import { LEGAL_CONTENT } from "../data/legal";
+
+const content = LEGAL_CONTENT.refund;
+---
+
+<BaseLayout
+  title={content.title}
+  description="Kebijakan Refund Ide Bisnis by KasirSolo: kapan pembayaran blueprint dapat dikembalikan, pengecualian, cara mengajukan, dan proses pengembalian dana."
+  canonicalPath="/refund/"
+>
+  <LegalPage page="refund" />
+</BaseLayout>
