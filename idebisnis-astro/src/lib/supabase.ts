@@ -56,3 +56,32 @@ export const supabase = createClient(
     },
   },
 );
+
+/* Jembatan sesi untuk logic kartu publik (Bagikan/Favorit di
+   src/scripts/card-actions.ts, chunk terpisah tanpa supabase-js):
+   di iframe ruang preview origin-nya buram sehingga localStorage
+   melempar SecurityError dan sesi hanya hidup di memori
+   supabase-js — membaca localStorage langsung membuat Bagikan
+   selalu mengira belum masuk dan melempar pengguna yang sudah
+   masuk ke gerbang /saya/ (tombol terasa mati, apalagi di
+   dashboard: klik Bagikan hanya me-render ulang halaman yang
+   sama). Token sesi yang sama diterbitkan ke window + event
+   setiap berubah (masuk/refresh/keluar); di hosting biasa
+   localStorage tetap jalur cadangannya. Token tidak disimpan
+   ke tempat baru selain memori dokumen ini. */
+export function publishSessionJwt(token: string): void {
+  if (typeof window === "undefined") return;
+  const w = window as unknown as { __idebisnisSessionJwt?: string };
+  if (w.__idebisnisSessionJwt === token) return;
+  w.__idebisnisSessionJwt = token;
+  window.dispatchEvent(new CustomEvent("idebisnis:session"));
+}
+if (typeof window !== "undefined") {
+  supabase.auth.onAuthStateChange((_event, session) => {
+    publishSessionJwt(session?.access_token ?? "");
+  });
+  void supabase.auth
+    .getSession()
+    .then(({ data }) => publishSessionJwt(data.session?.access_token ?? ""))
+    .catch(() => publishSessionJwt(""));
+}

@@ -7,12 +7,23 @@
    Bab 1-2 gratis, bab lain terkunci sampai terverifikasi. */
 import BaseLayout from "../../layouts/BaseLayout.astro";
 import CardActions from "../../components/public/CardActions.astro";
+import CardIconActions from "../../components/public/CardIconActions.astro";
+import Compare from "../../components/public/Compare.astro";
 import {
   LIVE_ENTRIES,
   isFreeEntry,
   rupiah,
   type LiveEntry,
 } from "../../data/catalog-live";
+import { cleanPlaceholderText } from "../../lib/format";
+import {
+  blueprintKeywords,
+  blueprintSeoDescription,
+  blueprintSeoTitle,
+  cloudinaryImage,
+  cloudinarySrcset,
+  ogImageUrl,
+} from "../../lib/seo";
 
 export function getStaticPaths() {
   return LIVE_ENTRIES.map((e) => ({ params: { slug: e.slug }, props: { e } }));
@@ -75,10 +86,17 @@ if ((templatePrice ?? 0) > 0) {
   });
 }
 
-const seoTitle = e.seo?.title ?? `${e.name} — Blueprint Ide Bisnis`;
-const seoDesc =
-  e.seo?.description ??
-  (e.description ? e.description.slice(0, 300) : undefined);
+/* SEO dari data Supabase (audit 2026-12-16): seo CMS bila ada,
+   selain itu dirakit dari nama/modal/bab/dokumen katalog — bukan
+   potongan 300 karakter deskripsi materi. */
+const seoTitle = blueprintSeoTitle(e);
+const seoDesc = blueprintSeoDescription(e);
+const seoKeywords = blueprintKeywords(e);
+const pageUrl = `https://idebisnis.kasirsolo.com/blueprint/${e.slug}/`;
+/* Tautan internal: blueprint lain sekategori (maks 4). */
+const related = LIVE_ENTRIES.filter(
+  (other) => other.slug !== e.slug && other.category === e.category,
+).slice(0, 4);
 const faq = e.seo?.faq ?? [];
 
 const jsonLd: unknown[] = [
@@ -88,7 +106,9 @@ const jsonLd: unknown[] = [
     name: e.name,
     description: seoDesc,
     category: e.category,
-    image: e.imageUrl ?? undefined,
+    url: pageUrl,
+    sku: e.key ?? e.slug,
+    image: ogImageUrl(e.imageUrl) ?? undefined,
     brand: { "@type": "Brand", name: "Ide Bisnis by KasirSolo" },
     offers: pkgOptions
       .filter((p) => p.price !== null)
@@ -98,10 +118,19 @@ const jsonLd: unknown[] = [
         price: p.price,
         priceCurrency: "IDR",
         availability: "https://schema.org/InStock",
-        url: `https://idebisnis.kasirsolo.com/blueprint/${e.slug}/`,
+        url: pageUrl,
       })),
   },
 ];
+jsonLd.push({
+  "@context": "https://schema.org",
+  "@type": "BreadcrumbList",
+  itemListElement: [
+    { "@type": "ListItem", position: 1, name: "Beranda", item: "https://idebisnis.kasirsolo.com/" },
+    { "@type": "ListItem", position: 2, name: "Katalog Ide Bisnis", item: "https://idebisnis.kasirsolo.com/katalog/" },
+    { "@type": "ListItem", position: 3, name: e.name, item: pageUrl },
+  ],
+});
 if (faq.length > 0) {
   jsonLd.push({
     "@context": "https://schema.org",
@@ -148,10 +177,16 @@ const tabs = [
   title={seoTitle}
   description={seoDesc}
   canonicalPath={`/blueprint/${e.slug}/`}
-  image={e.imageUrl ?? undefined}
+  image={ogImageUrl(e.imageUrl)}
   imageAlt={e.imageAlt ?? e.name}
+  keywords={seoKeywords}
   jsonLd={jsonLd}
 >
+  <nav class="detail-breadcrumb" aria-label="Breadcrumb" style="font-size:12.5px;margin:0 0 10px;color:var(--muted)">
+    <a href="/">Beranda</a> <span aria-hidden="true">›</span>{" "}
+    <a href="/katalog/">Katalog Ide Bisnis</a> <span aria-hidden="true">›</span>{" "}
+    <span aria-current="page">{e.name}</span>
+  </nav>
   <div class="detail-layout" data-detail-slug={e.slug}>
     <div class="detail-main">
       <div class="detail-tabs-row">
@@ -182,6 +217,21 @@ const tabs = [
             ))
           }
         </div>
+        {/* Tombol ikon pencarian 1:1 rata kanan sejajar tab
+            (keputusan pemilik 2026-12-16): membuka pencarian
+            katalog, kolom cari langsung fokus (catalog.ts
+            membaca ?cari=1). */}
+        <a
+          class="detail-search-btn tooltip-below"
+          href="/katalog/?cari=1"
+          aria-label="Cari blueprint di katalog"
+          data-tooltip="Cari blueprint"
+        >
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true">
+            <circle cx="11" cy="11" r="7" />
+            <path d="m20 20-3.5-3.5" />
+          </svg>
+        </a>
       </div>
 
       <section
@@ -195,9 +245,16 @@ const tabs = [
             e.imageUrl && (
               <img
                 class="detail-img"
-                src={e.imageUrl}
+                src={cloudinaryImage(e.imageUrl, 960)}
+                srcset={cloudinarySrcset(e.imageUrl, [480, 720, 960, 1280])}
+                sizes="(max-width: 900px) 100vw, 720px"
+                width="960"
+                height="600"
                 alt={e.imageAlt ?? e.name}
+                title={e.name}
                 loading="eager"
+                fetchpriority="high"
+                decoding="async"
                 draggable="false"
               />
             )
@@ -206,6 +263,11 @@ const tabs = [
             <span>{e.category}</span>
             {free && <span class="card-status-badge free">Gratis</span>}
           </span>
+          {/* Trio Bandingkan–Favorit–Bagikan 1:1 rata kanan di
+              foto detail, sama persis kartu katalog (audit
+              2026-12-16: sebelumnya detail tidak punya tombol
+              ini sama sekali padahal CardActions sudah dimuat). */}
+          <CardIconActions slug={e.slug} name={e.name} />
         </div>
         <div class="detail-summary-head">
           <h1 class="big detail-title">{e.name}</h1>
@@ -302,6 +364,8 @@ const tabs = [
               <a
                 class="btn detail-calc-btn detail-contents-calc"
                 href={`/kalkulator/?blueprint=${e.slug}`}
+                data-calc-open
+                data-calc-slug={e.slug}
                 aria-label={`Buka Kalkulator HPP ${e.name}`}
               >
                 Kalkulator
@@ -366,46 +430,45 @@ const tabs = [
         <div class="chapter-list">
           {
             e.chapters.map((c, i) => (
-              <article class="chapter">
-                <span class="no">{i + 1}</span>
+              <a
+                class="chapter chapter-link"
+                data-chapter-link
+                data-bab={i + 1}
+                href={`/belajar/${e.slug}/?bab=${i + 1}`}
+                aria-label={`Buka Bab ${i + 1}: ${cleanPlaceholderText(c.title)}${i < 2 || free ? " (preview gratis)" : " (terkunci sampai pesanan terverifikasi)"}`}
+              >
+                <span class="no" aria-hidden="true">{i + 1}</span>
                 <span class="grow">
-                  <b>{c.title}</b>
-                  {c.subtitle && <span class="sub">{c.subtitle}</span>}
+                  <b>{cleanPlaceholderText(c.title)}</b>
+                  {c.subtitle && (
+                    <span class="sub">{cleanPlaceholderText(c.subtitle)}</span>
+                  )}
                   {c.documents.length > 0 && (
                     <span class="chapter-docs">
-                      Dokumen: {c.documents.join(" · ")}
-                    </span>
-                  )}
-                  {c.preview && (
-                    <span class="chapter-preview">
-                      {c.preview.map((section) => (
-                        <>
-                          {section.heading && <b>{section.heading}</b>}
-                          {section.paragraphs.map((p) => (
-                            <span class="sub">{p}</span>
-                          ))}
-                        </>
-                      ))}
+                      {c.documents.length} dokumen terkait
                     </span>
                   )}
                 </span>
                 <span
                   class={`chapter-status-icon is-${i < 2 || free ? "open" : "locked"}`}
-                  aria-label={i < 2 || free ? "Preview gratis" : "Terkunci"}
+                  aria-hidden="true"
                 >
                   {i < 2 || free ? (
-                    <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                       <path d="M2 12c1.3-2.8 5-7 10-7s8.7 4.2 10 7c-1.3 2.8-5 7-10 7S3.3 14.8 2 12Z" />
                       <circle cx="12" cy="12" r="3" />
                     </svg>
                   ) : (
-                    <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                    <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
                       <rect x="4" y="11" width="16" height="10" rx="2" />
                       <path d="M8 11V7a4 4 0 0 1 8 0v4" />
                     </svg>
                   )}
                 </span>
-              </article>
+                <span class="chapter-chev" aria-hidden="true">
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m9 6 6 6-6 6" /></svg>
+                </span>
+              </a>
             ))
           }
         </div>
@@ -429,16 +492,27 @@ const tabs = [
         <div class="chapter-list">
           {
             e.templates.map((doc, i) => (
-              <article class="chapter detail-template-doc">
-                <span class="no">{i + 1}</span>
+              <a
+                class="chapter chapter-link"
+                href={`/template/${e.slug}/${doc.id}/`}
+                aria-label={`Buka dokumen ${cleanPlaceholderText(doc.title)}`}
+              >
+                <span class="no" aria-hidden="true">{i + 1}</span>
                 <span class="grow">
-                  <b>{doc.title}</b>
-                  {doc.purpose && <span class="sub">{doc.purpose}</span>}
+                  <b>{cleanPlaceholderText(doc.title)}</b>
+                  {doc.purpose && (
+                    <span class="sub">{cleanPlaceholderText(doc.purpose)}</span>
+                  )}
                   {doc.category && (
-                    <span class="chapter-docs">{doc.category}</span>
+                    <span class="chapter-docs">
+                      {cleanPlaceholderText(doc.category)}
+                    </span>
                   )}
                 </span>
-              </article>
+                <span class="chapter-chev" aria-hidden="true">
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m9 6 6 6-6 6" /></svg>
+                </span>
+              </a>
             ))
           }
         </div>
@@ -498,7 +572,7 @@ const tabs = [
       >
         {free ? "Mulai belajar gratis" : "Lanjut ke pembayaran"}
       </a>
-      <p style="color:var(--muted);font-size:13px;line-height:1.65;margin:10px 2px 0">
+      <p class="detail-package-note">
         {
           free
             ? "Materi blueprint ini gratis. Paket +Template tetap bisa diambil kapan saja."
@@ -507,6 +581,28 @@ const tabs = [
       </p>
     </aside>
   </div>
+
+  {
+    related.length > 0 && (
+      <nav class="detail-related" aria-label={`Blueprint terkait kategori ${e.category}`} style="margin-top:22px">
+        <h2 class="detail-section-title">Blueprint terkait</h2>
+        <ul style="display:flex;flex-wrap:wrap;gap:8px;list-style:none;margin:10px 0 0;padding:0">
+          {related.map((other) => (
+            <li>
+              <a class="btn btn-ghost btn-sm" href={`/blueprint/${other.slug}/`}>
+                {other.name}
+              </a>
+            </li>
+          ))}
+          <li>
+            <a class="btn btn-ghost btn-sm" href="/katalog/">
+              Semua blueprint
+            </a>
+          </li>
+        </ul>
+      </nav>
+    )
+  }
 
   <div class="detail-sticky-cta" role="region" aria-label="Paket terpilih dan lanjut">
     <div class="detail-sticky-price">
@@ -527,6 +623,8 @@ const tabs = [
   <a
     class="calc-fab"
     href={`/kalkulator/?blueprint=${e.slug}`}
+    data-calc-open
+    data-calc-slug={e.slug}
     aria-label={`Buka Kalkulator HPP ${e.name}`}
   >
     <span class="calc-fab-icon" aria-hidden="true">
@@ -539,6 +637,7 @@ const tabs = [
     <span class="calc-fab-label">Kalkulator</span>
   </a>
 
+  <Compare />
   <CardActions />
 
   <script>

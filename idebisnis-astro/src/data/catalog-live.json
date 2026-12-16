@@ -1,5 +1,5 @@
 {
- "fetchedAt": "2026-12-16T00:54:15.085Z",
+ "fetchedAt": "2026-12-16T09:12:59.311Z",
  "source": "Supabase Control site_content.ide_bisnis_catalog + ide_bisnis_cms_* (tayang saja)",
  "entries": [
   {
@@ -19,15 +19,24 @@
    "modalMax": null,
    "margin": "35–50%",
    "bep": "±25 box/hari",
-   "bepLabel": null,
-   "balikModal": null,
+   "bepLabel": "BEP + gaji pemilik",
+   "balikModal": "2–4 bulan",
    "pelanggan": null,
    "produkInti": null,
    "kanal": null,
    "risiko": null,
    "alat": [],
    "bahan": [],
-   "calc": null,
+   "calc": {
+    "lain": 1000,
+    "bahan": 6500,
+    "harga": 15000,
+    "modal": 3000000,
+    "satuan": "box",
+    "kemasan": 1500,
+    "targetHari": 40,
+    "tetapBulan": 600000
+   },
    "imageUrl": "https://res.cloudinary.com/khljyz4o/image/upload/v1797257828/idebisnis/snack-box-rumahan-blueprint-usaha.webp",
    "imageAlt": "Foto Snack Box Rumahan — blueprint usaha kuliner Ide Bisnis KasirSolo",
    "featured": false,
@@ -51,8 +60,226 @@
     }
    },
    "seo": null,
-   "chapters": [],
-   "templates": []
+   "chapters": [
+    {
+     "title": "Riset & Peluang",
+     "subtitle": "Pasar lokal, pesaing, dan kenapa ide ini relevan sekarang",
+     "summary": "Snack box menang bukan karena kuenya paling enak, tapi karena pesanan datang per paket dengan jumlah yang sudah pasti. Bab ini membantumu membuktikan ada pembeli nyata di sekitarmu sebelum mengeluarkan modal sepeser pun.",
+     "documents": [
+      "script-wa-snack-box"
+     ],
+     "preview": [
+      {
+       "heading": "Yang sebenarnya kamu jual",
+       "paragraphs": [
+        "Panitia rapat, pengajian, dan acara kantor tidak membeli kue — mereka membeli kepastian: jumlah pas, datang tepat waktu, rasa konsisten, dan tidak merepotkan. Satu pesanan 50 box yang beres lebih berharga daripada 50 pembeli satuan yang datang tidak menentu.",
+        "Karena produksi mengikuti pesanan, sisa stok hampir nol. Risiko utamamu bukan kue tidak laku, melainkan pesanan batal mendadak dan harga bahan yang naik — dua hal yang diatur lewat DP dan hitungan HPP di bab berikutnya."
+       ]
+      },
+      {
+       "heading": "Petakan pembeli dalam radius 3–5 km",
+       "paragraphs": [
+        "Mulai dari yang paling dekat dengan rumah. Ongkir dan waktu antar adalah musuh margin snack box, jadi pasar pertamamu adalah lingkungan sendiri."
+       ]
+      },
+      {
+       "heading": "Audit 5 pesaing terdekat",
+       "paragraphs": [
+        "Cari penjual snack box di sekitarmu lewat Google Maps, Instagram, dan tanya tetangga. Catat untuk tiap pesaing:"
+       ]
+      },
+      {
+       "heading": "Validasi sebelum belanja alat",
+       "paragraphs": []
+      }
+     ]
+    },
+    {
+     "title": "Model Bisnis",
+     "subtitle": "Siapa pembelinya, dari mana uang masuknya",
+     "summary": "Modelnya sederhana: tiga tingkat paket, minimal order yang masuk akal, DP sebelum produksi, dan pelanggan acara rutin yang pesan berulang. Bab ini menyusun paket dan aturan mainnya.",
+     "documents": [
+      "sop-terima-pesanan-dp"
+     ],
+     "preview": [
+      {
+       "heading": "Tiga tingkat paket (contoh awal)",
+       "paragraphs": [
+        "Tiga pilihan cukup. Terlalu banyak varian membuat belanja bahan dan produksi berantakan. Contoh susunan yang seimbang rasa dan biayanya:"
+       ]
+      },
+      {
+       "heading": "Aturan order yang melindungi margin",
+       "paragraphs": []
+      },
+      {
+       "heading": "Dari mana uang tambahannya",
+       "paragraphs": []
+      },
+      {
+       "heading": "Kapan ide ini tidak cocok",
+       "paragraphs": [
+        "Snack box menuntut produksi pagi-pagi dan ketepatan jam antar. Kalau kamu tidak bisa bangun lebih awal saat ada pesanan, tidak punya ruang dapur yang cukup bersih untuk produksi massal, atau tidak ada yang membantu saat pesanan di atas 100 box, tunda dulu atau mulai dari minimal order yang lebih kecil. Lebih baik menolak pesanan daripada mengantar terlambat — reputasi adalah modal utama bisnis ini."
+       ]
+      }
+     ]
+    },
+    {
+     "title": "Modal & Peralatan",
+     "subtitle": "Rincian belanja awal, mana yang wajib mana yang nanti",
+     "summary": "Modal awal snack box rumahan berkisar Rp1,5–4 juta karena dapur rumah yang sudah ada adalah aset utamanya. Bab ini merinci belanjanya dan menghitung HPP supaya harga jualmu berdiri di atas angka, bukan tebakan.",
+     "documents": [
+      "daftar-belanja-per-pesanan",
+      "kartu-stok-snack-box"
+     ],
+     "preview": null
+    },
+    {
+     "title": "Bahan & Supplier",
+     "subtitle": "Sumber bahan, harga patokan, cara nego",
+     "summary": "Bahan snack box itu murah dan mudah didapat — yang membedakan untung dan bocor adalah konsistensi takaran, stok yang tidak kedaluwarsa, dan supplier cadangan saat harga naik atau stok kosong.",
+     "documents": [
+      "daftar-belanja-per-pesanan",
+      "kartu-stok-snack-box"
+     ],
+     "preview": null
+    },
+    {
+     "title": "SOP Produksi / Layanan",
+     "subtitle": "Urutan kerja menghasilkan produk yang konsisten",
+     "summary": "Pembeli acara menilai dari konsistensi: box ke-1 dan box ke-100 harus sama. SOP ini menjaga rasa, porsi, dan waktu antar tetap sama siapa pun yang membantu produksi.",
+     "documents": [
+      "sop-produksi-batch-snack-box",
+      "sop-keamanan-pangan-dapur"
+     ],
+     "preview": null
+    },
+    {
+     "title": "SOP Operasional Harian",
+     "subtitle": "Jadwal harian, stok, dan pencatatan sederhana",
+     "summary": "Operasional snack box berputar pada satu alur: chat masuk, pesanan terkunci, produksi, antar, catat. Bab ini membuat alur itu rapi supaya tidak ada pesanan tertukar atau pembayaran terlupa.",
+     "documents": [
+      "formulir-pesanan-snack-box",
+      "sop-pengemasan-pengantaran",
+      "catatan-komplain-snack-box"
+     ],
+     "preview": null
+    },
+    {
+     "title": "Marketing & Order Pertama",
+     "subtitle": "Script WA, cara dapat 10 pelanggan pertama",
+     "summary": "Pelanggan snack box tidak datang dari iklan besar, tapi dari katalog yang jelas, tester yang tepat sasaran, dan tindak lanjut yang sopan. Bab ini berisi script dan jalur 10 pelanggan pertamamu.",
+     "documents": [
+      "script-wa-snack-box"
+     ],
+     "preview": null
+    },
+    {
+     "title": "Sistem Manajemen & SDM",
+     "subtitle": "Keuangan, stok, pelanggan, KPI mingguan, dan mengelola helper",
+     "summary": "Usaha rumahan bocor bukan karena tidak laku, tapi karena uang usaha dan uang dapur tercampur — dan berantakan bukan karena resepnya, tapi karena orangnya tidak diatur. Bab ini memasang sistem sederhana: pisah uang, catat di kaki5, review angka tiap minggu, lalu manajemen SDM skala dapur rumahan: kapan mulai memakai helper, pembagian tugasnya, upahnya, pelatihannya, sampai serah terima bila helper berhenti. Tiga dokumen SDM yang dirujuk bab ini — Uraian Tugas & Pembagian Peran, Jadwal Kerja, Upah & Bonus, dan Checklist Pelatihan, Penilaian & Serah Terima Snack Box Rumahan — adalah alat kerjanya.",
+     "documents": [
+      "uraian-tugas-snack-box",
+      "jadwal-upah-snack-box",
+      "pelatihan-penilaian-serah-terima-snack-box"
+     ],
+     "preview": null
+    },
+    {
+     "title": "Target 30/60/90 Hari",
+     "subtitle": "Milestone dan risiko yang harus diantisipasi",
+     "summary": "Tiga bulan pertama adalah masa membuktikan pasar dan merapikan sistem, bukan masa mengejar semua pesanan. Bab ini memberi milestone bertahap dan pasangan risiko–pencegahannya.",
+     "documents": [
+      "catatan-komplain-snack-box"
+     ],
+     "preview": null
+    },
+    {
+     "title": "Checklist 30 Hari & Format Dasar",
+     "subtitle": "Eksekusi sebulan pertama + format dasar siap salin",
+     "summary": "Rangkuman eksekusi sebulan pertama minggu demi minggu, plus format dasar yang tinggal kamu salin: form pesanan, tabel HPP, daftar supplier, dan rekap mingguan.",
+     "documents": [
+      "formulir-pesanan-snack-box",
+      "daftar-belanja-per-pesanan",
+      "script-wa-snack-box"
+     ],
+     "preview": null
+    }
+   ],
+   "templates": [
+    {
+     "id": "sop-terima-pesanan-dp",
+     "title": "SOP Terima Pesanan & DP Snack Box",
+     "purpose": "Memastikan setiap pesanan acara tercatat lengkap dan tidak diproduksi sebelum DP masuk, supaya dapur tidak menanggung risiko pembatalan mendadak.",
+     "category": "SOP pesanan"
+    },
+    {
+     "id": "formulir-pesanan-snack-box",
+     "title": "Formulir Pesanan Snack Box",
+     "purpose": "Satu format isian untuk semua pesanan acara supaya tidak ada detail yang tercecer di chat: isi box, jam tiba, penerima, dan status DP.",
+     "category": "Formulir"
+    },
+    {
+     "id": "sop-produksi-batch-snack-box",
+     "title": "SOP Produksi Snack Box per Batch Pesanan",
+     "purpose": "Mengatur urutan produksi dari bahan mentah sampai box tertutup berdasarkan jam tiba, supaya kue basah tidak dibuat terlalu awal dan tidak terlambat.",
+     "category": "SOP produksi"
+    },
+    {
+     "id": "sop-keamanan-pangan-dapur",
+     "title": "SOP Kebersihan & Keamanan Pangan Dapur Rumahan",
+     "purpose": "Menjaga dapur rumah tetap layak produksi makanan pesanan: tangan, alat, bahan mentah, dan pemisahan bahan mentah dari makanan jadi.",
+     "category": "SOP kebersihan"
+    },
+    {
+     "id": "daftar-belanja-per-pesanan",
+     "title": "Daftar Belanja Bahan per Pesanan",
+     "purpose": "Menerjemahkan jumlah box menjadi kebutuhan bahan dan kemasan supaya belanja tidak kurang di tengah produksi dan tidak berlebih sampai terbuang.",
+     "category": "Dokumen belanja"
+    },
+    {
+     "id": "kartu-stok-snack-box",
+     "title": "Kartu Stok Bahan & Kemasan Snack Box",
+     "purpose": "Mencatat keluar-masuk bahan kering dan kemasan supaya stok box/cup tidak habis saat pesanan besar datang dan bahan tidak kedaluwarsa di lemari.",
+     "category": "Kartu stok"
+    },
+    {
+     "id": "sop-pengemasan-pengantaran",
+     "title": "SOP Pengemasan & Pengantaran Snack Box",
+     "purpose": "Memastikan box sampai utuh, rapi, dan tepat waktu: isi tidak tertukar antar pesanan dan penerima jelas di lokasi acara.",
+     "category": "SOP pengantaran"
+    },
+    {
+     "id": "script-wa-snack-box",
+     "title": "Script WhatsApp Penawaran, Konfirmasi & Follow-up",
+     "purpose": "Contoh pesan siap sesuaikan untuk menawarkan paket ke kantor/sekolah/masjid, mengonfirmasi pesanan, dan menindaklanjuti tester.",
+     "category": "Script WhatsApp"
+    },
+    {
+     "id": "catatan-komplain-snack-box",
+     "title": "Catatan Komplain & Pesanan Bermasalah",
+     "purpose": "Mencatat setiap komplain snack box beserta penyebab dan penyelesaiannya supaya kesalahan yang sama tidak terulang di pesanan berikutnya.",
+     "category": "Dokumen komplain"
+    },
+    {
+     "id": "uraian-tugas-snack-box",
+     "title": "Uraian Tugas & Pembagian Peran Snack Box Rumahan",
+     "purpose": "Menulis siapa mengerjakan apa di Snack Box Rumahan {{nama_usaha}} supaya pekerjaan tidak bergantung pada ingatan pemilik dan orang baru tahu batas tugasnya sejak hari pertama.",
+     "category": "Dokumen SDM"
+    },
+    {
+     "id": "jadwal-upah-snack-box",
+     "title": "Jadwal Kerja, Upah & Bonus Snack Box Rumahan",
+     "purpose": "Mengatur jadwal kerja, dasar upah, dan bonus Snack Box Rumahan secara tertulis supaya upah masuk hitungan biaya usaha dan tidak jadi sumber salah paham.",
+     "category": "Dokumen SDM"
+    },
+    {
+     "id": "pelatihan-penilaian-serah-terima-snack-box",
+     "title": "Checklist Pelatihan, Penilaian & Serah Terima Snack Box Rumahan",
+     "purpose": "Memastikan helper/karyawan baru Snack Box Rumahan dilatih dari SOP tertulis, dinilai dari ukuran yang jelas, dan menyerahkan pekerjaan dengan rapi bila berhenti — supaya ilmu usaha tidak ikut hilang bersama orangnya.",
+     "category": "Dokumen SDM"
+    }
+   ]
   },
   {
    "key": "IB-DIMSUM-FROZEN",
@@ -71,15 +298,24 @@
    "modalMax": null,
    "margin": "40–55%",
    "bep": "±30 porsi/hari",
-   "bepLabel": null,
-   "balikModal": null,
+   "bepLabel": "Target sehat",
+   "balikModal": "2–5 bulan",
    "pelanggan": null,
    "produkInti": null,
    "kanal": null,
    "risiko": null,
    "alat": [],
    "bahan": [],
-   "calc": null,
+   "calc": {
+    "lain": 1500,
+    "bahan": 9000,
+    "harga": 22000,
+    "modal": 4000000,
+    "satuan": "porsi",
+    "kemasan": 2000,
+    "targetHari": 35,
+    "tetapBulan": 700000
+   },
    "imageUrl": "https://res.cloudinary.com/khljyz4o/image/upload/v1797257832/idebisnis/dimsum-frozen-blueprint-usaha.webp",
    "imageAlt": "Foto Dimsum Frozen — blueprint usaha kuliner Ide Bisnis KasirSolo",
    "featured": false,
@@ -103,8 +339,242 @@
     }
    },
    "seo": null,
-   "chapters": [],
-   "templates": []
+   "chapters": [
+    {
+     "title": "Bab 1 — Pasar Dua Jalur",
+     "subtitle": "Pembeli kukus siap makan dan reseller frozen itu beda kebutuhan",
+     "summary": "Dimsum frozen hidup dari dua jalur sekaligus: pembeli yang mau langsung makan dan reseller yang butuh stok tahan simpan. Bab ini memetakan keduanya di sekitarmu — siapa yang beli per porsi, siapa yang sanggup ambil per pack secara rutin, dan harga pesaing di tiap jalur sebelum kamu produksi batch pertama.",
+     "documents": [
+      "script-wa-dimsum"
+     ],
+     "preview": [
+      {
+       "heading": "Satu adonan, dua pembeli yang beda",
+       "paragraphs": [
+        "Jalur kukus menjual makanan siap makan: pembeli lapar, pesan per porsi, makan hari itu juga. Jalur frozen menjual stok: reseller dan pembeli rumahan butuh pack yang bisa disimpan di freezer lalu dikukus kapan perlu.",
+        "Cara menilai harganya juga beda. Pembeli kukus membandingkan porsimu dengan jajanan siap makan di sekitarnya. Reseller membandingkan harga pack-mu dengan produsen frozen lain, lalu menghitung sisa untuk dirinya. Kalau dua jalur ini dipaksa satu harga, biasanya salah satu bocor: porsi kukus kemurahan, atau pack reseller kemahalan sampai tidak ada yang mau ambil. Karena itu harga, kemasan, dan cara menawarkan dua jalur ini dipisah sejak awal — dibahas di Bab 2 dan Bab 8."
+       ]
+      },
+      {
+       "heading": "Petakan pembeli kukus di sekitarmu",
+       "paragraphs": [
+        "Mulai dari radius dekat rumah, karena dimsum kukus paling enak dimakan hangat dan ongkir jauh memakan sisa per porsi. Kelilingi lingkunganmu dan catat titik orang lapar berkumpul:"
+       ]
+      },
+      {
+       "heading": "Petakan calon reseller yang sanggup rutin",
+       "paragraphs": []
+      },
+      {
+       "heading": "Catat harga pesaing, lalu uji dengan tester",
+       "paragraphs": [
+        "Sebelum produksi batch pertama, buat satu tabel sederhana: pesaing kukus (harga per porsi, isi berapa pcs, saus apa) dan pesaing frozen (harga per pack, isi berapa pcs, merek/produsennya). Angka di tabelmu sendiri inilah patokan daerahmu — blueprint ini hanya memberi contoh hitungan dari preset kalkulator, bukan harga pasar daerahmu.",
+        "Sesudah itu bagi tester kukus ke calon pembeli dan calon reseller, dengan pertanyaan yang berbeda: pembeli kukus ditanya harga porsi yang wajar menurut mereka, calon reseller ditanya harga pack dan minimal order yang sanggup mereka ambil. Catat juga keluhan mereka soal dimsum yang sekarang dijual — kulit keras setelah beku, isi menyusut, saus tidak enak, stok sering kosong. Di situlah celahmu. Cara menawarkan dan menindaklanjuti tester memakai dokumen Script WhatsApp Eceran, Reseller & Komplain yang dirujuk bab ini."
+       ]
+      }
+     ]
+    },
+    {
+     "title": "Bab 2 — Menu, Kemasan & Harga Dua Jalur: Tiga varian inti, jangan lebih dulu",
+     "subtitle": "Varian inti, isi pack, harga eceran vs harga reseller",
+     "summary": "Tiga varian cukup untuk mulai. Setiap varian tambahan membagi ruang freezer, menambah label, dan menambah risiko stok sepi menumpuk sampai kedaluwarsa. Varian baru ditambah dari data penjualan di Bab 9, bukan karena bosan dengan menu sendiri.",
+     "documents": [
+      "formulir-reseller-dimsum"
+     ],
+     "preview": [
+      {
+       "heading": "Tiga varian inti, jangan lebih dulu",
+       "paragraphs": [
+        "Tiga varian cukup untuk mulai. Setiap varian tambahan membagi ruang freezer, menambah label, dan menambah risiko stok sepi menumpuk sampai kedaluwarsa. Varian baru ditambah dari data penjualan di Bab 9, bukan karena bosan dengan menu sendiri."
+       ]
+      },
+      {
+       "heading": "Isi porsi, isi pack, dan kemasannya",
+       "paragraphs": [
+        "Contoh susunan yang dipakai di seluruh hitungan blueprint ini: satu porsi kukus isi 5 pcs + saus, dan satu pack frozen isi 10 pcs + saus. Pack isi 10 berarti dua porsi — susunan ini dipilih supaya harga dua jalur gampang dibandingkan. Kamu boleh memakai isi lain (mis. pack isi 20), asal HPP dan harganya dihitung ulang dengan cara yang sama di Bab 4."
+       ]
+      }
+     ]
+    },
+    {
+     "title": "Bab 3 — Menu, Kemasan & Harga Dua Jalur: Harga dua jalur (contoh turunan preset)",
+     "subtitle": "Varian inti, isi pack, harga eceran vs harga reseller",
+     "summary": "Contoh ini diturunkan dari preset Kalkulator Untung, bukan harga pasar: porsi kukus Rp22.000 dengan HPP Rp12.500 menyisakan Rp9.500 per porsi. Pack frozen isi 10 HPP contohnya ±Rp23.500 (hitungannya di Bab 4), lalu contoh harganya:",
+     "documents": [
+      "formulir-reseller-dimsum"
+     ],
+     "preview": null
+    },
+    {
+     "title": "Bab 4 — Modal, Freezer & HPP",
+     "subtitle": "Kapasitas simpan menentukan berapa banyak yang bisa kamu produksi",
+     "summary": "Freezer adalah pabrik sekaligus gudangmu: kapasitasnya menentukan ukuran batch dan berapa lama stok bisa menunggu pembeli. Bab ini menghitung modal alat, biaya listrik freezer, dan HPP per pcs, per porsi kukus, dan per pack frozen supaya dua jalur harganya sama-sama masuk akal.",
+     "documents": [
+      "kartu-stok-freezer-fifo"
+     ],
+     "preview": null
+    },
+    {
+     "title": "Bab 5 — Bahan & Konsistensi Adonan",
+     "subtitle": "Ayam, udang, dan kulit yang hasilnya sama di tiap batch",
+     "summary": "Rasa dimsum runtuh kalau kualitas ayam dan udang berubah-ubah atau takaran adonan mengandalkan perasaan. Bab ini membahas patokan memilih bahan, supplier cadangan, dan standar timbangan adonan serta isian per pcs supaya batch kesepuluh rasanya sama dengan batch pertama.",
+     "documents": [
+      "standar-adonan-qc-dimsum"
+     ],
+     "preview": null
+    },
+    {
+     "title": "Bab 6 — Produksi Batch & Pembekuan",
+     "subtitle": "Dari adonan, kukus, dinginkan, sampai vacuum dan label tanggal",
+     "summary": "Produksi dimsum berjalan per batch, bukan per pesanan. Urutannya menentukan keamanan dan tekstur: bentuk, kukus, dinginkan dengan benar, bekukan, vacuum, lalu labeli tanggal produksi. Bab ini menyusun alur batch yang bisa dikerjakan sendiri tanpa stok menumpuk di suhu ruang.",
+     "documents": [
+      "sop-produksi-batch-dimsum",
+      "sop-kukus-dinginkan-bekukan",
+      "label-batch-kedaluwarsa-dimsum"
+     ],
+     "preview": null
+    },
+    {
+     "title": "Bab 7 — Stok Frozen & Rantai Dingin",
+     "subtitle": "Rotasi FIFO, stok pengaman, dan rencana kalau freezer bermasalah",
+     "summary": "Stok frozen hanya bernilai selama rantai dinginnya tidak putus. Bab ini mengatur rotasi first-in-first-out, stok pengaman per varian, cara mengantar tanpa mencairkan isi pack, dan rencana cadangan bila listrik padam atau freezer rusak saat stok sedang penuh.",
+     "documents": [
+      "kartu-stok-freezer-fifo",
+      "sop-antar-rantai-dingin-dimsum"
+     ],
+     "preview": null
+    },
+    {
+     "title": "Bab 8 — Jualan Kukus & Reseller",
+     "subtitle": "WhatsApp, marketplace, titip toko frozen, dan script penawaran",
+     "summary": "Jalur kukus menangkap pembeli harian, jalur reseller menghabiskan stok dalam jumlah besar. Bab ini berisi cara menawarkan pack ke toko frozen dan kantin, script WhatsApp untuk dua jenis pembeli itu, serta aturan tempo pembayaran yang tidak mengunci modal bahanmu.",
+     "documents": [
+      "formulir-reseller-dimsum",
+      "script-wa-dimsum"
+     ],
+     "preview": null
+    },
+    {
+     "title": "Bab 9 — Operasional, KPI & SDM: Jadwal produksi mengikuti stok, bukan tebakan",
+     "subtitle": "Jadwal produksi, stok di kaki5, margin per jalur, dan mengelola helper batch",
+     "summary": "Hari produksi ditentukan oleh kartu stok Bab 7 dan pesanan reseller yang sudah pasti, bukan oleh perasaan 'sepertinya stok kurang' atau 'mumpung ada waktu'. Produksi berlebih mengunci modal di freezer; produksi kurang membuat reseller kehabisan dan pindah ke produsen lain.",
+     "documents": [
+      "uraian-tugas-dimsum",
+      "jadwal-upah-dimsum",
+      "pelatihan-penilaian-serah-terima-dimsum"
+     ],
+     "preview": null
+    },
+    {
+     "title": "Bab 10 — Operasional, KPI & SDM: Manajemen SDM: helper batch, bukan karyawan tetap dulu",
+     "subtitle": "Jadwal produksi, stok di kaki5, margin per jalur, dan mengelola helper batch",
+     "summary": "Produksi dimsum berjalan per batch, jadi kebutuhan orangnya naik-turun mengikuti hari produksi. Mulai dari helper harian pada hari batch besar sebelum memikirkan karyawan tetap. Pembagian perannya ditulis memakai dokumen Uraian Tugas & Pembagian Peran Dimsum Frozen:",
+     "documents": [
+      "uraian-tugas-dimsum",
+      "jadwal-upah-dimsum",
+      "pelatihan-penilaian-serah-terima-dimsum"
+     ],
+     "preview": null
+    },
+    {
+     "title": "Bab 11 — Target 90 Hari & Checklist Jalan",
+     "subtitle": "Milestone reseller, risiko rantai dingin, dan keputusan varian",
+     "summary": "Tiga bulan pertama dipakai membuktikan jalur mana yang benar-benar menghidupi usaha: kukus harian, reseller, atau kombinasi keduanya. Bab penutup ini menyusun target bertahap, pencegahan risiko utama, dan checklist eksekusi sampai keputusan menambah freezer atau varian diambil dari data.",
+     "documents": [
+      "kartu-stok-freezer-fifo",
+      "sop-log-suhu-freezer-dan-alarm-gangguan",
+      "sop-kode-batch-label-kedaluwarsa-dan-recall",
+      "sop-komplain-reseller-dan-penggantian-pack"
+     ],
+     "preview": null
+    }
+   ],
+   "templates": [
+    {
+     "id": "sop-produksi-batch-dimsum",
+     "title": "SOP Produksi Batch Dimsum",
+     "purpose": "Mengatur satu batch {{nama_usaha}} dari target sampai masuk freezer supaya hasil tiap batch konsisten, tidak ada dimsum menunggu lama di suhu ruang, dan pcs gagal tercatat — bukan hilang diam-diam. Standar rasa dan ukuran mengikuti dokumen Standar Adonan & QC per Pcs Dimsum (Bab 4).",
+     "category": "SOP produksi"
+    },
+    {
+     "id": "standar-adonan-qc-dimsum",
+     "title": "Standar Adonan & QC per Pcs Dimsum",
+     "purpose": "Menjadi patokan bahan, rasa, tekstur, dan ukuran {{nama_usaha}} supaya batch kesepuluh sama dengan batch pertama, siapa pun yang membentuknya. Isian gram diisi dari worksheet Bab 4 (resep_batch_gram, berat_isian_pcs).",
+     "category": "Standar kualitas"
+    },
+    {
+     "id": "sop-kukus-dinginkan-bekukan",
+     "title": "SOP Kukus, Dinginkan & Bekukan Dimsum",
+     "purpose": "Menjaga tekstur dan keamanan dimsum frozen {{nama_usaha}}: matang sempurna, didinginkan dengan benar, dibekukan tidak menempel, tersegel rapat, dan langsung masuk freezer ≤−18°C.",
+     "category": "SOP rantai dingin"
+    },
+    {
+     "id": "label-batch-kedaluwarsa-dimsum",
+     "title": "Label Batch & Kedaluwarsa Pack Frozen",
+     "purpose": "Setiap pack {{nama_usaha}} bisa dilacak tanggal produksinya, sehingga stok lama keluar lebih dulu, komplain bisa ditelusuri ke batch-nya, dan pack kedaluwarsa tidak ikut terjual.",
+     "category": "Dokumen label"
+    },
+    {
+     "id": "kartu-stok-freezer-fifo",
+     "title": "Kartu Stok Freezer & Rotasi FIFO",
+     "purpose": "Mengendalikan stok pack per varian di freezer {{nama_usaha}}: tahu jumlah nyata, stok minimum untuk produksi lagi, batch tertua selalu keluar pertama, dan suhu freezer tercatat. Angka stok diisi dari worksheet Bab 3 dan Bab 6.",
+     "category": "Kartu stok"
+    },
+    {
+     "id": "sop-antar-rantai-dingin-dimsum",
+     "title": "SOP Pengantaran Dimsum Frozen (Rantai Dingin)",
+     "purpose": "Memastikan pack {{nama_usaha}} tetap beku selama perjalanan ke reseller dan pembeli, sehingga kualitas dan sisa umur simpan tidak rusak di jalan. Radius antar ditetapkan dari uji pengantaran worksheet Bab 6.",
+     "category": "SOP pengantaran"
+    },
+    {
+     "id": "formulir-reseller-dimsum",
+     "title": "Formulir Pesanan Reseller & Tempo Pembayaran",
+     "purpose": "Mencatat pesanan pack reseller {{nama_usaha}}, harga khusus, minimal order, ongkir, dan tempo bayar supaya modal bahan tidak terkunci piutang dan syaratnya sama untuk semua reseller. Angka harga/minimal order/tempo diisi dari worksheet Bab 2 dan Bab 7.",
+     "category": "Formulir"
+    },
+    {
+     "id": "script-wa-dimsum",
+     "title": "Script WhatsApp Eceran, Reseller & Komplain",
+     "purpose": "Contoh pesan {{nama_usaha}} untuk dua jalur penjualan dimsum: pembeli kukus siap makan, calon reseller frozen, tindak lanjut tester, pengingat tempo, stok kosong, dan komplain pack. Harga dan minimal order diisi dari worksheet Bab 2.",
+     "category": "Script WhatsApp"
+    },
+    {
+     "id": "uraian-tugas-dimsum",
+     "title": "Uraian Tugas & Pembagian Peran Dimsum Frozen",
+     "purpose": "Menulis siapa mengerjakan apa di Dimsum Frozen {{nama_usaha}} supaya produksi batch tidak bergantung pada ingatan pemilik dan helper baru tahu batas tugasnya sejak hari pertama, termasuk siapa memutuskan batch gagal QC.",
+     "category": "Dokumen SDM"
+    },
+    {
+     "id": "jadwal-upah-dimsum",
+     "title": "Jadwal Kerja, Upah & Bonus Dimsum Frozen",
+     "purpose": "Menetapkan jadwal hari produksi, dasar upah helper batch, dan bonus Dimsum Frozen {{nama_usaha}} secara tertulis, terhubung ke HPP per pcs/pack Bab 3 supaya jalur reseller yang lebih tipis tetap menutup upah produksi.",
+     "category": "Dokumen SDM"
+    },
+    {
+     "id": "pelatihan-penilaian-serah-terima-dimsum",
+     "title": "Checklist Pelatihan, Penilaian & Serah Terima Dimsum Frozen",
+     "purpose": "Melatih helper Dimsum Frozen {{nama_usaha}} dari SOP yang sudah ditebalkan, menilai dari angka batch, dan menyerahterimakan stok freezer per varian dan batch bila helper berhenti.",
+     "category": "Dokumen SDM"
+    },
+    {
+     "id": "sop-log-suhu-freezer-dan-alarm-gangguan",
+     "title": "SOP Log Suhu Freezer dan Alarm Gangguan {{nama_usaha}}",
+     "purpose": "Menjaga log suhu freezer dan alarm gangguan tetap aman, tercatat, dan bisa dicek ulang pada Dimsum Frozen.",
+     "category": "Operasional"
+    },
+    {
+     "id": "sop-kode-batch-label-kedaluwarsa-dan-recall",
+     "title": "SOP Kode Batch, Label Kedaluwarsa, dan Recall {{nama_usaha}}",
+     "purpose": "Menjaga kode batch, label kedaluwarsa, dan recall tetap aman, tercatat, dan bisa dicek ulang pada Dimsum Frozen.",
+     "category": "Operasional"
+    },
+    {
+     "id": "sop-komplain-reseller-dan-penggantian-pack",
+     "title": "SOP Komplain Reseller dan Penggantian Pack {{nama_usaha}}",
+     "purpose": "Menjaga komplain reseller dan penggantian pack tetap aman, tercatat, dan bisa dicek ulang pada Dimsum Frozen.",
+     "category": "Operasional"
+    }
+   ]
   },
   {
    "key": "IB-KOPI-GEROBAKAN",
@@ -121,17 +591,26 @@
    "modalLabel": "Rp3–8 jt",
    "modalMin": null,
    "modalMax": null,
-   "margin": null,
-   "bep": null,
-   "bepLabel": null,
-   "balikModal": null,
+   "margin": "50–65%",
+   "bep": "±35 cup/hari",
+   "bepLabel": "Target sehat + gaji pemilik",
+   "balikModal": "3–6 bulan",
    "pelanggan": null,
    "produkInti": null,
    "kanal": null,
    "risiko": null,
    "alat": [],
    "bahan": [],
-   "calc": null,
+   "calc": {
+    "lain": 700,
+    "bahan": 3500,
+    "harga": 10000,
+    "modal": 6000000,
+    "satuan": "cup",
+    "kemasan": 800,
+    "targetHari": 60,
+    "tetapBulan": 800000
+   },
    "imageUrl": "https://res.cloudinary.com/khljyz4o/image/upload/v1797257836/idebisnis/kopi-gerobakan-blueprint-usaha.webp",
    "imageAlt": "Foto Kopi Gerobakan — blueprint usaha kuliner Ide Bisnis KasirSolo",
    "featured": false,
@@ -155,8 +634,198 @@
     }
    },
    "seo": null,
-   "chapters": [],
-   "templates": []
+   "chapters": [
+    {
+     "title": "Bab 1 — Titik Mangkal & Jam Ramai",
+     "subtitle": "Lokasi dan jam menentukan jualan kopi gerobak lebih dari menu",
+     "summary": "Kopi gerobakan menang di titik dan jam yang tepat: gerbang sekolah pagi hari, area kantor saat istirahat, lapangan olahraga sore hari. Bab ini membantumu mengamati arus orang di beberapa titik calon mangkal, mengecek izin dan retribusi setempat, dan memilih jadwal mangkal yang realistis.",
+     "documents": [
+      "catatan-titik-jam-ramai",
+      "sop-buka-gerobak"
+     ],
+     "preview": [
+      {
+       "heading": "Yang sebenarnya kamu jual: cup di jalur orang lewat",
+       "paragraphs": [
+        "Pembeli gerobak jarang sengaja datang jauh-jauh. Mereka membeli karena gerobakmu ada di jalur yang memang mereka lewati, pada jam mereka memang haus atau butuh kopi: sebelum masuk sekolah/kantor, jam istirahat, sesudah olahraga. Menu enak di titik yang arusnya tidak ada tetap sepi.",
+        "Karena itu urutan kerjanya dibalik dari kafe: buktikan dulu titik dan jamnya, baru kunci menu dan belanja gerobak. Bab ini dikerjakan dengan mata dan catatan, belum perlu keluar modal besar."
+       ]
+      },
+      {
+       "heading": "Amati 3 titik, di jam yang berbeda",
+       "paragraphs": [
+        "Pilih 3 titik calon yang masuk akal dari rumahmu, lalu datangi tiap titik pada jam pagi, siang, dan sore di hari biasa — bukan saat ada acara, karena acara membuat arus terlihat lebih ramai dari biasanya. Catat di dokumen Catatan Titik Mangkal, Jam Ramai & Cuaca yang dirujuk bab ini:"
+       ]
+      },
+      {
+       "heading": "Izin, retribusi, dan aturan titik — tanya sebelum mangkal",
+       "paragraphs": []
+      },
+      {
+       "heading": "Nilai titik dengan skor sederhana, bukan perasaan",
+       "paragraphs": [
+        "Beri tiap titik skor 1–5 untuk empat hal: arus orang di jam ramai, lama jam ramainya, kejelasan izin, dan sedikitnya pesaing sejenis. Titik dengan total tertinggi belum tentu menang kalau izinnya tidak jelas — izin yang tidak jelas adalah penolak, bukan pengurang skor.",
+        "Pilih 2 titik utama yang jam ramainya tidak bentrok (misalnya pagi di gerbang sekolah, sore di lapangan) dan 1 titik cadangan yang izinnya sudah jelas untuk hujan atau titik utama ditutup. Jadwal awal ditulis, lalu diuji di 30 hari pertama (Bab 8) — bukan dikunci selamanya dari pengamatan seminggu."
+       ]
+      },
+      {
+       "heading": "Tanda titik layak diuji, tanda berhenti dulu",
+       "paragraphs": []
+      }
+     ]
+    },
+    {
+     "title": "Bab 2 — Menu Ramping & Harga Cup",
+     "subtitle": "Satu menu andalan, sedikit varian, harga kaki lima",
+     "summary": "Gerobak kecil tidak sanggup membawa menu kafe. Es kopi susu jadi andalan, ditemani kopi hitam dan dua–tiga varian non-kopi untuk pembeli yang tidak minum kopi. Bab ini menyusun menu, ukuran cup, dan harga yang tetap terjangkau pelajar dan pekerja tanpa mengorbankan margin.",
+     "documents": [
+      "standar-racik-kopi-gerobak"
+     ],
+     "preview": [
+      {
+       "heading": "Satu andalan, maksimal empat pendamping",
+       "paragraphs": [
+        "Gerobak kecil menang karena cepat dan rasanya sama, bukan karena menunya banyak. Setiap menu tambahan menambah bahan yang harus dibawa, stok yang bisa terbuang, dan waktu racik di jam ramai yang pendek."
+       ]
+      },
+      {
+       "heading": "Ukuran cup dan harga: contoh Rp10.000, bukan harga wajib",
+       "paragraphs": [
+        "Harga contoh di panduan ini Rp10.000 per cup. Pada pengamatan pasar 12 Desember 2026, kopi gerobakan modern teramati sekitar Rp8.000–Rp14.000 per cup, jadi Rp10.000 berada di dalam rentang itu — tetapi harga yang benar untuk titikmu ditentukan modal per cup-mu di Bab 3 dan harga pesaing di titikmu di Bab 1, bukan angka contoh ini.",
+        "Tetapkan satu ukuran cup andalan dan tulis isinya (oz/ml). Ukuran cup yang berubah-ubah membuat takaran dan modal per cup ikut berubah tanpa terasa. Harga tiap menu ditulis di papan gerobak supaya terbaca sebelum pembeli antre; harga yang harus ditanyakan satu-satu memperlambat antrean dan mengundang tawar-menawar."
+       ]
+      },
+      {
+       "heading": "Level gula dan aturan ganti menu",
+       "paragraphs": []
+      },
+      {
+       "heading": "Promo pembuka yang tidak membakar sisa per cup",
+       "paragraphs": [
+        "Promo pembuka gunanya membuat orang di titik baru berani mencoba sekali, bukan membuat harga murah jadi harga tetap. Tentukan bentuknya, batas biayanya dalam rupiah, dan tanggal berhentinya sebelum mulai — misalnya hanya di hari pertama titik baru, atau cup gratis terbatas untuk rombongan pertama.",
+        "Cup promo tetap dicatat sebagai cup gratis di rekap (Bab 5), supaya angka penjualanmu jujur. Promo yang tidak dicatat terlihat seperti kas selisih dan membuatmu salah membaca titik mana yang sebenarnya ramai."
+       ]
+      }
+     ]
+    },
+    {
+     "title": "Bab 3 — Gerobak, Modal & HPP per Cup",
+     "subtitle": "Booth lipat, cooler box, sealer, dan titik impas harian",
+     "summary": "Modal kopi gerobakan habis di gerobak atau booth lipat, dispenser, cooler box, dan cup sealer — bukan di mesin espresso mahal. Bab ini merinci belanja awal, menghitung HPP per cup termasuk es dan cup, lalu menerjemahkannya jadi target cup per hari supaya titik mangkalmu terbukti layak.",
+     "documents": [
+      "checklist-stok-sesi-mangkal"
+     ],
+     "preview": null
+    },
+    {
+     "title": "Bab 4 — Bahan & Standar Rasa",
+     "subtitle": "Base kopi, susu, gula aren, dan takaran yang tidak berubah-ubah",
+     "summary": "Pembeli kembali karena rasa cup hari ini sama dengan kemarin. Bab ini membahas pilihan base kopi, susu dan krimer, gula aren cair, kualitas es batu, serta takaran standar per cup yang ditulis dan ditempel di gerobak supaya siapa pun yang meracik hasilnya sama.",
+     "documents": [
+      "standar-racik-kopi-gerobak",
+      "sop-kebersihan-es-susu"
+     ],
+     "preview": null
+    },
+    {
+     "title": "Bab 5 — SOP Buka, Seduh & Tutup",
+     "subtitle": "Setup cepat, antrean rapi, stok es dan cup terkendali",
+     "summary": "Jam ramai kopi gerobakan pendek, jadi kecepatan setup dan meracik menentukan berapa cup terjual. Bab ini menyusun urutan buka gerobak, standar kebersihan, cara menangani antrean, pencatatan penjualan di kaki5, sampai rekap kas dan sisa bahan saat tutup.",
+     "documents": [
+      "sop-buka-gerobak",
+      "sop-kebersihan-es-susu",
+      "checklist-stok-sesi-mangkal",
+      "catatan-titik-jam-ramai"
+     ],
+     "preview": null
+    },
+    {
+     "title": "Bab 6 — Jualan di Titik & Pesanan Kantor",
+     "subtitle": "Jadwal mangkal yang dikenal pembeli dan preorder WhatsApp",
+     "summary": "Pembeli gerobak datang karena tahu kamu mangkal di mana dan jam berapa. Bab ini mengatur jadwal mangkal yang konsisten, penanda gerobak yang mudah dikenali, serta pesanan WhatsApp untuk kantor dan rombongan olahraga yang mengisi jam sepi tanpa menambah titik.",
+     "documents": [
+      "sop-antrean-preorder-kantor"
+     ],
+     "preview": null
+    },
+    {
+     "title": "Bab 7 — Catatan Titik, KPI & SDM",
+     "subtitle": "Cup per titik, waste susu-es, dan mengelola penjaga gerobak",
+     "summary": "Titik yang ramai belum tentu menguntungkan kalau waste susu dan esnya besar atau jam ramainya terlalu pendek. Bab ini membaca penjualan per titik dan per jam dari kaki5, menghitung waste, memberi patokan kapan bertahan, pindah jam, atau pindah titik, serta manajemen SDM gerobak: kapan memakai penjaga gerobak per sesi, pembagian tugasnya, upah per sesi dan bonus cup, pelatihan takaran standar, sampai serah terima kas dan stok bila penjaga berhenti. Alat kerjanya dokumen Rekap Kas, QRIS & Waste Harian Gerobak dan tiga dokumen SDM yang dirujuk bab ini.",
+     "documents": [
+      "catatan-titik-jam-ramai",
+      "uraian-tugas-kopi-gerobak",
+      "jadwal-upah-kopi-gerobak",
+      "pelatihan-penilaian-serah-terima-kopi-gerobak"
+     ],
+     "preview": null
+    },
+    {
+     "title": "Bab 8 — 30 Hari Pertama & Rencana Hujan",
+     "subtitle": "Uji titik, target cup, dan cadangan saat cuaca buruk",
+     "summary": "Sebulan pertama adalah masa uji titik, bukan masa membuktikan menu. Bab penutup ini menyusun target cup bertahap, rencana cadangan saat hujan berkepanjangan atau titik ditutup, dan batas waktu evaluasi sebelum modal tambahan dikeluarkan untuk gerobak kedua.",
+     "documents": [
+      "catatan-titik-jam-ramai"
+     ],
+     "preview": null
+    }
+   ],
+   "templates": [
+    {
+     "id": "sop-buka-gerobak",
+     "title": "SOP Buka Gerobak & Setup Titik Mangkal",
+     "purpose": "Gerobak {{nama_usaha}} siap jualan sebelum jam ramai di titik mana pun, tanpa melanggar aturan lokasi mangkal. Urutan ini yang dilatih ke penjaga gerobak (Bab Titik Mangkal dan Bab SOP Buka, Seduh & Tutup).",
+     "category": "SOP mangkal"
+    },
+    {
+     "id": "standar-racik-kopi-gerobak",
+     "title": "Standar Racik Menu Inti Kopi Gerobakan",
+     "purpose": "Takaran tertulis per cup supaya rasa es kopi susu {{nama_usaha}} hari ini sama dengan kemarin, siapa pun yang meracik di gerobak (Bab Menu Ramping dan Bab Bahan & Standar Rasa).",
+     "category": "Standar racik"
+    },
+    {
+     "id": "sop-kebersihan-es-susu",
+     "title": "SOP Kebersihan Es, Susu & Peralatan Gerobak",
+     "purpose": "Menjaga bahan paling rawan di gerobak {{nama_usaha}} — es batu, susu terbuka, base kopi, dan alat takar — tetap bersih dan aman selama sesi mangkal di luar ruangan (Bab Bahan & Standar Rasa dan Bab SOP Buka, Seduh & Tutup).",
+     "category": "SOP kebersihan"
+    },
+    {
+     "id": "checklist-stok-sesi-mangkal",
+     "title": "Checklist Stok per Sesi Mangkal",
+     "purpose": "Memastikan gerobak {{nama_usaha}} berangkat dengan stok cukup untuk satu sesi tanpa membawa berlebihan yang jadi waste susu dan es (Bab Gerobak, Modal & HPP dan Bab SOP Buka, Seduh & Tutup).",
+     "category": "Checklist stok"
+    },
+    {
+     "id": "catatan-titik-jam-ramai",
+     "title": "Catatan Titik Mangkal, Jam Ramai & Cuaca & Rekap Kas, QRIS & Waste Harian Gerobak {{nama_usaha}}",
+     "purpose": "Membaca titik {{nama_usaha}} mana yang benar-benar menghasilkan: cup per sesi, jam tersibuk, waste, dan pengaruh cuaca, sebagai dasar bertahan, pindah jam, atau pindah titik (Bab Titik Mangkal dan Bab Catatan Titik, KPI & SDM). Menutup hari {{nama_usaha}} dengan angka yang cocok: cup terjual, uang tunai, QRIS, belanja sesi, dan waste bahan yang menggerus sisa per cup (Bab SOP Buka, Seduh & Tutup dan Bab Catatan Titik, KPI & SDM).",
+     "category": "Dokumen evaluasi"
+    },
+    {
+     "id": "sop-antrean-preorder-kantor",
+     "title": "SOP Antrean & Pesanan Kantor/Rombongan & WhatsApp Jadwal Mangkal, Preorder & Komplain {{nama_usaha}}",
+     "purpose": "Menangani jam ramai pendek dan pesanan rombongan {{nama_usaha}} tanpa membuat antrean pembeli satuan bubar dan tanpa mengorbankan takaran standar (Bab Jualan di Titik & Pesanan Kantor). Contoh pesan {{nama_usaha}} untuk mengumumkan jadwal titik, menerima preorder kantor, mengabarkan pindah titik, dan menangani cup yang bermasalah (Bab Jualan di Titik & Pesanan Kantor).",
+     "category": "SOP layanan"
+    },
+    {
+     "id": "uraian-tugas-kopi-gerobak",
+     "title": "Uraian Tugas & Pembagian Peran Kopi Gerobakan",
+     "purpose": "Menulis siapa mengerjakan apa di Kopi Gerobakan {{nama_usaha}} supaya pekerjaan tidak bergantung pada ingatan pemilik dan penjaga baru tahu batas tugasnya sejak hari pertama (Bab Catatan Titik, KPI & SDM).",
+     "category": "Dokumen SDM"
+    },
+    {
+     "id": "jadwal-upah-kopi-gerobak",
+     "title": "Jadwal Kerja, Upah & Bonus Kopi Gerobakan",
+     "purpose": "Mengatur jadwal per sesi, dasar upah, dan bonus Kopi Gerobakan {{nama_usaha}} secara tertulis supaya upah masuk hitungan target jualan sehat dan tidak jadi sumber salah paham (Bab Catatan Titik, KPI & SDM).",
+     "category": "Dokumen SDM"
+    },
+    {
+     "id": "pelatihan-penilaian-serah-terima-kopi-gerobak",
+     "title": "Checklist Pelatihan, Penilaian & Serah Terima Kopi Gerobakan",
+     "purpose": "Memastikan penjaga baru Kopi Gerobakan {{nama_usaha}} dilatih dari SOP tertulis, dinilai dari ukuran yang jelas, dan menyerahkan pekerjaan dengan rapi bila berhenti — supaya rasa, kas, dan jadwal titik tidak ikut hilang bersama orangnya (Bab Catatan Titik, KPI & SDM).",
+     "category": "Dokumen SDM"
+    }
+   ]
   },
   {
    "key": "IB-LAUNDRY-KILOAN",
@@ -175,15 +844,24 @@
    "modalMax": null,
    "margin": "30–45%",
    "bep": "±40 kg/hari",
-   "bepLabel": null,
-   "balikModal": null,
+   "bepLabel": "BEP biaya tetap saja",
+   "balikModal": "8–14 bulan",
    "pelanggan": null,
    "produkInti": null,
    "kanal": null,
    "risiko": null,
    "alat": [],
    "bahan": [],
-   "calc": null,
+   "calc": {
+    "lain": 800,
+    "bahan": 1800,
+    "harga": 7000,
+    "modal": 25000000,
+    "satuan": "kg",
+    "kemasan": 400,
+    "targetHari": 50,
+    "tetapBulan": 3500000
+   },
    "imageUrl": "https://res.cloudinary.com/khljyz4o/image/upload/v1797257840/idebisnis/laundry-kiloan-blueprint-usaha.webp",
    "imageAlt": "Foto Laundry Kiloan — blueprint usaha jasa Ide Bisnis KasirSolo",
    "featured": false,
@@ -207,8 +885,260 @@
     }
    },
    "seo": null,
-   "chapters": [],
-   "templates": []
+   "chapters": [
+    {
+     "title": "Bab 1 — Pasar & Radius Layanan",
+     "subtitle": "Kos, kontrakan, dan keluarga sibuk dalam radius 1–2 km",
+     "summary": "Laundry kiloan hidup dari pelanggan berulang di radius dekat: penghuni kos dan kontrakan, keluarga sibuk, dan usaha kecil yang butuh cucian bersih tepat waktu. Bab ini memetakan kepadatan calon pelanggan, harga pesaing per kilo, dan celah layanan seperti antar-jemput atau ekspres.",
+     "documents": [
+      "formulir-pelanggan-member-laundry",
+      "script-wa-laundry"
+     ],
+     "preview": [
+      {
+       "heading": "Yang sebenarnya kamu jual: waktu dan kepastian",
+       "paragraphs": [
+        "Pelanggan laundry kiloan jarang membeli 'cucian bersih' saja. Penghuni kos membeli waktu: tidak perlu antre mesin, menjemur, dan menyetrika di kamar sempit. Keluarga sibuk membeli kepastian: pakaian kerja dan seragam anak siap pada hari yang dijanjikan. Karena itu hasil bersih saja belum cukup; yang membuat pelanggan yang cocok biasanya kembali tiap minggu adalah tiga hal sekaligus: bersih dan wangi yang konsisten, selesai tepat waktu, dan tidak ada pakaian tertukar.",
+        "Sifat berulangnya ini kekuatan sekaligus jebakan. Kekuatan, karena satu pelanggan rutin bisa memberi order tiap minggu tanpa kamu iklankan lagi. Jebakan, karena satu kali pakaian hilang atau telat di hari penting bisa membuat pelanggan itu pindah dan bercerita ke tetangga kosnya. Bab-bab berikutnya menjaga tiga hal itu dengan urutan kerja yang tertulis, bukan mengandalkan ingatan petugas."
+       ]
+      },
+      {
+       "heading": "Petakan radius 2 km sebelum memilih tempat",
+       "paragraphs": [
+        "Laundry kiloan adalah bisnis radius dekat. Pelanggan enggan membawa kantong cucian jauh-jauh, dan antar-jemput yang terlalu jauh memakan bensin dan jam kerja. Sebelum bicara sewa, kelilingi calon lokasi dan catat sumber cucian yang nyata, bukan sekadar 'daerahnya ramai'."
+       ]
+      },
+      {
+       "heading": "Survei pesaing: harga saja tidak cukup",
+       "paragraphs": [
+        "Datangi atau hubungi laundry di radiusmu dan catat daftar harganya seperti pelanggan. Contoh patokan dari data outlet Indonesia November 2026: tarif tengah cuci-setrika reguler sekitar Rp7.500/kg, dengan separuh outlet di kisaran Rp7.000–8.500; ekspres umumnya sekitar 40% di atas reguler. Angka itu hanya pembanding awal — tarif di daerahmu bisa di bawah atau di atasnya, dan harga contoh di blueprint ini memakai Rp7.000/kg."
+       ]
+      },
+      {
+       "heading": "Tanya 10 calon pelanggan, lalu tentukan celahmu",
+       "paragraphs": []
+      }
+     ]
+    },
+    {
+     "title": "Bab 2 — Lokasi, Air & Listrik",
+     "subtitle": "Sewa tempat, debit air, daya listrik, dan pembuangan",
+     "summary": "Laundry gagal sering bukan karena sepi, tapi karena air kecil, listrik tidak kuat, atau biaya sewa memakan margin. Bab ini mengecek kelayakan lokasi sebelum tanda tangan sewa: debit dan kualitas air, daya listrik untuk mesin dan pengering, drainase, serta aturan lingkungan setempat.",
+     "documents": [
+      "perawatan-mesin-utilitas-laundry"
+     ],
+     "preview": [
+      {
+       "heading": "Cek air dulu, baru bicara harga sewa",
+       "paragraphs": [
+        "Mesin cuci yang kekurangan air mencuci tidak bersih dan siklusnya molor. Sebelum menyewa, uji air di jam sibuk pagi dan sore: buka keran, ukur berapa menit mengisi ember 20 liter, dan lihat warna serta endapannya. Air yang keruh atau berkarat meninggalkan noda dan membuat pelanggan menyalahkan cucianmu."
+       ]
+      },
+      {
+       "heading": "Listrik: hitung daya sebelum mesin datang",
+       "paragraphs": [
+        "Mesin cuci, pengering, setrika uap, pompa air, lampu, dan kipas bisa menyala bersamaan di jam ramai. Jumlahkan daya (watt) dari label tiap alat yang akan menyala bersamaan, lalu bandingkan dengan daya sambungan tempat itu. Sambungan yang kurang membuat listrik jeglek di tengah siklus dan cucian pelanggan tertahan basah."
+       ]
+      },
+      {
+       "heading": "Pembuangan, ventilasi, dan tetangga",
+       "paragraphs": []
+      },
+      {
+       "heading": "Bandingkan total biaya lokasi, bukan sewa saja",
+       "paragraphs": [
+        "Tempat yang sewanya murah bisa jadi paling mahal kalau airnya harus dibeli, listriknya harus ditambah dayanya, atau lokasinya jauh dari kos sehingga antar-jemputmu panjang. Bandingkan 2–3 calon lokasi dengan total biaya yang sama: sewa per bulan, perkiraan air dan listrik, biaya perbaikan awal, dan jarak ke sumber pelanggan Bab 1."
+       ]
+      }
+     ]
+    },
+    {
+     "title": "Bab 3 — Paket Layanan & Harga: Susun layanan inti yang sederhana",
+     "subtitle": "Reguler, ekspres, satuan, minimal kilo, dan antar-jemput",
+     "summary": "Mulai dari sedikit layanan yang bisa kamu jaga kualitasnya. Contoh susunan awal blueprint ini: cuci-setrika reguler Rp7.000/kg selesai 2–3 hari, ekspres Rp10.000/kg selesai besok, cuci-lipat tanpa setrika Rp6.000/kg, setrika saja Rp5.500/kg, dan layanan satuan untuk bed cover, jas, dan gaun dengan harga per potong hasil survei daerahmu. Minimal order contoh 3 kg. Semua angka itu contoh pembanding, bukan perintah harga — Bab 5 memeriksa apakah harga pilihanmu menutup biaya per kilo.",
+     "documents": [
+      "formulir-pelanggan-member-laundry",
+      "script-wa-laundry"
+     ],
+     "preview": null
+    },
+    {
+     "title": "Bab 4 — Paket Layanan & Harga: Garansi dan batas tanggung jawab yang jujur",
+     "subtitle": "Reguler, ekspres, satuan, minimal kilo, dan antar-jemput",
+     "summary": "Garansi laundry yang sehat itu spesifik: misalnya cuci ulang gratis bila hasil belum bersih dan dilaporkan dalam batas hari tertentu, dan tata cara penelusuran bila pakaian tertukar atau hilang. Yang berbahaya adalah janji umum seperti 'semua noda pasti hilang' atau 'semua kerusakan diganti penuh' tanpa batas — noda lama dan bahan rapuh memang tidak selalu bisa diselamatkan, dan satu pakaian bermerek bisa bernilai jauh di atas ongkos cucinya.",
+     "documents": [
+      "formulir-pelanggan-member-laundry",
+      "script-wa-laundry"
+     ],
+     "preview": null
+    },
+    {
+     "title": "Bab 5 — Mesin, Modal & Biaya per Kilo",
+     "subtitle": "Kapasitas cuci-kering dan HPP utilitas yang sering bocor",
+     "summary": "Modal laundry terkonsentrasi di mesin cuci, pengering, dan setrika uap, sementara biaya jalanannya habis di air, listrik, deterjen, dan gas. Bab ini menghitung kapasitas kilo per hari dari mesin yang dipilih dan biaya per kilo supaya harga jual tidak sekadar meniru pesaing.",
+     "documents": [
+      "perawatan-mesin-utilitas-laundry"
+     ],
+     "preview": null
+    },
+    {
+     "title": "Bab 6 — Penerimaan & Penandaan",
+     "subtitle": "Timbang di depan pelanggan, tag pakaian, dan nota yang jelas",
+     "summary": "Sengketa laundry hampir selalu mulai di meja penerimaan: berat dipersoalkan, pakaian tertukar, atau noda lama diklaim baru. Bab ini menyusun cara menimbang di depan pelanggan, memberi tag tiap pakaian, mencatat kondisi khusus, dan menerbitkan nota dari aplikasi Laundry.",
+     "documents": [
+      "sop-terima-timbang-laundry",
+      "catatan-pakaian-bermasalah"
+     ],
+     "preview": null
+    },
+    {
+     "title": "Bab 7 — Alur Cuci, Kering & Setrika",
+     "subtitle": "Sortir, dosis deterjen, antrean mesin, dan cek kualitas",
+     "summary": "Kualitas laundry ditentukan urutan kerja yang tidak dilompati: sortir warna dan bahan, dosis deterjen sesuai beban, pengeringan tuntas, setrika, lalu cek akhir. Bab ini menyusun alur per batch cucian supaya hasil konsisten dan pakaian tidak tertukar antar pelanggan.",
+     "documents": [
+      "sop-sortir-laundry",
+      "sop-cuci-kering-setrika"
+     ],
+     "preview": null
+    },
+    {
+     "title": "Bab 8 — Packing, Rak & Serah Terima",
+     "subtitle": "Label nama, rak per tanggal selesai, dan cek jumlah potong",
+     "summary": "Cucian bersih yang salah rak sama buruknya dengan cucian kotor. Bab ini mengatur packing dan parfum, pelabelan nama dan tanggal, susunan rak supaya mudah ditemukan, serta cek jumlah potong dan pembayaran saat serah terima ke pelanggan.",
+     "documents": [
+      "sop-packing-rak-siap-ambil",
+      "catatan-pakaian-bermasalah"
+     ],
+     "preview": null
+    },
+    {
+     "title": "Bab 9 — Antar-Jemput & Pelanggan Berulang",
+     "subtitle": "Rute jemput, jadwal WhatsApp, dan langganan kos",
+     "summary": "Antar-jemput memperluas radius tanpa membuka cabang, asal rutenya terjadwal dan tidak memakan jam produksi. Bab ini mengatur jadwal jemput per area, format order WhatsApp, penawaran langganan untuk kos dan keluarga, serta cara menjaga pelanggan tetap kembali tiap minggu.",
+     "documents": [
+      "sop-antar-jemput-laundry",
+      "script-wa-laundry"
+     ],
+     "preview": null
+    },
+    {
+     "title": "Bab 10 — Manajemen SDM: Karyawan, Shift & Standar Kerja",
+     "subtitle": "Pembagian tugas, target kilo per shift, upah, pelatihan, dan serah terima",
+     "summary": "Begitu order melewati kemampuan satu orang, laundry butuh pembagian tugas yang jelas antara penerimaan, produksi, setrika-packing, dan antar-jemput. Bab ini menyusun kebutuhan karyawan per volume kilo, standar kerja tiap posisi, jadwal shift dan upah/bonus per kilo, pelatihan karyawan baru dari SOP alur pakaian, penilaian dari ketepatan waktu dan komplain, pengendalian kas serta nota, sampai serah terima cucian dan kas bila karyawan berhenti. Alat kerjanya tiga dokumen SDM yang dirujuk bab ini: Uraian Tugas & Pembagian Peran, Jadwal Kerja, Upah & Bonus, dan Checklist Pelatihan, Penilaian & Serah Terima Laundry Kiloan.",
+     "documents": [
+      "uraian-tugas-laundry",
+      "jadwal-upah-laundry",
+      "pelatihan-penilaian-serah-terima-laundry"
+     ],
+     "preview": null
+    },
+    {
+     "title": "Bab 11 — Perawatan Mesin & Pengendalian Biaya",
+     "subtitle": "Filter, servis berkala, dan utilitas per kilo yang terpantau",
+     "summary": "Mesin yang berhenti di hari ramai menghapus keuntungan seminggu. Bab ini menyusun perawatan berkala mesin cuci, pengering, dan setrika uap, pemantauan biaya air dan listrik per kilo, serta dana cadangan perbaikan supaya kerusakan tidak dibayar dari modal bahan.",
+     "documents": [
+      "perawatan-mesin-utilitas-laundry"
+     ],
+     "preview": null
+    },
+    {
+     "title": "Bab 12 — Target 90 Hari & Ekspansi Kapasitas",
+     "subtitle": "BEP kilo per hari, KPI layanan, dan kapan tambah mesin",
+     "summary": "Tiga bulan pertama membuktikan apakah volume kilo dan ketepatan waktu cukup menutup sewa dan utilitas. Bab penutup ini menyusun target bertahap, KPI mingguan seperti kilo per hari dan komplain, serta patokan data untuk menambah mesin, karyawan, atau jam operasional.",
+     "documents": [
+      "catatan-pakaian-bermasalah",
+      "sop-klaim-pakaian-hilang-rusak-dan-kompensasi",
+      "sop-dosis-chemical-dan-keselamatan-bahan"
+     ],
+     "preview": null
+    }
+   ],
+   "templates": [
+    {
+     "id": "sop-terima-timbang-laundry",
+     "title": "SOP Terima, Timbang & Catat Pakaian",
+     "purpose": "Setiap order masuk tercatat berat, jumlah potong, dan kondisinya sejak di meja terima, supaya tidak ada sengketa saat pakaian diambil. Dirujuk Bab Penerimaan & Penandaan; standar harga dan garansi diisi dari worksheet Bab Paket Layanan & Harga.",
+     "category": "SOP penerimaan"
+    },
+    {
+     "id": "sop-sortir-laundry",
+     "title": "SOP Sortir Warna, Bahan & Noda",
+     "purpose": "Mencegah pakaian luntur, rusak, atau tertukar sejak sebelum masuk mesin: sortir adalah tahap yang menentukan hasil akhir laundry kiloan. Dirujuk Bab Alur Cuci, Kering & Setrika.",
+     "category": "SOP sortir"
+    },
+    {
+     "id": "sop-cuci-kering-setrika",
+     "title": "SOP Cuci, Kering & Setrika",
+     "purpose": "Standar proses tiap tahap supaya hasil bersih, wangi, dan rapi konsisten, serta pakaian tidak rusak karena suhu atau deterjen berlebihan. Dirujuk Bab Alur Cuci, Kering & Setrika; dosis diisi dari worksheet bab itu dan biaya per kilo Bab Mesin, Modal & Biaya per Kilo.",
+     "category": "SOP proses"
+    },
+    {
+     "id": "sop-packing-rak-siap-ambil",
+     "title": "SOP Packing, Label & Rak Siap Ambil",
+     "purpose": "Pakaian selesai terkemas rapi, berlabel jelas, dan mudah ditemukan di rak saat pelanggan datang mengambil. Dirujuk Bab Packing, Rak & Serah Terima.",
+     "category": "SOP packing"
+    },
+    {
+     "id": "sop-antar-jemput-laundry",
+     "title": "SOP Antar-Jemput Cucian",
+     "purpose": "Mengatur jemput dan antar pakaian pelanggan sekitar lokasi tanpa tertukar, terlambat, atau biaya antar yang tidak jelas. Dirujuk Bab Antar-Jemput & Pelanggan Berulang; radius dan tarif diisi dari worksheet Bab Paket Layanan & Harga.",
+     "category": "SOP antar-jemput"
+    },
+    {
+     "id": "formulir-pelanggan-member-laundry",
+     "title": "Formulir Pelanggan & Member Laundry",
+     "purpose": "Mencatat data pelanggan rutin dan ketentuan member supaya layanan, harga khusus, dan preferensi parfum/setrika tidak mengandalkan ingatan petugas. Dirujuk Bab Pasar & Radius Layanan, Paket Layanan & Harga, dan Antar-Jemput & Pelanggan Berulang.",
+     "category": "Formulir"
+    },
+    {
+     "id": "perawatan-mesin-utilitas-laundry",
+     "title": "Checklist Perawatan Mesin & Utilitas Laundry",
+     "purpose": "Menjaga mesin cuci, pengering, setrika uap, dan air tetap siap kerja; kerusakan kecil ketahuan sebelum menghentikan operasional. Dirujuk Bab Lokasi, Air & Listrik; Mesin, Modal & Biaya per Kilo; dan Perawatan Mesin & Pengendalian Biaya. Biaya utilitas per kilo diisi dari worksheet bab terakhir.",
+     "category": "Dokumen perawatan"
+    },
+    {
+     "id": "catatan-pakaian-bermasalah",
+     "title": "Catatan Pakaian Tertukar, Hilang & Rusak",
+     "purpose": "Menangani masalah paling sensitif di laundry dengan catatan yang rapi dan penyelesaian yang jelas ke pelanggan. Dirujuk Bab Penerimaan & Penandaan, Packing Rak & Serah Terima, dan Target 90 Hari. Batas ganti rugi diisi dari worksheet Bab Paket Layanan & Harga.",
+     "category": "Dokumen komplain"
+    },
+    {
+     "id": "script-wa-laundry",
+     "title": "Script WhatsApp Order, Selesai & Komplain Laundry",
+     "purpose": "Contoh pesan untuk menerima order antar-jemput, memberi tahu cucian selesai, dan merespons komplain dengan tenang. Dirujuk Bab Pasar & Radius Layanan, Paket Layanan & Harga, dan Antar-Jemput & Pelanggan Berulang.",
+     "category": "Script WhatsApp"
+    },
+    {
+     "id": "uraian-tugas-laundry",
+     "title": "Uraian Tugas & Pembagian Peran Laundry Kiloan",
+     "purpose": "Pembagian tugas penerimaan, produksi, setrika-packing, dan antar-jemput supaya pakaian pelanggan tidak tertukar di perpindahan tangan. Dirujuk Bab Manajemen SDM; target kilo per shift diisi dari worksheet bab itu.",
+     "category": "Dokumen SDM"
+    },
+    {
+     "id": "jadwal-upah-laundry",
+     "title": "Jadwal Kerja, Upah & Bonus Laundry Kiloan",
+     "purpose": "Jadwal shift, dasar upah, dan bonus yang bisa dicek, dikaitkan ke hitungan biaya per kilo supaya upah tidak bocor dari margin. Dirujuk Bab Manajemen SDM; cara mencatat gaji (per kilo atau tetap bulanan) dipilih di worksheet bab itu dan tidak dihitung dua kali.",
+     "category": "Dokumen SDM"
+    },
+    {
+     "id": "pelatihan-penilaian-serah-terima-laundry",
+     "title": "Checklist Pelatihan, Penilaian & Serah Terima Laundry Kiloan",
+     "purpose": "Karyawan baru dilatih dari SOP alur pakaian, dinilai dari ukuran yang bisa dicek, dan serah terima tertulis bila berhenti. Dirujuk Bab Manajemen SDM.",
+     "category": "Dokumen SDM"
+    },
+    {
+     "id": "sop-klaim-pakaian-hilang-rusak-dan-kompensasi",
+     "title": "SOP Klaim Pakaian Hilang/Rusak dan Kompensasi {{nama_usaha}}",
+     "purpose": "Menjaga klaim pakaian hilang/rusak dan kompensasi tetap aman, tercatat, dan bisa dicek ulang pada Laundry Kiloan.",
+     "category": "Operasional"
+    },
+    {
+     "id": "sop-dosis-chemical-dan-keselamatan-bahan",
+     "title": "SOP Dosis Chemical dan Keselamatan Bahan {{nama_usaha}}",
+     "purpose": "Menjaga dosis chemical dan keselamatan bahan tetap aman, tercatat, dan bisa dicek ulang pada Laundry Kiloan.",
+     "category": "Operasional"
+    }
+   ]
   },
   {
    "key": "IB-TOKO-KELONTONG",
@@ -227,15 +1157,24 @@
    "modalMax": null,
    "margin": "10–25%",
    "bep": "±Rp800rb omzet/hari",
-   "bepLabel": null,
-   "balikModal": null,
+   "bepLabel": "Target omzet sehat",
+   "balikModal": "10–18 bulan",
    "pelanggan": null,
    "produkInti": null,
    "kanal": null,
    "risiko": null,
    "alat": [],
    "bahan": [],
-   "calc": null,
+   "calc": {
+    "lain": 300,
+    "bahan": 17000,
+    "harga": 20000,
+    "modal": 20000000,
+    "satuan": "transaksi",
+    "kemasan": 200,
+    "targetHari": 60,
+    "tetapBulan": 2000000
+   },
    "imageUrl": "https://res.cloudinary.com/khljyz4o/image/upload/v1797257843/idebisnis/toko-kelontong-modern-blueprint-usaha.webp",
    "imageAlt": "Foto Toko Kelontong Modern — blueprint usaha retail Ide Bisnis KasirSolo",
    "featured": false,
@@ -259,8 +1198,257 @@
     }
    },
    "seo": null,
-   "chapters": [],
-   "templates": []
+   "chapters": [
+    {
+     "title": "Bab 1 — Pasar Sekitar & Kebutuhan Harian",
+     "subtitle": "Warga sekitar, jam belanja, dan celah dari minimarket",
+     "summary": "Toko kelontong menjual kedekatan: kebutuhan harian yang dicari warga tanpa mau jauh-jauh ke minimarket. Bab ini memetakan warga dan jam belanja di sekitar lokasi, barang yang paling sering dicari, serta celah layanan seperti antar sekitar, gas, dan galon.",
+     "documents": [
+      "script-wa-kelontong"
+     ],
+     "preview": [
+      {
+       "heading": "Yang kamu jual itu kedekatan, bukan sekadar barang",
+       "paragraphs": [
+        "Barang di tokomu sama dengan barang di minimarket. Yang beda: jarak, jam buka, kenal orangnya, bisa antar, dan bisa dicatat dulu untuk tetangga yang kamu kenal. Dua jaringan minimarket terbesar saja punya gabungan sekitar 43 ribu gerai di Indonesia (data 2024), jadi melawan mereka di harga dan kelengkapan rak biasanya kalah. Menangmu di kebutuhan mendadak warga sekitar."
+       ]
+      },
+      {
+       "heading": "Petakan siapa yang tinggal dan lewat di sekitarmu",
+       "paragraphs": []
+      },
+      {
+       "heading": "Catat jam belanja dan barang yang dicari mendadak",
+       "paragraphs": [
+        "Selama beberapa hari, amati warung/toko yang sudah ada dan tanya warga langsung: barang apa yang paling sering dicari saat mendadak, dan jam berapa mereka belanja. Jawaban warga lebih berguna daripada menebak isi rak dari daftar barang umum."
+       ]
+      },
+      {
+       "heading": "Daftar pesaing apa adanya, termasuk minimarket",
+       "paragraphs": []
+      },
+      {
+       "heading": "Tentukan celah layananmu sejak awal",
+       "paragraphs": []
+      }
+     ]
+    },
+    {
+     "title": "Bab 2 — Susunan Barang & Rak",
+     "subtitle": "Kategori cepat berputar, barang pancingan, dan layout toko",
+     "summary": "Rak yang penuh belum tentu menghasilkan: yang penting barang cepat berputar mudah ditemukan dan barang lambat tidak mengunci modal. Bab ini menyusun kategori awal, barang pancingan yang menarik orang masuk, dan layout rak serta etalase untuk toko kecil.",
+     "documents": [
+      "standar-display-label-harga"
+     ],
+     "preview": [
+      {
+       "heading": "Mulai dari kategori, bukan dari daftar barang panjang",
+       "paragraphs": [
+        "Modal toko habis di stok. Kalau semua barang dibeli sedikit-sedikit, rak terlihat penuh tapi barang andalan cepat habis dan barang lambat menumpuk. Susun dulu kategorinya, lalu isi tiap kategori dengan barang andalan hasil survei Bab 1."
+       ]
+      },
+      {
+       "heading": "Barang pancingan dan barang penyumbang sisa itu beda",
+       "paragraphs": []
+      },
+      {
+       "heading": "Layout rak untuk toko kecil",
+       "paragraphs": []
+      },
+      {
+       "heading": "Label harga dan wajah rak",
+       "paragraphs": [
+        "Harga yang terbaca membuat pembeli berani mengambil barang dan petugas tidak salah menyebut harga. Aturan lengkapnya ada di dokumen Standar Display, Label Harga & FIFO Rak yang dirujuk bab ini."
+       ]
+      },
+      {
+       "heading": "Jangan penuhi rak di hari pertama",
+       "paragraphs": []
+      }
+     ]
+    },
+    {
+     "title": "Bab 3 — Modal Stok & Harga Jual: Contoh membagi modal Rp20 juta",
+     "subtitle": "Belanja stok bertahap dan margin berbeda per kategori",
+     "summary": "Kartu blueprint ini menyebut modal Rp10–30 juta. Contoh di bawah memakai modal preset Kalkulator Untung Rp20 juta sebagai alokasi anggaran — ini bukan daftar harga pasar. Cek harga rak, kulkas, dan stok di daerahmu, lalu sesuaikan:",
+     "documents": [
+      "kartu-stok-opname-kelontong",
+      "rekap-kas-selisih-toko"
+     ],
+     "preview": null
+    },
+    {
+     "title": "Bab 4 — Modal Stok & Harga Jual: Menetapkan harga tanpa perang harga",
+     "subtitle": "Belanja stok bertahap dan margin berbeda per kategori",
+     "summary": "Modal toko kelontong habis di stok, jadi belanja awal harus bertahap mengikuti perputaran, bukan memenuhi rak. Bab ini membagi modal per kategori, menetapkan margin berbeda untuk sembako dan barang lain, serta harga yang tetap bersaing tanpa perang harga.",
+     "documents": [
+      "kartu-stok-opname-kelontong",
+      "rekap-kas-selisih-toko"
+     ],
+     "preview": null
+    },
+    {
+     "title": "Bab 5 — Supplier, Tempo & Kulakan",
+     "subtitle": "Grosir, distributor, jadwal kulakan, dan cek harga berkala",
+     "summary": "Selisih harga kulakan menentukan untung toko yang marginnya tipis. Bab ini membandingkan grosir dan distributor, mengatur jadwal kulakan supaya ongkos transport tidak memakan selisih, memanfaatkan tempo pembayaran dengan hati-hati, dan mengecek harga secara berkala.",
+     "documents": [
+      "sop-terima-barang-supplier",
+      "formulir-retur-supplier"
+     ],
+     "preview": null
+    },
+    {
+     "title": "Bab 6 — Penerimaan & Stok Minimum: Barang datang dicek sebelum dibayar dan masuk rak",
+     "subtitle": "Cek nota, FIFO barang kedaluwarsa, dan stok pengaman",
+     "summary": "Urutan lengkapnya ada di dokumen SOP Terima Barang dari Supplier yang dirujuk bab ini. Intinya: cocokkan nota dengan barang fisik — nama, varian/ukuran, jumlah, harga satuan — sebelum tanda tangan terima.",
+     "documents": [
+      "sop-terima-barang-supplier",
+      "standar-display-label-harga",
+      "kartu-stok-opname-kelontong",
+      "formulir-retur-supplier"
+     ],
+     "preview": null
+    },
+    {
+     "title": "Bab 7 — Penerimaan & Stok Minimum: Stok minimum barang andalan",
+     "subtitle": "Cek nota, FIFO barang kedaluwarsa, dan stok pengaman",
+     "summary": "Kebocoran toko sering mulai dari barang masuk yang tidak dicek dan stok kedaluwarsa yang menumpuk di belakang rak. Bab ini menyusun cara menerima barang dari supplier, rotasi first-in-first-out, dan stok minimum barang andalan supaya rak tidak kosong di jam ramai.",
+     "documents": [
+      "sop-terima-barang-supplier",
+      "standar-display-label-harga",
+      "kartu-stok-opname-kelontong",
+      "formulir-retur-supplier"
+     ],
+     "preview": null
+    },
+    {
+     "title": "Bab 8 — Kasir, Piutang & Kebocoran",
+     "subtitle": "Pencatatan kas, utang tetangga, retur, dan selisih stok",
+     "summary": "Toko kelontong bocor lewat piutang yang tidak tercatat, kembalian yang keliru, dan stok yang hilang tanpa ketahuan. Bab ini mengatur kasir dan rekap kas di aplikasi Retail, batas dan catatan piutang tetangga, penanganan retur, serta stok opname berkala.",
+     "documents": [
+      "sop-buka-tutup-toko",
+      "buku-piutang-pelanggan",
+      "rekap-kas-selisih-toko",
+      "script-wa-kelontong",
+      "kartu-stok-opname-kelontong"
+     ],
+     "preview": null
+    },
+    {
+     "title": "Bab 9 — Layanan Antar & Pelanggan Tetangga",
+     "subtitle": "Order WhatsApp, titipan, jam buka, gas dan galon",
+     "summary": "Kedekatan adalah keunggulan toko kelontong atas minimarket: antar ke rumah sekitar, menerima titipan, dan buka di jam warga butuh. Bab ini mengatur layanan antar dan order WhatsApp tanpa mengganggu kasir, serta peran gas dan galon sebagai penarik pelanggan.",
+     "documents": [
+      "script-wa-kelontong",
+      "sop-buka-tutup-toko"
+     ],
+     "preview": null
+    },
+    {
+     "title": "Bab 10 — Laporan Perputaran, KPI & SDM",
+     "subtitle": "Barang laris, stok mati, kas mingguan, dan mengelola penjaga toko",
+     "summary": "Data penjualan menunjukkan barang mana yang benar-benar berputar dan mana yang hanya memenuhi rak. Bab ini membaca laporan aplikasi Retail tiap minggu — barang terlaris, stok mati, margin per kategori, dan piutang berjalan — lalu mengubahnya jadi keputusan kulakan berikutnya. Di bab yang sama dibahas manajemen SDM toko: kapan memakai penjaga toko/kasir shift, pembagian tugas dan batas piutang yang boleh ia berikan, upah dan bonus ketepatan kas-stok, pelatihan kasir dan FIFO, sampai serah terima kas, piutang, dan stok bila penjaga berhenti. Alat kerjanya dokumen Rekap Kas & Selisih Harian Toko dan tiga dokumen SDM yang dirujuk bab ini.",
+     "documents": [
+      "rekap-kas-selisih-toko",
+      "uraian-tugas-kelontong",
+      "jadwal-upah-kelontong",
+      "pelatihan-penilaian-serah-terima-kelontong"
+     ],
+     "preview": null
+    },
+    {
+     "title": "Bab 11 — Target 90 Hari & Putaran Modal",
+     "subtitle": "Milestone omzet, tambah kategori, dan batas stok mati",
+     "summary": "Tiga bulan pertama dipakai membuktikan putaran modal: stok berubah jadi kas cukup cepat untuk kulakan berikutnya tanpa utang menumpuk. Bab penutup ini menyusun target omzet bertahap, syarat menambah kategori barang, dan batas stok mati yang memicu evaluasi.",
+     "documents": [
+      "kartu-stok-opname-kelontong",
+      "rekap-kas-selisih-toko",
+      "sop-stock-opname-dan-selisih-sku",
+      "sop-piutang-dan-batas-utang-pelanggan"
+     ],
+     "preview": null
+    }
+   ],
+   "templates": [
+    {
+     "id": "sop-buka-tutup-toko",
+     "title": "SOP Buka & Tutup Toko Kelontong",
+     "purpose": "Toko {{nama_usaha}} dibuka dan ditutup dengan urutan yang sama setiap hari: kas awal jelas, rak siap, barang kedaluwarsa dekat terlihat, dan selisih ketahuan di hari yang sama. Dokumen ini alat kerja Bab Layanan Antar & Pelanggan Tetangga dan Bab Kasir, Piutang & Kebocoran.",
+     "category": "SOP toko"
+    },
+    {
+     "id": "sop-terima-barang-supplier",
+     "title": "SOP Terima Barang dari Supplier",
+     "purpose": "Barang yang masuk {{nama_usaha}} cocok jumlah, harga, dan tanggal kedaluwarsanya dengan nota sebelum dibayar dan masuk rak. Dokumen ini alat kerja Bab Supplier, Tempo & Kulakan dan Bab Penerimaan & Stok Minimum.",
+     "category": "SOP penerimaan"
+    },
+    {
+     "id": "standar-display-label-harga",
+     "title": "Standar Display, Label Harga & FIFO Rak",
+     "purpose": "Rak {{nama_usaha}} rapi dan harga terbaca membuat pelanggan cepat menemukan barang dan petugas tidak salah menyebut harga, sekaligus stok lama terjual sebelum kedaluwarsa. Dokumen ini alat kerja Bab Susunan Barang & Rak dan Bab Penerimaan & Stok Minimum.",
+     "category": "Standar rak"
+    },
+    {
+     "id": "kartu-stok-opname-kelontong",
+     "title": "Kartu Stok & Stok Opname Barang Cepat Laku",
+     "purpose": "Mengendalikan barang yang paling berputar di {{nama_usaha}} supaya tidak kehabisan di jam ramai dan tidak menumpuk jadi stok mati. Dokumen ini alat kerja Bab Modal Stok & Harga Jual, Bab Penerimaan & Stok Minimum, dan Bab Target 90 Hari & Putaran Modal.",
+     "category": "Kartu stok"
+    },
+    {
+     "id": "buku-piutang-pelanggan",
+     "title": "Buku Piutang Pelanggan Toko",
+     "purpose": "Piutang tetangga di {{nama_usaha}} tercatat jelas per orang, per tanggal, dan per jatuh tempo, sehingga toko tetap membantu warga tanpa modal terkunci tanpa jejak. Dokumen ini alat kerja Bab Kasir, Piutang & Kebocoran; batasnya diambil dari worksheet Bab 6.",
+     "category": "Dokumen piutang"
+    },
+    {
+     "id": "rekap-kas-selisih-toko",
+     "title": "Rekap Kas & Selisih Harian Toko",
+     "purpose": "Menutup hari di {{nama_usaha}} dengan angka omzet, belanja, piutang, dan kas yang bisa ditelusuri, bukan sekadar uang di laci. Dokumen ini alat kerja Bab Kasir, Piutang & Kebocoran dan Bab Laporan Perputaran, KPI & SDM.",
+     "category": "Dokumen kas"
+    },
+    {
+     "id": "formulir-retur-supplier",
+     "title": "Formulir Retur Supplier & Barang Rusak/Kedaluwarsa",
+     "purpose": "Barang rusak, bocor, atau kedaluwarsa di {{nama_usaha}} tercatat dan bisa ditagihkan retur ke supplier sesuai kesepakatan worksheet Bab 4, bukan jadi kerugian diam-diam. Dokumen ini alat kerja Bab Supplier, Tempo & Kulakan dan Bab Penerimaan & Stok Minimum.",
+     "category": "Formulir"
+    },
+    {
+     "id": "script-wa-kelontong",
+     "title": "Script WhatsApp Promo, Antar Sekitar & Piutang",
+     "purpose": "Contoh pesan {{nama_usaha}} untuk promo sembako, layanan antar lingkungan, konfirmasi order, dan pengingat piutang yang tetap sopan ke tetangga. Dokumen ini alat kerja Bab Pasar Sekitar & Kebutuhan Harian, Bab Kasir, Piutang & Kebocoran, dan Bab Layanan Antar & Pelanggan Tetangga.",
+     "category": "Script WhatsApp"
+    },
+    {
+     "id": "uraian-tugas-kelontong",
+     "title": "Uraian Tugas & Pembagian Peran Toko Kelontong Modern",
+     "purpose": "Membagi peran pemilik, penjaga toko/kasir shift, dan helper kulakan/antar di {{nama_usaha}} beserta batas wewenangnya, supaya kas, piutang, dan stok tidak bocor karena semua orang merasa itu tugas orang lain. Dokumen SDM ini dibahas di Bab Laporan Perputaran, KPI & SDM.",
+     "category": "SDM toko"
+    },
+    {
+     "id": "jadwal-upah-kelontong",
+     "title": "Jadwal Kerja, Upah & Bonus Toko Kelontong Modern",
+     "purpose": "Menulis jadwal shift, dasar upah, dan bonus penjaga/helper {{nama_usaha}} dari ukuran yang bisa dicek: ketepatan kas, stok, piutang, dan rak. Dokumen SDM ini dibahas di Bab Laporan Perputaran, KPI & SDM; upahnya adalah biaya tetap di hitungan titik impas Bab Modal Stok & Harga Jual.",
+     "category": "SDM toko"
+    },
+    {
+     "id": "pelatihan-penilaian-serah-terima-kelontong",
+     "title": "Checklist Pelatihan, Penilaian & Serah Terima Toko Kelontong Modern",
+     "purpose": "Melatih penjaga/helper baru {{nama_usaha}} sampai sanggup menjaga kas, rak, piutang, dan stok tanpa diawasi terus, menilai kinerjanya dari catatan, dan menyerahterimakan toko dengan bersih bila petugas berhenti. Dokumen SDM ini dibahas di Bab Laporan Perputaran, KPI & SDM.",
+     "category": "SDM toko"
+    },
+    {
+     "id": "sop-stock-opname-dan-selisih-sku",
+     "title": "SOP Stock Opname dan Selisih SKU {{nama_usaha}}",
+     "purpose": "Menjaga stock opname dan selisih sku tetap aman, tercatat, dan bisa dicek ulang pada Toko Kelontong Modern.",
+     "category": "Operasional"
+    },
+    {
+     "id": "sop-piutang-dan-batas-utang-pelanggan",
+     "title": "SOP Piutang dan Batas Utang Pelanggan {{nama_usaha}}",
+     "purpose": "Menjaga piutang dan batas utang pelanggan tetap aman, tercatat, dan bisa dicek ulang pada Toko Kelontong Modern.",
+     "category": "Operasional"
+    }
+   ]
   },
   {
    "key": "IB-AGEN-ROSOK",
@@ -279,15 +1467,24 @@
    "modalMax": null,
    "margin": "20–40%",
    "bep": "±150 kg/hari",
-   "bepLabel": null,
-   "balikModal": null,
+   "bepLabel": "BEP + gaji pemilik",
+   "balikModal": "4–8 bulan",
    "pelanggan": null,
    "produkInti": null,
    "kanal": null,
    "risiko": null,
    "alat": [],
    "bahan": [],
-   "calc": null,
+   "calc": {
+    "lain": 500,
+    "bahan": 3200,
+    "harga": 5000,
+    "modal": 10000000,
+    "satuan": "kg",
+    "kemasan": 100,
+    "targetHari": 200,
+    "tetapBulan": 1500000
+   },
    "imageUrl": "https://res.cloudinary.com/khljyz4o/image/upload/v1797257847/idebisnis/agen-rosok-blueprint-usaha.webp",
    "imageAlt": "Foto Agen Rosok & Bank Sampah — blueprint usaha jasa Ide Bisnis KasirSolo",
    "featured": false,
@@ -311,8 +1508,230 @@
     }
    },
    "seo": null,
-   "chapters": [],
-   "templates": []
+   "chapters": [
+    {
+     "title": "Bab 1 — Peta Barang & Harga Pengepul",
+     "subtitle": "Jenis barang bernilai dan selisih harga beli–jualnya",
+     "summary": "Usaha rosok untung dari selisih harga beli di lapak dan harga jual ke pengepul besar, per jenis barang. Bab ini memetakan jenis yang bernilai di daerahmu — besi, kardus, plastik, botol, logam campuran — dan harga pengepul terbaru sebagai patokan harga beli ke warga.",
+     "documents": [
+      "papan-harga-beli-rosok",
+      "formulir-jual-pengepul"
+     ],
+     "preview": [
+      {
+       "heading": "Uangnya ada di selisih, bukan di kilo saja",
+       "paragraphs": [
+        "Lapak rosok membeli barang bekas per kilo dari warga, memilahnya per jenis, lalu menjualnya ke pengepul besar dengan harga per kilo yang lebih tinggi. Selisih harga beli dan harga jual itulah penghasilan lapak — sesudah dipotong ongkos angkut, karung, bensin jemput, dan upah memilah.",
+        "Artinya kilo banyak belum tentu untung. Seratus kilo kardus yang dibeli terlalu mahal bisa kalah dari lima puluh kilo besi yang dibeli dengan selisih sehat. Karena itu urutan kerjanya dibalik dari yang biasa dibayangkan orang: tanya dulu harga jual ke pengepul, baru tetapkan harga beli ke warga. Harga beli yang ditetapkan tanpa tahu harga pengepul adalah tebakan."
+       ]
+      },
+      {
+       "heading": "Jenis barang yang biasanya bernilai",
+       "paragraphs": [
+        "Tidak semua barang bekas laku. Yang hampir selalu dicari pengepul: besi dan logam, kardus dan kertas, botol plastik bening, plastik keras, dan botol kaca utuh. Di luar itu, tiap pengepul punya daftarnya sendiri — ada yang menerima minyak jelantah, aki bekas, atau elektronik rusak, ada yang tidak.",
+        "Sebagai gambaran awal saja, daftar harga beli bank sampah dan lapak yang teramati dari beberapa daerah saat panduan ini disusun berkisar: kardus ±Rp700–1.800/kg, botol plastik bening terpilah ±Rp1.500–3.500/kg, besi campur ±Rp1.500–4.700/kg tergantung tebal-tipisnya, dan aluminium jauh di atas itu. Rentangnya lebar karena daerah, grade, dan kebersihan barang memang membuat harga beda jauh. Angka ini bukan harga daerahmu — pakai hanya untuk tahu urutan nilainya, lalu survei sendiri."
+       ]
+      },
+      {
+       "heading": "Survei dua pengepul sebelum buka",
+       "paragraphs": [
+        "Datangi minimal dua pengepul besar terdekat — bukan lewat chat saja kalau bisa, karena kamu perlu melihat timbangannya, cara mereka menilai grade, dan syarat minimal muatan. Tanyakan harga per jenis hari itu, apakah harga beda untuk muatan besar, siapa yang menanggung ongkos angkut, dan bagaimana pembayaran dilakukan: tunai saat bongkar, atau tempo beberapa hari.",
+        "Catat tanggal setiap harga yang kamu terima. Harga pengepul yang tidak bertanggal akan menyesatkanmu sebulan kemudian, saat harga sudah bergerak tapi kamu masih memakai patokan lama untuk membeli dari warga."
+       ]
+      },
+      {
+       "heading": "Menghitung selisih bersih per kilo (contoh)",
+       "paragraphs": [
+        "Contoh hitungan panduan ini memakai rata-rata campuran: harga beli rata-rata Rp3.200/kg, ditambah karung/tali Rp100 dan ongkos jemput-angkut-pilah Rp500, jadi biaya total Rp3.800/kg. Bila rata-rata harga jual ke pengepul Rp5.000/kg, sisanya Rp1.200/kg atau margin 24% — di dalam rentang kartu katalog 20–40%. Ini contoh campuran yang di dalamnya ada logam bernilai; lapak yang isinya kebanyakan kardus dan plastik campur rata-ratanya akan lebih rendah, dan itu normal, bukan tanda usaha gagal.",
+        "Yang wajib kamu hitung sendiri adalah selisih bersih per jenis: harga pengepul jenis itu, dikurangi harga belimu, dikurangi ongkos per kilo. Jenis yang selisih bersihnya negatif atau sangat tipis jangan dibeli dulu, seberapa pun banyak warga yang menawarkannya — kecuali kamu punya alasan jelas, misalnya menarik pemasok yang juga membawa jenis bernilai."
+       ]
+      }
+     ]
+    },
+    {
+     "title": "Bab 2 — Lapak, Timbangan & Modal Tunai: Lahan: cukup, bisa dimasuki kendaraan, tidak mengganggu tetangga",
+     "subtitle": "Lokasi, bak pilah, keamanan stok, dan uang beli harian",
+     "summary": "Lapak awal tidak harus besar, tapi harus punya empat area yang tidak saling menabrak: area terima dan timbang di depan, area pilah, area simpan per jenis, dan jalan kendaraan angkut masuk-keluar. Kardus dan kertas butuh atap atau terpal; besi dan logam bernilai butuh tempat terkunci. Patokan kasar lapak awal yang masih nyaman bekerja adalah lahan puluhan sampai ±200 m² — di bawah itu, stok cepat menumpuk dan memilah jadi sulit; jauh di atas itu, sewanya biasanya memakan selisih harga.",
+     "documents": [
+      "catatan-modal-tunai-rosok",
+      "sop-simpan-keselamatan-lapak"
+     ],
+     "preview": [
+      {
+       "heading": "Lahan: cukup, bisa dimasuki kendaraan, tidak mengganggu tetangga",
+       "paragraphs": [
+        "Lapak awal tidak harus besar, tapi harus punya empat area yang tidak saling menabrak: area terima dan timbang di depan, area pilah, area simpan per jenis, dan jalan kendaraan angkut masuk-keluar. Kardus dan kertas butuh atap atau terpal; besi dan logam bernilai butuh tempat terkunci. Patokan kasar lapak awal yang masih nyaman bekerja adalah lahan puluhan sampai ±200 m² — di bawah itu, stok cepat menumpuk dan memilah jadi sulit; jauh di atas itu, sewanya biasanya memakan selisih harga.",
+        "Harga sewa lahan sangat tergantung daerah dan posisi jalan, jadi panduan ini tidak memberi angka sewa patokan. Yang bisa kamu pegang: bandingkan minimal tiga calon lahan, dan hitung sewa per bulan terhadap biaya tetapmu. Pada contoh hitungan panduan ini biaya tetap Rp1.500.000/bulan — sewa yang jauh di atas separuh angka itu membuat titik impas naik tajam, kecuali volume kilomu memang besar."
+       ]
+      },
+      {
+       "heading": "Alat awal yang wajib, yang bisa menyusul",
+       "paragraphs": [
+        "Alat penentu kepercayaan adalah timbangan. Timbangan duduk atau gantung yang akurat dan bisa dilihat penjual lebih penting daripada kendaraan sendiri. Sesudah itu: bak dan karung pilah berlabel, terpal, magnet untuk memisahkan besi dari logam lain, alat potong dasar, sarung tangan dan sepatu kerja, serta papan harga.",
+        "Kendaraan jemput bisa mulai dari gerobak, motor roda tiga, atau pikap sewaan per trip. Membeli kendaraan di awal sering mengunci modal yang seharusnya berputar untuk membeli barang — padahal baranglah yang menghasilkan selisih harga."
+       ]
+      }
+     ]
+    },
+    {
+     "title": "Bab 3 — Lapak, Timbangan & Modal Tunai: Modal awal dan modal berputar itu beda kantong",
+     "subtitle": "Lokasi, bak pilah, keamanan stok, dan uang beli harian",
+     "summary": "Kartu katalog menyebut modal Rp5–15 juta, dengan contoh hitungan Rp10 juta. Contoh alokasi Rp10 juta itu bisa terlihat seperti ini: modal tunai untuk membeli barang Rp5 juta, timbangan ±Rp1,2 juta, bak/karung/terpal ±Rp800 ribu, alat potong, magnet, dan APD ±Rp700 ribu, papan harga, nota, dan rak ±Rp500 ribu, uang muka/deposit lahan ±Rp1,3 juta, dan cadangan ±Rp500 ribu. Ini alokasi contoh supaya totalnya terlihat, bukan daftar harga pasar — harga alat dan lahan di daerahmu bisa beda, susun ulang dari surveimu.",
+     "documents": [
+      "catatan-modal-tunai-rosok",
+      "sop-simpan-keselamatan-lapak"
+     ],
+     "preview": null
+    },
+    {
+     "title": "Bab 4 — Sumber Barang & Jemput Bola",
+     "subtitle": "Warga, bengkel, warung, dan rute jemput yang terjadwal",
+     "summary": "Barang tidak datang sendiri: pemasok tetap seperti bengkel, warung, kantor, dan warga yang rutin bersih-bersih adalah sumber volume. Bab ini memetakan sumber barang di sekitar lapak, menyusun rute dan jadwal jemput, serta cara menjaga pemasok tetap menjual ke lapakmu.",
+     "documents": [
+      "script-wa-rosok",
+      "formulir-nasabah-bank-sampah"
+     ],
+     "preview": null
+    },
+    {
+     "title": "Bab 5 — Pilah & Nilai per Jenis",
+     "subtitle": "Grade besi, plastik, kardus, dan logam yang menentukan harga",
+     "summary": "Barang campuran dihargai murah; barang terpilah bersih dihargai jauh lebih baik. Bab ini membahas cara memilah dan menilai tiap jenis — termasuk kontaminasi yang menurunkan harga, barang yang harus ditolak, dan pemadatan sederhana yang menghemat ongkos angkut.",
+     "documents": [
+      "standar-pilah-rosok"
+     ],
+     "preview": null
+    },
+    {
+     "title": "Bab 6 — Timbang Transparan & Catatan Masuk",
+     "subtitle": "Kalibrasi timbangan, nota beli, dan asal barang",
+     "summary": "Kepercayaan penjual dibangun di timbangan: berat yang terlihat, harga per kilo yang jelas, dan nota yang rapi. Bab ini mengatur cara menimbang di depan penjual, mencatat barang masuk di aplikasi Rosok, dan menanyakan asal barang yang mencurigakan sebelum dibeli.",
+     "documents": [
+      "sop-terima-timbang-rosok",
+      "papan-harga-beli-rosok"
+     ],
+     "preview": null
+    },
+    {
+     "title": "Bab 7 — Simpan, Padatkan & Jual ke Pengepul",
+     "subtitle": "Stok maksimum, ongkos angkut, dan timing harga",
+     "summary": "Stok yang menumpuk terlalu lama mengunci modal dan berisiko turun harga. Bab ini mengatur batas stok per jenis sebelum diangkut, cara memadatkan dan memuat barang, negosiasi dengan pengepul, serta membaca kapan menjual sekarang lebih baik daripada menunggu harga naik.",
+     "documents": [
+      "sop-simpan-keselamatan-lapak",
+      "formulir-jual-pengepul"
+     ],
+     "preview": null
+    },
+    {
+     "title": "Bab 8 — Kas, Risiko, Keamanan & SDM Lapak: Kas harian: modal berputar harus bisa dihitung tiap tutup lapak",
+     "subtitle": "Modal berputar, barang curian, APD, dan mengelola pekerja lapak",
+     "summary": "Setiap akhir hari, tiga angka harus nyambung: modal tunai awal, total keluar untuk membeli barang dan ongkos, dan sisa modal tunai akhir. Penjualan ke pengepul yang masuk hari itu dicatat terpisah sebagai modal yang kembali, bukan dicampur ke uang pribadi pemilik.",
+     "documents": [
+      "catatan-modal-tunai-rosok",
+      "uraian-tugas-rosok",
+      "jadwal-upah-rosok",
+      "pelatihan-penilaian-serah-terima-rosok"
+     ],
+     "preview": null
+    },
+    {
+     "title": "Bab 9 — Kas, Risiko, Keamanan & SDM Lapak: Manajemen SDM: orang lapak menentukan grade dan keselamatan",
+     "subtitle": "Modal berputar, barang curian, APD, dan mengelola pekerja lapak",
+     "summary": "Nilai barang rosok ditentukan tangan yang memilah dan kejujuran yang menimbang. Pembagian perannya ditulis memakai dokumen Uraian Tugas & Pembagian Peran Agen Rosok & Bank Sampah:",
+     "documents": [
+      "catatan-modal-tunai-rosok",
+      "uraian-tugas-rosok",
+      "jadwal-upah-rosok",
+      "pelatihan-penilaian-serah-terima-rosok"
+     ],
+     "preview": null
+    },
+    {
+     "title": "Bab 10 — Target 90 Hari & Naik Kelas",
+     "subtitle": "Kilo per hari, margin per kilo, dan pemasok tetap",
+     "summary": "Tiga bulan pertama membuktikan volume dan selisih harga cukup menghidupi lapak. Bab penutup ini menyusun target kilo per hari, membaca margin per kilo per jenis, dan patokan data untuk naik kelas: kendaraan sendiri, lapak lebih besar, atau langsung menjual ke pabrik.",
+     "documents": [
+      "formulir-jual-pengepul",
+      "formulir-nasabah-bank-sampah",
+      "sop-kalibrasi-timbangan-dan-dokumentasi-muatan"
+     ],
+     "preview": null
+    }
+   ],
+   "templates": [
+    {
+     "id": "sop-terima-timbang-rosok",
+     "title": "SOP Terima & Timbang Barang Rosok",
+     "purpose": "Setiap barang yang dibeli dari warga tertimbang, terkategori, dan terbayar dengan harga yang jelas di depan penjual. Dokumen ini alat kerja Bab Timbang Transparan & Catatan Masuk.",
+     "category": "SOP penerimaan"
+    },
+    {
+     "id": "standar-pilah-rosok",
+     "title": "Standar Pilah Rosok per Kategori",
+     "purpose": "Pilahan yang rapi menentukan harga jual ke pengepul: kategori tercampur menurunkan nilai seluruh karung. Dokumen ini alat kerja Bab Pilah & Nilai per Jenis.",
+     "category": "Standar pilah"
+    },
+    {
+     "id": "papan-harga-beli-rosok",
+     "title": "Papan Harga Beli Harian Rosok",
+     "purpose": "Harga beli per kilo yang terpampang dan diperbarui mengikuti harga pengepul, supaya penjual percaya dan margin lapak terjaga. Dokumen ini alat kerja Bab Peta Barang & Harga Pengepul dan Bab Timbang Transparan.",
+     "category": "Dokumen harga"
+    },
+    {
+     "id": "catatan-modal-tunai-rosok",
+     "title": "Catatan Modal Tunai & Pembelian Harian",
+     "purpose": "Modal tunai lapak terpantau: berapa keluar untuk beli barang, berapa kembali dari penjualan ke pengepul, dan berapa sisa untuk besok. Dokumen ini alat kerja Bab Lapak, Timbangan & Modal Tunai dan Bab Kas, Risiko, Keamanan & SDM Lapak.",
+     "category": "Dokumen modal"
+    },
+    {
+     "id": "sop-simpan-keselamatan-lapak",
+     "title": "SOP Simpan Barang & Keselamatan Lapak",
+     "purpose": "Lapak rapi, aman untuk pekerja dan penjual, dan stok terlindung dari hujan serta pencurian. Dokumen ini alat kerja Bab Lapak, Timbangan & Modal Tunai dan Bab Simpan, Padatkan & Jual ke Pengepul.",
+     "category": "SOP lapak"
+    },
+    {
+     "id": "formulir-jual-pengepul",
+     "title": "Formulir Jual ke Pengepul & Selisih Timbangan",
+     "purpose": "Penjualan stok ke pengepul tercatat per kategori dan harga, dan selisih timbangan lapak vs pengepul bisa dievaluasi. Dokumen ini alat kerja Bab Simpan, Padatkan & Jual ke Pengepul dan Bab Target 90 Hari.",
+     "category": "Formulir"
+    },
+    {
+     "id": "formulir-nasabah-bank-sampah",
+     "title": "Formulir Nasabah Bank Sampah",
+     "purpose": "Warga yang menabung sampah tercatat saldo kilo dan rupiahnya, sehingga bank sampah berjalan transparan seperti tabungan. Dokumen ini alat kerja Bab Sumber Barang & Jemput Bola dan Bab Target 90 Hari.",
+     "category": "Formulir"
+    },
+    {
+     "id": "script-wa-rosok",
+     "title": "Script WhatsApp Jemput Rosok, Harga & Komplain Timbangan",
+     "purpose": "Contoh pesan untuk menawarkan penjemputan ke bengkel/warung/warga, mengumumkan harga, dan merespons selisih timbangan. Dokumen ini alat kerja Bab Sumber Barang & Jemput Bola.",
+     "category": "Script WhatsApp"
+    },
+    {
+     "id": "uraian-tugas-rosok",
+     "title": "Uraian Tugas & Pembagian Peran Agen Rosok & Bank Sampah",
+     "purpose": "Pembagian peran lapak yang jelas: siapa menentukan harga, siapa memilah, siapa menjemput, dan siapa mencatat nasabah. Dokumen ini alat kerja Bab Kas, Risiko, Keamanan & SDM Lapak.",
+     "category": "SDM lapak"
+    },
+    {
+     "id": "jadwal-upah-rosok",
+     "title": "Jadwal Kerja, Upah & Bonus Agen Rosok & Bank Sampah",
+     "purpose": "Jadwal, dasar upah, dan bonus pekerja lapak yang tertulis dan nyambung ke hitungan usaha, bukan sekadar kesepakatan lisan. Dokumen ini alat kerja Bab Kas, Risiko, Keamanan & SDM Lapak.",
+     "category": "SDM lapak"
+    },
+    {
+     "id": "pelatihan-penilaian-serah-terima-rosok",
+     "title": "Checklist Pelatihan, Penilaian & Serah Terima Agen Rosok & Bank Sampah",
+     "purpose": "Pekerja baru dilatih sampai bisa bekerja aman dan jujur di timbangan, dinilai dari ukuran nyata, dan serah terima rapi bila berhenti. Dokumen ini alat kerja Bab Kas, Risiko, Keamanan & SDM Lapak.",
+     "category": "SDM lapak"
+    },
+    {
+     "id": "sop-kalibrasi-timbangan-dan-dokumentasi-muatan",
+     "title": "SOP Kalibrasi Timbangan dan Dokumentasi Muatan {{nama_usaha}}",
+     "purpose": "Menjaga kalibrasi timbangan dan dokumentasi muatan tetap aman, tercatat, dan bisa dicek ulang pada Agen Rosok & Bank Sampah.",
+     "category": "Operasional"
+    }
+   ]
   },
   {
    "key": "IB-AYAM-GEPREK-RUMAHAN",
@@ -10168,6 +11587,848 @@
      "title": "SOP Perawatan Berkala Kendaraan {{nama_usaha}}",
      "purpose": "Kendaraan terawat terjadwal, bukan menunggu rusak.",
      "category": "Operasional"
+    }
+   ]
+  },
+  {
+   "key": "IB-DEKORASI-BALON-ULTAH-AQIQAH",
+   "catalogSlug": "dekorasi-balon-ultah-aqiqah",
+   "slug": "dekorasi-balon-ultah-aqiqah",
+   "name": "Dekorasi Balon Ulang Tahun & Aqiqah Rumahan",
+   "category": "Kreatif/Hadiah",
+   "place": "Dari rumah, pasang di rumah pelanggan radius dekat",
+   "description": "Dekorasi Balon Ulang Tahun & Aqiqah Rumahan adalah blueprint jasa dekorasi dari rumah: kamu datang ke rumah pelanggan membawa rangka backdrop, kain, rangkaian balon, tulisan nama, dan hiasan meja kue sederhana, lalu memasang dan membongkarnya sesudah acara. Materi berjalan urut dari riset harga paket di daerahmu, modal alat dan stok warna balon, hitungan HPP dan uang muka, desain tema ulang tahun dan aqiqah, persiapan dan pemasangan di lokasi, keamanan balon untuk anak, sampai jualan lewat WhatsApp dan Instagram dengan portofolio foto yang izinnya jelas. Contoh hitungannya memakai modal Rp750 ribu–1,5 juta, paket standar contoh Rp750.000, dan HPP contoh Rp350.000 per paket, lengkap dengan checklist, worksheet, kalkulator, dan dokumen SOP khas dekorasi balon. Semua angka adalah contoh dari riset dan wajib dicek ulang dengan harga bahan, transport, dan upah bantu di daerah masing-masing.",
+   "bundleApp": null,
+   "waktuMulai": "5–10 hari",
+   "chapterCount": 7,
+   "documentCount": 9,
+   "modalLabel": "Rp750rb–1,5jt",
+   "modalMin": 750000,
+   "modalMax": 1500000,
+   "margin": "45–60%",
+   "bep": "±5 paket/bulan",
+   "bepLabel": "BEP + gaji pemilik contoh",
+   "balikModal": "1–3 bulan",
+   "pelanggan": "Orang tua anak ulang tahun, keluarga aqiqah dan tasyakuran sekitar",
+   "produkInti": null,
+   "kanal": "WhatsApp, Instagram, dan rekomendasi tetangga",
+   "risiko": null,
+   "alat": [],
+   "bahan": [],
+   "calc": {
+    "lain": 100000,
+    "bahan": 180000,
+    "harga": 750000,
+    "modal": 1000000,
+    "satuan": "paket dekorasi standar",
+    "kemasan": 70000,
+    "targetHari": 0.25,
+    "tetapBulan": 200000
+   },
+   "imageUrl": "https://res.cloudinary.com/khljyz4o/image/upload/v1797384833/idebisnis/dekorasi-balon-ultah-aqiqah-blueprint-usaha.webp",
+   "imageAlt": "Foto Dekorasi Balon Ulang Tahun & Aqiqah Rumahan — blueprint usaha kreatif/hadiah Ide Bisnis KasirSolo",
+   "featured": false,
+   "featuredOrder": null,
+   "orderIndex": 44,
+   "packages": {
+    "blueprint": {
+     "label": "Blueprint Saja",
+     "price": 15000,
+     "priceBefore": null
+    },
+    "blueprint_app": {
+     "label": "Blueprint + Aplikasi",
+     "price": null,
+     "priceBefore": null
+    },
+    "blueprint_template": {
+     "label": "Blueprint + Template SOP",
+     "price": 25000,
+     "priceBefore": null
+    },
+    "blueprint_app_template": {
+     "label": "Blueprint + Template SOP",
+     "price": 25000,
+     "priceBefore": null
+    }
+   },
+   "seo": {
+    "faq": [
+     {
+      "a": "Contoh estimasi Rp750 ribu–1,5 juta untuk pompa elektrik, rangka backdrop, kain, dan stok balon warna inti, dengan modal contoh hitungan Rp1.000.000 memakai motor dan HP yang sudah ada. Cek ulang harga alat di daerah masing-masing.",
+      "q": "Berapa modal contoh usaha dekorasi balon rumahan?"
+     },
+     {
+      "a": "Contoh paket standar backdrop 2 meter dengan rangkaian balon dan tulisan nama dijual Rp750.000, HPP contoh Rp350.000, margin kotor contoh Rp400.000 atau 53,3% sebelum biaya tetap, gaji pemilik, dan pembatalan.",
+      "q": "Berapa harga dan HPP contoh paket dekorasi standar?"
+     },
+     {
+      "a": "7 bab materi dari riset paket sampai jadwal akhir pekan dan evaluasi, dilengkapi checklist, worksheet, kalkulator HPP, dan 9 dokumen SOP khas dekorasi balon ulang tahun dan aqiqah.",
+      "q": "Apa isi blueprint dekorasi balon ini?"
+     }
+    ],
+    "title": "Dekorasi Balon Ulang Tahun & Aqiqah Rumahan — Modal, HPP & SOP | Ide Bisnis KasirSolo",
+    "keywords": [
+     "usaha dekorasi balon rumahan",
+     "jasa dekorasi ulang tahun anak",
+     "dekorasi aqiqah balon",
+     "modal usaha dekorasi balon",
+     "hpp paket dekorasi balon"
+    ],
+    "description": "Blueprint jasa dekorasi balon ulang tahun dan aqiqah dari rumah, modal contoh Rp750rb–1,5jt: riset paket, stok warna, HPP paket standar, pasang-bongkar, keamanan balon anak. 7 bab + 9 SOP."
+   },
+   "chapters": [
+    {
+     "title": "Bab 1 — Riset pasar, paket, dan portofolio awal",
+     "subtitle": "Lihat harga jasa pasang di daerahmu, bukan harga paket balon kiriman",
+     "summary": "Bedakan harga paket balon siap kirim untuk dipasang sendiri dengan harga jasa datang, pasang, dan bongkar, lalu buat contoh karya pertama untuk portofolio.",
+     "documents": [
+      "sop-riset-harga-paket",
+      "sop-foto-portofolio-izin"
+     ],
+     "preview": [
+      {
+       "heading": "Bedakan paket kiriman dan jasa pasang",
+       "paragraphs": [
+        "Di marketplace banyak paket balon dan backdrop kiriman seharga puluhan sampai ratusan ribu rupiah. Itu harga bahan untuk dipasang sendiri oleh pembeli, bukan harga jasamu. Jasa dekorasi yang datang membawa rangka, memasang rangkaian balon, menata meja kue, lalu membongkar sesudah acara dijual jauh di atas harga bahannya, karena yang dibayar pelanggan adalah hasil jadi, waktu, transport, dan kerapian.",
+        "Catat harga jasa pasang di kotamu: tanya atau lihat daftar harga vendor dekorasi ulang tahun dan aqiqah di Instagram, WhatsApp, dan Google Maps. Tulis isi paketnya satu per satu, misalnya lebar backdrop, jumlah balon, ada tulisan nama atau tidak, termasuk transport berapa kilometer, dan bongkar atau ditinggal. Harga tanpa isi paket tidak bisa dibandingkan.",
+        "Biar tidak salah banding, cek pasar lagi sebelum menentukan harga. Contoh cek 16 Desember 2026: vendor Jabodetabek Ailendream memasang Balloon Backdrop untuk aqiqah/ulang tahun mulai Rp1.350.000 untuk ukuran 2×1,5 meter dan Rp1.900.000 untuk 2×2 meter, itu pun belum termasuk transport; sementara JualBalonGate Surabaya menyebut dekorasi ulang tahun sederhana di kisaran Rp500.000–1.500.000. Artinya paket contoh Rp750.000 di blueprint ini ada di ujung bawah kisaran jasa sederhana — cocok untuk usaha rumahan radius dekat dengan backdrop kain dan rangka sendiri, bukan untuk disamakan dengan vendor kota besar yang membawa properti premium. Kalau daerahmu ternyata pasaran jasanya sudah di atas itu, naikkan harga paketmu mengikuti isi dan jaraknya, jangan memaksa murah sampai transport dan upah bantu tidak tertutup."
+       ]
+      },
+      {
+       "heading": "Tentukan paket standar yang sanggup kamu kerjakan",
+       "paragraphs": [
+        "Untuk mulai, cukup satu paket standar yang jelas batasnya. Contoh di blueprint ini: backdrop kain lebar sekitar 2 meter dengan rangka sendiri, rangkaian balon 80–100 butir dua sampai tiga warna, tulisan nama dan usia atau nama bayi, taplak dan hiasan meja kue sederhana, pasang dan bongkar di radius dekat dari rumah. Paket yang batasnya jelas membuat hitungan bahan dan waktu tidak melebar.",
+        "Tulis juga yang tidak termasuk, misalnya kue, kursi tamu, tenda, sound, fotografer, dan balon helium. Tambahan di luar paket dihargai terpisah sejak awal. Pelanggan rumahan biasanya lebih tenang dengan paket yang isinya tertulis rapi daripada harga murah yang ternyata banyak tambahannya."
+       ]
+      },
+      {
+       "heading": "Buat portofolio sebelum menerima pesanan berbayar",
+       "paragraphs": [
+        "Pasang contoh dekorasi di rumah sendiri atau rumah keluarga: satu tema ulang tahun anak dan satu tema aqiqah. Foto dari depan, dari samping, dan detail tulisan nama pada jam cahaya bagus. Catat berapa lama memasangnya dan berapa balon yang pecah atau kurang, karena catatan itu bahan hitunganmu nanti.",
+        "Jangan memakai foto karya vendor lain seolah karyamu. Kalau memakai foto acara pelanggan, minta izin orang tua dulu, apalagi bila ada wajah anak. Portofolio jujur dengan dua contoh rapi lebih meyakinkan daripada galeri ramai yang bukan hasil tanganmu."
+       ]
+      }
+     ]
+    },
+    {
+     "title": "Bab 2 — Modal alat dan stok warna balon",
+     "subtitle": "Pompa, rangka, dan warna inti dulu; jangan borong semua warna",
+     "summary": "Pilih alat yang dipakai berulang dan stok warna yang paling sering diminta, supaya modal awal tidak habis untuk barang yang jarang keluar.",
+     "documents": [
+      "sop-stok-balon-warna"
+     ],
+     "preview": [
+      {
+       "heading": "Alat yang dipakai berulang",
+       "paragraphs": [
+        "Alat inti usaha ini sederhana: pompa balon elektrik dua corong, pompa tangan cadangan, rangka backdrop besi atau pipa yang bisa dibongkar, kain backdrop dua warna netral, tangga lipat kecil, gunting, lem titik, strip rangkaian balon, senar, lakban kertas, dan kotak penyimpanan. Pompa elektrik membuat 80–100 balon selesai jauh lebih cepat dan ukuran balon lebih seragam daripada ditiup mulut, yang juga tidak dianjurkan untuk kebersihan dan kesehatan.",
+        "Contoh modal di blueprint ini Rp750 ribu–1,5 juta dengan modal contoh hitungan Rp1.000.000, memakai motor dan HP yang sudah ada. Rangka dan pompa adalah belanja terbesar; kain, lampu tumblr, dan hiasan meja bisa ditambah bertahap dari hasil pesanan. Jangan membeli rangka besar atau properti tema mahal sebelum ada pesanan yang memintanya."
+       ]
+      },
+      {
+       "heading": "Stok warna inti dan cara menyimpannya",
+       "paragraphs": [
+        "Balon lateks adalah bahan habis pakai dan warnanya menentukan tema. Mulai dari warna yang paling sering diminta: putih, krem, pink muda, biru muda, emas atau chrome secukupnya, dan satu warna cerah untuk ulang tahun anak. Simpan per warna dalam kotak atau kantong berlabel, jauh dari panas dan sinar matahari langsung, karena lateks cepat kusam dan rapuh bila disimpan panas.",
+        "Catat stok masuk dan keluar per pesanan, termasuk balon pecah saat dipompa. Balon sisa dari satu acara yang sudah ditiup tidak dijual lagi sebagai baru. Stok yang rapi mencegah kamu membeli warna yang sama berulang kali sementara warna yang dibutuhkan justru kosong saat akhir pekan.",
+        "Pos balon contoh Rp90.000 untuk 80–100 butir masih masuk akal bila kamu membeli per pak, bukan eceran per butir. Contoh cek Tokopedia 16 Desember 2026: balon latex metalik/chrome 12 inci isi 100 banyak di kisaran Rp33.999–49.900 per pak, rata-rata pasaran tercatat Rp43.099. Jadi dua sampai tiga pak warna inti plus sedikit foil sederhana bisa tetap di sekitar pos contoh, asal warna chrome/emas tidak dipakai untuk semua balon. Tulis harga per pak dan tanggal belinya di catatan stok; bila harga pak naik atau pelanggan minta foil karakter banyak, hitung ulang pos bahannya sebelum menyanggupi, karena foil khusus harganya per pcs, bukan per pak."
+       ]
+      },
+      {
+       "heading": "Kain, tulisan nama, dan properti sewa pakai",
+       "paragraphs": [
+        "Kain backdrop, taplak, dan sarung meja adalah barang pakai ulang: cuci dan setrika sesudah acara, periksa noda dan robek sebelum disimpan. Tulisan nama bisa dari karton tebal, kertas jasmine, atau cetak banner kecil sesuai paket; sepakati ejaan nama dengan pelanggan secara tertulis supaya tidak salah cetak.",
+        "Properti seperti meja kue kecil, stand kue, dan lampu bisa kamu miliki bertahap. Untuk tema khusus yang jarang diminta, lebih aman menyewa atau meminta pelanggan menyediakan daripada membeli lalu menumpuk di rumah. Setiap barang pakai ulang yang rusak atau hilang di lokasi harus ada aturan gantinya sejak pemesanan."
+       ]
+      }
+     ]
+    },
+    {
+     "title": "Bab 3 — Hitung HPP, harga paket, dan uang muka",
+     "subtitle": "Harga paket harus menutup bahan, transport, tenaga bantu, dan waktumu",
+     "summary": "Hitung biaya satu paket standar dengan angka contoh yang konsisten, lalu atur uang muka, pelunasan, dan aturan pembatalan secara tertulis.",
+     "documents": [
+      "sop-hitung-hpp-paket",
+      "sop-booking-dp-pembatalan"
+     ],
+     "preview": null
+    },
+    {
+     "title": "Bab 4 — Desain tema ulang tahun dan aqiqah",
+     "subtitle": "Warna, tulisan, dan susunan disepakati tertulis sebelum hari acara",
+     "summary": "Gali kebutuhan pelanggan dengan pertanyaan yang rapi, lalu kunci tema, warna, ejaan nama, dan ukuran tempat sebelum membeli bahan.",
+     "documents": [
+      "sop-brief-tema-pelanggan",
+      "sop-stok-balon-warna"
+     ],
+     "preview": null
+    },
+    {
+     "title": "Bab 5 — Persiapan, transport, dan pasang di lokasi",
+     "subtitle": "Datang dengan jadwal, izin tempat jelas, dan waktu pasang yang cukup",
+     "summary": "Atur urutan kerja dari H-1 sampai bongkar: siapkan bahan, jaga balon selama perjalanan, pasang dengan rapi, dan hormati aturan tempat acara.",
+     "documents": [
+      "sop-persiapan-pasang-bongkar",
+      "sop-brief-tema-pelanggan"
+     ],
+     "preview": null
+    },
+    {
+     "title": "Bab 6 — Keamanan balon, anak, dan helium",
+     "subtitle": "Dekorasi untuk anak harus aman sejak dipasang sampai dibongkar",
+     "summary": "Jaga balon pecah, alergi lateks, tali, dan helium dengan aturan sederhana yang disampaikan juga ke pelanggan.",
+     "documents": [
+      "sop-keamanan-balon-anak",
+      "sop-persiapan-pasang-bongkar"
+     ],
+     "preview": null
+    },
+    {
+     "title": "Bab 7 — Jualan, jadwal akhir pekan, dan evaluasi",
+     "subtitle": "Portofolio rapi, balasan cepat, dan catatan jadwal yang tidak bentrok",
+     "summary": "Jual lewat WhatsApp dan Instagram dengan katalog paket yang jelas, atur tanggal akhir pekan, dan evaluasi tiap pesanan supaya harga dan stok makin tepat.",
+     "documents": [
+      "sop-foto-portofolio-izin",
+      "sop-catatan-jadwal-keuangan",
+      "sop-booking-dp-pembatalan"
+     ],
+     "preview": null
+    }
+   ],
+   "templates": [
+    {
+     "id": "sop-riset-harga-paket",
+     "title": "SOP Riset Harga Paket Dekorasi Balon",
+     "purpose": "Menentukan isi dan harga paket standar dari harga jasa pasang di daerah sendiri.",
+     "category": "Pemasaran"
+    },
+    {
+     "id": "sop-stok-balon-warna",
+     "title": "SOP Stok Balon dan Warna",
+     "purpose": "Menjaga stok balon per warna cukup untuk akhir pekan tanpa menumpuk warna yang jarang diminta.",
+     "category": "Stok"
+    },
+    {
+     "id": "sop-hitung-hpp-paket",
+     "title": "SOP Hitung HPP dan Harga Paket Dekorasi",
+     "purpose": "Menghitung biaya satu paket standar supaya harga jual menutup bahan, transport, dan tenaga bantu.",
+     "category": "Keuangan"
+    },
+    {
+     "id": "sop-brief-tema-pelanggan",
+     "title": "SOP Brief Tema dan Persetujuan Pelanggan",
+     "purpose": "Mengunci tema, warna, ejaan nama, dan ukuran tempat sebelum bahan dibeli.",
+     "category": "Pelayanan"
+    },
+    {
+     "id": "sop-booking-dp-pembatalan",
+     "title": "SOP Booking, Uang Muka, dan Pembatalan",
+     "purpose": "Mengunci tanggal akhir pekan dan melindungi bahan yang sudah dibeli dengan aturan yang jelas.",
+     "category": "Pelayanan"
+    },
+    {
+     "id": "sop-persiapan-pasang-bongkar",
+     "title": "SOP Persiapan, Pasang, dan Bongkar di Lokasi",
+     "purpose": "Memasang dekorasi tepat waktu, rapi, dan meninggalkan ruangan bersih seperti semula.",
+     "category": "Operasional"
+    },
+    {
+     "id": "sop-keamanan-balon-anak",
+     "title": "SOP Keamanan Balon untuk Anak",
+     "purpose": "Mencegah risiko balon pecah, alergi lateks, tali, dan helium pada acara anak dan bayi.",
+     "category": "Keamanan"
+    },
+    {
+     "id": "sop-foto-portofolio-izin",
+     "title": "SOP Foto Portofolio dan Izin Pelanggan",
+     "purpose": "Membangun portofolio jujur dari karya sendiri dengan izin foto yang jelas.",
+     "category": "Pemasaran"
+    },
+    {
+     "id": "sop-catatan-jadwal-keuangan",
+     "title": "SOP Catatan Jadwal dan Keuangan Pesanan",
+     "purpose": "Menjaga jadwal akhir pekan tidak bentrok dan uang usaha tercatat terpisah.",
+     "category": "Keuangan"
+    }
+   ]
+  },
+  {
+   "key": "IB-ABON-AYAM-KEMASAN-RUMAHAN",
+   "catalogSlug": "abon-ayam-kemasan-rumahan",
+   "slug": "abon-ayam-kemasan-rumahan",
+   "name": "Abon Ayam Kemasan Rumahan",
+   "category": "Kuliner Kemasan",
+   "place": "Dari dapur rumah",
+   "description": "Abon ayam kemasan rumahan cocok untuk kamu yang ingin jualan lauk kering dari dapur rumah: ayam direbus, disuwir, dibumbui, lalu disangrai sampai kering dan dikemas pouch 100 gram untuk titip di warung, toko oleh-oleh, dan PO WhatsApp. Blueprint ini memandu dari riset rasa dan harga, memilih ayam segar, menghitung rendemen karena ayam menyusut banyak saat jadi abon, sampai HPP, label tanggal, dan izin pangan kemasan. Ada contoh hitungan modal, margin, dan BEP yang bisa kamu ganti dengan harga bahan di daerahmu, plus script titip jual dan PO. Semua angka adalah contoh untuk dihitung ulang, bukan janji hasil. Kamu tetap perlu menguji rasa, kekeringan, dan daya simpan batch sendiri sebelum menjual lebih banyak, dan mengecek aturan izin setempat.",
+   "bundleApp": null,
+   "waktuMulai": "7–14 hari",
+   "chapterCount": 8,
+   "documentCount": 11,
+   "modalLabel": "Rp750rb–2jt",
+   "modalMin": 750000,
+   "modalMax": 2000000,
+   "margin": "30–40%",
+   "bep": "±7 pouch/hari",
+   "bepLabel": "BEP + gaji pemilik contoh",
+   "balikModal": "1–3 bulan",
+   "pelanggan": "Keluarga, pekerja, pembeli oleh-oleh, dan pemesan online",
+   "produkInti": null,
+   "kanal": "Titip warung/toko oleh-oleh, PO WhatsApp, dan marketplace",
+   "risiko": null,
+   "alat": [],
+   "bahan": [],
+   "calc": {
+    "lain": 1500,
+    "bahan": 19000,
+    "harga": 35000,
+    "modal": 1250000,
+    "satuan": "pouch 100 gram",
+    "kemasan": 2500,
+    "targetHari": 10,
+    "tetapBulan": 400000
+   },
+   "imageUrl": "https://res.cloudinary.com/khljyz4o/image/upload/v1797384837/idebisnis/abon-ayam-kemasan-rumahan-blueprint-usaha.webp",
+   "imageAlt": "Foto Abon Ayam Kemasan Rumahan — blueprint usaha kuliner kemasan Ide Bisnis KasirSolo",
+   "featured": false,
+   "featuredOrder": null,
+   "orderIndex": 45,
+   "packages": {
+    "blueprint": {
+     "label": "Blueprint Saja",
+     "price": 15000,
+     "priceBefore": null
+    },
+    "blueprint_app": {
+     "label": "Blueprint + Aplikasi",
+     "price": null,
+     "priceBefore": null
+    },
+    "blueprint_template": {
+     "label": "Blueprint + Template SOP",
+     "price": 25000,
+     "priceBefore": null
+    },
+    "blueprint_app_template": {
+     "label": "Blueprint + Template SOP",
+     "price": 25000,
+     "priceBefore": null
+    }
+   },
+   "seo": {
+    "faq": [
+     {
+      "a": "Contoh estimasi Rp750 ribu–Rp2 juta dengan modal contoh hitungan Rp1.250.000, memakai dapur dan kompor rumah yang sudah ada. Cek ulang harga sealer, timbangan, dan bahan di daerah masing-masing.",
+      "q": "Berapa modal contoh usaha abon ayam kemasan rumahan?"
+     },
+     {
+      "a": "Contoh pouch 100 gram dijual Rp35.000 dengan HPP contoh Rp23.000 dari rendemen contoh 400 gram abon per 1 kg fillet ayam, margin kotor contoh Rp12.000 atau 34,3% sebelum biaya tetap, gaji pemilik, bagian titip, dan fee platform.",
+      "q": "Berapa HPP dan harga jual contoh pouch 100 gram?"
+     },
+     {
+      "a": "8 bab materi dari riset harga sampai evaluasi batch, dilengkapi checklist, worksheet, kalkulator HPP, dan 11 dokumen SOP khas abon ayam kemasan.",
+      "q": "Apa isi blueprint abon ayam kemasan rumahan?"
+     }
+    ],
+    "title": "Abon Ayam Kemasan Rumahan — Modal, HPP & SOP | Ide Bisnis KasirSolo",
+    "keywords": [
+     "usaha abon ayam rumahan",
+     "modal usaha abon ayam",
+     "hpp abon ayam 100 gram",
+     "rendemen abon ayam",
+     "sop abon ayam kemasan"
+    ],
+    "description": "Blueprint abon ayam kemasan rumahan modal contoh Rp750rb–2jt: rendemen ayam, HPP pouch 100 gram, sangrai kering, label tanggal, izin PIRT. 8 bab + 11 SOP."
+   },
+   "chapters": [
+    {
+     "title": "Bab 1 — Riset rasa, harga, dan tempat jual",
+     "subtitle": "Kenali pembeli sebelum menyangrai batch besar",
+     "summary": "Cek harga abon 100 gram, rasa yang dicari, dan tempat titip atau kanal online di sekitarmu supaya ukuran pouch dan harga tidak asal tebak.",
+     "documents": [
+      "sop-riset-harga-rasa-abon",
+      "sop-titip-po-whatsapp-abon"
+     ],
+     "preview": [
+      {
+       "heading": "Lihat harga abon kemasan di sekitar dan online",
+       "paragraphs": [
+        "Jalan ke warung, toko oleh-oleh, minimarket lokal, dan cek marketplace. Catat berat isi, harga, rasa original atau pedas, kemasan pouch atau toples, dan ada tidaknya nomor izin serta tanggal kedaluwarsa di label. Dari catatan itu kamu tahu harga yang sudah diterima pembeli, bukan harga dari daerah lain yang ongkos bahannya beda.",
+        "Sebagai gambaran awal, abon ayam 100 gram di pasaran Indonesia banyak dijual sekitar Rp26.000–Rp45.000 tergantung merek dan isi, dan ada juga yang lebih murah atau lebih mahal. Blueprint ini memakai contoh pouch 100 gram harga Rp35.000. Kalau di daerahmu harga yang laku hanya Rp28.000, hitungan HPP di Bab 4 wajib diganti mengikuti harga itu, bukan dipaksa.",
+        "Sebagai pembanding yang lebih segar, daftar harga Tokopedia yang diperbarui 16 Desember 2026 mencatat abon ayam merek Abadi kemasan 100 gram seharga Rp40.000, sedangkan contoh dalam blueprint ini memakai Rp35.000 per pouch 100 gram. Artinya, harga contohmu bukan yang paling mahal, tetapi juga bukan harga obral. Jangan langsung meniru harga merek lain karena isi daging, campuran bahan, kemasan, izin, dan ongkos kirimnya bisa berbeda. Pakai harga Rp35.000 sebagai titik uji, lalu buktikan dengan rasa, kekeringan, dan label yang rapi supaya pembeli merasa harga itu pantas."
+       ]
+      },
+      {
+       "heading": "Tanya rasa dan ukuran yang dicari",
+       "paragraphs": [
+        "Mulai dari dua rasa saja, misalnya original gurih-manis dan pedas. Terlalu banyak rasa membuat stok pouch menumpuk dan risiko abon lama tidak terjual makin besar. Tanya pemilik warung dan calon pembeli: lebih suka pouch 50 gram yang murah atau 100 gram, rasa apa yang cepat habis, dan abon biasanya untuk lauk nasi, isi roti, atau bekal.",
+        "Script bertanya ke warung: 'Bu, saya lagi uji abon ayam kemasan rumahan pouch 100 gram. Di sini abon yang biasanya cepat habis rasa apa dan harga berapa? Kalau saya titip sedikit dulu untuk uji, biasanya Ibu ambil bagian berapa per pouch dan aturan sisa atau retur bagaimana?' Catat jawabannya apa adanya, termasuk penolakan."
+       ]
+      },
+      {
+       "heading": "Sepakati aturan titip sejak awal",
+       "paragraphs": [
+        "Titip jual bukan sekadar menaruh pouch. Sepakati harga terima kamu, bagian warung, berapa pouch dititip, kapan stok dicek, siapa menanggung pouch rusak atau kedaluwarsa, dan kapan uang disetor. Tulis kesepakatan sederhana dan foto stok awal supaya tidak ada salah paham.",
+        "Untuk PO WhatsApp dan marketplace, sepakati juga batas pesan, jadwal produksi, ongkir ditanggung siapa, dan cara packing supaya pouch tidak bocor di jalan. Abon kering memang lebih mudah dikirim daripada lauk basah, tetapi pouch tetap bisa sobek dan label tetap harus terbaca."
+       ]
+      }
+     ]
+    },
+    {
+     "title": "Bab 2 — Bahan ayam, bumbu, kemasan, dan pemasok",
+     "subtitle": "Ayam segar dan bumbu konsisten menentukan rasa",
+     "summary": "Pilih bagian ayam, bumbu, minyak, dan pouch yang aman pangan, lalu kunci pemasok cadangan supaya rasa dan hitungan tidak berubah tiap batch.",
+     "documents": [
+      "sop-pilih-pemasok-ayam-abon",
+      "sop-terima-simpan-ayam-abon"
+     ],
+     "preview": [
+      {
+       "heading": "Pilih bagian ayam yang seratnya enak disuwir",
+       "paragraphs": [
+        "Dada ayam fillet tanpa tulang dan kulit paling mudah dihitung rendemennya karena tidak ada tulang yang ikut ditimbang. Paha bisa terasa lebih gurih tetapi ada lemak dan tulang yang membuat hitungan susut lebih sulit. Apa pun pilihanmu, pakai bagian yang sama untuk resep standar supaya hasil batch bisa dibandingkan.",
+        "Beli ayam segar dari penjual yang bersih, tidak berbau asam, warna daging wajar, dan tidak berlendir. Jangan memakai ayam yang sudah lama di suhu ruang atau yang riwayat simpannya tidak jelas. Ayam murah yang kualitasnya meragukan bisa membuat satu batch penuh harus dibuang."
+       ]
+      },
+      {
+       "heading": "Bumbu, santan, gula, dan minyak",
+       "paragraphs": [
+        "Bumbu dasar abon biasanya bawang merah, bawang putih, ketumbar, lengkuas, daun salam, daun jeruk, garam, dan gula. Sebagian resep memakai santan untuk gurih, sebagian tidak. Santan menambah rasa tetapi juga menambah air yang harus dikeringkan dan lemak yang bisa membuat abon lebih cepat tengik bila pengeringan kurang tuntas.",
+        "Minyak untuk menyangrai atau menggoreng harus bersih dan tidak dipakai berulang-ulang sampai gelap dan berbau. Minyak bekas yang sudah tengik akan menempel di abon dan baunya sulit hilang. Catat merek dan takaran bumbu per kilogram ayam supaya rasa tidak berubah karena ganti bahan tanpa catatan.",
+        "Harga bumbu jangan dianggap selalu kecil. Data PIHPS Bank Indonesia per 9 Desember 2026 yang dirangkum Pangan Indonesia mencatat rata-rata nasional bawang merah Rp40.200 per kg, bawang putih Rp38.150 per kg, minyak goreng Rp22.950 per kg, dan gula pasir Rp20.150 per kg. Kalau resepmu memakai banyak bawang, santan, dan minyak, alokasi bumbu Rp2.750 per pouch dalam contoh blueprint bisa cepat habis. Timbang bumbu yang benar-benar dipakai untuk satu batch, bagi dengan jumlah pouch jadi, lalu masukkan angka nyatanya ke HPP. Dengan cara itu, rasa tetap konsisten dan margin tidak hilang diam-diam karena bumbu."
+       ]
+      },
+      {
+       "heading": "Pouch, label, dan alat dasar",
+       "paragraphs": [
+        "Pilih pouch yang memang untuk makanan, tebal cukup, dan bisa disegel rapat dengan sealer. Label harus muat nama produk, bahan, berat bersih, tanggal produksi, baik digunakan sebelum, nama dan alamat produsen, serta nomor izin bila sudah ada. Siapkan juga timbangan digital, wajan besar, spatula, saringan, dan wadah bersih bertutup.",
+        "Beli kemasan secukupnya dulu untuk uji batch. Pouch dan label dalam jumlah besar memang lebih murah per lembar, tetapi kalau ukuran atau desain label berubah setelah izin keluar, stok lama bisa tidak terpakai. Kunci dulu resep, ukuran, dan label sebelum belanja kemasan banyak."
+       ]
+      }
+     ]
+    },
+    {
+     "title": "Bab 3 — Produksi: rebus, suwir, sangrai sampai benar kering",
+     "subtitle": "Kering merata adalah kunci abon kemasan",
+     "summary": "Ikuti urutan rebus matang, suwir bersih, bumbui, lalu sangrai perlahan sampai kering merata tanpa gosong dan tanpa bagian lembap yang tertinggal.",
+     "documents": [
+      "sop-rebus-suwir-ayam-abon",
+      "sop-sangrai-kering-abon"
+     ],
+     "preview": null
+    },
+    {
+     "title": "Bab 4 — Hitung rendemen, HPP, dan harga jual",
+     "subtitle": "Ayam menyusut banyak, hitung dari abon jadi",
+     "summary": "Hitung biaya dari berat abon jadi, bukan dari ayam mentah, lengkap dengan contoh modal, margin, BEP, dan balik modal yang bisa kamu ganti angkanya.",
+     "documents": [
+      "sop-hitung-rendemen-hpp-abon"
+     ],
+     "preview": null
+    },
+    {
+     "title": "Bab 5 — Kemas, label tanggal, simpan, dan cegah tengik",
+     "subtitle": "Pouch rapat dan label jujur menjaga kepercayaan",
+     "summary": "Kemas abon yang sudah dingin dan kering, beri label lengkap dan tanggal yang jujur, lalu simpan stok dengan urutan keluar yang rapi.",
+     "documents": [
+      "sop-kemas-label-tanggal-abon",
+      "sop-simpan-stok-abon"
+     ],
+     "preview": null
+    },
+    {
+     "title": "Bab 6 — Izin pangan kemasan dan keamanan pangan",
+     "subtitle": "NIB dulu, lalu cek PIRT dan halal setempat",
+     "summary": "Abon kemasan adalah pangan olahan kemasan eceran, jadi urus identitas usaha dan cek jalur izin edar serta halal sebelum menjual lebih luas.",
+     "documents": [
+      "sop-izin-label-pangan-abon",
+      "sop-terima-simpan-ayam-abon"
+     ],
+     "preview": null
+    },
+    {
+     "title": "Bab 7 — Jualan titip, PO WhatsApp, dan online",
+     "subtitle": "Mulai dari lingkaran dekat, lalu perluas pelan-pelan",
+     "summary": "Jual lewat titip warung dan toko oleh-oleh, PO WhatsApp, dan marketplace dengan script sederhana dan harga terima yang sudah dihitung.",
+     "documents": [
+      "sop-titip-po-whatsapp-abon",
+      "sop-simpan-stok-abon"
+     ],
+     "preview": null
+    },
+    {
+     "title": "Bab 8 — Stok batch, retur, keluhan, dan evaluasi",
+     "subtitle": "Catatan batch membuat masalah cepat ketemu",
+     "summary": "Kelola stok per batch dan tanggal, tangani retur dan keluhan dengan tenang, lalu evaluasi rasa, rendemen, dan kanal yang benar-benar menghasilkan.",
+     "documents": [
+      "sop-keluhan-retur-evaluasi-abon",
+      "sop-simpan-stok-abon"
+     ],
+     "preview": null
+    }
+   ],
+   "templates": [
+    {
+     "id": "sop-riset-harga-rasa-abon",
+     "title": "SOP Riset Harga dan Rasa Abon Ayam",
+     "purpose": "Menentukan rasa awal, ukuran pouch, dan harga dari keadaan pasar sekitar.",
+     "category": "Pemasaran"
+    },
+    {
+     "id": "sop-pilih-pemasok-ayam-abon",
+     "title": "SOP Pilih Pemasok Ayam dan Bahan Abon",
+     "purpose": "Menjaga ayam segar dan bahan konsisten dengan harga yang tercatat.",
+     "category": "Bahan Baku"
+    },
+    {
+     "id": "sop-terima-simpan-ayam-abon",
+     "title": "SOP Terima dan Simpan Ayam Mentah",
+     "purpose": "Mencegah ayam rusak dan kontaminasi silang sebelum produksi.",
+     "category": "Keamanan Pangan"
+    },
+    {
+     "id": "sop-rebus-suwir-ayam-abon",
+     "title": "SOP Rebus dan Suwir Ayam Abon",
+     "purpose": "Memasak ayam sampai matang merata dan menyuwir dengan bersih.",
+     "category": "Produksi"
+    },
+    {
+     "id": "sop-sangrai-kering-abon",
+     "title": "SOP Sangrai Abon Sampai Kering Merata",
+     "purpose": "Mengeringkan abon sampai serat terpisah tanpa gosong dan tanpa lembap tertinggal.",
+     "category": "Produksi"
+    },
+    {
+     "id": "sop-hitung-rendemen-hpp-abon",
+     "title": "SOP Hitung Rendemen dan HPP Abon",
+     "purpose": "Menghitung biaya per pouch dari berat abon jadi yang sebenarnya.",
+     "category": "Keuangan"
+    },
+    {
+     "id": "sop-kemas-label-tanggal-abon",
+     "title": "SOP Kemas dan Label Abon Ayam",
+     "purpose": "Mengemas abon kering dengan segel rapat dan label yang jujur lengkap.",
+     "category": "Pengemasan"
+    },
+    {
+     "id": "sop-simpan-stok-abon",
+     "title": "SOP Simpan Stok Abon dan Cek Titip",
+     "purpose": "Menjaga stok kering, tidak tengik, dan berputar sesuai tanggal.",
+     "category": "Stok"
+    },
+    {
+     "id": "sop-izin-label-pangan-abon",
+     "title": "SOP Cek Izin Pangan Kemasan Abon",
+     "purpose": "Mengurus NIB dan mengecek jalur SPP-IRT serta halal sebelum menjual luas.",
+     "category": "Perizinan"
+    },
+    {
+     "id": "sop-titip-po-whatsapp-abon",
+     "title": "SOP Titip Jual dan PO WhatsApp Abon",
+     "purpose": "Menjual lewat titip dan PO dengan kesepakatan dan script yang jelas.",
+     "category": "Penjualan"
+    },
+    {
+     "id": "sop-keluhan-retur-evaluasi-abon",
+     "title": "SOP Keluhan, Retur, dan Evaluasi Abon",
+     "purpose": "Menangani keluhan per batch dan mengevaluasi usaha tiap bulan.",
+     "category": "Evaluasi"
+    }
+   ]
+  },
+  {
+   "key": "IB-JASA-CUCI-KARPET-SOFA-PANGGILAN",
+   "catalogSlug": "jasa-cuci-karpet-sofa-panggilan",
+   "slug": "jasa-cuci-karpet-sofa-panggilan",
+   "name": "Jasa Cuci Karpet & Sofa Panggilan",
+   "category": "Jasa",
+   "place": "Panggilan ke rumah pelanggan, basis dari rumah",
+   "description": "Jasa Cuci Karpet & Sofa Panggilan adalah blueprint usaha jasa panggilan membersihkan sofa kain dan karpet rumah langsung di tempat pelanggan dengan vacuum basah-kering dan penyemprot cairan. Materinya berjalan urut: riset tarif per dudukan dan per meter persegi, mengenali bahan dan kode label W, S, WS, X, memilih alat extractor termasuk opsi sewa dan bekas, cairan dan uji warna di sudut tersembunyi, survei harga dari foto WhatsApp, persiapan di rumah pelanggan, ekstraksi tanpa membasahi busa berlebihan, pengeringan dan pencegahan bau apek, sampai hitungan HPP, BEP, dan garansi kerja ulang terbatas. Blueprint ini jujur soal batas: noda lama tidak dijanjikan pasti hilang, dan bahan berisiko seperti kulit asli mahal, beludru sensitif, serta karpet antik diajarkan untuk ditolak atau dirujuk. Dilengkapi 9 bab, checklist, worksheet, kalkulator HPP, dan 12 dokumen SOP khas jasa ini.",
+   "bundleApp": null,
+   "waktuMulai": "7–14 hari",
+   "chapterCount": 9,
+   "documentCount": 12,
+   "modalLabel": "Rp3,5–6,5jt",
+   "modalMin": 3500000,
+   "modalMax": 6500000,
+   "margin": "53–64%",
+   "bep": "±1,3 order/hari",
+   "bepLabel": "BEP + gaji pemilik contoh",
+   "balikModal": "2–4 bulan",
+   "pelanggan": "Rumah, kos, kontrakan, kantor kecil, kafe, dan musala",
+   "produkInti": null,
+   "kanal": "WhatsApp, Google Business, grup RT/RW dan rekomendasi",
+   "risiko": null,
+   "alat": [],
+   "bahan": [],
+   "calc": {
+    "lain": 35000,
+    "bahan": 10000,
+    "harga": 180000,
+    "modal": 5000000,
+    "satuan": "order sofa kain 3 dudukan",
+    "kemasan": 25000,
+    "targetHari": 2,
+    "tetapBulan": 700000
+   },
+   "imageUrl": "https://res.cloudinary.com/khljyz4o/image/upload/v1797384841/idebisnis/jasa-cuci-karpet-sofa-panggilan-blueprint-usaha.webp",
+   "imageAlt": "Foto Jasa Cuci Karpet & Sofa Panggilan — blueprint usaha jasa Ide Bisnis KasirSolo",
+   "featured": false,
+   "featuredOrder": null,
+   "orderIndex": 46,
+   "packages": {
+    "blueprint": {
+     "label": "Blueprint Saja",
+     "price": 15000,
+     "priceBefore": null
+    },
+    "blueprint_app": {
+     "label": "Blueprint + Aplikasi",
+     "price": null,
+     "priceBefore": null
+    },
+    "blueprint_template": {
+     "label": "Blueprint + Template SOP",
+     "price": 25000,
+     "priceBefore": null
+    },
+    "blueprint_app_template": {
+     "label": "Blueprint + Template SOP",
+     "price": 25000,
+     "priceBefore": null
+    }
+   },
+   "seo": {
+    "faq": [
+     {
+      "a": "Contoh Rp3,5–6,5 juta dengan modal contoh hitungan Rp5.000.000 untuk vacuum basah-kering, sprayer, blower, cairan awal, dan cadangan; opsi sewa atau bekas teruji dibahas di materi. Cek harga alat di kotamu.",
+      "q": "Berapa contoh modal jasa cuci karpet dan sofa panggilan?"
+     },
+     {
+      "a": "Tidak. Sofa berkode S atau X, kulit asli mahal, beludru sensitif, dan karpet antik atau wol berisiko diajarkan untuk ditolak atau dirujuk, dan noda lama tidak dijanjikan pasti hilang.",
+      "q": "Apakah semua sofa dan karpet boleh dicuci basah?"
+     },
+     {
+      "a": "9 bab materi dari riset tarif sampai evaluasi bulanan, checklist dan worksheet tiap bab, kalkulator HPP, serta 12 dokumen SOP khas jasa cuci karpet dan sofa panggilan.",
+      "q": "Apa isi blueprint ini?"
+     }
+    ],
+    "title": "Jasa Cuci Karpet & Sofa Panggilan — Modal, Tarif, HPP & SOP | Ide Bisnis KasirSolo",
+    "keywords": [
+     "jasa cuci sofa panggilan",
+     "usaha cuci karpet sofa",
+     "modal usaha cuci sofa",
+     "tarif cuci sofa per dudukan",
+     "sop cuci karpet sofa"
+    ],
+    "description": "Blueprint jasa cuci karpet & sofa panggilan modal contoh Rp3,5–6,5jt: tarif per dudukan dan m2, kode bahan W/S/X, extractor, HPP, SOP. 9 bab + 12 SOP."
+   },
+   "chapters": [
+    {
+     "title": "Bab 1 — Riset pasar dan tarif di wilayahmu",
+     "subtitle": "Harga ikut bahan dan jarak, bukan ikut kata orang",
+     "summary": "Petakan tarif cuci sofa per dudukan dan karpet per meter persegi, jenis bahan terbanyak, dan radius layanan sebelum membeli alat.",
+     "documents": [
+      "sop-riset-tarif-area"
+     ],
+     "preview": [
+      {
+       "heading": "Siapa pelanggan awal yang masuk akal",
+       "paragraphs": [
+        "Mulai dari rumah, kos, kontrakan, kantor kecil, kafe, dan musala di radius yang bisa kamu jangkau tanpa ongkos transport menghabiskan margin. Sofa kain 2–3 dudukan dan karpet rumah ukuran sedang adalah pekerjaan awal yang paling masuk akal karena alatnya sama dan waktunya terukur. Catat perumahan, kos, dan kantor kecil di sekitarmu, siapa pengelolanya, dan kapan biasanya mereka bersih-bersih besar, misalnya sebelum Lebaran, awal tahun ajaran, atau pindah kontrakan.",
+        "Permintaan jasa ini tidak tiap minggu dari pelanggan yang sama, jadi nilai utamanya ada di rekomendasi tetangga dan pengingat sopan beberapa bulan kemudian dengan izin pelanggan. Jangan menjanjikan noda pasti hilang atau sofa pasti seperti baru; yang kamu jual adalah pengerjaan rapi, bahan dicek dulu, dan harga disepakati sebelum mulai. Kepercayaan itu yang membuat satu order berubah jadi order dari blok sebelah."
+       ]
+      },
+      {
+       "heading": "Bandingkan tarif pesaing dengan satuan yang sama",
+       "paragraphs": [
+        "Kumpulkan minimal 5 tarif pesaing di kotamu dan catat satuannya: per dudukan, per unit, atau per meter persegi, plus minimum order, biaya transport, dan apakah bantal ikut dihitung. Sebagai gambaran pasar Indonesia yang terbit, cuci sofa kain standar berkisar Rp45.000–65.000 per dudukan, sofa jumbo dan kulit lebih mahal, sedangkan karpet rumah standar berkisar Rp20.000–35.000 per meter persegi dan layanan premium di Jabodetabek bisa jauh di atas itu. Angka kota besar jangan langsung dipakai di kota kecil.",
+        "Blueprint ini memakai contoh sofa kain 3 dudukan Rp60.000 per dudukan, jadi Rp180.000 per order, dan contoh karpet rumah Rp25.000 per meter persegi dengan minimum order yang kamu tetapkan sendiri. Itu angka tengah untuk latihan hitung, bukan harga wajib. Kalau di daerahmu sofa 3 dudukan hanya laku Rp150.000, hitungan di Bab 9 harus diganti mengikuti tarif daerahmu sebelum kamu berani beli alat.",
+        "Penyegaran 16 Desember 2026: tarif panggilan yang terbit hari ini tidak seragam, jadi jangan ambil satu angka lalu dianggap harga pasar. Bersih Bah (Tarakan & Jabodetabek) memasang cuci sofa mulai Rp70.000 per dudukan dan cuci karpet mulai Rp22.000 per m², sedangkan bTaskee Indonesia memasang sofa kain 3 kursi Rp250.000 per unit (sekitar Rp83.000 per dudukan bila dibagi rata, belum tentu sama dengan tarif per dudukan mereka) dan karpet ukuran sedang 5–9 meter Rp210.000. Contoh blueprint ini Rp60.000 per dudukan dan karpet Rp25.000 per m² masih berada di bawah tarif mulai dua penyedia itu untuk sofa, dan sedikit di atas tarif mulai karpet Bersih Bah. Artinya contoh ini hati-hati untuk latihan hitung, bukan harga termurah yang wajib kamu ikuti; di kotamu tetap kumpulkan 5 tarif setempat dengan satuan, minimum order, dan biaya transport yang sama sebelum menetapkan harga."
+       ]
+      },
+      {
+       "heading": "Tentukan radius dan minimum order sejak awal",
+       "paragraphs": [
+        "Order kecil yang jauh adalah jebakan paling sering: satu kursi Rp40.000 tetapi perjalanan pulang-pergi memakan bensin dan dua jam waktu. Tetapkan minimum nilai kunjungan, misalnya Rp150.000, dan biaya tambahan per kilometer di luar radius inti, lalu tulis di daftar harga supaya tidak nego dari nol tiap chat. Kelompokkan jadwal per area dalam satu hari supaya transport terbagi ke beberapa order.",
+        "Catat juga bahan yang paling sering muncul di wilayahmu. Kalau kebanyakan sofa kulit sintetis, kebutuhan cairan dan caranya beda dengan sofa kain. Kalau banyak karpet masjid atau kantor, kamu butuh helper dan jadwal di luar jam ramai. Riset kecil ini menentukan alat dan cairan apa yang benar-benar perlu dibeli, bukan sekadar ikut daftar belanja orang lain."
+       ]
+      }
+     ]
+    },
+    {
+     "title": "Bab 2 — Kenali bahan sofa dan karpet sebelum menyentuh air",
+     "subtitle": "Bahan yang salah cairan bisa rusak permanen",
+     "summary": "Cara membaca kode label W, S, WS, X dan mengenali kulit, beludru, wol, serta karpet antik yang harus ditolak atau dirujuk.",
+     "documents": [
+      "sop-cek-bahan-kode-label",
+      "sop-batas-layanan-rujukan"
+     ],
+     "preview": [
+      {
+       "heading": "Baca kode label perawatan sofa",
+       "paragraphs": [
+        "Banyak sofa kain punya label kecil di bawah bantal dudukan atau di bawah rangka dengan kode huruf. Kode W berarti boleh cairan berbasis air dengan busa ringan dan tidak boleh dibasahi berlebihan. Kode S berarti hanya pelarut khusus tanpa air, karena air bisa menimbulkan bekas lingkaran, luntur, atau menyusut. Kode WS berarti boleh salah satu, dan kode X berarti hanya vakum atau sikat lembut, tanpa cairan apa pun. Kalau label tidak ada, anggap bahannya sensitif sampai uji sudut tersembunyi membuktikan sebaliknya.",
+        "Kode itu petunjuk pembuat sofa, bukan tebakanmu, jadi ikuti lebih dulu daripada keinginan pelanggan yang minta dicuci basah. Sofa berkode S dan X jangan dipaksa dengan extractor basah hanya karena alatmu itu; tawarkan vakum kering dan sikat lembut bila memang aman, atau rujuk ke spesialis. Menolak satu order jauh lebih murah daripada mengganti kain sofa orang.",
+        "Ingat bedanya: kode W bukan izin membanjiri sofa. W hanya berarti cairan berbasis air boleh dipakai tipis dan terkontrol, misalnya busa ringan yang segera disedot kembali; bila air menembus kain sampai ke busa dan lapisan belakang, keringnya lama dan bisa muncul bekas lingkaran kuning-cokelat, bau apek, atau kain menyusut. Kode S berarti tanpa air sama sekali, kode WS berarti boleh salah satu cara tetapi tetap sedikit cairannya, dan kode X berarti hanya vakum atau sikat lembut tanpa cairan apa pun. Jadi urutannya selalu: baca label, uji di sudut tersembunyi, tunggu uji itu kering, baru putuskan. Label yang mengizinkan air tidak pernah menggantikan uji sudut."
+       ]
+      },
+      {
+       "heading": "Kulit, beludru, dan bahan berbulu halus",
+       "paragraphs": [
+        "Sofa kulit asli dan kulit sintetis tidak dicuci basah seperti kain. Kulit asli butuh pembersih dan pelembap khusus kulit, digosok pelan, dan kulit yang sudah retak atau mengelupas bisa makin rusak bila dibasahi. Kulit sintetis yang lapisannya sudah pecah juga jangan dijanjikan membaik. Untuk pemula, batasi layanan kulit pada lap lembap ringan dengan cairan yang memang berlabel untuk kulit, atau rujuk kulit asli mahal ke spesialis kulit.",
+        "Beludru dan kain berbulu halus mudah gepeng, mengkilap di titik gosokan, dan meninggalkan bekas air, apalagi yang seratnya rayon atau viscose. Arah bulu harus disikat searah dan cairannya sangat sedikit. Kalau kamu belum pernah latihan di bahan sejenis milik sendiri, jangan jadikan sofa pelanggan sebagai bahan percobaan; foto, jelaskan risikonya, dan tawarkan rujukan."
+       ]
+      },
+      {
+       "heading": "Karpet wol, permadani, dan karpet antik",
+       "paragraphs": [
+        "Karpet wol sensitif terhadap cairan terlalu basa, air panas, dan basah berlebihan yang bisa membuat serat menyusut, warna berubah, dan keringnya lama. Permadani dan karpet antik bisa punya pewarna lama yang luntur dan anyaman yang rapuh, jadi nilainya bukan cuma soal kotor atau bersih. Tanyakan asal dan umur karpet, foto label belakangnya bila ada, dan uji warna di sudut sebelum menawarkan metode apa pun.",
+        "Karpet sintetis rumah tangga umumnya lebih toleran, tetapi tetap bisa luntur dan alas karetnya bisa rusak bila terlalu basah atau dijemur keras. Prinsip amannya sama: vakum kering dulu, cairan seminimal mungkin, sedot kembali sekuatnya, dan keringkan dengan aliran udara. Bahan yang kamu ragu, jangan dikerjakan; catat sebagai rujukan, bukan kegagalan."
+       ]
+      }
+     ]
+    },
+    {
+     "title": "Bab 3 — Alat extractor, opsi sewa, dan modal yang realistis",
+     "subtitle": "Mulai dari alat yang sanggup kamu rawat",
+     "summary": "Memilih vacuum basah-kering dan penyemprot, membandingkan beli baru, bekas, dan sewa, serta menyusun modal contoh.",
+     "documents": [
+      "sop-daftar-perawatan-alat"
+     ],
+     "preview": null
+    },
+    {
+     "title": "Bab 4 — Cairan pembersih, uji sudut, dan keselamatan kerja",
+     "subtitle": "Sedikit cairan yang tepat lebih baik daripada banyak cairan yang salah",
+     "summary": "Memilih shampoo karpet/sofa, membaca label dan pengenceran, uji warna di sudut tersembunyi, serta aturan listrik dan ventilasi.",
+     "documents": [
+      "sop-cairan-uji-warna",
+      "sop-batas-layanan-rujukan"
+     ],
+     "preview": null
+    },
+    {
+     "title": "Bab 5 — Survei dari foto WhatsApp, harga, dan jadwal area",
+     "subtitle": "Harga jelas sebelum berangkat, tidak berubah diam-diam di lokasi",
+     "summary": "Script meminta foto dan ukuran, menyusun penawaran per dudukan dan per meter persegi, serta mengatur jadwal per area.",
+     "documents": [
+      "sop-survei-foto-whatsapp",
+      "sop-daftar-harga-nota"
+     ],
+     "preview": null
+    },
+    {
+     "title": "Bab 6 — Persiapan di rumah pelanggan dan vakum kering",
+     "subtitle": "Rapi di rumah orang adalah separuh kepercayaan",
+     "summary": "Tata cara masuk rumah pelanggan, melindungi lantai dan perabot, memvakum kering, dan menangani noda titik sebelum ekstraksi.",
+     "documents": [
+      "sop-persiapan-rumah-pelanggan",
+      "sop-ekstraksi-sofa-karpet"
+     ],
+     "preview": null
+    },
+    {
+     "title": "Bab 7 — Ekstraksi sofa dan karpet tanpa membasahi berlebihan",
+     "subtitle": "Kain cukup lembap untuk bersih, tidak sampai busa ikut basah",
+     "summary": "Urutan semprot, sikat, dan sedot per bidang, menjaga busa dan kayu tidak overwet, serta memeriksa air kotor sebagai petunjuk.",
+     "documents": [
+      "sop-ekstraksi-sofa-karpet"
+     ],
+     "preview": null
+    },
+    {
+     "title": "Bab 8 — Pengeringan, bau apek, cek akhir, dan garansi terbatas",
+     "subtitle": "Pekerjaan selesai saat kain kering dan pelanggan paham cara merawatnya",
+     "summary": "Mengeringkan dengan aliran udara, mencegah bau apek, serah terima hasil, dan menyusun garansi kerja ulang yang terbatas dan tertulis.",
+     "documents": [
+      "sop-pengeringan-cek-akhir",
+      "sop-jadwal-garansi-kerja-ulang"
+     ],
+     "preview": null
+    },
+    {
+     "title": "Bab 9 — Hitungan HPP, kas, promosi, dan evaluasi bulanan",
+     "subtitle": "Order ramai belum tentu untung kalau hitungannya bocor",
+     "summary": "Menghitung HPP per order sofa 3 dudukan, BEP dengan gaji pemilik, mencatat kas, dan memasarkan tanpa janji hasil.",
+     "documents": [
+      "sop-kas-evaluasi-bulanan",
+      "sop-daftar-harga-nota"
+     ],
+     "preview": null
+    }
+   ],
+   "templates": [
+    {
+     "id": "sop-riset-tarif-area",
+     "title": "SOP Riset Tarif dan Area Layanan",
+     "purpose": "Menetapkan tarif per dudukan dan per meter persegi dari pasar setempat.",
+     "category": "Pemasaran"
+    },
+    {
+     "id": "sop-cek-bahan-kode-label",
+     "title": "SOP Cek Bahan dan Kode Label Sofa Karpet",
+     "purpose": "Memastikan metode sesuai bahan sebelum cairan dipakai.",
+     "category": "Teknis"
+    },
+    {
+     "id": "sop-batas-layanan-rujukan",
+     "title": "SOP Batas Layanan dan Rujukan",
+     "purpose": "Menolak atau merujuk pekerjaan di luar kemampuan dan alat yang ada.",
+     "category": "Keamanan"
+    },
+    {
+     "id": "sop-daftar-perawatan-alat",
+     "title": "SOP Daftar dan Perawatan Alat Extractor",
+     "purpose": "Memastikan alat siap, aman, dan awet untuk tiap order.",
+     "category": "Operasional"
+    },
+    {
+     "id": "sop-cairan-uji-warna",
+     "title": "SOP Cairan Pembersih dan Uji Warna",
+     "purpose": "Memakai cairan yang tepat, enceran benar, dan teruji di bahan pelanggan.",
+     "category": "Keamanan"
+    },
+    {
+     "id": "sop-survei-foto-whatsapp",
+     "title": "SOP Survei Foto dan Script WhatsApp",
+     "purpose": "Menyusun estimasi harga dari foto tanpa menjanjikan hasil.",
+     "category": "Pemasaran"
+    },
+    {
+     "id": "sop-daftar-harga-nota",
+     "title": "SOP Daftar Harga dan Nota Order",
+     "purpose": "Membuat harga transparan dan bukti kesepakatan tertulis.",
+     "category": "Keuangan"
+    },
+    {
+     "id": "sop-persiapan-rumah-pelanggan",
+     "title": "SOP Persiapan di Rumah Pelanggan",
+     "purpose": "Menjaga lantai, perabot, privasi, dan keselamatan selama bekerja.",
+     "category": "Operasional"
+    },
+    {
+     "id": "sop-ekstraksi-sofa-karpet",
+     "title": "SOP Ekstraksi Sofa dan Karpet",
+     "purpose": "Membersihkan per bidang tanpa membasahi busa, kayu, dan alas berlebihan.",
+     "category": "Teknis"
+    },
+    {
+     "id": "sop-pengeringan-cek-akhir",
+     "title": "SOP Pengeringan dan Cek Akhir",
+     "purpose": "Mengeringkan kain dengan aman dan menyerahkan hasil dengan jujur.",
+     "category": "Operasional"
+    },
+    {
+     "id": "sop-jadwal-garansi-kerja-ulang",
+     "title": "SOP Jadwal dan Garansi Kerja Ulang Terbatas",
+     "purpose": "Mengatur jadwal area dan keluhan sesudah pengerjaan secara adil.",
+     "category": "Layanan"
+    },
+    {
+     "id": "sop-kas-evaluasi-bulanan",
+     "title": "SOP Kas dan Evaluasi Bulanan",
+     "purpose": "Mengetahui margin nyata dan memutuskan perbaikan berdasarkan catatan.",
+     "category": "Keuangan"
     }
    ]
   }

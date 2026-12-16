@@ -1,8 +1,17 @@
 ---
 /* Perbandingan blueprint sama React: maks 3, tersimpan di
    localStorage "idebisnis-compare", tray + modal sorotan beda.
-   Data dari katalog live snapshot (37 blueprint tampil). */
+   Data dari katalog live snapshot. Modal TANPA foto (audit
+   2026-12-16): kepala kolom cukup judul + kategori, baris
+   harga paling atas dan terbaca jelas. */
 import { LIVE_ENTRIES } from "../../data/catalog-live";
+
+/* Harga modal dibaca logic compare.ts langsung dari katalog
+   Supabase (REST anon, pola CardActions) — tanpa mengimpor
+   api.ts/supabase-js ke chunk tombol Bandingkan, supaya
+   handler-nya terpasang secepatnya sesudah halaman tampil. */
+const supabaseUrl = (import.meta.env.PUBLIC_SUPABASE_URL ?? "").replace(/\/+$/, "");
+const supabaseAnon = import.meta.env.PUBLIC_SUPABASE_ANON_KEY ?? "";
 
 const items = LIVE_ENTRIES.map((e) => ({
   slug: e.slug,
@@ -17,8 +26,6 @@ const items = LIVE_ENTRIES.map((e) => ({
   bab: `${e.chapterCount ?? e.chapters.length} bab`,
   dokumen: `${e.documentCount ?? e.templates.length} dokumen`,
   appName: e.bundleApp || "-",
-  img: e.imageUrl ?? "",
-  imgAlt: e.imageAlt ?? e.name,
 }));
 ---
 
@@ -36,6 +43,8 @@ const items = LIVE_ENTRIES.map((e) => ({
   class="compare-tray bottom-safe-offset-5"
   role="region"
   aria-label="Blueprint dipilih untuk dibandingkan"
+  data-supabase-url={supabaseUrl}
+  data-supabase-anon={supabaseAnon}
   hidden
 >
   <div class="compare-tray-chips" id="compare-tray-chips"></div>
@@ -88,308 +97,5 @@ const items = LIVE_ENTRIES.map((e) => ({
 </div>
 
 <script>
-  import { api } from "../../lib/api";
-
-  type Item = {
-    slug: string;
-    title: string;
-    category: string;
-    tempat: string;
-    waktuMulai: string;
-    modal: string;
-    margin: string;
-    bep: string;
-    balikModal: string;
-    bab: string;
-    dokumen: string;
-    appName: string;
-    img: string;
-    imgAlt: string;
-  };
-  type Pkg = "blueprint" | "blueprint_app" | "blueprint_app_template";
-
-  const dataEl = document.getElementById("compare-data");
-  const items: Item[] = dataEl ? JSON.parse(dataEl.textContent ?? "[]") : [];
-  const bySlug = (slug: string) => items.find((i) => i.slug === slug);
-  const rupiah = (n: number) => "Rp" + Math.round(n).toLocaleString("id-ID");
-  const esc = (s: string) =>
-    s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
-
-  let slugs: string[] = [];
-  try {
-    const parsed: unknown = JSON.parse(window.localStorage.getItem("idebisnis-compare") ?? "[]");
-    if (Array.isArray(parsed)) {
-      slugs = parsed
-        .filter((s): s is string => typeof s === "string" && !!bySlug(s))
-        .filter((s, i, arr) => arr.indexOf(s) === i)
-        .slice(0, 3);
-    }
-  } catch {
-    slugs = [];
-  }
-
-  const tray = document.getElementById("compare-tray") as HTMLElement;
-  const chips = document.getElementById("compare-tray-chips") as HTMLElement;
-  const hint = document.getElementById("compare-tray-hint") as HTMLElement;
-  const openBtn = document.getElementById("compare-tray-open") as HTMLButtonElement;
-  const backdrop = document.getElementById("compare-backdrop") as HTMLElement;
-  const toast = document.getElementById("compare-toast") as HTMLElement;
-  const toastText = document.getElementById("compare-toast-text") as HTMLElement;
-  let toastTimer: number | undefined;
-  let catalog: Awaited<ReturnType<typeof api.getCatalog>> | null = null;
-  let catalogLoaded = false;
-
-  function persist() {
-    try {
-      window.localStorage.setItem("idebisnis-compare", JSON.stringify(slugs));
-    } catch {
-      /* compare persistence is best-effort */
-    }
-  }
-
-  function showNotice(message: string) {
-    toastText.textContent = message;
-    toast.hidden = false;
-    window.clearTimeout(toastTimer);
-    toastTimer = window.setTimeout(() => {
-      toast.hidden = true;
-    }, 4500);
-  }
-
-  function render() {
-    document.querySelectorAll<HTMLButtonElement>("[data-compare-toggle]").forEach((btn) => {
-      const slug = btn.dataset.compareToggle ?? "";
-      const on = slugs.includes(slug);
-      btn.classList.toggle("on", on);
-      btn.setAttribute("aria-pressed", String(on));
-      btn.textContent = on ? "Dipilih ✓" : "Bandingkan";
-      btn.setAttribute(
-        "aria-label",
-        on
-          ? `Hapus ${btn.dataset.compareTitle} dari perbandingan`
-          : `Bandingkan blueprint ${btn.dataset.compareTitle}`,
-      );
-    });
-    tray.hidden = slugs.length === 0 || !backdrop.hidden;
-    document.body.classList.toggle("has-compare-tray", slugs.length > 0);
-    chips.innerHTML = slugs
-      .map((slug) => {
-        const b = bySlug(slug);
-        return b
-          ? `<span class="compare-chip"><span>${esc(b.title)}</span><button type="button" aria-label="Hapus ${esc(b.title)} dari perbandingan" data-compare-remove="${esc(slug)}">×</button></span>`
-          : "";
-      })
-      .join("");
-    hint.hidden = slugs.length >= 2;
-    openBtn.disabled = slugs.length < 2;
-    openBtn.textContent = `Bandingkan (${slugs.length})`;
-    openBtn.setAttribute(
-      "aria-label",
-      slugs.length < 2
-        ? "Bandingkan — pilih 1 blueprint lagi dulu"
-        : `Bandingkan ${slugs.length} blueprint terpilih`,
-    );
-    chips.querySelectorAll<HTMLButtonElement>("[data-compare-remove]").forEach((btn) => {
-      btn.addEventListener("click", () => {
-        slugs = slugs.filter((s) => s !== btn.dataset.compareRemove);
-        persist();
-        render();
-      });
-    });
-  }
-
-  document.querySelectorAll<HTMLButtonElement>("[data-compare-toggle]").forEach((btn) => {
-    btn.addEventListener("click", () => {
-      const slug = btn.dataset.compareToggle ?? "";
-      if (slugs.includes(slug)) {
-        slugs = slugs.filter((s) => s !== slug);
-      } else if (slugs.length >= 3) {
-        showNotice(
-          "Maksimal 3 blueprint untuk dibandingkan. Hapus salah satu pilihan dulu, baru pilih blueprint lain.",
-        );
-        return;
-      } else {
-        slugs = [...slugs, slug];
-      }
-      persist();
-      render();
-    });
-  });
-
-  document.querySelector("[data-compare-clear]")?.addEventListener("click", () => {
-    slugs = [];
-    persist();
-    closeModal();
-    render();
-  });
-  document.querySelector("[data-compare-toast-close]")?.addEventListener("click", () => {
-    toast.hidden = true;
-  });
-
-  function priceLabel(entry: unknown, price: number | null): string {
-    if (!catalogLoaded) return "Memuat harga…";
-    if (!catalog?.reachable) return "Harga belum terbaca";
-    const e = entry as { status?: string } | null;
-    if (!e || e.status !== "tampil") return "Belum ditampilkan untuk dijual";
-    if (price === null) return "Harga belum diisi admin";
-    return rupiah(price);
-  }
-
-  function renderTable() {
-    const chosen = slugs.map(bySlug).filter((b): b is Item => !!b);
-    const entryFor = (b: Item) =>
-      catalog?.entries.find((e) => e.websiteSlug === b.slug) ?? null;
-    const priceOf = (b: Item, pkg: Pkg) => {
-      const entry = entryFor(b);
-      return entry && entry.status === "tampil" ? entry.packages[pkg].price : null;
-    };
-    const priceCell = (b: Item, pkg: Pkg) => {
-      const entry = entryFor(b);
-      const price = priceOf(b, pkg);
-      if (price === null) {
-        return `<span class="compare-price-empty"><b aria-hidden="true">—</b><small>${esc(priceLabel(entry, null))}</small></span>`;
-      }
-      const before = entry?.packages[pkg].priceBefore ?? null;
-      return `<span class="compare-price">${rupiah(price)}${before !== null && before > price ? `<small><s>${rupiah(before)}</s></small>` : ""}</span>`;
-    };
-    const normKey = (s: string) => s.trim().replace(/\s+/g, " ").toLowerCase();
-    const priceKey = (b: Item, pkg: Pkg) => {
-      const price = priceOf(b, pkg);
-      if (price === null) return `kosong:${normKey(priceLabel(entryFor(b), null))}`;
-      const before = entryFor(b)?.packages[pkg].priceBefore ?? null;
-      return `harga:${price}:${before !== null && before > price ? before : ""}`;
-    };
-    const rows: { label: string; key: (b: Item) => string; value: (b: Item) => string }[] = [
-      { label: "Kategori", key: (b) => normKey(b.category), value: (b) => esc(b.category) },
-      { label: "Tempat usaha", key: (b) => normKey(b.tempat), value: (b) => esc(b.tempat) },
-      { label: "Waktu mulai", key: (b) => normKey(b.waktuMulai), value: (b) => esc(b.waktuMulai) },
-      { label: "Modal (estimasi)", key: (b) => normKey(b.modal), value: (b) => esc(b.modal) },
-      { label: "Margin (estimasi)", key: (b) => normKey(b.margin), value: (b) => esc(b.margin) },
-      { label: "BEP (estimasi)", key: (b) => normKey(b.bep), value: (b) => esc(b.bep) },
-      {
-        label: "Balik modal (estimasi)",
-        key: (b) => normKey(b.balikModal),
-        value: (b) => esc(b.balikModal),
-      },
-      { label: "Bab materi", key: (b) => b.bab, value: (b) => esc(b.bab) },
-      { label: "Dokumen Template", key: (b) => b.dokumen, value: (b) => esc(b.dokumen) },
-      { label: "Aplikasi bundle", key: (b) => normKey(b.appName), value: (b) => esc(b.appName) },
-      {
-        label: "Harga Blueprint Saja",
-        key: (b) => priceKey(b, "blueprint"),
-        value: (b) => priceCell(b, "blueprint"),
-      },
-      {
-        label: "Harga Blueprint + Aplikasi",
-        key: (b) => priceKey(b, "blueprint_app"),
-        value: (b) => priceCell(b, "blueprint_app"),
-      },
-      {
-        label: "Harga paket + Template",
-        key: (b) => priceKey(b, "blueprint_app_template"),
-        value: (b) => priceCell(b, "blueprint_app_template"),
-      },
-    ];
-    const rowDiff = rows.map((row) => new Set(chosen.map((b) => row.key(b))).size > 1);
-    const diffCount = rowDiff.filter(Boolean).length;
-    (document.getElementById("compare-title") as HTMLElement).textContent =
-      `Bandingkan ${chosen.length} blueprint`;
-    (document.getElementById("compare-legend") as HTMLElement).innerHTML =
-      `<span class="compare-diff-chip">Beda</span><span><b>${diffCount} dari ${rows.length} poin berbeda</b> — baris bertanda Beda disorot, baris tanpa tanda sama di semua blueprint terpilih.</span>`;
-    (document.getElementById("compare-scroll") as HTMLElement).innerHTML = `
-      <table class="compare-table">
-        <thead><tr>
-          <th scope="col" class="compare-label-cell"><span class="compare-sr-only">Aspek perbandingan</span></th>
-          ${chosen
-            .map(
-              (b) => `<th scope="col">
-                <img src="${esc(b.img)}" alt="${esc(b.imgAlt)}" loading="lazy" draggable="false" />
-                <span class="compare-col-title">${esc(b.title)}</span>
-                <span class="compare-col-cat">${esc(b.category)}</span>
-                <a class="btn btn-deep btn-sm" href="/blueprint/${esc(b.slug)}/" aria-label="Lihat detail blueprint ${esc(b.title)}">Lihat Detail</a>
-              </th>`,
-            )
-            .join("")}
-        </tr></thead>
-        <tbody>
-          ${rows
-            .map(
-              (row, i) => `<tr class="${rowDiff[i] ? "compare-row-diff" : "compare-row-same"}">
-                <th scope="row" class="compare-label-cell"><span class="compare-label-text">${esc(row.label)}</span>${rowDiff[i] ? '<span class="compare-diff-chip">Beda</span>' : ""}</th>
-                ${chosen.map((b) => `<td>${row.value(b)}</td>`).join("")}
-              </tr>`,
-            )
-            .join("")}
-        </tbody>
-      </table>`;
-  }
-
-  let prevOverflow = "";
-  let lastFocused: HTMLElement | null = null;
-  function openModal() {
-    lastFocused = document.activeElement as HTMLElement | null;
-    backdrop.hidden = false;
-    prevOverflow = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-    renderTable();
-    render();
-    backdrop.querySelector<HTMLButtonElement>("[data-compare-close]")?.focus();
-    if (!catalogLoaded) {
-      api
-        .getCatalog({})
-        .then((data) => {
-          catalog = data;
-        })
-        .catch(() => {
-          catalog = { reachable: false, entries: [] };
-        })
-        .finally(() => {
-          catalogLoaded = true;
-          if (!backdrop.hidden) renderTable();
-        });
-    }
-  }
-  function closeModal() {
-    if (backdrop.hidden) return;
-    backdrop.hidden = true;
-    document.body.style.overflow = prevOverflow;
-    render();
-    if (lastFocused && document.contains(lastFocused)) lastFocused.focus();
-    lastFocused = null;
-  }
-
-  openBtn.addEventListener("click", openModal);
-  backdrop.addEventListener("click", (e) => {
-    if (e.target === backdrop) closeModal();
-  });
-  backdrop.querySelectorAll("[data-compare-close]").forEach((btn) => {
-    btn.addEventListener("click", closeModal);
-  });
-  document.addEventListener("keydown", (e) => {
-    if (!document.contains(backdrop) || backdrop.hidden) return;
-    if (e.key === "Escape") {
-      closeModal();
-      return;
-    }
-    /* Focus trap: Tab berputar di dalam dialog saja. */
-    if (e.key !== "Tab") return;
-    const focusable = Array.from(
-      backdrop.querySelectorAll<HTMLElement>(
-        'a[href], button:not([disabled]), input, [tabindex]:not([tabindex="-1"])',
-      ),
-    ).filter((el) => !el.hidden && el.offsetParent !== null);
-    if (focusable.length === 0) return;
-    const first = focusable[0]!;
-    const last = focusable[focusable.length - 1]!;
-    const active = document.activeElement as HTMLElement | null;
-    if (e.shiftKey && (active === first || !backdrop.contains(active))) {
-      e.preventDefault();
-      last.focus();
-    } else if (!e.shiftKey && (active === last || !backdrop.contains(active))) {
-      e.preventDefault();
-      first.focus();
-    }
-  });
-
-  render();
+  import "../../scripts/compare";
 </script>

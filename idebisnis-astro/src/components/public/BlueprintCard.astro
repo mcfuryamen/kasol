@@ -3,22 +3,29 @@
    foto bersih + badge kategori/gratis + ikon bandingkan/favorit/
    bagikan overlay, judul maks 2 baris, tabel Materi/Aplikasi/
    Template/Estimasi modal paling bawah. Tanpa deskripsi/meta. */
+import CardIconActions from "./CardIconActions.astro";
 import {
   isFreeEntry,
   templateOffered,
   type LiveEntry,
 } from "../../data/catalog-live";
+import { cloudinaryImage, cloudinarySrcset } from "../../lib/seo";
 
 interface Props {
   e: LiveEntry;
+  /* Grid katalog: kartu di luar halaman pertama dirender hidden
+     sejak HTML statis, jadi tidak pernah tampil >12 sebelum JS
+     paginasi jalan. Kartu pilihan/unggulan tidak memakai ini. */
+  hidden?: boolean;
 }
-const { e } = Astro.props;
+const { e, hidden = false } = Astro.props;
 const free = isFreeEntry(e);
 const href = `/blueprint/${e.slug}/`;
 ---
 
 <article
   class="card card-clickable"
+  hidden={hidden || undefined}
   data-blueprint-card
   data-slug={e.slug}
   data-search={`${e.name} ${e.category} ${e.bundleApp ?? ""}`.toLowerCase()}
@@ -32,9 +39,15 @@ const href = `/blueprint/${e.slug}/`;
       e.imageUrl ? (
         <img
           class="card-img"
-          src={e.imageUrl}
+          src={cloudinaryImage(e.imageUrl, 640)}
+          srcset={cloudinarySrcset(e.imageUrl, [320, 480, 640, 800])}
+          sizes="(max-width: 640px) 50vw, (max-width: 1024px) 33vw, 300px"
+          width="640"
+          height="400"
           alt={e.imageAlt ?? e.name}
+          title={e.name}
           loading="lazy"
+          decoding="async"
           draggable="false"
         />
       ) : (
@@ -52,45 +65,7 @@ const href = `/blueprint/${e.slug}/`;
     </span>
     <span class="card-badge">{e.category}</span>
     {free && <span class="card-status-badge free">Gratis</span>}
-    <button
-      type="button"
-      class="card-compare"
-      aria-pressed="false"
-      aria-label={`Bandingkan blueprint ${e.name}`}
-      data-tooltip="Bandingkan"
-      data-compare-toggle={e.slug}
-      data-compare-title={e.name}
-    >
-      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-        <path d="M8 3 4 7l4 4" /><path d="M4 7h16" />
-        <path d="m16 21 4-4-4-4" /><path d="M20 17H4" />
-      </svg>
-    </button>
-    <button
-      type="button"
-      class="card-favorite"
-      aria-pressed="false"
-      aria-label={`Tambahkan ${e.name} ke favorit`}
-      data-favorite-toggle={e.slug}
-      data-favorite-title={e.name}
-    >
-      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-        <path d="M19 14c1.5-1.5 3-3.3 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.8 0-3.4 1-4.5 2.5C10.9 4 9.3 3 7.5 3A5.5 5.5 0 0 0 2 8.5c0 2.2 1.5 4 3 5.5l7 7Z" />
-      </svg>
-    </button>
-    <button
-      type="button"
-      class="card-share"
-      aria-label={`Bagikan blueprint ${e.name}`}
-      data-tooltip="Bagikan"
-      data-share={e.slug}
-      data-share-title={e.name}
-    >
-      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-        <circle cx="18" cy="5" r="3" /><circle cx="6" cy="12" r="3" /><circle cx="18" cy="19" r="3" />
-        <path d="m8.6 13.5 6.8 4M15.4 6.5l-6.8 4" />
-      </svg>
-    </button>
+    <CardIconActions slug={e.slug} name={e.name} />
   </div>
   <h3>
     <a

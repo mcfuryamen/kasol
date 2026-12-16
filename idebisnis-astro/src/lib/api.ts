@@ -41,9 +41,17 @@ import {
   SUPABASE_ANON_KEY,
   SUPABASE_CONFIG_ERROR,
   SUPABASE_URL,
+  publishSessionJwt,
   supabase,
   supabaseConfigured,
 } from "./supabase";
+import {
+  replaceCmsOverrides,
+  type CmsOverride,
+} from "../data/cms-live";
+import type { Chapter } from "../data/blueprint-chapters";
+import type { TemplateDocument } from "../data/blueprint-templates";
+import type { WsGroup } from "../data/snack-box-worksheet";
 
 export type PackageKey = "blueprint" | "blueprint_app" | "blueprint_app_template";
 export type BundleApp = "kaki5" | "laundry" | "retail" | "rosok";
@@ -100,6 +108,10 @@ export interface PublicAccount {
   name: string;
   whatsappMasked: string;
   referralCode: string;
+  /* Foto profil Akun Kasol (global_identities.avatar_url lewat RPC
+     account_my_profile, sumber yang sama dengan nama/WA/referral;
+     pola Mitra). null = belum ada foto, UI jatuh ke inisial nama. */
+  avatarUrl: string | null;
 }
 
 /* Salinan dokumen Template SOP yang disesuaikan pengguna (fitur edit
@@ -168,6 +180,9 @@ export interface PaymentConfig {
     accountNumber: string | null;
     accountName: string | null;
   };
+  /* Tautan aplikasi bundle dari settings.app_links Control
+     (kunci per aplikasi: kaki5/laundry/retail/rosok/...). */
+  appLinks: Record<string, string>;
 }
 
 export interface CatalogPackage {
@@ -223,6 +238,19 @@ export const SESSION_MARKER = "akun-kasol";
 
 const SUPABASE_UNREACHABLE =
   "Akun Kasol lagi nggak bisa dihubungi. Coba lagi sebentar ya.";
+
+/* Diagnostik kegagalan jaringan: leg yang gagal + origin halaman,
+   supaya laporan "kode: jaringan" bisa dibedakan antara blokir
+   webview/iframe (origin buram "null") dan gangguan server. */
+function networkDiag(leg: string): string {
+  let origin = "";
+  try {
+    origin = window.location.origin || "";
+  } catch {
+    origin = "";
+  }
+  return `${SUPABASE_UNREACHABLE} (kode: jaringan, ${leg}${origin ? `, origin: ${origin}` : ""})`;
+}
 const LOGIN_ERROR = "Nomor WhatsApp atau PIN tidak valid.";
 const SESSION_EXPIRED =
   "Sesi masukmu sudah berakhir, jadi data akunmu belum bisa dibaca. Keluar lalu masuk lagi sekali ya — sesudah itu pesanan dan progressmu terbaca lagi.";
@@ -310,7 +338,7 @@ async function supabasePost(
       break;
     } catch {
       if (attempt + 1 >= tries) {
-        throw new Error(`${SUPABASE_UNREACHABLE} (kode: jaringan)`);
+        throw new Error(networkDiag(path.includes("account_my_profile") ? "profil" : "layanan"));
       }
       await new Promise((resolve) => setTimeout(resolve, 800 * (attempt + 1)));
     }
@@ -487,6 +515,7 @@ function emptyPayment(reachable: boolean): PaymentConfig {
       accountNumber: null,
       accountName: null,
     },
+    appLinks: {},
   };
 }
 
@@ -521,7 +550,7 @@ async function fetchAdminWhatsapp(): Promise<string | null> {
 async function fetchPaymentConfig(): Promise<PaymentConfig> {
   const adminWhatsappPromise = fetchAdminWhatsapp();
   const rows = await supabaseGetRows(
-    "/rest/v1/settings?key=in.(qris_url,bank_info)&select=key,value",
+    "/rest/v1/settings?key=in.(qris_url,bank_info,app_links)&select=key,value",
   );
   if (!rows) return { ...emptyPayment(false), adminWhatsapp: await adminWhatsappPromise };
   const byKey = new Map<string, Record<string, unknown>>();
@@ -541,6 +570,12 @@ async function fetchPaymentConfig(): Promise<PaymentConfig> {
   );
   const accountName = nullText(bank.account_name);
   const bankAvailable = !!bankName && !!accountNumber && !!accountName;
+  const appLinksRaw = byKey.get("app_links") ?? {};
+  const appLinks: Record<string, string> = {};
+  for (const [k, v] of Object.entries(appLinksRaw)) {
+    const url = nullText(v);
+    if (url && /^https:\/\//i.test(url)) appLinks[k] = url;
+  }
   return {
     reachable: true,
     adminWhatsapp: await adminWhatsappPromise,
@@ -552,6 +587,7 @@ async function fetchPaymentConfig(): Promise<PaymentConfig> {
     bankTransfer: bankAvailable
       ? { available: true, bankName, accountNumber, accountName }
       : { available: false, bankName: null, accountNumber: null, accountName: null },
+    appLinks,
   };
 }
 
@@ -744,7 +780,7 @@ function learningErrorMessage(
     case "worksheet_incomplete":
       return "Data inti checklist ini belum penuh. Lengkapi kolom bertanda * di detail checklist dulu, baru verifikasi selesai.";
     case "worksheet_not_available":
-      return "Worksheet interaktif baru tersedia untuk Snack Box Rumahan.";
+      return "Worksheet interaktif blueprint ini belum tersedia di server.";
     case "invalid_request":
     case "invalid_body":
       return "Data checklist tidak valid. Muat ulang halaman lalu coba lagi ya.";
@@ -762,6 +798,7 @@ interface KasolProfile {
   name: string;
   wa: string;
   referralCode: string;
+  avatarUrl: string;
 }
 
 /* Profil Akun Kasol dari RPC account_my_profile (JWT sesi). Retry
@@ -793,30 +830,52 @@ async function fetchKasolProfile(accessToken: string): Promise<KasolProfile> {
     ).catch(() => null);
     if (ensured?.data.ok === true) referralCode = strField(ensured.data, "code");
   }
+  const avatarUrl = strField(profile.data, "avatar_url").trim();
   return {
     gid: strField(profile.data, "gid"),
     name: strField(profile.data, "nama").trim() || "Akun Kasol",
     wa: normWa(strField(profile.data, "wa")) ?? "",
     referralCode,
+    /* Foto profil dari sumber akun yang sama (bucket `avatars`,
+       URL publik https); nilai lain dianggap belum ada foto. */
+    avatarUrl: /^https:\/\//.test(avatarUrl) ? avatarUrl : "",
   };
 }
 
-/* Cache profil per pengguna sesi supaya polling status pesanan
-   tidak memanggil RPC profil tiap 30 detik. */
-let profileCache: { userId: string; profile: KasolProfile } | null = null;
+/* Cache profil per pengguna sesi, umurnya pendek (30 detik,
+   seirama polling getState): foto/nama/WA/referral yang diubah
+   di aplikasi Kasol lain (mis. unggah foto di Mitra) ikut
+   tersinkron di dashboard/checkout tanpa muat ulang halaman,
+   tapi ledakan panggilan dalam satu render tetap didedupe.
+   Sebelumnya cache tanpa kedaluwarsa membuat identitas beku
+   sejak login pertama sementara pesanan/progress segar. */
+const PROFILE_CACHE_MS = 30_000;
+let profileCache: {
+  userId: string;
+  profile: KasolProfile;
+  fetchedAt: number;
+} | null = null;
 
 async function currentProfile(): Promise<KasolProfile | null> {
   const { data } = await supabase.auth.getSession();
   const session = data.session;
+  /* Jembatan sesi kartu publik (lihat supabase.ts): token memori
+     diterbitkan supaya Bagikan/Favorit tidak mengira belum masuk
+     di iframe yang localStorage-nya tidak terbaca. */
+  publishSessionJwt(session?.access_token ?? "");
   if (!session) {
     profileCache = null;
     return null;
   }
-  if (profileCache && profileCache.userId === session.user.id) {
+  if (
+    profileCache &&
+    profileCache.userId === session.user.id &&
+    Date.now() - profileCache.fetchedAt < PROFILE_CACHE_MS
+  ) {
     return profileCache.profile;
   }
   const profile = await fetchKasolProfile(session.access_token);
-  profileCache = { userId: session.user.id, profile };
+  profileCache = { userId: session.user.id, profile, fetchedAt: Date.now() };
   return profile;
 }
 
@@ -896,6 +955,7 @@ async function kasolLogin(wa: string, pin: string): Promise<KasolProfile> {
         } catch {
           /* sesi manual di atas sudah cukup untuk getSession */
         }
+        publishSessionJwt(stored.access_token);
         session = stored as typeof session;
       } else if (res.status < 500) {
         break;
@@ -915,13 +975,13 @@ async function kasolLogin(wa: string, pin: string): Promise<KasolProfile> {
       throw new Error(LOGIN_ERROR);
     }
     throw new Error(
-      `${SUPABASE_UNREACHABLE} (kode: ${status || "jaringan"})`,
+      status ? `${SUPABASE_UNREACHABLE} (kode: ${status})` : networkDiag("masuk"),
     );
   }
   try {
     const profile = await fetchKasolProfile(session.access_token);
     if (!profile.wa) profile.wa = wa;
-    profileCache = { userId: session.user.id, profile };
+    profileCache = { userId: session.user.id, profile, fetchedAt: Date.now() };
     return profile;
   } catch (e) {
     // Sesi Auth tanpa profil Akun Kasol tidak ditinggalkan menggantung.
@@ -936,6 +996,7 @@ function publicAccount(profile: KasolProfile): PublicAccount {
     name: profile.name,
     whatsappMasked: maskWa(profile.wa),
     referralCode: profile.referralCode,
+    avatarUrl: profile.avatarUrl || null,
   };
 }
 
@@ -1335,6 +1396,7 @@ async function saveTemplateEditToServer(
   documentId: string,
   content: TemplateEditContent,
 ): Promise<TemplateEdit> {
+  await fetchCatalog();
   const control = BLUEPRINT_CONTROL[blueprintSlug];
   if (!control) throw new Error("Blueprint tidak dikenal.");
   const data = await callEdgeFunction(
@@ -1424,11 +1486,14 @@ function assertTemplateTarget(blueprintSlug: string, documentId: string): void {
    (Bronze 1-10 item 8%, Silver 11-50 item 10%, Gold 51+ item
    15%); persen tier final berlaku ke semua item bulan itu, tier
    reset tiap bulan, cap Rp300.000/item, minimal pencairan
-   Rp100.000. Angka per akun HANYA dari aksi referral_stats Edge
-   Function ide-bisnis-orders apa adanya — client tidak menghitung
-   fee/tier sendiri; bila aksi belum tersedia hasilnya jujur belum
-   tersedia, saldo tidak pernah dikarang. Riwayat transaksi hanya
-   diisi bila server mengirim daftar penjualannya. */
+   Rp100.000. Angka per akun HANYA dari RPC referral_stats
+   (authenticated, pola Mitra account_my_ide_referral) apa adanya —
+   client tidak menghitung fee/tier sendiri; Edge ide-bisnis-orders
+   tidak punya aksi referral_stats, jadi jangan panggil ke sana
+   (selalu invalid_request -> label "Belum terbaca"). Bila RPC
+   gagal dibaca hasilnya jujur belum tersedia, saldo tidak pernah
+   dikarang. Riwayat transaksi hanya diisi bila server mengirim
+   daftar itemnya. */
 export interface ReferralTransaction {
   name: string;
   packageLabel: string;
@@ -1441,6 +1506,7 @@ export interface ReferralTransaction {
 export interface ReferralSummary {
   code: string;
   statsAvailable: boolean;
+  isMitra: boolean | null;
   verifiedSales: number | null;
   monthItems: number | null;
   tier: number | null;
@@ -1449,8 +1515,10 @@ export interface ReferralSummary {
   feeAccrued: number | null;
   feeReady: number | null;
   feePending: number | null;
+  feeThisMonth: number | null;
   payoutMin: number;
   feeCap: number;
+  payoutDueDate: string | null;
   transactions: ReferralTransaction[];
 }
 
@@ -1459,6 +1527,8 @@ const REFERRAL_PAYOUT_MIN = 100_000;
 
 interface ReferralStats {
   available: boolean;
+  code: string;
+  isMitra: boolean | null;
   verifiedSales: number | null;
   monthItems: number | null;
   tier: number | null;
@@ -1467,11 +1537,17 @@ interface ReferralStats {
   feeAccrued: number | null;
   feeReady: number | null;
   feePending: number | null;
+  feeThisMonth: number | null;
+  payoutMin: number | null;
+  feeCap: number | null;
+  payoutDueDate: string | null;
   transactions: ReferralTransaction[];
 }
 
 const REFERRAL_STATS_UNAVAILABLE: ReferralStats = {
   available: false,
+  code: "",
+  isMitra: null,
   verifiedSales: null,
   monthItems: null,
   tier: null,
@@ -1480,6 +1556,10 @@ const REFERRAL_STATS_UNAVAILABLE: ReferralStats = {
   feeAccrued: null,
   feeReady: null,
   feePending: null,
+  feeThisMonth: null,
+  payoutMin: null,
+  feeCap: null,
+  payoutDueDate: null,
   transactions: [],
 };
 
@@ -1488,6 +1568,33 @@ const referralStatsCache = new Map<
   { stats: ReferralStats; expiresAt: number }
 >();
 
+/* Nama item riwayat dari server: blueprint (bentuk orders) atau
+   item_ref blueprint_key (bentuk items, mis. IB-KOPI-GEROBAKAN ->
+   "Kopi Gerobakan"); tanpa keduanya label aplikasi asalnya. Item
+   TES ditandai apa adanya, tidak disembunyikan. */
+function referralItemName(row: Record<string, unknown>): string {
+  const named =
+    nullText(row.blueprint_name) ??
+    nullText(row.blueprint) ??
+    nullText(row.product_name) ??
+    nullText(row.name) ??
+    nullText(row.title);
+  if (named) return named;
+  const itemRef = nullText(row.item_ref);
+  if (itemRef) {
+    const slug = WEBSITE_SLUG_BY_KEY[itemRef] ?? itemRef.replace(/^IB-/, "");
+    const words = slug
+      .toLowerCase()
+      .split(/[-_]+/)
+      .filter(Boolean)
+      .map((w) => w.charAt(0).toUpperCase() + w.slice(1))
+      .join(" ");
+    if (words) return words;
+  }
+  const app = nullText(row.app_type);
+  return app === "idebisnis" ? "Blueprint Ide Bisnis" : "Item Kasir Solo";
+}
+
 function parseReferralTransactions(raw: unknown): ReferralTransaction[] {
   if (!Array.isArray(raw)) return [];
   const txs: ReferralTransaction[] = [];
@@ -1495,21 +1602,20 @@ function parseReferralTransactions(raw: unknown): ReferralTransaction[] {
     const row = asRecord(item);
     const amount =
       priceOrNull(row.amount) ??
+      priceOrNull(row.item_price) ??
       priceOrNull(row.final_amount) ??
       priceOrNull(row.total_amount) ??
       priceOrNull(row.price);
-    if (amount === null || amount <= 0) continue;
+    if (amount === null) continue;
     const status = nullText(row.status);
+    const isTest = row.is_test === true;
     txs.push({
-      name:
-        nullText(row.blueprint_name) ??
-        nullText(row.product_name) ??
-        nullText(row.name) ??
-        nullText(row.title) ??
-        "Item Kasir Solo",
+      name: referralItemName(row) + (isTest ? " (TES)" : ""),
       packageLabel:
         nullText(row.package_label) ?? nullText(row.package) ?? "",
       amount,
+      /* Fee per item hanya bila server mengirimnya; client tidak
+         menghitung sendiri dari persen tier. */
       fee:
         priceOrNull(row.fee) ??
         priceOrNull(row.fee_amount) ??
@@ -1525,79 +1631,136 @@ function parseReferralTransactions(raw: unknown): ReferralTransaction[] {
   return txs;
 }
 
+/* Statistik referral akun login dari RPC referral_stats (JWT sesi,
+   authenticated saja; anon ditolak server). Bentuk respons skema
+   bulanan: items_this_month, tier_name/tier_name_this_month,
+   tier_pct, fee_this_month/fee_estimate_this_month,
+   fee_test_this_month, fee_total, fee_ready, payout_min,
+   fee_cap_per_item, payout_due_date, is_mitra, items[]/orders[].
+   RPC account_my_ide_referral (yang dipakai Mitra) jadi cadangan
+   bila referral_stats belum ada di lingkungan server itu. */
 async function fetchReferralStats(gid: string): Promise<ReferralStats> {
   const cached = referralStatsCache.get(gid);
   if (cached && cached.expiresAt > Date.now()) return cached.stats;
   let stats: ReferralStats = REFERRAL_STATS_UNAVAILABLE;
   try {
-    const data = await callEdgeFunction(
-      "ide-bisnis-orders",
-      { action: "referral_stats" },
-      (code) =>
-        ordersErrorMessage(
-          code,
-          "Data referral lagi nggak bisa dibaca. Coba lagi sebentar ya.",
-        ),
-    );
-    const root =
-      Object.keys(asRecord(data.referral)).length > 0
-        ? asRecord(data.referral)
-        : Object.keys(asRecord(data.referral_stats)).length > 0
-          ? asRecord(data.referral_stats)
-          : Object.keys(asRecord(data.stats)).length > 0
-            ? asRecord(data.stats)
-            : data;
-    const transactions = parseReferralTransactions(
-      [root.sales, root.orders, root.items, root.transactions, data.sales].find(
-        Array.isArray,
-      ),
-    );
-    const verifiedSales =
-      priceOrNull(root.verified_sales) ??
-      priceOrNull(root.verifiedSales) ??
-      priceOrNull(root.sales_count) ??
-      priceOrNull(root.total_sales) ??
-      (transactions.length
-        ? transactions.filter((t) => t.verified).length
-        : null);
-    if (verifiedSales !== null) {
-      const feeAccrued =
-        priceOrNull(root.fee_accrued) ??
-        priceOrNull(root.feeAccrued) ??
-        priceOrNull(root.total_fee);
-      const feeReady =
-        priceOrNull(root.fee_ready) ??
-        priceOrNull(root.feeReady) ??
-        priceOrNull(root.payout_ready);
-      const feePending =
+    const { data: sessionData } = await supabase.auth.getSession();
+    let jwt = sessionData.session?.access_token;
+    if (!jwt) throw new Error(SESSION_EXPIRED);
+    let res = await supabasePost("/rest/v1/rpc/referral_stats", {}, jwt);
+    if (res.status === 401) {
+      const { data: refreshed } = await supabase.auth.refreshSession();
+      const nextJwt = refreshed.session?.access_token;
+      if (nextJwt && nextJwt !== jwt) {
+        jwt = nextJwt;
+        res = await supabasePost("/rest/v1/rpc/referral_stats", {}, jwt);
+      }
+    }
+    if (res.status === 404 || strField(res.data, "code") === "PGRST202") {
+      res = await supabasePost(
+        "/rest/v1/rpc/account_my_ide_referral",
+        {},
+        jwt,
+      );
+    }
+    const root = res.data;
+    if (res.status < 200 || res.status >= 300 || root.ok !== true) {
+      throw new Error("referral_stats tidak terbaca");
+    }
+    const itemsRaw = Array.isArray(root.orders)
+      ? root.orders
+      : Array.isArray(root.items)
+        ? root.items
+        : null;
+    const transactions = parseReferralTransactions(itemsRaw);
+    const tierName = (
+      nullText(root.tier_name_this_month) ??
+      nullText(root.tier_name) ??
+      ""
+    ).toLowerCase();
+    const tierPct = priceOrNull(root.tier_pct) ?? priceOrNull(root.tierPct);
+    const tier =
+      tierName === "gold"
+        ? 3
+        : tierName === "silver"
+          ? 2
+          : tierName === "bronze"
+            ? 1
+            : tierPct === 15
+              ? 3
+              : tierPct === 10
+                ? 2
+                : tierPct === 8
+                  ? 1
+                  : priceOrNull(root.tier);
+    const isMitra =
+      typeof root.is_mitra === "boolean" ? root.is_mitra : null;
+    const feeAccrued =
+      priceOrNull(root.fee_total) ??
+      priceOrNull(root.fee_accrued) ??
+      priceOrNull(root.feeAccrued);
+    const feeReady =
+      priceOrNull(root.fee_ready) ??
+      priceOrNull(root.feeReady) ??
+      priceOrNull(root.payout_ready) ??
+      priceOrNull(root.balance_for_license);
+    const feeThisMonthRaw =
+      priceOrNull(root.fee_estimate_this_month) ??
+      priceOrNull(root.fee_this_month);
+    const feeTestThisMonth = priceOrNull(root.fee_test_this_month) ?? 0;
+    stats = {
+      available: true,
+      code: nullText(root.code) ?? "",
+      isMitra,
+      verifiedSales:
+        priceOrNull(root.sales) ??
+        priceOrNull(root.verified_sales) ??
+        (itemsRaw ? transactions.length : null),
+      monthItems:
+        priceOrNull(root.items_this_month) ??
+        priceOrNull(root.month_items) ??
+        priceOrNull(root.monthItems),
+      tier,
+      tierPct,
+      /* Ambang tier berikutnya dari skema server (Silver mulai
+         item ke-11, Gold ke-51); akun non-mitra tier-nya tetap
+         Bronze di server, jadi tidak dijanjikan naik tier. */
+      nextTierAt:
+        priceOrNull(root.next_tier_at) ??
+        (isMitra === false
+          ? null
+          : tier === 1
+            ? 11
+            : tier === 2
+              ? 51
+              : null),
+      feeAccrued,
+      feeReady,
+      feePending:
         priceOrNull(root.fee_pending) ??
-        priceOrNull(root.feePending) ??
         (feeAccrued !== null && feeReady !== null
           ? Math.max(0, feeAccrued - feeReady)
-          : null);
-      stats = {
-        available: true,
-        verifiedSales,
-        monthItems:
-          priceOrNull(root.month_items) ??
-          priceOrNull(root.monthItems) ??
-          priceOrNull(root.items_this_month),
-        tier: priceOrNull(root.tier),
-        tierPct: priceOrNull(root.tier_pct) ?? priceOrNull(root.tierPct),
-        nextTierAt:
-          priceOrNull(root.next_tier_at) ?? priceOrNull(root.nextTierAt),
-        feeAccrued,
-        feeReady,
-        feePending,
-        transactions,
-      };
-    }
+          : null),
+      /* Fee bulan berjalan tanpa item TES (fee TES tidak cair). */
+      feeThisMonth:
+        feeThisMonthRaw !== null
+          ? Math.max(0, feeThisMonthRaw - feeTestThisMonth)
+          : null,
+      payoutMin: priceOrNull(root.payout_min),
+      feeCap: priceOrNull(root.fee_cap_per_item) ?? priceOrNull(root.fee_cap),
+      payoutDueDate: nullText(root.payout_due_date),
+      transactions,
+    };
   } catch {
     stats = REFERRAL_STATS_UNAVAILABLE;
   }
   referralStatsCache.set(gid, {
     stats,
-    expiresAt: Date.now() + (stats.available ? 5 * 60_000 : 10 * 60_000),
+    /* Umur cache seirama polling getState (30 detik) supaya
+       tier/item/fee tidak tertinggal menit-an dari pesanan dan
+       progress yang segar tiap polling; gagal baca juga dicoba
+       lagi pada polling berikutnya. */
+    expiresAt: Date.now() + 30_000,
   });
   return stats;
 }
@@ -1607,8 +1770,9 @@ async function referralSummaryFor(
 ): Promise<ReferralSummary> {
   const stats = await fetchReferralStats(profile.gid || profile.wa);
   return {
-    code: profile.referralCode,
+    code: profile.referralCode || stats.code,
     statsAvailable: stats.available,
+    isMitra: stats.isMitra,
     verifiedSales: stats.verifiedSales,
     monthItems: stats.monthItems,
     tier: stats.tier,
@@ -1617,21 +1781,20 @@ async function referralSummaryFor(
     feeAccrued: stats.feeAccrued,
     feeReady: stats.feeReady,
     feePending: stats.feePending,
-    payoutMin: REFERRAL_PAYOUT_MIN,
-    feeCap: REFERRAL_FEE_CAP,
+    feeThisMonth: stats.feeThisMonth,
+    payoutMin: stats.payoutMin ?? REFERRAL_PAYOUT_MIN,
+    feeCap: stats.feeCap ?? REFERRAL_FEE_CAP,
+    payoutDueDate: stats.payoutDueDate,
     transactions: stats.transactions,
   };
 }
 
 /* --- Favorit blueprint per Akun Kasol ---
-   Jalur utama: Edge Function ide-bisnis-learning aksi
-   toggle_favorite + get_state.favorites (JWT sesi, sama seperti
-   progress/worksheet) supaya favorit mengikuti akun
-   antarperangkat. Selama aksi itu belum tersedia di Control,
-   favorit disimpan per akun (gid) di perangkat ini saja — wajib
-   login tetap ditegakkan, daftar tanpa login kosong. Begitu aksi
-   server hidup, daftar server yang menang dan cermin lokal
-   diselaraskan. */
+   Sumber kebenaran: tabel ide_bisnis_favorites di Supabase
+   lewat Edge Function ide-bisnis-learning aksi toggle_favorite
+   + get_state.favorites (JWT sesi, sama seperti progress/
+   worksheet) supaya favorit mengikuti akun antarperangkat.
+   Tidak ada salinan lokal: gagal simpan dilaporkan apa adanya. */
 function parseFavoriteSlugs(value: unknown): string[] | null {
   if (!Array.isArray(value)) return null;
   const slugs: string[] = [];
@@ -1653,30 +1816,6 @@ function parseFavoriteSlugs(value: unknown): string[] | null {
   return slugs;
 }
 
-function favoritesKey(gid: string): string {
-  return `idebisnis-favorites-akun-${gid}`;
-}
-
-function readLocalFavorites(gid: string): string[] {
-  try {
-    const raw = window.localStorage.getItem(favoritesKey(gid));
-    return parseFavoriteSlugs(raw ? (JSON.parse(raw) as unknown) : []) ?? [];
-  } catch {
-    return [];
-  }
-}
-
-function writeLocalFavorites(gid: string, favorites: string[]): void {
-  try {
-    if (favorites.length === 0) {
-      window.localStorage.removeItem(favoritesKey(gid));
-    } else {
-      window.localStorage.setItem(favoritesKey(gid), JSON.stringify(favorites));
-    }
-  } catch {
-    /* cermin favorit perangkat bersifat best-effort */
-  }
-}
 
 /* Sinyal perangkat stabil untuk reservasi kode unik anon
    (anti-abuse server, pola React): id acak per browser, bukan
@@ -1691,6 +1830,223 @@ export function deviceSignal(): string {
   } catch {
     return "";
   }
+}
+
+/* --- Konten CMS tayang (site_content.ide_bisnis_cms_*) ---
+   Satu baris per blueprint di Supabase Control. Dibaca dengan
+   JWT sesi bila masuk (pembeli terverifikasi menerima Bab 3+ dan
+   isi SOP penuh dari server), anon bila belum (preview Bab 1–2 +
+   judul bab/dokumen; isi berbayar dikosongkan server). Hanya
+   status tayang/tampil yang diterapkan. Hasilnya mengisi
+   registri cms-live yang dibaca chaptersFor/templatesFor/
+   worksheetFor, jadi materi semua blueprint berasal dari
+   Supabase, bukan bundel. */
+function cmsStr(value: unknown, max: number): string | null {
+  if (typeof value !== "string") return null;
+  const t = value.trim();
+  return t && t.length <= max ? t : null;
+}
+function cmsStrArray(value: unknown, maxItems: number, maxLen: number): string[] | null {
+  if (!Array.isArray(value) || value.length > maxItems) return null;
+  const out: string[] = [];
+  for (const item of value) {
+    const t = cmsStr(item, maxLen);
+    if (t === null) return null;
+    out.push(t);
+  }
+  return out;
+}
+function parseCmsChapters(value: unknown): Chapter[] | null {
+  if (!Array.isArray(value) || value.length === 0 || value.length > 30) return null;
+  const chapters: Chapter[] = [];
+  for (const raw of value) {
+    const row = asRecord(raw);
+    const title = cmsStr(row.title, 300);
+    const subtitle = cmsStr(row.subtitle, 500) ?? "";
+    const summary = cmsStr(row.summary, 3000) ?? "";
+    const documents = cmsStrArray(row.documents ?? [], 20, 120) ?? [];
+    /* Bab terkunci (Bab 3+ untuk yang belum terverifikasi) memang
+       dikirim server dengan checklist + sections KOSONG — judul,
+       subtitle, dan ringkasannya tetap ada supaya mode belajar
+       bisa menampilkan bab itu sebagai terkunci, dan Bab 1–2
+       preview gratis tetap terbuka. Checklist kosong karena itu
+       sah; menolaknya membuang SELURUH bab blueprint ini dan
+       halaman belajar tampil kosong. */
+    const checklist = cmsStrArray(row.checklist ?? [], 30, 1000);
+    if (!title || !checklist) return null;
+    const rawSections = Array.isArray(row.sections) ? row.sections : [];
+    if (rawSections.length > 40) return null;
+    const sections: NonNullable<Chapter["sections"]> = [];
+    for (const rawSection of rawSections) {
+      const section = asRecord(rawSection);
+      const heading = cmsStr(section.heading, 500);
+      if (!heading) return null;
+      const paragraphs = (Array.isArray(section.paragraphs)
+        ? section.paragraphs.filter((x) => typeof x === "string" && x.trim())
+        : []) as string[];
+      const bullets = (Array.isArray(section.bullets)
+        ? section.bullets.filter((x) => typeof x === "string" && x.trim())
+        : []) as string[];
+      const note = cmsStr(section.note, 3000);
+      sections.push({
+        heading,
+        ...(paragraphs.length ? { paragraphs } : {}),
+        ...(bullets.length ? { bullets } : {}),
+        ...(note ? { note } : {}),
+      });
+    }
+    chapters.push({ title, subtitle, summary, sections, documents, checklist });
+  }
+  return chapters;
+}
+function parseCmsWorksheet(value: unknown): Record<number, WsGroup[]> | null {
+  if (!Array.isArray(value) || value.length === 0 || value.length > 30) return null;
+  const out: Record<number, WsGroup[]> = {};
+  for (let i = 0; i < value.length; i += 1) {
+    const rawGroups = value[i];
+    if (!Array.isArray(rawGroups) || rawGroups.length > 30) return null;
+    const groups: WsGroup[] = [];
+    for (const rawGroup of rawGroups) {
+      const group = asRecord(rawGroup);
+      if (typeof group.checklistIndex !== "number" || !Array.isArray(group.fields)) return null;
+      const fields: WsGroup["fields"] = [];
+      for (const rawField of group.fields) {
+        const field = asRecord(rawField);
+        const key = cmsStr(field.key, 60);
+        const label = cmsStr(field.label, 300);
+        if (!key || !/^[a-z0-9_]+$/.test(key) || !label) return null;
+        fields.push({
+          key,
+          label,
+          type: field.type === "number" || field.type === "textarea" ? field.type : "text",
+          placeholder: cmsStr(field.placeholder, 300) ?? "",
+          ...(cmsStr(field.unit, 40) ? { unit: cmsStr(field.unit, 40) as string } : {}),
+          ...(field.required === true ? { required: true } : {}),
+        });
+      }
+      groups.push({
+        checklistIndex: group.checklistIndex,
+        ...(cmsStr(group.hint, 1000) ? { hint: cmsStr(group.hint, 1000) as string } : {}),
+        ...(group.competitors === true ? { competitors: true } : {}),
+        fields,
+      });
+    }
+    out[i] = groups;
+  }
+  return out;
+}
+function parseCmsSop(value: unknown): TemplateDocument[] | null {
+  if (!Array.isArray(value) || value.length === 0 || value.length > 40) return null;
+  const docs: TemplateDocument[] = [];
+  for (const raw of value) {
+    const row = asRecord(raw);
+    const id = cmsStr(row.id, 80);
+    const title = cmsStr(row.title, 300);
+    if (!id || !/^[a-z0-9][a-z0-9-]*$/.test(id) || !title) return null;
+    if (!Array.isArray(row.sections) || row.sections.length > 30) return null;
+    const sections: TemplateDocument["sections"] = [];
+    for (const rawSection of row.sections) {
+      const section = asRecord(rawSection);
+      const heading = cmsStr(section.heading, 300);
+      const items = cmsStrArray(section.items, 60, 2000);
+      if (!heading || !items) return null;
+      sections.push({ heading, items });
+    }
+    docs.push({
+      id,
+      category: cmsStr(row.category, 120) ?? "",
+      title,
+      purpose: cmsStr(row.purpose, 1000) ?? "",
+      useWhen: cmsStr(row.useWhen, 1000) ?? "",
+      sections,
+    });
+  }
+  return docs;
+}
+
+async function fetchCmsContent(): Promise<{ reachable: boolean; signature: string }> {
+  if (!supabaseConfigured) return { reachable: false, signature: "" };
+  const { data: sessionData } = await supabase.auth.getSession().catch(() => ({ data: { session: null } }));
+  const jwt = sessionData.session?.access_token;
+  let res: Response;
+  try {
+    res = await fetch(
+      `${SUPABASE_URL}/rest/v1/site_content?select=key,value&key=like.ide_bisnis_cms_*`,
+      {
+        headers: {
+          apikey: SUPABASE_ANON_KEY,
+          Authorization: `Bearer ${jwt ?? SUPABASE_ANON_KEY}`,
+        },
+        signal: AbortSignal.timeout(20000),
+      },
+    );
+  } catch {
+    return { reachable: false, signature: "" };
+  }
+  if (!res.ok) return { reachable: false, signature: "" };
+  const rows = (await res.json().catch(() => null)) as unknown;
+  if (!Array.isArray(rows)) return { reachable: false, signature: "" };
+  const next: Record<string, CmsOverride> = {};
+  for (const rawRow of rows) {
+    const row = asRecord(rawRow);
+    const key = nullText(row.key) ?? "";
+    let doc: unknown = row.value;
+    if (typeof doc === "string") {
+      try { doc = JSON.parse(doc) as unknown; } catch { continue; }
+    }
+    const docRec = asRecord(doc);
+    const status = nullText(docRec.status);
+    if (status !== "tayang" && status !== "tampil") continue;
+    const content = asRecord(docRec.content);
+    const bp = asRecord(content.blueprint);
+    const catalogSlug =
+      nullText(docRec.slug) ??
+      nullText(bp.slug) ??
+      key.replace(/^ide_bisnis_cms_/, "").replace(/_/g, "-");
+    const slug = websiteSlugFor(catalogSlug);
+    const chapters = parseCmsChapters(content.chapters);
+    const worksheet = parseCmsWorksheet(content.worksheet);
+    const sop = parseCmsSop(content.sop ?? content.templates);
+    const override: CmsOverride = {
+      updatedAt: nullText(docRec.updatedAt),
+    };
+    const imageUrl = nullText(docRec.imageUrl) ?? nullText(docRec.image_url);
+    if (imageUrl) override.imageUrl = imageUrl;
+    /* Bab + worksheet diterapkan sepasang dan sejajar jumlahnya,
+       sama seperti React LIVE, supaya gerbang checklist tidak
+       menunjuk struktur yang tidak tampil. */
+    if (
+      chapters &&
+      worksheet &&
+      Object.keys(worksheet).length === chapters.length
+    ) {
+      override.chapters = chapters;
+      override.worksheet = worksheet;
+    } else if (chapters) {
+      override.chapters = chapters;
+    }
+    if (sop && new Set(sop.map((d) => d.id)).size === sop.length) {
+      override.sopDocuments = sop;
+    }
+    if (override.chapters || override.sopDocuments || override.imageUrl) {
+      next[slug] = override;
+    }
+  }
+  return { reachable: true, signature: replaceCmsOverrides(next) };
+}
+
+/* Pencairan fee referral: RPC Supabase yang sama dengan Mitra
+   (account_request_ide_referral_payout /
+   account_my_ide_referral_payouts, authenticated). */
+export interface ReferralPayout {
+  id: string;
+  amount: number;
+  orders: number;
+  bankInfo: string;
+  status: string;
+  note: string;
+  createdAt: string;
+  paidAt: string;
 }
 
 export const api = {
@@ -1728,7 +2084,7 @@ export const api = {
     let worksheet: AppState["worksheet"] = [];
     let templateEdits: TemplateEdit[] = [];
     let learningError: string | null = null;
-    let favorites: string[] = readLocalFavorites(profile.gid || profile.wa);
+    let favorites: string[] = [];
     const referralPromise = referralSummaryFor(profile).catch(() => null);
 
     const [ordersResult, learningResult] = await Promise.allSettled([
@@ -1825,11 +2181,7 @@ export const api = {
       // Salinan lokal lama dimigrasikan sekali saat login bila server
       // kosong untuk dokumen itu (lihat migrateLocalTemplateEdits).
       templateEdits = await migrateLocalTemplateEdits(profile.gid, templateEdits);
-      const serverFavorites = parseFavoriteSlugs(data.favorites);
-      if (serverFavorites) {
-        favorites = serverFavorites;
-        writeLocalFavorites(profile.gid || profile.wa, favorites);
-      }
+      favorites = parseFavoriteSlugs(data.favorites) ?? [];
     } else {
       learningError =
         learningResult.reason instanceof Error
@@ -1858,9 +2210,7 @@ export const api = {
   /* Daftar Akun Kasol baru (account-register) lalu langsung masuk;
      akun yang sama berlaku di kaki5/mitra. */
   /* Tambah/hapus favorit blueprint akun yang sedang masuk (wajib
-     login). Jalur utama ide-bisnis-learning toggle_favorite;
-     selama aksi itu belum tersedia di Control, favorit per akun
-     disimpan di perangkat ini. */
+     login), tersimpan di Supabase (ide_bisnis_favorites). */
   async toggleFavorite(args: {
     sessionToken?: string;
     blueprintSlug: string;
@@ -1872,47 +2222,23 @@ export const api = {
         "Sesi habis — masuk Akun Kasol dulu untuk menyimpan favorit ya.",
       );
     }
-    const gid = profile.gid || profile.wa;
-    const localNext = args.favorite
-      ? [
-          args.blueprintSlug,
-          ...readLocalFavorites(gid).filter((x) => x !== args.blueprintSlug),
-        ]
-      : readLocalFavorites(gid).filter((x) => x !== args.blueprintSlug);
-    try {
-      const data = await callEdgeFunction(
-        "ide-bisnis-learning",
-        {
-          action: "toggle_favorite",
-          blueprint_key: controlKeyForSlug(args.blueprintSlug) ?? args.blueprintSlug,
-          favorite: args.favorite,
-        },
-        (code, errData) =>
-          learningErrorMessage(
-            code,
-            errData,
-            "Favorit gagal disimpan. Coba lagi sebentar ya.",
-          ),
-      );
-      const favorites = parseFavoriteSlugs(data.favorites) ?? localNext;
-      writeLocalFavorites(gid, favorites);
-      return { ok: true, favorite: args.favorite, favorites };
-    } catch (e) {
-      /* Aksi belum tersedia di Control: simpan per akun di
-         perangkat ini. Kegagalan sesi/origin/rate-limit diteruskan
-         apa adanya, tidak disamarkan. */
-      const unsupported =
-        e instanceof EdgeFunctionError &&
-        (e.status === 404 ||
-          e.code === "unknown_action" ||
-          e.code === "invalid_action" ||
-          e.code === "action_not_found" ||
-          e.code === "not_found" ||
-          e.code === "invalid_request");
-      if (!unsupported) throw e;
-      writeLocalFavorites(gid, localNext);
-      return { ok: true, favorite: args.favorite, favorites: localNext };
-    }
+    await fetchCatalog();
+    const data = await callEdgeFunction(
+      "ide-bisnis-learning",
+      {
+        action: "toggle_favorite",
+        blueprint_key: controlKeyForSlug(args.blueprintSlug) ?? args.blueprintSlug,
+        favorite: args.favorite,
+      },
+      (code, errData) =>
+        learningErrorMessage(
+          code,
+          errData,
+          "Favorit gagal disimpan ke akunmu. Coba lagi sebentar ya.",
+        ),
+    );
+    const favorites = parseFavoriteSlugs(data.favorites) ?? [];
+    return { ok: true, favorite: args.favorite, favorites };
   },
 
   async registerAccount(args: {
@@ -1985,6 +2311,7 @@ export const api = {
     void _args;
     profileCache = null;
     proofUrlCache.clear();
+    publishSessionJwt("");
     await supabase.auth.signOut({ scope: "local" }).catch(() => null);
     return { ok: true };
   },
@@ -2001,6 +2328,152 @@ export const api = {
   ): Promise<CatalogConfig> {
     void _args;
     return fetchCatalog();
+  },
+
+  /* Muat konten CMS tayang dari Supabase ke registri cms-live
+     (bab/worksheet/SOP semua blueprint). Panggil sebelum render
+     belajar/template/dashboard; tanda tangan berubah = render
+     ulang dengan materi terbaru. */
+  async getCmsContent(
+    _args: Record<string, never> = {},
+  ): Promise<{ reachable: boolean; signature: string }> {
+    void _args;
+    return fetchCmsContent();
+  },
+
+  /* Catat kejadian bagikan ke Supabase (RPC record_product_share,
+     pemantauan Pembagian di Control). Kontrak parameter sama
+     persis Mitra (catatBagikanProduk): p_channel
+     perangkat|salin, p_device_type hp|desktop, p_event_id uuid
+     per kejadian — nilai lama share|salin-tautan tanpa
+     device/event tidak mengikuti kontrak itu (audit Bandingkan
+     & Bagikan 2026-12-16). Best-effort: gagal catat tidak
+     menggagalkan aksi bagikan pengguna. */
+  async recordShare(args: {
+    slug: string;
+    name: string;
+    channel: "perangkat" | "salin";
+  }): Promise<{ ok: boolean }> {
+    if (!supabaseConfigured) return { ok: false };
+    try {
+      const { data: sessionData } = await supabase.auth.getSession();
+      const jwt = sessionData.session?.access_token;
+      const res = await supabasePost(
+        "/rest/v1/rpc/record_product_share",
+        {
+          p_item_type: "blueprint",
+          p_item_slug: args.slug,
+          p_channel: args.channel,
+          p_device_type:
+            typeof window !== "undefined" && window.innerWidth < 640
+              ? "hp"
+              : "desktop",
+          p_source_app: "ide-bisnis",
+          p_event_id:
+            typeof crypto !== "undefined" && "randomUUID" in crypto
+              ? crypto.randomUUID()
+              : `${Date.now()}-${Math.random().toString(36).slice(2)}`,
+        },
+        jwt,
+      );
+      return { ok: res.status >= 200 && res.status < 300 };
+    } catch {
+      return { ok: false };
+    }
+  },
+
+  /* Tempel atribusi referral ?ref= ke Akun Kasol yang sedang
+     masuk (RPC referral_capture_attribution, authenticated);
+     atribusi anon tetap terbawa checkout lewat kode tersimpan. */
+  async captureReferralAttribution(args: {
+    code: string;
+  }): Promise<{ ok: boolean }> {
+    const code = args.code.trim().toUpperCase().slice(0, 40);
+    if (!code || !supabaseConfigured) return { ok: false };
+    try {
+      const { data: sessionData } = await supabase.auth.getSession();
+      const jwt = sessionData.session?.access_token;
+      if (!jwt) return { ok: false };
+      const res = await supabasePost(
+        "/rest/v1/rpc/referral_capture_attribution",
+        { p_code: code, p_source: "ide-bisnis-web", p_app_type: "idebisnis" },
+        jwt,
+      );
+      return { ok: res.status >= 200 && res.status < 300 };
+    } catch {
+      return { ok: false };
+    }
+  },
+
+  /* Riwayat pengajuan pencairan fee akun ini dari Supabase. */
+  async getReferralPayouts(
+    _args: Record<string, never> = {},
+  ): Promise<ReferralPayout[]> {
+    void _args;
+    const { data: sessionData } = await supabase.auth.getSession();
+    const jwt = sessionData.session?.access_token;
+    if (!jwt) return [];
+    const res = await supabasePost(
+      "/rest/v1/rpc/account_my_ide_referral_payouts",
+      {},
+      jwt,
+    ).catch(() => null);
+    if (!res || res.status < 200 || res.status >= 300) return [];
+    const rows = Array.isArray(res.data)
+      ? res.data
+      : Array.isArray((res.data as { payouts?: unknown }).payouts)
+        ? ((res.data as { payouts: unknown[] }).payouts)
+        : [];
+    return rows.map((raw) => {
+      const row = asRecord(raw);
+      return {
+        id: nullText(row.id) ?? nullText(row.payout_id) ?? "",
+        amount: priceOrNull(row.amount) ?? 0,
+        orders: priceOrNull(row.orders) ?? priceOrNull(row.order_count) ?? 0,
+        bankInfo: nullText(row.bank_info) ?? "",
+        status: nullText(row.status) ?? "",
+        note: nullText(row.note) ?? "",
+        createdAt: nullText(row.created_at) ?? nullText(row.date) ?? "",
+        paidAt: nullText(row.paid_at) ?? "",
+      };
+    });
+  },
+
+  /* Ajukan pencairan fee siap cair ke rekening tujuan; jumlah
+     dan kelayakan ditentukan server Supabase. */
+  async requestReferralPayout(args: {
+    bankInfo: string;
+  }): Promise<{ amount: number; orders: number }> {
+    const bankInfo = args.bankInfo.trim().slice(0, 300);
+    if (bankInfo.length < 4) {
+      throw new Error("Isi rekening tujuan pencairan dulu ya.");
+    }
+    const { data: sessionData } = await supabase.auth.getSession();
+    const jwt = sessionData.session?.access_token;
+    if (!jwt) throw new Error(SESSION_EXPIRED);
+    const res = await supabasePost(
+      "/rest/v1/rpc/account_request_ide_referral_payout",
+      { p_bank_info: bankInfo },
+      jwt,
+    );
+    if (res.data.ok !== true) {
+      const code = strField(res.data, "code");
+      const messages: Record<string, string> = {
+        no_session: SESSION_EXPIRED,
+        bank_info_required: "Isi rekening tujuan pencairan dulu ya.",
+        no_code: "Kode referral belum aktif di akun ini.",
+        pending_exists:
+          "Masih ada pengajuan pencairan yang menunggu. Tunggu selesai dulu ya.",
+        below_min: "Fee siap cair belum mencapai minimum pencairan.",
+      };
+      throw new Error(
+        messages[code] ?? "Pengajuan pencairan belum bisa diproses. Coba lagi sebentar ya.",
+      );
+    }
+    return {
+      amount: priceOrNull(res.data.amount) ?? 0,
+      orders: priceOrNull(res.data.orders) ?? 0,
+    };
   },
 
   /* Cek kode promo lewat validate_promo; preview murni dari server
@@ -2380,6 +2853,7 @@ export const api = {
     itemKey: string;
     done: boolean;
   }): Promise<{ ok: boolean }> {
+    await fetchCatalog();
     const control = BLUEPRINT_CONTROL[args.blueprintSlug];
     if (!control) throw new Error("Blueprint tidak dikenal.");
     await callEdgeFunction(
@@ -2401,7 +2875,8 @@ export const api = {
     return { ok: true };
   },
 
-  /* Simpan isian worksheet Snack Box lewat ide-bisnis-learning.
+  /* Simpan isian worksheet blueprint mana pun lewat
+     ide-bisnis-learning (struktur kolom dari CMS Supabase).
      Menyimpan tidak menandai checklist selesai; kolom kosong
      menghapus baris dan mengosongkan kolom inti membatalkan
      verifikasi item pemiliknya (server). */
@@ -2410,11 +2885,9 @@ export const api = {
     blueprintSlug: string;
     entries: { fieldKey: string; value: string }[];
   }): Promise<{ ok: boolean; saved: number }> {
+    await fetchCatalog();
     const control = BLUEPRINT_CONTROL[args.blueprintSlug];
     if (!control) throw new Error("Blueprint tidak dikenal.");
-    if (args.blueprintSlug !== "snack-box-rumahan") {
-      throw new Error("Worksheet interaktif baru tersedia untuk Snack Box Rumahan.");
-    }
     if (args.entries.length < 1 || args.entries.length > 80) {
       throw new Error("Data worksheet tidak valid.");
     }
@@ -2493,6 +2966,7 @@ export const api = {
     if (!profile) {
       throw new Error("Masuk dulu dengan Akun Kasol untuk menyesuaikan dokumen.");
     }
+    await fetchCatalog();
     const control = BLUEPRINT_CONTROL[args.blueprintSlug];
     if (!control) throw new Error("Blueprint tidak dikenal.");
     await callEdgeFunction(

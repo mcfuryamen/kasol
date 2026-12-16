@@ -11,12 +11,11 @@ import {
   QueryClientProvider,
   useQuery,
 } from "@tanstack/react-query";
-import { api, supabaseConfigured } from "./deps";
+import { api, chaptersFor, supabaseConfigured, templatesFor } from "./deps";
 import {
   SESSION_KEY,
   bySlug,
   go,
-  isBundledBlueprint,
   isPackageId,
   registerCatalogBlueprints,
   type PackageId,
@@ -70,14 +69,31 @@ function PrivateInner({ page, slug, doc }: PrivateAppProps) {
      detail yang terbawa masuk. Tanpa slug sah -> katalog. */
   const [checkoutParams] = useState(() => {
     if (page !== "checkout" || typeof window === "undefined") return null;
-    const q = new URLSearchParams(window.location.search);
+    /* Di ruang preview query rute shell adalah sumber paling
+       segar: sinkron URL (pushState) bisa ditolak webview,
+       sehingga location.search/hash masih rute sebelumnya dan
+       slug checkout hilang/tertukar. Di hosting biasa penanda
+       ini tidak ada; query URL yang dipakai. */
+    const spaceQuery = (window as unknown as { __spaceRouteQuery?: string })
+      .__spaceRouteQuery;
+    const hashQuery = window.location.hash.split("?")[1] ?? "";
+    const q = new URLSearchParams(
+      spaceQuery || window.location.search.replace(/^\?/, "") || hashQuery,
+    );
     const qSlug = q.get("slug") ?? q.get("blueprint") ?? slug ?? "";
     const qPkg = q.get("paket") ?? q.get("package") ?? q.get("pkg");
     return { slug: qSlug, pkg: (isPackageId(qPkg) ? qPkg : "blueprint_app") as PackageId };
   });
   const [initialChapter] = useState(() => {
     if (page !== "belajar" || typeof window === "undefined") return undefined;
-    const bab = Number(new URLSearchParams(window.location.search).get("bab"));
+    /* ?bab=N dari kartu bab tab Materi detail. Di ruang preview
+       hash-router query-nya bisa tinggal di hash
+       (#/belajar/<slug>/?bab=N) bila sinkron URL ditolak webview,
+       jadi baca keduanya — bab yang diklik yang dibuka, bukan
+       selalu bab pertama. */
+    const fromSearch = new URLSearchParams(window.location.search).get("bab");
+    const hashQuery = window.location.hash.split("?")[1] ?? "";
+    const bab = Number(fromSearch ?? new URLSearchParams(hashQuery).get("bab"));
     return Number.isInteger(bab) && bab >= 1 ? bab - 1 : undefined;
   });
 
@@ -90,6 +106,16 @@ function PrivateInner({ page, slug, doc }: PrivateAppProps) {
   });
   if (catalog.data?.entries) registerCatalogBlueprints(catalog.data.entries);
 
+  /* Konten CMS Supabase (bab/worksheet/SOP semua blueprint):
+     dimuat ulang sesudah login supaya pembeli terverifikasi
+     menerima isi penuh Bab 3+/SOP dari server. */
+  const cms = useQuery({
+    queryKey: ["cms", token],
+    queryFn: () => api.getCmsContent({}),
+    staleTime: 60_000,
+  });
+  void cms.data?.signature;
+
   const state = useQuery({
     queryKey: ["state", token],
     queryFn: () => api.getState({ sessionToken: token }),
@@ -99,6 +125,27 @@ function PrivateInner({ page, slug, doc }: PrivateAppProps) {
     refetchInterval: token ? 30_000 : false,
   });
   const account = state.data?.account ?? null;
+
+  /* Atribusi referral ?ref= yang tersimpan ditempel ke akun
+     sesudah masuk (RPC Supabase), sekali per kode per sesi. */
+  useEffect(() => {
+    if (!token || !state.data?.account) return;
+    try {
+      const raw = window.localStorage.getItem("idebisnis-referral");
+      const parsed = raw ? (JSON.parse(raw) as { code?: string; at?: number }) : null;
+      const code = parsed?.code ?? "";
+      if (!code) return;
+      if (parsed?.at && Date.now() - parsed.at > 30 * 24 * 3600_000) return;
+      const marker = `idebisnis-referral-captured-${code}`;
+      if (window.sessionStorage.getItem(marker)) return;
+      window.sessionStorage.setItem(marker, "1");
+      void api.captureReferralAttribution({ code });
+    } catch {
+      /* atribusi best-effort; kode tetap terbawa checkout */
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [token, state.data?.account?.referralCode]);
+
   const orders = state.data?.orders ?? [];
   const progress = state.data?.progress ?? [];
   const worksheet = state.data?.worksheet ?? [];
@@ -252,6 +299,44 @@ function PrivateInner({ page, slug, doc }: PrivateAppProps) {
         );
       }
       const b = bySlug(checkoutParams.slug);
+      /* Blueprint di luar bawaan baru dikenal sesudah katalog live
+         terdaftar; tanpa menunggu, bySlug jatuh ke blueprint
+         pertama dan checkout membuka blueprint yang salah (pola
+         yang sama dengan belajar/template). Katalog gagal dibaca =
+         jujur belum terbaca, bukan checkout blueprint lain. */
+      if (b.slug !== checkoutParams.slug && catalog.isPending) {
+        return (
+          <p className="section" style={{ textAlign: "center", color: "var(--muted)" }}>
+            Memuat checkout…
+          </p>
+        );
+      }
+      if (b.slug !== checkoutParams.slug) {
+        return (
+          <div className="section" style={{ textAlign: "center" }}>
+            <p style={{ color: "var(--muted)" }}>
+              Blueprint ini belum terbaca dari server, jadi checkoutnya
+              belum bisa dibuka. Coba lagi sebentar ya.
+            </p>
+            <div style={{ display: "flex", gap: 10, justifyContent: "center", flexWrap: "wrap", marginTop: 12 }}>
+              <button
+                type="button"
+                className="btn btn-deep"
+                onClick={() => catalog.refetch()}
+              >
+                Coba lagi
+              </button>
+              <button
+                type="button"
+                className="btn btn-ghost"
+                onClick={() => go({ name: "catalog" })}
+              >
+                Ke Katalog
+              </button>
+            </div>
+          </div>
+        );
+      }
       return (
         <Checkout
           b={b}
@@ -280,14 +365,24 @@ function PrivateInner({ page, slug, doc }: PrivateAppProps) {
       );
     case "belajar": {
       const b = bySlug(slug ?? "");
-      if (!isBundledBlueprint(b.slug)) {
+      /* Tunggu katalog live terdaftar dulu: blueprint di luar 6
+         bawaan baru dikenal sesudah katalog dimuat, tanpa itu
+         bySlug jatuh ke blueprint pertama dan mode belajar
+         membuka blueprint yang salah. */
+      if (cms.isPending || catalog.isPending) {
+        return (
+          <p className="section" style={{ textAlign: "center", color: "var(--muted)" }}>
+            Memuat materi…
+          </p>
+        );
+      }
+      if (chaptersFor(b).length === 0) {
         return (
           <div className="section" style={{ textAlign: "center" }}>
             <h2 className="sec">Belajar {b.title}</h2>
             <p style={{ color: "var(--muted)", marginTop: 8 }}>
-              {activeSlugs.has(b.slug)
-                ? "Pesananmu sudah terverifikasi. Materi blueprint ini dibuka dari halaman detailnya — preview Bab 1–2 dan daftar bab lengkap ada di sana."
-                : "Preview Bab 1–2 blueprint ini bisa dibaca gratis di halaman detailnya. Bab berikutnya terbuka sesudah pesanan terverifikasi."}
+              Materi blueprint ini belum terbaca dari server. Coba muat
+              ulang sebentar lagi ya.
             </p>
             <button
               type="button"
@@ -300,9 +395,6 @@ function PrivateInner({ page, slug, doc }: PrivateAppProps) {
           </div>
         );
       }
-      /* Paket terpilih untuk CTA di mode belajar: paket pesanan
-         blueprint ini bila ada, selain itu default sumber. */
-      const orderPkg = orders.find((o) => o.blueprintSlug === b.slug)?.package;
       return (
         <Learn
           b={b}
@@ -313,21 +405,26 @@ function PrivateInner({ page, slug, doc }: PrivateAppProps) {
           pending={pendingSlugs.has(b.slug)}
           progress={progress}
           worksheet={worksheet}
-          pkg={isPackageId(orderPkg) ? orderPkg : "blueprint_app"}
           initialChapter={initialChapter}
         />
       );
     }
     case "template": {
       const b = bySlug(slug ?? "");
-      if (!isBundledBlueprint(b.slug)) {
+      if (cms.isPending || catalog.isPending) {
+        return (
+          <p className="section" style={{ textAlign: "center", color: "var(--muted)" }}>
+            Memuat dokumen…
+          </p>
+        );
+      }
+      if (templatesFor(b.slug).documents.length === 0) {
         return (
           <div className="section" style={{ textAlign: "center" }}>
             <h2 className="sec">Template SOP {b.title}</h2>
             <p style={{ color: "var(--muted)", marginTop: 8 }}>
-              Daftar dokumen Template SOP blueprint ini ada di tab
-              Template halaman detailnya. Set lengkap terbuka di paket
-              +Template sesudah pesanan terverifikasi.
+              Dokumen Template SOP blueprint ini belum terbaca dari
+              server. Coba muat ulang sebentar lagi ya.
             </p>
             <button
               type="button"

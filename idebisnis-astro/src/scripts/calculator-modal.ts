@@ -1,0 +1,460 @@
+/* Logic CalculatorModal: dipisah dari komponen visualnya
+   (rapikan atomic 2026-12-16; isi sama persis, perilaku tidak berubah).
+   Markup ada di src/components/public/CalculatorModal.astro. */
+  type Calc = {
+    bahan: number;
+    kemasan: number;
+    lain: number;
+    harga: number;
+    targetHari: number;
+    tetapBulan: number;
+    modal: number;
+    satuan: string;
+  };
+  type Preset = { slug: string; title: string; calc: Calc };
+
+  const root = document.getElementById("kalkulator-untung");
+  const presetsEl = document.getElementById("calc-presets");
+  if (root && presetsEl) {
+    const rootEl = root;
+    let presets: Preset[] = JSON.parse(presetsEl.textContent ?? "[]");
+    const rupiah = (n: number) => "Rp" + Math.round(n).toLocaleString("id-ID");
+    let slug = presets[0]?.slug ?? "";
+    let vals: Calc = { ...(presets[0]?.calc as Calc) };
+    /* Target penghasilan pemilik/bulan: isian pengguna, bukan preset
+       CMS; tidak ikut ter-reset saat ganti contoh blueprint. */
+    let penghasilan = 0;
+
+    const sliderEls = new Map<string, HTMLElement>();
+    document.querySelectorAll<HTMLElement>("[data-slider]").forEach((el) => {
+      sliderEls.set(el.dataset.slider ?? "", el);
+    });
+
+    function sliderValue(key: string): number {
+      if (key === "tetapHari") return Math.round(vals.tetapBulan / 30);
+      return vals[key as keyof Calc] as number;
+    }
+    function setSliderValue(key: string, n: number) {
+      if (key === "tetapHari") vals.tetapBulan = n * 30;
+      else (vals as Record<string, unknown>)[key] = n;
+    }
+    function sliderLabel(key: string): string {
+      const s = vals.satuan;
+      switch (key) {
+        case "bahan":
+          return `Biaya bahan per ${s}`;
+        case "kemasan":
+          return `Kemasan per ${s}`;
+        case "lain":
+          return `Operasional per ${s}`;
+        case "harga":
+          return `Harga jual per ${s}`;
+        default:
+          return "Biaya tetap per hari (sewa, listrik, dll)";
+      }
+    }
+
+    function render() {
+      sliderEls.forEach((el, key) => {
+        const min = Number(el.dataset.min ?? 0);
+        const max = Number(el.dataset.max ?? 0);
+        const value = sliderValue(key);
+        const effectiveMax = Math.max(max, value);
+        const p =
+          effectiveMax > min
+            ? Math.min(100, Math.max(0, ((value - min) / (effectiveMax - min)) * 100))
+            : 0;
+        el.setAttribute("aria-valuemax", String(effectiveMax));
+        el.setAttribute("aria-valuenow", String(value));
+        el.setAttribute("aria-valuetext", `${sliderLabel(key)}: ${rupiah(value)}`);
+        const fill = el.querySelector<HTMLElement>("[data-slider-fill]");
+        const thumb = el.querySelector<HTMLElement>("[data-slider-thumb]");
+        if (fill) fill.style.width = `${p}%`;
+        if (thumb) thumb.style.left = `${p}%`;
+        const labelEl = document.querySelector(`[data-slider-label="${key}"]`);
+        if (labelEl) labelEl.textContent = sliderLabel(key);
+        const valueEl = document.querySelector(`[data-slider-value="${key}"]`);
+        if (valueEl) valueEl.textContent = rupiah(value);
+      });
+
+      document.querySelectorAll<HTMLInputElement>("[data-number]").forEach((input) => {
+        if (document.activeElement !== input) {
+          const key = input.dataset.number as "targetHari" | "modal" | "penghasilan";
+          input.value = (key === "penghasilan" ? penghasilan : vals[key]).toLocaleString("id-ID");
+        }
+      });
+      const targetLabel = document.querySelector('[data-number-label="targetHari"]');
+      if (targetLabel) targetLabel.textContent = `Target jual / hari (${vals.satuan})`;
+
+      const tetapHari = Math.round(vals.tetapBulan / 30);
+      const hpp = vals.bahan + vals.kemasan + vals.lain;
+      const untung = vals.harga - hpp;
+      const marginPct = vals.harga > 0 ? Math.round((untung / vals.harga) * 100) : 0;
+      const bepHari = untung > 0 ? Math.ceil(tetapHari / untung) : 0;
+      const labaBulan = untung * vals.targetHari * 30 - vals.tetapBulan;
+      const balik = labaBulan > 0 ? vals.modal / labaBulan : 0;
+      const preset = presets.find((p) => p.slug === slug);
+      const set = (name: string, text: string) => {
+        const el = document.querySelector(`[data-result="${name}"]`);
+        if (el) el.textContent = text;
+      };
+      const hppLabel = document.querySelector('[data-result-label="hpp"]');
+      if (hppLabel) hppLabel.textContent = `HPP per ${vals.satuan}`;
+      const untungLabel = document.querySelector('[data-result-label="untung"]');
+      if (untungLabel) untungLabel.textContent = `Untung per ${vals.satuan}`;
+      set("hpp", rupiah(hpp));
+      set("untung", `${untung < 0 ? "−" : ""}${rupiah(Math.abs(untung))}`);
+      set("margin", `${marginPct}%`);
+      set(
+        "bep",
+        untung > 0 ? `${bepHari.toLocaleString("id-ID")} ${vals.satuan}/hari` : "Tidak impas",
+      );
+      const bepOwner =
+        untung > 0 ? Math.ceil((tetapHari + penghasilan / 30) / untung) : 0;
+      set(
+        "bep-owner",
+        untung > 0 ? `${bepOwner.toLocaleString("id-ID")} ${vals.satuan}/hari` : "Tidak impas",
+      );
+      set("margin-live", `${marginPct}%`);
+      set(
+        "bep-live",
+        untung > 0 ? `${bepHari.toLocaleString("id-ID")} ${vals.satuan}/hari` : "Tidak impas",
+      );
+      const presetName = document.querySelector("[data-calc-preset-name]");
+      if (presetName && preset) presetName.textContent = preset.title;
+      set("laba", `${labaBulan < 0 ? "−" : ""}${rupiah(Math.abs(labaBulan))}`);
+      set("balik", balik > 0 ? `±${balik.toFixed(1).replace(".", ",")} bulan` : "Belum balik");
+      const alert = rootEl.querySelector<HTMLElement>("[data-calc-alert]");
+      if (alert) alert.hidden = untung > 0;
+
+      const upsell = document.querySelector("[data-calc-upsell]");
+      if (upsell && preset) {
+        upsell.textContent = `Blueprint ${preset.title} membedah hitungan ini sampai ke supplier dan SOP-nya.`;
+      }
+      const link = rootEl.querySelector<HTMLAnchorElement>("[data-calc-upsell-link]");
+      if (link) link.href = `/blueprint/${slug}/`;
+
+      const selectLabel = document.querySelector("[data-calc-select-label]");
+      if (selectLabel && preset) selectLabel.textContent = preset.title;
+      document.querySelectorAll<HTMLButtonElement>("[data-calc-option]").forEach((opt) => {
+        const on = opt.dataset.calcOption === slug;
+        opt.classList.toggle("on", on);
+        opt.setAttribute("aria-selected", String(on));
+        let check = opt.querySelector("[data-calc-check]");
+        if (on && !check) {
+          opt.insertAdjacentHTML(
+            "beforeend",
+            '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" data-calc-check><path d="m5 12 4 4L19 6" /></svg>',
+          );
+        } else if (!on && check) {
+          check.remove();
+        }
+      });
+    }
+
+    function applyPreset(nextSlug: string) {
+      const preset = presets.find((p) => p.slug === nextSlug);
+      if (!preset) return;
+      slug = preset.slug;
+      vals = { ...preset.calc };
+      render();
+    }
+
+    /* Custom select preset (paritas CustomSelect React). */
+    const selectRoot = rootEl.querySelector<HTMLElement>("[data-calc-select]");
+    const selectBtn = selectRoot?.querySelector<HTMLButtonElement>(".custom-select-button");
+    const menu = selectRoot?.querySelector<HTMLElement>(".custom-select-menu");
+    const options = Array.from(
+      selectRoot?.querySelectorAll<HTMLButtonElement>("[data-calc-option]") ?? [],
+    );
+    const setOpen = (open: boolean, focusIndex?: number) => {
+      if (!menu || !selectBtn) return;
+      menu.hidden = !open;
+      selectBtn.setAttribute("aria-expanded", String(open));
+      if (open) {
+        const idx =
+          focusIndex ?? Math.max(0, options.findIndex((o) => o.dataset.calcOption === slug));
+        window.requestAnimationFrame(() => options[idx]?.focus());
+      }
+    };
+    selectBtn?.addEventListener("click", () => setOpen(menu?.hidden ?? false));
+    selectBtn?.addEventListener("keydown", (e) => {
+      const cur = Math.max(0, options.findIndex((o) => o.dataset.calcOption === slug));
+      if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+        e.preventDefault();
+        setOpen(true, e.key === "ArrowDown" ? Math.min(options.length - 1, cur + 1) : Math.max(0, cur - 1));
+      } else if (e.key === "Home" || e.key === "End") {
+        e.preventDefault();
+        setOpen(true, e.key === "Home" ? 0 : options.length - 1);
+      }
+    });
+    options.forEach((opt, index) => {
+      opt.addEventListener("click", () => {
+        applyPreset(opt.dataset.calcOption ?? "");
+        setOpen(false);
+        selectBtn?.focus();
+      });
+      opt.addEventListener("keydown", (e) => {
+        let next: number | null = null;
+        if (e.key === "ArrowDown") next = Math.min(options.length - 1, index + 1);
+        else if (e.key === "ArrowUp") next = Math.max(0, index - 1);
+        else if (e.key === "Home") next = 0;
+        else if (e.key === "End") next = options.length - 1;
+        else if (e.key === "Tab") setOpen(false);
+        if (next !== null) {
+          e.preventDefault();
+          options[next]?.focus();
+        }
+      });
+    });
+    document.addEventListener("pointerdown", (e) => {
+      if (!document.contains(rootEl)) return;
+      if (selectRoot && !selectRoot.contains(e.target as Node)) setOpen(false);
+    });
+    document.addEventListener("keydown", (e) => {
+      if (!document.contains(rootEl)) return;
+      if (e.key === "Escape" && menu && !menu.hidden) {
+        setOpen(false);
+        selectBtn?.focus();
+      }
+    });
+
+    /* Slider custom (paritas Slider React: drag + keyboard). */
+    sliderEls.forEach((el, key) => {
+      const min = Number(el.dataset.min ?? 0);
+      const max = Number(el.dataset.max ?? 0);
+      const step = Number(el.dataset.step ?? 1);
+      let dragging = false;
+      const clampSnap = (next: number) => {
+        const effectiveMax = Math.max(max, sliderValue(key));
+        const snapped = Math.round((next - min) / step) * step + min;
+        return Math.min(effectiveMax, Math.max(min, snapped));
+      };
+      const setFromClientX = (clientX: number) => {
+        const rect = el.getBoundingClientRect();
+        if (rect.width === 0) return;
+        const ratio = Math.min(1, Math.max(0, (clientX - rect.left) / rect.width));
+        const effectiveMax = Math.max(max, sliderValue(key));
+        setSliderValue(key, clampSnap(min + ratio * (effectiveMax - min)));
+        render();
+      };
+      el.addEventListener("pointerdown", (e) => {
+        dragging = true;
+        el.setPointerCapture(e.pointerId);
+        el.focus();
+        setFromClientX(e.clientX);
+      });
+      el.addEventListener("pointermove", (e) => {
+        if (dragging) setFromClientX(e.clientX);
+      });
+      const stop = (e: PointerEvent) => {
+        dragging = false;
+        if (el.hasPointerCapture(e.pointerId)) el.releasePointerCapture(e.pointerId);
+      };
+      el.addEventListener("pointerup", stop);
+      el.addEventListener("pointercancel", stop);
+      el.addEventListener("keydown", (e) => {
+        const value = sliderValue(key);
+        const effectiveMax = Math.max(max, value);
+        let next: number | null = null;
+        if (e.key === "ArrowRight" || e.key === "ArrowUp") next = value + step;
+        else if (e.key === "ArrowLeft" || e.key === "ArrowDown") next = value - step;
+        else if (e.key === "PageUp") next = value + step * 10;
+        else if (e.key === "PageDown") next = value - step * 10;
+        else if (e.key === "Home") next = min;
+        else if (e.key === "End") next = effectiveMax;
+        if (next !== null) {
+          e.preventDefault();
+          setSliderValue(key, clampSnap(next));
+          render();
+        }
+      });
+    });
+
+    /* Angka custom (paritas CustomNumberField React). */
+    document.querySelectorAll<HTMLInputElement>("[data-number]").forEach((input) => {
+      const key = input.dataset.number as "targetHari" | "modal" | "penghasilan";
+      input.addEventListener("focus", () => input.select());
+      input.addEventListener("blur", () => render());
+      input.addEventListener("input", () => {
+        const digits = input.value.replace(/\D/g, "").slice(0, 12);
+        input.value = digits ? Number(digits).toLocaleString("id-ID") : "";
+        if (key === "penghasilan") penghasilan = digits ? Number(digits) : 0;
+        else vals[key] = digits ? Number(digits) : 0;
+        render();
+      });
+    });
+    document.querySelectorAll<HTMLButtonElement>("[data-number-step]").forEach((btn) => {
+      btn.addEventListener("click", () => {
+        const [key, dir] = (btn.dataset.numberStep ?? "").split(":");
+        const input = rootEl.querySelector<HTMLInputElement>(`[data-number="${key}"]`);
+        const step = Number(input?.dataset.step ?? 1);
+        const k = key as "targetHari" | "modal" | "penghasilan";
+        if (k === "penghasilan") penghasilan = Math.max(0, penghasilan + Number(dir) * step);
+        else vals[k] = Math.max(0, vals[k] + Number(dir) * step);
+        render();
+      });
+    });
+
+    /* Modal kalkulator: semua pemicu membuka modal di atas halaman
+       aktif (FAB, tombol detail, CTA, tautan /kalkulator/), bukan
+       pindah halaman. Listener capture + stopPropagation supaya
+       router ruang preview tidak ikut menavigasi ke /kalkulator/. */
+    const backdrop = document.querySelector<HTMLElement>("[data-calc-backdrop]");
+    const customBackdrop = document.querySelector<HTMLElement>(
+      "[data-calc-custom-backdrop]",
+    );
+    let lastTrigger: HTMLElement | null = null;
+    const setBodyLock = () => {
+      const open = backdrop && !backdrop.hidden;
+      document.body.style.overflow = open ? "hidden" : "";
+    };
+    const openCalc = (wantedSlug?: string | null, trigger?: HTMLElement | null) => {
+      if (wantedSlug && presets.some((p) => p.slug === wantedSlug)) {
+        applyPreset(wantedSlug);
+      } else {
+        render();
+      }
+      lastTrigger = trigger ?? null;
+      if (backdrop) backdrop.hidden = false;
+      if (customBackdrop) customBackdrop.hidden = true;
+      setBodyLock();
+      backdrop
+        ?.querySelector<HTMLElement>("[data-calc-close]")
+        ?.focus({ preventScroll: true });
+    };
+    const closeCalc = () => {
+      if (customBackdrop) customBackdrop.hidden = true;
+      if (backdrop) backdrop.hidden = true;
+      setBodyLock();
+      lastTrigger?.focus({ preventScroll: true });
+    };
+    const openCustom = () => {
+      if (customBackdrop) customBackdrop.hidden = false;
+      customBackdrop
+        ?.querySelector<HTMLElement>("[data-calc-custom-close]")
+        ?.focus({ preventScroll: true });
+    };
+    const closeCustom = () => {
+      if (customBackdrop) customBackdrop.hidden = true;
+      backdrop
+        ?.querySelector<HTMLElement>("[data-calc-custom-open]")
+        ?.focus({ preventScroll: true });
+    };
+    document.addEventListener(
+      "click",
+      (e) => {
+        const t = e.target as HTMLElement | null;
+        const trigger = t?.closest?.(
+          "[data-calc-open], .calc-fab, .detail-calc-btn, a[href*='/kalkulator']",
+        ) as HTMLElement | null;
+        if (trigger) {
+          e.preventDefault();
+          e.stopPropagation();
+          const href = trigger.getAttribute("href") ?? "";
+          const fromHref = href.includes("blueprint=")
+            ? new URLSearchParams(href.split("?")[1] ?? "").get("blueprint")
+            : null;
+          openCalc(trigger.dataset.calcSlug ?? fromHref, trigger);
+          return;
+        }
+        if (t?.closest?.("[data-calc-custom-open]")) {
+          openCustom();
+          return;
+        }
+        if (t?.closest?.("[data-calc-custom-close]")) {
+          closeCustom();
+          return;
+        }
+        if (t?.closest?.("[data-calc-close]")) {
+          closeCalc();
+          return;
+        }
+        if (t === customBackdrop) closeCustom();
+        else if (t === backdrop) closeCalc();
+        else if (t?.closest?.("[data-calc-upsell-link]")) closeCalc();
+      },
+      true,
+    );
+    document.addEventListener("keydown", (e) => {
+      if (e.key !== "Escape") return;
+      if (customBackdrop && !customBackdrop.hidden) closeCustom();
+      else if (backdrop && !backdrop.hidden) closeCalc();
+    });
+    document
+      .querySelector("[data-calc-custom-form]")
+      ?.addEventListener("submit", (e) => e.preventDefault());
+
+    const params = new URLSearchParams(window.location.search);
+    const wanted = params.get("blueprint") ?? params.get("slug");
+    if (wanted && presets.some((p) => p.slug === wanted)) applyPreset(wanted);
+    else render();
+    /* Halaman /kalkulator/ (tautan langsung/SEO): modal yang sama
+       langsung terbuka di atasnya. */
+    if (
+      document.querySelector("[data-calc-autopen]") ||
+      window.location.pathname.startsWith("/kalkulator")
+    ) {
+      openCalc(wanted);
+    }
+
+    /* Preset live dari CMS Supabase: nilai calc terbaru menimpa
+       snapshot build untuk slug yang sama, label opsi mengikuti
+       nama katalog live. Isian yang sudah diubah pengguna tidak
+       ditimpa. */
+    const liveHost = document.querySelector<HTMLElement>("[data-calc-live]");
+    const liveBase = liveHost?.dataset.supabaseUrl ?? "";
+    const liveAnon = liveHost?.dataset.supabaseAnon ?? "";
+    if (liveBase && liveAnon) {
+      const before = JSON.stringify(vals);
+      void (async () => {
+        try {
+          const headers = { apikey: liveAnon, Authorization: `Bearer ${liveAnon}` };
+          const [cmsRes, catRes] = await Promise.all([
+            fetch(`${liveBase}/rest/v1/site_content?select=key,value&key=like.ide_bisnis_cms_*`, { headers }),
+            fetch(`${liveBase}/rest/v1/site_content?select=value&key=eq.ide_bisnis_catalog`, { headers }),
+          ]);
+          if (!cmsRes.ok || !catRes.ok) return;
+          const alias: Record<string, string> = {
+            "kopi-gerobakan": "kopi-gerobak",
+            "toko-kelontong-modern": "toko-kelontong",
+            "agen-rosok": "rosok-lapak",
+          };
+          const names = new Map<string, string>();
+          const catRows = (await catRes.json()) as { value: unknown }[];
+          let catValue: unknown = catRows[0]?.value;
+          if (typeof catValue === "string") catValue = JSON.parse(catValue);
+          if (Array.isArray(catValue)) {
+            for (const e of catValue as Record<string, any>[]) {
+              if (e.slug && e.name) names.set(alias[e.slug] ?? e.slug, e.name);
+            }
+          }
+          const cmsRows = (await cmsRes.json()) as { key: string; value: unknown }[];
+          for (const row of cmsRows) {
+            let doc: any = row.value;
+            if (typeof doc === "string") doc = JSON.parse(doc);
+            if (!["tayang", "tampil"].includes(doc?.status)) continue;
+            const bp = doc?.content?.blueprint ?? {};
+            const catalogSlug =
+              doc?.slug ?? bp.slug ?? row.key.replace(/^ide_bisnis_cms_/, "").replace(/_/g, "-");
+            const presetSlug = alias[catalogSlug] ?? catalogSlug;
+            const preset = presets.find((p) => p.slug === presetSlug);
+            if (preset && bp.calc && typeof bp.calc === "object") {
+              preset.calc = { ...preset.calc, ...bp.calc };
+              const name = names.get(presetSlug);
+              if (name) preset.title = name;
+            }
+          }
+          document.querySelectorAll<HTMLButtonElement>("[data-calc-option]").forEach((opt) => {
+            const preset = presets.find((p) => p.slug === opt.dataset.calcOption);
+            const label = opt.querySelector("span");
+            if (preset && label) label.textContent = preset.title;
+          });
+          if (JSON.stringify(vals) === before) applyPreset(slug);
+          else render();
+        } catch {
+          /* snapshot build tetap dipakai */
+        }
+      })();
+    }
+  }

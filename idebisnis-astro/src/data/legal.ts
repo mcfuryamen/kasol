@@ -60,14 +60,14 @@ export const LEGAL_CONTENT: Record<LegalPageId, LegalContent> = {
       {
         heading: "3. Pemesanan dan pembayaran manual",
         paragraphs: [
-          "Pesanan dibuat lebih dulu di checkout atas Akun Kasolmu. Pembayaran dilakukan secara manual lewat QRIS atau transfer bank ke tujuan pembayaran yang ditampilkan saat checkout — tidak ada pembayaran otomatis yang langsung membuka akses. Sesudah membayar, upload bukti bayar di halaman Blueprint Saya; bukti dapat diupload menyusul sesudah pesanan dibuat, dan pesanan tanpa bukti bayar tetap berstatus menunggu. Kamu juga dapat mengonfirmasi pembayaran ke admin lewat tombol WhatsApp yang tersedia di halaman tersebut.",
+          "Pesanan dibuat lebih dulu di checkout atas Akun Kasolmu. Pembayaran dilakukan secara manual lewat QRIS atau transfer bank ke tujuan pembayaran yang ditampilkan sesudah pesanan dibuat — tidak ada pembayaran otomatis yang langsung membuka akses. Sesudah membayar, upload bukti bayar di halaman Blueprint Saya; bukti dapat diupload menyusul sesudah pesanan dibuat, dan pesanan tanpa bukti bayar tetap berstatus menunggu. Kamu juga dapat mengonfirmasi pembayaran ke admin lewat tombol WhatsApp yang tersedia di halaman tersebut.",
           "Harga yang berlaku untuk pesananmu adalah harga yang tercatat pada pesanan saat checkout, termasuk potongan kode promo atau kode referral yang tercatat pada pesanan itu bila dipakai. Akses belajar dan fitur paket dibuka sesudah admin memverifikasi pembayaranmu secara manual; kami tidak menjanjikan batas waktu verifikasi tertentu, dan status pesananmu dapat dipantau di Blueprint Saya. Bila bukti bayar tidak terbaca, tidak sesuai nominal, atau tidak dapat dipastikan berasal dari pembayaranmu, admin dapat meminta bukti ulang atau menolak pesanan tersebut.",
         ],
       },
       {
         heading: "4. Lisensi aplikasi bundle",
         paragraphs: [
-          "Paket yang menyertakan aplikasi bundle memberi hak memakai aplikasi tersebut sesuai ketentuan lisensi dan aktivasi masing-masing aplikasi. Ketentuan tiap aplikasi dapat berbeda, dan ketentuan aplikasi itulah yang berlaku untuk pemakaian aplikasinya.",
+          "Paket yang menyertakan aplikasi bundle memberi hak memakai aplikasi tersebut. Lisensinya menempel pada Akun Kasol pemilik pesanan dan tidak dibatasi jumlah perangkat — masuk dengan akun yang sama di perangkat mana pun. Perangkat yang memakai akun tetap dapat terpantau dan tercatat untuk keamanan akun, tanpa pemblokiran jumlah perangkat.",
           "Data produk, menu, stok, dan data operasional lain di aplikasi bundle kamu isi sendiri di aplikasi tersebut. Template SOP di web adalah dokumen panduan operasional, bukan data yang terisi otomatis ke aplikasi.",
         ],
       },

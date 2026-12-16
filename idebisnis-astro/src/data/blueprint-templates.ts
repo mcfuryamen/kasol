@@ -1,4 +1,5 @@
 import type { BlueprintSlug } from "./blueprint-chapters";
+import { cmsContentLoaded, cmsOverrideFor } from "./cms-live";
 
 /* Template SOP & dokumen operasional paket Blueprint + Aplikasi +
    Template SOP (keputusan pemilik 2026-12-11): isinya dokumen kerja
@@ -1908,12 +1909,30 @@ export const BLUEPRINT_TEMPLATES: Record<BlueprintSlug, BlueprintTemplateSet> =
     ]),
   ) as Record<BlueprintSlug, BlueprintTemplateSet>;
 
-export function templatesFor(slug: BlueprintSlug): BlueprintTemplateSet {
-  return BLUEPRINT_TEMPLATES[slug];
+/* Dokumen SOP dari CMS Supabase adalah sumber kebenaran untuk
+   semua blueprint; set bundel 6 blueprint lama hanya sandaran
+   bila CMS belum/gagal dimuat. */
+export function templatesFor(slug: string): BlueprintTemplateSet {
+  const cms = cmsOverrideFor(slug)?.sopDocuments;
+  if (cms && cms.length > 0) {
+    return {
+      headline: "Dokumen SOP blueprint ini",
+      intro:
+        "Set dokumen operasional dan SDM khas usaha ini, dirujuk dari bab materinya. Dokumen bisa disesuaikan jadi versimu dan diunduh PDF di paket +Template.",
+      coreIntro: "",
+      sdmIntro: "",
+      documents: cms,
+    };
+  }
+  if (!cmsContentLoaded()) {
+    const bundled = BLUEPRINT_TEMPLATES[slug as BlueprintSlug];
+    if (bundled) return bundled;
+  }
+  return { headline: "", intro: "", coreIntro: "", sdmIntro: "", documents: [] };
 }
 
-export function templateCountFor(slug: BlueprintSlug): number {
-  return BLUEPRINT_TEMPLATES[slug].documents.length;
+export function templateCountFor(slug: string): number {
+  return templatesFor(slug).documents.length;
 }
 
 /* Dokumen yang dirujuk satu bab materi, lengkap dengan nomor urutnya
@@ -1921,10 +1940,10 @@ export function templateCountFor(slug: BlueprintSlug): number {
    yang sama dengan halaman template). Id yang tidak dikenal
    dilewati supaya rujukan bab tidak pernah menunjuk dokumen kosong. */
 export function chapterTemplateDocuments(
-  slug: BlueprintSlug,
+  slug: string,
   documentIds: string[],
 ): { doc: TemplateDocument; index: number; total: number }[] {
-  const documents = BLUEPRINT_TEMPLATES[slug].documents;
+  const documents = templatesFor(slug).documents;
   return documentIds.flatMap((id) => {
     const index = documents.findIndex((doc) => doc.id === id);
     const doc = documents[index];

@@ -20,7 +20,7 @@ import {
   api,
   BLUEPRINTS,
   PACKAGES,
-  SNACK_WORKSHEET,
+  worksheetFor,
   templateCountFor,
   rupiah,
   chapterCountFor,
@@ -210,8 +210,7 @@ export function checklistGate(
   }
   const itemVerified = (chapterIdx: number, itemIdx: number): boolean => {
     if (!doneSet.has(progressItemKey(b, chapterIdx, itemIdx))) return false;
-    if (b.slug !== "snack-box-rumahan") return true;
-    const group = (SNACK_WORKSHEET[chapterIdx] ?? []).find(
+    const group = (worksheetFor(b.slug)[chapterIdx] ?? []).find(
       (g) => g.checklistIndex === itemIdx,
     );
     return (group?.fields ?? [])

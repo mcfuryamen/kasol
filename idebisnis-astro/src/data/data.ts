@@ -5,6 +5,8 @@ import laundryImg from "./assets/laundry";
 import kelontongImg from "./assets/kelontong";
 import rosokImg from "./assets/rosok";
 import { SNACK_BOX_CHAPTERS } from "./snack-box-content";
+import { cmsContentLoaded, cmsOverrideFor } from "./cms-live";
+import { SNACK_WORKSHEET, type WsGroup } from "./snack-box-worksheet";
 import {
   CHAPTER_OUTLINES,
   CHAPTER_RATIONALE,
@@ -227,9 +229,26 @@ export const BLUEPRINTS: Blueprint[] = [
    kaku 10 bab. Snack Box Rumahan 10 bab konten lengkap + worksheet;
    blueprint lain outline khususnya di blueprint-chapters.ts
    (Dimsum 9, Kopi Gerobak 8, Laundry 11, Kelontong 9, Rosok 8). */
+/* Bab dari CMS Supabase (api.getCmsContent) adalah sumber
+   kebenaran untuk semua blueprint. Konten bundel 6 blueprint
+   lama hanya sandaran bila CMS belum/gagal dimuat; sesudah CMS
+   berhasil dimuat, slug tanpa konten tayang tampil kosong
+   jujur, bukan materi bundel lama. */
 export function chaptersFor(b: Blueprint): Chapter[] {
+  const cms = cmsOverrideFor(b.slug)?.chapters;
+  if (cms && cms.length > 0) return cms;
+  if (cmsContentLoaded()) return [];
   if (b.slug === "snack-box-rumahan") return SNACK_BOX_CHAPTERS;
-  return CHAPTER_OUTLINES[b.slug];
+  return CHAPTER_OUTLINES[b.slug as Exclude<BlueprintSlug, "snack-box-rumahan">] ?? [];
+}
+
+/* Worksheet interaktif per blueprint dari CMS; bundel Snack Box
+   hanya sandaran sebelum CMS termuat. */
+export function worksheetFor(slug: string): Record<number, WsGroup[]> {
+  const cms = cmsOverrideFor(slug)?.worksheet;
+  if (cms) return cms;
+  if (cmsContentLoaded()) return {};
+  return slug === "snack-box-rumahan" ? SNACK_WORKSHEET : {};
 }
 
 export function chapterCountFor(b: Blueprint): number {
@@ -237,7 +256,10 @@ export function chapterCountFor(b: Blueprint): number {
 }
 
 export function chapterRationaleFor(b: Blueprint): string {
-  return CHAPTER_RATIONALE[b.slug];
+  return (
+    CHAPTER_RATIONALE[b.slug as BlueprintSlug] ??
+    "Bab materi, checklist, worksheet, dan dokumen SOP blueprint ini mengikuti konteks usahanya dan dirujuk silang, jadi blueprint ini sistem panduan menjalankan usaha, bukan sekadar bacaan."
+  );
 }
 
 export const PACKAGES = [

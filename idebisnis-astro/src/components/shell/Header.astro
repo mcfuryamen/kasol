@@ -34,19 +34,17 @@ const items = [
     label: "Blueprint Saya", icon: '<circle cx="12" cy="12" r="9" /><circle cx="12" cy="10" r="3.2" /><path d="M6 18.5c1.2-2 3.4-3 6-3s4.8 1 6 3" />',
     short: "Saya",
     href: "/saya/",
-    on:
-      path.startsWith("/saya/") ||
-      path.startsWith("/masuk/") ||
-      path.startsWith("/belajar/") ||
-      path.startsWith("/template/") ||
-      path.startsWith("/checkout/"),
+    /* Mode belajar/template/checkout BUKAN dashboard: menu
+       Blueprint Saya tidak menyala di sana supaya pengguna tidak
+       mengira tombol Beli materi membawanya ke Blueprint Saya. */
+    on: path.startsWith("/saya/") || path.startsWith("/masuk/"),
   },
 ];
 ---
 
 <header class="nav">
   <a class="logo" href="/" aria-label="IdeBisnis — ke Beranda">
-    <img class="logo-img" src="/logo-kasirsolo.png" alt="Logo PT Mesin Kasir Solo" width="40" height="40" />
+    <img class="logo-img" src="/logo-kasirsolo.png" alt="Logo PT Mesin Kasir Solo" title="IdeBisnis by KasirSolo" width="40" height="40" loading="eager" decoding="async" />
     <span class="logo-text">Ide<span class="brand-bisnis">Bisnis</span><small>by KasirSolo</small></span>
   </a>
   <nav aria-label="Navigasi utama" class="pb-safe">
@@ -81,8 +79,26 @@ const items = [
       <path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8Z" />
     </svg>
   </button>
-  <a class="btn btn-lime btn-sm" href={accountHref} aria-label="Daftar/Masuk — Akun Kasol">
+  <a class="btn btn-lime btn-sm" href={accountHref} aria-label="Daftar/Masuk — Akun Kasol" data-account-cta>
     <span class="nav-cta-full" aria-hidden="true">{accountLabel}</span>
     <span class="nav-cta-short" aria-hidden="true">{accountLabel}</span>
   </a>
 </header>
+
+<script>
+  /* Label tombol akun mengikuti sesi Akun Kasol (Supabase Auth)
+     yang tersimpan di browser ini: sudah masuk -> Blueprint Saya. */
+  try {
+    const raw = localStorage.getItem("idebisnis-kasol-auth");
+    const parsed = raw ? JSON.parse(raw) : null;
+    const expiresAt = parsed?.expires_at ?? parsed?.currentSession?.expires_at;
+    if (parsed && (!expiresAt || expiresAt * 1000 > Date.now())) {
+      document.querySelectorAll("[data-account-cta]").forEach((a) => {
+        a.setAttribute("aria-label", "Blueprint Saya — Akun Kasol");
+        a.querySelectorAll("span").forEach((span) => {
+          span.textContent = "Blueprint Saya";
+        });
+      });
+    }
+  } catch {}
+</script>

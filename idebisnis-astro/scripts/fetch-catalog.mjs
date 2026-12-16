@@ -12,16 +12,29 @@
  *   PUBLIC_SUPABASE_URL=... PUBLIC_SUPABASE_ANON_KEY=... \
  *     node scripts/fetch-catalog.mjs
  * Hasil: src/data/catalog-live.json (snapshot build lokal). */
-import { writeFileSync } from "node:fs";
+import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
-const base = (process.env.PUBLIC_SUPABASE_URL ?? "").replace(/\/+$/, "");
-const anon = process.env.PUBLIC_SUPABASE_ANON_KEY ?? "";
+/* Env deployment menang; .env lokal dibaca supaya build lokal
+   selalu mengambil katalog/CMS terbaru dari Supabase (snapshot
+   tidak lagi basi menunggu perintah manual). Tanpa env sama
+   sekali build tetap jalan memakai snapshot terakhir, dengan
+   peringatan keras di log. */
+const localEnv = {};
+const envPath = join(root, ".env");
+if (existsSync(envPath)) {
+  for (const line of readFileSync(envPath, "utf8").split("\n")) {
+    const m = line.match(/^([A-Z0-9_]+)=(.*)$/);
+    if (m) localEnv[m[1]] = m[2].trim().replace(/^["']|["']$/g, "");
+  }
+}
+const base = (process.env.PUBLIC_SUPABASE_URL ?? localEnv.PUBLIC_SUPABASE_URL ?? "").replace(/\/+$/, "");
+const anon = process.env.PUBLIC_SUPABASE_ANON_KEY ?? localEnv.PUBLIC_SUPABASE_ANON_KEY ?? "";
 if (!base || !anon) {
-  console.error("fetch-catalog: PUBLIC_SUPABASE_URL/PUBLIC_SUPABASE_ANON_KEY kosong");
-  process.exit(1);
+  console.warn("fetch-catalog: PUBLIC_SUPABASE_URL/PUBLIC_SUPABASE_ANON_KEY kosong — memakai snapshot catalog-live.json terakhir");
+  process.exit(0);
 }
 
 const ALIAS = {
@@ -64,7 +77,12 @@ for (const row of cmsRows) {
   const doc = parseValue(row.value);
   if (!doc || typeof doc !== "object") continue;
   if (!["tayang", "tampil"].includes(doc.status)) continue;
-  const slug = text(doc.slug) ?? text(doc.content?.blueprint?.slug);
+  /* Dokumen CMS 6 blueprint lama tidak membawa slug di isi;
+     slug katalog diturunkan dari kunci barisnya. */
+  const slug =
+    text(doc.slug) ??
+    text(doc.content?.blueprint?.slug) ??
+    row.key.replace(/^ide_bisnis_cms_/, "").replace(/_/g, "-");
   if (slug) cmsBySlug.set(slug, doc);
 }
 
@@ -110,10 +128,11 @@ for (const e of Array.isArray(catalog) ? catalog : []) {
     modalLabel: text(e.modalLabel) ?? text(bp.modalLabel),
     modalMin: num(bp.modalMin),
     modalMax: num(bp.modalMax),
-    margin: text(e.marginEstimate) ?? text(bp.margin),
-    bep: text(e.bepEstimate) ?? text(bp.bep),
-    bepLabel: text(bp.bepLabel),
-    balikModal: text(bp.balikModal),
+    margin:
+      text(e.marginEstimate) ?? text(e.estimate?.margin) ?? text(bp.margin),
+    bep: text(e.bepEstimate) ?? text(e.estimate?.bep) ?? text(bp.bep),
+    bepLabel: text(e.estimate?.bepLabel) ?? text(bp.bepLabel),
+    balikModal: text(e.estimate?.balikModal) ?? text(bp.balikModal),
     pelanggan: text(bp.pelanggan),
     produkInti: text(bp.produkInti),
     kanal: text(bp.kanal),

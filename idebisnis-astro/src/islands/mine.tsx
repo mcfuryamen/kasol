@@ -168,7 +168,9 @@ export function PaymentConfirmModal({
   /* Koreksi pemilik 2026-12-11: tujuan pembayaran (gambar QRIS /
      nomor rekening) tidak ditampilkan lagi di modal ini untuk metode
      apa pun — cukup metode pembayarannya saja. Tujuan pembayaran
-     tetap tampil di halaman checkout saat pengguna mau bayar.
+     tampil di layar Pesanan tercatat sesudah pesanan dibuat
+     (keputusan pemilik 2026-12-16; ringkasan checkout hanya
+     memuat tombol pengunci metode).
      Sebagai gantinya ada tombol Konfirmasi via WhatsApp ke nomor
      admin dari kontak situs (site_content.site.whatsapp lewat aksi
      getPaymentMethods) dengan pesan terisi otomatis dari field
@@ -177,7 +179,7 @@ export function PaymentConfirmModal({
   const paymentMethods = useQuery({
     queryKey: ["payment-methods"],
     queryFn: () => api.getPaymentMethods({}),
-    enabled: !verified && !cancelled,
+    enabled: true,
   });
   const adminWhatsapp = paymentMethods.data?.adminWhatsapp ?? null;
   const waMessage =
@@ -269,7 +271,21 @@ export function PaymentConfirmModal({
         {order.bundleApp && (
           <div className="summary-row">
             <span>Bundle aplikasi</span>
-            <b>{order.bundleApp} · lisensi mengikuti ketentuan aplikasinya</b>
+            <b>
+              {order.bundleApp} · lisensi menempel Akun Kasol, tanpa batas perangkat
+              {paymentMethods.data?.appLinks?.[order.bundleApp] ? (
+                <>
+                  {" · "}
+                  <a
+                    href={paymentMethods.data.appLinks[order.bundleApp]}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                  >
+                    Buka aplikasi ↗
+                  </a>
+                </>
+              ) : null}
+            </b>
           </div>
         )}
         <div className="summary-row">
@@ -420,9 +436,9 @@ export function PaymentConfirmModal({
    Kasol (pesanan/progress/favorit/referral_stats); statistik yang
    belum terbaca tampil belum tersedia, tidak dikarang. */
 const TIER_ROWS = [
-  { tier: 1, name: "Bronze", range: "1–10 item terverifikasi / bulan", pct: 8 },
-  { tier: 2, name: "Silver", range: "11–50 item terverifikasi / bulan", pct: 10 },
-  { tier: 3, name: "Gold", range: "51+ item terverifikasi / bulan", pct: 15 },
+  { tier: 1, key: "bronze", name: "Bronze", range: "1–10 item terverifikasi / bulan", pct: 8 },
+  { tier: 2, key: "silver", name: "Silver", range: "11–50 item terverifikasi / bulan", pct: 10 },
+  { tier: 3, key: "gold", name: "Gold", range: "51+ item terverifikasi / bulan", pct: 15 },
 ] as const;
 
 function TabIcon({ paths }: { paths: ReactNode }) {
@@ -465,6 +481,74 @@ function ShareIcon({ size = 17 }: { size?: number }) {
   );
 }
 
+/* Trio ikon 1:1 rata kanan di kartu dashboard (audit Bandingkan
+   & Bagikan 2026-12-16): urutan Bandingkan–Favorit–Bagikan sama
+   persis kartu beranda/katalog/detail. Bandingkan + Bagikan
+   memakai atribut data-* yang sama dengan kartu publik, jadi
+   logic delegasi compare.ts/card-actions.ts (tray + modal tanpa
+   foto, tautan berkode referral sendiri, tercatat
+   record_product_share) bekerja sekali klik di dashboard juga;
+   Favorit tetap React supaya daftar favorit dashboard langsung
+   segar dari server. */
+function DashIconActions({
+  slug,
+  title,
+  favorite,
+  favoritePending,
+  onToggleFavorite,
+}: {
+  slug: string;
+  title: string;
+  favorite: boolean;
+  favoritePending: boolean;
+  onToggleFavorite: () => void;
+}) {
+  return (
+    <span className="dash-icon-actions">
+      <button
+        type="button"
+        className="card-compare"
+        aria-pressed="false"
+        aria-label={`Bandingkan blueprint ${title}`}
+        data-tooltip="Bandingkan"
+        data-compare-toggle={slug}
+        data-compare-title={title}
+      >
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <path d="M8 3 4 7l4 4" /><path d="M4 7h16" />
+          <path d="m16 21 4-4-4-4" /><path d="M20 17H4" />
+        </svg>
+      </button>
+      <button
+        type="button"
+        className={`card-favorite dash-favorite${favorite ? " on" : ""}`}
+        aria-pressed={favorite}
+        aria-label={
+          favorite
+            ? `Hapus ${title} dari favorit`
+            : `Tambahkan ${title} ke favorit`
+        }
+        disabled={favoritePending}
+        onClick={onToggleFavorite}
+      >
+        <svg width="18" height="18" viewBox="0 0 24 24" fill={favorite ? "currentColor" : "none"} stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <path d="M19 14c1.5-1.5 3-3.3 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.8 0-3.4 1-4.5 2.5C10.9 4 9.3 3 7.5 3A5.5 5.5 0 0 0 2 8.5c0 2.2 1.5 4 3 5.5l7 7Z" />
+        </svg>
+      </button>
+      <button
+        type="button"
+        className="card-share"
+        aria-label={`Bagikan blueprint ${title}`}
+        data-tooltip="Bagikan"
+        data-share={slug}
+        data-share-title={title}
+      >
+        <ShareIcon size={18} />
+      </button>
+    </span>
+  );
+}
+
 export function Mine({
   go,
   account,
@@ -500,6 +584,9 @@ export function Mine({
   const [payOrderId, setPayOrderId] = useState<string | null>(null);
   const payOrder = orders.find((o) => o.id === payOrderId) ?? null;
   const [copied, setCopied] = useState<"code" | "link" | null>(null);
+  /* URL foto profil yang gagal dimuat: avatar jatuh ke inisial
+     nama, bukan gambar rusak. URL baru (foto diganti) dicoba lagi. */
+  const [avatarFailedUrl, setAvatarFailedUrl] = useState("");
   const [shareNote, setShareNote] = useState("");
   const logout = useMutation({
     mutationFn: () => api.logoutAccount({ sessionToken: token }),
@@ -512,18 +599,46 @@ export function Mine({
       queryClient.invalidateQueries({ queryKey: ["state"] });
     },
   });
+  /* Pencairan fee langsung dari dashboard ini lewat RPC Supabase
+     yang sama dengan Mitra; riwayat pengajuan dibaca dari server. */
+  const payouts = useQuery({
+    queryKey: ["referral-payouts", token],
+    queryFn: () => api.getReferralPayouts({}),
+    enabled: Boolean(token),
+  });
+  const [bankInfo, setBankInfo] = useState("");
+  const [payoutNote, setPayoutNote] = useState("");
+  const requestPayout = useMutation({
+    mutationFn: () => api.requestReferralPayout({ bankInfo }),
+    onSuccess: (result) => {
+      setPayoutNote(
+        `Pengajuan pencairan ${rupiah(result.amount)} tercatat. Admin memprosesnya sesuai jadwal cair ya.`,
+      );
+      setBankInfo("");
+      queryClient.invalidateQueries({ queryKey: ["referral-payouts"] });
+      queryClient.invalidateQueries({ queryKey: ["state"] });
+    },
+    onError: (error) => {
+      setPayoutNote(
+        error instanceof Error
+          ? error.message
+          : "Pengajuan pencairan gagal. Coba lagi sebentar ya.",
+      );
+    },
+  });
   const toggleFavorite = useMutation({
-    mutationFn: (slug: string) =>
+    mutationFn: (args: { slug: string; favorite: boolean }) =>
       api.toggleFavorite({
         sessionToken: token,
-        blueprintSlug: slug,
-        favorite: false,
+        blueprintSlug: args.slug,
+        favorite: args.favorite,
       }),
     onSuccess: () =>
       queryClient.invalidateQueries({ queryKey: ["state"] }),
   });
 
   const owned = new Set(orders.map((o) => o.blueprintSlug));
+  const favSet = new Set(favorites);
   const catalogEntries = catalog.data?.entries ?? [];
   const entryBySlug = new Map(catalogEntries.map((e) => [e.websiteSlug, e]));
   /* Ide pendamping: blueprint katalog pertama yang belum dimiliki
@@ -547,6 +662,18 @@ export function Mine({
         <img className="thumb" src={rec.img} alt={rec.imgAlt} loading="lazy" draggable={false} />
         <h4>{rec.title}</h4>
         <span className="dash-chip wait">Ide pendamping</span>
+        <DashIconActions
+          slug={rec.slug}
+          title={rec.title}
+          favorite={favSet.has(rec.slug)}
+          favoritePending={toggleFavorite.isPending}
+          onToggleFavorite={() =>
+            toggleFavorite.mutate({
+              slug: rec.slug,
+              favorite: !favSet.has(rec.slug),
+            })
+          }
+        />
       </div>
       <p className="dash-tagline">
         {rec.tagline ||
@@ -573,33 +700,28 @@ export function Mine({
   ) : null;
 
   if (!account) {
+    /* Gerbang login (keputusan pemilik 2026-12-16): hanya logo
+       IdeBisnis by KasirSolo + kartu login di tengah halaman.
+       Judul besar + kartu info kanan dihilangkan, dan shell
+       (header/nav, footer, Asisten) disembunyikan CSS
+       body:has(.login-center) di theme.css selama gerbang ini
+       tampil; sesudah masuk shell kembali normal. */
     return (
-      <div className="section">
-        <span className="eyebrow">Blueprint Saya · Akun Kasol</span>
-        <h2 className="sec" style={{ fontSize: "clamp(26px,3.6vw,38px)" }}>
-          Masuk untuk membuka blueprintmu
-        </h2>
-        <p className="lead" style={{ marginBottom: 26 }}>
-          Blueprint yang kamu beli dan progress belajar tersimpan di akunmu — masuk
-          dengan nomor WA dan PIN 6 digit.
-        </p>
-        <div className="cols" style={{ marginTop: 0 }}>
-          <KasolLogin onAuth={onAuth} />
-          <div style={{ display: "grid", gap: 14 }}>
-            <div className="step">
-              <h3>Satu akun untuk blueprintmu</h3>
-              <p>WA + PIN 6 digit membuka Blueprint Saya, checkout, dan progress belajarmu.</p>
-            </div>
-            <div className="step">
-              <h3>Progress tidak hilang</h3>
-              <p>Checklist tiap bab tersimpan per akun, lanjut belajar dari perangkat mana pun.</p>
-            </div>
-            <div className="step">
-              <h3>Bundle mengikuti jenis ide</h3>
-              <p>Aplikasi bundle mengikuti jenis ide bisnisnya. Lisensi dan aktivasinya mengikuti ketentuan masing-masing aplikasi.</p>
-            </div>
-          </div>
-        </div>
+      <div className="section login-center">
+        <a className="logo login-logo" href="/" aria-label="IdeBisnis — ke Beranda">
+          <img
+            className="logo-img"
+            src="/logo-kasirsolo.png"
+            alt="Logo PT Mesin Kasir Solo"
+            width="52"
+            height="52"
+          />
+          <span className="logo-text">
+            Ide<span className="brand-bisnis">Bisnis</span>
+            <small>by KasirSolo</small>
+          </span>
+        </a>
+        <KasolLogin onAuth={onAuth} />
       </div>
     );
   }
@@ -622,6 +744,9 @@ export function Mine({
   };
   const shareReferral = async () => {
     if (!referralLink) return;
+    /* Tercatat sesudah bagikan/salin benar-benar berhasil
+       (audit 2026-12-16); batal di lembar bagikan perangkat
+       tidak tercatat dan tidak jatuh ke salin diam-diam. */
     if (navigator.share) {
       try {
         await navigator.share({
@@ -629,12 +754,30 @@ export function Mine({
           text: "Blueprint bisnis siap jalan dari KasirSolo.",
           url: referralLink,
         });
+        void api.recordShare({
+          slug: "ide-bisnis",
+          name: "Ide Bisnis by KasirSolo",
+          channel: "perangkat",
+        });
         return;
-      } catch {
-        /* dibatalkan pengguna / tidak didukung: jatuh ke salin */
+      } catch (err) {
+        if (err instanceof Error && err.name === "AbortError") return;
+        /* tidak didukung / aktivasi hilang: jatuh ke salin */
       }
     }
-    void copyText("link", referralLink);
+    try {
+      await navigator.clipboard.writeText(referralLink);
+      void api.recordShare({
+        slug: "ide-bisnis",
+        name: "Ide Bisnis by KasirSolo",
+        channel: "salin",
+      });
+      setCopied("link");
+      setShareNote("Link referral tersalin.");
+      window.setTimeout(() => setCopied(null), 2500);
+    } catch {
+      setShareNote(referralLink);
+    }
   };
 
   const monthItems = referral?.monthItems ?? null;
@@ -677,7 +820,15 @@ export function Mine({
           </div>
           <div className="mine-head">
             <span className="account-avatar" aria-hidden="true">
-              {account.name.trim().charAt(0).toUpperCase()}
+              {account.avatarUrl && avatarFailedUrl !== account.avatarUrl ? (
+                <img
+                  src={account.avatarUrl}
+                  alt=""
+                  onError={() => setAvatarFailedUrl(account.avatarUrl ?? "")}
+                />
+              ) : (
+                account.name.trim().charAt(0).toUpperCase()
+              )}
             </span>
             <div className="mine-head-text">
               <h2 className="dash-greet">
@@ -693,24 +844,23 @@ export function Mine({
                 ) : null}
               </p>
             </div>
-            <button
-              type="button"
-              className="btn btn-logout btn-sm"
-              disabled={logout.isPending}
-              onClick={() => logout.mutate()}
-            >
-              {logout.isPending ? "Keluar…" : "Keluar"}
-            </button>
           </div>
           <p className="lead">
             Blueprint milik akunmu, progress belajar, dan status pesanannya dalam
             satu layar.
           </p>
-          {referralCode ? (
-            <div className="dash-refcode">
+          {/* Tombol Keluar sejajar di kanan kotak kode referral
+              (permintaan pemilik 2026-12-16), bukan lagi di baris
+              sapaan. Tanpa kode referral tombolnya tetap tampil
+              sendiri di baris yang sama. */}
+          <div className="dash-refcode">
+            {referralCode ? (
               <div className="dash-refcode-label">
                 <span>Kode referralmu</span>
               </div>
+            ) : null}
+            <div className="dash-refcode-row">
+              {referralCode ? (
               <div className="dash-refcode-box">
                 <span className="dash-refcode-value">{referralCode}</span>
                 <button
@@ -735,15 +885,29 @@ export function Mine({
                   <ShareIcon />
                 </button>
               </div>
+              ) : null}
+              <button
+                type="button"
+                className="btn btn-logout dash-logout"
+                disabled={logout.isPending}
+                onClick={() => logout.mutate()}
+              >
+                {logout.isPending ? "Keluar…" : "Keluar"}
+              </button>
+            </div>
+            {referralCode ? (
               <p className="dash-refcode-note">
                 Link referral membawa kodemu otomatis sampai checkout, pembeli tidak
                 perlu mengetik kode manual.
                 {shareNote ? <span role="status"> {shareNote}</span> : null}
               </p>
-            </div>
-          ) : null}
+            ) : null}
+          </div>
         </div>
-        <section className="dash-tier-panel" aria-label="Tier fee bulan ini">
+        <section
+          className={`dash-tier-panel${tier !== null ? ` dash-tier-panel--${TIER_ROWS.find((r) => r.tier === tier)?.key ?? ""}` : ""}`}
+          aria-label="Tier fee bulan ini"
+        >
           <div className="ref-panel-head">
             <h5>Tier bulan ini</h5>
             <span className="ref-panel-tag">
@@ -756,10 +920,16 @@ export function Mine({
             {TIER_ROWS.map((row) => (
               <div
                 key={row.tier}
-                className={`ref-tier${tier === row.tier ? " active" : ""}`}
+                className={`ref-tier ref-tier--${row.key}${tier === row.tier ? " active" : ""}`}
+                aria-current={tier === row.tier ? "true" : undefined}
               >
                 <span className="ref-tier-main">
-                  <span className="ref-tier-name">{row.name}</span>
+                  <span className="ref-tier-name">
+                    {row.name}
+                    {tier === row.tier ? (
+                      <span className="ref-tier-now">Tier kamu</span>
+                    ) : null}
+                  </span>
                   <span className="ref-tier-range">{row.range}</span>
                 </span>
                 <span className="ref-tier-pct">{row.pct}%</span>
@@ -916,7 +1086,19 @@ export function Mine({
                   {orders.map((o) => {
                     const b = bySlug(o.blueprintSlug);
                     const pct = progressPct(b, progress, worksheet);
-                    const chapter = currentChapterNumber(b, progress, worksheet);
+                    /* Jumlah bab satu sumber katalog Supabase yang
+                       sama dengan kartu favorit/detail: bab CMS live
+                       bisa belum termuat saat dashboard pertama
+                       tampil, dan tanpa cadangan ini kartu pesanan
+                       menampilkan "Bab 0 dari 0" padahal blueprint
+                       itu punya bab. */
+                    const babTotal =
+                      chapterCountFor(b) ||
+                      entryBySlug.get(o.blueprintSlug)?.chapterCount ||
+                      0;
+                    const chapterRaw = currentChapterNumber(b, progress, worksheet);
+                    const chapter =
+                      chapterRaw > 0 ? chapterRaw : babTotal > 0 ? 1 : 0;
                     const chip = orderChip(o);
                     const smart = proofSmartState(o);
                     const hasTemplate = o.package === "blueprint_app_template";
@@ -926,6 +1108,18 @@ export function Mine({
                           <img className="thumb" src={b.img} alt={b.imgAlt} loading="lazy" draggable={false} />
                           <h4>{b.title}</h4>
                           <span className={`dash-chip ${chip.tone}`}>{chip.label}</span>
+                          <DashIconActions
+                            slug={b.slug}
+                            title={b.title}
+                            favorite={favSet.has(b.slug)}
+                            favoritePending={toggleFavorite.isPending}
+                            onToggleFavorite={() =>
+                              toggleFavorite.mutate({
+                                slug: b.slug,
+                                favorite: !favSet.has(b.slug),
+                              })
+                            }
+                          />
                         </div>
                         <div className="dash-meta">
                           <span className="dash-pkg">
@@ -947,7 +1141,9 @@ export function Mine({
                         <div className="dash-progress">
                           <div className="dash-progress-row">
                             <span>
-                              Bab {chapter} dari {chapterCountFor(b)}
+                              {babTotal > 0
+                                ? `Bab ${chapter} dari ${babTotal}`
+                                : "Materi belum terbaca"}
                               {chaptersFor(b)[chapter - 1]?.title
                                 ? ` · ${chaptersFor(b)[chapter - 1]?.title}`
                                 : ""}
@@ -1044,18 +1240,15 @@ export function Mine({
                           <img className="thumb" src={b.img} alt={b.imgAlt} loading="lazy" draggable={false} />
                           <h4>{b.title}</h4>
                           <span className="dash-chip wait">{b.category}</span>
-                          <button
-                            type="button"
-                            className="card-favorite dash-favorite on"
-                            aria-pressed="true"
-                            aria-label={`Hapus ${b.title} dari favorit`}
-                            disabled={toggleFavorite.isPending}
-                            onClick={() => toggleFavorite.mutate(slug)}
-                          >
-                            <svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-                              <path d="M19 14c1.5-1.5 3-3.3 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.8 0-3.4 1-4.5 2.5C10.9 4 9.3 3 7.5 3A5.5 5.5 0 0 0 2 8.5c0 2.2 1.5 4 3 5.5l7 7Z" />
-                            </svg>
-                          </button>
+                          <DashIconActions
+                            slug={slug}
+                            title={b.title}
+                            favorite
+                            favoritePending={toggleFavorite.isPending}
+                            onToggleFavorite={() =>
+                              toggleFavorite.mutate({ slug, favorite: false })
+                            }
+                          />
                         </div>
                         <div className="dash-meta">
                           <span className="dash-pkg">
@@ -1115,7 +1308,9 @@ export function Mine({
                     <h4>Bagikan, dapat fee referral</h4>
                     <p>Dari penjualan produk &amp; jasa Kasir Solo lewat kodemu.</p>
                   </div>
-                  <span className="ref-tier-badge">
+                  <span
+                    className={`ref-tier-badge${tier !== null ? ` ref-tier-badge--${TIER_ROWS.find((r) => r.tier === tier)?.key ?? ""}` : ""}`}
+                  >
                     {tierName && tierPct !== null
                       ? `Tier ${tierName} · ${tierPct}%`
                       : "Fee 8% · 10% · 15%"}
@@ -1165,20 +1360,32 @@ export function Mine({
                         </b>
                       </li>
                       <li>
-                        <span>Tertahan (belum terverifikasi)</span>
+                        <span>Tertahan (belum cair)</span>
                         <b className="ref-held">
                           {referral?.feePending != null
                             ? rupiah(referral.feePending)
                             : "Belum terbaca"}
                         </b>
                       </li>
+                      {referral?.feeThisMonth != null ? (
+                        <li>
+                          <span>Fee bulan ini</span>
+                          <b>{rupiah(referral.feeThisMonth)}</b>
+                        </li>
+                      ) : null}
                       <li>
                         <span>Item terverifikasi bulan ini</span>
                         <b>{monthItems !== null ? `${monthItems} item` : "Belum terbaca"}</b>
                       </li>
                       <li>
-                        <span>Jadwal cair mitra</span>
-                        <b>Maks tanggal 7 bulan berikutnya</b>
+                        <span>Jadwal cair</span>
+                        <b>
+                          {referral?.isMitra === false
+                            ? "Maks tanggal 14 bulan berikutnya"
+                            : referral?.isMitra === true
+                              ? "Maks tanggal 7 bulan berikutnya"
+                              : "Bulan berikutnya (mitra maks tgl 7, user maks tgl 14)"}
+                        </b>
                       </li>
                       <li>
                         <span>Periode berikutnya</span>
@@ -1186,15 +1393,64 @@ export function Mine({
                       </li>
                     </ul>
                     <div className="ref-actions">
-                      <a
-                        className="btn btn-lime"
-                        href="https://mitra.kasirsolo.com/"
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        aria-label="Cairkan fee di Dashboard Mitra Kasir Solo (buka tab baru)"
-                      >
-                        Cairkan di Dashboard Mitra ↗
-                      </a>
+                      {readyForPayout ? (
+                        <form
+                          onSubmit={(e) => {
+                            e.preventDefault();
+                            requestPayout.mutate();
+                          }}
+                        >
+                          <label className="field-label" htmlFor="payout-bank">
+                            Rekening tujuan pencairan
+                          </label>
+                          <input
+                            id="payout-bank"
+                            type="text"
+                            value={bankInfo}
+                            maxLength={300}
+                            placeholder="mis. BCA 1234567890 a.n. Nama Kamu"
+                            onChange={(e) => setBankInfo(e.target.value)}
+                          />
+                          <button
+                            type="submit"
+                            className="btn btn-lime"
+                            disabled={requestPayout.isPending}
+                          >
+                            {requestPayout.isPending
+                              ? "Mengajukan…"
+                              : `Ajukan pencairan ${feeReady !== null ? rupiah(feeReady) : ""}`}
+                          </button>
+                        </form>
+                      ) : (
+                        <p style={{ color: "var(--muted)", fontSize: 13 }}>
+                          Tombol ajukan pencairan muncul sesudah saldo fee
+                          siap cair mencapai {rupiah(payoutMin)}.
+                        </p>
+                      )}
+                      {payoutNote ? (
+                        <p role="status" style={{ fontSize: 13 }}>
+                          {payoutNote}
+                        </p>
+                      ) : null}
+                      {(payouts.data ?? []).length > 0 ? (
+                        <ul className="ref-rows" aria-label="Riwayat pengajuan pencairan">
+                          {(payouts.data ?? []).map((payout) => (
+                            <li key={payout.id}>
+                              <span>
+                                {payout.createdAt
+                                  ? new Date(payout.createdAt).toLocaleDateString("id-ID", {
+                                      day: "numeric",
+                                      month: "short",
+                                      year: "numeric",
+                                    })
+                                  : "Pengajuan"}{" "}
+                                · {payout.status}
+                              </span>
+                              <b>{rupiah(payout.amount)}</b>
+                            </li>
+                          ))}
+                        </ul>
+                      ) : null}
                     </div>
                   </section>
                   <div className="ref-side">

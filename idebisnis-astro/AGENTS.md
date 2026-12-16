@@ -34,3 +34,57 @@ Port dev tetap **13134** (React Ide Bisnis 13133, Mitra Astro
   `vercel.json` `git.deploymentEnabled: false` (auto-deploy mati,
   hemat kuota). Jangan commit/push/deploy tanpa perintah
   eksplisit pemilik.
+
+- Dashboard Blueprint Saya (2026-12-16): layout rombakan ruang
+  (hero gradasi, panel Tier bulan ini kanan, kode referral bawah
+  sapaan + salin/bagikan, tab Blueprint Saya/Favorit/Referral &
+  Fee, kartu grid 2 kolom, panel referral kompak) sudah diport ke
+  `src/islands/mine.tsx` + CSS `.mine-dash` di akhir
+  `src/styles/theme.css`; data asli server (pesanan/progress/
+  favorit `toggle_favorite`/referral `referral_stats`), statistik
+  belum terbaca tampil belum tersedia. Sesi/data contoh sudah
+  dibersihkan dari ruang Muse juga: /saya/ + /checkout/ gerbang
+  login Akun Kasol asli. Katalog/settings REST Supabase live dari
+  origin mana pun (CORS `*` Auth/REST).
+- CORS Preview + auto-deploy (2026-12-16): origin
+  `https://idebisnis-astro-git-preview-mcfury.vercel.app` terdaftar
+  di secret `IDE_BISNIS_CORS_ORIGIN` (nilai lama
+  beta+127.0.0.1:13133+localhost:13133 dipertahankan persis),
+  `ACCOUNT_CORS_ORIGIN`, dan `REFERRAL_CORS_ORIGIN` (beta
+  dipertahankan); `ai-gateway` yang daftar originnya hardcoded
+  di-deploy ulang dari sumber terdeploy yang sama + origin Preview
+  + membaca env `IDE_BISNIS_CORS_ORIGIN`. Teruji preflight + POST
+  dari origin Preview ke orders/learning/register/login/ai-gateway/
+  referral-attribution: diterima (error tersisa auth/validasi),
+  produksi+beta tetap, origin asing/`null` ditolak. Auto-deploy
+  Git mati terverifikasi: `idebisnis-astro/vercel.json` branch
+  `preview` memuat `git.deploymentEnabled:false`, Git tetap
+  terhubung (deploy terakhir dari commit preview), deploy manual
+  saja atas perintah pemilik. Login dashboard di ruang Muse
+  statis lama tidak bisa (origin buram iframe), jadi ruang
+  server-backed `ide-bisnis-astro-server` dibuat atas pilihan
+  pemilik: build Astro lokal apa adanya, panggilan Supabase
+  diteruskan transport server pola Mitra, tanpa sesi/data contoh.
+  Navigasi ruang server terkonfirmasi sukses di layar pemilik
+  2026-12-16 (router shell mencegat klik + render langsung,
+  handler delegasi didedupe); dashboard sesudah login akun asli
+  tampil. Statistik referral/tier dashboard dibaca RPC
+  `referral_stats` (cadangan `account_my_ide_referral`), BUKAN
+  aksi Edge `ide-bisnis-orders` — memanggil ke Edge membuat
+  label "Belum terbaca". Ruang statis lama belum dihapus.
+  `@vercel/analytics/astro` terpasang di `BaseLayout` (pola Mitra).
+
+- Kode atomic (keputusan pemilik 2026-12-16, berlaku sekarang dan
+  seterusnya): data, visual, dan logic dipisah jelas per lapisan.
+  Data di `src/data/` (+ snapshot Supabase) dan helper murni di
+  `src/lib/`; visual di `src/components/` (markup saja),
+  `src/layouts/`, dan `src/styles/` (`theme.css` hanya manifes
+  urutan lapisan `src/styles/layers/01..08` — urutan impor adalah
+  kontrak cascade, jangan ditukar); logic di `src/scripts/`
+  (perilaku komponen publik: asisten, kalkulator modal, kartu,
+  bandingkan, katalog live, FAQ, legal, pencarian) dan
+  `src/islands/` (aplikasi privat React). Komponen `.astro` tidak
+  menanam script logic besar; cukup
+  `<script>import "../../scripts/<nama>"</script>`. Halaman di
+  `src/pages/` hanya komposisi + data halaman. Fitur baru mengikuti
+  lapisan yang sama.

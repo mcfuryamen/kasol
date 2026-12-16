@@ -16,6 +16,7 @@ import {
   type ReactNode,
 } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { cleanPlaceholderText } from "../lib/format";
 import {
   FIELDS,
   PinField,
@@ -623,7 +624,7 @@ export function TemplateLibrary({
   const askReset = () => {
     setConfirm({
       title: "Kembalikan ke dokumen asli?",
-      body: `Salinan versi kamu untuk “${selected.title}” dihapus dan isinya kembali persis seperti dokumen asli. Tindakan ini tidak bisa dibatalkan.`,
+      body: `Salinan versi kamu untuk “${cleanPlaceholderText(selected.title)}” dihapus dan isinya kembali persis seperti dokumen asli. Tindakan ini tidak bisa dibatalkan.`,
       confirmLabel: "Ya, kembalikan ke asli",
       danger: true,
       action: () => {
@@ -649,7 +650,7 @@ export function TemplateLibrary({
           templateSet.documents.length,
         ),
       );
-      setCopyStatus(`“${selected.title}” tersalin ✓`);
+      setCopyStatus(`“${cleanPlaceholderText(selected.title)}” tersalin ✓`);
     } catch {
       setCopyStatus(
         "Gagal menyalin dari browser ini — pakai tombol Unduh PDF saja ya.",
@@ -677,7 +678,7 @@ export function TemplateLibrary({
     link.click();
     link.remove();
     window.setTimeout(() => URL.revokeObjectURL(url), 1000);
-    setCopyStatus(`“${selected.title}” diunduh sebagai PDF ✓`);
+    setCopyStatus(`“${cleanPlaceholderText(selected.title)}” diunduh sebagai PDF ✓`);
   };
 
   const profileFields: {
@@ -824,7 +825,7 @@ export function TemplateLibrary({
                 type="button"
                 role="option"
                 aria-selected={doc.id === master.id}
-                aria-label={`${doc.title} — ${status.label}${edit ? " (versi kamu, sudah disesuaikan)" : ""}`}
+                aria-label={`${cleanPlaceholderText(doc.title)} — ${status.label}${edit ? " (versi kamu, sudah disesuaikan)" : ""}`}
                 className={`template-list-item${doc.id === master.id ? " on" : ""}`}
                 onClick={() =>
                   leaveEditor(() => {
@@ -841,7 +842,7 @@ export function TemplateLibrary({
                     <span className="template-preview-cat">{doc.category}</span>
                     {edit && <TemplateEditedMark />}
                   </span>
-                  <b>{doc.title}</b>
+                  <b>{cleanPlaceholderText(doc.title)}</b>
                 </span>
                 <ChapterStatusBadge status={status} />
               </button>
@@ -1153,7 +1154,7 @@ export function TemplateLibrary({
             </div>
           ) : (
             <>
-              <h3>{fillTemplateText(selected.title, profile)}</h3>
+              <h3>{templateActive ? fillTemplateText(selected.title, profile) : cleanPlaceholderText(selected.title)}</h3>
               {selectedEdit && selectedUnlocked && (
                 <p className="template-edited-banner" role="status">
                   <span className="template-edited-chip">Versi kamu</span>

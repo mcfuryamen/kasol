@@ -37,14 +37,13 @@ import {
   useCatalogEntry,
   type Account,
   type Order,
-  type PackageId,
   type State,
   type View,
 } from "./shared";
 import {
   BLUEPRINTS,
   PACKAGES,
-  SNACK_WORKSHEET,
+  worksheetFor,
   api,
   buildRecommendation,
   buildTemplatePdf,
@@ -70,7 +69,6 @@ export function Learn({
   pending,
   progress,
   worksheet,
-  pkg,
   initialChapter,
 }: {
   b: Blueprint;
@@ -81,7 +79,6 @@ export function Learn({
   pending: boolean;
   progress: State["progress"];
   worksheet: State["worksheet"];
-  pkg: PackageId;
   initialChapter?: number;
 }) {
   const queryClient = useQueryClient();
@@ -124,7 +121,8 @@ export function Learn({
      disimpan per Akun Kasol lewat saveWorksheet. Draft diinisialisasi
      dari data server saat halaman dibuka; perubahan server hanya
      datang dari simpanan sendiri, jadi draft tidak ditimpa. */
-  const isSnack = b.slug === "snack-box-rumahan";
+  const ws = worksheetFor(b.slug);
+  const isSnack = Object.keys(ws).length > 0;
   const serverEntries = useMemo(() => {
     const map: Record<string, string> = {};
     for (const row of worksheet) {
@@ -149,7 +147,7 @@ export function Learn({
   const saveItem = useMutation({
     mutationFn: async ({ j, done }: { j: number; done: boolean | null }) => {
       const group = isSnack
-        ? (SNACK_WORKSHEET[chapter] ?? []).find((g) => g.checklistIndex === j)
+        ? (ws[chapter] ?? []).find((g) => g.checklistIndex === j)
         : undefined;
       if (group && group.fields.length > 0) {
         await api.saveWorksheet({
@@ -191,7 +189,7 @@ export function Learn({
 
   const openGroup =
     openItem !== null && isSnack
-      ? (SNACK_WORKSHEET[chapter] ?? []).find((g) => g.checklistIndex === openItem)
+      ? (ws[chapter] ?? []).find((g) => g.checklistIndex === openItem)
       : undefined;
   const openDone =
     openItem !== null && doneSet.has(progressItemKey(b, chapter, openItem));
@@ -364,20 +362,46 @@ export function Learn({
                berbayar yang terkunci gerbang berurutan / belum beli. */
             const locked =
               i >= 2 && (gate.prerequisiteFor(i) !== undefined || !active);
+            /* Status bab tampil ikon gembok saja di kanan daftar
+               (keputusan pemilik 2026-12-16): terkunci = gembok
+               tertutup pink, preview gratis Bab 1–2 = gembok
+               terbuka hijau. Makna status tetap di aria-label. */
+            const preview = i < 2 && !active;
             return (
               <button
                 key={c.title}
                 type="button"
                 className={`${i === chapter ? "on" : ""}${chapterDone(i) ? " done" : ""}${locked ? " locked" : ""}`}
                 aria-current={i === chapter ? "page" : undefined}
-                aria-label={`Bab ${i + 1}: ${c.title}${locked ? " (terkunci)" : ""}`}
+                aria-label={`Bab ${i + 1}: ${c.title}${locked ? " (terkunci)" : preview ? " (preview gratis)" : ""}`}
                 onClick={() => setChapter(i)}
               >
                 <span className="st">{chapterDone(i) ? "✓" : i + 1}</span>
                 {c.title}
-                {locked && (
-                  <span style={{ marginLeft: "auto", fontSize: 12, letterSpacing: ".06em", textTransform: "uppercase" }}>
-                    terkunci
+                {(locked || preview) && (
+                  <span
+                    className={`chapter-lock-icon ${locked ? "is-locked" : "is-preview"}`}
+                    aria-hidden="true"
+                  >
+                    <svg
+                      width="18"
+                      height="18"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="2.1"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      focusable="false"
+                    >
+                      <rect x="4.5" y="10.5" width="15" height="10" rx="2.2" />
+                      {locked ? (
+                        <path d="M8 10.5V7a4 4 0 0 1 8 0v3.5" />
+                      ) : (
+                        <path d="M8 10.5V7a4 4 0 0 1 7.8-1.2" />
+                      )}
+                      <circle cx="12" cy="15.5" r="1.15" fill="currentColor" stroke="none" />
+                    </svg>
                   </span>
                 )}
               </button>
@@ -495,7 +519,7 @@ export function Learn({
                 const done = gate.itemVerified(chapter, j);
                 const marked = doneSet.has(key);
                 const group = isSnack
-                  ? (SNACK_WORKSHEET[chapter] ?? []).find((g) => g.checklistIndex === j)
+                  ? (ws[chapter] ?? []).find((g) => g.checklistIndex === j)
                   : undefined;
                 const required = group?.fields.filter((field) => field.required) ?? [];
                 const filled = required.filter(
@@ -636,8 +660,8 @@ export function Learn({
             ) : (
               <p>
                 {pending
-                  ? "Pesananmu sedang menunggu pembayaran/verifikasi admin. Bab ini terbuka begitu pembayaran terverifikasi admin dan checklist bab sebelumnya penuh."
-                  : "Bab ini bagian dari paket blueprint penuh. Bab 1–2 bisa kamu baca gratis sebagai preview gratis; step checklist-nya saja yang tetap berurutan."}
+                  ? "Bab ini terkunci: pesananmu sedang menunggu pembayaran/verifikasi admin. Bab ini terbuka begitu pembayaran terverifikasi admin dan checklist bab sebelumnya penuh."
+                  : "Bab ini terkunci, bagian dari paket blueprint penuh sesudah beli. Bab 1–2 bisa kamu baca gratis sebagai preview gratis; step checklist-nya saja yang tetap berurutan."}
               </p>
             )}
             <div style={{ display: "flex", gap: 10, flexWrap: "wrap", position: "relative", marginTop: 18 }}>
@@ -650,17 +674,24 @@ export function Learn({
                   Ke Bab {prerequisite + 1} — selesaikan checklist
                 </button>
               )}
-              {!entitled && (
-                <button
-                  type="button"
-                  className={prerequisite !== undefined ? "btn btn-ghost" : "btn btn-lime"}
-                  onClick={() =>
-                    go(pending ? { name: "mine" } : { name: "checkout", slug: b.slug, pkg })
-                  }
-                >
-                  {pending ? "Lihat Status Pengajuan" : "Ajukan Pembelian"}
-                </button>
-              )}
+              {!entitled &&
+                (pending ? (
+                  <a className="btn btn-ghost" href="/saya/">
+                    Lihat Status Pengajuan
+                  </a>
+                ) : (
+                  /* Beli materi = paket Blueprint Saja blueprint ini;
+                     tautan checkout langsung (bukan navigasi program)
+                     supaya kliknya selalu masuk checkout blueprint
+                     yang sama, bukan dashboard Blueprint Saya. */
+                  <a
+                    className={prerequisite !== undefined ? "btn btn-ghost" : "btn btn-lime"}
+                    data-checkout-link
+                    href={`/checkout/?slug=${encodeURIComponent(b.slug)}&paket=blueprint`}
+                  >
+                    Beli materi
+                  </a>
+                ))}
               {prerequisite === undefined && entitled && (
                 <button type="button" className="btn btn-ghost" onClick={() => setChapter(0)}>
                   Baca Preview Bab 1

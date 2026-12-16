@@ -78,7 +78,7 @@ export const FAQ_CATEGORIES: FaqCategory[] = [
         question: "Apa itu paket bundle?",
         answer: [
           "Paket bundle adalah blueprint plus aplikasi Kasol yang cocok dengan jenis usahanya (mis. kaki5 untuk kuliner), untuk blueprint yang memang memakai aplikasi pendukung. Jadi kamu tidak hanya belajar caranya, tetapi juga punya aplikasi pendukung untuk menjalankan operasionalnya. Blueprint yang tidak memakai aplikasi tidak punya paket bundle.",
-          "Lisensi dan aktivasi aplikasi bundle mengikuti ketentuan masing-masing aplikasi, jadi ketentuannya bisa berbeda antar aplikasi. Data produk, menu, stok, dan data operasional lain di aplikasi bundle kamu isi sendiri di aplikasi tersebut.",
+          "Lisensi aplikasi bundle menempel pada Akun Kasolmu dan tidak dibatasi jumlah perangkat — masuk dengan akun yang sama di perangkat mana pun; perangkat yang memakai akun tetap dapat terpantau untuk keamanan. Data produk, menu, stok, dan data operasional lain di aplikasi bundle kamu isi sendiri di aplikasi tersebut.",
         ],
       },
       {
@@ -197,8 +197,8 @@ export const FAQ_CATEGORIES: FaqCategory[] = [
         question: "Bagaimana skema fee referralnya?",
         answer: [
           "Setiap Akun Kasol punya kode referral sendiri — lihat dan salin kodemu di kartu Program Referral pada halaman Blueprint Saya. Bagikan blueprint lewat tombol Bagikan: selama kamu masuk, tautannya otomatis membawa kodemu, dan fee dihitung dari penjualan terverifikasi yang memakai kodemu.",
-          "Feenya bertingkat mengikuti total penjualan terverifikasi kumulatifmu: 8% untuk penjualan sampai ke-10, 10% untuk penjualan ke-11 sampai ke-50, dan 15% mulai penjualan ke-51. Fee maksimal Rp300.000 per pesanan, dan naik tier berlaku untuk pesanan berikutnya — tidak berlaku surut ke pesanan sebelumnya.",
-          "Fee siap dicairkan sesudah pembayaran terverifikasi dan masa pengajuan refund 7 hari lewat, dan payout dilakukan bila total fee yang siap sudah mencapai minimal Rp100.000. Kode referral tidak bisa dipakai untuk pesananmu sendiri.",
+          "Feenya bertingkat per bulan kalender mengikuti item terverifikasi bulan itu: Bronze 8% untuk 1–10 item, Silver 10% untuk 11–50 item, dan Gold 15% mulai 51 item. Persen tier final berlaku ke semua item bulan itu, tier reset tiap awal bulan, dan fee maksimal Rp300.000 per item.",
+          "Fee siap cair bisa diajukan pencairannya dari panel Referral & Fee di Blueprint Saya bila totalnya mencapai minimal Rp100.000; jadwal cair mitra maksimal tanggal 7 dan user biasa maksimal tanggal 14 bulan berikutnya. Kode referral tidak bisa dipakai untuk pesananmu sendiri.",
         ],
       },
       {

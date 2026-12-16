@@ -1,107 +1,228 @@
 ---
-/* Aksi kartu ringkas: klik kartu membuka detail, favorit tersimpan
-   di perangkat, bagikan menyalin tautan detail (membawa kode
-   referral tersimpan bila ada dari tautan ?ref=). */
+/* Aksi kartu ringkas: klik kartu membuka detail; favorit tersimpan
+   di Supabase per Akun Kasol (ide_bisnis_favorites lewat Edge
+   ide-bisnis-learning toggle_favorite + get_state), bukan lagi
+   localStorage perangkat; bagikan wajib masuk — tanpa login modal
+   masuk/daftar Akun Kasol tampil di atas halaman aktif (bukan
+   pindah gerbang /saya/), sesudah masuk bagikan/favorit yang
+   tadi diklik dilanjutkan, tautan detail membawa kode referral
+   SENDIRI dan kejadian bagikan yang berhasil tercatat ke
+   Supabase (RPC record_product_share).
+   Dipakai beranda, katalog, detail, dan dashboard.
+   Modal bagikan custom di bawah adalah jalur bagikan yang selalu
+   terlihat bekerja: lembar bagikan perangkat (navigator.share)
+   dan clipboard bisa ditolak/digantung webview iframe (izin
+   web-share/clipboard-write tidak diberikan pembungkus), jadi
+   klik Bagikan tidak boleh berakhir tanpa umpan balik apa pun.
+   Logic-nya di src/scripts/card-actions.ts. */
+const supabaseUrl = (import.meta.env.PUBLIC_SUPABASE_URL ?? "").replace(/\/+$/, "");
+const supabaseAnon = import.meta.env.PUBLIC_SUPABASE_ANON_KEY ?? "";
 ---
 
-<div id="card-toast" class="compare-toast" role="alert" hidden>
+<div
+  id="card-toast"
+  class="compare-toast"
+  role="alert"
+  hidden
+  data-supabase-url={supabaseUrl}
+  data-supabase-anon={supabaseAnon}
+>
   <span id="card-toast-text"></span>
   <button type="button" aria-label="Tutup pemberitahuan" data-card-toast-close>×</button>
 </div>
 
-<script>
-  const toast = document.getElementById("card-toast");
-  const toastText = document.getElementById("card-toast-text");
-  let toastTimer = 0;
-  function showToast(message: string) {
-    if (!toast || !toastText) return;
-    toastText.textContent = message;
-    toast.hidden = false;
-    window.clearTimeout(toastTimer);
-    toastTimer = window.setTimeout(() => (toast.hidden = true), 3200);
-  }
-  document
-    .querySelector("[data-card-toast-close]")
-    ?.addEventListener("click", () => toast && (toast.hidden = true));
+<div id="share-backdrop" class="ws-modal-backdrop pb-safe" hidden>
+  <div
+    class="ws-modal share-modal"
+    role="dialog"
+    aria-modal="true"
+    aria-label="Bagikan blueprint"
+  >
+    <div class="ws-modal-head">
+      <span class="eyebrow">Bagikan blueprint</span>
+      <button
+        type="button"
+        class="ws-modal-close tooltip-below"
+        aria-label="Tutup bagikan"
+        data-tooltip="Tutup"
+        data-share-close
+      >
+        ×
+      </button>
+    </div>
+    <h2 id="share-title">Bagikan blueprint</h2>
+    <p class="ws-modal-status">
+      Tautan ini membawa kode referralmu. Teman yang membuka lalu membeli
+      tercatat sebagai referralmu sampai checkout.
+    </p>
+    <span class="share-link-box" id="share-link" tabindex="0"></span>
+    <div class="share-channels">
+      <button type="button" class="share-channel" data-share-copy>
+        <span class="share-channel-badge copy" aria-hidden="true">⧉</span>
+        <span>
+          <span data-share-copy-label>Salin Tautan</span>
+          <small>Tempel di chat atau status mana pun</small>
+        </span>
+      </button>
+      <a class="share-channel" data-share-channel="wa" href="#" target="_blank" rel="noopener noreferrer">
+        <span class="share-channel-badge wa" aria-hidden="true">WA</span>
+        <span>WhatsApp<small>Kirim ke kontak atau grup</small></span>
+      </a>
+      <a class="share-channel" data-share-channel="tg" href="#" target="_blank" rel="noopener noreferrer">
+        <span class="share-channel-badge tg" aria-hidden="true">TG</span>
+        <span>Telegram<small>Kirim ke kontak atau grup</small></span>
+      </a>
+      <a class="share-channel" data-share-channel="fb" href="#" target="_blank" rel="noopener noreferrer">
+        <span class="share-channel-badge fb" aria-hidden="true">f</span>
+        <span>Facebook<small>Bagikan ke linimasa</small></span>
+      </a>
+      <a class="share-channel" data-share-channel="x" href="#" target="_blank" rel="noopener noreferrer">
+        <span class="share-channel-badge x" aria-hidden="true">X</span>
+        <span>X<small>Bagikan sebagai posting</small></span>
+      </a>
+    </div>
+    <div class="ws-modal-foot">
+      <button type="button" class="btn btn-back" data-share-close>← Kembali</button>
+    </div>
+  </div>
+</div>
 
-  /* Favorit perangkat: slug tersimpan lokal, ikon terisi saat aktif. */
-  const FAV_KEY = "idebisnis-favorites";
-  const readFavs = (): string[] => {
-    try {
-      const raw = JSON.parse(localStorage.getItem(FAV_KEY) ?? "[]");
-      return Array.isArray(raw) ? raw.filter((x) => typeof x === "string") : [];
-    } catch {
-      return [];
-    }
-  };
-  const syncFavs = () => {
-    const favs = readFavs();
-    document
-      .querySelectorAll<HTMLButtonElement>("[data-favorite-toggle]")
-      .forEach((btn) => {
-        const slug = btn.dataset.favoriteToggle ?? "";
-        const on = favs.includes(slug);
-        btn.classList.toggle("on", on);
-        btn.setAttribute("aria-pressed", String(on));
-        btn.setAttribute(
-          "aria-label",
-          on
-            ? `Hapus ${btn.dataset.favoriteTitle} dari favorit`
-            : `Tambahkan ${btn.dataset.favoriteTitle} ke favorit`,
-        );
-        const svg = btn.querySelector("svg");
-        if (svg) svg.setAttribute("fill", on ? "currentColor" : "none");
-      });
-  };
-  document.addEventListener("click", (event) => {
-    const target = event.target as HTMLElement;
-    const favBtn = target.closest<HTMLButtonElement>("[data-favorite-toggle]");
-    if (favBtn) {
-      const slug = favBtn.dataset.favoriteToggle ?? "";
-      const favs = readFavs();
-      const next = favs.includes(slug)
-        ? favs.filter((s) => s !== slug)
-        : [...favs, slug];
-      try {
-        localStorage.setItem(FAV_KEY, JSON.stringify(next));
-      } catch {}
-      syncFavs();
-      showToast(
-        next.includes(slug)
-          ? "Ditambahkan ke favorit."
-          : "Dihapus dari favorit.",
-      );
-      return;
-    }
-    const shareBtn = target.closest<HTMLButtonElement>("[data-share]");
-    if (shareBtn) {
-      const slug = shareBtn.dataset.share ?? "";
-      let ref = "";
-      try {
-        ref = localStorage.getItem("idebisnis-referral-code") ?? "";
-      } catch {}
-      const url =
-        `https://idebisnis.kasirsolo.com/blueprint/${slug}/` +
-        (ref ? `?ref=${encodeURIComponent(ref)}` : "");
-      const title = `Blueprint ${shareBtn.dataset.shareTitle} — Ide Bisnis by KasirSolo`;
-      if (navigator.share) {
-        navigator.share({ title, url }).catch(() => {});
-      } else if (navigator.clipboard) {
-        navigator.clipboard
-          .writeText(url)
-          .then(() => showToast("Tautan blueprint disalin."))
-          .catch(() => showToast(url));
-      } else {
-        showToast(url);
-      }
-      return;
-    }
-    /* Klik kartu (di luar tombol/tautan) membuka detail. */
-    if (target.closest("button, a")) return;
-    const card = target.closest<HTMLElement>("[data-blueprint-card]");
-    if (card?.dataset.slug) {
-      window.location.href = `/blueprint/${card.dataset.slug}/`;
-    }
-  });
-  syncFavs();
+{/* Modal masuk/daftar Akun Kasol di atas halaman aktif untuk
+    Bagikan/Favorit belum login (keputusan pemilik 2026-12-16):
+    pengguna tidak dilempar ke gerbang /saya/; sesudah masuk dari
+    modal ini, aksi yang tadi diklik dilanjutkan card-actions.ts. */}
+<div id="login-backdrop" class="ws-modal-backdrop pb-safe" hidden>
+  <div
+    class="ws-modal favorite-login-modal"
+    role="dialog"
+    aria-modal="true"
+    aria-label="Masuk Akun Kasol"
+  >
+    <div class="ws-modal-head">
+      <span class="eyebrow">Akun Kasol</span>
+      <button
+        type="button"
+        class="ws-modal-close tooltip-below"
+        aria-label="Tutup masuk Akun Kasol"
+        data-tooltip="Tutup"
+        data-login-close
+      >
+        ×
+      </button>
+    </div>
+    <h2 id="login-modal-title">Masuk dulu ya</h2>
+    <p class="ws-modal-status" id="login-modal-desc">
+      Masuk dengan nomor WA + PIN Akun Kasolmu — akun yang sama dengan kaki5
+      dan mitra.
+    </p>
+    <form class="panel auth-panel" id="login-modal-form" novalidate>
+      <div class="auth-tabs" role="tablist" aria-label="Masuk atau daftar Akun Kasol">
+        <button type="button" role="tab" aria-selected="true" class="on" data-login-tab="masuk">
+          Masuk
+        </button>
+        <button type="button" role="tab" aria-selected="false" data-login-tab="daftar">
+          Daftar
+        </button>
+      </div>
+      <div id="login-modal-name-wrap" hidden>
+        <label class="field-label" for="login-modal-name">Nama lengkap</label>
+        <input
+          id="login-modal-name"
+          class="input"
+          type="text"
+          autocomplete="name"
+          autocorrect="off"
+          autocapitalize="words"
+          spellcheck="false"
+          placeholder="Nama kamu"
+          maxlength="80"
+        />
+      </div>
+      <label class="field-label" for="login-modal-wa">Nomor WhatsApp</label>
+      <input
+        id="login-modal-wa"
+        class="input"
+        type="tel"
+        inputmode="tel"
+        autocomplete="tel"
+        autocorrect="off"
+        autocapitalize="none"
+        spellcheck="false"
+        placeholder="08xxxxxxxxxx"
+        maxlength="20"
+      />
+      <label class="field-label" for="login-modal-pin">PIN 6 digit</label>
+      <div class="custom-password">
+        <input
+          id="login-modal-pin"
+          class="input custom-password-input"
+          type="password"
+          inputmode="numeric"
+          autocomplete="current-password"
+          autocorrect="off"
+          autocapitalize="none"
+          spellcheck="false"
+          placeholder="••••••"
+          maxlength="12"
+        />
+        <button
+          type="button"
+          class="custom-password-toggle"
+          aria-label="Tampilkan PIN 6 digit"
+          aria-pressed="false"
+          data-tooltip="Tampilkan"
+          data-login-pin-toggle="login-modal-pin"
+        >
+          <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M2 12c1.3-2.8 5-7 10-7s8.7 4.2 10 7c-1.3 2.8-5 7-10 7S3.3 14.8 2 12Z" />
+            <circle cx="12" cy="12" r="3" />
+          </svg>
+        </button>
+      </div>
+      <div id="login-modal-pin2-wrap" hidden>
+        <label class="field-label" for="login-modal-pin2">Ulangi PIN</label>
+        <div class="custom-password">
+          <input
+            id="login-modal-pin2"
+            class="input custom-password-input"
+            type="password"
+            inputmode="numeric"
+            autocomplete="new-password"
+            autocorrect="off"
+            autocapitalize="none"
+            spellcheck="false"
+            placeholder="••••••"
+            maxlength="6"
+          />
+          <button
+            type="button"
+            class="custom-password-toggle"
+            aria-label="Tampilkan Ulangi PIN"
+            aria-pressed="false"
+            data-tooltip="Tampilkan"
+            data-login-pin-toggle="login-modal-pin2"
+          >
+            <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <path d="M2 12c1.3-2.8 5-7 10-7s8.7 4.2 10 7c-1.3 2.8-5 7-10 7S3.3 14.8 2 12Z" />
+              <circle cx="12" cy="12" r="3" />
+            </svg>
+          </button>
+        </div>
+      </div>
+      <p class="alert" role="alert" id="login-modal-error" hidden style="margin-bottom: 12px"></p>
+      <button type="submit" class="btn btn-lime" id="login-modal-submit" style="width: 100%">
+        Masuk →
+      </button>
+      <p
+        id="login-modal-hint"
+        style="color: var(--muted); font-size: 13px; line-height: 1.65; margin: 12px 0 0"
+      >
+        Belum punya akun? Pindah ke tab Daftar. Lupa PIN? Hubungi admin KasirSolo.
+      </p>
+    </form>
+  </div>
+</div>
+
+<script>
+  import "../../scripts/card-actions";
 </script>
