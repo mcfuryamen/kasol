@@ -1,0 +1,13 @@
+---
+/* Tracking perilaku anonim Ide Bisnis: markup konfigurasi saja,
+   logic di src/scripts/tracking.ts. Dimuat BaseLayout di semua
+   halaman (publik + privat). Skema/RPC: docs/sql/ide-bisnis-analytics.sql. */
+const supabaseUrl = (import.meta.env.PUBLIC_SUPABASE_URL ?? "").replace(/\/+$/, "");
+const supabaseAnon = import.meta.env.PUBLIC_SUPABASE_ANON_KEY ?? "";
+---
+
+<div hidden data-tracking data-supabase-url={supabaseUrl} data-supabase-anon={supabaseAnon}></div>
+
+<script>
+  import "../../scripts/tracking";
+</script>

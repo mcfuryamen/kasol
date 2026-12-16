@@ -26,9 +26,17 @@ Port dev tetap **13134** (React Ide Bisnis 13133, Mitra Astro
 - Semua objek bawaan browser (select, checkbox, radio, date/time,
   file upload, dialog/alert/confirm, kontrol native lain) wajib
   komponen custom, termasuk fitur baru.
-- Status 2026-12-16: folder ini di repo kasol branch `preview`, proyek Vercel
-  `idebisnis-astro` (Preview=`preview`, Production=`main`),
-  Preview terdeploy; **Production belum dideploy, belum cutover**.
+- Status 2026-12-16: folder ini di repo kasol branch `preview` +
+  `main` (merge PR #3, main 95455f6), proyek Vercel
+  `idebisnis-astro` (Preview=`preview`, Production=`main`).
+  **LIVE**: Production terdeploy dari main
+  (dpl_CHpSDoaSwtNZdaevovru8acXRaEz) dan alias
+  `idebisnis.kasirsolo.com` dipindah ke deployment itu
+  (cutover dari React, atas perintah pemilik). Domain masih
+  terpasang di proyek React lama `idebisnis` (konektor tidak
+  bisa melepasnya): deploy Production berikutnya wajib
+  assign_alias ulang sampai domain dipindah manual di
+  dashboard. Default tema pengguna baru Tenang terang.
   Rencana Vercel satu proyek Preview branch (uji) + Production
   branch (LIVE) menunggu perintah eksplisit pemilik per tahap;
   `vercel.json` `git.deploymentEnabled: false` (auto-deploy mati,
@@ -88,3 +96,13 @@ Port dev tetap **13134** (React Ide Bisnis 13133, Mitra Astro
   `<script>import "../../scripts/<nama>"</script>`. Halaman di
   `src/pages/` hanya komposisi + data halaman. Fitur baru mengikuti
   lapisan yang sama.
+
+- Tracking perilaku (2026-12-16, sebelum iklan poster): 
+  `src/scripts/tracking.ts` + `components/public/Tracking.astro`
+  di BaseLayout semua halaman -> RPC Supabase
+  `record_ide_bisnis_events` -> tabel `ide_bisnis_analytics_events`
+  (RLS tanpa akses publik; baca admin Control saja via
+  `ide_bisnis_analytics_summary`). Skema + kontrak baca Control di
+  `docs/sql/ide-bisnis-analytics.sql`. Jangan catat PIN/password/
+  WA mentah; kata cari tersanitasi; event host non-produksi
+  ditandai `is_test`.

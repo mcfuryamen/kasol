@@ -27,6 +27,7 @@ import Footer from "../components/shell/Footer.astro";
 import Assistant from "../components/public/Assistant.astro";
 import CalculatorModal from "../components/public/CalculatorModal.astro";
 import LiveCatalog from "../components/public/LiveCatalog.astro";
+import Tracking from "../components/public/Tracking.astro";
 import { trimDescription } from "../lib/seo";
 import "../styles/theme.css";
 import "../styles/shell.css";
@@ -187,6 +188,7 @@ const jsonLdText = jsonLd ? JSON.stringify(jsonLd).replace(/</g, "\\u003c") : nu
         {shell && <Assistant />}
         {shell && <CalculatorModal />}
         {shell && <LiveCatalog />}
+        <Tracking />
       </div>
     </div>
     {/* Atribusi referral otomatis: ?ref=KODE tersimpan 30 hari,
