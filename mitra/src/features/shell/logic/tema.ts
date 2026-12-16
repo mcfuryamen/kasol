@@ -8,6 +8,6 @@ document.querySelectorAll('[data-theme-toggle]').forEach((btn) => {
     const now = document.documentElement.getAttribute('data-theme') === 'dark' ? 'light' : 'dark';
     document.documentElement.setAttribute('data-theme', now);
     try { localStorage.setItem('mitra-theme', now); } catch { /* mode privat */ }
-    try { document.cookie = 'mitra-theme=' + now + '; path=/; max-age=31536000; SameSite=Lax'; } catch { /* abaikan */ }
+    try { document.cookie = 'mitra-theme=' + now + '; path=/; max-age=31536000; SameSite=Lax' + (location.protocol === 'https:' ? '; Secure' : ''); } catch { /* abaikan */ }
   });
 });

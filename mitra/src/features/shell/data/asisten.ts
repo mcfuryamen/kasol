@@ -8,12 +8,17 @@ export async function tanyaAiAsisten(
   question: string,
   riwayat: Array<{ role: string; content: string }>
 ): Promise<string | null> {
+  const dariEnv = import.meta.env.PUBLIC_AI_ASISTEN_URL as string | undefined;
+  // Env hanya boleh menunjuk gateway Control resmi (audit 2026-12-16):
+  // pertanyaan pengguna tidak boleh terkirim ke host lain gara-gara env.
+  const envSah = dariEnv && /^https:\/\/(ctrl\.kasirsolo\.com|ctrlbeta\.vercel\.app)\//.test(dariEnv)
+    ? dariEnv
+    : '';
   const url =
-    (import.meta.env.PUBLIC_AI_ASISTEN_URL as string | undefined) ||
+    envSah ||
     (location.hostname === 'mitra.kasirsolo.com'
       ? 'https://ctrl.kasirsolo.com/api/ai-asisten'
       : 'https://ctrlbeta.vercel.app/api/ai-asisten');
-  if (!url) return null;
   try {
     const res = await fetch(url, {
       method: 'POST',

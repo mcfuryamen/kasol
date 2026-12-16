@@ -5,6 +5,7 @@
  * Visual dan logic fitur Profil tidak memanggil Supabase langsung.
  */
 import { accountClient, accountUrl, rpcSafe } from '../../../lib/supabase-client';
+import { pinKuat, PESAN_PIN } from '../../../lib/pin';
 
 export interface ProfilAkun {
   gid: string;
@@ -74,7 +75,12 @@ export async function profil(): Promise<ProfilAkun | null> {
     gid: String(d.gid || ''),
     nama: teks(d.nama),
     wa: teks(d.wa),
-    avatarUrl: teks(d.avatar_url),
+    // Hanya URL bucket avatars proyek ini yang dimuat sebagai foto
+    // (audit 2026-12-16); URL asing dari database diabaikan.
+    avatarUrl: (() => {
+      const u = teks(d.avatar_url);
+      return u && accountUrl && u.startsWith(`${accountUrl}/storage/v1/object/public/avatars/`) ? u : null;
+    })(),
     status: String(d.status || 'pending'),
     phoneVerified: Boolean(d.phone_verified),
     licenseCount: Number(d.license_count || 0),
@@ -167,7 +173,7 @@ export async function gantiProfil(input: {
 export async function gantiPin(pinBaru: string): Promise<{ ok: boolean; reason?: string }> {
   const sb = accountClient();
   if (!sb) return { ok: false, reason: 'Akun belum tersedia.' };
-  if (!/^[0-9]{6,}$/.test(pinBaru)) return { ok: false, reason: 'PIN minimal 6 digit angka.' };
+  if (!pinKuat(pinBaru)) return { ok: false, reason: PESAN_PIN };
   const { error } = await sb.auth.updateUser({ password: pinBaru });
   if (error) return { ok: false, reason: 'Gagal mengganti PIN. Coba lagi.' };
   return { ok: true };

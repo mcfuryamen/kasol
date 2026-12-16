@@ -1,7 +1,12 @@
 /* ---------- Katalog ---------- */
 .katalog-head { text-align: center; padding: 38px 0 8px; }
 .katalog-head h1 { font-size: clamp(28px, 4.6vw, 44px); font-weight: 800; margin-top: 12px; }
+/* Sorotan aksen judul hero katalog, pola sama hero beranda. */
+.katalog-head h1 .hl { color: var(--accent); }
 .katalog-head p { color: var(--muted); max-width: 620px; margin: 12px auto 0; font-size: 16px; }
+/* Jumlah produk di bawah badge hero: kecil, rata tengah, tinggi
+   dicadangkan supaya hero tidak melompat saat katalog termuat. */
+.katalog-head .katalog-jumlah { font-size: 13.5px; font-weight: 600; margin-top: 10px; min-height: 20px; }
 .kode-chip-row { display: flex; justify-content: center; margin-top: 18px; }
 .kode-chip {
   display: inline-flex; align-items: center; gap: 12px; flex-wrap: wrap; justify-content: center;

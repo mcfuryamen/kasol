@@ -9,10 +9,13 @@ const gridEl = document.getElementById('katalogGrid')!;
 const toastEl = document.getElementById('toast')!;
 
 // Kode terbawa link /r/<kode> → chip salin (tanpa form klaim).
-const kodeUrl = (new URLSearchParams(location.search).get('code') || new URLSearchParams(location.search).get('ref') || '').trim().toUpperCase();
+// Format kode referral dibatasi (audit 2026-12-16): parameter URL di
+// luar format tidak disimpan/ditampilkan/dibagikan.
+const kodeSah = (v: string) => /^[A-Z0-9-]{3,32}$/.test(v) ? v : '';
+const kodeUrl = kodeSah((new URLSearchParams(location.search).get('code') || new URLSearchParams(location.search).get('ref') || '').trim().toUpperCase());
 if (kodeUrl) { try { localStorage.setItem('kasol-ref', JSON.stringify({ kode: kodeUrl, sampai: Date.now() + 30 * 864e5 })); } catch { /* mode privat */ } }
 let kode = kodeUrl;
-if (!kode) { try { const s = JSON.parse(localStorage.getItem('kasol-ref') || 'null'); if (s && s.sampai > Date.now()) kode = String(s.kode || ''); } catch { /* abaikan */ } }
+if (!kode) { try { const s = JSON.parse(localStorage.getItem('kasol-ref') || 'null'); if (s && s.sampai > Date.now()) kode = kodeSah(String(s.kode || '').toUpperCase()); } catch { /* abaikan */ } }
 if (kode) {
   document.getElementById('kodeRow')!.hidden = false;
   document.getElementById('kodeText')!.textContent = kode;

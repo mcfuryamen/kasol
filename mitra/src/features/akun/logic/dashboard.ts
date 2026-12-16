@@ -199,7 +199,7 @@ function renderTier() {
 }
 
 function renderKode() {
-  const link = kodeSaya ? `https://mitra.kasirsolo.com/r/${kodeSaya}` : '';
+  const link = kodeSaya ? `https://mitra.kasirsolo.com/r/${encodeURIComponent(kodeSaya)}` : '';
   for (const id of ['ringKode', 'refKode']) $(id)!.textContent = kodeSaya || '—';
   for (const id of ['ringLink', 'refLink']) {
     const a = $<HTMLAnchorElement>(id)!;
@@ -424,12 +424,16 @@ document.getElementById('miniKosongReset')?.addEventListener('click', aturUlangK
 function renderKatalogMini() {
   const el = $('katalogMini');
   if (!el) return;
-  $('katalogMiniCount')!.textContent = katalogProduk ? `${katalogProduk.length} produk` : '—';
+  // Label jumlah dihitung sesudah render dari kartu yang benar-
+  // benar tampil (bukan angka terpisah), jadi selalu sama dengan
+  // isi katalog Supabase di semua tab Software/Hardware/Layanan.
+  $('katalogMiniCount')!.textContent = '—';
   if (!katalogProduk) {
     el.innerHTML = '<p class="muted" style="margin-top:12px">Katalog belum bisa dimuat dari server. Coba muat ulang halaman ini.</p>';
     return;
   }
   if (!katalogProduk.length) {
+    $('katalogMiniCount')!.textContent = '0 produk';
     el.innerHTML = '<p class="muted" style="margin-top:12px">Belum ada produk di katalog saat ini.</p>';
     return;
   }
@@ -465,6 +469,7 @@ function renderKatalogMini() {
     sesiKosong('Hardware', katalogProduk.filter((x) => x.jenisProduk === 'hardware'), 'hardware', 'Belum ada hardware yang tayang saat ini.') +
     sesiKosong('Layanan & jasa', katalogProduk.filter((x) => x.jenisProduk === 'layanan'), 'layanan', 'Belum ada layanan jasa yang tayang saat ini.') +
     sesi('Aplikasi dalam pengembangan', katalogProduk.filter((x) => x.status !== 'live' && x.jenisProduk === 'aplikasi'), 'aplikasi');
+  $('katalogMiniCount')!.textContent = `${el.querySelectorAll('.mini-card').length} produk`;
   saringKatalogMini();
 }
 $('katalogMini')?.addEventListener('click', async (e) => {

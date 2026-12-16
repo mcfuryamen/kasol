@@ -15,7 +15,11 @@ import Base from '../layouts/Base.astro';
   <section class="katalog-head">
     <div class="container">
       <span class="kicker">Kode referral mitra</span>
-      <h1>Link kamu, gaji tambahanmu.</h1>
+      <!-- Jumlah produk di bawah badge hero (keputusan pemilik
+           2026-12-16); diisi logic katalog dari kartu Supabase
+           yang ter-render, termasuk saat pencarian/filter aktif. -->
+      <p class="katalog-jumlah" id="katalogHasil" aria-live="polite"></p>
+      <h1>Link kamu, <span class="hl">gaji tambahanmu.</span></h1>
       <p>
         Pilih produknya, pakai kode dari temanmu ini buat beli produk atau jasa Kasir Solo lebih murah. Satu kode berlaku untuk semua produk dan jasa Kasir Solo.
       </p>
@@ -64,7 +68,6 @@ import Base from '../layouts/Base.astro';
           <button class="chip-filter" type="button" data-filter-status="pengembangan" data-ringkas="Pengembangan" aria-pressed="false">Dalam pengembangan</button>
         </div>
         <div class="katalog-hasil-row">
-          <p class="katalog-hasil" id="katalogHasil" aria-live="polite"></p>
           <button class="katalog-reset" type="button" id="katalogReset" hidden>Atur ulang</button>
         </div>
       </div>

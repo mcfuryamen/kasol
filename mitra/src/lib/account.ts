@@ -21,6 +21,7 @@
  */
 
 import type { Session } from '@supabase/supabase-js';
+import { pinKuat, PESAN_PIN } from './pin';
 import {
   accountAnonKey as anonKey,
   accountClient,
@@ -82,8 +83,9 @@ export async function daftar(input: { wa: string; pin: string; nama: string }): 
 
   const email = emailForWa(input.wa);
   if (!email) return { ok: false, code: 'invalid_wa', reason: 'Nomor WhatsApp nggak valid.' };
-  if (!/^[0-9]{6,}$/.test(input.pin)) return { ok: false, code: 'invalid_pin', reason: 'PIN minimal 6 digit angka.' };
-  if (String(input.nama || '').trim().length < 2) return { ok: false, code: 'invalid_nama', reason: 'Nama minimal 2 huruf.' };
+  if (!pinKuat(input.pin)) return { ok: false, code: 'invalid_pin', reason: PESAN_PIN };
+  const namaTrim = String(input.nama || '').trim();
+  if (namaTrim.length < 2 || namaTrim.length > 80) return { ok: false, code: 'invalid_nama', reason: 'Nama 2–80 huruf.' };
 
   try {
     const res = await fetch(`${accountUrl}/functions/v1/account-register`, {
@@ -93,7 +95,7 @@ export async function daftar(input: { wa: string; pin: string; nama: string }): 
         Authorization: `Bearer ${anonKey}`,
         'Content-Type': 'application/json',
       },
-      body: JSON.stringify({ wa: input.wa, pin: input.pin, nama: input.nama }),
+      body: JSON.stringify({ wa: input.wa, pin: input.pin, nama: namaTrim }),
     });
 
     const data = (await res.json().catch(() => ({}))) as Record<string, unknown>;
@@ -483,6 +485,13 @@ export async function kirimRequestProduk(input: {
   kodeReferral: string | null;
 }): Promise<boolean> {
   if (!accountReady) return false;
+  // Batas ukuran di layer data juga (bukan hanya maxlength form),
+  // supaya payload request tidak bisa dibesarkan dari klien lain.
+  if (!['produk', 'layanan', 'aplikasi'].includes(input.jenis)) return false;
+  if (input.namaKebutuhan.length > 120 || input.cerita.length > 2000 ||
+      input.nama.length > 60 || input.whatsapp.length > 20 ||
+      (input.anggaran?.length ?? 0) > 60 ||
+      (input.kodeReferral?.length ?? 0) > 32) return false;
   try {
     const res = await fetch(`${accountUrl}/rest/v1/product_requests`, {
       method: 'POST',

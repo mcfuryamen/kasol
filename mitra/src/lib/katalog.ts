@@ -56,7 +56,15 @@ async function ambilJson(path: string): Promise<unknown> {
 }
 
 function urlAman(v: unknown): string | null {
-  return typeof v === 'string' && /^https?:\/\//.test(v) ? v : null;
+  // https saja (audit 2026-12-16): URL http dari database tidak boleh
+  // menurunkan keamanan tautan beli/gambar katalog.
+  return typeof v === 'string' && /^https:\/\//.test(v) ? v : null;
+}
+
+/** Warna produk masuk atribut style — hanya hex yang boleh lewat,
+ *  supaya nilai database tidak bisa menyuntik deklarasi CSS lain. */
+function warnaAman(v: unknown): string | null {
+  return typeof v === 'string' && /^#[0-9a-fA-F]{6}$/.test(v.trim()) ? v.trim() : null;
 }
 
 /**
@@ -95,7 +103,15 @@ export async function ambilKatalog(
         id: String(r.id || ''),
         appType,
         cardTemplate: String(r.card_template || 'standar'),
-        jenisProduk: String(r.jenis_produk || 'aplikasi'),
+        // Jenis dinormalkan ke tiga seksi katalog (aplikasi/
+        // hardware/layanan): nilai lain/kosong dari database
+        // masuk aplikasi, supaya tiap produk yang terambil dari
+        // Supabase selalu tampil tepat satu kartu dan label
+        // jumlah produk tidak pernah beda dari isi katalog.
+        jenisProduk:
+          r.jenis_produk === 'hardware' || r.jenis_produk === 'layanan'
+            ? r.jenis_produk
+            : 'aplikasi',
         name: String(r.name || ''),
         tagline: String(r.tagline || ''),
         description: String(r.description || ''),
@@ -104,7 +120,7 @@ export async function ambilKatalog(
         priceBeforeLabel: (r.price_before_label as string) || null,
         features: Array.isArray(r.features) ? r.features.map(String) : [],
         icon: (r.icon as string) || null,
-        color: (r.color as string) || null,
+        color: warnaAman(r.color),
         orderIndex: Number(r.order_index || 0),
         storeUrl,
         vercelUrl,
