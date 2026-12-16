@@ -54,7 +54,7 @@ const faqsTambahan = [
   },
   {
     q: 'Akun ini bisa dipakai di aplikasi Kasir Solo lain?',
-    a: 'Bisa. Satu Akun Kasol dipakai masuk ke aplikasi-aplikasi Kasir Solo; aplikasi dan lisensi yang kamu miliki tampil di menu Aplikasi pada dashboard.',
+    a: 'Bisa. Satu Akun Kasol dipakai masuk ke aplikasi-aplikasi Kasir Solo; aplikasi dan lisensi yang kamu miliki tampil di menu Aplikasi pada dashboard. Lisensi menempel ke akun, tanpa batas jumlah perangkat — perangkat terhubung otomatis saat aplikasi dipakai dengan akunmu, tetap tercatat dan bisa kamu pantau di dashboard, dan aksesnya bisa kamu cabut per perangkat.',
   },
   {
     q: 'Bolehkah berhenti jadi mitra?',

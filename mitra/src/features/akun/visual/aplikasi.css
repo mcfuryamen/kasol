@@ -1,0 +1,211 @@
+/* ============================================================
+   Panel Aplikasiku dashboard (2026-12-16): padat + cakep.
+   Daftar aplikasi jadi kartu mini (ikon, nama + chip status,
+   deskripsi 2 baris, tombol Buka di semua kartu, jumlah
+   perangkat + tombol Detail), detail perangkat tampil di modal
+   saja (daftar perangkat + cabut akses per perangkat), kartu Perangkat
+   berisi ringkasan angka asli Supabase (total perangkat +
+   lisensi aktif) dan tombol keluar merah gradasi. Desktop
+   daftar lebih lebar dari kartu Perangkat yang sticky; HP
+   bertumpuk rapat. Hanya tampilan; data tetap dari
+   logic/dashboard.ts.
+   ============================================================ */
+.dash-main [data-dpanel='aplikasi'] {
+  display: grid;
+  gap: 12px;
+  align-items: start;
+}
+@media (min-width: 901px) {
+  .dash-main [data-dpanel='aplikasi']:not([hidden]) {
+    grid-template-columns: minmax(0, 1.62fr) minmax(272px, .92fr);
+  }
+  .dash .app-device-card { position: sticky; top: 72px; }
+}
+
+.dash .app-list-card .card-head,
+.dash .app-device-card .card-head { align-items: flex-start; flex-wrap: nowrap; margin-bottom: 12px; }
+.app-sub { margin-top: 2px; color: var(--muted); font-size: 12.5px; line-height: 1.45; }
+.dash .app-count { flex: none; margin-top: 2px; }
+
+/* Kartu mini per aplikasi */
+.app-list { display: grid; gap: 10px; }
+.app-item {
+  display: grid;
+  gap: 9px;
+  padding: 13px 14px;
+  border: 1px solid var(--border);
+  border-radius: 15px;
+  background: linear-gradient(150deg, var(--surface) 52%, var(--surface-2) 100%);
+  transition: border-color .15s ease;
+}
+.app-item:hover { border-color: rgba(234, 82, 42, .45); }
+.app-item-head { display: flex; align-items: center; gap: 11px; min-width: 0; }
+.dash .app-item .app-ico { width: 44px; height: 44px; border-radius: 13px; font-size: 22px; }
+.app-item-id { flex: 1; min-width: 0; display: grid; gap: 2px; }
+.app-item-name { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; min-width: 0; }
+.app-item-name strong { font-size: 15px; font-weight: 800; line-height: 1.25; }
+.dash .app-item .chip { padding: 2px 9px; font-size: 11.5px; }
+.app-chip-ok::before {
+  content: ''; width: 6px; height: 6px; border-radius: 50%;
+  background: currentColor; flex: none;
+}
+.app-chip-err { background: var(--err-soft); color: var(--err); border-color: transparent; }
+.app-item-desc {
+  color: var(--muted); font-size: 13px; line-height: 1.5;
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+}
+.app-item-meta { color: var(--muted); font-size: 12.5px; line-height: 1.45; }
+.dash .app-item .btn.app-buka {
+  flex: none; min-height: 38px; padding: 8px 14px;
+  font-size: 13px; border-radius: 11px;
+}
+
+/* Tombol Buka yang URL-nya belum diisi di Control: tetap tampil
+   di kartu, tampilannya diredam supaya beda dari yang aktif. */
+.dash .app-item .btn.app-buka-kosong {
+  background: var(--surface-2); color: var(--muted);
+  border: 1px solid var(--border); box-shadow: none;
+}
+.dash .app-item .btn.app-buka-kosong:hover { background: var(--surface-2); filter: none; }
+
+/* Jumlah perangkat + tombol Detail sebaris; daftarnya di modal */
+.app-devices {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px;
+  border-top: 1px dashed var(--border); padding-top: 9px;
+}
+.app-dev-label {
+  color: var(--muted);
+  font-size: 11.5px; font-weight: 800; letter-spacing: .04em; text-transform: uppercase;
+}
+.app-detail {
+  display: inline-flex; align-items: center; gap: 4px;
+  min-height: 32px; padding: 5px 12px; border-radius: 999px;
+  border: 1px solid var(--border); background: var(--surface);
+  color: var(--accent-soft-text); font-size: 12.5px; font-weight: 700; cursor: pointer;
+  transition: background .15s ease, border-color .15s ease;
+}
+.app-detail:hover { background: var(--accent-soft); border-color: rgba(234, 82, 42, .45); }
+.app-dev-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--accent); flex: none; }
+.app-dev-dot.ok { background: var(--ok); }
+.app-dev-kosong { color: var(--muted); font-size: 13px; line-height: 1.55; }
+
+/* Modal detail perangkat: panel setinggi isi, daftar per aplikasi */
+.modal .modal-panel-perangkat {
+  height: auto; max-height: min(680px, calc(100dvh - 32px));
+}
+.perangkat-sub { margin-top: 2px; font-size: 12.5px; }
+.perangkat-sub:empty { display: none; }
+.perangkat-seksi { display: grid; gap: 10px; }
+.perangkat-app { font-size: 14.5px; font-weight: 800; }
+.perangkat-lisensi { display: grid; gap: 8px; }
+.perangkat-row {
+  display: flex; align-items: center; gap: 10px; min-width: 0;
+  padding: 10px 12px; border: 1px solid var(--border); border-radius: 13px;
+  background: linear-gradient(150deg, var(--surface) 52%, var(--surface-2) 100%);
+}
+.perangkat-id { flex: 1; min-width: 0; display: grid; gap: 1px; }
+.perangkat-id strong {
+  font-size: 13.5px; font-weight: 700; line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+.perangkat-kode { color: var(--muted); font-size: 11.5px; overflow-wrap: anywhere; }
+.perangkat-meta {
+  flex: none; display: grid; justify-items: end; gap: 3px; text-align: right;
+}
+.perangkat-meta .chip { padding: 2px 9px; font-size: 11.5px; }
+.perangkat-date { color: var(--muted); font-size: 11.5px; white-space: nowrap; }
+/* Cabut akses per perangkat di modal: tombol kecil merah lembut;
+   klik pertama berubah jadi konfirmasi Ya/Batal sebaris. */
+.perangkat-aksi { display: inline-flex; gap: 6px; margin-top: 2px; }
+.perangkat-cabut, .perangkat-batal {
+  font: inherit; font-size: 11.5px; font-weight: 700; cursor: pointer;
+  min-height: 30px; padding: 4px 11px; border-radius: 999px;
+  transition: background .15s ease, border-color .15s ease;
+}
+.perangkat-cabut {
+  border: 1px solid var(--err); background: transparent; color: var(--err);
+}
+.perangkat-cabut:hover { background: var(--err-soft); }
+.perangkat-cabut-ya { background: var(--err); color: #fff; }
+.perangkat-cabut-ya:hover { background: var(--err); filter: brightness(1.08); }
+.perangkat-batal {
+  border: 1px solid var(--border); background: transparent; color: var(--muted);
+}
+.perangkat-batal:hover { background: var(--surface-2); }
+.perangkat-cabut:disabled, .perangkat-batal:disabled { opacity: .55; cursor: not-allowed; }
+/* Footer modal perangkat: Cabut semua perangkat sejajar Tutup,
+   dua kolom sama lebar (keputusan pemilik 2026-12-16). */
+.modal-footer-perangkat { grid-template-columns: 1fr 1fr; }
+.modal-footer-perangkat .btn {
+  min-height: 46px; padding: 10px 12px;
+  font-size: 13.5px; line-height: 1.3; text-align: center;
+  white-space: normal;
+}
+.btn-cabut-semua {
+  border: 1px solid var(--err); background: transparent; color: var(--err);
+}
+.btn-cabut-semua:hover:not(:disabled) { background: var(--err-soft); }
+.btn-cabut-semua-ya { background: var(--err); color: #fff; }
+.btn-cabut-semua-ya:hover:not(:disabled) { background: var(--err); filter: brightness(1.08); }
+.btn-cabut-semua:disabled { opacity: .45; cursor: not-allowed; }
+
+/* Keadaan kosong / gagal muat / memuat */
+.app-state {
+  display: grid; justify-items: center; gap: 11px;
+  padding: 20px 16px; text-align: center;
+  border: 1.5px dashed var(--border); border-radius: 15px;
+  color: var(--muted); font-size: 13.5px; line-height: 1.55;
+}
+.app-state .btn { min-height: 40px; }
+
+/* Kartu Perangkat: ringkasan angka + keluar semua */
+.app-tiles { display: grid; grid-template-columns: 1fr 1fr; gap: 9px; margin-bottom: 11px; }
+.app-tile {
+  display: grid; gap: 1px; align-content: start;
+  padding: 11px 13px; border-radius: 13px; min-width: 0;
+  background: var(--surface-2); border: 1px solid var(--border);
+}
+.app-tile:first-child {
+  background: var(--grad); border-color: transparent; color: #fff;
+  box-shadow: 0 8px 20px rgba(234, 82, 42, .30);
+}
+.app-tile .n { font-size: 23px; font-weight: 800; line-height: 1.15; }
+.app-tile .l {
+  font-size: 11.5px; font-weight: 700; letter-spacing: .04em;
+  text-transform: uppercase; line-height: 1.35; color: var(--muted);
+}
+.app-tile:first-child .l { color: rgba(255, 255, 255, .88); }
+/* Tile total perangkat adalah tombol ke modal detail semua perangkat */
+.app-tile-btn {
+  font: inherit; text-align: left; cursor: pointer; width: 100%;
+  transition: filter .15s ease;
+}
+.app-tile-btn:hover { filter: brightness(1.06); }
+.app-tile-hint {
+  margin-top: 3px; font-size: 11.5px; font-weight: 800;
+  color: rgba(255, 255, 255, .95); text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.dash .app-device-card .muted { font-size: 13px; }
+.dash .app-device-card .btn.app-keluar-semua {
+  width: 100%; min-height: 44px; margin-top: 12px; border-radius: 12px; font-size: 13.5px;
+}
+
+/* HP: rapat, target sentuh tetap besar, tidak overflow */
+@media (max-width: 640px) {
+  .app-item { padding: 12px; gap: 8px; }
+  .app-item-head { gap: 10px; }
+  .dash .app-item .app-ico { width: 40px; height: 40px; border-radius: 12px; font-size: 20px; }
+  .dash .app-item .btn.app-buka { min-height: 44px; padding: 8px 11px; font-size: 12.5px; }
+  .perangkat-cabut, .perangkat-batal { min-height: 38px; padding: 6px 13px; }
+  .app-detail { min-height: 42px; padding: 7px 13px; }
+  .perangkat-row { padding: 10px; gap: 8px; }
+  .app-tile .n { font-size: 20px; }
+}
+@media (max-width: 400px) {
+  /* HP kecil: ikon + nama/chip + tombol Buka tetap sebaris;
+     deskripsi sudah full-width di bawahnya, chip boleh membungkus. */
+  .app-item-head { gap: 9px; }
+  .dash .app-item .app-ico { width: 38px; height: 38px; font-size: 19px; }
+  .app-item-name strong { font-size: 14.5px; }
+}

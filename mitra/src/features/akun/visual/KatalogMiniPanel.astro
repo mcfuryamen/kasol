@@ -1,0 +1,64 @@
+---
+/**
+ * Visual Akun — panel Katalog mini dashboard. Markup saja, tanpa akses data;
+ * nilai diisi logic/dashboard.ts dari layer data (lib/account,
+ * lib/katalog, features/profil/data).
+ */
+---
+
+<!-- KATALOG MINI -->
+<div data-dpanel="katalog" style="display:grid;gap:12px" hidden>
+  <div class="card">
+    <div class="card-head">
+      <h3>Katalog mini</h3>
+      <span class="chip" id="katalogMiniCount">—</span>
+    </div>
+    <p class="muted">Semua produk ekosistem Kasir Solo. Bagikan yang sudah tayang langsung dari sini, kode referralmu ikut terbawa dan temanmu dapat diskon 5% pembelian pertama.</p>
+    <!-- Satu baris: tab kategori seukuran labelnya di kiri,
+         pencarian + filter status jadi tombol ikon rasio
+         1:1 akordeon di kanan; panelnya membuka di bawah
+         baris ini (bukan select/input bawaan). -->
+    <div class="katalog-tools katalog-tools-mini" id="miniTools">
+      <div class="mini-bar">
+        <div class="tabs katalog-mini-tabs" role="tablist" aria-label="Kategori katalog mini">
+          <button class="tab-btn" type="button" role="tab" data-mtab="aplikasi" aria-selected="true">Software</button>
+          <button class="tab-btn" type="button" role="tab" data-mtab="hardware" aria-selected="false">Hardware</button>
+          <button class="tab-btn" type="button" role="tab" data-mtab="layanan" aria-selected="false">Layanan</button>
+        </div>
+        <div class="mini-bar-aksi">
+          <button class="mini-ikon-btn" type="button" id="miniCariBtn" aria-expanded="false" aria-controls="miniCariPanel" aria-label="Pencarian katalog mini" title="Cari produk">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><line x1="16.5" y1="16.5" x2="21" y2="21"></line></svg>
+            <span class="mini-ikon-dot" aria-hidden="true"></span>
+          </button>
+          <button class="mini-ikon-btn" type="button" id="miniAkorStatusBtn" aria-expanded="false" aria-controls="miniAkorStatusPanel" aria-label="Filter status katalog mini" title="Filter status">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 5h16l-6.2 7.2V19l-3.6 2v-8.8L4 5z"></path></svg>
+            <span class="mini-ikon-dot" aria-hidden="true"></span>
+          </button>
+        </div>
+      </div>
+      <div class="katalog-akor-panel mini-cari-panel" id="miniCariPanel" hidden>
+        <div class="katalog-cari">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><line x1="16.5" y1="16.5" x2="21" y2="21"></line></svg>
+          <input id="miniCari" type="text" inputmode="search" aria-label="Cari produk di katalog mini" placeholder="Cari produk… mis. rosok, printer, SEO" autocomplete="off" />
+          <button class="katalog-cari-hapus" type="button" id="miniCariHapus" aria-label="Hapus pencarian katalog mini" hidden>×</button>
+        </div>
+      </div>
+      <div class="katalog-akor-panel" id="miniAkorStatusPanel" role="group" aria-label="Filter status katalog mini" hidden>
+        <button class="chip-filter active" type="button" data-filter-mini-status="" aria-pressed="true">Semua status</button>
+        <button class="chip-filter" type="button" data-filter-mini-status="live" aria-pressed="false">Sudah tayang</button>
+        <button class="chip-filter" type="button" data-filter-mini-status="pengembangan" aria-pressed="false">Dalam pengembangan</button>
+      </div>
+      <div class="katalog-hasil-row">
+        <p class="katalog-hasil" id="miniHasil" aria-live="polite"></p>
+        <button class="katalog-reset" type="button" id="miniReset" hidden>Atur ulang</button>
+      </div>
+    </div>
+    <div id="katalogMini"><p class="muted" style="margin-top:12px">Memuat katalog…</p></div>
+    <div class="katalog-kosong" id="miniKosong" hidden>
+      <strong>Tidak ada produk yang cocok</strong>
+      <p>Coba kata kunci lain, atau longgarkan filter statusnya.</p>
+      <button class="btn btn-ghost" type="button" id="miniKosongReset">Atur ulang pencarian &amp; filter</button>
+    </div>
+    <a class="btn btn-ghost" href="/katalog" style="margin-top:12px">Lihat katalog lengkap</a>
+  </div>
+</div>

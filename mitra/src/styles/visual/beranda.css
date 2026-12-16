@@ -1,0 +1,87 @@
+/* ---------- Beranda ---------- */
+.hero { padding: 44px 0 30px; text-align: center; }
+.hero h1 { font-size: clamp(30px, 5vw, 50px); font-weight: 800; max-width: 780px; margin: 14px auto 0; }
+.hero h1 .hl { color: var(--accent); }
+.hero p { color: var(--muted); font-size: 16.5px; max-width: 640px; margin: 14px auto 0; }
+.hero-cta { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; margin-top: 24px; }
+.hero-cta .btn { min-height: 48px; padding: 12px 26px; font-size: 15.5px; }
+.tier-strip { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
+.tier-card {
+  background: var(--panel); color: var(--panel-text);
+  border-radius: var(--radius); padding: 18px;
+}
+.tier-card .tier-name { font-size: 12px; font-weight: 800; letter-spacing: .14em; text-transform: uppercase; color: var(--panel-muted); }
+.tier-card .tier-pct { font-size: 36px; font-weight: 800; line-height: 1.1; margin: 4px 0; }
+.tier-card p { color: var(--panel-muted); font-size: 13.5px; }
+/* Warna kartu sesuai tier: perunggu, perak, emas */
+.tier-card { border: 1px solid transparent; }
+/* Adopsi preview: kartu tier tint lembut di terang, kaya di gelap */
+.tier-card[data-tier='Bronze'] { background: linear-gradient(160deg, #f7e3cd, #efd3b4); border-color: #c98d54; }
+.tier-card[data-tier='Bronze'] .tier-name, .tier-card[data-tier='Bronze'] .tier-pct { color: #8a5426; }
+.tier-card[data-tier='Bronze'] p { color: #6d4a2c; }
+.tier-card[data-tier='Silver'] { background: linear-gradient(160deg, #e8eef6, #d5dfea); border-color: #93a7bf; }
+.tier-card[data-tier='Silver'] .tier-name, .tier-card[data-tier='Silver'] .tier-pct { color: #43566e; }
+.tier-card[data-tier='Silver'] p { color: #4d5f76; }
+.tier-card[data-tier='Gold'] { background: linear-gradient(160deg, #f9ecc8, #f3dda0); border-color: #c39a2e; }
+.tier-card[data-tier='Gold'] .tier-name, .tier-card[data-tier='Gold'] .tier-pct { color: #7d5f10; }
+.tier-card[data-tier='Gold'] p { color: #6e5716; }
+/* Warna kartu tier sama di tema terang dan gelap (permintaan
+   owner 2026-12-16): jangan tambah override gelap untuk .tier-card. */
+.tier-chip[data-tier='Bronze'].active { background: #33200f; color: #e8b07a; border-color: #9a6535; }
+.tier-chip[data-tier='Silver'].active { background: #232f42; color: #d3deeb; border-color: #8496b0; }
+.tier-chip[data-tier='Gold'].active { background: #372a0a; color: #f4c95d; border-color: #b98c22; }
+.tier-note { color: var(--muted); font-size: 13.5px; margin-top: 12px; }
+.tier-chips { display: flex; gap: 8px; flex-wrap: wrap; }
+.tier-chip {
+  padding: 7px 16px; border-radius: 999px; border: 1px solid var(--border);
+  background: var(--surface); color: var(--muted); font-weight: 700; font-size: 14px;
+}
+.tier-chip.active { background: var(--ok-soft); color: var(--ok); border-color: var(--ok); }
+.steps { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
+.step-card h3 { font-size: 17px; margin: 10px 0 6px; }
+.step-card p { color: var(--muted); font-size: 14.5px; }
+.step-num {
+  width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center;
+  background: var(--accent-soft); color: var(--accent-soft-text); font-weight: 800;
+}
+
+/* Kalkulator: panel hasil gelap full-bleed sampai tepi kontainer luar */
+.calc-card { padding: 0; overflow: hidden; }
+.calc-grid { display: grid; grid-template-columns: 1fr 1fr; }
+.calc-form { padding: 22px; display: grid; gap: 16px; align-content: start; }
+.calc-presets { display: flex; gap: 8px; flex-wrap: wrap; }
+.preset-btn {
+  padding: 7px 14px; border-radius: 999px; cursor: pointer;
+  border: 1px solid var(--border); background: var(--surface);
+  font-weight: 700; font-size: 13.5px; color: var(--muted); min-height: 36px;
+}
+.preset-btn:hover, .preset-btn.active { background: var(--accent-soft); color: var(--accent-soft-text); border-color: transparent; }
+.calc-result {
+  background: var(--panel); color: var(--panel-text);
+  padding: 22px; display: grid; gap: 10px; align-content: start;
+}
+.calc-result .lbl { color: var(--panel-muted); font-size: 13px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; }
+.calc-result .big { font-size: clamp(30px, 4vw, 42px); font-weight: 800; line-height: 1.1; }
+.calc-result .sub { color: var(--panel-muted); font-size: 14px; }
+.calc-result .tier-chips .tier-chip { background: transparent; border-color: #3a4f75; color: var(--panel-muted); }
+.calc-result .tier-chips .tier-chip[data-tier='Bronze'].active { background: #33200f; color: #e8b07a; border-color: #9a6535; }
+.calc-result .tier-chips .tier-chip[data-tier='Silver'].active { background: #232f42; color: #d3deeb; border-color: #8496b0; }
+.calc-result .tier-chips .tier-chip[data-tier='Gold'].active { background: #372a0a; color: #f4c95d; border-color: #b98c22; }
+
+/* Penghasilan + FAQ sejajar 2 kolom */
+.earn-faq { display: grid; grid-template-columns: 1fr 1fr; gap: 28px; align-items: start; }
+.earn-list { list-style: none; display: grid; gap: 10px; margin-top: 14px; }
+.earn-list li { display: flex; gap: 10px; align-items: flex-start; font-size: 14.5px; }
+.earn-list .dot {
+  flex-shrink: 0; width: 22px; height: 22px; border-radius: 50%;
+  background: var(--ok-soft); color: var(--ok);
+  display: grid; place-items: center; font-size: 12px; font-weight: 800; margin-top: 1px;
+}
+.cta-final {
+  background: var(--accent); color: var(--on-accent);
+  border-radius: 18px; padding: 34px 26px; text-align: center;
+}
+.cta-final h2 { font-size: clamp(24px, 3.6vw, 36px); font-weight: 800; }
+.cta-final p { margin: 10px auto 0; max-width: 560px; opacity: .92; }
+.cta-final .btn { margin-top: 20px; background: var(--surface); color: var(--text); min-height: 48px; padding: 12px 28px; }
+

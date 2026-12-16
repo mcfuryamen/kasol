@@ -1,0 +1,91 @@
+---
+/**
+ * Visual Profil — markup panel Profil dashboard mitra (Data diri,
+ * Keamanan, Bantuan, Keluar). Tanpa akses data: nilai field diisi
+ * logic/profil.ts dari data/profil.ts (Supabase). Gaya presisi field
+ * ada di profil.css sebelah file ini.
+ */
+import './profil.css';
+
+interface Props {
+  waAdmin: string;
+  eyeSvg: string;
+}
+const { waAdmin, eyeSvg } = Astro.props;
+---
+
+<!-- PROFIL -->
+<div data-dpanel="profil" style="display:grid;gap:12px" hidden>
+  <div class="card" style="display:grid;gap:12px">
+    <div class="card-head" style="margin-bottom:0"><h3>Data diri</h3></div>
+    <div class="foto-row">
+      <div class="foto-prev" id="fotoPrev"><span id="fotoInisial">A</span><img id="fotoImg" alt="" hidden /></div>
+      <div style="display:grid;gap:8px">
+        <strong>Foto profil</strong>
+        <span class="muted" style="font-size:13.5px">Format JPG, PNG, atau WEBP.</span>
+        <div style="display:flex;gap:8px;flex-wrap:wrap">
+          <button class="btn btn-ghost" type="button" id="btnPilihFoto">Pilih foto</button>
+          <button class="btn btn-ghost" type="button" id="btnHapusFoto" hidden>Hapus foto</button>
+          <input type="file" id="fileFoto" accept="image/jpeg,image/png,image/webp" hidden />
+        </div>
+      </div>
+    </div>
+    <p class="msg" id="fotoMsg" hidden></p>
+    <div class="form-grid profil-form">
+      <div class="form-grid-2 profil-grid">
+        <label class="field profil-field">
+          <span>Nama lengkap</span>
+          <input id="profilNama" type="text" maxlength="60" autocomplete="name" placeholder="mis. Budi Santoso" />
+          <small class="field-help profil-help">Nama kamu sendiri, bukan nama usaha.</small>
+        </label>
+        <label class="field profil-field">
+          <span>Nomor WhatsApp</span>
+          <input id="profilWa" type="text" autocomplete="tel" disabled />
+          <small class="field-help profil-help">Nomor WhatsApp adalah identitas masukmu.</small>
+        </label>
+        <label class="field profil-field"><span>Provinsi</span><input id="profilProvinsi" type="text" maxlength="60" autocomplete="address-level1" placeholder="mis. Jawa Tengah" /></label>
+        <label class="field profil-field"><span>Kabupaten/Kota</span><input id="profilKota" type="text" maxlength="60" autocomplete="address-level2" placeholder="mis. Sukoharjo" /></label>
+        <label class="field profil-field"><span>Kecamatan</span><input id="profilKecamatan" type="text" maxlength="60" autocomplete="address-level3" placeholder="mis. Kartasura" /></label>
+        <label class="field profil-field"><span>Desa/Kelurahan</span><input id="profilDesa" type="text" maxlength="60" autocomplete="address-level4" placeholder="mis. Pucangan" /></label>
+      </div>
+      <label class="field profil-field profil-alamat">
+        <span>Alamat detail</span>
+        <textarea id="profilAlamat" rows="2" maxlength="200" autocomplete="street-address" placeholder="mis. Jl. Merdeka No. 12 RT 01/RW 02"></textarea>
+      </label>
+      <div class="profil-aksi"><button class="btn btn-primary" type="button" id="btnSimpanProfil">Simpan perubahan</button></div>
+      <p class="msg" id="profilMsg" hidden></p>
+    </div>
+  </div>
+  <div class="card" style="display:grid;gap:12px">
+    <div class="card-head" style="margin-bottom:0"><h3>Keamanan</h3></div>
+    <p class="muted">PIN dipakai untuk masuk di semua aplikasi Kasir Solo. Jangan bagikan ke siapa pun.</p>
+    <div class="form-grid-2">
+      <label class="field">
+        <span>PIN baru (6 digit angka)</span>
+        <span class="input-wrap">
+          <input id="pinBaru" type="password" inputmode="numeric" autocomplete="new-password" placeholder="6 digit" maxlength="12" />
+          <button class="eye-btn" type="button" data-eye="pinBaru" aria-label="Lihat PIN" set:html={eyeSvg} />
+        </span>
+      </label>
+      <label class="field">
+        <span>Ulangi PIN baru</span>
+        <span class="input-wrap">
+          <input id="pinBaru2" type="password" inputmode="numeric" autocomplete="new-password" placeholder="Ulangi PIN" maxlength="12" />
+          <button class="eye-btn" type="button" data-eye="pinBaru2" aria-label="Lihat PIN" set:html={eyeSvg} />
+        </span>
+      </label>
+    </div>
+    <div><button class="btn btn-primary" type="button" id="btnGantiPin">Simpan PIN</button></div>
+    <p class="msg" id="pinMsg" hidden></p>
+  </div>
+  <div class="card" style="display:grid;gap:12px">
+    <div class="card-head" style="margin-bottom:0"><h3>Bantuan</h3></div>
+    <p class="muted">Lupa PIN atau nomor salah daftar? Chat admin di jam kerja. Perangkat terhubung otomatis saat aplikasi dipakai dengan akunmu — lisensi menempel ke akun, tanpa batas jumlah perangkat, dan akses perangkat bisa dicabut dari menu Aplikasi.</p>
+    <div><a class="btn btn-wa" href={waAdmin} target="_blank" rel="noopener">Chat admin di WhatsApp</a></div>
+  </div>
+  <div class="card" style="display:grid;gap:12px">
+    <div class="card-head" style="margin-bottom:0"><h3>Keluar</h3></div>
+    <p class="muted">Keluar dari dashboard mitra di perangkat ini. Kamu bisa masuk lagi kapan pun dengan nomor WhatsApp dan PIN.</p>
+    <div><button class="btn btn-keluar" type="button" id="btnKeluar">Keluar</button></div>
+  </div>
+</div>

@@ -1,0 +1,220 @@
+/* ============================================================
+   Dashboard mitra padat + gradasi oranye (2026-12-16)
+   Layout: tanpa header, nav pil (HP bar bawah), hero gradasi
+   oranye logo Kasol (#ea522a -> #f39a39) berisi identitas +
+   fee siap dicairkan, statistik 3 kartu berikon, Tier & Kode
+   berdampingan; tab lain 2 kolom desktop, bertumpuk di HP.
+   Hanya tampilan + susunan blok Ringkasan; id/logika tetap.
+   ============================================================ */
+.dash {
+  --grad: linear-gradient(120deg, #c2410c 0%, #ea522a 45%, #f39a39 100%);
+  --grad-soft: linear-gradient(135deg, #fff1e6, #ffe3d1);
+  min-height: 100dvh;
+}
+html[data-theme='light'] body:has(.dash:not([hidden])) {
+  background: linear-gradient(180deg, #fff6ee 0%, #fdeee1 320px, #f6f1ec 100%);
+}
+html[data-theme='dark'] .dash { --grad-soft: linear-gradient(135deg, #26262c, #1c1c20); }
+html[data-theme='dark'] body:has(.dash:not([hidden])) {
+  background:
+    radial-gradient(900px 420px at 85% -80px, rgba(255, 122, 26, .22), transparent 60%),
+    radial-gradient(700px 400px at -10% 30%, rgba(234, 82, 42, .12), transparent 60%),
+    var(--bg);
+}
+
+.dash-body { display: block; max-width: 1080px; margin: 0 auto; padding: 14px 14px 30px; }
+
+/* Nav pil padat; aktif gradasi oranye menyala. Dashboard tanpa
+   header, jadi nav sticky langsung di dekat tepi atas. */
+.dash-nav {
+  position: sticky; top: 10px; z-index: 55;
+  display: flex; gap: 4px; padding: 4px; margin-bottom: 14px;
+  background: var(--surface); border: 1px solid rgba(234, 82, 42, .18);
+  border-radius: 14px; box-shadow: 0 8px 24px rgba(194, 65, 12, .10);
+}
+.dash-nav-btn {
+  flex: 1 1 0; min-width: 0; min-height: 40px; padding: 8px 6px;
+  justify-content: center; gap: 7px; border-radius: 10px;
+  font-size: 13.5px; white-space: nowrap; transition: background .15s ease, color .15s ease;
+}
+.dash-nav-btn svg { width: 17px; height: 17px; }
+.dash-nav-btn[aria-selected='true'] {
+  background: var(--grad); border-color: transparent; color: #fff;
+  box-shadow: 0 6px 16px rgba(234, 82, 42, .40);
+}
+
+.dash-main { gap: 12px; }
+.dash [data-dpanel] { gap: 12px !important; }
+.dash .card {
+  padding: 16px 18px; border-radius: 17px;
+  border: 1px solid rgba(234, 82, 42, .16);
+  box-shadow: 0 8px 24px rgba(194, 65, 12, .07);
+}
+html[data-theme='dark'] .dash .card { border-color: rgba(243, 154, 57, .22); box-shadow: 0 10px 28px rgba(0, 0, 0, .45), 0 0 18px rgba(234, 82, 42, .07); }
+.dash .card-head { margin-bottom: 11px; }
+.dash .card-head h3 { font-size: 15.5px; display: flex; align-items: center; gap: 8px; }
+.dash .card-head h3::before {
+  content: ''; width: 4px; height: 16px; border-radius: 999px; background: var(--grad); flex: none;
+}
+.dash .muted { font-size: 13.5px; line-height: 1.55; }
+.dash .btn-primary { background: var(--grad); color: #fff; border-color: transparent; box-shadow: 0 6px 16px rgba(234, 82, 42, .32); }
+.dash .btn-primary:hover { filter: brightness(1.06); background: var(--grad); }
+
+/* Hero gradasi: identitas kiri, fee siap cair kanan */
+.dash-hero {
+  position: relative; overflow: hidden; border-radius: 20px;
+  background: var(--grad); color: #fff;
+  padding: 20px 22px; display: flex; align-items: center; gap: 18px; flex-wrap: wrap;
+  box-shadow: 0 16px 36px rgba(234, 82, 42, .38);
+}
+.dash-hero::before, .dash-hero::after {
+  content: ''; position: absolute; border-radius: 50%; pointer-events: none;
+  background: radial-gradient(circle, rgba(255, 255, 255, .30), transparent 70%);
+}
+.dash-hero::before { width: 300px; height: 300px; right: -70px; top: -150px; }
+.dash-hero::after { width: 200px; height: 200px; left: 32%; bottom: -130px; opacity: .6; }
+.dash-hero .identity { position: relative; z-index: 1; display: flex; align-items: center; gap: 14px; flex: 1 1 300px; min-width: 0; }
+.dash-hero .avatar {
+  width: 56px; height: 56px; font-size: 22px; flex: none;
+  background: rgba(255, 255, 255, .22); color: #fff;
+  border: 2px solid rgba(255, 255, 255, .65);
+  box-shadow: 0 8px 20px rgba(120, 40, 0, .30);
+}
+.hero-halo { font-size: 12px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: rgba(255, 255, 255, .85); }
+.dash-hero .identity h2 { font-size: 21px; font-weight: 800; line-height: 1.2; margin: 1px 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.hero-wa { font-size: 13px; color: rgba(255, 255, 255, .88); }
+/* Chip tier dashboard saja — nama class sama dengan blok tier
+   beranda, jangan sampai latar putihnya menimpa blok beranda. */
+.dash-hero .hero-tier {
+  margin-left: auto; background: rgba(255, 255, 255, .20); color: #fff;
+  border: 1px solid rgba(255, 255, 255, .45); backdrop-filter: blur(4px);
+}
+.hero-fee {
+  position: relative; z-index: 1; margin-left: auto; text-align: right;
+  display: grid; justify-items: end; gap: 2px;
+  border-left: 1px solid rgba(255, 255, 255, .35); padding-left: 20px;
+}
+.hero-fee-l { font-size: 11px; font-weight: 800; letter-spacing: .09em; text-transform: uppercase; color: rgba(255, 255, 255, .88); }
+.hero-fee-n { font-size: 32px; font-weight: 800; line-height: 1.1; text-shadow: 0 2px 12px rgba(120, 40, 0, .35); white-space: nowrap; }
+.hero-fee-btn {
+  margin-top: 7px; min-height: 36px; padding: 7px 16px; font-size: 13.5px;
+  background: #fff; color: #c2410c; border: 0; border-radius: 999px;
+  box-shadow: 0 6px 16px rgba(120, 40, 0, .28);
+}
+.hero-fee-btn:hover { filter: brightness(1.04); }
+
+/* Statistik 3 kartu berikon, angka gradasi */
+.dash .stat-grid { grid-template-columns: repeat(3, 1fr); gap: 12px; }
+.dash .stat-card { display: grid; gap: 2px; padding: 14px 16px; align-content: start; }
+.stat-ico {
+  width: 36px; height: 36px; border-radius: 11px; display: grid; place-items: center;
+  background: var(--grad-soft); color: #ea522a; margin-bottom: 6px;
+  border: 1px solid rgba(234, 82, 42, .20);
+}
+.stat-ico svg { width: 19px; height: 19px; }
+.dash .stat-card .n {
+  font-size: 24px; font-weight: 800; line-height: 1.15; white-space: nowrap;
+  background: var(--grad); -webkit-background-clip: text; background-clip: text; color: transparent;
+}
+.dash .stat-card .l { margin: 0; color: var(--muted); font-size: 12px; font-weight: 600; line-height: 1.4; }
+
+/* Tier & Kode berdampingan desktop */
+.ring-duo { display: grid; grid-template-columns: 1.15fr 1fr; gap: 12px; align-items: stretch; }
+.ring-duo .card { height: 100%; }
+.dash .tier-chips { gap: 6px; }
+.dash .tier-chip { padding: 6px 15px; font-size: 13px; }
+.dash .progress { height: 9px; margin-top: 10px; background: var(--grad-soft); }
+.dash .progress > div { background: var(--grad); box-shadow: 0 2px 8px rgba(234, 82, 42, .45); transition: width .5s ease; }
+.dash .code-row { gap: 8px; }
+.dash .code-row code {
+  padding: 11px 12px; font-size: 17px; min-width: 130px; border-radius: 12px;
+  background: var(--grad-soft); border: 1.5px dashed rgba(234, 82, 42, .55); color: var(--accent-soft-text);
+}
+.dash .code-row .btn { min-height: 42px; padding: 9px 16px; font-size: 13.5px; border-radius: 12px; }
+.dash .reflink { margin-top: 9px; font-size: 13.5px; color: #ea522a; }
+.kode-note { margin-top: 7px; font-size: 12.5px; }
+
+/* Saldo / tier: 3 sel, sel pertama gradasi oranye */
+.dash .balance-grid { grid-template-columns: repeat(3, 1fr); gap: 9px; }
+.dash .balance-grid > div {
+  background: var(--surface-2); border: 1px solid var(--border);
+  border-radius: 13px; padding: 11px 13px; min-width: 0;
+}
+.dash .balance-grid > div:first-child { background: var(--grad); border-color: transparent; color: #fff; box-shadow: 0 8px 20px rgba(234, 82, 42, .32); }
+.dash .balance-grid > div:first-child .l { color: rgba(255, 255, 255, .88); }
+.dash .balance-grid .l { font-size: 11px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; line-height: 1.35; }
+.dash .balance-grid .n { font-size: 17px; margin-top: 2px; white-space: nowrap; }
+
+.dash .row-item { padding: 10px 0; font-size: 13.5px; gap: 10px; }
+.dash .row-main strong { font-size: 14px; }
+.dash .row-main span { font-size: 12.5px; }
+.dash .chip { padding: 3px 10px; font-size: 12px; }
+.dash .form-grid, .dash .form-grid-2 { gap: 12px; }
+.dash .field input, .dash .field textarea { min-height: 42px; padding: 9px 12px; border-radius: 11px; }
+.dash .field input:focus, .dash .field textarea:focus { outline-color: #ea522a; }
+.dash .foto-prev { width: 64px; height: 64px; font-size: 24px; background: var(--grad); color: #fff; border: 2px solid rgba(234, 82, 42, .35); }
+.dash .btn { min-height: 39px; }
+.dash .app-ico { background: var(--grad-soft); border: 1px solid rgba(234, 82, 42, .20); }
+
+/* Tab lain: 2 kolom desktop supaya padat, tidak memanjang */
+@media (min-width: 901px) {
+  .dash [data-dpanel='penghasilan']:not([hidden]),
+  .dash [data-dpanel='aplikasi']:not([hidden]),
+  .dash [data-dpanel='profil']:not([hidden]) {
+    grid-template-columns: 1fr 1fr; align-items: start;
+  }
+  .dash [data-dpanel='penghasilan'] > .card:nth-child(2) { grid-row: span 2; }
+  .dash [data-dpanel='profil'] > .card:first-child { grid-row: span 2; }
+}
+
+@media (max-width: 900px) {
+  .dash-body { padding: 12px 12px calc(88px + env(safe-area-inset-bottom)); }
+  .dash-nav {
+    position: fixed; left: 0; right: 0; bottom: 0; top: auto; z-index: 60;
+    margin: 0; padding: 6px 8px calc(6px + env(safe-area-inset-bottom));
+    border: 0; border-top: 1px solid rgba(234, 82, 42, .22); border-radius: 18px 18px 0 0;
+    box-shadow: 0 -8px 26px rgba(194, 65, 12, .14);
+  }
+  .dash-nav-btn {
+    flex-direction: column; gap: 2px; min-height: 52px; padding: 6px 2px;
+    font-size: 11px; border-radius: 12px;
+  }
+  .dash-nav-btn svg { width: 20px; height: 20px; }
+  .ring-duo { grid-template-columns: 1fr; }
+  .dash .card { padding: 14px 15px; }
+}
+@media (max-width: 640px) {
+  .dash-hero { padding: 17px 18px; gap: 14px; border-radius: 18px; }
+  .dash-hero .avatar { width: 50px; height: 50px; font-size: 20px; }
+  .dash-hero .identity h2 { font-size: 18px; }
+  .dash-hero .hero-tier { margin-left: 0; }
+  .dash-hero .identity { flex-wrap: wrap; }
+  .hero-fee {
+    margin-left: 0; width: 100%; text-align: left; justify-items: start;
+    border-left: 0; border-top: 1px solid rgba(255, 255, 255, .35);
+    padding: 12px 0 0; grid-template-columns: 1fr auto; align-items: center;
+  }
+  .hero-fee-l { grid-column: 1; }
+  .hero-fee-n { grid-column: 1; font-size: 28px; }
+  .hero-fee-btn { grid-column: 2; grid-row: 1 / span 2; margin-top: 0; }
+  .dash .stat-grid { gap: 8px; }
+  .dash .stat-card { padding: 11px 12px; }
+  .stat-ico { width: 31px; height: 31px; border-radius: 9px; margin-bottom: 4px; }
+  .stat-ico svg { width: 16px; height: 16px; }
+  .dash .stat-card .n { font-size: 19px; }
+  .dash .stat-card .l { font-size: 10.5px; }
+  .dash .balance-grid .n { font-size: 14.5px; }
+  .dash .balance-grid > div { padding: 9px 10px; }
+  .dash .code-row code { font-size: 15px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .dash .progress > div { transition: none; }
+}
+@media (min-width: 641px) {
+  .dash .stat-card { grid-template-columns: 46px 1fr; column-gap: 13px; align-items: center; }
+  .dash .stat-ico { grid-row: 1 / span 2; width: 46px; height: 46px; border-radius: 13px; margin: 0; }
+  .dash .stat-ico svg { width: 22px; height: 22px; }
+}
+.dash-body>*+* { margin-top:12px; }
+.dash .card,.dash .panel { margin:0; }
+

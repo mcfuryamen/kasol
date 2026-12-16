@@ -18,6 +18,17 @@ Hosting sendiri di **mitra.kasirsolo.com**, terpisah dari situs utama
 | Portal lama | `/portal` | **Redirect → `/akun`** (2026-11-04). Modul portal token dimigrasikan ke tab Referal di `/akun`; `portal.astro` dihapus |
 | Link referral | `/r/<kode>` | Halaman buat yang DIREKOMENDASIKAN: kode, pilihan aplikasi, tombol lanjut ke situs utama |
 
+## Struktur kode atomic
+
+Data, visual, dan logic dipisah jelas per lapisan (aturan pemilik 2026-12-16, berlaku untuk kode berikutnya juga):
+
+- `src/features/<fitur>/data/` — satu-satunya jalur baca/tulis Supabase/API fitur itu.
+- `src/features/<fitur>/visual/` — markup komponen + CSS fitur itu, tanpa akses data.
+- `src/features/<fitur>/logic/` — render + handler yang merangkai data ke visual.
+- `src/lib/supabase-client.ts` — fondasi klien Supabase bersama; `src/pages/` hanya merakit.
+
+Contoh yang sudah jalan: `src/features/profil/` (data profil/alamat/foto/PIN, panel Profil + CSS field presisi, kontrol render/simpan). `src/lib/account.ts` me-re-export fungsi profil lama untuk pemanggil yang belum pindah.
+
 ## Jalur dev
 
 ```powershell

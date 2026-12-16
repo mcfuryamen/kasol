@@ -1,0 +1,86 @@
+---
+/**
+ * Visual Akun — form Masuk/Daftar WA+PIN. Markup saja, tanpa akses data;
+ * nilai diisi logic/dashboard.ts dari layer data (lib/account,
+ * lib/katalog, features/profil/data).
+ */
+interface Props {
+  waAdmin: string;
+  eyeSvg: string;
+}
+const { waAdmin, eyeSvg } = Astro.props;
+---
+
+<!-- ===== BELUM LOGIN: form Masuk / Daftar ===== -->
+<section class="auth-wrap" id="authWrap">
+  <!-- Logo branding di atas kartu login (header publik disembunyikan
+       di halaman ini, jadi brand tampil di sini). -->
+  <a href="/" class="brand auth-brand" aria-label="Kasir Solo Program Mitra">
+    <img src="/icon-192.png" alt="" width="52" height="52" />
+    <span class="brand-text">
+      <strong>KASIR<span class="solo">SOLO</span></strong>
+      <small>Program Mitra</small>
+    </span>
+  </a>
+  <div class="auth-head">
+    <span class="kicker">Akun Kasol</span>
+    <h1>Satu akun untuk semuanya</h1>
+    <p>Nomor WhatsApp + PIN untuk masuk ke semua aplikasi Kasir Solo dan dashboard mitramu.</p>
+  </div>
+
+  <div class="card" style="display:grid;gap:14px">
+    <div class="tabs" role="tablist" aria-label="Masuk atau daftar">
+      <button class="tab-btn" type="button" role="tab" data-auth-tab="masuk" aria-selected="true">Masuk</button>
+      <button class="tab-btn" type="button" role="tab" data-auth-tab="daftar" aria-selected="false">Daftar</button>
+    </div>
+
+    <form id="formMasuk" class="form-grid" novalidate>
+      <label class="field">
+        <span>Nomor WhatsApp</span>
+        <input id="masukWa" type="tel" inputmode="numeric" autocomplete="username" placeholder="0812xxxxxxx" required />
+      </label>
+      <label class="field">
+        <span>PIN</span>
+        <span class="input-wrap">
+          <input id="masukPin" type="password" inputmode="numeric" autocomplete="current-password" placeholder="6 digit" maxlength="12" required />
+          <button class="eye-btn" type="button" data-eye="masukPin" aria-label="Lihat PIN" set:html={eyeSvg} />
+        </span>
+      </label>
+      <button class="btn btn-primary btn-block" type="submit" style="min-height:46px">Masuk</button>
+      <p class="field-help" style="text-align:center">
+        Lupa PIN? <a href={waAdmin} target="_blank" rel="noopener" style="color:var(--accent);font-weight:700">Chat admin</a>
+      </p>
+    </form>
+
+    <form id="formDaftar" class="form-grid" novalidate hidden>
+      <label class="field">
+        <span>Nama lengkap</span>
+        <input id="daftarNama" type="text" maxlength="60" autocomplete="name" placeholder="mis. Budi Santoso" required />
+      </label>
+      <label class="field">
+        <span>Nomor WhatsApp</span>
+        <input id="daftarWa" type="tel" inputmode="numeric" autocomplete="username" placeholder="0812xxxxxxx" required />
+      </label>
+      <div class="form-grid-2">
+        <label class="field">
+          <span>Buat PIN (6 digit angka)</span>
+          <span class="input-wrap">
+            <input id="daftarPin" type="password" inputmode="numeric" autocomplete="new-password" placeholder="6 digit" maxlength="12" required />
+            <button class="eye-btn" type="button" data-eye="daftarPin" aria-label="Lihat PIN" set:html={eyeSvg} />
+          </span>
+        </label>
+        <label class="field">
+          <span>Ulangi PIN</span>
+          <span class="input-wrap">
+            <input id="daftarPin2" type="password" inputmode="numeric" autocomplete="new-password" placeholder="Ulangi PIN" maxlength="12" required />
+            <button class="eye-btn" type="button" data-eye="daftarPin2" aria-label="Lihat PIN" set:html={eyeSvg} />
+          </span>
+        </label>
+      </div>
+      <button class="btn btn-primary btn-block" type="submit" style="min-height:46px">Buat akun</button>
+      <p class="field-help" style="text-align:center">Dengan membuat akun, kamu menyetujui <a href="/syarat">Syarat &amp; Ketentuan</a> dan <a href="/privasi">Kebijakan Privasi</a>.</p>
+    </form>
+
+    <p class="msg" id="authMsg" hidden></p>
+  </div>
+</section>

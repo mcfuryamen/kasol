@@ -1,0 +1,78 @@
+---
+/**
+ * Visual Akun — panel Penghasilan (referral + dompet). Markup saja, tanpa akses data;
+ * nilai diisi logic/dashboard.ts dari layer data (lib/account,
+ * lib/katalog, features/profil/data).
+ */
+---
+
+<!-- PENGHASILAN: gabungan referral + dompet -->
+<div data-dpanel="penghasilan" style="display:grid;gap:12px" hidden>
+  <div class="card">
+    <div class="card-head">
+      <h3>Kode referral</h3>
+      <span class="chip chip-ok" id="refBadge">Aktif</span>
+    </div>
+    <p class="muted">Satu kode berlaku untuk semua produk dan jasa Kasir Solo. Temanmu dapat diskon 5% pembelian pertama, kamu dapat fee tunai.</p>
+    <div class="code-row" style="margin-top:12px">
+      <code class="mono" id="refKode">—</code>
+      <button class="btn btn-ghost" type="button" data-copy-kode>Salin kode</button>
+      <a class="btn btn-primary" id="refShareWa" href="#" target="_blank" rel="noopener">Bagikan ke WhatsApp</a>
+    </div>
+    <a class="reflink" id="refLink" href="#" target="_blank" rel="noopener">—</a>
+  </div>
+  <div class="card">
+    <div class="card-head">
+      <h3>Tier Referral</h3>
+      <span class="chip chip-accent" id="tierBadge">—</span>
+    </div>
+    <div class="tier-chips" id="tierChips">
+      <span class="tier-chip" data-tier="Bronze">Bronze</span>
+      <span class="tier-chip" data-tier="Silver">Silver</span>
+      <span class="tier-chip" data-tier="Gold">Gold</span>
+    </div>
+    <p class="muted" style="margin-top:12px">
+      Tier bulan ini dari item terverifikasi: Bronze 8% untuk 1–10 item,
+      Silver 10% untuk 11–50 item, Gold 15% untuk 51 item ke atas.
+      Persen tier final berlaku untuk semua item bulan ini, fee maksimal
+      Rp300.000 per item, tier mulai lagi bulan berikutnya. Pengguna
+      biasa tetap Bronze 8%. Beli pakai kode sendiri tidak menghasilkan fee.
+    </p>
+    <div class="balance-grid" style="margin-top:12px">
+      <div><span class="l">Item bulan ini</span><span class="n" id="tierSales">—</span></div>
+      <div><span class="l">Perkiraan fee bulan ini</span><span class="n" id="tierFeeTotal">—</span></div>
+      <div><span class="l">Siap dicairkan</span><span class="n" id="tierFeeReady">—</span></div>
+    </div>
+    <p class="muted" id="tierProgress" style="margin-top:12px">—</p>
+    <div class="progress" aria-hidden="true"><div id="tierBar" style="width:0%"></div></div>
+  </div>
+  <div class="card">
+    <div class="card-head">
+      <h3>Saldo &amp; pencairan</h3>
+      <span class="chip" id="dompetTier">—</span>
+    </div>
+    <div class="balance-grid">
+      <div><span class="l">Fee siap dicairkan</span><span class="n" id="dompetReady">—</span></div>
+      <div><span class="l">Fee terkumpul</span><span class="n" id="dompetTotal">—</span></div>
+      <div><span class="l">Saldo rupiah</span><span class="n" id="dompetSaldo">—</span></div>
+    </div>
+    <p class="muted" style="margin-top:12px" id="dompetCatatan">
+      Fee bulan ini cair bulan berikutnya — mitra maksimal tanggal 7,
+      pengguna biasa maksimal tanggal 14. Pengajuan minimal Rp100.000
+      ke rekening tujuanmu, atau saldo fee dipakai membeli lisensi.
+    </p>
+    <button class="btn btn-primary" type="button" id="btnBukaPayout" style="margin-top:12px;min-height:46px">Ajukan pencairan</button>
+  </div>
+  <div class="card">
+    <div class="card-head"><h3>Riwayat pencairan</h3></div>
+    <div class="row-list" id="payoutList"><p class="muted">Memuat…</p></div>
+  </div>
+  <div class="card">
+    <div class="card-head"><h3>Item dari kodemu</h3></div>
+    <div class="row-list" id="orderList"><p class="muted">Memuat…</p></div>
+  </div>
+  <div class="card">
+    <div class="card-head"><h3>Referral terakhir</h3></div>
+    <div class="row-list" id="refList"><p class="muted">Memuat…</p></div>
+  </div>
+</div>

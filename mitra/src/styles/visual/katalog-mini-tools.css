@@ -1,0 +1,112 @@
+/* Katalog mini dashboard: semua produk ekosistem, sesi tayang +
+   pengembangan, kartu ringkas siap bagikan. */
+.mini-sesi { margin:16px 0 0; font-size:13px; font-weight:800; letter-spacing:.04em; text-transform:uppercase; color:var(--muted); }
+.katalog-mini { display:grid; grid-template-columns:repeat(auto-fill,minmax(160px,1fr)); gap:12px; margin:10px 0 0; }
+.katalog-mini .mini-card { border:1px solid var(--border); border-radius:14px; padding:10px; display:grid; gap:7px; align-content:start; background:var(--surface); min-width:0; }
+.katalog-mini .mini-card strong { font-size:14.5px; line-height:1.3; }
+.katalog-mini img, .katalog-mini .mini-thumb-ph { display:block; width:100%; aspect-ratio:16/10; object-fit:cover; border-radius:9px; }
+.katalog-mini .mini-thumb-ph { display:grid; place-items:center; font-size:30px; }
+.katalog-mini .mini-harga { font-size:13px; font-weight:700; color:var(--accent); }
+.katalog-mini .btn { width:100%; min-height:40px; justify-content:center; padding-inline:8px; font-size:13.5px; white-space:normal; text-align:center; }
+.katalog-mini .btn:disabled { opacity:.55; cursor:default; }
+@media (max-width:640px) { .katalog-mini { grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; } }
+[data-mseksi][hidden] { display: none !important; }
+
+/* Pencarian + filter katalog (publik & mini dashboard): komponen
+   custom semua — kolom cari berikon + tombol hapus, filter kategori/
+   status jadi tombol akordeon per filter di sebelah kanan pencarian,
+   satu baris sejajar kolom cari dan tinggi sama (52px):
+   "Kategori: Semua" + chevron. Panel chip-nya membuka di bawah
+   baris cari. Bukan select/input bawaan browser. */
+.katalog-tools { display:grid; grid-template-columns:minmax(0,1fr); gap:10px; margin:18px 0 4px; }
+.katalog-tools-mini { margin:12px 0 0; }
+/* Baris hasil katalog mini kosong (tanpa pencarian/filter aktif)
+   tidak makan tempat: tanpa ini ada gap kosong di bawah baris tab.
+   Judul seksi pertama yang tampil rapat ke baris tab; seksi
+   berikutnya tetap berjarak. */
+.katalog-tools-mini .katalog-hasil-row:has(> .katalog-hasil:empty):has(> .katalog-reset[hidden]) { display:none; }
+#katalogMini [data-mseksi]:not([hidden]) .mini-sesi { margin-top:12px; }
+#katalogMini [data-mseksi]:not([hidden]) ~ [data-mseksi]:not([hidden]) .mini-sesi { margin-top:18px; }
+/* Katalog mini dashboard: satu baris — tab kategori seukuran
+   labelnya (tidak melebar penuh) di kiri, pencarian + filter
+   status tombol ikon rasio 1:1 akordeon di kanan. Panel
+   pencarian/filter membuka di bawah baris ini. */
+.mini-bar { display:flex; align-items:center; gap:8px; min-width:0; }
+.katalog-mini-tabs { flex:0 1 auto; min-width:0; }
+.katalog-mini-tabs .tab-btn { flex:0 1 auto; min-width:0; padding:8px 16px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.mini-bar-aksi { display:flex; gap:8px; margin-left:auto; flex:none; }
+.mini-ikon-btn { position:relative; flex:none; width:48px; height:48px; aspect-ratio:1; display:grid; place-items:center; border-radius:14px; border:1px solid var(--border); background:var(--surface); color:var(--text); cursor:pointer; box-shadow:var(--shadow); }
+.mini-ikon-btn:hover { border-color:var(--accent); }
+.mini-ikon-btn[aria-expanded='true'] { border-color:var(--accent); color:var(--accent-soft-text); }
+.mini-ikon-btn.terpilih { background:var(--accent-soft); border-color:transparent; color:var(--accent-soft-text); }
+.mini-ikon-btn svg { width:20px; height:20px; }
+.mini-ikon-dot { display:none; position:absolute; top:7px; right:7px; width:8px; height:8px; border-radius:50%; background:var(--accent); }
+.mini-ikon-btn.terpilih .mini-ikon-dot { display:block; }
+.mini-cari-panel .katalog-cari { min-height:48px; box-shadow:none; }
+html[data-theme='dark'] .mini-ikon-btn { background:linear-gradient(165deg, #1f1f24, #17171b); border-color:rgba(255,255,255,.1); }
+html[data-theme='dark'] .mini-ikon-btn:hover, html[data-theme='dark'] .mini-ikon-btn[aria-expanded='true'] { border-color:var(--accent); }
+html[data-theme='dark'] .mini-ikon-btn.terpilih { background:var(--accent-soft); border-color:rgba(255,154,61,.45); }
+@media (max-width:640px) {
+  .mini-bar { gap:6px; }
+  .katalog-mini-tabs { gap:2px; padding:3px; }
+  .katalog-mini-tabs .tab-btn { min-height:36px; padding:7px 9px; font-size:13px; }
+  .mini-bar-aksi { gap:6px; }
+  .mini-ikon-btn { width:42px; height:42px; border-radius:12px; }
+  .mini-ikon-btn svg { width:18px; height:18px; }
+}
+.katalog-cari-row { display:flex; align-items:stretch; gap:8px; min-width:0; }
+.katalog-cari { flex:1 1 auto; min-width:0; min-height:52px; display:flex; align-items:center; gap:10px; background:var(--surface); border:1px solid var(--border); border-radius:999px; padding:5px 6px 5px 16px; box-shadow:var(--shadow); }
+.katalog-akor-btn { flex:none; min-height:52px; display:flex; align-items:center; gap:8px; padding:0 16px; border-radius:999px; border:1px solid var(--border); background:var(--surface); color:var(--text); font:inherit; text-align:left; cursor:pointer; box-shadow:var(--shadow); }
+.katalog-akor-btn:hover { border-color:var(--accent); }
+.katalog-akor-btn[aria-expanded='true'] { border-color:var(--accent); }
+.katalog-akor-btn.terpilih { background:var(--accent-soft); border-color:transparent; }
+.katalog-akor-teks { display:flex; align-items:baseline; gap:6px; line-height:1; white-space:nowrap; }
+.katalog-akor-label { font-size:13.5px; font-weight:600; color:var(--muted); }
+.katalog-akor-label::after { content:':'; }
+.katalog-akor-btn.terpilih .katalog-akor-label { color:var(--accent-soft-text); }
+.katalog-akor-nilai { font-size:13.5px; font-weight:800; white-space:nowrap; }
+.katalog-akor-btn.terpilih .katalog-akor-nilai { color:var(--accent-soft-text); }
+.katalog-akor-btn svg { width:16px; height:16px; flex:none; color:var(--muted); transition:transform .18s ease; }
+.katalog-akor-btn[aria-expanded='true'] svg { transform:rotate(180deg); }
+.katalog-akor-panel { display:flex; align-items:center; gap:8px; flex-wrap:wrap; min-width:0; padding:10px 12px; border:1px solid var(--border); border-radius:16px; background:var(--surface); }
+.katalog-akor-panel[hidden] { display:none !important; }
+@media (max-width:640px) {
+  .katalog-cari-row { gap:6px; }
+  /* Dua tombol filter (katalog publik) tidak muat sebaris dengan
+     pencarian di HP: pencarian full satu baris, tombolnya sejajar
+     berdua di bawahnya, tinggi tetap sama. Katalog mini yang
+     tombolnya satu tetap sebaris dengan pencarian. */
+  .katalog-cari-row:has(> .katalog-akor-btn ~ .katalog-akor-btn) { flex-wrap:wrap; }
+  .katalog-cari-row:has(> .katalog-akor-btn ~ .katalog-akor-btn) > .katalog-cari { flex:1 1 100%; }
+  .katalog-cari-row:has(> .katalog-akor-btn ~ .katalog-akor-btn) > .katalog-akor-btn { flex:1 1 0; justify-content:center; }
+  .katalog-cari { padding-left:12px; gap:7px; }
+  .katalog-akor-btn { padding:0 12px; gap:5px; }
+  .katalog-akor-teks { gap:4px; }
+  .katalog-akor-label { font-size:12.5px; }
+  .katalog-akor-nilai { font-size:12.5px; }
+  .katalog-akor-btn svg { width:14px; height:14px; }
+}
+.katalog-cari svg { width:19px; height:19px; color:var(--muted); flex:none; }
+.katalog-cari input { flex:1; min-width:0; border:0; background:transparent; color:var(--text); font:inherit; font-size:15px; min-height:40px; outline:none; }
+.katalog-cari input::placeholder { color:var(--muted); }
+.katalog-cari:focus-within { border-color:var(--accent); }
+.katalog-cari-hapus { flex:none; width:36px; height:36px; display:grid; place-items:center; border:0; border-radius:50%; background:var(--surface-2); color:var(--muted); font-size:17px; line-height:1; cursor:pointer; }
+.katalog-cari-hapus:hover { color:var(--text); }
+.chip-filter { min-height:40px; padding:8px 16px; border-radius:999px; border:1px solid var(--border); background:var(--surface); color:var(--muted); font:inherit; font-size:14px; font-weight:700; cursor:pointer; }
+.chip-filter:hover { color:var(--text); border-color:var(--accent); }
+.chip-filter.active { background:var(--accent-soft); color:var(--accent-soft-text); border-color:transparent; }
+.katalog-hasil-row { display:flex; align-items:center; gap:10px; flex-wrap:wrap; min-height:22px; }
+.katalog-hasil { font-size:13.5px; color:var(--muted); }
+.katalog-reset { border:0; background:transparent; color:var(--accent-soft-text); font:inherit; font-size:13.5px; font-weight:800; cursor:pointer; padding:4px 2px; text-decoration:underline; text-underline-offset:3px; }
+.katalog-kosong { text-align:center; padding:36px 16px; margin:22px 0 8px; border:1px dashed var(--border); border-radius:var(--radius); background:var(--surface); display:grid; gap:10px; justify-items:center; }
+.katalog-kosong strong { font-size:16.5px; }
+.katalog-kosong p { color:var(--muted); font-size:14px; max-width:420px; }
+html[data-theme='dark'] .katalog-cari { background:linear-gradient(165deg, #1f1f24, #17171b); border-color:rgba(255,255,255,.1); }
+html[data-theme='dark'] .katalog-cari:focus-within { border-color:var(--accent); }
+html[data-theme='dark'] .chip-filter.active { border-color:rgba(255,154,61,.45); }
+html[data-theme='dark'] .katalog-akor-btn { background:linear-gradient(165deg, #1f1f24, #17171b); border-color:rgba(255,255,255,.1); }
+html[data-theme='dark'] .katalog-akor-btn:hover, html[data-theme='dark'] .katalog-akor-btn[aria-expanded='true'] { border-color:var(--accent); }
+html[data-theme='dark'] .katalog-akor-btn.terpilih { background:var(--accent-soft); border-color:rgba(255,154,61,.45); }
+html[data-theme='dark'] .katalog-akor-panel { background:#17171b; border-color:rgba(255,255,255,.1); }
+.app-card[hidden], .mini-card[hidden], .katalog-seksi[hidden] { display:none !important; }
+

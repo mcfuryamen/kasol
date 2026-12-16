@@ -1,0 +1,38 @@
+/* ---------- Katalog ---------- */
+.katalog-head { text-align: center; padding: 38px 0 8px; }
+.katalog-head h1 { font-size: clamp(28px, 4.6vw, 44px); font-weight: 800; margin-top: 12px; }
+.katalog-head p { color: var(--muted); max-width: 620px; margin: 12px auto 0; font-size: 16px; }
+.kode-chip-row { display: flex; justify-content: center; margin-top: 18px; }
+.kode-chip {
+  display: inline-flex; align-items: center; gap: 12px; flex-wrap: wrap; justify-content: center;
+  background: var(--surface); border: 1px dashed var(--accent);
+  border-radius: 12px; padding: 10px 14px; font-size: 14px;
+}
+.kode-chip code { font-size: 17px; font-weight: 800; letter-spacing: .05em; }
+.katalog-grid {
+  display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px;
+  align-items: stretch; padding: 22px 0 40px;
+}
+.app-card {
+  background: var(--surface); border: 1px solid var(--border); border-radius: var(--radius);
+  padding: 18px; display: flex; flex-direction: column; gap: 8px; height: 100%;
+  box-shadow: var(--shadow);
+}
+.app-card-top { display: flex; align-items: flex-start; gap: 12px; }
+.app-ico {
+  flex-shrink: 0; width: 46px; height: 46px; border-radius: 12px;
+  display: grid; place-items: center; font-size: 23px;
+  background: var(--surface-2);
+}
+.app-card h3 { font-size: 16.5px; font-weight: 800; }
+.app-price { margin-left: auto; text-align: right; flex-shrink: 0; }
+.app-price s { display: block; color: var(--muted); font-size: 12.5px; }
+.app-price strong { font-size: 16px; font-weight: 800; white-space: nowrap; }
+.app-desc {
+  color: var(--muted); font-size: 14px; line-height: 1.55;
+  display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden;
+  min-height: calc(14px * 1.55 * 3);
+}
+.app-card .btn { margin-top: auto; }
+.katalog-state { text-align: center; padding: 44px 16px; color: var(--muted); display: grid; gap: 14px; justify-items: center; }
+

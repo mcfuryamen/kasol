@@ -205,7 +205,7 @@ export const EN: Record<string, string> = {
   'ak.btnSavePin': 'Save PIN',
   'ak.helpTitle': 'Help',
   'ak.helpNote':
-    'Forgot PIN, registered the wrong number, or need to move devices? Chat admin — replies during working hours.',
+    'Forgot PIN or registered the wrong number? Chat admin — replies during working hours. Adding a device is self-service from the Apps menu — licenses attach to your account with no device limit.',
   'ak.btnChatAdmin': '💬 Chat admin on WhatsApp',
   'ak.refTitle': 'Referral Code',
   'ak.refNote':
@@ -234,11 +234,11 @@ export const EN: Record<string, string> = {
     'No apps linked to this account yet. Complete your business profile in an app and it shows up here automatically.',
   'ak.devTitle': 'Device Management',
   'ak.devNote':
-    'Do not have a license yet? Buy one in the app — once the license is active, its card appears above with the <strong>+ Add device</strong> button (10-minute activation code per device). Logging out of all devices ends this account session everywhere — you will need to sign in again on each app.',
+    'Licenses attach to your account with no device limit. Devices connect automatically when the app is used with your account — no manual adding — and stay listed here so you can keep an eye on them and revoke access per device. Logging out of all devices ends this account session everywhere — you will need to sign in again on each app.',
   'ak.btnLogoutAll': 'Log out of all devices',
   'ak.sideTitle': 'After you have an account',
   'ak.ben1T': 'All licenses on one screen',
-  'ak.ben1D': 'Kaki Lima, Rosok, Laundry — status, active devices, and remaining quota.',
+  'ak.ben1D': 'Kaki Lima, Rosok, Laundry — status and connected devices, with no device limit.',
   'ak.ben2T': 'Buy other apps, keep one account',
   'ak.ben2D': 'No need to re-register for each app. The same WhatsApp number = the same account.',
   'ak.ben3T': 'Activate partnership anytime',
@@ -249,8 +249,6 @@ export const EN: Record<string, string> = {
   'ak.btnForgotPin': '💬 Forgot PIN? Chat admin',
 
   // ── Konten /akun yang di-inject JS (render lisensi, referral, pencairan) ──
-  'ak.btnAddDev': '+ Add device',
-  'ak.capFull': 'Device quota full',
   'ak.btnOpenApp': 'Open app',
   'ak.btnOpen': 'Open',
   'ak.chipActive': 'Active',
@@ -260,9 +258,6 @@ export const EN: Record<string, string> = {
   'ak.appSince': 'registered',
   'ak.appNoLicNote':
     'This app is already linked to your account. The license is bought inside the app — its basic features keep working without one.',
-  'ak.codeTitle': 'Activation code for a new device',
-  'ak.codeDesc':
-    'Open the app on the new device → License menu → “Have an activation code?” → enter this code. Valid for <strong>10 minutes</strong>.',
   'ak.pointsWord': 'fees',
   'ak.stPaid': 'Paid',
   'ak.stFree': 'Free',

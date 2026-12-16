@@ -1,0 +1,50 @@
+---
+/**
+ * Visual Akun — panel Aplikasi Saya + Perangkat. Markup saja, tanpa akses data;
+ * nilai diisi logic/dashboard.ts dari layer data (lib/account,
+ * lib/katalog, features/profil/data). Gaya di aplikasi.css sebelah file ini.
+ */
+import './aplikasi.css';
+---
+
+<!-- APLIKASI -->
+<div data-dpanel="aplikasi" hidden>
+  <div class="card app-list-card">
+    <div class="card-head">
+      <div>
+        <h3>Aplikasi Saya</h3>
+        <p class="app-sub">Aplikasi yang terhubung ke akunmu, beserta perangkatnya.</p>
+      </div>
+      <span class="chip chip-accent app-count" id="appCount">—</span>
+    </div>
+    <div class="app-list" id="appList"><p class="app-state">Memuat aplikasi…</p></div>
+  </div>
+  <aside class="card app-device-card">
+    <div class="card-head">
+      <h3>Perangkat</h3>
+      <span class="chip chip-accent">Otomatis</span>
+    </div>
+    <div class="app-tiles">
+      <button class="app-tile app-tile-btn" type="button" id="btnPerangkatSemua" aria-label="Lihat detail semua perangkat terhubung">
+        <span class="n" id="perangkatTotal">—</span>
+        <span class="l">Perangkat terhubung</span>
+        <span class="app-tile-hint">Lihat detail <span aria-hidden="true">›</span></span>
+      </button>
+      <div class="app-tile">
+        <span class="n" id="lisensiAktif">—</span>
+        <span class="l">Lisensi aktif</span>
+      </div>
+    </div>
+    <p class="muted">
+      Lisensi menempel ke akunmu, tanpa batas jumlah perangkat.
+      Perangkat terhubung otomatis saat aplikasi dipakai dengan akun
+      ini — tidak perlu tambah manual. Perangkat yang terhubung tetap
+      tercatat di sini supaya bisa kamu pantau, dan aksesnya bisa kamu
+      cabut per perangkat atau sekaligus semua dari Detail perangkat.
+      Keluar dari semua
+      perangkat mengakhiri sesi akun ini di semua tempat — kamu harus
+      masuk ulang di tiap aplikasi setelahnya.
+    </p>
+    <button class="btn btn-keluar app-keluar-semua" type="button" id="btnKeluarSemua">Keluar dari semua perangkat</button>
+  </aside>
+</div>

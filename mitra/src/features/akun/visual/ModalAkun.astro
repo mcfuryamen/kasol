@@ -1,0 +1,79 @@
+---
+/**
+ * Visual Akun — modal pencairan, detail perangkat (cabut akses per perangkat), keluar semua perangkat. Markup saja, tanpa akses data;
+ * nilai diisi logic/dashboard.ts dari layer data (lib/account,
+ * lib/katalog, features/profil/data).
+ */
+---
+
+<!-- ===== MODAL PENCAIRAN ===== -->
+<div class="modal" id="modalPayout" hidden>
+  <div class="modal-backdrop" data-close-modal></div>
+  <div class="modal-panel" role="dialog" aria-modal="true" aria-labelledby="modalPayoutTitle">
+    <div class="modal-head">
+      <h3 id="modalPayoutTitle">Ajukan pencairan</h3>
+      <button class="modal-close" type="button" data-close-modal aria-label="Tutup">✕</button>
+    </div>
+    <div class="modal-body">
+      <div>
+        <span class="muted" style="font-size:13px">Fee siap dicairkan</span>
+        <div style="font-size:28px;font-weight:800" id="payoutAmount">—</div>
+        <p class="muted" style="font-size:13.5px">Seluruh fee siap cair diajukan sekaligus. Minimal Rp100.000.</p>
+      </div>
+      <label class="field">
+        <span>Rekening tujuan</span>
+        <input id="payoutBank" type="text" maxlength="120" placeholder="mis. BCA 1234567890 a.n. Budi Santoso" />
+        <small class="field-help">Tulis bank, nomor rekening, dan nama pemiliknya persis seperti di buku tabungan.</small>
+      </label>
+    </div>
+    <div class="modal-footer">
+      <p class="msg" id="payoutMsg" hidden></p>
+      <button class="btn btn-primary" type="button" id="btnAjukanPayout">Ajukan pencairan</button>
+      <button class="btn btn-ghost" type="button" data-close-modal>Batal</button>
+    </div>
+  </div>
+</div>
+
+<!-- ===== MODAL DETAIL PERANGKAT ===== -->
+<div class="modal" id="modalPerangkat" hidden>
+  <div class="modal-backdrop" data-close-modal></div>
+  <div class="modal-panel modal-panel-perangkat" role="dialog" aria-modal="true" aria-labelledby="modalPerangkatTitle">
+    <div class="modal-head">
+      <div>
+        <h3 id="modalPerangkatTitle">Detail perangkat</h3>
+        <p class="muted perangkat-sub" id="perangkatSub"></p>
+      </div>
+      <button class="modal-close" type="button" data-close-modal aria-label="Tutup">✕</button>
+    </div>
+    <div class="modal-body" id="perangkatIsi"></div>
+    <!-- Cabut semua sejajar Tutup (keputusan pemilik 2026-12-16);
+         isi footer digambar ulang logic/dashboard.ts tiap modal
+         dibuka (keadaan konfirmasi + jumlah perangkat aktif). -->
+    <div class="modal-footer modal-footer-perangkat" id="perangkatFooter">
+      <button class="btn btn-cabut-semua" type="button" id="btnCabutSemuaPerangkat">Cabut semua perangkat</button>
+      <button class="btn btn-ghost" type="button" data-close-modal>Tutup</button>
+    </div>
+  </div>
+</div>
+
+<!-- ===== MODAL KONFIRMASI KELUAR SEMUA PERANGKAT ===== -->
+<div class="modal" id="modalKeluarSemua" hidden>
+  <div class="modal-backdrop" data-close-modal></div>
+  <div class="modal-panel" role="dialog" aria-modal="true" aria-labelledby="modalKeluarTitle">
+    <div class="modal-head">
+      <h3 id="modalKeluarTitle">Keluar dari semua perangkat?</h3>
+      <button class="modal-close" type="button" data-close-modal aria-label="Tutup">✕</button>
+    </div>
+    <div class="modal-body">
+      <p class="muted">
+        Sesi akun ini akan berakhir di semua aplikasi dan perangkat. Kamu
+        harus masuk ulang dengan nomor WhatsApp dan PIN di tiap aplikasi.
+      </p>
+    </div>
+    <div class="modal-footer">
+      <p class="msg" id="keluarSemuaMsg" hidden></p>
+      <button class="btn btn-primary" type="button" id="btnKonfirmasiKeluarSemua">Ya, keluar dari semua perangkat</button>
+      <button class="btn btn-ghost" type="button" data-close-modal>Batal</button>
+    </div>
+  </div>
+</div>

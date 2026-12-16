@@ -1,0 +1,53 @@
+/* ============================================================
+   Field Profil presisi sejajar (2026-12-16): pasangan
+   Nama/WA, Provinsi/Kabupaten-Kota, Kecamatan/Desa selalu dua
+   kolom sama lebar; label satu baris setinggi tetap, input
+   tepat 44px, teks bantuan baris pertama dicadangkan dua baris
+   supaya field berikutnya tidak bergeser mengikuti panjang
+   bantuan. Alamat detail full-width setinggi tetap.
+   ============================================================ */
+.dash .profil-form { gap: 12px; }
+.dash .profil-grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+  align-items: start;
+}
+.dash .profil-field { min-width: 0; gap: 6px; align-content: start; }
+.dash .profil-field > span {
+  min-height: 18px;
+  line-height: 18px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.dash .profil-field input {
+  width: 100%;
+  height: 44px;
+  min-height: 44px;
+  padding: 0 12px;
+}
+.dash .profil-help { min-height: 36px; line-height: 1.45; }
+.dash .profil-alamat textarea {
+  width: 100%;
+  height: 76px;
+  min-height: 76px;
+  padding: 10px 12px;
+  line-height: 1.45;
+}
+.dash .profil-aksi .btn,
+.dash .foto-row .btn { min-height: 44px; }
+@media (max-width: 640px) {
+  .dash .profil-grid { gap: 10px; }
+  .dash .profil-field > span { font-size: 13px; }
+  .dash .profil-field input { padding: 0 10px; }
+  .dash .profil-help { font-size: 12px; min-height: 35px; }
+  .dash .profil-alamat textarea { height: 72px; min-height: 72px; }
+}
+@media (max-width: 370px) {
+  .dash .profil-grid { gap: 8px; }
+  .dash .profil-field > span { font-size: 12.5px; }
+  .dash .profil-field input { padding: 0 8px; }
+  /* Nomor WA nonaktif: sedikit lebih kecil supaya 13 digit utuh
+     terlihat di kolom sempit HP 320px tanpa memotong angka. */
+  .dash #profilWa { font-size: 14px; letter-spacing: -.01em; }
+}

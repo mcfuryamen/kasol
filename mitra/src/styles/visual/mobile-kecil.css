@@ -1,0 +1,93 @@
+/* ============================================================
+   Optimasi mobile kecil (2026-12-16): semua halaman & komponen
+   di HP sempit (320–430px) — tidak overflow, target sentuh
+   minimal ~40–44px, teks terkecil 11.5px, input 16px (anti
+   zoom otomatis iOS), gap antar blok rapat. Terukur di 320px:
+   sebelumnya label nav bawah dashboard bertumpuk
+   ("RingkasanPenghasilan"), tab katalog mini terpotong
+   ("Sof…/Har…/La…"), angka saldo meluber dari selnya, dan
+   beberapa tombol hanya 36–39px.
+   ============================================================ */
+body { overflow-wrap: break-word; }
+img, svg, video { max-width: 100%; }
+@media (max-width: 640px) {
+  /* Input 16px: di bawah itu iOS memperbesar halaman saat fokus */
+  input, textarea, select,
+  .katalog-cari input, .faq-search input, .asisten-input input { font-size: 16px; }
+  input::placeholder, textarea::placeholder { font-size: 15px; }
+
+  /* Target sentuh */
+  .btn, .dash .btn, .katalog-mini .btn, .app-aksi .btn { min-height: 44px; }
+  .brand { min-height: 44px; }
+  .nav-link.nav-katalog { display: inline-flex; align-items: center; min-height: 44px; }
+  .preset-btn, .chip-filter, .chip-jenis { min-height: 42px; }
+  .tier-chip { display: inline-flex; align-items: center; justify-content: center; min-height: 40px; }
+  .tab-btn { min-height: 44px; }
+  .katalog-mini-tabs .tab-btn { min-height: 40px; }
+  .eye-btn { width: 42px; height: 42px; }
+  .input-wrap input { padding-right: 50px; }
+  .modal-close, .asisten-close, .request-modal-head button { width: 42px; height: 42px; }
+  .katalog-cari-hapus { width: 40px; height: 40px; }
+  .asisten-chips button { min-height: 38px; font-size: 12.5px; }
+  .footer-links a, .footer-faq { display: inline-flex; align-items: center; min-height: 42px; padding-top: 6px; padding-bottom: 6px; }
+  .auth-wrap .field-help a { display: inline-block; padding: 11px 2px; margin: -11px 0; }
+  .dash .reflink { display: flex; align-items: center; min-height: 38px; }
+  .hero-fee-btn { min-height: 42px; }
+  .katalog-reset { min-height: 38px; padding: 6px 4px; }
+
+  /* Teks terkecil naik ke 11.5px supaya tetap terbaca */
+  .hero-fee-l, .dash .balance-grid .l, .dash .stat-card .l { font-size: 11.5px; }
+  .dash-nav-btn { font-size: 11.5px; }
+
+  /* Gap rapat antar blok/section */
+  .section { padding: 26px 0; }
+  .hero { padding: 30px 0 26px; }
+  .hero p { font-size: 15.5px; }
+  .hero-cta { margin-top: 20px; }
+  .katalog-head { padding-top: 28px; }
+  .katalog-head p { font-size: 15px; }
+  .faq-hero { margin-bottom: 24px; }
+  .card { padding: 16px; }
+  .calc-form, .calc-result { padding: 18px; }
+  .cta-final { padding: 28px 18px; }
+  .auth-wrap { gap: 14px; }
+  .katalog-kategori { margin-top: 30px; padding-top: 22px; }
+  .katalog-area > h2 { margin-top: 22px; }
+
+  /* Saldo penghasilan: 3 sel sempit membuat angka rupiah meluber
+     di HP; tumpuk jadi baris label kiri, angka kanan */
+  .dash .balance-grid { grid-template-columns: 1fr; gap: 8px; }
+  .dash .balance-grid > div { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; padding: 11px 13px; }
+  .dash .balance-grid .n { font-size: 16.5px; margin-top: 0; }
+}
+@media (max-width: 480px) {
+  .hero-tier .tier-card p { font-size: 11.5px; }
+  .app-card-dev .harga-badge { font-size: 11.5px; }
+  .dash .stat-grid { gap: 8px; }
+  .dash .stat-card { padding: 11px 10px; }
+  .dash .stat-card .n { font-size: 18px; }
+  .hero-fee-btn { padding: 7px 13px; font-size: 13px; }
+  .katalog-mini { gap: 8px; }
+  .katalog-mini .mini-card { padding: 9px; }
+}
+@media (max-width: 400px) {
+  .container, .container-wide, .header-inner { padding-left: 12px; padding-right: 12px; }
+  .dash-body { padding-left: 10px; padding-right: 10px; }
+  .dash .card { padding: 13px 12px; }
+  .dash-hero { padding: 16px 14px; }
+  /* Nav bawah: 5 label tidak muat 320px pada 11px ("Penghasilan"
+     menimpa tetangganya); kecilkan sedikit + rapatkan padding */
+  .dash-nav { padding-left: 4px; padding-right: 4px; gap: 2px; }
+  .dash-nav-btn { font-size: 10.5px; letter-spacing: -.02em; padding: 6px 0; min-height: 50px; }
+  .dash-nav-btn svg { width: 19px; height: 19px; }
+}
+@media (max-width: 370px) {
+  /* Bar katalog mini: tab + 2 tombol ikon tidak muat sebaris di
+     HP ≤370px, label tab terpotong; tab full satu baris, tombol
+     ikon di baris bawahnya rata kanan. Di atas itu tetap sejajar. */
+  .mini-bar { flex-wrap: wrap; }
+  .katalog-mini-tabs { flex: 1 1 100%; }
+  .katalog-mini-tabs .tab-btn { flex: 1 1 0; padding: 7px 6px; }
+  .mini-bar-aksi { margin-left: auto; }
+}
+

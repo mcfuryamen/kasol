@@ -1,0 +1,247 @@
+/* ============================================================
+   Program Mitra Kasir Solo — tema padat gelap + terang (v14)
+   Satu keluarga font, kontras AA di kedua mode, kontrol custom.
+   ============================================================ */
+:root {
+  --font: 'Outfit', system-ui, -apple-system, 'Segoe UI', sans-serif;
+  --radius: 14px;
+  --header-h: 60px;
+}
+html[data-theme='light'] {
+  color-scheme: light;
+  --bg: #edf0f5;
+  --surface: #ffffff;
+  --surface-2: #f4f6fa;
+  --text: #17202b;
+  --muted: #4c5a6a;
+  --border: #d3dbe6;
+  --accent: #ea522a;
+  --accent-hover: #d6451f;
+  --on-accent: #ffffff;
+  --accent-soft: #fde8df;
+  --accent-soft-text: #b23a12;
+  --ok: #0c6b3f;
+  --ok-soft: #e0f3e8;
+  --err: #b42318;
+  --err-soft: #fdecea;
+  --panel: #101c30;
+  --panel-text: #f5f5f7;
+  --panel-muted: #c4c4cc;
+  --shadow: 0 8px 28px rgba(23, 32, 43, .08);
+}
+html[data-theme='dark'] {
+  color-scheme: dark;
+  --bg: #101012;
+  --surface: #1b1b1f;
+  --surface-2: #24242a;
+  --text: #f5f5f7;
+  --muted: #b8b8c0;
+  --border: #33333a;
+  --accent: #f39a39;
+  --accent-hover: #f7ae5c;
+  --on-accent: #2a1204;
+  --accent-soft: #26262b;
+  --accent-soft-text: #ffc38a;
+  --ok: #5fd69a;
+  --ok-soft: #123527;
+  --err: #ff9d94;
+  --err-soft: #3d1a17;
+  --panel: #151518;
+  --panel-text: #f5f5f7;
+  --panel-muted: #c4c4cc;
+  --shadow: 0 8px 28px rgba(0, 0, 0, .35);
+}
+* { box-sizing: border-box; margin: 0; padding: 0; }
+[hidden] { display: none !important; }
+html { scroll-behavior: smooth; scroll-padding-top: calc(var(--header-h) + 12px); }
+body {
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font);
+  font-size: 15px;
+  line-height: 1.55;
+  -webkit-font-smoothing: antialiased;
+  overflow-x: hidden;
+}
+h1, h2, h3, h4 { font-family: var(--font); line-height: 1.2; letter-spacing: -.01em; }
+a { color: inherit; }
+img { max-width: 100%; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 6px; }
+
+/* Tipografi form: kontrol tidak mewarisi font secara bawaan, dan placeholder
+   password di sebagian browser jatuh ke monospace renggang. Samakan. */
+button, input, select, textarea {
+  font-family: var(--font);
+  font-size: 15px;
+  letter-spacing: normal;
+  color: var(--text);
+}
+input::placeholder, textarea::placeholder {
+  font-family: var(--font);
+  font-size: 14.5px;
+  font-weight: 400;
+  letter-spacing: normal;
+  color: var(--muted);
+  opacity: 1;
+}
+.mono { font-family: ui-monospace, SFMono-Regular, Menlo, monospace; }
+.muted { color: var(--muted); }
+.container { max-width: 1180px; margin: 0 auto; padding: 0 16px; }
+.container-wide { max-width: 1360px; margin: 0 auto; padding: 0 16px; }
+
+/* ---------- Header publik ---------- */
+.site-header {
+  position: sticky; top: 0; z-index: 60;
+  background: var(--surface);
+  border-bottom: 1px solid var(--border);
+}
+.header-inner {
+  max-width: 1360px; margin: 0 auto; padding: 0 16px;
+  min-height: var(--header-h);
+  display: flex; align-items: center; gap: 18px;
+}
+.brand { display: flex; align-items: center; gap: 10px; text-decoration: none; flex-shrink: 0; }
+.brand img { width: 36px; height: 36px; border-radius: 9px; }
+.brand-text { display: flex; flex-direction: column; line-height: 1.1; }
+.brand-text strong { font-size: 16px; font-weight: 800; letter-spacing: .04em; }
+.brand-text strong .solo { color: var(--accent); }
+.brand-text small { font-size: 10.5px; font-weight: 700; letter-spacing: .14em; text-transform: uppercase; color: var(--muted); }
+.nav { display: flex; align-items: center; gap: 6px; margin-left: auto; }
+.nav-link {
+  padding: 8px 10px; border-radius: 9px; text-decoration: none;
+  font-size: 14px; font-weight: 600; color: var(--muted); white-space: nowrap;
+}
+.nav-link:hover { color: var(--text); background: var(--surface-2); }
+.theme-toggle {
+  width: 40px; height: 40px; aspect-ratio: 1; flex-shrink: 0;
+  display: grid; place-items: center;
+  border: 1px solid var(--border); border-radius: 10px;
+  background: var(--surface); color: var(--text); cursor: pointer;
+}
+.theme-toggle:hover { background: var(--surface-2); }
+.theme-toggle svg { width: 19px; height: 19px; }
+html[data-theme='light'] .icon-moon { display: none; }
+html[data-theme='dark'] .icon-sun { display: none; }
+
+/* ---------- Tombol ---------- */
+.btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+  min-height: 40px; padding: 9px 18px; border-radius: 10px;
+  border: 1px solid transparent; cursor: pointer; text-decoration: none;
+  font-weight: 700; font-size: 14.5px; white-space: nowrap;
+  transition: background .15s ease, border-color .15s ease;
+}
+.btn-primary { background: var(--accent); color: var(--on-accent); }
+.btn-primary:hover { background: var(--accent-hover); }
+.btn-ghost { background: var(--surface); border-color: var(--border); color: var(--text); }
+.btn-ghost:hover { background: var(--surface-2); }
+.btn-wa { background: linear-gradient(120deg, #0e7c66 0%, #128c7e 45%, #25d366 100%); color: #fff; border-color: transparent; box-shadow: 0 6px 16px rgba(18, 140, 126, .32); }
+.btn-wa:hover { filter: brightness(1.06); }
+.btn-keluar { background: linear-gradient(120deg, #991b1b 0%, #dc2626 55%, #ef4444 100%); color: #fff; border-color: transparent; box-shadow: 0 6px 16px rgba(220, 38, 38, .32); }
+.btn-keluar:hover { filter: brightness(1.06); }
+.btn:disabled { opacity: .55; cursor: not-allowed; }
+.btn-block { width: 100%; }
+
+/* ---------- Footer publik: identitas kiri, FAQ kanan ---------- */
+.site-footer {
+  border-top: 1px solid var(--border);
+  background: var(--surface);
+  padding: 18px 16px 22px;
+  color: var(--muted);
+  font-size: 13.5px;
+  display: flex; align-items: center; justify-content: space-between; gap: 16px;
+}
+.site-footer strong { color: var(--text); }
+.footer-faq {
+  color: var(--text); font-weight: 700; text-decoration: none;
+  padding: 8px 4px; flex-shrink: 0;
+}
+.footer-faq:hover { color: var(--accent); }
+.footer-links { display: flex; align-items: center; gap: 18px; flex-wrap: wrap; justify-content: flex-end; }
+.footer-links a { color: var(--muted); text-decoration: none; font-weight: 600; padding: 8px 0; }
+.footer-links a:hover { color: var(--accent); }
+.footer-links .footer-faq { color: var(--text); font-weight: 700; }
+body.logged-in .site-header,
+body.logged-in .site-footer { display: none !important; }
+
+/* ---------- Blok umum ---------- */
+.section { padding: 34px 0; }
+.kicker {
+  display: inline-block; padding: 4px 12px; border-radius: 999px;
+  background: var(--accent-soft); color: var(--accent-soft-text);
+  font-size: 11.5px; font-weight: 800; letter-spacing: .1em; text-transform: uppercase;
+}
+.section-head { margin-bottom: 18px; }
+.section-head h2 { font-size: clamp(24px, 3.4vw, 34px); font-weight: 800; margin-top: 10px; }
+.section-head p { color: var(--muted); margin-top: 8px; max-width: 640px; }
+.card {
+  background: var(--surface); border: 1px solid var(--border);
+  border-radius: var(--radius); padding: 20px; box-shadow: var(--shadow);
+}
+.chip {
+  display: inline-flex; align-items: center; gap: 6px;
+  padding: 4px 11px; border-radius: 999px;
+  background: var(--surface-2); border: 1px solid var(--border);
+  font-size: 12.5px; font-weight: 700; color: var(--muted); white-space: nowrap;
+}
+.chip-ok { background: var(--ok-soft); color: var(--ok); border-color: transparent; }
+.chip-accent { background: var(--accent-soft); color: var(--accent-soft-text); border-color: transparent; }
+.msg {
+  padding: 11px 14px; border-radius: 10px; font-size: 14px;
+  border: 1px solid var(--border); background: var(--surface-2);
+}
+.msg-error { background: var(--err-soft); color: var(--err); border-color: transparent; }
+.msg-ok { background: var(--ok-soft); color: var(--ok); border-color: transparent; }
+
+/* ---------- Form custom ---------- */
+.field { display: grid; gap: 6px; }
+.field > span { font-size: 13.5px; font-weight: 700; }
+.field-help { font-size: 12.5px; color: var(--muted); line-height: 1.5; }
+.field input, .field textarea {
+  width: 100%; padding: 11px 13px; border-radius: 10px;
+  border: 1px solid var(--border); background: var(--surface);
+  min-height: 44px;
+}
+.field textarea { min-height: 72px; resize: vertical; }
+.field input:focus, .field textarea:focus { outline: 2px solid var(--accent); outline-offset: 0; border-color: transparent; }
+.field input:disabled { background: var(--surface-2); color: var(--muted); }
+.input-wrap { position: relative; }
+.input-wrap input { padding-right: 46px; }
+.eye-btn {
+  position: absolute; right: 4px; top: 50%; transform: translateY(-50%);
+  width: 38px; height: 38px; display: grid; place-items: center;
+  border: 0; background: transparent; color: var(--muted); cursor: pointer; border-radius: 8px;
+}
+.eye-btn svg { width: 19px; height: 19px; }
+.form-grid { display: grid; gap: 14px; }
+.form-grid-2 { display: grid; gap: 14px; grid-template-columns: 1fr 1fr; }
+
+/* Tab custom */
+.tabs {
+  display: flex; gap: 4px; padding: 4px;
+  background: var(--surface-2); border: 1px solid var(--border); border-radius: 12px;
+}
+.tab-btn {
+  flex: 1; min-height: 40px; padding: 8px 12px; border: 0; border-radius: 9px;
+  background: transparent; color: var(--muted); font-weight: 700; cursor: pointer;
+}
+.tab-btn[aria-selected='true'] { background: var(--surface); color: var(--text); box-shadow: var(--shadow); }
+
+/* Akordeon FAQ custom */
+.faq-list { display: grid; gap: 10px; }
+.faq-item { background: var(--surface); border: 1px solid var(--border); border-radius: 12px; overflow: hidden; }
+.faq-q {
+  width: 100%; display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  padding: 14px 16px; border: 0; background: transparent; cursor: pointer;
+  font-weight: 700; font-size: 15px; text-align: left; min-height: 48px;
+}
+.faq-q .chev {
+  flex-shrink: 0; width: 28px; height: 28px; border-radius: 50%;
+  display: grid; place-items: center;
+  background: var(--accent-soft); color: var(--accent-soft-text);
+  transition: transform .18s ease;
+}
+.faq-q .chev svg { width: 15px; height: 15px; }
+.faq-item.open .faq-q .chev { transform: rotate(180deg); }
+.faq-a { padding: 0 16px 16px; color: var(--muted); font-size: 14.5px; }
+
