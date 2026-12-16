@@ -1,0 +1,1099 @@
+/* Barisan kotak cari + filter Modal/Kategori/Tempat/Materi
+   katalog sticky (keputusan pemilik 2026-12-14): menempel rapi
+   di bawah header saat halaman discroll, latar solid menyatu
+   tema (--bg terang/gelap) supaya kartu yang lewat di
+   bawahnya tidak tembus berantakan, outline samar --line.
+   Kartu pilihan tetap di bawah kepala katalog mitra di atas
+   barisan ini sebelum discroll; panel opsi filter ada di
+   dalam barisan yang sama jadi ikut menempel saat terbuka. */
+.catalog-toolbar {
+  position: sticky; top: 64px; z-index: 30;
+  padding: 10px;
+  background: var(--bg);
+  border: 1px solid var(--line); border-radius: 18px;
+  box-shadow: var(--shadow-sm);
+}
+@media (max-width: 760px) {
+  .catalog-toolbar {
+    top: 60px; padding: 8px; border-radius: 16px;
+  }
+}
+
+/* FAB Kalkulator di atas tombol Asisten/Mentor (keputusan
+   pemilik 2026-12-14): pil rapi berikon + label "Kalkulator",
+   hanya di halaman ber-blueprint (detail/belajar/template/
+   checkout) dan membuka Kalkulator HPP blueprint yang sedang
+   dibuka. Offset bawahnya mengikuti offset .mentor-fab yang
+   berlaku (termasuk baki banding + CTA harga sticky detail di
+   HP) ditambah tinggi tombol Asisten/Mentor (52px) + jarak
+   10px, jadi tidak pernah menimpa asisten, footer, maupun
+   navigasi bawah. Ruang bawah konten ikut ditambah saat FAB
+   tampil supaya footer tetap terbaca utuh di akhir scroll. */
+.calc-fab {
+  position: fixed; right: 22px; z-index: 65;
+  bottom: calc(80px + var(--twsa-safe-area-inset-bottom, 0px));
+  display: inline-flex; align-items: center; gap: 8px;
+  min-height: 48px; padding: 5px 16px 5px 5px;
+  border-radius: 999px; cursor: pointer; font-family: inherit;
+  color: var(--ink); font-weight: 800; font-size: 13.5px;
+  background: var(--surface);
+  border: 1px solid var(--control-border);
+  box-shadow: var(--shadow-sm), 0 0 0 4px rgba(0, 229, 255, .08);
+}
+.calc-fab:hover { box-shadow: var(--shadow-sm), 0 0 18px rgba(0, 229, 255, .30); }
+.calc-fab-icon {
+  width: 38px; height: 38px; border-radius: 50%;
+  display: grid; place-items: center; flex: 0 0 auto;
+  background: linear-gradient(135deg, var(--accent-2), var(--accent));
+  color: var(--on-accent);
+}
+.has-compare-tray .calc-fab {
+  bottom: calc(212px + var(--twsa-safe-area-inset-bottom, 0px));
+}
+.has-calc-fab .wrap {
+  --wrap-pad-bottom: calc(90px + var(--twsa-safe-area-inset-bottom, 0px));
+}
+.has-calc-fab.has-compare-tray .wrap {
+  --wrap-pad-bottom: calc(226px + var(--twsa-safe-area-inset-bottom, 0px));
+}
+@media (max-width: 900px) {
+  .calc-fab {
+    right: 14px;
+    bottom: calc(78px + 76px + var(--twsa-safe-area-inset-bottom, 0px));
+  }
+  .has-detail-cta .calc-fab {
+    bottom: calc(78px + 146px + var(--twsa-safe-area-inset-bottom, 0px));
+  }
+  .has-compare-tray .calc-fab,
+  .has-detail-cta.has-compare-tray .calc-fab {
+    bottom: calc(78px + 272px + var(--twsa-safe-area-inset-bottom, 0px));
+  }
+  .has-calc-fab .wrap {
+    --wrap-pad-bottom: calc(78px + 146px + var(--twsa-safe-area-inset-bottom, 0px));
+  }
+  .has-calc-fab.has-compare-tray .wrap {
+    --wrap-pad-bottom: calc(78px + 272px + var(--twsa-safe-area-inset-bottom, 0px));
+  }
+}
+
+/* Nilai ringkasan BEP bersatuan panjang (mis. "1 paket hampers
+   hemat/hari") membungkus rapi di HP, tidak kepotong kanan. */
+.calc .result .row b { min-width: 0; overflow-wrap: anywhere; }
+.calc .result .row > span { min-width: 0; }
+
+/* Detail blueprint 3 tab (keputusan pemilik 2026-12-14): kolom
+   kiri paling atas barisan panah kembali 1:1 + tab Ringkasan |
+   Materi | Template, konten kiri menyesuaikan tab; kanan kartu
+   checkout pilihan paket + harga + tombol beli/lanjut belajar,
+   sticky di desktop. HP satu kolom: barisan tab sticky di bawah
+   header, kartu checkout mengalir sesudah konten tab (tidak
+   menimpa konten), bilah CTA harga tetap di atas navigasi bawah
+   dengan offset FAB Kalkulator/Asisten yang sudah ada. */
+.detail-layout {
+  grid-template-columns: minmax(0, 1.6fr) minmax(320px, .82fr);
+  grid-template-areas: "main package";
+  column-gap: 26px;
+  align-items: start;
+}
+.detail-main { grid-area: main; min-width: 0; }
+.detail-package-panel {
+  grid-area: package;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 20px;
+  padding: 18px;
+  box-shadow: var(--shadow-sm);
+  scroll-margin-top: 152px;
+}
+@media (min-width: 1181px) {
+  .detail-package-panel {
+    position: sticky; top: 76px;
+    max-height: calc(100dvh - 92px);
+    overflow-y: auto;
+    scrollbar-width: thin;
+  }
+}
+.detail-tabs-row {
+  position: sticky; top: 72px; z-index: 30;
+  display: flex; align-items: stretch; gap: 10px;
+  margin-top: 0; padding: 8px;
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  box-shadow: var(--shadow-sm);
+}
+.detail-back-btn {
+  flex: 0 0 52px; width: 52px; height: 52px; min-height: 52px;
+  aspect-ratio: 1; padding: 0;
+  display: grid; place-items: center;
+  border-radius: 14px; cursor: pointer; font-family: inherit;
+  background: var(--surface);
+  border: 1px solid var(--back-ink);
+  color: var(--back-ink);
+}
+.detail-back-btn:hover, .detail-back-btn:focus-visible {
+  background: var(--cta); border-color: var(--cta); color: var(--on-cta);
+}
+.detail-back-btn::after {
+  bottom: auto; top: calc(100% + 10px);
+  transform: translate(-50%, -4px);
+}
+.detail-back-btn:hover::after, .detail-back-btn:focus-visible::after {
+  transform: translate(-50%, 0);
+}
+.detail-tabs {
+  flex: 1 1 auto; min-width: 0;
+  display: flex; gap: 4px; padding: 4px;
+}
+.detail-tab {
+  flex: 1 1 0; min-width: 0;
+  padding: 10px 12px;
+  overflow: hidden; text-overflow: ellipsis;
+}
+.detail-panel { margin-top: 18px; min-width: 0; }
+.detail-summary-panel .detail-media { margin-top: 0; }
+.detail-summary-head { margin-top: 16px; }
+.detail-title {
+  font-size: clamp(25px, 3.4vw, 36px);
+  margin: 12px 0 8px;
+}
+.detail-tagline {
+  margin: 0 0 8px;
+  color: var(--ink); font-size: 15.5px; font-weight: 700; line-height: 1.55;
+}
+.detail-panel-head .detail-section-title { margin-top: 12px; }
+.detail-section-title {
+  font-size: clamp(20px, 2.4vw, 26px);
+  font-weight: 800; line-height: 1.2; letter-spacing: -.01em;
+  margin: 0 0 8px; color: var(--ink);
+}
+.detail-fit { margin-top: 22px; }
+.detail-fit-list {
+  margin: 12px 0 0; padding: 6px 16px;
+  background: var(--soft2);
+  border: 1px solid var(--line);
+  border-radius: 16px;
+}
+.detail-fit-row {
+  display: grid; grid-template-columns: minmax(130px, .8fr) minmax(0, 1.6fr);
+  gap: 14px; padding: 10px 0;
+  border-bottom: 1px solid var(--line);
+  font-size: 13.5px; line-height: 1.55;
+}
+.detail-fit-row:last-child { border-bottom: 0; }
+.detail-fit-row dt { color: var(--muted); font-weight: 700; }
+.detail-fit-row dd { margin: 0; color: var(--ink); font-weight: 600; }
+.detail-faq { margin-top: 28px; padding-top: 0; }
+.detail-progress {
+  display: flex; align-items: center; gap: 14px; flex-wrap: wrap;
+  margin-top: 16px; padding: 14px 16px;
+  background: var(--soft2);
+  border: 1px solid var(--line);
+  border-radius: 16px;
+}
+.detail-progress-text {
+  flex: 1 1 240px; min-width: 0;
+  display: grid; gap: 3px;
+  font-size: 13px; color: var(--muted); line-height: 1.5;
+}
+.detail-progress-text b { color: var(--ink); font-size: 14.5px; }
+.detail-progress-bar {
+  display: block; height: 9px; margin-top: 6px;
+  background: var(--soft);
+  border: 1px solid var(--line);
+  border-radius: 999px; overflow: hidden;
+}
+.detail-progress-bar > span {
+  display: block; height: 100%;
+  background: linear-gradient(90deg, var(--accent-2), var(--accent));
+  border-radius: 999px;
+}
+.detail-template-status { margin-top: 16px; }
+.detail-template-actions {
+  display: flex; gap: 10px; flex-wrap: wrap; margin-top: 18px;
+}
+.detail-template-doc {
+  flex-direction: column; align-items: stretch; gap: 10px;
+}
+.detail-template-doc-main {
+  display: flex; align-items: center; gap: 14px;
+  width: 100%; min-height: 44px; padding: 0;
+  background: none; border: 0; cursor: pointer;
+  color: inherit; font: inherit; text-align: left;
+}
+.detail-template-doc-main .grow { flex: 1; min-width: 0; }
+.detail-template-doc-actions {
+  display: flex; gap: 8px; flex-wrap: wrap;
+  padding-left: 52px;
+}
+@media (max-width: 1180px) {
+  .detail-layout {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: "main" "package";
+    row-gap: 24px;
+  }
+  .detail-package-panel { position: static; max-height: none; overflow: visible; }
+  .detail-tabs-row { top: 82px; }
+}
+@media (max-width: 900px) {
+  /* Ujung scroll detail HP: footer harus bisa digulir bersih dari
+     tumpukan navigasi bawah + bilah CTA + Asisten + FAB Kalkulator
+     (FAB berakhir 274px dari bawah), jadi ruang bawah wrap detail
+     lebih besar dari halaman berkalkulator biasa. */
+  .has-detail-cta.has-calc-fab:not(.has-compare-tray) .wrap {
+    --wrap-pad-bottom: calc(78px + 220px + var(--twsa-safe-area-inset-bottom, 0px));
+  }
+  .detail-layout { padding-bottom: 108px; }
+  .detail-tabs-row { top: 68px; gap: 8px; padding: 6px; border-radius: 16px; }
+  .detail-back-btn {
+    flex-basis: 48px; width: 48px; height: 48px; min-height: 48px;
+    border-radius: 13px;
+  }
+  .detail-tab { padding: 9px 6px; font-size: 13px; min-height: 44px; }
+  .detail-panel { margin-top: 14px; }
+  .detail-package-panel { padding: 15px; border-radius: 18px; }
+  .detail-template-doc-actions { padding-left: 48px; }
+}
+@media (max-width: 640px) {
+  .stat-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .detail-fit-row { grid-template-columns: minmax(0, 1fr); gap: 2px; }
+  .detail-progress .btn, .detail-template-actions .btn {
+    flex: 1 1 auto; justify-content: center;
+  }
+  .detail-template-doc-actions { padding-left: 0; }
+  .detail-template-doc-actions .btn { flex: 1 1 auto; justify-content: center; }
+}
+
+/* Perbaikan detail blueprint (keputusan pemilik 2026-12-14):
+   1) Tombol Kembali pink penuh — teks "← Kembali" (.back-link di
+      mode belajar & halaman lain) dan panah kembali di barisan tab
+      detail (.detail-back-btn) sama-sama terisi gradasi magenta CTA
+      dengan teks/ikon putih, bukan lagi teks pink di latar polos.
+   3) Kategori + tempat pindah ke dalam kontainer foto ringkasan:
+      teks polos TANPA kontainer/pil, rata kiri 2 baris (baris 1
+      kategori, baris 2 tempat), sejajar horisontal dengan ikon
+      favorit & bagikan (sama-sama menempel bottom 12px, setinggi
+      ikon 44px), terbaca di atas foto lewat teks putih tebal +
+      bayangan gelap berlapis. Lebar dibatasi supaya tidak menabrak
+      kedua ikon di kanan. */
+.back-link {
+  background: linear-gradient(135deg, var(--cta-2), var(--cta));
+  color: var(--on-cta);
+  padding: 9px 18px; margin-left: 0;
+  font-weight: 800;
+  box-shadow: 0 6px 18px rgba(255, 46, 158, .35);
+}
+.back-link:hover, .back-link:focus-visible {
+  background: linear-gradient(135deg, var(--cta-2), var(--cta));
+  color: var(--on-cta);
+  filter: brightness(1.12);
+}
+.detail-back-btn {
+  background: linear-gradient(135deg, var(--cta-2), var(--cta));
+  border-color: transparent;
+  color: var(--on-cta);
+  box-shadow: 0 6px 18px rgba(255, 46, 158, .35);
+}
+.detail-back-btn:hover, .detail-back-btn:focus-visible {
+  background: linear-gradient(135deg, var(--cta-2), var(--cta));
+  border-color: transparent;
+  color: var(--on-cta);
+  filter: brightness(1.12);
+}
+.detail-media-meta {
+  position: absolute; left: 16px; bottom: 12px; z-index: 1;
+  height: 44px;
+  display: flex; flex-direction: column; justify-content: center;
+  max-width: calc(100% - 144px);
+  text-align: left; pointer-events: none;
+  font-family: "JetBrains Mono", monospace;
+  font-size: clamp(10.5px, 1.35vw, 13px);
+  font-weight: 800; letter-spacing: .07em; line-height: 1.45;
+  text-transform: uppercase; color: #fff;
+  text-shadow:
+    0 1px 2px rgba(0, 0, 0, .95),
+    0 2px 8px rgba(0, 0, 0, .9),
+    0 0 18px rgba(0, 0, 0, .75),
+    0 0 32px rgba(0, 0, 0, .55);
+}
+.detail-media-meta > span { display: block; }
+.detail-summary-head .detail-title { margin-top: 0; }
+/* Judul tab Template lebar penuh kolom konten (keputusan pemilik
+   2026-12-14): lepas text-wrap: balance global h1–h6 yang membuat
+   judul membungkus sempit separuh kolom di kiri; baris pertama
+   sekarang memenuhi lebar kolom seperti paragraf di bawahnya,
+   desktop maupun HP. */
+.detail-template-head .detail-section-title {
+  margin-top: 0;
+  width: 100%; max-width: none;
+  text-wrap: wrap;
+}
+@media (max-width: 640px) {
+  .detail-media-meta {
+    left: 12px;
+    max-width: calc(100% - 132px);
+    font-size: 10.5px; letter-spacing: .04em;
+  }
+}
+
+/* Hero beranda mobile (keputusan pemilik 2026-12-14): posisi
+   kotak cari dan kartu ilustrasi/Blueprint Saya ditukar — kartu
+   di atas kotak cari. Kolom teks dilepas jadi item grid hero
+   (display: contents) supaya urutannya bisa diatur: badge,
+   judul, deskripsi, kartu Blueprint Saya, baru kotak cari.
+   Desktop (>900px) tidak berubah: teks + cari di kiri, kartu
+   di kanan. */
+@media (max-width: 900px) {
+  .hero { gap: 16px; }
+  .hero > .hero-copy { display: contents; }
+  .hero-copy > .eyebrow { order: 1; }
+  .hero-copy > h1.big { order: 2; }
+  .hero-copy > .lead { order: 3; }
+  .hero > .mock { order: 4; }
+  .hero-copy > .searchbar { order: 5; margin-top: 0; }
+}
+
+/* Tombol melayang mobile bulat 1:1 (keputusan pemilik
+   2026-12-14): Kalkulator dan Asisten/Mentor di HP jadi lingkaran
+   ikon saja tanpa label teks (label aksesibel aria-label tetap
+   di tombolnya), bertumpuk rapi di kanan — Asisten di bawah,
+   Kalkulator tepat di atasnya — dengan offset yang tetap bersih
+   dari CTA Checkout sticky detail dan navigasi bawah. Desktop
+   (>900px) tetap pil berlabel seperti sebelumnya. Tinggi tombol
+   naik 52/48px jadi 56px, jadi offset Kalkulator dan ruang
+   bawah konten digeser mengikuti. */
+@media (max-width: 900px) {
+  .mentor-fab, .calc-fab {
+    right: 14px;
+    width: 56px; height: 56px; min-height: 56px;
+    aspect-ratio: 1; border-radius: 50%;
+    padding: 0; gap: 0; justify-content: center;
+  }
+  .mentor-fab-label, .calc-fab-label { display: none; }
+  .mentor-fab img { width: 44px; height: 44px; }
+  .calc-fab-icon { width: 42px; height: 42px; }
+  /* Sisa kuota jadi lencana kecil di pojok lingkaran Asisten. */
+  .mentor-fab-quota {
+    position: absolute; top: -4px; right: -4px;
+    min-width: 22px; height: 22px; padding: 0 5px;
+    font-size: 11px;
+    border: 2px solid var(--bg);
+  }
+  /* Tumpukan: Kalkulator 10px di atas Asisten (56px) pada semua
+     keadaan offset Asisten (biasa / CTA detail / baki banding). */
+  .calc-fab {
+    bottom: calc(78px + 80px + var(--twsa-safe-area-inset-bottom, 0px));
+  }
+  .has-detail-cta .calc-fab {
+    bottom: calc(78px + 150px + var(--twsa-safe-area-inset-bottom, 0px));
+  }
+  .has-compare-tray .calc-fab,
+  .has-detail-cta.has-compare-tray .calc-fab {
+    bottom: calc(78px + 276px + var(--twsa-safe-area-inset-bottom, 0px));
+  }
+  .has-calc-fab .wrap {
+    --wrap-pad-bottom: calc(78px + 158px + var(--twsa-safe-area-inset-bottom, 0px));
+  }
+  .has-calc-fab.has-compare-tray .wrap {
+    --wrap-pad-bottom: calc(78px + 284px + var(--twsa-safe-area-inset-bottom, 0px));
+  }
+  .has-detail-cta.has-calc-fab:not(.has-compare-tray) .wrap {
+    --wrap-pad-bottom: calc(78px + 232px + var(--twsa-safe-area-inset-bottom, 0px));
+  }
+}
+
+/* Daftar bab halaman belajar jadi menu FAB di HP/tablet (keputusan
+   pemilik 2026-12-14): saat layout belajar satu kolom (≤1180px,
+   breakpoint yang sama dengan runtuhnya sidebar), daftar bab tidak
+   lagi menumpuk memenuhi layar di atas materi — jadi tombol FAB
+   melayang kanan atas tepat di bawah header, klik membuka daftar
+   bab yang sama (gembok/progress bab tetap) sebagai panel/drawer
+   rapi, pilih bab menutup panel dan membuka bab itu. Desktop
+   (>1180px) tidak berubah: daftar bab tetap di sidebar kiri,
+   tombol Kembali pink + progress tetap di kartu atas materi, dan
+   FAB Kalkulator/Asisten bulat kanan bawah tidak tertimpa —
+   backdrop panel sengaja di bawah keduanya (z 64 < 65) dan panel
+   berhenti di atas tumpukan FAB bawah itu. */
+.chapter-fab, .chapter-drawer-backdrop, .chapter-drawer-head,
+.learn-template-mobile { display: none; }
+@media (max-width: 1180px) {
+  .chapter-fab {
+    position: fixed;
+    top: calc(74px + var(--twsa-safe-area-inset-top, 0px));
+    right: 24px; z-index: 67;
+    display: inline-flex; align-items: center; gap: 8px;
+    min-height: 48px; padding: 6px 8px 6px 15px;
+    border-radius: 999px; cursor: pointer; font-family: inherit;
+    color: var(--on-accent); font-weight: 800; font-size: 13.5px;
+    background: linear-gradient(135deg, var(--accent-2), var(--accent));
+    border: 1px solid rgba(0, 229, 255, .55);
+    box-shadow: 0 14px 34px rgba(0, 169, 206, .38), 0 0 0 4px rgba(0, 229, 255, .10);
+  }
+  .chapter-fab:hover { box-shadow: 0 16px 40px rgba(0, 169, 206, .48), 0 0 22px rgba(0, 229, 255, .35); }
+  .chapter-fab:active { transform: scale(.97); }
+  .chapter-fab-count {
+    min-width: 30px; height: 26px; padding: 0 8px; border-radius: 999px;
+    display: inline-grid; place-items: center;
+    background: rgba(255, 255, 255, .55); color: var(--on-accent);
+    font-size: 12px; font-weight: 800; line-height: 1;
+  }
+  .chapter-drawer-backdrop {
+    display: block; position: fixed; inset: 0; z-index: 64;
+    background: rgba(4, 4, 20, .45);
+    -webkit-backdrop-filter: blur(2px); backdrop-filter: blur(2px);
+    animation: chapter-drawer-fade .18s ease;
+  }
+  /* Daftar bab tertutup di HP: materi langsung tampil sesudah kartu
+     Kembali/judul/progress. Terbuka: panel melayang di bawah FAB,
+     berhenti di atas FAB Kalkulator/Asisten kanan bawah. */
+  .side-nav { display: none; }
+  .side-nav.open {
+    display: grid; gap: 4px;
+    position: fixed;
+    top: calc(132px + var(--twsa-safe-area-inset-top, 0px));
+    right: 24px; z-index: 68;
+    width: min(380px, calc(100vw - 28px));
+    max-height: max(220px, calc(100dvh - 356px - var(--twsa-safe-area-inset-bottom, 0px)));
+    overflow-y: auto; overscroll-behavior: contain;
+    margin: 0; padding: 0 12px 12px;
+    background: var(--surface); color: var(--ink);
+    border: 1px solid var(--border); border-radius: 22px;
+    box-shadow: var(--shadow);
+    animation: chapter-drawer-in .2s ease;
+  }
+  [data-theme="dark"] .side-nav.open {
+    border-color: rgba(185, 190, 224, .18);
+    box-shadow: 0 24px 60px rgba(0, 0, 0, .65), 0 0 28px rgba(0, 229, 255, .07);
+  }
+  .chapter-drawer-head {
+    position: sticky; top: 0; z-index: 1;
+    display: flex; align-items: center; gap: 12px;
+    padding: 14px 6px 10px;
+    background: var(--surface);
+    border-bottom: 1px solid var(--line);
+  }
+  .chapter-drawer-head .grow { flex: 1; min-width: 0; }
+  .chapter-drawer-head b { display: block; font-weight: 800; font-size: 15px; line-height: 1.3; }
+  .chapter-drawer-head span { display: block; font-size: 12px; color: var(--muted); line-height: 1.5; }
+  .chapter-drawer-close {
+    flex: 0 0 auto; width: 40px; height: 40px; min-height: 40px;
+    border-radius: 50%; border: 1px solid var(--line);
+    background: var(--soft2); color: var(--ink);
+    font-size: 20px; line-height: 1; cursor: pointer; font-family: inherit;
+    display: grid; place-items: center;
+  }
+  .side-nav.open > button { min-height: 48px; padding: 10px 12px; }
+  /* Kartu Template SOP pindah ke sesudah materi di HP/tablet. */
+  .learn-template-side { display: none; }
+  .learn-template-mobile { display: flex; }
+}
+@media (max-width: 900px) {
+  .chapter-fab { right: 14px; }
+  .side-nav.open { right: 14px; }
+}
+@keyframes chapter-drawer-in {
+  from { opacity: 0; transform: translateY(-8px) scale(.98); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes chapter-drawer-fade { from { opacity: 0; } to { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) {
+  .chapter-fab, .chapter-drawer-backdrop, .side-nav.open { animation: none; transition: none; }
+  .chapter-fab:active { transform: none; }
+}
+
+/* Kartu pilihan katalog swipe horizontal di HP (keputusan pemilik
+   2026-12-14): desktop/tablet tetap grid 3 kolom persis seperti
+   sebelumnya dan indikator titiknya disembunyikan; di HP (≤640px,
+   breakpoint kartu kecil katalog yang sama) tiga kartu pilihan
+   jadi deretan geser kiri–kanan di dalam kontainernya sendiri —
+   satu kartu dominan ±86% lebar layar, kartu berikutnya mengintip
+   di tepi kanan sebagai petunjuk bisa digeser, snap rapi per
+   kartu (scroll-snap), scrollbar disembunyikan, dan halaman
+   tidak ikut overflow ke samping karena gesernya terkurung
+   overflow-x kontainer ini (overscroll tidak merambat ke
+   halaman). Spacer ::after di ujung deretan memberi ruang supaya
+   kartu terakhir bisa snap rata kiri sama seperti kartu pertama
+   (tanpa spacer posisi snap-nya di luar jangkauan scroll).
+   Karena kartunya kini lebar, ukuran isi kartu pilihan dikembalikan
+   ke ukuran nyaman (judul/isi paket/trio ikon foto), tidak lagi
+   ukuran rapat kartu 2 kolom grid katalog di bawahnya. */
+.catalog-picks-dots { display: none; }
+@media (max-width: 640px) {
+  .catalog-picks { margin-top: 20px; }
+  .catalog-picks-grid {
+    --pick-w: clamp(240px, 86%, 400px);
+    display: flex;
+    gap: 12px;
+    margin-top: 0;
+    padding: 6px 4px 12px;
+    overflow-x: auto;
+    overflow-y: hidden;
+    overscroll-behavior-x: contain;
+    scroll-snap-type: x mandatory;
+    scroll-behavior: smooth;
+    scrollbar-width: none;
+    -webkit-overflow-scrolling: touch;
+  }
+  .catalog-picks-grid::-webkit-scrollbar { display: none; }
+  .catalog-picks-grid > .card {
+    flex: 0 0 var(--pick-w);
+    scroll-snap-align: start;
+    scroll-snap-stop: always;
+    padding: 10px;
+    border-radius: 18px;
+  }
+  .catalog-picks-grid::after {
+    content: "";
+    flex: 0 0 calc(100% - var(--pick-w) - 12px);
+  }
+  .catalog-picks-grid > .card:hover { transform: none; }
+  .catalog-picks-grid .card-img { border-radius: 13px; }
+  .catalog-picks-grid .card-badge,
+  .catalog-picks-grid .card-status-badge {
+    font-size: 11px; padding: 4px 10px; letter-spacing: .05em;
+  }
+  .catalog-picks-grid .card-badge { left: 10px; top: 10px; }
+  .catalog-picks-grid .card-status-badge {
+    right: 10px; top: 10px; max-width: calc(100% - 20px);
+  }
+  .catalog-picks-grid .card-compare,
+  .catalog-picks-grid .card-favorite,
+  .catalog-picks-grid .card-share {
+    width: 42px; height: 42px; border-radius: 13px; bottom: 10px;
+  }
+  .catalog-picks-grid .card-compare { right: 114px; }
+  .catalog-picks-grid .card-favorite { right: 62px; }
+  .catalog-picks-grid .card-share { right: 10px; }
+  .catalog-picks-grid .card h4 {
+    margin: 10px 3px 8px; font-size: 18px; line-height: 1.22;
+  }
+  .catalog-picks-grid .card-contents {
+    padding: 3px 12px; border-radius: 13px;
+  }
+  .catalog-picks-grid .card-contents li {
+    gap: 8px; padding: 7px 0;
+    font-size: 13px; letter-spacing: normal;
+  }
+  .catalog-picks-grid .card-contents small {
+    font-size: 12px; letter-spacing: normal;
+  }
+  /* Indikator posisi: titik pil di tengah bawah deretan, yang
+     aktif memanjang magenta; ketuk titik melompat ke kartu itu
+     (goToPick di App.tsx). Area ketuknya tetap lega walau
+     titiknya kecil. */
+  .catalog-picks-dots {
+    display: flex; justify-content: center; align-items: center;
+    gap: 2px; margin-top: -4px;
+  }
+  .catalog-picks-dot {
+    min-width: 34px; min-height: 30px;
+    display: grid; place-items: center;
+    padding: 0; border: 0; border-radius: 999px;
+    background: transparent; cursor: pointer; font-family: inherit;
+  }
+  .catalog-picks-dot > span {
+    display: block; width: 8px; height: 8px; border-radius: 999px;
+    background: var(--muted); opacity: .35;
+    transition: width .2s ease, opacity .2s ease, background .2s ease;
+  }
+  .catalog-picks-dot.on > span {
+    width: 24px; opacity: 1;
+    background: linear-gradient(90deg, var(--cta-2), var(--cta));
+  }
+  .catalog-picks + .catalog-toolbar { margin-top: 12px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .catalog-picks-grid { scroll-behavior: auto; }
+  .catalog-picks-dot > span { transition: none; }
+}
+
+/* Modal Asisten/Mentor memenuhi area konten di HP (keputusan
+   pemilik 2026-12-14): panel tidak lagi bottom-sheet pendek —
+   di ≤900px panel meregang dari tepi atas area konten sampai
+   tepat di atas navigasi bawah tetap (±78px), selebar layar
+   dengan margin tepi 8px, sehingga isi chat dapat ruang
+   maksimal. Kepala panel, chip konteks, kotak ketik, dan
+   catatan privasi terpaku (flex none); hanya area chat di
+   tengah yang menggulir. Tombol tutup diperbesar dan diberi
+   aksen pink supaya jelas. Desktop (>900px) tidak berubah:
+   tetap panel kanan 440px. */
+@media (max-width: 900px) {
+  .mentor-panel {
+    top: calc(8px + var(--twsa-safe-area-inset-top, 0px));
+    left: 8px; right: 8px;
+    bottom: calc(86px + var(--twsa-safe-area-inset-bottom, 0px));
+    width: auto;
+    height: auto;
+    max-height: none;
+    border-radius: 22px;
+  }
+  .mentor-head, .mentor-context, .mentor-form, .mentor-privacy {
+    flex: 0 0 auto;
+  }
+  .mentor-scroll {
+    flex: 1 1 auto;
+    min-height: 0;
+    overscroll-behavior: contain;
+  }
+  .mentor-close {
+    width: 48px; height: 48px;
+    font-size: 22px; font-weight: 700;
+    border: 1.5px solid var(--cta-2);
+    color: var(--cta);
+    background: var(--surface);
+    box-shadow: 0 4px 14px rgba(233, 30, 140, .22);
+  }
+}
+
+/* Ringkasan anti-bounce (port React 2026-12-16): satu CTA preview
+   gratis tanpa daftar di bawah judul; di HP urutan visual
+   judul -> foto -> CTA -> deskripsi ringkas -> angka -> isi.
+   Desktop urutan Astro tetap (foto -> judul -> CTA -> deskripsi),
+   deskripsi tampil penuh. */
+.detail-preview-cta-wrap { margin-top: 14px; }
+.detail-preview-cta {
+  min-height: 48px; padding: 13px 24px;
+  font-size: 15.5px; font-weight: 800;
+  display: inline-flex; align-items: center; justify-content: center;
+  text-decoration: none;
+}
+.detail-preview-cta-note {
+  margin: 8px 2px 0; color: var(--muted);
+  font-size: 13.5px; line-height: 1.55;
+}
+.detail-lead { margin-top: 14px; }
+.detail-lead-toggle { display: none; }
+@media (max-width: 900px) {
+  .detail-intro { display: flex; flex-direction: column; }
+  .detail-intro > .detail-summary-head { order: 1; margin-top: 0; }
+  .detail-intro > .detail-media { order: 2; margin-top: 14px; }
+  .detail-intro > .detail-preview-cta-wrap { order: 3; margin-top: 14px; }
+  .detail-intro > .detail-lead { order: 4; margin-top: 14px; }
+  .detail-intro > .detail-lead-toggle { order: 5; }
+  .detail-intro > .stat-grid { order: 6; }
+  .detail-intro > .detail-fit { order: 7; }
+  .detail-intro > .detail-contents { order: 8; }
+  .detail-intro > .detail-faq { order: 9; }
+  .detail-preview-cta { width: 100%; padding-right: 72px; }
+  .detail-preview-cta-note { text-align: center; }
+  .detail-lead:not(.open) {
+    display: -webkit-box; -webkit-line-clamp: 4;
+    -webkit-box-orient: vertical; overflow: hidden;
+  }
+  .detail-lead-toggle {
+    display: inline-flex; align-self: flex-start; margin-top: 6px;
+    padding: 8px 2px; border: 0; background: none; font: inherit;
+    font-size: 13.5px; font-weight: 800; color: var(--cta);
+    cursor: pointer; min-height: 40px; align-items: center;
+  }
+}
+
+/* Ringkasan checkout anti-bounce (2026-12-16): baris ringkasan
+   selalu terpasang dengan tinggi sama sejak data dimuat sampai
+   nominal/kode unik/total terisi — tidak ada baris muncul-hilang
+   yang menggeser tombol bayar. Angka tabular supaya lebar nominal
+   tidak berubah-ubah, placeholder skeleton setinggi teks aslinya. */
+.summary-stable .summary-row {
+  min-height: 45px; align-items: center;
+  font-variant-numeric: tabular-nums;
+}
+.summary-stable .summary-row b {
+  font-variant-numeric: tabular-nums;
+}
+.summary-stable .summary-row b.summary-price { white-space: nowrap; }
+.summary-stable .summary-title {
+  min-height: 24px; margin: 2px 0 8px;
+  font-weight: 800; color: var(--ink); font-size: 15px;
+}
+.summary-skeleton {
+  display: inline-block; height: 14px; min-width: 92px;
+  border-radius: 999px; vertical-align: middle;
+  background: linear-gradient(90deg, var(--soft2), var(--soft), var(--soft2));
+  background-size: 200% 100%;
+  animation: summary-skeleton-slide 1.2s ease-in-out infinite;
+}
+.summary-skeleton-wide { min-width: 150px; }
+@keyframes summary-skeleton-slide {
+  from { background-position: 120% 0; }
+  to { background-position: -80% 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .summary-skeleton { animation: none; }
+}
+/* Detail metode bayar: ruang QR/rekening dipesan sejak awal,
+   panel tidak melompat saat data pembayaran selesai dimuat. */
+.pay-detail { min-height: 132px; }
+.pay-detail .pay-qr { aspect-ratio: 1; object-fit: contain; }
+.checkout-submit-stable { min-height: 52px; }
+
+/* Unggulan beranda 4 kartu (keputusan pemilik 2026-12-16):
+   desktop 4 sejajar; tablet/HP 2x2 supaya kartu tidak sempit.
+   Kartu katalog menyusul 4 kolom (keputusan pemilik 2026-12-16):
+   grid utama (#catalog-grid) + kartu pilihan (.catalog-picks-grid,
+   di HP tetap deretan geser scroll-snap di atas). */
+.featured-grid,
+#catalog-grid,
+.catalog-picks-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+@media (max-width: 1024px) {
+  .featured-grid,
+  #catalog-grid,
+  .catalog-picks-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+
+/* ===== Dashboard Blueprint Saya (port layout ruang 2026-12-16) =====
+   Hero gradasi + panel Tier bulan ini kanan, kode referral bawah
+   sapaan, tab Blueprint Saya/Favorit/Referral & Fee, kartu grid
+   2 kolom padat, panel referral kompak. Aturan di-scope .mine-dash
+   dan ditaruh di akhir supaya menang atas gaya dasar di atas. */
+/* ===== Rombak dashboard Blueprint Saya: cakep & padat =====
+   Satu panel hero (sapaan + akun + ringkasan stat), tab berikon,
+   kartu pesanan rapat, panel referral ringkas. Semua aturan
+   di-scope .mine-dash supaya halaman lain tidak ikut berubah;
+   dipakai dashboard asli Blueprint Saya (island mine.tsx). */
+.mine-dash{padding-top:18px}
+.mine-dash .dash-hero{
+  padding:16px 20px 14px;border:1px solid var(--line);border-radius:22px;
+  background:linear-gradient(120deg,var(--soft),var(--warn) 130%),var(--surface);
+  box-shadow:var(--shadow-sm);
+}
+.mine-dash .dash-hero-top{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.mine-dash .dash-hero .eyebrow{padding:3px 10px;font-size:10.5px}
+.mine-dash .dash-hero .mine-head{margin-top:14px;padding-bottom:0;border-bottom:0;gap:14px;flex-wrap:nowrap}
+.mine-dash .dash-hero .account-avatar{width:54px;height:54px;font-size:20px;border-radius:18px}
+.mine-dash .dash-greet{margin:0;font-size:clamp(22px,2.6vw,28px);font-weight:800;line-height:1.15;letter-spacing:-.02em}
+.mine-dash .dash-account{margin:4px 0 0;color:var(--muted);font-size:12.5px;line-height:1.5;overflow-wrap:anywhere}
+.mine-dash .dash-account b{color:var(--ink)}
+.mine-dash .dash-account .dash-ref-code{font-family:"JetBrains Mono",ui-monospace,monospace;font-size:11.5px;font-weight:700;color:var(--accent-ink)}
+.mine-dash .dash-hero .lead{margin:8px 0 0;max-width:none;font-size:13.5px;line-height:1.6;color:var(--muted)}
+/* Ringkasan hero ringkas: satu statistik saja (jumlah blueprint),
+   sebaris angka + label. Keluar tidak di hero — tombol cerdas
+   Daftar/Masuk di header yang berubah jadi Keluar di dashboard. */
+.mine-dash .dash-hero .mine-summary{
+  display:flex;align-items:center;margin-top:12px;padding:11px 0 0;
+  background:none;border:0;border-top:1px solid var(--line);border-radius:0;box-shadow:none;
+}
+.mine-dash .dash-hero .mine-stat{
+  flex-direction:row;align-items:baseline;justify-content:flex-start;gap:8px;
+  padding:0;background:none;border:0;border-radius:0;box-shadow:none;
+}
+.mine-dash .dash-hero .mine-stat b{order:1;font-size:23px;line-height:1.15;color:var(--accent-ink);letter-spacing:-.01em;white-space:nowrap}
+.mine-dash .dash-hero .mine-stat span{order:2;font-size:12.5px;font-weight:600;line-height:1.4;color:var(--muted)}
+.mine-dash .mine-layout{grid-template-columns:248px minmax(0,1fr);gap:14px;margin-top:14px}
+.mine-dash .mine-rail{gap:12px}
+.mine-dash .mine-tabs{padding:6px;border-radius:18px}
+.mine-dash .mine-tab{gap:10px;min-height:46px;padding:9px 12px;font-size:13.5px}
+.mine-dash .mine-tab-icon{width:18px;height:18px;color:var(--accent-ink)}
+.mine-dash .mine-tab.on .mine-tab-icon{color:var(--on-accent)}
+.mine-dash .mine-rec-section{padding:14px;border-radius:18px}
+.mine-dash .mine-rec-head{margin-bottom:10px}
+.mine-dash .mine-rec-head h4{font-size:14.5px}
+.mine-dash .mine-rec-head p{margin-top:2px;font-size:12px;line-height:1.5}
+.mine-dash .dash-rec{gap:9px}
+.mine-dash .dash-rec .thumb{width:52px;height:52px;border-radius:13px}
+.mine-dash .dash-rec .dash-head h4{font-size:15px}
+.mine-dash .dash-rec .dash-tagline{font-size:12.5px;line-height:1.55}
+.mine-dash .mine-grid{gap:12px}
+.mine-dash .mine-main .dash-card{padding:14px 16px;border-radius:20px;gap:10px;transition:border-color .15s ease,box-shadow .15s ease}
+@media(hover:hover){.mine-dash .mine-main .dash-card:hover{border-color:var(--card-line-hover);box-shadow:var(--shadow-sm)}}
+.mine-dash .mine-main .dash-head{column-gap:13px;row-gap:5px}
+.mine-dash .mine-main .dash-card .thumb{width:76px;height:76px;border-radius:16px}
+.mine-dash .mine-main .dash-head h4{font-size:17px;line-height:1.25}
+.mine-dash .dash-chip{padding:3px 9px;font-size:10.5px}
+.mine-dash .dash-meta{align-items:center;gap:12px;padding:9px 0;border:0;border-top:1px solid var(--line);border-bottom:1px solid var(--line);border-radius:0;background:none}
+.mine-dash .dash-pkg{font-size:13px;line-height:1.4;color:var(--muted)}
+.mine-dash .dash-price{font-size:17px}
+.mine-dash .dash-progress-row{font-size:12px}
+.mine-dash .dash-progress-row b{color:var(--accent-ink);font-size:13px}
+.mine-dash .dash-card .bar{height:7px;margin-top:6px}
+.mine-dash .dash-status{font-size:12px;line-height:1.5}
+.mine-dash .dash-order{font-family:"JetBrains Mono",ui-monospace,monospace;font-size:10.5px}
+.mine-dash .fav-meta{font-size:12px;gap:6px 10px;margin-left:89px}
+.mine-dash .mine-main .dash-actions{display:grid;grid-template-columns:1.25fr 1fr 1fr;gap:8px;margin-top:2px}
+.mine-dash .mine-main .dash-actions .btn{width:100%;min-height:42px;padding:9px 12px;font-size:13px;white-space:normal}
+.mine-dash .mine-main .dash-actions .dash-primary{grid-column:auto}
+.mine-dash .mine-main .dash-actions:has(>.btn:only-child){grid-template-columns:minmax(0,1fr)}
+.mine-dash .mine-main .dash-actions:has(.btn-smart.solo){grid-template-columns:1fr 1fr}
+.mine-dash .ref-card{padding:18px;border-radius:20px}
+.mine-dash .ref-head{gap:10px}
+.mine-dash .ref-head-icon{width:40px;height:40px;border-radius:12px}
+.mine-dash .ref-head h4{font-size:18px}
+.mine-dash .ref-lead{margin-top:9px;font-size:13px;line-height:1.6}
+.mine-dash .ref-code-row{margin-top:12px;padding:11px 14px;border-radius:14px}
+.mine-dash .ref-code{font-size:18px}
+.mine-dash .ref-tiers{gap:8px;margin-top:12px}
+.mine-dash .ref-tier{padding:10px 12px;border-radius:14px}
+.mine-dash .ref-tier-pct{font-size:21px}
+.mine-dash .ref-progress{margin-top:12px}
+.mine-dash .ref-fee-hero{margin-top:12px;padding:13px 14px;border-radius:14px}
+.mine-dash .ref-fee-value{font-size:clamp(25px,4.5vw,31px)}
+.mine-dash .ref-stats{gap:8px;margin-top:12px}
+.mine-dash .ref-stat{padding:10px 12px;border-radius:14px}
+.mine-dash .ref-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
+.mine-dash .ref-actions .btn{min-height:42px;padding:9px 16px;font-size:13px}
+.mine-dash .ref-note{margin-top:10px;font-size:12px;line-height:1.55}
+@media(max-width:820px){
+  .mine-dash{padding-top:14px}
+  .mine-dash .dash-hero{padding:15px 16px 14px;border-radius:20px}
+  .mine-dash .dash-hero .mine-head{margin-top:12px;gap:12px}
+  .mine-dash .dash-hero .account-avatar{width:46px;height:46px;font-size:17px;border-radius:15px}
+  .mine-dash .dash-greet{font-size:19px}
+  .mine-dash .dash-account{font-size:12px}
+  .mine-dash .fav-meta{margin-left:73px}
+  .mine-dash .dash-hero .lead{font-size:13px}
+  .mine-dash .dash-hero .mine-summary{margin-top:11px;padding-top:10px}
+  .mine-dash .dash-hero .mine-stat{padding:0}
+  .mine-dash .dash-hero .mine-stat b{font-size:19px}
+  .mine-dash .dash-hero .mine-stat span{font-size:11.5px;line-height:1.35}
+  .mine-dash .mine-layout{gap:12px;margin-top:12px}
+  .mine-dash .mine-tabs{order:1;width:100%;grid-template-columns:repeat(3,minmax(0,1fr));border-radius:16px}
+  .mine-dash .mine-tab{position:relative;flex-direction:column;justify-content:center;gap:3px;min-height:54px;padding:7px 4px;border-radius:12px;font-size:11.5px;text-align:center}
+  .mine-dash .mine-tab-icon{width:17px;height:17px}
+  .mine-dash .mine-tab-label{white-space:nowrap}
+  .mine-dash .mine-tab-count{position:absolute;top:5px;right:5px;margin-left:0;min-width:20px;padding:0 5px;font-size:10.5px;line-height:1.5}
+  .mine-dash .mine-main{order:2}
+  .mine-dash .mine-rec-section{order:3}
+  .mine-dash .mine-main .dash-card{padding:13px 14px}
+  .mine-dash .mine-main .dash-card .thumb{width:60px;height:60px;border-radius:14px}
+  .mine-dash .mine-main .dash-head h4{font-size:16px}
+  .mine-dash .mine-main .dash-actions{grid-template-columns:1fr 1fr}
+  .mine-dash .mine-main .dash-actions .dash-primary{grid-column:1 / -1}
+  .mine-dash .mine-main .dash-actions:has(.btn-smart.solo) .dash-primary{grid-column:auto}
+  .mine-dash .mine-main .dash-actions .btn{min-height:44px;padding:8px 10px;font-size:12.5px}
+  .mine-dash .ref-card{padding:15px 14px}
+  .mine-dash .ref-tier-badge{margin-left:0}
+}
+@media(prefers-reduced-motion:reduce){
+  .mine-dash .mine-main .dash-card{transition:none}
+}
+
+/* Kartu blueprint/pesanan dashboard lebih padat lagi (permintaan
+   pengguna sesudah rombak): hanya kartu di panel Blueprint Saya,
+   bagian dashboard lain tidak berubah. Foto mengecil, gap dan
+   padding vertikal dipangkas, baris paket+harga tanpa sekat,
+   aksi menempel di dasar kartu supaya tidak ada ruang kosong
+   saat kartu sebelahnya lebih tinggi. */
+.mine-dash .mine-main :is([data-mine-panel="blueprint"],[data-mine-panel="favorit"]) .mine-grid{gap:10px}
+.mine-dash .mine-main :is([data-mine-panel="blueprint"],[data-mine-panel="favorit"]) .dash-card{padding:12px 14px;gap:8px;border-radius:18px}
+.mine-dash .mine-main :is([data-mine-panel="blueprint"],[data-mine-panel="favorit"]) .dash-head{column-gap:11px;row-gap:3px}
+.mine-dash .mine-main :is([data-mine-panel="blueprint"],[data-mine-panel="favorit"]) .dash-card .thumb{width:60px;height:60px;border-radius:14px}
+.mine-dash .mine-main :is([data-mine-panel="blueprint"],[data-mine-panel="favorit"]) .dash-head h4{font-size:16px;line-height:1.22}
+.mine-dash .mine-main :is([data-mine-panel="blueprint"],[data-mine-panel="favorit"]) .dash-chip{padding:2px 8px;font-size:10px;line-height:1.4}
+.mine-dash .mine-main :is([data-mine-panel="blueprint"],[data-mine-panel="favorit"]) .dash-meta{gap:10px;padding:1px 0 0;border:0}
+.mine-dash .mine-main :is([data-mine-panel="blueprint"],[data-mine-panel="favorit"]) .dash-pkg{font-size:12.5px;line-height:1.35}
+.mine-dash .mine-main :is([data-mine-panel="blueprint"],[data-mine-panel="favorit"]) .dash-price{font-size:16px;line-height:1.2}
+.mine-dash .mine-main :is([data-mine-panel="blueprint"],[data-mine-panel="favorit"]) .dash-progress-row{font-size:11.5px;line-height:1.4}
+.mine-dash .mine-main :is([data-mine-panel="blueprint"],[data-mine-panel="favorit"]) .dash-progress-row b{font-size:12.5px}
+.mine-dash .mine-main :is([data-mine-panel="blueprint"],[data-mine-panel="favorit"]) .dash-card .bar{height:6px;margin-top:4px}
+.mine-dash .mine-main :is([data-mine-panel="blueprint"],[data-mine-panel="favorit"]) .dash-status{font-size:11.5px;line-height:1.45;gap:3px 7px}
+.mine-dash .mine-main :is([data-mine-panel="blueprint"],[data-mine-panel="favorit"]) .dash-actions{gap:7px;margin-top:auto;padding-top:2px}
+.mine-dash .mine-main :is([data-mine-panel="blueprint"],[data-mine-panel="favorit"]) .dash-actions .btn{min-height:40px;padding:7px 10px;font-size:12.5px;line-height:1.3}
+@media(max-width:820px){
+  .mine-dash .mine-main :is([data-mine-panel="blueprint"],[data-mine-panel="favorit"]) .mine-grid{gap:9px}
+  .mine-dash .mine-main :is([data-mine-panel="blueprint"],[data-mine-panel="favorit"]) .dash-card{padding:11px 12px;gap:7px}
+  .mine-dash .mine-main :is([data-mine-panel="blueprint"],[data-mine-panel="favorit"]) .dash-head{column-gap:10px}
+  .mine-dash .mine-main :is([data-mine-panel="blueprint"],[data-mine-panel="favorit"]) .dash-card .thumb{width:52px;height:52px;border-radius:13px}
+  .mine-dash .mine-main :is([data-mine-panel="blueprint"],[data-mine-panel="favorit"]) .dash-head h4{font-size:15.5px}
+  .mine-dash .mine-main :is([data-mine-panel="blueprint"],[data-mine-panel="favorit"]) .dash-actions .btn{min-height:44px;padding:8px 9px;font-size:12.5px}
+}
+
+/* Kartu blueprint/pesanan dashboard disusun grid 2 kolom
+   (konsep kartu tetap, hanya susunannya): dua kartu sejajar
+   dengan tinggi sebaris sama rata (stretch) dan gap konsisten,
+   aksi tetap menempel di dasar kartu. Karena kartu jadi
+   separuh lebar, tombol utama selebar kartu dan dua tombol
+   lain berbagi baris di bawahnya; teks bab progress dibiarkan
+   membungkus, bukan terpotong ellipsis. Di HP grid tetap
+   2 kolom dengan isi dipadatkan (foto/judul mengecil, chip
+   boleh membungkus, paket di atas harga, tombol bertumpuk
+   selebar kartu), dan hanya turun ke 1 kolom di layar
+   terkecil (<=380px) supaya tidak sempit/kepotong. */
+.mine-dash .mine-main :is([data-mine-panel="blueprint"],[data-mine-panel="favorit"]) .mine-grid{
+  grid-template-columns:repeat(2,minmax(0,1fr));
+  gap:12px;
+  align-items:stretch;
+}
+.mine-dash .mine-main :is([data-mine-panel="blueprint"],[data-mine-panel="favorit"]) .dash-progress-row span{
+  white-space:normal;
+  overflow:visible;
+  text-overflow:clip;
+}
+.mine-dash .mine-main :is([data-mine-panel="blueprint"],[data-mine-panel="favorit"]) .dash-actions{
+  grid-template-columns:1fr 1fr;
+}
+.mine-dash .mine-main :is([data-mine-panel="blueprint"],[data-mine-panel="favorit"]) .dash-actions .dash-primary{
+  grid-column:1 / -1;
+}
+/* Kartu 2 tombol (tanpa template) ikut pola yang sama, bukan
+   aturan lama yang membagi tombol utama jadi separuh lebar. */
+.mine-dash .mine-main :is([data-mine-panel="blueprint"],[data-mine-panel="favorit"]) .dash-actions:has(.btn-smart.solo){
+  grid-template-columns:1fr 1fr;
+}
+.mine-dash .mine-main :is([data-mine-panel="blueprint"],[data-mine-panel="favorit"]) .dash-actions:has(.btn-smart.solo) .dash-primary{
+  grid-column:1 / -1;
+}
+@media(max-width:820px){
+  .mine-dash .mine-main :is([data-mine-panel="blueprint"],[data-mine-panel="favorit"]) .mine-grid{gap:10px}
+}
+@media(max-width:640px){
+  .mine-dash .mine-main :is([data-mine-panel="blueprint"],[data-mine-panel="favorit"]) .mine-grid{gap:9px}
+  .mine-dash .mine-main :is([data-mine-panel="blueprint"],[data-mine-panel="favorit"]) .dash-card{padding:11px 10px;gap:7px}
+  .mine-dash .mine-main :is([data-mine-panel="blueprint"],[data-mine-panel="favorit"]) .dash-head{column-gap:8px;row-gap:3px}
+  .mine-dash .mine-main :is([data-mine-panel="blueprint"],[data-mine-panel="favorit"]) .dash-card .thumb{width:44px;height:44px;border-radius:12px}
+  .mine-dash .mine-main :is([data-mine-panel="blueprint"],[data-mine-panel="favorit"]) .dash-head h4{font-size:14.5px;line-height:1.25}
+  .mine-dash .mine-main :is([data-mine-panel="blueprint"],[data-mine-panel="favorit"]) .dash-chip{white-space:normal;padding:2px 7px;font-size:9.5px;line-height:1.35}
+  .mine-dash .mine-main :is([data-mine-panel="blueprint"],[data-mine-panel="favorit"]) .dash-meta{flex-direction:column;align-items:flex-start;gap:2px}
+  .mine-dash .mine-main :is([data-mine-panel="blueprint"],[data-mine-panel="favorit"]) .dash-pkg{font-size:12px}
+  .mine-dash .mine-main :is([data-mine-panel="blueprint"],[data-mine-panel="favorit"]) .dash-price{font-size:15px}
+  .mine-dash .mine-main :is([data-mine-panel="blueprint"],[data-mine-panel="favorit"]) .dash-status{font-size:11px}
+  .mine-dash .mine-main :is([data-mine-panel="blueprint"],[data-mine-panel="favorit"]) .dash-order{margin-left:0}
+  .mine-dash .mine-main :is([data-mine-panel="blueprint"],[data-mine-panel="favorit"]) .dash-actions{grid-template-columns:minmax(0,1fr);gap:6px}
+  .mine-dash .mine-main :is([data-mine-panel="blueprint"],[data-mine-panel="favorit"]) .dash-actions:has(.btn-smart.solo){grid-template-columns:minmax(0,1fr)}
+  .mine-dash .mine-main :is([data-mine-panel="blueprint"],[data-mine-panel="favorit"]) .dash-actions .btn{min-height:42px;padding:7px 8px;font-size:12px}
+}
+@media(max-width:380px){
+  .mine-dash .mine-main :is([data-mine-panel="blueprint"],[data-mine-panel="favorit"]) .mine-grid{grid-template-columns:minmax(0,1fr)}
+  .mine-dash .mine-main :is([data-mine-panel="blueprint"],[data-mine-panel="favorit"]) .dash-card{padding:11px 12px}
+  .mine-dash .mine-main :is([data-mine-panel="blueprint"],[data-mine-panel="favorit"]) .dash-card .thumb{width:52px;height:52px;border-radius:13px}
+  .mine-dash .mine-main :is([data-mine-panel="blueprint"],[data-mine-panel="favorit"]) .dash-head h4{font-size:15.5px}
+  .mine-dash .mine-main :is([data-mine-panel="blueprint"],[data-mine-panel="favorit"]) .dash-chip{white-space:nowrap;font-size:10px;padding:2px 8px}
+  .mine-dash .mine-main :is([data-mine-panel="blueprint"],[data-mine-panel="favorit"]) .dash-meta{flex-direction:row;align-items:center;gap:10px}
+  .mine-dash .mine-main :is([data-mine-panel="blueprint"],[data-mine-panel="favorit"]) .dash-order{margin-left:auto}
+  .mine-dash .mine-main :is([data-mine-panel="blueprint"],[data-mine-panel="favorit"]) .dash-actions{grid-template-columns:1fr 1fr;gap:7px}
+  .mine-dash .mine-main :is([data-mine-panel="blueprint"],[data-mine-panel="favorit"]) .dash-actions .btn{min-height:44px;font-size:12.5px}
+}
+
+/* ===== Poles visual dashboard Blueprint Saya =====
+   Konsep grid 2 kolom, isi dan tab tetap.
+   Fokusnya hierarki yang lebih tegas: status terbaca sekilas,
+   progress terasa hidup, foto jadi jangkar kartu, dan tombol
+   utama/pendukung/aksi-bayar punya peran visual berbeda. */
+.mine-dash{
+  --dash-radius:18px;
+  --dash-radius-sm:12px;
+  --dash-shadow:0 1px 2px rgba(24,16,90,.05),0 12px 28px rgba(24,16,90,.08);
+  --dash-shadow-hover:0 2px 4px rgba(24,16,90,.06),0 18px 36px rgba(24,16,90,.13);
+}
+.mine-dash .dash-hero{
+  border-color:var(--card-line);
+  background:
+    radial-gradient(420px 190px at 96% -30%,color-mix(in srgb,var(--cta-2) 16%,transparent),transparent 68%),
+    radial-gradient(460px 220px at -8% 0%,color-mix(in srgb,var(--accent) 18%,transparent),transparent 70%),
+    linear-gradient(120deg,var(--soft),var(--warn) 135%),var(--surface);
+  box-shadow:var(--dash-shadow);
+}
+.mine-dash .dash-greet{text-wrap:balance}
+.mine-dash .dash-account{font-weight:550}
+.mine-dash .dash-hero .lead{max-width:68ch}
+.mine-dash .dash-hero .mine-stat b{font-variant-numeric:tabular-nums}
+.mine-dash .dash-hero .mine-stat span{letter-spacing:.01em}
+.mine-dash .mine-tabs{
+  border-color:var(--card-line);
+  box-shadow:var(--dash-shadow);
+}
+.mine-dash .mine-tab{
+  border-radius:13px;
+  font-weight:750;
+  transition:background .16s ease,color .16s ease,box-shadow .16s ease,transform .16s ease;
+}
+@media(hover:hover){
+  .mine-dash .mine-tab:not(.on):hover{background:var(--soft2);color:var(--ink)}
+}
+.mine-dash .mine-tab.on{
+  background:linear-gradient(135deg,var(--accent-2),var(--accent));
+  box-shadow:0 8px 20px color-mix(in srgb,var(--accent) 34%,transparent);
+}
+.mine-dash .mine-tab:focus-visible,
+.mine-dash .dash-actions .btn:focus-visible,
+.mine-dash .ref-actions .btn:focus-visible,
+.mine-dash .dash-favorite:focus-visible{
+  outline:3px solid color-mix(in srgb,var(--accent) 58%,transparent);
+  outline-offset:2px;
+}
+.mine-dash .mine-tab-count{font-variant-numeric:tabular-nums}
+.mine-dash .mine-rec-section,
+.mine-dash .ref-card{box-shadow:var(--dash-shadow)}
+
+/* Kartu blueprint: permukaan halus, aksen status di tepi atas,
+   dan bayangan yang naik sedikit saat diarahkan/difokuskan. */
+.mine-dash .mine-main :is([data-mine-panel="blueprint"],[data-mine-panel="favorit"]) .mine-grid{gap:14px}
+.mine-dash .mine-main :is([data-mine-panel="blueprint"],[data-mine-panel="favorit"]) .dash-card{
+  position:relative;
+  overflow:hidden;
+  padding:14px;
+  gap:9px;
+  border-color:var(--card-line);
+  border-radius:var(--dash-radius);
+  background:linear-gradient(180deg,color-mix(in srgb,var(--surface) 94%,var(--soft)),var(--surface) 58%);
+  box-shadow:var(--dash-shadow);
+  transition:border-color .16s ease,box-shadow .16s ease,transform .16s ease;
+}
+.mine-dash .mine-main :is([data-mine-panel="blueprint"],[data-mine-panel="favorit"]) .dash-card::before{
+  content:"";
+  position:absolute;
+  inset:0 14px auto;
+  height:3px;
+  border-radius:0 0 999px 999px;
+  background:linear-gradient(90deg,var(--accent-2),var(--accent));
+}
+.mine-dash .mine-main :is([data-mine-panel="blueprint"],[data-mine-panel="favorit"]) .dash-card.tone-ok::before{
+  background:linear-gradient(90deg,#22c55e,var(--accent));
+}
+.mine-dash .mine-main :is([data-mine-panel="blueprint"],[data-mine-panel="favorit"]) .dash-card.tone-need::before{
+  background:linear-gradient(90deg,var(--cta-2),#f59e0b);
+}
+@media(hover:hover){
+  .mine-dash .mine-main :is([data-mine-panel="blueprint"],[data-mine-panel="favorit"]) .dash-card:hover{
+    border-color:var(--card-line-hover);
+    box-shadow:var(--dash-shadow-hover);
+    transform:translateY(-2px);
+  }
+}
+.mine-dash .mine-main :is([data-mine-panel="blueprint"],[data-mine-panel="favorit"]) .dash-card:focus-within{
+  border-color:var(--card-line-active);
+  box-shadow:0 0 0 3px color-mix(in srgb,var(--accent) 20%,transparent),var(--dash-shadow-hover);
+}
+.mine-dash .mine-main :is([data-mine-panel="blueprint"],[data-mine-panel="favorit"]) .dash-head{column-gap:12px;row-gap:4px}
+.mine-dash .mine-main :is([data-mine-panel="blueprint"],[data-mine-panel="favorit"]) .dash-card .thumb{
+  width:64px;
+  height:64px;
+  border:1px solid color-mix(in srgb,var(--surface) 55%,var(--line));
+  border-radius:15px;
+  box-shadow:0 8px 18px rgba(24,16,90,.16);
+  filter:saturate(1.07) contrast(1.03);
+}
+.mine-dash .mine-main :is([data-mine-panel="blueprint"],[data-mine-panel="favorit"]) .dash-head h4{
+  color:var(--ink);
+  font-size:16.5px;
+  font-weight:800;
+  line-height:1.24;
+  letter-spacing:-.015em;
+  text-wrap:balance;
+}
+
+/* Chip status: titik + warna keadaan yang kontras di dua tema. */
+.mine-dash .dash-chip{
+  display:inline-flex;
+  align-items:center;
+  gap:5px;
+  font-weight:800;
+  letter-spacing:.005em;
+}
+.mine-dash .dash-chip::before{
+  content:"";
+  flex:0 0 auto;
+  width:6px;
+  height:6px;
+  border-radius:50%;
+  background:currentColor;
+  box-shadow:0 0 0 3px color-mix(in srgb,currentColor 16%,transparent);
+}
+.mine-dash .mine-main :is([data-mine-panel="blueprint"],[data-mine-panel="favorit"]) .dash-chip{
+  padding:3px 9px;
+  font-size:10.5px;
+  line-height:1.4;
+}
+.mine-dash .dash-chip.ok{background:#dcfce7;border-color:#4ade80;color:#14532d}
+.mine-dash .dash-chip.wait{background:#e0f2fe;border-color:#38bdf8;color:#075985}
+.mine-dash .dash-chip.need,.mine-dash .dash-chip.off{background:#fce7f3;border-color:#f472b6;color:#9d174d}
+

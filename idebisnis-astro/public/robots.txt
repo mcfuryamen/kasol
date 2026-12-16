@@ -1,0 +1,11 @@
+# Ide Bisnis by KasirSolo — halaman publik boleh diindeks.
+# Halaman privat (saya/masuk/belajar/template/checkout) TIDAK
+# di-Disallow di sini: blokir crawl membuat meta noindex +
+# X-Robots-Tag di halaman itu tidak terbaca mesin pencari dan
+# URL-nya justru bisa terindeks tanpa isi. Penjaganya noindex
+# meta (BaseLayout) + header X-Robots-Tag (vercel.json), dan
+# halaman privat tidak masuk sitemap.
+User-agent: *
+Allow: /
+
+Sitemap: https://idebisnis.kasirsolo.com/sitemap.xml

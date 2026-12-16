@@ -1,0 +1,296 @@
+---
+/* Katalog sama React sekarang (2026-12-14): kepala panel mitra
+   "Bagikan blueprint, dapat fee" + ilustrasi fee pink, maks 4 kartu
+   pilihan di bawahnya, cari/filter sticky (Modal/Kategori/Tempat/
+   Materi), grid 4 kolom urutan gratis→termurah, paginasi maks 12/halaman.
+   Semua kartu tampil ada di HTML statis; JS menyaring + paginasi. */
+import BaseLayout from "../layouts/BaseLayout.astro";
+import BlueprintCard from "../components/public/BlueprintCard.astro";
+import CardActions from "../components/public/CardActions.astro";
+import Compare from "../components/public/Compare.astro";
+import SearchField from "../components/public/SearchField.astro";
+import {
+  LIVE_ENTRIES,
+  catalogSorted,
+  isFreeEntry,
+  picks,
+} from "../data/catalog-live";
+
+const pickSlugs = new Set(picks.map((e) => e.slug));
+const gridEntries = catalogSorted.filter((e) => !pickSlugs.has(e.slug));
+const categories = ["Semua", ...new Set(LIVE_ENTRIES.map((e) => e.category))];
+/* Paginasi grid utama maks 12 kartu/halaman; kartu pilihan di
+   atasnya di luar hitungan ini. Samakan dengan PAGE_SIZE script
+   di bawah. Kartu grid ke-13 dst dirender hidden sejak HTML
+   statis supaya layar tidak pernah menampilkan >12 kartu grid,
+   termasuk sebelum script paginasi sempat jalan. */
+const CATALOG_PAGE_SIZE = 12;
+const staticPageCount = Math.max(
+  1,
+  Math.ceil(gridEntries.length / CATALOG_PAGE_SIZE),
+);
+const freeCount = LIVE_ENTRIES.filter(isFreeEntry).length;
+
+const filters = [
+  { key: "modal", label: "Modal" },
+  { key: "kategori", label: "Kategori" },
+  { key: "tempat", label: "Tempat" },
+  { key: "materi", label: "Materi" },
+] as const;
+
+const jsonLd = [
+  {
+  "@context": "https://schema.org",
+  "@type": "ItemList",
+  name: "Semua blueprint ide bisnis",
+  numberOfItems: LIVE_ENTRIES.length,
+  itemListElement: LIVE_ENTRIES.map((e, i) => ({
+    "@type": "ListItem",
+    position: i + 1,
+    name: e.name,
+    url: `https://idebisnis.kasirsolo.com/blueprint/${e.slug}/`,
+  })),
+  },
+  {
+    "@context": "https://schema.org",
+    "@type": "BreadcrumbList",
+    itemListElement: [
+      { "@type": "ListItem", position: 1, name: "Beranda", item: "https://idebisnis.kasirsolo.com/" },
+      { "@type": "ListItem", position: 2, name: "Katalog Ide Bisnis", item: "https://idebisnis.kasirsolo.com/katalog/" },
+    ],
+  },
+];
+---
+
+<BaseLayout
+  title="Katalog Blueprint Ide Bisnis"
+  description="Semua blueprint ide bisnis siap jalan: bab materi, Template SOP, dan pilihan paket bundle aplikasi Kasol. Bab 1–2 gratis sebelum membeli."
+  canonicalPath="/katalog/"
+  jsonLd={jsonLd}
+>
+  <div class="section" id="katalog-top">
+    <div class="catalog-head">
+      <div class="catalog-head-copy">
+        <h1 class="catalog-head-title">Bagikan blueprint, dapat fee</h1>
+        <p class="catalog-head-text">
+          Panduan usaha siap jalan: bab materi, SOP &amp; SDM, dan
+          pilihan paket. Bab 1–2 gratis sebelum membeli.{" "}
+          <a
+            class="catalog-head-login-link"
+            href="/saya/"
+            aria-label="Daftar/Masuk — Akun Kasol"
+          >
+            Daftar/Masuk
+          </a>{" "}
+          dapat kode referral, fee <b>8–15%</b> per item terverifikasi.
+        </p>
+      </div>
+      <img
+        class="catalog-head-img"
+        src="/mitra-bagikan-blueprint.webp"
+        alt="Ilustrasi membagikan blueprint — Fee 8-15% per item"
+        width="1344"
+        height="432"
+        loading="lazy"
+        decoding="async"
+        draggable="false"
+      />
+    </div>
+
+    {
+      picks.length > 0 && (
+        <div class="catalog-picks">
+          <h2 class="sr-only">Blueprint pilihan</h2>
+          <div
+            class="grid3 catalog-picks-grid"
+            role="group"
+            aria-label="Kartu pilihan"
+            id="catalog-picks-grid"
+          >
+            {picks.map((e) => (
+              <BlueprintCard e={e} />
+            ))}
+          </div>
+          <div class="catalog-picks-dots" role="group" aria-label="Posisi kartu pilihan">
+            {picks.map((e, i) => (
+              <button
+                type="button"
+                class={`catalog-picks-dot${i === 0 ? " on" : ""}`}
+                aria-label={`Kartu pilihan ${i + 1} dari ${picks.length}: ${e.name}`}
+                data-pick-dot={i}
+              >
+                <span aria-hidden="true" />
+              </button>
+            ))}
+          </div>
+        </div>
+      )
+    }
+
+    <div class="catalog-toolbar">
+      <form
+        class="searchbar catalog-search"
+        action="/katalog/"
+        method="get"
+        data-catalog-search
+      >
+        <SearchField
+          id="catalog-search"
+          placeholder="Cari ide: snack box, laundry, kopi…"
+          ariaLabel="Cari blueprint"
+        />
+      </form>
+      <div class="catalog-filter-btns" role="group" aria-label="Filter katalog">
+        {
+          filters.map((f) => (
+            <span class="filter-accordion-wrap">
+              <button
+                type="button"
+                id={`filter-btn-${f.key}`}
+                class="filter-accordion-btn"
+                aria-expanded="false"
+                aria-controls={`filter-panel-${f.key}`}
+                aria-label={`Filter ${f.label}: Semua`}
+                data-filter-btn={f.key}
+              >
+                <span class="filter-accordion-name">{f.label}</span>
+                <span class="filter-accordion-value" data-filter-value={f.key} />
+                <svg class="filter-accordion-chev" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                  <path d="m6 9 6 6 6-6" />
+                </svg>
+              </button>
+              <button
+                type="button"
+                class="filter-accordion-clear"
+                aria-label={`Reset filter ${f.label}`}
+                data-filter-clear={f.key}
+                hidden
+              >
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true">
+                  <path d="M18 6 6 18M6 6l12 12" />
+                </svg>
+              </button>
+            </span>
+          ))
+        }
+      </div>
+      {
+        filters.map((f) => (
+          <div
+            class="filter-accordion-panel"
+            id={`filter-panel-${f.key}`}
+            role="group"
+            aria-labelledby={`filter-btn-${f.key}`}
+            data-filter-panel={f.key}
+            hidden
+          >
+            {f.key === "modal" &&
+              [
+                [2, "< Rp2 jt"],
+                [5, "< Rp5 jt"],
+                [10, "< Rp10 jt"],
+                [99, "Semua"],
+              ].map(([value, label]) => (
+                <button
+                  type="button"
+                  class={`chip${value === 99 ? " on" : ""}`}
+                  aria-pressed={value === 99 ? "true" : "false"}
+                  data-chip-modal={value}
+                >
+                  {label}
+                </button>
+              ))}
+            {f.key === "kategori" &&
+              categories.map((c) => (
+                <button
+                  type="button"
+                  class={`chip${c === "Semua" ? " on" : ""}`}
+                  aria-pressed={c === "Semua" ? "true" : "false"}
+                  data-chip-kategori={c}
+                >
+                  {c}
+                </button>
+              ))}
+            {f.key === "tempat" && (
+              <>
+                <button type="button" class="chip on" aria-pressed="true" data-chip-tempat="semua">
+                  Semua
+                </button>
+                <button type="button" class="chip" aria-pressed="false" data-chip-tempat="rumah">
+                  Bisa dari rumah
+                </button>
+              </>
+            )}
+            {f.key === "materi" && (
+              <>
+                <button type="button" class="chip on" aria-pressed="true" data-chip-materi="semua">
+                  Semua materi
+                </button>
+                <button type="button" class="chip free-chip" aria-pressed="false" data-chip-materi="gratis">
+                  Materi gratis · {freeCount}
+                </button>
+              </>
+            )}
+          </div>
+        ))
+      }
+    </div>
+
+    <div class="empty" id="catalog-empty" hidden>
+      <b>Tidak ada blueprint yang cocok.</b>
+      <br />
+      Coba longgarkan pencarian atau filternya ya.
+      <br />
+      <button type="button" class="btn btn-deep btn-sm" data-catalog-reset>
+        Reset pencarian &amp; filter
+      </button>
+    </div>
+    <h2 class="sr-only">Semua blueprint ide bisnis</h2>
+    <div class="grid3" id="catalog-grid" aria-label="Blueprint urutan gratis lalu termurah">
+      {
+        gridEntries.map((e, i) => (
+          <BlueprintCard e={e} hidden={i >= CATALOG_PAGE_SIZE} />
+        ))
+      }
+    </div>
+    <nav class="catalog-pagination" aria-label="Paginasi katalog blueprint" id="catalog-pagination">
+      <button
+        type="button"
+        class="catalog-page-btn catalog-page-nav"
+        aria-label="Halaman katalog sebelumnya"
+        data-page-prev
+      >
+        ←
+      </button>
+      <span class="catalog-page-numbers" id="catalog-page-numbers">
+        {
+          Array.from({ length: staticPageCount }, (_, i) => i + 1).map((n) => (
+            <button
+              type="button"
+              class={`catalog-page-btn catalog-page-number${n === 1 ? " on" : ""}`}
+              aria-label={`Halaman katalog ${n}${n === 1 ? " (halaman aktif)" : ""}`}
+              data-page-number={n}
+            >
+              {n}
+            </button>
+          ))
+        }
+      </span>
+      <button
+        type="button"
+        class="catalog-page-btn catalog-page-nav"
+        aria-label="Halaman katalog berikutnya"
+        data-page-next
+      >
+        →
+      </button>
+    </nav>
+  </div>
+
+  <Compare />
+  <CardActions />
+
+  <script>
+    import "../scripts/catalog";
+  </script>
+</BaseLayout>

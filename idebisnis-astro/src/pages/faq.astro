@@ -1,0 +1,54 @@
+---
+/* Halaman FAQ: pertanyaan sama persis blok FAQ beranda React,
+   tombol kembali pink, JSON-LD FAQPage. */
+import BaseLayout from "../layouts/BaseLayout.astro";
+import Faq from "../components/public/Faq.astro";
+import { ALL_FAQS } from "../components/public/faq-data";
+import SearchField from "../components/public/SearchField.astro";
+
+const jsonLd = {
+  "@context": "https://schema.org",
+  "@type": "FAQPage",
+  mainEntity: ALL_FAQS.map((entry) => ({
+    "@type": "Question",
+    name: entry.question,
+    acceptedAnswer: { "@type": "Answer", text: entry.answer.join(" ") },
+  })),
+};
+---
+
+<BaseLayout
+  title="FAQ — Sering Ditanyakan"
+  description="FAQ Ide Bisnis by KasirSolo: file PDF, Akun Kasol, cara bayar QRIS/transfer, paket bundle aplikasi, dan isi paket + Template SOP."
+  canonicalPath="/faq/"
+  jsonLd={jsonLd}
+>
+  <div class="section">
+    <a class="back-link" href="/">← Kembali</a>
+    <div class="faq" style="margin-top:14px">
+      <span class="eyebrow">FAQ</span>
+      <h1 class="sec" style="margin-bottom:14px">Sering ditanyakan</h1>
+      <form class="searchbar" data-faq-search-form>
+        <SearchField id="faq-search" placeholder="Cari pertanyaan…" ariaLabel="Cari FAQ" />
+      </form>
+      <Faq mode="full" />
+      <p class="lead" data-faq-empty hidden>Tidak ada pertanyaan yang cocok. Coba kata lain ya.</p>
+      <script>
+        const input = document.querySelector<HTMLInputElement>("#faq-search input, #faq-search");
+        const form = document.querySelector("[data-faq-search-form]");
+        form?.addEventListener("submit", (e) => e.preventDefault());
+        input?.addEventListener("input", () => {
+          const q = input.value.trim().toLowerCase();
+          let visible = 0;
+          document.querySelectorAll<HTMLElement>("[data-faq-item]").forEach((item) => {
+            const show = !q || (item.dataset.faqSearch ?? "").includes(q);
+            item.hidden = !show;
+            if (show) visible++;
+          });
+          const empty = document.querySelector<HTMLElement>("[data-faq-empty]");
+          if (empty) empty.hidden = visible > 0;
+        });
+      </script>
+    </div>
+  </div>
+</BaseLayout>

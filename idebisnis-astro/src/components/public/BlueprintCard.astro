@@ -1,0 +1,103 @@
+---
+/* Kartu blueprint ringkas sama React sekarang (2026-12-14):
+   foto bersih + badge kategori/gratis + ikon bandingkan/favorit/
+   bagikan overlay, judul maks 2 baris, tabel Materi/Aplikasi/
+   Template/Estimasi modal paling bawah. Tanpa deskripsi/meta. */
+import CardIconActions from "./CardIconActions.astro";
+import {
+  isFreeEntry,
+  templateOffered,
+  type LiveEntry,
+} from "../../data/catalog-live";
+import { cloudinaryImage, cloudinarySrcset } from "../../lib/seo";
+
+interface Props {
+  e: LiveEntry;
+  /* Grid katalog: kartu di luar halaman pertama dirender hidden
+     sejak HTML statis, jadi tidak pernah tampil >12 sebelum JS
+     paginasi jalan. Kartu pilihan/unggulan tidak memakai ini. */
+  hidden?: boolean;
+}
+const { e, hidden = false } = Astro.props;
+const free = isFreeEntry(e);
+const href = `/blueprint/${e.slug}/`;
+---
+
+<article
+  class="card card-clickable"
+  hidden={hidden || undefined}
+  data-blueprint-card
+  data-slug={e.slug}
+  data-search={`${e.name} ${e.category} ${e.bundleApp ?? ""}`.toLowerCase()}
+  data-modal-min={e.modalMin ?? ""}
+  data-category={e.category}
+  data-tempat={e.place ?? ""}
+  data-free={free ? "1" : ""}
+>
+  <div class="card-media">
+    {
+      e.imageUrl ? (
+        <img
+          class="card-img"
+          src={cloudinaryImage(e.imageUrl, 640)}
+          srcset={cloudinarySrcset(e.imageUrl, [320, 480, 640, 800])}
+          sizes="(max-width: 640px) 50vw, (max-width: 1024px) 33vw, 300px"
+          width="640"
+          height="400"
+          alt={e.imageAlt ?? e.name}
+          title={e.name}
+          loading="lazy"
+          decoding="async"
+          draggable="false"
+        />
+      ) : (
+        <span class="card-img card-img-empty" aria-hidden="true" />
+      )
+    }
+    <span class="card-detail-overlay" aria-hidden="true">
+      <span class="card-detail-pill">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+          <path d="M2 12c1.3-2.8 5-7 10-7s8.7 4.2 10 7c-1.3 2.8-5 7-10 7S3.3 14.8 2 12Z" />
+          <circle cx="12" cy="12" r="3" />
+        </svg>
+        Lihat Detail
+      </span>
+    </span>
+    <span class="card-badge">{e.category}</span>
+    {free && <span class="card-status-badge free">Gratis</span>}
+    <CardIconActions slug={e.slug} name={e.name} />
+  </div>
+  <h3>
+    <a
+      class="card-title-btn"
+      href={href}
+      aria-label={`Lihat detail blueprint ${e.name}${free ? " — materi gratis" : ""}`}
+    >
+      {e.name}
+    </a>
+  </h3>
+  <div class="card-block">
+    <ul class="card-contents">
+      <li>
+        <span>Materi</span>
+        <small>{e.chapterCount ?? e.chapters.length} bab</small>
+      </li>
+      <li>
+        <span>Aplikasi</span>
+        <small>{e.bundleApp || "-"}</small>
+      </li>
+      <li>
+        <span>Template</span>
+        <small>
+          {templateOffered(e) && (e.documentCount ?? 0) > 0
+            ? `${e.documentCount} dokumen`
+            : "-"}
+        </small>
+      </li>
+      <li>
+        <span>Estimasi modal</span>
+        <small>{e.modalLabel ?? "-"}</small>
+      </li>
+    </ul>
+  </div>
+</article>

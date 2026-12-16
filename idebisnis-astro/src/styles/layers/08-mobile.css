@@ -1,0 +1,1011 @@
+/* Kolom kiri dashboard (tab + Ide pendamping) sticky menempel
+   di bawah header saat halaman discroll (permintaan pemilik
+   2026-12-16). Desktop saja; HP rel melebur seperti sebelumnya
+   (display:contents) jadi tidak menutupi konten. Batas tinggi
+   + scroll sendiri menjaga kartu pendamping tetap terjangkau
+   di layar pendek; padding/margin negatif menjaga bayangan
+   kartu tidak terpotong area scroll. */
+@media(min-width:821px){
+  .mine-dash .mine-layout{align-items:start}
+  .mine-dash .mine-rail{
+    position:sticky;top:92px;align-self:start;z-index:20;
+    max-height:calc(100dvh - 108px);
+    overflow-y:auto;overscroll-behavior:contain;
+    scrollbar-width:thin;
+    padding:6px;margin:-6px;
+  }
+}
+
+/* Gap bawah footer dipadatkan (permintaan pemilik 2026-12-16):
+   padding bawah footer desktop 76px + wrap 28px menyisakan
+   ~104px ruang kosong di bawah tautan legal. Blok footer rata
+   tengah dan tombol Asisten melayang di kanan, jadi jarak
+   sebesar itu tidak perlu — cukup napas proporsional di akhir
+   halaman. Footer tetap mengalir di akhir, tidak sticky.
+   HP: ruang bawah tetap menampung navigasi bawah + tombol
+   Asisten di atasnya supaya tautan legal terbaca utuh di akhir
+   scroll, dipangkas ke tinggi persis tumpukan itu. */
+.wrap{--wrap-pad-bottom:calc(18px + var(--twsa-safe-area-inset-bottom,0px))}
+.site-frame > .foot{
+  margin-top:32px;
+  padding-bottom:calc(10px + var(--twsa-safe-area-inset-bottom,0px));
+}
+@media(max-width:900px){
+  .wrap{--wrap-pad-bottom:calc(150px + var(--twsa-safe-area-inset-bottom,0px))}
+  .site-frame > .foot{margin-top:28px;padding-bottom:2px}
+}
+
+/* Koreksi pemilik 2026-12-16 (tangkapan layar kartu katalog):
+   (1) Trio tombol di atas foto (Bandingkan/Favorit/Bagikan)
+   dikecilkan lagi — desktop 44px -> 34px, HP grid 36px -> 30px,
+   kartu pilihan geser 42px -> 32px, ikon ikut mengecil; area
+   sentuh tetap ±44px lewat ::after transparan.
+   (2) Yang dirapatkan HANYA tabel Materi/Aplikasi/Template/
+   Estimasi modal di kartu (yang dikotaki pemilik). Gap vertikal
+   lain yang ikut terrapetkan lapisan padat dikembalikan ke
+   proporsi semula: jarak antarbaris grid, padding kartu, margin
+   judul, dan jarak judul -> tabel. Tabelnya sendiri tetap rapat. */
+.grid3 .card-compare, .grid3 .card-favorite, .grid3 .card-share {
+  width: 34px; height: 34px; min-width: 0; min-height: 0;
+  border-radius: 11px; bottom: 8px;
+}
+.grid3 .card-compare { right: 88px; }
+.grid3 .card-favorite { right: 48px; }
+.grid3 .card-share { right: 8px; }
+.grid3 .card-compare svg, .grid3 .card-favorite svg, .grid3 .card-share svg {
+  width: 18px; height: 18px;
+}
+.grid3 .card-compare::after, .grid3 .card-favorite::after,
+.grid3 .card-share::after {
+  content: ""; position: absolute; inset: -5px;
+  background: transparent; box-shadow: none; color: transparent;
+  opacity: 1; transform: none; padding: 0; pointer-events: auto;
+}
+/* Gap vertikal semula di sekitar kartu katalog/unggulan. */
+.grid3 { row-gap: 22px; }
+.grid3 .card { padding: 14px; }
+.grid3 .card h3 { margin: 12px 4px 10px; }
+.grid3 .card .card-block { margin-top: auto; padding-top: 12px; }
+#catalog-grid { margin-top: 26px; }
+.catalog-toolbar { margin-top: 20px; }
+.catalog-pagination[hidden] { display: none; }
+/* Tabel kartu: satu-satunya yang tetap rapat. */
+.grid3 .card-contents { padding: 2px 12px; }
+.grid3 .card-contents li { padding: 6px 0; }
+@media (max-width: 640px) {
+  .grid3 { row-gap: 18px; }
+  .grid3 .card { padding: 10px; }
+  .grid3 .card h3 { margin: 10px 2px 8px; }
+  .grid3 .card .card-block { padding-top: 10px; }
+  .grid3 .card-compare, .grid3 .card-favorite, .grid3 .card-share {
+    width: 30px; height: 30px; border-radius: 10px; bottom: 6px;
+  }
+  .grid3 .card-compare { right: 78px; }
+  .grid3 .card-favorite { right: 42px; }
+  .grid3 .card-share { right: 6px; }
+  .grid3 .card-compare svg, .grid3 .card-favorite svg, .grid3 .card-share svg {
+    width: 16px; height: 16px;
+  }
+  .grid3 .card-compare::after, .grid3 .card-favorite::after,
+  .grid3 .card-share::after { inset: -7px; }
+  .grid3 .card-contents { padding: 2px 9px; }
+  .grid3 .card-contents li { padding: 5px 0; }
+  /* Kartu pilihan geser lebih lebar: tombolnya 32px. */
+  .catalog-picks-grid > .card { padding: 12px; }
+  .catalog-picks-grid .card-compare, .catalog-picks-grid .card-favorite,
+  .catalog-picks-grid .card-share {
+    width: 32px; height: 32px; border-radius: 11px; bottom: 8px;
+  }
+  .catalog-picks-grid .card-compare { right: 84px; }
+  .catalog-picks-grid .card-favorite { right: 46px; }
+  .catalog-picks-grid .card-share { right: 8px; }
+  .catalog-picks-grid .card-compare svg, .catalog-picks-grid .card-favorite svg,
+  .catalog-picks-grid .card-share svg { width: 17px; height: 17px; }
+  .catalog-picks-grid .card-contents { padding: 2px 12px; }
+  .catalog-picks-grid .card-contents li { padding: 6px 0; }
+}
+
+/* Koreksi pemilik 2026-12-16 (lanjutan): jarak vertikal tabel
+   kartu Materi/Aplikasi/Template/Estimasi modal masih kurang
+   rapet — dirapatkan lagi KHUSUS tabel itu (padding baris +
+   line-height + padding vertikal kotak tabel). Gap vertikal
+   lain di sekitar kartu tidak disentuh. */
+.grid3 .card-contents, .catalog-picks-grid .card-contents { padding-top: 1px; padding-bottom: 1px; }
+.grid3 .card-contents li, .catalog-picks-grid .card-contents li {
+  padding: 3px 0; line-height: 1.25;
+}
+.grid3 .card-contents small, .catalog-picks-grid .card-contents small { line-height: 1.25; }
+@media (max-width: 640px) {
+  .grid3 .card-contents li { padding: 2px 0; }
+  .catalog-picks-grid .card-contents li { padding: 3px 0; }
+}
+
+/* Improve kartu Cara Kerja (pemilik 2026-12-16): narasi dipadatkan
+   di index.astro, judul langkah diperbesar/ditegaskan (sebelumnya
+   .step h4 yang terstyle padahal markup h3, jadi judul kecil),
+   tiga kartu simetris sama tinggi + aksen warna per langkah,
+   terbaca tema terang/gelap. */
+.steps { align-items: stretch; }
+.steps .step {
+  position: relative; overflow: hidden; height: 100%;
+  display: flex; flex-direction: column;
+  padding: 30px 26px 28px; border-radius: 26px;
+}
+.steps .step::before {
+  content: ""; position: absolute; inset: 0 0 auto 0; height: 5px;
+}
+.steps .step:nth-child(1) {
+  background: linear-gradient(160deg, #fdf0f7, #fbe0ef);
+  border-color: #f0bcd8;
+}
+.steps .step:nth-child(1)::before {
+  background: linear-gradient(90deg, var(--cta-2), var(--cta));
+}
+.steps .step:nth-child(2) {
+  background: linear-gradient(160deg, #eef7fd, #dceffc);
+  border-color: #b9dcf2;
+}
+.steps .step:nth-child(2)::before {
+  background: linear-gradient(90deg, var(--accent-2), var(--accent));
+}
+.steps .step:nth-child(3) {
+  background: linear-gradient(160deg, #effbf3, #dcf5e4);
+  border-color: #b5e3c6;
+}
+.steps .step:nth-child(3)::before {
+  background: linear-gradient(90deg, #34d399, #16a34a);
+}
+.steps .step .no {
+  width: 48px; height: 48px; font-size: 15px; font-weight: 800;
+  margin-bottom: 18px; box-shadow: 0 8px 18px rgba(20, 16, 60, .14);
+}
+.steps .step:nth-child(2) .no {
+  background: linear-gradient(135deg, var(--accent-2), var(--accent));
+  color: var(--on-accent);
+}
+.steps .step:nth-child(3) .no {
+  background: linear-gradient(135deg, #34d399, #16a34a);
+  color: #fff;
+}
+.steps .step h3 {
+  /* Tanpa min-height: judul satu baris, min-height 52px menyisakan
+     ruang kosong besar antara judul dan narasi (pemilik 2026-12-16). */
+  margin: 0 0 6px;
+  font-size: 21px; line-height: 1.25; font-weight: 800;
+  letter-spacing: -.02em; color: var(--ink);
+}
+.steps .step p {
+  flex: 1; margin: 0;
+  font-size: 14.5px; line-height: 1.65; color: var(--muted);
+}
+[data-theme="dark"] .steps .step:nth-child(1) {
+  background: linear-gradient(160deg, rgba(255, 46, 158, .16), rgba(255, 46, 158, .07));
+  border-color: rgba(255, 92, 184, .35);
+}
+[data-theme="dark"] .steps .step:nth-child(2) {
+  background: linear-gradient(160deg, rgba(0, 229, 255, .14), rgba(0, 229, 255, .06));
+  border-color: rgba(0, 229, 255, .32);
+}
+[data-theme="dark"] .steps .step:nth-child(3) {
+  background: linear-gradient(160deg, rgba(52, 211, 153, .15), rgba(52, 211, 153, .06));
+  border-color: rgba(52, 211, 153, .34);
+}
+@media (max-width: 640px) {
+  .steps .step { padding: 24px 22px 22px; }
+  .steps .step h3 { min-height: 0; font-size: 20px; }
+  .steps .step .no { margin-bottom: 14px; }
+}
+
+/* Hero beranda (permintaan pemilik 2026-12-16): teks penjelasan
+   di bawah judul digedein (14px -> 16.5px desktop, 15.5px HP),
+   jarak baris judul "Bingung mulai usaha apa? Ini jalannya."
+   sedikit lebih renggang (1.04 -> 1.11 desktop, 1.06 -> 1.13 HP).
+   Khusus hero beranda; judul/teks halaman lain tidak berubah. */
+.hero-copy h1.big { line-height: 1.11; }
+.hero-copy .lead { font-size: 16.5px; line-height: 1.65; }
+@media (max-width: 560px) {
+  .hero-copy h1.big { line-height: 1.13; }
+  .hero-copy .lead { font-size: 15.5px; }
+}
+
+/* Kepala katalog "Bagikan blueprint, dapat fee" (permintaan
+   pemilik 2026-12-16): teks penjelasan digedein dikit saja,
+   proporsional terhadap judulnya (13.5px -> 15.5px desktop,
+   13px -> 14.5px HP). Khusus teks ini; yang lain tidak berubah. */
+.catalog-head-text { font-size: 15.5px; line-height: 1.65; }
+@media (max-width: 640px) {
+  .catalog-head-text { font-size: 14.5px; }
+}
+
+/* ===== Halaman login Blueprint Saya (keputusan pemilik
+   2026-12-16): HANYA logo IdeBisnis by KasirSolo + kartu login
+   di tengah halaman. Judul besar dan kartu info kanan
+   dihilangkan dari markup (mine.tsx), dan semua komponen shell
+   disembunyikan selama gerbang login tampil: header/nav
+   (termasuk nav bawah HP di dalam header, saklar tema, tombol
+   Daftar/Masuk header), footer, serta FAB + panel Asisten.
+   :has(.login-center) mengikatnya ke keberadaan kartu login di
+   DOM: sesudah masuk dashboard tampil dan shell kembali normal,
+   halaman lain tidak terpengaruh. ===== */
+body:has(.login-center) .nav,
+body:has(.login-center) .foot,
+body:has(.login-center) .mentor-fab,
+body:has(.login-center) .mentor-panel,
+body:has(.login-center) .skip-link { display: none !important; }
+/* Padding bawah .wrap (ruang footer/nav bawah HP) tidak perlu
+   lagi; tanpa ini kartu terdorong ke atas dan halaman bisa
+   discroll kosong. */
+body:has(.login-center) .wrap { padding-bottom: 0; }
+.login-center {
+  display: flex; flex-direction: column; align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  min-height: 100dvh;
+  padding: 28px 0 calc(28px + var(--twsa-safe-area-inset-bottom, 0px));
+}
+.login-center .login-logo {
+  font-size: 27px; gap: 12px; margin: 0 auto 22px;
+  text-decoration: none;
+}
+.login-center .login-logo .logo-img { width: 52px; height: 52px; }
+.login-center .login-logo small { font-size: 12px; margin-top: 2px; }
+/* align-self: panel bawaan align-self:start, harus ditimpa
+   supaya kartu benar-benar di tengah. */
+.login-center > .auth-panel { width: 100%; max-width: 460px; align-self: center; }
+@media (max-width: 640px) {
+  .login-center {
+    padding: 20px 0 calc(20px + var(--twsa-safe-area-inset-bottom, 0px));
+  }
+  .login-center .login-logo { font-size: 24px; margin-bottom: 18px; }
+  .login-center .login-logo .logo-img { width: 46px; height: 46px; }
+}
+
+/* ===== Panel Pilih Paket detail: jarak vertikal proporsional rapat
+   (pemilik 2026-12-16). Akar jarak berantakan: .pkg-head tidak
+   punya CSS sama sekali dan panel bukan grid, jadi ritme vertikal
+   label -> kartu paket -> tombol -> catatan kebetulan margin
+   bawaan. Sekarang satu ritme: panel grid gap 10px, antar kartu
+   paket 8px, isi kartu judul/deskripsi/harga rapat berurutan. */
+.detail-package-panel {
+  display: grid; gap: 10px; align-content: start;
+  padding: 16px;
+}
+.detail-package-panel > .eyebrow { margin: 0; }
+.detail-package-panel [role="radiogroup"] {
+  display: grid; gap: 8px; min-width: 0;
+}
+.detail-package-panel .pkg { padding: 11px 13px; border-radius: 15px; }
+.pkg-head {
+  display: flex; align-items: center; flex-wrap: wrap;
+  gap: 4px 8px; min-width: 0;
+}
+.pkg-head .pkg-title { font-size: 14px; font-weight: 800; line-height: 1.35; }
+.pkg-head .pkg-badges { margin-left: auto; }
+.detail-package-panel .pkg p { margin-top: 3px; line-height: 1.5; }
+.detail-package-panel .pkg .price { margin-top: 5px; }
+#detail-checkout-cta {
+  width: 100%; min-height: 48px; margin: 0;
+  font-size: 14px;
+}
+.detail-package-note {
+  margin: 0; padding: 0 2px;
+  color: var(--muted); font-size: 12.5px; line-height: 1.6;
+}
+
+/* ===== Kartu bab (tab Materi) & dokumen (tab Template) detail:
+   daftar kartu tombol sejajar nomor | judul+deskripsi+kategori |
+   status/chevron (pemilik 2026-12-16). Isi bab tidak dibuka full
+   di tab Materi; kartu membuka mode belajar bab itu. Akar daftar
+   template tidak sejajar: .detail-template-doc memaksa kolom
+   untuk markup island, padahal daftar statis nomor+isi sebaris. */
+a.chapter.chapter-link {
+  align-items: center; gap: 14px;
+  text-decoration: none; color: var(--ink);
+  min-height: 64px;
+}
+a.chapter.chapter-link:hover,
+a.chapter.chapter-link:focus-visible {
+  border-color: var(--card-line-hover);
+}
+a.chapter.chapter-link .no { flex: 0 0 auto; align-self: center; }
+a.chapter.chapter-link .grow {
+  display: grid; gap: 2px; min-width: 0;
+}
+a.chapter.chapter-link .grow b { line-height: 1.35; overflow-wrap: break-word; }
+a.chapter.chapter-link .sub { display: block; }
+a.chapter.chapter-link .chapter-docs { display: block; margin-top: 1px; }
+.chapter-chev {
+  flex: 0 0 auto; display: grid; place-items: center;
+  color: var(--muted);
+}
+.chapter-status-icon { flex: 0 0 auto; display: grid; place-items: center; }
+
+/* ===== Modal Kalkulator (pemilik 2026-12-16): modal utama
+   Ringkasan BEP + sub-modal Atur Custom BEP di atas halaman
+   aktif, pola React. CSS dasar .calc-modal/.calc-custom-* sudah
+   ada; di sini kepala modal, ritme isi, dan sheet HP-nya. */
+.calc-modal-backdrop[hidden],
+.calc-custom-backdrop[hidden] { display: none; }
+.calc-modal-head {
+  display: flex; align-items: flex-start; gap: 12px;
+  margin: 0 -24px; padding: 18px 24px 4px;
+}
+.calc-modal-head-text { flex: 1 1 auto; min-width: 0; display: grid; gap: 6px; }
+.calc-modal-head-text h2 {
+  margin: 0; font-size: 22px; font-weight: 800;
+  line-height: 1.2; letter-spacing: -.015em; color: var(--ink);
+}
+.calc-modal-head-text .lead { margin: 0; font-size: 13.5px; line-height: 1.6; }
+.calc-modal-head .ws-modal-close { flex: 0 0 auto; }
+.calc-modal .calc { margin-top: 12px; gap: 12px; }
+.calc-modal .calc-custom-btn { min-height: 50px; }
+.calc-custom-modal .calc-modal-head { margin: 0 -24px; }
+.calc-custom-form { display: grid; gap: 2px; margin-top: 10px; }
+.calc-custom-form .custom-number-grid { gap: 12px; }
+.calc-custom-form .custom-number-grid > div { min-width: 0; }
+.calc-custom-foot .btn { min-height: 46px; }
+
+/* Baris progress mode belajar: label kiri, persen kanan
+   (sebelumnya .mock-row tanpa CSS, teksnya nempel "Progress0%"). */
+.mock-row {
+  display: flex; align-items: baseline; justify-content: space-between;
+  gap: 12px; margin-top: 8px;
+  font-size: 13px; line-height: 1.5;
+}
+
+/* ===== Optimasi mobile semua halaman/komponen, terutama layar
+   kecil 320-390px (pemilik 2026-12-16). Blok penutup: menang atas
+   lapisan sebelumnya pada spesifisitas sama. Desktop tidak
+   berubah; yang diperbaiki hanya <=900/640/420px. ===== */
+@media (max-width: 900px) {
+  /* FAB Asisten/Kalkulator bersih dari bilah CTA sticky detail:
+     akar FAB menimpa tombol "Lanjut bayar" adalah class
+     .has-detail-cta/.has-calc-fab tidak pernah dipasang JS mana
+     pun, jadi offset-nya mati. Diikat ke keberadaan bilah CTA
+     lewat :has(), sama seperti gerbang login. */
+  body:has(.detail-sticky-cta) .mentor-fab {
+    bottom: calc(78px + 84px + var(--twsa-safe-area-inset-bottom, 0px));
+  }
+  body:has(.detail-sticky-cta) .calc-fab {
+    bottom: calc(78px + 150px + var(--twsa-safe-area-inset-bottom, 0px));
+  }
+  body:has(.detail-sticky-cta).has-compare-tray .mentor-fab {
+    bottom: calc(78px + 210px + var(--twsa-safe-area-inset-bottom, 0px));
+  }
+  body:has(.detail-sticky-cta).has-compare-tray .calc-fab {
+    bottom: calc(78px + 276px + var(--twsa-safe-area-inset-bottom, 0px));
+  }
+  body:has(.detail-sticky-cta) .wrap {
+    --wrap-pad-bottom: calc(78px + 232px + var(--twsa-safe-area-inset-bottom, 0px));
+  }
+  /* Panel asisten tidak melebihi layar kecil. */
+  .mentor-panel {
+    left: 8px; right: 8px; width: auto;
+    top: max(8px, env(safe-area-inset-top, 0px));
+  }
+}
+
+@media (max-width: 640px) {
+  /* Header: logo + tema + CTA muat utuh tanpa kepotong/ketimpa
+     (di 320px sebelumnya "IdeBisni" ketimpa tombol tema dan CTA
+     jadi "Daftar/Ma..."). */
+  .nav { gap: 6px; padding: 7px 8px 7px 10px; }
+  .logo { gap: 7px; font-size: 17px; min-height: 42px; min-width: 0; }
+  .logo-img { width: 32px; height: 32px; }
+  .logo small { font-size: 9.5px; letter-spacing: .11em; margin-top: 1px; }
+  .theme-toggle {
+    width: 42px; height: 42px; min-width: 42px; min-height: 42px;
+    margin-left: auto;
+  }
+  .nav > .btn {
+    max-width: none; min-height: 42px;
+    padding: 9px 13px; font-size: 12px; white-space: nowrap;
+  }
+  .nav-cta-short { overflow: visible; text-overflow: clip; }
+
+  /* Target sentuh aman + input tidak memicu zoom iOS. */
+  .btn { min-height: 44px; }
+  .btn-sm { min-height: 42px; }
+  .input, .custom-search input, .custom-number-input,
+  .mentor-input, textarea.input {
+    font-size: 16px;
+  }
+  .custom-password-toggle { width: 40px; height: 40px; min-width: 40px; min-height: 40px; }
+  .legal-link { min-height: 40px; padding: 8px 6px; }
+  .catalog-search .custom-search-clear { width: 40px; height: 40px; min-width: 40px; min-height: 40px; }
+  .catalog-picks-dot { width: 40px; height: 40px; min-height: 40px; }
+  .foot a, .foot button { min-height: 40px; padding: 8px 6px; }
+
+  /* Tab detail Ringkasan/Materi/Template terbaca utuh. */
+  .detail-tabs-row { gap: 6px; padding: 6px; }
+  .detail-back-btn {
+    flex-basis: 44px; width: 44px; height: 44px; min-height: 44px;
+  }
+  .detail-tabs { gap: 2px; padding: 3px; }
+  .detail-tab {
+    padding: 9px 4px; font-size: 12.5px; min-height: 44px;
+    overflow: visible; text-overflow: clip; white-space: nowrap;
+  }
+  .detail-sticky-cta { left: 8px; right: 8px; padding: 9px 10px; gap: 10px; }
+  .detail-sticky-cta .btn { min-height: 46px; padding: 10px 16px; }
+
+  /* Kartu katalog/unggulan 2 kolom: judul tidak kepotong
+     ellipsis, nilai tabel tidak kepotong (boleh turun baris
+     rata kanan hanya bila memang tidak muat sebaris). */
+  .grid3 .card h4 {
+    font-size: 15px; line-height: 1.28;
+    -webkit-line-clamp: 3; line-clamp: 3;
+    min-height: 3.84em;
+  }
+  .grid3 .card-contents { padding-inline: 8px; }
+  .grid3 .card-contents li {
+    flex-wrap: wrap; gap: 1px 6px;
+    font-size: 11px; letter-spacing: normal;
+  }
+  .grid3 .card-contents li > span { flex: 1 1 auto; min-width: 0; }
+  .grid3 .card-contents small {
+    flex: 0 1 auto; margin-left: auto;
+    font-size: 10.5px; letter-spacing: normal;
+    white-space: normal; overflow: visible; text-overflow: clip;
+    overflow-wrap: anywhere;
+  }
+  .catalog-picks-grid .card h4 {
+    -webkit-line-clamp: 3; line-clamp: 3;
+  }
+  /* Alt foto yang gagal muat tidak memenuhi kartu. */
+  .card-img, .detail-img, .compare-table thead img { font-size: 11px; }
+
+  /* Paginasi katalog ringkas: nomor + prev/next sebaris rapi,
+     bukan pil raksasa setengah layar. */
+  .catalog-pagination { gap: 6px; margin-top: 20px; }
+  .catalog-page-numbers { order: 0; flex-basis: auto; gap: 5px; }
+  .catalog-page-btn {
+    min-width: 42px; min-height: 42px; padding: 8px 10px;
+    font-size: 13px;
+  }
+  .catalog-page-nav { flex: 0 0 auto; min-width: 42px; }
+
+  /* Kalkulator: grid angka tidak overflow (akar: 1fr tanpa
+     minmax(0,...) + input min-content). */
+  .custom-number-grid,
+  .calc-custom-form .custom-number-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .custom-number-grid > div { min-width: 0; }
+  .custom-number-input { width: 100%; }
+  .custom-number-step { width: 38px; }
+
+  /* Modal kalkulator jadi sheet bawah penuh lebar aman. */
+  .calc-modal-backdrop, .calc-custom-backdrop {
+    padding: 8px 8px calc(8px + var(--twsa-safe-area-inset-bottom, 0px));
+  }
+  .calc-modal, .calc-custom-modal {
+    width: 100%; max-height: calc(100dvh - 24px);
+    padding: 0 14px 16px; border-radius: 20px; margin-bottom: 0;
+  }
+  .calc-custom-modal { padding-bottom: 0; }
+  .calc-modal-head { margin: 0 -14px; padding: 14px 14px 2px; }
+  .calc-custom-modal .calc-modal-head { margin: 0 -14px; }
+  .calc-modal-head-text h2 { font-size: 20px; }
+  .calc-custom-foot { margin: 14px -14px 0; padding: 12px 14px calc(12px + var(--twsa-safe-area-inset-bottom, 0px)); }
+
+  /* Modal bandingkan padat di layar kecil. */
+  .compare-table { min-width: 540px; }
+  .compare-table th, .compare-table td {
+    min-width: 148px; padding: 10px 11px; font-size: 13px;
+  }
+  .compare-table .compare-label-cell { min-width: 104px; width: 104px; }
+  .compare-table thead img { height: 72px; }
+  .compare-col-title { font-size: 14.5px; }
+
+  /* Kartu bab/template + daftar template island sejajar rapat. */
+  a.chapter.chapter-link { gap: 11px; padding: 13px 14px; }
+  .template-list-item { gap: 10px; padding: 12px 13px; align-items: center; }
+  .chapter { padding: 13px 14px; }
+
+  /* Perpustakaan Template HP: judul dokumen utuh tidak kepotong,
+     nomor bagian/subpoin kolom tetap tidak menimpa teks. */
+  .template-reader { scroll-margin-top: 84px; }
+  .template-reader > h3 { font-size: 20px; line-height: 1.3; }
+  .template-section > h4 { gap: 9px; font-size: 15.5px; }
+  .template-section li {
+    grid-template-columns: 34px minmax(0, 1fr); gap: 10px; padding: 9px 0;
+  }
+
+  /* Dashboard: baris kode referral + Keluar tetap sebaris muat. */
+  .mine-dash .dash-hero { padding: 14px 14px 13px; }
+  .mine-dash .dash-refcode-row { gap: 8px; }
+  .mine-dash .dash-refcode-box { padding: 5px 5px 5px 10px; gap: 6px; }
+  .mine-dash .dash-refcode-value { font-size: 14.5px; letter-spacing: .03em; }
+  .mine-dash .dash-refcode-btn { width: 36px; height: 36px; min-height: 36px; }
+  .mine-dash .dash-logout { padding: 8px 13px; font-size: 12.5px; }
+  .mine-dash .mine-tab-label { font-size: 11px; }
+
+  /* Ritme vertikal halaman rapat wajar di HP. */
+  .section { padding: 30px 0 4px; }
+  .eyebrow { white-space: normal; }
+  .steps .step { padding: 20px 18px 18px; }
+  .hero { padding: 20px 16px; }
+  .detail-package-panel { padding: 14px; gap: 9px; }
+  .login-center .auth-panel { padding: 20px 16px; }
+}
+
+@media (max-width: 420px) {
+  /* Layar terkecil 320-390px: header paling ringkas tapi utuh. */
+  .wrap { padding-left: 10px; padding-right: 10px; }
+  .logo { font-size: 16px; gap: 6px; }
+  .logo-img { width: 30px; height: 30px; }
+  .logo small { font-size: 9px; letter-spacing: .1em; }
+  .theme-toggle { width: 40px; height: 40px; min-width: 40px; min-height: 40px; }
+  .nav > .btn { padding: 9px 11px; font-size: 11.5px; }
+  h1.big, h2.big { font-size: 27.5px; }
+  .hero-copy .lead { font-size: 15px; }
+  .mock { padding: 14px; }
+  .grid3 { gap: 8px; }
+  .grid3 .card { padding: 8px; }
+  .filter-accordion-btn { padding: 8px 11px; }
+  .detail-tab { font-size: 12px; }
+  .detail-sticky-price b { font-size: 15.5px; }
+  .mine-dash .dash-greet { font-size: 18px; }
+  .mine-dash .dash-hero .account-avatar { width: 42px; height: 42px; }
+  .compare-tray { padding: 10px; gap: 8px; }
+  .compare-chip { font-size: 12px; padding-left: 11px; }
+  .auth-tabs button { min-height: 44px; }
+}
+
+/* Koreksi kartu bab/template + hero + search sesudah audit 320px:
+   kartu tautan satu baris sejajar (nomor rata atas judul), status
+   dan chevron tetap di kanan sebaris, tidak turun baris. */
+a.chapter.chapter-link {
+  flex-wrap: nowrap;
+  align-items: flex-start;
+}
+a.chapter.chapter-link .no { margin-top: 1px; }
+a.chapter.chapter-link .grow { flex: 1 1 auto; }
+a.chapter.chapter-link .chapter-status-icon,
+a.chapter.chapter-link .chapter-chev { align-self: center; margin-left: 0; }
+@media (max-width: 640px) {
+  .hero > * { min-width: 0; }
+  .hero-copy .lead { max-width: 100%; overflow-wrap: break-word; }
+  .catalog-search .custom-search { min-height: 46px; }
+  .catalog-search .custom-search input { min-height: 44px; }
+  .site-frame > .foot a { padding: 8px 7px; }
+}
+
+/* Koreksi audit modal kalkulator + kartu bab 320px. */
+a.chapter.chapter-link .no { align-self: flex-start; }
+.pkg-head em {
+  font-style: normal; font-size: 10.5px; font-weight: 800;
+  letter-spacing: .04em; line-height: 1.4; text-transform: uppercase;
+  padding: 3px 9px; border-radius: 999px; white-space: nowrap;
+}
+.pkg-head em.pkg-complete { background: var(--cta); color: var(--on-cta); }
+.pkg-head [data-pkg-selected] { color: var(--accent-ink); background: var(--soft); }
+.calc-modal .result .row {
+  flex-wrap: wrap; gap: 2px 12px;
+}
+.calc-modal .result .row > span { flex: 1 1 38%; min-width: 0; }
+.calc-modal .result .row b {
+  flex: 1 1 auto; min-width: 0; max-width: 62%;
+  text-align: right; overflow-wrap: anywhere;
+}
+@media (max-width: 640px) {
+  .calc-modal .result { padding: 2px 14px; }
+  .calc-modal .result .row { padding: 9px 0; }
+  .calc-modal .result .row b { font-size: 15.5px; }
+  .calc-modal .result .row.big b { font-size: 27px; }
+  .calc-custom-form .field { padding-inline: 2px; }
+  .custom-slider { margin-inline: 10px; }
+}
+
+/* Judul kartu katalog/unggulan HP: 3 baris penuh, tidak ellipsis
+   (clamp hidup di .card-title-btn di dalam h3, bukan h4). */
+@media (max-width: 640px) {
+  .grid3 .card h3 {
+    font-size: 15px; line-height: 1.28; min-height: 3.84em;
+  }
+  .grid3 .card-title-btn,
+  .catalog-picks-grid .card-title-btn {
+    -webkit-line-clamp: 3; line-clamp: 3;
+  }
+}
+
+/* Checkout tanpa login di HP: ringkasan pesanan tampil SEBELUM
+   kartu login. Layar pertama harus terbaca checkout blueprint
+   yang dibeli (judul, paket, harga, total), bukan gerbang
+   Blueprint Saya yang isinya kartu login saja. */
+@media (max-width: 900px) {
+  .checkout-gate .lead { margin-bottom: 16px !important; }
+  .checkout-gate-cols { gap: 14px; }
+  .checkout-gate-summary { order: -1; }
+}
+
+/* Checkout: kartu Akun Kasol terhubung jelas lebih menonjol dari
+   kartu putih lain, tapi jangan kontras menyakitkan mata
+   (keputusan pemilik 2026-12-16; tint pertama terlalu pucat
+   tenggelam, penaikan kedua masih kurang mencolok di layar
+   pemilik): gradasi cyan jenuh ke biru-lavender-ungu + garis
+   cyan tegas 2px + bayangan cyan terasa, judul/narasi
+   digelapkan secukupnya supaya tetap terbaca di atas gradasi;
+   gelap tint cyan/magenta dinaikkan setara. */
+.panel.checkout-account-panel {
+  background: linear-gradient(135deg, #6fd6f7 0%, #9ac0ff 55%, #cfa9ff 100%);
+  border: 2px solid rgba(0, 128, 171, .92);
+  box-shadow:
+    0 16px 36px rgba(0, 149, 191, .38),
+    inset 0 1px 0 rgba(255, 255, 255, .70);
+}
+.panel.checkout-account-panel h3 { color: #00455f; }
+.panel.checkout-account-panel .sub { color: #272e54; }
+[data-theme="dark"] .panel.checkout-account-panel {
+  background:
+    linear-gradient(135deg, rgba(0, 229, 255, .44) 0%, rgba(255, 46, 158, .30) 100%),
+    rgba(15, 17, 56, .88);
+  border: 2px solid rgba(0, 229, 255, .78);
+  box-shadow: 0 16px 36px rgba(0, 229, 255, .32);
+}
+[data-theme="dark"] .panel.checkout-account-panel .sub { color: var(--muted); }
+[data-theme="dark"] .panel.checkout-account-panel h3 { color: var(--accent-ink); }
+
+/* Opsi pembayaran di baris Metode bayar ringkasan (keputusan
+   pemilik 2026-12-16): tombol QRIS/Bank kecil saja, lebar
+   menyesuaikan label, TANPA kontainer luar (tanpa trek pil
+   .pay-tabs); sejajar label di kanan seperti nilai baris
+   ringkasan lain. Area sentuh tetap ±44px lewat ::after
+   transparan. Gambar QRIS/rekening tidak di sini. */
+.summary-stable .summary-pay-row {
+  flex-direction: row; flex-wrap: wrap; align-items: center;
+  justify-content: space-between; gap: 6px 10px;
+  padding: 9px 0;
+}
+.summary-pay-tabs {
+  display: flex; gap: 6px; width: auto;
+  border: 0; background: transparent; padding: 0; margin: 0;
+}
+.summary-pay-tabs .pay-tab {
+  position: relative; flex: none; width: auto;
+  min-height: 32px; padding: 5px 14px;
+  font-size: 12.5px; line-height: 1.3;
+  border: 1px solid var(--control-border);
+}
+.summary-pay-tabs .pay-tab:not(.on) { background: var(--surface); }
+.summary-pay-tabs .pay-tab::after {
+  content: ""; position: absolute; inset: -6px -3px;
+}
+.summary-pay-tabs .pay-tab.on {
+  border-color: transparent;
+  box-shadow: 0 4px 12px rgba(0, 229, 255, .28);
+}
+.summary-pay-note { margin: 0; flex-basis: 100%; }
+
+/* Tujuan bayar di layar Pesanan tercatat: QR/rekening di tengah,
+   teks + tombol salin sejajar tengah, panel rata tengah halaman. */
+.checkout-done-pay {
+  margin: 24px auto 0; max-width: 480px; text-align: center;
+  display: grid; justify-items: center; gap: 10px;
+}
+.checkout-done-pay h3 { margin: 0; }
+.checkout-done-pay .pay-qr { justify-self: center; }
+.checkout-done-pay .proof-note { margin: 0; }
+
+/* Chip referral terpakai di form kode universal: tint cyan supaya
+   beda dari chip promo hijau, keduanya bisa tampil ditumpuk dan
+   dihapus masing-masing (pilihan visual pembeli). */
+.promo-applied.referral-applied {
+  border-color: rgba(0, 169, 206, .45);
+  background: var(--soft);
+  color: var(--accent-ink);
+}
+[data-theme="dark"] .promo-applied.referral-applied {
+  border-color: rgba(0, 229, 255, .40);
+  background: rgba(0, 229, 255, .10);
+  color: var(--accent-ink);
+}
+.promo-row .promo-input::placeholder {
+  text-transform: none; letter-spacing: normal; font-weight: 500;
+}
+
+/* ===== Audit Bandingkan & Bagikan 2026-12-16 =====
+   (1) Trio ikon kartu dashboard (pesanan/favorit/ide pendamping):
+       Bandingkan–Favorit–Bagikan 1:1 rata kanan di kepala kartu,
+       ukuran sama trio kartu katalog desktop (34px, HP 30px),
+       area sentuh ±44px lewat ::after transparan, tooltip
+       ::before seperti trio grid katalog. Tombolnya memakai
+       kelas card-compare/card-favorite/card-share yang sama,
+       di sini posisinya statis mengikuti aliran kepala kartu
+       (bukan absolut di atas foto). */
+.mine-dash .dash-head:has(.dash-icon-actions),
+.mine-dash .mine-main [data-mine-panel] .dash-head:has(.dash-icon-actions) {
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-areas: "thumb title icons" "thumb chip icons";
+}
+.mine-dash .dash-icon-actions {
+  grid-area: icons; justify-self: end; align-self: start;
+  display: flex; gap: 6px;
+}
+.mine-dash .dash-icon-actions .card-compare,
+.mine-dash .dash-icon-actions .card-favorite,
+.mine-dash .dash-icon-actions .card-share {
+  position: relative; right: auto; bottom: auto;
+  width: 34px; height: 34px; min-width: 0; min-height: 0;
+  aspect-ratio: 1 / 1; flex: 0 0 auto;
+  border-radius: 11px;
+}
+.mine-dash .dash-icon-actions svg { width: 18px; height: 18px; }
+.mine-dash .dash-icon-actions .card-compare::after,
+.mine-dash .dash-icon-actions .card-favorite::after,
+.mine-dash .dash-icon-actions .card-share::after {
+  content: ""; position: absolute; inset: -5px;
+  background: transparent; box-shadow: none; color: transparent;
+  opacity: 1; transform: none; padding: 0; pointer-events: auto;
+}
+.mine-dash .dash-icon-actions [data-tooltip]::before {
+  content: attr(data-tooltip);
+  position: absolute; left: 50%; bottom: calc(100% + 10px); z-index: 90;
+  transform: translate(-50%, 4px);
+  background: var(--ink); color: var(--bg);
+  border-radius: 999px; padding: 6px 11px;
+  font-size: 11px; font-weight: 700; line-height: 1.2; white-space: nowrap;
+  opacity: 0; pointer-events: none;
+  transition: opacity .15s ease, transform .15s ease;
+  box-shadow: var(--shadow-sm);
+}
+.mine-dash .dash-icon-actions [data-tooltip]:hover::before,
+.mine-dash .dash-icon-actions [data-tooltip]:focus-visible::before {
+  opacity: 1; transform: translate(-50%, 0);
+}
+@media (hover: none) {
+  .mine-dash .dash-icon-actions [data-tooltip]:hover::before { opacity: 0; }
+}
+@media (max-width: 640px) {
+  /* Kartu dashboard HP grid 2 kolom (±170px): trio sebaris
+     dengan foto+judul menghimpit judul jadi huruf vertikal.
+     Trio turun jadi baris sendiri di bawah kepala kartu,
+     tetap 1:1 rata kanan urutan Bandingkan–Favorit–Bagikan. */
+  .mine-dash .mine-main [data-mine-panel] .dash-head:has(.dash-icon-actions) {
+    grid-template-columns: auto minmax(0, 1fr);
+    grid-template-areas: "thumb title" "thumb chip" "icons icons";
+  }
+  .mine-dash .mine-main [data-mine-panel] .dash-icon-actions {
+    justify-self: end;
+  }
+  .mine-dash .dash-icon-actions { gap: 5px; }
+  .mine-dash .dash-icon-actions .card-compare,
+  .mine-dash .dash-icon-actions .card-favorite,
+  .mine-dash .dash-icon-actions .card-share {
+    width: 30px; height: 30px; border-radius: 10px;
+  }
+  .mine-dash .dash-icon-actions svg { width: 16px; height: 16px; }
+  .mine-dash .dash-icon-actions .card-compare::after,
+  .mine-dash .dash-icon-actions .card-favorite::after,
+  .mine-dash .dash-icon-actions .card-share::after { inset: -7px; }
+}
+
+/* Kartu Ide pendamping di rel kiri sempit (248px desktop):
+   kepala 3 kolom foto+judul+trio menghimpit judul jadi patah
+   per huruf dan foto kecil 52px. Kartu ini khusus: foto banner
+   selebar kartu dengan trio ikon di pojoknya, judul utuh
+   selebar kartu di bawahnya, badge, lalu deskripsi + CTA. */
+.mine-dash .dash-rec { gap: 10px; padding: 14px; }
+.mine-dash .dash-rec .dash-head:has(.dash-icon-actions) {
+  position: relative;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-areas: "thumb thumb" "title title" "chip chip";
+  column-gap: 10px; row-gap: 8px;
+}
+.mine-dash .dash-rec .thumb {
+  width: 100%; height: 112px; border-radius: 14px;
+}
+.mine-dash .dash-rec .dash-head h4 {
+  align-self: start; font-size: 16px; line-height: 1.3;
+  overflow-wrap: break-word;
+}
+.mine-dash .dash-rec .dash-chip { align-self: center; }
+/* Trio menimpa pojok kanan atas foto banner (bahasa trio kartu
+   katalog), bukan sebaris badge yang sempit di rel kiri. */
+.mine-dash .dash-rec .dash-icon-actions {
+  position: absolute; top: 10px; right: 10px; z-index: 2;
+}
+.mine-dash .dash-rec .dash-icon-actions .card-compare,
+.mine-dash .dash-rec .dash-icon-actions .card-favorite,
+.mine-dash .dash-rec .dash-icon-actions .card-share {
+  width: 32px; height: 32px; border-radius: 10px;
+}
+.mine-dash .dash-rec .dash-tagline { font-size: 13px; line-height: 1.6; }
+@media (max-width: 640px) {
+  .mine-dash .dash-rec .thumb { height: 120px; }
+}
+
+/* (2) Trio di foto detail: pojok kanan ATAS foto (bukan bawah
+       seperti kartu) supaya tombol Bagikan tidak tertutup FAB
+       Kalkulator/Asisten yang melayang di kanan bawah layar HP;
+       meta kategori tetap kiri bawah. Ukuran dasar 44px. */
+.detail-media .card-compare,
+.detail-media .card-favorite,
+.detail-media .card-share { z-index: 2; top: 12px; bottom: auto; }
+
+/* (3) Modal bandingkan tanpa foto: kepala kolom ringkas
+       judul + kategori + tombol detail, dan harga tetap
+       terbaca jelas walau sama di semua kolom (sebelumnya
+       baris sama meredupkan harga jadi abu muted). */
+.compare-table thead th { padding-top: 14px; }
+.compare-table tbody tr.compare-row-same .compare-price {
+  color: var(--accent-ink); font-weight: 800;
+}
+.compare-table tbody tr.compare-row-same .compare-price small {
+  color: var(--muted);
+}
+
+/* (4) Gerbang login /saya/ hanya logo + kartu login: tray
+       bandingkan dan toast kartu ikut disembunyikan selama
+       gerbang tampil (komponennya kini dimuat di /saya/
+       untuk dashboard sesudah masuk). */
+body:has(.login-center) .compare-tray,
+body:has(.login-center) .compare-toast { display: none !important; }
+
+/* (5) Trio Bandingkan/Favorit/Bagikan di semua permukaan:
+       ketuk langsung jadi klik tanpa jeda/zoom ketuk-ganda
+       webview, dan sorotan sentuh bawaan tidak menutupi ikon. */
+.card-compare, .card-favorite, .card-share {
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* (6) Navigasi tab detail lebih ramping, TANPA kontainer luar
+   (keputusan pemilik 2026-12-16): kotak putih berbingkai +
+   trek pil tab dihilangkan, tab menyesuaikan labelnya, tombol
+   kembali mengecil, dan di kanan rata kanan sejajar ada tombol
+   ikon pencarian 1:1 (.detail-search-btn) membuka pencarian
+   katalog. Baris tetap sticky; latarnya warna latar halaman
+   persis (tanpa garis/bayangan/radius) supaya isi yang lewat
+   di bawahnya tidak menembus teks tab — bukan kontainer yang
+   terlihat. */
+.detail-tabs-row {
+  align-items: center; flex-wrap: nowrap; gap: 8px;
+  padding: 6px 0;
+  background: var(--bg);
+  border: 0; border-radius: 0; box-shadow: none;
+}
+.detail-back-btn {
+  flex: 0 0 40px; width: 40px; height: 40px; min-height: 40px;
+  aspect-ratio: 1; border-radius: 12px;
+}
+.detail-back-btn svg { width: 18px; height: 18px; }
+.detail-tabs {
+  flex: 0 1 auto; min-width: 0;
+  gap: 2px; padding: 0;
+  background: transparent; border: 0; border-radius: 0;
+}
+.detail-tab {
+  flex: 0 1 auto; min-width: 0;
+  height: 40px; min-height: 40px;
+  padding: 0 16px; font-size: 13px;
+}
+.detail-tab:not(.on):hover { background: var(--soft2); }
+.detail-search-btn {
+  position: relative;
+  flex: 0 0 40px; width: 40px; height: 40px; min-height: 40px;
+  aspect-ratio: 1; margin-left: auto;
+  display: grid; place-items: center;
+  border-radius: 12px;
+  background: var(--surface);
+  border: 1px solid var(--control-border);
+  color: var(--ink);
+  touch-action: manipulation;
+  -webkit-tap-highlight-color: transparent;
+  transition: border-color .15s ease, color .15s ease, background .15s ease;
+}
+.detail-search-btn:hover, .detail-search-btn:focus-visible {
+  border-color: var(--accent);
+  color: var(--accent-ink);
+  background: var(--soft);
+}
+.detail-search-btn:focus-visible {
+  outline: 2px solid var(--accent); outline-offset: 2px;
+}
+@media (max-width: 900px) {
+  .detail-tabs-row { gap: 6px; padding: 5px 0; }
+  .detail-back-btn, .detail-search-btn {
+    flex-basis: 38px; width: 38px; height: 38px; min-height: 38px;
+    border-radius: 11px;
+  }
+  .detail-back-btn svg, .detail-search-btn svg { width: 17px; height: 17px; }
+  .detail-tab {
+    height: 38px; min-height: 38px;
+    padding: 0 12px; font-size: 12.5px;
+  }
+}
+@media (max-width: 420px) {
+  .detail-tabs-row { gap: 4px; }
+  .detail-back-btn, .detail-search-btn {
+    flex-basis: 36px; width: 36px; height: 36px; min-height: 36px;
+    border-radius: 10px;
+  }
+  .detail-tab {
+    height: 36px; min-height: 36px;
+    padding: 0 8px; font-size: 12px;
+  }
+}
+
+/* (7) Tombol Atur Custom BEP jadi FAB sticky di dalam modal
+   kalkulator (keputusan pemilik 2026-12-16): pil neon menempel
+   kanan bawah modal, selalu terlihat saat isi modal discroll,
+   bukan lagi tombol tengah di dasar isi yang harus discroll
+   dulu untuk ketemu. Sticky (bukan fixed) supaya tetap di
+   dalam modal dan ikut hilang saat modal ditutup/sub-modal
+   custom dibuka di atasnya. */
+.calc-modal .calc-custom-fab {
+  position: sticky;
+  bottom: calc(16px + var(--twsa-safe-area-inset-bottom, 0px));
+  z-index: 6;
+  margin: 12px 0 0 auto;
+  min-height: 50px;
+  border-radius: 999px;
+  box-shadow:
+    0 0 18px rgba(0, 229, 255, .45),
+    0 14px 30px rgba(0, 90, 140, .38);
+}
+@media (max-width: 900px) {
+  .calc-modal .calc-custom-fab {
+    bottom: calc(12px + var(--twsa-safe-area-inset-bottom, 0px));
+    min-height: 48px;
+    padding: 12px 18px;
+    font-size: 13.5px;
+  }
+}
+
+/* (8) Tinggi tombol akun header (Daftar/Masuk / Blueprint Saya)
+   disamakan persis dengan saklar tema + tautan menu header
+   (keluhan pemilik 2026-12-16: tingginya kurang simetris).
+   Sebelumnya .btn-sm hanya ±32px di desktop, kalah tinggi dari
+   saklar tema 44px dan menu 44px (min-height 2.75rem shell.css);
+   di HP ≤420px malah 42px vs saklar 40px. Sekarang satu tinggi
+   bersama per lebar layar, padding vertikal nol + teks tengah
+   (inline-flex .btn) supaya sejajar rapi. */
+.nav > .btn {
+  height: 44px; min-height: 44px;
+  padding-top: 0; padding-bottom: 0;
+}
+@media (max-width: 640px) {
+  .nav > .btn { height: 42px; min-height: 42px; }
+}
+@media (max-width: 420px) {
+  .nav > .btn { height: 40px; min-height: 40px; }
+}
+
+/* (9) Latar kontainer hero dashboard Blueprint Saya dibuat jelas
+   berbeda warna dari latar halaman di bawahnya (permintaan
+   pemilik 2026-12-16): sebelumnya gradasi cyan/lavender sangat
+   pucat di atas latar lavender muda halaman, nyaris menyatu.
+   Sekarang gradasi cyan jenuh -> biru -> ungu yang sama dengan
+   kartu "Akun Kasol terhubung" checkout yang sudah disetujui
+   pemilik, garis cyan tegas + bayangan cyan; panel Tier dan
+   kotak kode referral putih di dalamnya tetap menonjol, teks
+   sekunder digelapkan supaya terbaca di atas gradasi. Gelap:
+   tint cyan/magenta dinaikkan di atas navy, garis + glow cyan,
+   panel Tier digelapkan supaya terpisah dari latar hero. */
+.mine-dash .dash-hero {
+  background: linear-gradient(120deg, #6fd6f7 0%, #9ac0ff 55%, #cfa9ff 100%);
+  border: 1.5px solid rgba(0, 128, 171, .55);
+  box-shadow:
+    0 16px 36px rgba(0, 149, 191, .30),
+    inset 0 1px 0 rgba(255, 255, 255, .65);
+}
+.mine-dash .dash-hero .lead,
+.mine-dash .dash-account,
+.mine-dash .dash-refcode-label,
+.mine-dash .dash-refcode-note { color: #2b3057; }
+.mine-dash .dash-account .dash-ref-code { color: #00455f; }
+[data-theme="dark"] .mine-dash .dash-hero {
+  background:
+    linear-gradient(120deg, rgba(0, 229, 255, .38) 0%, rgba(255, 46, 158, .30) 100%),
+    #14143c;
+  border: 1.5px solid rgba(0, 229, 255, .65);
+  box-shadow: 0 16px 36px rgba(0, 229, 255, .28);
+}
+[data-theme="dark"] .mine-dash .dash-hero .lead,
+[data-theme="dark"] .mine-dash .dash-account,
+[data-theme="dark"] .mine-dash .dash-refcode-label,
+[data-theme="dark"] .mine-dash .dash-refcode-note { color: var(--muted); }
+[data-theme="dark"] .mine-dash .dash-account .dash-ref-code { color: var(--accent-ink); }
+[data-theme="dark"] .mine-dash .dash-tier-panel { background: rgba(7, 7, 26, .55); }

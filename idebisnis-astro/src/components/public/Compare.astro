@@ -1,0 +1,101 @@
+---
+/* Perbandingan blueprint sama React: maks 3, tersimpan di
+   localStorage "idebisnis-compare", tray + modal sorotan beda.
+   Data dari katalog live snapshot. Modal TANPA foto (audit
+   2026-12-16): kepala kolom cukup judul + kategori, baris
+   harga paling atas dan terbaca jelas. */
+import { LIVE_ENTRIES } from "../../data/catalog-live";
+
+/* Harga modal dibaca logic compare.ts langsung dari katalog
+   Supabase (REST anon, pola CardActions) — tanpa mengimpor
+   api.ts/supabase-js ke chunk tombol Bandingkan, supaya
+   handler-nya terpasang secepatnya sesudah halaman tampil. */
+const supabaseUrl = (import.meta.env.PUBLIC_SUPABASE_URL ?? "").replace(/\/+$/, "");
+const supabaseAnon = import.meta.env.PUBLIC_SUPABASE_ANON_KEY ?? "";
+
+const items = LIVE_ENTRIES.map((e) => ({
+  slug: e.slug,
+  title: e.name,
+  category: e.category,
+  tempat: e.place ?? "-",
+  waktuMulai: e.waktuMulai ?? "-",
+  modal: e.modalLabel ?? "-",
+  margin: e.margin ?? "-",
+  bep: (e.bep ?? "-").replace("±", ""),
+  balikModal: e.balikModal ?? "-",
+  bab: `${e.chapterCount ?? e.chapters.length} bab`,
+  dokumen: `${e.documentCount ?? e.templates.length} dokumen`,
+  appName: e.bundleApp || "-",
+}));
+---
+
+<script type="application/json" id="compare-data" set:html={JSON.stringify(items)} />
+
+<div id="compare-toast" class="compare-toast" role="alert" hidden>
+  <span id="compare-toast-text"></span>
+  <button type="button" aria-label="Tutup pemberitahuan perbandingan" data-compare-toast-close>
+    ×
+  </button>
+</div>
+
+<div
+  id="compare-tray"
+  class="compare-tray bottom-safe-offset-5"
+  role="region"
+  aria-label="Blueprint dipilih untuk dibandingkan"
+  data-supabase-url={supabaseUrl}
+  data-supabase-anon={supabaseAnon}
+  hidden
+>
+  <div class="compare-tray-chips" id="compare-tray-chips"></div>
+  <div class="compare-tray-actions">
+    <span class="compare-tray-hint" id="compare-tray-hint" hidden>Pilih 1 blueprint lagi</span>
+    <button type="button" class="btn btn-ghost btn-sm" data-compare-clear>Hapus semua</button>
+    <button
+      type="button"
+      class="btn btn-lime btn-sm compare-tray-open"
+      id="compare-tray-open"
+      disabled
+    >
+      Bandingkan (0)
+    </button>
+  </div>
+</div>
+
+<div id="compare-backdrop" class="ws-modal-backdrop pb-safe" hidden>
+  <div
+    class="ws-modal compare-modal"
+    role="dialog"
+    aria-modal="true"
+    aria-label="Perbandingan blueprint"
+  >
+    <div class="ws-modal-head">
+      <span class="eyebrow">Perbandingan blueprint</span>
+      <button
+        type="button"
+        class="ws-modal-close tooltip-below"
+        aria-label="Tutup perbandingan"
+        data-tooltip="Tutup"
+        data-compare-close
+      >
+        ×
+      </button>
+    </div>
+    <h2 id="compare-title">Bandingkan blueprint</h2>
+    <p class="ws-modal-status">
+      Angka modal, margin, BEP, dan balik modal adalah estimasi awal — sesuaikan dengan harga di
+      daerahmu. BEP dan balik modal di sini termasuk target penghasilan pemilik, berbeda dari
+      BEP operasional murni di Kalkulator Untung. Harga paket tercatat sebagai harga pesananmu
+      saat checkout.
+    </p>
+    <div class="compare-legend" id="compare-legend"></div>
+    <div class="compare-scroll" id="compare-scroll"></div>
+    <div class="ws-modal-foot">
+      <button type="button" class="btn btn-back" data-compare-close>← Kembali</button>
+    </div>
+  </div>
+</div>
+
+<script>
+  import "../../scripts/compare";
+</script>

@@ -1,0 +1,56 @@
+---
+/* Trio ikon 1:1 rata kanan di atas foto (audit Bandingkan &
+   Bagikan 2026-12-16): urutan Bandingkan–Favorit–Bagikan, sama
+   persis di kartu beranda/katalog dan foto halaman detail.
+   Markup visual saja; logic-nya delegasi dokumen di
+   src/scripts/compare.ts (bandingkan) dan
+   src/scripts/card-actions.ts (favorit + bagikan), jadi satu
+   klik langsung bekerja di permukaan mana pun tombol ini
+   dirender, termasuk kartu dashboard React yang memakai
+   atribut data-* yang sama. */
+interface Props {
+  slug: string;
+  name: string;
+}
+const { slug, name } = Astro.props;
+---
+
+<button
+  type="button"
+  class="card-compare"
+  aria-pressed="false"
+  aria-label={`Bandingkan blueprint ${name}`}
+  data-tooltip="Bandingkan"
+  data-compare-toggle={slug}
+  data-compare-title={name}
+>
+  <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+    <path d="M8 3 4 7l4 4" /><path d="M4 7h16" />
+    <path d="m16 21 4-4-4-4" /><path d="M20 17H4" />
+  </svg>
+</button>
+<button
+  type="button"
+  class="card-favorite"
+  aria-pressed="false"
+  aria-label={`Tambahkan ${name} ke favorit`}
+  data-favorite-toggle={slug}
+  data-favorite-title={name}
+>
+  <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+    <path d="M19 14c1.5-1.5 3-3.3 3-5.5A5.5 5.5 0 0 0 16.5 3c-1.8 0-3.4 1-4.5 2.5C10.9 4 9.3 3 7.5 3A5.5 5.5 0 0 0 2 8.5c0 2.2 1.5 4 3 5.5l7 7Z" />
+  </svg>
+</button>
+<button
+  type="button"
+  class="card-share"
+  aria-label={`Bagikan blueprint ${name}`}
+  data-tooltip="Bagikan"
+  data-share={slug}
+  data-share-title={name}
+>
+  <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+    <circle cx="18" cy="5" r="3" /><circle cx="6" cy="12" r="3" /><circle cx="18" cy="19" r="3" />
+    <path d="m8.6 13.5 6.8 4M15.4 6.5l-6.8 4" />
+  </svg>
+</button>

@@ -1,0 +1,71 @@
+---
+/* Ikon status kartu bab/dokumen 30px, sama persis ChapterStatusIcon
+   React: preview=mata, locked=gembok, pending=jam, done=centang,
+   open=TANPA ikon (elemen tidak dirender), pencil=penanda dokumen
+   disesuaikan (16px, TemplateEditedMark). */
+interface Props {
+  kind: "preview" | "done" | "locked" | "open" | "pending" | "pencil";
+  label: string;
+}
+const { kind, label } = Astro.props;
+---
+
+{
+  kind === "pencil" ? (
+    <span class="template-edited-mark" data-tooltip={label} aria-hidden="true">
+      <svg
+        width="16"
+        height="16"
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        stroke-width="2"
+        stroke-linecap="round"
+        stroke-linejoin="round"
+        aria-hidden="true"
+        focusable="false"
+      >
+        <path d="M16.9 4.1a2.1 2.1 0 0 1 3 3L8.5 18.5 4 20l1.5-4.5Z" />
+        <path d="m14.5 6.5 3 3" />
+      </svg>
+    </span>
+  ) : kind !== "open" ? (
+    <span class={`chapter-status-icon is-${kind}`} data-tooltip={label} aria-hidden="true">
+      <svg
+        width="30"
+        height="30"
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        stroke-width="1.9"
+        stroke-linecap="round"
+        stroke-linejoin="round"
+        aria-hidden="true"
+        focusable="false"
+      >
+        {kind === "preview" ? (
+          <>
+            <path d="M2.5 12S6 5 12 5s9.5 7 9.5 7-3.5 7-9.5 7-9.5-7-9.5-7Z" />
+            <circle cx="12" cy="12" r="3.2" />
+          </>
+        ) : kind === "done" ? (
+          <>
+            <circle cx="12" cy="12" r="9" />
+            <path d="m8.3 12.4 2.6 2.6 4.8-5.2" />
+          </>
+        ) : kind === "pending" ? (
+          <>
+            <circle cx="12" cy="12" r="9" />
+            <path d="M12 7v5l3.4 2" />
+          </>
+        ) : (
+          <>
+            <rect x="4.5" y="10.5" width="15" height="10" rx="2.2" />
+            <path d="M8 10.5V7a4 4 0 0 1 8 0v3.5" />
+            <circle cx="12" cy="15.5" r="1.15" fill="currentColor" stroke="none" />
+          </>
+        )}
+      </svg>
+    </span>
+  ) : null
+}

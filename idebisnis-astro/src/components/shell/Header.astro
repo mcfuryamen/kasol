@@ -1,0 +1,163 @@
+---
+/* Header shell — parity dengan Header aplikasi React:
+   logo PT Mesin Kasir Solo (sudut transparan, dibulatkan CSS
+   .logo-img) di kiri teks "IdeBisnis / by KasirSolo", navigasi,
+   toggle tema, dan tombol akun. Navigasi yang sama menjadi bottom
+   nav tetap di mobile (<=900px, lihat theme.css + shell.css).
+   Kalkulator sengaja tidak ada di header (keputusan pemilik
+   2026-12-11, sama seperti React).
+
+   Tombol akun statis "Masuk · Akun Kasol" menuju Blueprint Saya
+   (/saya/ satu halaman: belum masuk tampil form Masuk/Daftar,
+   sesudah masuk tampil dashboard di rute yang sama; /masuk/ alias
+   ke halaman yang sama): shell statis tidak tahu sesi login.
+   Island privat (tim D) boleh
+   mengganti labelnya di klien bila perlu; jangan render nama akun
+   dari server statis. */
+interface Props {
+  accountLabel?: string;
+  accountHref?: string;
+}
+import { THEME_OPTIONS } from "../../data/themes";
+
+const { accountLabel = "Daftar/Masuk", accountHref = "/saya/" } = Astro.props;
+const path = Astro.url.pathname;
+
+const items = [
+  { label: "Beranda", icon: '<path d="m3 10.5 9-7.5 9 7.5" /><path d="M5 9.5V21h14V9.5" /><path d="M9.5 21v-6h5v6" />', short: "Awal", href: "/", on: path === "/" },
+  {
+    label: "Katalog Ide", icon: '<rect x="3" y="3" width="7" height="7" rx="1.5" /><rect x="14" y="3" width="7" height="7" rx="1.5" /><rect x="3" y="14" width="7" height="7" rx="1.5" /><rect x="14" y="14" width="7" height="7" rx="1.5" />',
+    short: "Katalog",
+    href: "/katalog/",
+    on: path.startsWith("/katalog/") || path.startsWith("/blueprint/"),
+  },
+  { label: "Cara Kerja", icon: '<path d="m3 6 2 2 4-4" /><path d="M13 6h8" /><path d="m3 12 2 2 4-4" /><path d="M13 12h8" /><path d="m3 18 2 2 4-4" /><path d="M13 18h8" />', short: "Cara", href: "/#cara-kerja", on: false },
+  {
+    label: "Blueprint Saya", icon: '<circle cx="12" cy="12" r="9" /><circle cx="12" cy="10" r="3.2" /><path d="M6 18.5c1.2-2 3.4-3 6-3s4.8 1 6 3" />',
+    short: "Saya",
+    href: "/saya/",
+    /* Mode belajar/template/checkout BUKAN dashboard: menu
+       Blueprint Saya tidak menyala di sana supaya pengguna tidak
+       mengira tombol Beli materi membawanya ke Blueprint Saya. */
+    on: path.startsWith("/saya/") || path.startsWith("/masuk/"),
+  },
+];
+---
+
+<header class="nav">
+  <a class="logo" href="/" aria-label="IdeBisnis — ke Beranda">
+    <img class="logo-img" src="/logo-kasirsolo.png" alt="Logo PT Mesin Kasir Solo" title="IdeBisnis by KasirSolo" width="40" height="40" loading="eager" decoding="async" />
+    <span class="logo-text">Ide<span class="brand-bisnis">Bisnis</span><small>by KasirSolo</small></span>
+  </a>
+  <nav aria-label="Navigasi utama" class="pb-safe">
+    {
+      items.map((it) => (
+        <a
+          href={it.href}
+          aria-label={it.label}
+          aria-current={it.on ? "page" : undefined}
+          class={it.on ? "on" : undefined}
+        >
+          <span class="nav-icon" aria-hidden="true"><svg width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" set:html={it.icon} /></span>
+          <span class="nav-label-full" aria-hidden="true">{it.label}</span>
+          <span class="nav-label-short" aria-hidden="true">{it.short}</span>
+        </a>
+      ))
+    }
+  </nav>
+  {/* Pemilih tema custom (keputusan pemilik 2026-12-16): tombol
+      palet membuka panel berisi mode Terang/Gelap + opsi palet
+      Neon/Tenang/Hangat/Gelap Premium. Bukan select bawaan;
+      logic di scripts/theme-picker.ts, data di data/themes.ts,
+      token di styles/layers/09-theme-palettes.css. */}
+  <div class="theme-picker">
+    <button
+      type="button"
+      class="theme-toggle tooltip-below"
+      id="theme-picker-btn"
+      aria-haspopup="true"
+      aria-expanded="false"
+      aria-controls="theme-picker-panel"
+      aria-label="Ganti tema"
+      data-tooltip="Tema"
+    >
+      <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M12 3a9 9 0 1 0 0 18c1.2 0 1.8-.9 1.8-1.8 0-.8-.6-1.3-.6-2.1 0-1 .8-1.7 1.9-1.7H17a4.5 4.5 0 0 0 4.5-4.4C21.3 6.3 17.1 3 12 3Z" />
+        <circle cx="7.5" cy="10.5" r="1" fill="currentColor" stroke="none" />
+        <circle cx="12" cy="7.5" r="1" fill="currentColor" stroke="none" />
+        <circle cx="16.5" cy="10.5" r="1" fill="currentColor" stroke="none" />
+      </svg>
+    </button>
+    <div class="theme-picker-panel" id="theme-picker-panel" role="dialog" aria-label="Pilih tema" hidden>
+      <p class="theme-picker-title">Tema</p>
+      <div class="theme-mode-row" role="group" aria-label="Mode terang atau gelap">
+        <button type="button" class="theme-mode-btn" data-theme-mode="light" aria-pressed="true">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+            <circle cx="12" cy="12" r="4" />
+            <path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4" />
+          </svg>
+          Terang
+        </button>
+        <button type="button" class="theme-mode-btn" data-theme-mode="dark" aria-pressed="false">
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8Z" />
+          </svg>
+          Gelap
+        </button>
+      </div>
+      <div class="theme-option-list" role="radiogroup" aria-label="Opsi tema">
+        {
+          THEME_OPTIONS.map((t) => (
+            <button
+              type="button"
+              class="theme-option"
+              role="radio"
+              aria-checked={t.id === "tenang" ? "true" : "false"}
+              data-theme-option={t.id}
+              data-theme-force-dark={t.forceDark ? "" : undefined}
+            >
+              <span class="theme-swatches" aria-hidden="true">
+                {t.swatches.map((c) => (
+                  <span class="theme-swatch" style={`background:${c}`} />
+                ))}
+              </span>
+              <span class="theme-option-text">
+                <span class="theme-option-name">{t.name}</span>
+                <span class="theme-option-desc">{t.desc}</span>
+              </span>
+              <svg class="theme-option-check" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="m4.5 12.5 5 5 10-11" />
+              </svg>
+            </button>
+          ))
+        }
+      </div>
+    </div>
+  </div>
+  <a class="btn btn-lime btn-sm" href={accountHref} aria-label="Daftar/Masuk — Akun Kasol" data-account-cta>
+    <span class="nav-cta-full" aria-hidden="true">{accountLabel}</span>
+    <span class="nav-cta-short" aria-hidden="true">{accountLabel}</span>
+  </a>
+</header>
+
+<script>
+  /* Label tombol akun mengikuti sesi Akun Kasol (Supabase Auth)
+     yang tersimpan di browser ini: sudah masuk -> Blueprint Saya. */
+  try {
+    const raw = localStorage.getItem("idebisnis-kasol-auth");
+    const parsed = raw ? JSON.parse(raw) : null;
+    const expiresAt = parsed?.expires_at ?? parsed?.currentSession?.expires_at;
+    if (parsed && (!expiresAt || expiresAt * 1000 > Date.now())) {
+      document.querySelectorAll("[data-account-cta]").forEach((a) => {
+        a.setAttribute("aria-label", "Blueprint Saya — Akun Kasol");
+        a.querySelectorAll("span").forEach((span) => {
+          span.textContent = "Blueprint Saya";
+        });
+      });
+    }
+  } catch {}
+</script>
+
+<script>
+  import "../../scripts/theme-picker";
+</script>

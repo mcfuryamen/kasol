@@ -1,0 +1,22 @@
+---
+/* Refresh data katalog publik dari Supabase saat halaman dibuka:
+   HTML statis (snapshot build dari Supabase, untuk SEO) diperbarui
+   nama/kategori/foto/badge gratis/estimasi/jumlah bab-dokumen/
+   harga paket dari site_content.ide_bisnis_catalog live, dan
+   kartu/detail blueprint yang sudah tidak tampil disembunyikan/
+   dinonaktifkan. Perubahan di Control tampil tanpa deploy. */
+const supabaseUrl = (import.meta.env.PUBLIC_SUPABASE_URL ?? "").replace(/\/+$/, "");
+const supabaseAnon = import.meta.env.PUBLIC_SUPABASE_ANON_KEY ?? "";
+---
+
+<div
+  hidden
+  data-live-catalog
+  data-supabase-url={supabaseUrl}
+  data-supabase-anon={supabaseAnon}
+>
+</div>
+
+<script>
+  import "../../scripts/live-catalog";
+</script>

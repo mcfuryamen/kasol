@@ -1,0 +1,1136 @@
+/* Menunggu verifikasi (kartu template): jam ungu campuran magenta
+   + cyan, beda jelas dari gembok terbuka hijau dan gembok tertutup
+   magenta redup, dan terbaca di tema terang maupun gelap. */
+.chapter-status-icon.is-pending {
+  color: color-mix(in srgb, var(--cta) 55%, var(--accent-ink));
+}
+[data-theme="dark"] .chapter-status-icon.is-pending {
+  color: color-mix(in srgb, var(--cta-2) 55%, var(--accent));
+}
+.chapter-status-icon[data-tooltip]::after {
+  left: auto; right: -4px; transform: translateY(4px);
+}
+.chapter-status-icon[data-tooltip]:hover::after,
+button.chapter:hover .chapter-status-icon[data-tooltip]::after,
+button.chapter:focus-visible .chapter-status-icon[data-tooltip]::after,
+button.template-list-item:hover .chapter-status-icon[data-tooltip]::after,
+button.template-list-item:focus-visible .chapter-status-icon[data-tooltip]::after {
+  opacity: 1; transform: translateY(0);
+}
+/* Penanda dokumen yang sudah disesuaikan di kartu template: ikon
+   pensil kecil saja + tooltip, tanpa teks chip yang terlihat. */
+.template-edited-mark {
+  display: inline-flex; align-items: center; margin-left: 7px;
+  vertical-align: -2px; line-height: 0; color: var(--accent-ink);
+}
+.template-edited-mark[data-tooltip]::after { white-space: nowrap; }
+button.chapter:hover .template-edited-mark[data-tooltip]::after,
+button.chapter:focus-visible .template-edited-mark[data-tooltip]::after,
+button.template-list-item:hover .template-edited-mark[data-tooltip]::after,
+button.template-list-item:focus-visible .template-edited-mark[data-tooltip]::after {
+  opacity: 1; transform: translate(-50%, 0);
+}
+button.chapter { width: 100%; text-align: left; color: var(--ink); cursor: pointer; font: inherit; }
+button.chapter:hover { border-color: var(--card-line-hover); }
+
+.learn { display: grid; grid-template-columns: 300px minmax(0,1fr); gap: 24px; align-items: start; padding-top: 30px; }
+.side { background: #fff; border: 1px solid var(--line); border-radius: 24px; padding: 24px; position: sticky; top: 96px; box-shadow: var(--shadow-sm); }
+.side h4 { margin: 0 0 4px; font-weight: 800; font-size: 18.5px; line-height: 1.25; }
+.side .sub { font-size: 12px; color: var(--muted); line-height: 1.6; margin: 0 0 16px; }
+.side-nav { display: grid; gap: 4px; margin-top: 18px; }
+.side-nav button {
+  display: flex; gap: 12px; align-items: center; text-align: left; border: 0;
+  background: transparent; color: var(--muted); border-radius: 12px;
+  padding: 10px 12px; font-weight: 600; font-size: 13px; line-height: 1.45; cursor: pointer; font-family: inherit;
+}
+.side-nav button:hover { background: var(--soft2); color: var(--ink); }
+.side-nav button.on { background: var(--soft); color: var(--accent-ink); font-weight: 700; }
+.side-nav .st {
+  flex: 0 0 auto; width: 24px; height: 24px; border-radius: 50%;
+  background: var(--soft); color: var(--accent-ink);
+  display: grid; place-items: center; font-size: 11px; font-weight: 800;
+}
+.side-nav button.on .st { background: var(--accent); color: var(--on-accent); }
+.side-nav button.locked { color: var(--muted); }
+.side-nav button.done .st { background: var(--accent); color: var(--on-accent); }
+/* Ikon gembok status bab di daftar mode belajar: tertutup pink
+   untuk bab terkunci, terbuka hijau untuk preview gratis. */
+.side-nav .chapter-lock-icon {
+  flex: 0 0 auto; margin-left: auto; display: grid; place-items: center; line-height: 0;
+}
+.side-nav .chapter-lock-icon.is-locked { color: var(--cta); }
+[data-theme="dark"] .side-nav .chapter-lock-icon.is-locked { color: var(--cta-2); }
+.side-nav .chapter-lock-icon.is-preview { color: #15803d; }
+[data-theme="dark"] .side-nav .chapter-lock-icon.is-preview { color: #22c55e; }
+.lesson { background: #fff; border: 1px solid var(--line); border-radius: 24px; padding: 36px; position: relative; overflow: hidden; box-shadow: var(--shadow-sm); }
+.watermark {
+  position: absolute; inset: 0; display: grid; place-items: center; pointer-events: none;
+  transform: rotate(-18deg); font-weight: 800; font-size: 24px; color: var(--ink); opacity: .04; white-space: nowrap;
+}
+.lesson h3 { font-weight: 800; font-size: 29.5px; line-height: 1.15; letter-spacing: -.02em; margin: 16px 0 14px; }
+/* Materi bab memenuhi lebar kartu lesson (tanpa batas 62ch — di layar
+   lebar batas itu membuat teks hanya separo kartu, sisanya kosong). */
+.lesson p { color: var(--muted); line-height: 1.85; font-size: 14.5px; max-width: none; position: relative; }
+.lesson-section { position: relative; margin-top: 30px; max-width: none; }
+.lesson-section h4 { font-size: 17.5px; font-weight: 800; letter-spacing: -.01em; margin: 0 0 10px; color: var(--ink); }
+.lesson-section p { margin: 0 0 12px; }
+.lesson-section ul { margin: 0 0 12px; padding-left: 20px; color: var(--muted); line-height: 1.8; font-size: 14.5px; }
+.lesson-section li { margin-bottom: 6px; }
+.lesson-section li::marker { color: var(--accent); }
+.lesson-note { background: var(--soft); border: 1px solid #cfe9f4; border-radius: 14px; padding: 14px 16px; font-size: 13.5px !important; line-height: 1.7 !important; }
+[data-theme="dark"] .lesson-note { border-color: rgba(185, 190, 224, .15); }
+.sop { margin: 30px 0; position: relative; display: grid; gap: 10px; }
+.sop h5 { margin: 0 0 4px; font-size: 11.5px; letter-spacing: .1em; line-height: 1.5; text-transform: uppercase; font-weight: 800; color: var(--accent-ink); }
+.task {
+  display: flex; gap: 14px; align-items: center; width: 100%; text-align: left;
+  border: 1px solid var(--line); border-radius: 16px; background: var(--soft2); color: var(--ink);
+  padding: 15px 18px; font-size: 14px; cursor: pointer; font-family: inherit;
+}
+.task:hover { border-color: var(--card-line-hover); }
+/* Step checklist terkunci gerbang berurutan (mis. checklist Bab 2
+   sebelum checklist Bab 1 penuh): materi bab gratis tetap terbaca,
+   item checklist-nya nonaktif. */
+.task:disabled { opacity: 1; cursor: default; }
+.task:disabled:hover { border-color: var(--line); }
+.task .box {
+  flex: 0 0 auto; width: 24px; height: 24px; border-radius: 50%;
+  border: 2px solid var(--control-border); display: grid; place-items: center;
+  font-size: 11px; font-weight: 800; color: transparent; background: #fff;
+}
+.task.done { color: var(--muted); }
+.task.done .task-text { text-decoration: line-through; }
+.task.done .box { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
+.task-main { flex: 1; min-width: 0; display: grid; gap: 3px; }
+.task-meta { font-size: 12px; color: var(--muted); line-height: 1.55; }
+.task-chip {
+  flex: 0 0 auto; font-size: 11.5px; font-weight: 800; letter-spacing: .05em; line-height: 1.45;
+  text-transform: uppercase; color: var(--muted); background: var(--soft);
+  border: 1px solid var(--line); padding: 4px 10px; border-radius: 999px; white-space: nowrap;
+}
+.task-chip.ok {
+  color: #04222b; border-color: transparent;
+  background: #00e5ff;
+}
+.task-chev { flex: 0 0 auto; font-size: 18.5px; line-height: 1; color: var(--accent-ink); font-weight: 800; }
+.upsell {
+  margin-top: 24px; background: var(--soft); border: 1px solid #cfe9f4; border-radius: 20px;
+  padding: 20px 22px; display: flex; gap: 16px; align-items: center; flex-wrap: wrap; position: relative;
+}
+.upsell-thumb {
+  width: 120px; height: 90px; border-radius: 16px; flex: 0 0 auto;
+  object-fit: cover; display: block; background: var(--soft2);
+}
+.upsell .grow { flex: 1; min-width: 200px; }
+.upsell b { display: block; margin-bottom: 3px; font-weight: 800; font-size: 15.5px; }
+.upsell span { font-size: 12.5px; color: var(--muted); line-height: 1.6; }
+.upsell.soft { background: var(--soft2); border-color: var(--line); }
+/* Kartu Template SOP di sidebar halaman belajar: sempit, jadi teks
+   di atas dan tombol lebar penuh di bawahnya. */
+.upsell.side-template { padding: 18px; }
+.upsell.side-template .grow { min-width: 0; flex: 1 1 100%; }
+.upsell.side-template span { font-size: 14px; font-weight: 400; color: var(--ink); line-height: 1.55; }
+.upsell.side-template .btn { flex: 1 1 100%; }
+
+/* Perpustakaan Template SOP per blueprint: daftar dokumen di detail,
+   halaman template dengan personalisasi + pembaca dokumen. Set
+   dokumennya berbeda per usaha (blueprint-templates.ts); dokumen
+   pertama contoh terbuka, set lengkap sesudah pesanan paket
+   template terverifikasi. */
+/* Di detail, daftar dokumen tab Template memakai kartu bab materi
+   1 kolom yang sama (chapter-list/chapter di atas), jadi tidak ada
+   gaya kartu template terpisah di sini. Label kategori mono ini
+   dipakai halaman perpustakaan template & rujukan dokumen bab. */
+.template-preview-cat {
+  font-family: "JetBrains Mono", monospace; font-size: 11px; font-weight: 700;
+  letter-spacing: .08em; line-height: 1.5; text-transform: uppercase;
+  color: var(--accent-ink);
+}
+.template-hero {
+  display: flex; gap: 18px; align-items: center; flex-wrap: wrap;
+  margin-top: 28px; background: var(--soft); border: 1px solid #cfe9f4;
+  border-radius: 24px; padding: 20px 22px; box-shadow: var(--shadow-sm);
+}
+.template-hero img {
+  width: 160px; height: 110px; border-radius: 18px; flex: 0 0 auto;
+  object-fit: cover; display: block; background: var(--soft2);
+}
+.template-hero .grow { flex: 1; min-width: 220px; display: grid; gap: 4px; }
+.template-hero b { font-size: 16.5px; font-weight: 800; line-height: 1.4; }
+.template-hero span { font-size: 13px; color: var(--muted); line-height: 1.65; }
+.template-profile { margin-top: 22px; }
+.template-profile-grid {
+  display: grid; grid-template-columns: 1fr 1fr; column-gap: 16px;
+}
+.template-profile-grid .input { margin-bottom: 10px; }
+.template-layout {
+  display: grid; grid-template-columns: 340px minmax(0, 1fr);
+  gap: 22px; align-items: start; margin-top: 28px;
+}
+.template-list { display: grid; gap: 10px; position: sticky; top: 96px; }
+.template-list-item {
+  display: grid; grid-template-columns: 34px minmax(0, 1fr) auto;
+  gap: 12px; align-items: start; width: 100%;
+  text-align: left; background: var(--surface); border: 1px solid var(--line);
+  border-radius: 18px; padding: 14px 16px; color: var(--ink);
+  cursor: pointer; font: inherit; box-shadow: var(--shadow-sm);
+}
+.template-list-item:hover { border-color: var(--card-line-hover); }
+.template-list-item.on {
+  border-color: var(--card-line-active); background: var(--soft2);
+  box-shadow: 0 0 0 1px var(--card-line-active), var(--shadow-sm);
+}
+.template-list-no {
+  flex: 0 0 auto; width: 34px; height: 34px; border-radius: 50%;
+  align-self: center;
+  background: var(--soft); color: var(--accent-ink);
+  display: grid; place-items: center; font-size: 13px; font-weight: 800;
+}
+.template-list-item.on .template-list-no {
+  background: linear-gradient(135deg, var(--accent-2), var(--accent));
+  color: var(--on-accent);
+}
+.template-list-item .grow { flex: 1; min-width: 0; display: grid; gap: 2px; }
+.template-list-item .chapter-status-icon { align-self: center; }
+.template-list-item b {
+  font-size: 14px; font-weight: 700; line-height: 1.5;
+  overflow-wrap: break-word;
+}
+.template-reader {
+  background: var(--surface); border: 1px solid var(--line); border-radius: 24px;
+  padding: 30px; box-shadow: var(--shadow-sm); min-width: 0;
+  scroll-margin-top: 96px;
+}
+/* Judul dokumen h3 + judul bagian h4 (level markup template.tsx):
+   gaya lama menunjuk h4/h5 sehingga judul dokumen tanpa gaya dan
+   nomor lingkaran bagian jatuh di atas judulnya. */
+.template-reader > h3 {
+  font-size: 26px; font-weight: 800; letter-spacing: -.02em;
+  line-height: 1.25; margin: 14px 0 10px; color: var(--ink);
+  overflow-wrap: break-word;
+}
+/* Standar dokumen Template SOP (semua dokumen, semua blueprint):
+   kop nomor dokumen, Tujuan/Kapan dipakai berlabel, bagian
+   bernomor 1, 2, ... dan poin bertingkat 1.1, 1.2, ... dengan
+   nomor eksplisit — bukan marker bawaan ol yang hilang oleh reset
+   Tailwind. Nomor yang sama dipakai salin teks dan PDF. */
+.template-reader-meta {
+  display: grid; gap: 14px; margin: 0 0 4px;
+  background: var(--soft2); border: 1px solid var(--line);
+  border-radius: 16px; padding: 16px 18px;
+}
+.template-reader-meta-label {
+  display: block; font-family: "JetBrains Mono", monospace;
+  font-size: 11px; font-weight: 700; letter-spacing: .08em;
+  line-height: 1.5; text-transform: uppercase; color: var(--accent-ink);
+  margin-bottom: 3px;
+}
+.template-reader-meta p {
+  color: var(--muted); font-size: 14px; line-height: 1.7; margin: 0;
+}
+.template-section { margin-top: 28px; }
+.template-section > h4 {
+  display: grid; grid-template-columns: 30px minmax(0, 1fr);
+  align-items: center; gap: 10px;
+  font-size: 16.5px; font-weight: 800; letter-spacing: -.01em;
+  line-height: 1.35; margin: 0 0 6px; color: var(--ink);
+  overflow-wrap: break-word;
+}
+.template-section-no {
+  flex: 0 0 auto; width: 30px; height: 30px; border-radius: 50%;
+  background: linear-gradient(135deg, var(--accent-2), var(--accent));
+  color: var(--on-accent); display: grid; place-items: center;
+  font-size: 13px; font-weight: 800;
+}
+.template-section ol {
+  margin: 0; padding: 0; list-style: none; color: var(--muted);
+  font-size: 14.5px; line-height: 1.75;
+}
+.template-section li {
+  display: grid; grid-template-columns: 38px minmax(0, 1fr);
+  gap: 12px; align-items: start;
+  padding: 10px 0; border-bottom: 1px solid var(--line);
+}
+.template-section li:last-child { border-bottom: 0; padding-bottom: 2px; }
+.template-item-no {
+  flex: 0 0 38px; padding-top: 1px; text-align: right;
+  font-family: "JetBrains Mono", monospace; font-size: 12px;
+  font-weight: 700; line-height: 1.9; color: var(--accent-ink);
+}
+.template-item-text { flex: 1; min-width: 0; overflow-wrap: break-word; }
+.template-actions { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 28px; }
+/* Keterangan tombol edit terkunci di preview dokumen (fitur edit
+   termasuk paket +Template): token tema yang sama terang/gelap. */
+.template-edit-locked-note {
+  margin: 12px 0 0; padding: 11px 14px; border-radius: 14px;
+  background: var(--soft2); border: 1px solid var(--line);
+  color: var(--muted); font-size: 12.5px; line-height: 1.65; font-weight: 600;
+}
+/* Penanda salinan dokumen yang sudah disesuaikan pengguna:
+   ikon pensil kecil (.template-edited-mark) di kartu tab
+   Template, rujukan bab, dan daftar perpustakaan; chip teks
+   hanya tersisa di banner "Versi kamu" pembaca dokumen. */
+.template-edited-chip {
+  display: inline-flex; align-items: center; margin-left: 8px;
+  padding: 1px 9px; border-radius: 999px; vertical-align: 1px;
+  background: var(--soft); border: 1px solid var(--card-line-hover);
+  color: var(--accent-ink); font-family: var(--font-sans);
+  font-size: 11px; font-weight: 800; letter-spacing: 0;
+  line-height: 1.7; text-transform: none; white-space: nowrap;
+}
+.template-list-catrow { display: flex; align-items: center; flex-wrap: wrap; }
+.template-list-catrow .template-edited-mark { margin-left: 6px; }
+.template-edited-banner {
+  display: flex; align-items: center; flex-wrap: wrap; gap: 4px 0;
+  margin: 0 0 14px; padding: 10px 14px; border-radius: 14px;
+  background: var(--soft); border: 1px solid var(--card-line-hover);
+  color: var(--ink); font-size: 12.5px; font-weight: 600; line-height: 1.6;
+}
+.template-edited-banner .template-edited-chip { margin-left: 0; margin-right: 9px; }
+/* Editor terstruktur salinan dokumen: kolom judul/Tujuan/Kapan
+   dipakai, lalu bagian + poin dengan nomor otomatis yang sama
+   seperti pembaca. Kontrol geser/hapus custom (bukan bawaan
+   browser), target sentuh >= 40px. */
+.template-editor > h3 { margin-bottom: 6px; }
+.template-editor-sub {
+  color: var(--muted); font-size: 13.5px; line-height: 1.7; margin: 0 0 12px;
+}
+.template-editor-hint {
+  background: var(--soft2); border: 1px solid var(--line);
+  border-radius: 14px; padding: 11px 14px; margin: 0 0 20px;
+  color: var(--muted); font-size: 12.5px; line-height: 1.7;
+}
+.template-editor-hint code {
+  font-family: "JetBrains Mono", monospace; font-size: 11.5px; font-weight: 700;
+  color: var(--accent-ink); background: var(--soft);
+  border-radius: 6px; padding: 0 5px; white-space: nowrap;
+}
+.template-edit-textarea {
+  resize: vertical; field-sizing: content;
+  min-height: 52px; max-height: 260px;
+}
+.template-edit-section {
+  margin-top: 22px; padding: 16px; border: 1px solid var(--line);
+  border-radius: 18px; background: var(--soft2);
+}
+.template-edit-section-head {
+  display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+}
+.template-edit-heading {
+  flex: 1 1 180px; min-width: 0; margin-bottom: 0;
+  font-weight: 800; font-size: 14.5px;
+}
+.template-edit-items { margin: 12px 0 0; padding: 0; list-style: none; display: grid; gap: 10px; }
+.template-edit-item { display: flex; align-items: flex-start; gap: 10px; }
+.template-edit-item .template-item-no { padding-top: 13px; }
+.template-edit-item .template-edit-textarea { flex: 1; min-width: 0; margin-bottom: 0; }
+.template-edit-tools { display: flex; gap: 6px; flex: 0 0 auto; }
+.template-edit-item .template-edit-tools { padding-top: 4px; }
+.template-edit-tool {
+  min-width: 40px; min-height: 40px; padding: 6px 10px;
+  border-radius: 12px; border: 1px solid var(--control-border);
+  background: var(--surface); color: var(--ink);
+  font-size: 13px; font-weight: 700; line-height: 1.3;
+  cursor: pointer; font-family: inherit;
+}
+.template-edit-tool:hover:not(:disabled) { border-color: var(--accent); color: var(--accent-ink); }
+.template-edit-tool.danger { color: #c2185b; }
+.template-edit-tool.danger:hover:not(:disabled) { border-color: #c2185b; color: #c2185b; }
+.template-edit-tool:disabled { opacity: .45; cursor: not-allowed; }
+[data-theme="dark"] .template-edit-tool.danger { color: #ff7ac0; }
+[data-theme="dark"] .template-edit-tool.danger:hover:not(:disabled) { border-color: #ff7ac0; color: #ff7ac0; }
+.template-add-btn { margin-top: 12px; }
+.template-add-section { margin-top: 18px; width: 100%; }
+.template-editor .ws-status.err { margin-top: 16px; max-width: none; }
+.template-editor-actions { margin-top: 22px; }
+.template-reset-btn { color: #c2185b; }
+.template-reset-btn:hover:not(:disabled) { border-color: #c2185b; color: #c2185b; }
+[data-theme="dark"] .template-reset-btn { color: #ff7ac0; }
+[data-theme="dark"] .template-reset-btn:hover:not(:disabled) { border-color: #ff7ac0; color: #ff7ac0; }
+.template-editor-storage {
+  color: var(--muted); font-size: 12px; line-height: 1.65; margin: 12px 0 0;
+}
+.template-confirm-modal { width: min(460px, 100%); padding-bottom: 22px; }
+.template-confirm-actions {
+  display: flex; gap: 10px; flex-wrap: wrap; justify-content: flex-end;
+  margin-top: 18px;
+}
+.template-locked {
+  margin-top: 22px; background: var(--soft); border: 1px solid #cfe9f4;
+  border-radius: 20px; padding: 22px;
+}
+.template-locked b { font-size: 15.5px; font-weight: 800; }
+.template-locked p {
+  color: var(--muted); font-size: 14px; line-height: 1.7; margin: 8px 0 18px;
+}
+[data-theme="dark"] .template-hero,
+[data-theme="dark"] .template-locked { border-color: rgba(185, 190, 224, .15); }
+[data-theme="dark"] .template-list-item { border-color: var(--control-border); }
+[data-theme="dark"] .template-list-item.on { border-color: var(--card-line-active); }
+@media (max-width: 900px) {
+  .template-layout { grid-template-columns: 1fr; }
+  .template-list { position: static; grid-template-columns: 1fr 1fr; }
+  .template-hero img { width: 110px; height: 84px; }
+  .template-reader { padding: 24px 20px; }
+}
+@media (max-width: 560px) {
+  .template-hero { padding: 16px; }
+  .template-hero img { width: 100%; height: 150px; }
+  .template-hero .btn { flex: 1 1 100%; }
+  .template-profile-grid { grid-template-columns: 1fr; }
+  .template-list { grid-template-columns: 1fr; }
+  .template-reader { padding: 20px 16px; border-radius: 20px; }
+  .template-reader > h3 { font-size: 21px; }
+  .template-actions .btn { flex: 1 1 auto; }
+  .template-locked { padding: 18px 16px; }
+  .template-locked .btn { flex: 1 1 auto; }
+  .template-edit-section { padding: 13px 12px; border-radius: 16px; }
+  .template-edit-heading { flex-basis: 140px; }
+  .template-edit-item { flex-wrap: wrap; }
+  .template-edit-item .template-item-no { flex-basis: 34px; }
+  .template-edit-item .template-edit-textarea { flex: 1 1 calc(100% - 46px); }
+  .template-edit-item .template-edit-tools {
+    flex: 1 1 100%; justify-content: flex-end; padding-top: 0;
+  }
+  .template-confirm-actions .btn { flex: 1 1 auto; }
+}
+
+/* Kalkulator satu grid kolom (keputusan pemilik 2026-12-12):
+   modal utama hanya kartu ringkasan BEP + tombol custom di
+   bawahnya, jadi lebarnya dipersempit dari 920px dua kolom
+   menjadi 620px; kartu custom BEP pindah ke sub-modal 580px
+   di atasnya. Header sticky memakai pola ws-modal-head. */
+.calc {
+  display: grid; grid-template-columns: minmax(0, 1fr);
+  gap: 14px; margin-top: 16px; align-items: start;
+}
+.calc .upsell { margin-top: 0; }
+/* Ringkasan dipadatkan supaya tombol Atur Custom BEP di bawahnya
+   langsung terlihat tanpa scroll di layar desktop maupun HP. */
+.calc-modal .lead { font-size: 14px; line-height: 1.6; }
+.calc .result { padding: 4px 24px; }
+.calc .result-head { padding: 12px 0 0; }
+.calc .result .row { padding: 11px 0; }
+.calc .result .row b { font-size: 17.5px; }
+.calc .result .row.big b { font-size: 33px; }
+.calc-modal-backdrop {
+  position: fixed; inset: 0; z-index: 80; display: grid; place-items: end center;
+  padding-top: 16px; padding-left: 16px; padding-right: 16px;
+  background: rgba(7, 7, 26, .62);
+  -webkit-backdrop-filter: blur(3px); backdrop-filter: blur(3px);
+}
+.calc-modal {
+  width: min(620px, 100%); max-height: calc(100dvh - 48px); overflow-y: auto;
+  background: var(--surface); color: var(--ink); border: 1px solid var(--line);
+  border-radius: 24px; padding: 0 24px 24px; margin-bottom: 16px;
+  box-shadow: var(--shadow); animation: rise .22s ease;
+}
+/* Tombol pembuka sub-modal custom BEP tepat di bawah kartu
+   ringkasan: biru neon selebar label dan di tengah, pola yang
+   sama dengan tombol Hitung HPP Sendiri di detail. */
+.calc-custom-btn {
+  display: flex; width: fit-content; max-width: 100%;
+  margin: 0 auto; padding: 14px 22px;
+  font-size: 14.5px; font-weight: 800; color: #03222e;
+  border-color: rgba(0, 229, 255, .9);
+  background: linear-gradient(135deg, #66f0ff, #00e5ff 45%, #2e9bff);
+  box-shadow: 0 0 18px rgba(0, 229, 255, .45), 0 10px 26px rgba(0, 140, 255, .35);
+}
+.calc-custom-btn:hover {
+  opacity: 1;
+  box-shadow: 0 0 26px rgba(0, 229, 255, .65), 0 12px 30px rgba(0, 140, 255, .45);
+}
+.calc-custom-btn:focus-visible {
+  outline: 2px solid var(--accent); outline-offset: 2px;
+}
+.calc-custom-btn svg { flex: 0 0 auto; display: block; }
+[data-theme="dark"] .calc-custom-btn {
+  box-shadow: 0 0 24px rgba(0, 229, 255, .55), 0 10px 28px rgba(0, 140, 255, .40);
+}
+[data-theme="dark"] .calc-custom-btn:hover {
+  box-shadow: 0 0 34px rgba(0, 229, 255, .80), 0 12px 32px rgba(0, 140, 255, .50);
+}
+/* Sub-modal custom BEP di atas modal kalkulator. */
+.calc-custom-backdrop {
+  position: fixed; inset: 0; z-index: 90; display: grid; place-items: end center;
+  padding-top: 12px; padding-left: 12px; padding-right: 12px;
+  background: rgba(7, 7, 26, .55);
+  -webkit-backdrop-filter: blur(3px); backdrop-filter: blur(3px);
+}
+.calc-custom-modal {
+  width: min(580px, 100%); max-height: calc(100dvh - 40px); overflow-y: auto;
+  background: var(--surface); color: var(--ink); border: 1px solid var(--line);
+  border-radius: 24px; padding: 0 24px; margin-bottom: 12px;
+  box-shadow: var(--shadow); animation: rise .22s ease;
+}
+.calc-custom-title {
+  font-size: 22px; font-weight: 800; letter-spacing: -.01em;
+  line-height: 1.25; margin: 14px 0 6px; color: var(--ink);
+}
+.calc-custom-lead {
+  color: var(--muted); font-size: 13.5px; line-height: 1.65; margin: 0 0 18px;
+}
+.calc-custom-form .custom-number-grid {
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+}
+.calc-custom-form .custom-number-grid > div:last-child { grid-column: 1 / -1; }
+/* Kaki sub-modal sticky: angka hidup margin + BEP di kiri,
+   tombol kembali ke ringkasan di kanan; di HP bertumpuk. */
+.calc-custom-foot {
+  position: sticky; bottom: 0; z-index: 5;
+  display: flex; align-items: center; justify-content: space-between;
+  gap: 12px 16px; flex-wrap: wrap;
+  margin: 18px -24px 0; padding: 14px 24px
+    calc(16px + var(--twsa-safe-area-inset-bottom, 0px));
+  background: var(--surface); border-top: 1px solid var(--line);
+  border-radius: 0 0 24px 24px;
+}
+.calc-custom-live {
+  display: flex; gap: 6px 18px; flex-wrap: wrap;
+  color: var(--muted); font-size: 12.5px; font-weight: 600; line-height: 1.5;
+}
+.calc-custom-live b { color: var(--accent-ink); font-weight: 800; }
+.calc-custom-foot .btn { flex: 0 0 auto; }
+@media (min-width: 641px) {
+  .calc-modal-backdrop, .calc-custom-backdrop { place-items: center; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .calc-modal, .calc-custom-modal { animation: none; }
+}
+@media (max-width: 640px) {
+  .calc-modal { padding: 0 18px 20px; border-radius: 20px; }
+  .calc-custom-modal { padding: 0 18px; border-radius: 20px; }
+  .calc-custom-foot {
+    margin: 16px -18px 0; padding: 12px 18px
+      calc(14px + var(--twsa-safe-area-inset-bottom, 0px));
+    border-radius: 0 0 20px 20px;
+  }
+  .calc-custom-foot .btn { flex: 1 1 100%; }
+}
+.field { margin-bottom: 20px; }
+.field-label-row { display: flex; justify-content: space-between; gap: 10px; font-weight: 600; font-size: 13px; line-height: 1.5; margin-bottom: 6px; }
+.slider-value { font-family: "JetBrains Mono", monospace; font-size: 12.5px; color: var(--accent-ink); font-weight: 700; white-space: nowrap; }
+.custom-slider {
+  position: relative; width: 100%; height: 44px; min-height: 44px;
+  display: flex; align-items: center; cursor: pointer;
+  touch-action: pan-y; user-select: none; -webkit-user-select: none;
+  border-radius: 999px; outline: none;
+}
+.custom-slider:focus-visible { box-shadow: 0 0 0 4px rgba(0, 229, 255, .18); }
+.custom-slider-track {
+  position: relative; display: block; width: 100%; height: 8px;
+  border-radius: 999px; background: var(--soft);
+  border: 1px solid var(--line); overflow: hidden;
+}
+.custom-slider-fill {
+  display: block; height: 100%; border-radius: 999px;
+  background: linear-gradient(90deg, var(--accent-2), var(--accent));
+}
+.custom-slider-thumb {
+  position: absolute; top: 50%; width: 24px; height: 24px;
+  transform: translate(-50%, -50%); border-radius: 50%;
+  background: #fff; border: 3px solid var(--accent);
+  box-shadow: 0 5px 16px rgba(0, 229, 255, .35);
+  pointer-events: none;
+}
+.custom-slider:active .custom-slider-thumb { transform: translate(-50%, -50%) scale(1.08); }
+[data-theme="dark"] .custom-slider-thumb { background: var(--surface); }
+[data-theme="dark"] .custom-slider-track { background: #1a1a42; border-color: var(--control-border); }
+.result {
+  background:
+    radial-gradient(420px 240px at 100% 0%, rgba(255, 46, 158, .18), transparent 65%),
+    linear-gradient(160deg, #1b1b4d, #0d0d2b);
+  color: #f4f6ff; border: 1px solid rgba(185, 190, 224, .15);
+  border-radius: 24px; padding: 10px 28px;
+  box-shadow: 0 24px 48px rgba(10, 8, 50, .35);
+}
+.result-head {
+  display: flex; justify-content: space-between; align-items: baseline;
+  gap: 14px; padding: 16px 0 2px;
+}
+.result-head span {
+  color: #66f0ff; font-size: 11.5px; font-weight: 800;
+  letter-spacing: .06em; text-transform: uppercase; white-space: nowrap;
+}
+.result-head b {
+  color: #f4f6ff; font-size: 14.5px; font-weight: 800;
+  text-align: right; overflow-wrap: anywhere;
+}
+.result .row {
+  display: flex; justify-content: space-between; align-items: baseline; gap: 14px;
+  padding: 16px 0; border-bottom: 1px solid rgba(0, 229, 255, .18);
+  font-size: 13px; font-weight: 600; color: rgba(244, 246, 255, .72);
+}
+.result .row b { color: #66f0ff; font-weight: 800; font-size: 19.5px; text-align: right; letter-spacing: -.01em; }
+.result .row.big b { font-size: 40.5px; color: #00e5ff; text-shadow: 0 0 22px rgba(0, 229, 255, .55); }
+.result .row:last-child { border-bottom: 0; }
+
+.cols { display: grid; grid-template-columns: minmax(0,1.05fr) minmax(0,.95fr); gap: 24px; margin-top: 30px; align-items: start; }
+.panel { background: #fff; border: 1px solid var(--line); border-radius: 24px; padding: 26px; box-shadow: var(--shadow-sm); }
+.panel h4 { margin: 0 0 6px; font-weight: 800; font-size: 17.5px; }
+.panel .sub { color: var(--muted); font-size: 13px; line-height: 1.65; margin: 0 0 18px; }
+.input {
+  width: 100%; border: 1px solid var(--control-border); border-radius: 14px; padding: 12px 16px;
+  background: #ffffff; color: var(--ink); font-size: 14.5px; line-height: 1.45;
+  margin-bottom: 14px; outline: none; font-family: inherit;
+}
+.input:focus { border-color: var(--accent); box-shadow: 0 0 0 4px rgba(0, 229, 255, .16); }
+.field-label { display: block; font-weight: 700; font-size: 12.5px; line-height: 1.5; margin-bottom: 7px; }
+.pay-opt {
+  display: block; width: 100%; text-align: left; border: 1px solid var(--line);
+  background: var(--soft2); color: var(--ink); border-radius: 16px;
+  padding: 15px 18px; margin-bottom: 10px; font-weight: 700; font-size: 14px; line-height: 1.5;
+  cursor: pointer; font-family: inherit;
+}
+.pay-opt small { display: block; color: var(--muted); font-weight: 500; font-size: 12px; margin-top: 2px; line-height: 1.6; }
+/* Harga di pilihan paket checkout sebesar harga paket di detail. */
+.pay-opt small.pay-price {
+  margin-top: 8px; color: var(--accent-ink);
+  font-size: 20px; font-weight: 800; line-height: 1.25; letter-spacing: -.01em;
+}
+.pay-opt:hover { border-color: var(--card-line-hover); }
+.pay-opt.on { border-color: var(--card-line-active); background: var(--soft); box-shadow: 0 0 0 1px var(--card-line-active); }
+.pay-opt:disabled { opacity: .55; cursor: not-allowed; }
+.pay-opt:disabled:hover { border-color: var(--line); }
+/* Tab metode pembayaran checkout: QRIS | Transfer bank, isi tab aktif
+   menampilkan QRIS/rekening dari Control. */
+.pay-tabs {
+  display: grid; grid-template-columns: 1fr 1fr; gap: 4px;
+  border: 1px solid var(--control-border); border-radius: 999px;
+  padding: 4px; margin-bottom: 12px; background: var(--soft2);
+}
+.pay-tab {
+  font: inherit; font-size: 13.5px; font-weight: 700; line-height: 1.45;
+  border: 0; border-radius: 999px; padding: 10px 12px; min-height: 44px;
+  background: transparent; color: var(--muted); cursor: pointer;
+}
+.pay-tab.on {
+  background: linear-gradient(135deg, var(--accent-2), var(--accent));
+  color: var(--on-accent); box-shadow: 0 6px 16px rgba(0, 229, 255, .3);
+}
+.pay-tab:disabled { opacity: .55; cursor: not-allowed; box-shadow: none; }
+.pay-detail {
+  border: 1px dashed var(--control-border); border-radius: 16px;
+  padding: 16px 18px; margin: 0 0 12px; display: grid; gap: 8px;
+  justify-items: start; background: var(--soft2);
+}
+/* QRIS di tengah kontainer pembayaran (keputusan pemilik
+   2026-12-13): gambar + baris "Scan dari…" rata tengah, teks QRIS
+   dan tombol salin tetap rata kiri seperti sebelumnya. */
+.pay-qr {
+  width: min(240px, 100%); height: auto; display: block; border-radius: 12px;
+  background: #fff; padding: 10px; border: 1px solid var(--line);
+  justify-self: center;
+}
+.pay-detail-line-center { justify-self: center; text-align: center; }
+.pay-detail-line { margin: 0; font-size: 13px; line-height: 1.6; color: var(--muted); overflow-wrap: anywhere; }
+.pay-detail-line b { color: var(--ink); }
+.pay-code { font-size: 11.5px; overflow-wrap: anywhere; color: var(--ink); }
+.pay-account {
+  margin: 0; font-size: 20px; font-weight: 800; letter-spacing: .04em;
+  color: var(--ink); overflow-wrap: anywhere;
+}
+.pay-copy, .pay-retry {
+  font: inherit; font-size: 12.5px; font-weight: 700; cursor: pointer;
+  border: 1px solid var(--control-border); border-radius: 999px;
+  padding: 8px 14px; min-height: 40px; background: transparent; color: var(--accent-ink);
+}
+.pay-copy:hover, .pay-retry:hover { border-color: var(--accent); }
+.pay-retry { margin-left: 6px; }
+.pay-badge {
+  float: right; font-style: normal; font-size: 11.5px; font-weight: 800; line-height: 1.45;
+  letter-spacing: .05em; text-transform: uppercase; color: #04222b;
+  background: #00e5ff;
+  padding: 4px 10px; border-radius: 999px; white-space: nowrap;
+}
+/* Upload bukti bayar custom: dropzone + preview, input file asli
+   disembunyikan (keputusan pemilik 2026-12-11). */
+.proof-upload { position: relative; }
+.proof-input {
+  position: absolute; width: 1px; height: 1px; min-height: 0;
+  opacity: 0; pointer-events: none;
+}
+.proof-drop {
+  display: grid; justify-items: center; gap: 4px; width: 100%;
+  border: 1.5px dashed var(--control-border); border-radius: 16px;
+  background: var(--soft2); color: var(--ink); cursor: pointer;
+  padding: 22px 18px; text-align: center; font-family: inherit;
+}
+.proof-drop b { font-size: 14.5px; }
+.proof-drop span { color: var(--muted); font-size: 12px; line-height: 1.6; }
+.proof-drop:hover, .proof-drop.dragging { border-color: var(--card-line-hover); background: var(--soft); }
+.proof-drop-icon {
+  display: grid; place-items: center; width: 40px; height: 40px;
+  border-radius: 50%; background: var(--soft); color: var(--accent-ink);
+  font-size: 18.5px; font-weight: 800; margin-bottom: 4px;
+}
+.proof-file {
+  display: flex; align-items: center; gap: 14px; flex-wrap: wrap;
+  border: 1px solid var(--line); border-radius: 16px;
+  background: var(--soft2); padding: 12px 14px;
+}
+.proof-thumb {
+  width: 64px; height: 64px; object-fit: cover; border-radius: 12px;
+  border: 1px solid var(--line); background: #fff; flex: 0 0 auto;
+}
+.proof-meta { display: grid; gap: 1px; flex: 1; min-width: 150px; }
+.proof-meta b { font-size: 13px; overflow-wrap: anywhere; }
+.proof-meta span { color: var(--muted); font-size: 12px; }
+.proof-actions { display: flex; gap: 8px; flex-wrap: wrap; }
+.proof-note { color: var(--muted); font-size: 12px; line-height: 1.65; margin: 10px 0 0; }
+.proof-status { color: var(--muted); font-size: 12.5px; line-height: 1.65; margin: 10px 0 0; }
+.proof-status a { color: var(--accent-ink); font-weight: 700; }
+/* Tombol smart bukti bayar (keputusan pemilik 2026-12-11): satu tombol
+   di bawah Baca Preview, label + warna mengikuti konteks pesanan;
+   detail konfirmasi bayar dibuka sebagai modal. */
+/* Baris aksi di dasar kartu Blueprint Saya (rapikan 2026-12-12):
+   tombol utama lebar penuh, di bawahnya tombol smart bukti bayar
+   berdampingan dengan Template SOP bila paketnya termasuk — tanpa
+   template, tombol smart melebar penuh. margin-top auto memaku
+   aksi ke dasar kartu supaya sejajar antar kartu sebaris. */
+.dash-actions {
+  margin-top: auto; display: grid; grid-template-columns: 1fr 1fr; gap: 10px;
+}
+.dash-actions .btn {
+  width: 100%; min-height: 46px; padding: 10px 14px; white-space: normal;
+}
+.dash-actions .dash-primary, .dash-actions .btn-smart.solo { grid-column: 1 / -1; }
+.btn-smart { border-width: 1.5px; font-size: 13px; padding: 10px 20px; }
+.btn-smart.need {
+  background: var(--soft); border-color: var(--card-line-active); color: var(--accent-ink);
+}
+.btn-smart.need:hover { background: var(--soft2); border-color: var(--card-line-active); }
+.btn-smart.sent, .btn-smart.done {
+  background: #e9f7ee; border-color: #86c79b; color: #166534;
+}
+.btn-smart.sent:hover, .btn-smart.done:hover { border-color: #4d9a68; }
+.btn-smart.rejected {
+  background: var(--warn); border-color: #f062a8; color: #a30d5e;
+}
+.btn-smart.rejected:hover { border-color: #c2185b; }
+[data-theme="dark"] .btn-smart.sent, [data-theme="dark"] .btn-smart.done {
+  background: #0d2013; border-color: #2f6b42; color: #4ade80;
+}
+[data-theme="dark"] .btn-smart.rejected {
+  background: rgba(255, 46, 158, .12); border-color: rgba(255, 46, 158, .34); color: #ff7ac0;
+}
+/* Modal konfirmasi pembayaran: --pay-foot-pad-x mengikuti padding
+   samping .ws-modal di tiap breakpoint supaya footer sticky-nya
+   full-bleed persis ke tepi modal. Saat footer tampil (pesanan
+   belum terverifikasi/dibatalkan) padding bawah modal 0 — jarak
+   aman di bawah tombol disediakan footer sendiri — dan area
+   scroll diberi scroll-padding bawah setinggi footer agar konten
+   terakhir (narasi bukti bayar) tidak tertutup tombol saat
+   difokuskan/discroll ke ujung. Tanpa footer (terverifikasi/
+   dibatalkan) isi terakhir diberi padding bawah 24px + safe-area
+   setara padding samping/atas modal supaya tidak menempel border
+   bawah (koreksi pemilik 2026-12-12: bagian Bukti bayar terlalu
+   mepet). Spesifisitas .ws-modal.pay-modal wajib: aturan dasar
+   .ws-modal { padding: 0 24px } muncul sesudah blok ini dan
+   menimpa padding-bottom bila spesifisitasnya sama. */
+.ws-modal.pay-modal {
+  padding-bottom: calc(24px + var(--twsa-safe-area-inset-bottom, 0px));
+  --pay-foot-pad-x: 24px;
+}
+.ws-modal.pay-modal.has-foot {
+  padding-bottom: 0;
+  scroll-padding-bottom: calc(120px + var(--twsa-safe-area-inset-bottom, 0px));
+}
+@media (max-width: 640px) {
+  .ws-modal.pay-modal {
+    --pay-foot-pad-x: 18px;
+    padding-bottom: calc(20px + var(--twsa-safe-area-inset-bottom, 0px));
+  }
+  .ws-modal.pay-modal.has-foot { padding-bottom: 0; }
+}
+@media (max-width: 560px) { .ws-modal.pay-modal { --pay-foot-pad-x: 16px; } }
+@media (max-width: 380px) { .ws-modal.pay-modal { --pay-foot-pad-x: 12px; } }
+/* Tombol Konfirmasi via WhatsApp di modal konfirmasi pembayaran
+   (keputusan pemilik 2026-12-12): lebar penuh di bawah Bukti bayar,
+   hijau WhatsApp teks+ikon putih; kontras lolos di terang+gelap. */
+.btn-wa {
+  width: 100%; margin-top: 18px; box-sizing: border-box;
+  background: #128c4a; color: #ffffff;
+  box-shadow: 0 8px 22px rgba(18, 140, 74, .35);
+}
+.btn-wa:hover { background: #0f7a3f; box-shadow: 0 10px 28px rgba(18, 140, 74, .45); }
+.btn-wa:disabled {
+  background: var(--soft2); color: var(--muted);
+  box-shadow: none; cursor: not-allowed; opacity: 1;
+}
+[data-theme="dark"] .btn-wa { box-shadow: 0 0 24px rgba(37, 211, 102, .35); }
+[data-theme="dark"] .btn-wa:disabled { box-shadow: none; }
+.pay-modal .summary-row:first-of-type { margin-top: 6px; }
+/* Footer modal konfirmasi pembayaran sticky di bawah area scroll
+   (koreksi pemilik 2026-12-12: tombol WhatsApp kurang naik saat
+   discroll, nempel tepi bawah sampai hampir terpotong): tombol
+   selalu terlihat utuh di posisi scroll mana pun, dengan padding
+   bawah 20px + safe-area dari tepi bawah modal. Latar opaque
+   --surface + garis atas memisahkannya dari konten yang lewat di
+   bawahnya; sudut bawah mengikuti radius modal. */
+.pay-modal-foot {
+  position: sticky; bottom: 0; z-index: 5;
+  display: grid; gap: 10px; justify-items: stretch;
+  margin: 16px calc(-1 * var(--pay-foot-pad-x, 24px)) 0;
+  padding: 14px var(--pay-foot-pad-x, 24px)
+    calc(20px + var(--twsa-safe-area-inset-bottom, 0px));
+  background: var(--surface); border-top: 1px solid var(--line);
+  border-radius: 0 0 24px 24px;
+}
+@media (max-width: 640px) {
+  .pay-modal-foot { border-radius: 0 0 20px 20px; }
+}
+.pay-modal-foot .btn-wa { margin-top: 0; }
+.pay-modal-foot .proof-note { margin-top: 0; }
+.pay-modal-foot .pay-upload-btn { justify-self: end; }
+
+.proof-upload.compact .proof-drop { padding: 16px; }
+.admin-proof {
+  display: flex; gap: 14px; align-items: center; flex-wrap: wrap;
+  border: 1px solid var(--line); border-radius: 16px;
+  background: var(--soft2); padding: 12px 14px; margin-top: 14px;
+}
+.admin-proof-img {
+  width: 96px; height: 96px; object-fit: cover; border-radius: 12px;
+  border: 1px solid var(--line); background: #fff; display: block;
+}
+.summary-row { display: flex; justify-content: space-between; gap: 14px; padding: 12px 0; border-bottom: 1px solid var(--line); font-size: 13px; color: var(--muted); }
+.summary-row b { color: var(--ink); text-align: right; font-weight: 700; }
+/* Nilai Harga di ringkasan pesanan menonjol seperti harga paket. */
+.summary-row b.summary-price {
+  color: var(--accent-ink); font-size: 18.5px; font-weight: 800;
+  line-height: 1.25; letter-spacing: -.01em;
+}
+/* Kode promo checkout: kolom + tombol Pakai custom, status terpakai,
+   dan potongan hijau yang sama dengan status bukti terkirim. */
+.promo-row { display: flex; gap: 10px; align-items: stretch; }
+.promo-row .promo-input {
+  flex: 1 1 auto; min-width: 0; margin-bottom: 0;
+  text-transform: uppercase; letter-spacing: .04em; font-weight: 700;
+}
+.promo-row .promo-apply { flex: 0 0 auto; white-space: nowrap; }
+.promo-row .promo-apply:disabled { opacity: .55; cursor: not-allowed; }
+.promo-applied {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px;
+  margin: 12px 0 0; padding: 12px 16px; border-radius: 14px;
+  border: 1px solid #86c79b; background: #e9f7ee; color: #166534;
+  font-size: 13px; line-height: 1.6; font-weight: 600;
+}
+.promo-applied .promo-remove { margin-left: auto; }
+.ref-attribution {
+  display: grid; gap: 8px; margin: 0 0 12px; padding: 10px 12px;
+  border: 1px solid var(--line); border-radius: 12px;
+  font-size: 13px; line-height: 1.45;
+}
+.ref-attribution-note { color: var(--muted); }
+.ref-choice-row { display: flex; flex-wrap: wrap; gap: 8px; }
+.ref-choice-btn {
+  border: 1px solid var(--line); background: transparent; color: inherit;
+  border-radius: 999px; padding: 6px 12px; font: inherit; font-size: 12.5px;
+  cursor: pointer;
+}
+.ref-choice-btn.on {
+  border-color: var(--lime); color: var(--lime-ink);
+  background: var(--lime); font-weight: 700;
+}
+.promo-discount-text { color: #166534; font-weight: 800; }
+[data-theme="dark"] .promo-applied {
+  background: #0d2013; border-color: #2f6b42; color: #4ade80;
+}
+[data-theme="dark"] .promo-discount-text { color: #4ade80; }
+.flow { display: flex; align-items: center; margin: 26px 0 4px; flex-wrap: wrap; gap: 6px 0; }
+.flow .fstep { display: flex; align-items: center; gap: 8px; font-size: 12px; font-weight: 600; color: var(--muted); }
+.flow .fdot { width: 26px; height: 26px; border-radius: 50%; background: var(--soft); color: var(--accent-ink); display: grid; place-items: center; font-size: 11px; font-weight: 800; }
+.flow .fstep.on { color: var(--ink); }
+.flow .fstep.on .fdot { background: var(--accent); color: var(--on-accent); box-shadow: 0 5px 14px rgba(0, 229, 255, .35); }
+.flow .fline { flex: 1 1 64px; max-width: 180px; min-width: 22px; height: 2px; background: var(--line); margin: 0 12px; border-radius: 2px; }
+/* Halaman Blueprint Saya: kategori dipisah tab (keputusan pemilik
+   2026-12-12) — Blueprint Milikku / Favorit / Referral, satu panel
+   tampil sekali waktu. Grid kartu favorit 2 kolom desktop; kartu
+   Blueprint Milikku 3 kolom desktop, 2 kolom tablet, 1 kolom HP.
+   Kartu sebaris sama tinggi (stretch) dengan struktur seragam —
+   identitas+chip status, meta paket/harga, progress, satu baris
+   status, aksi terpaku di dasar kartu. */
+.mine-grid {
+  display: grid; grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px; align-items: stretch;
+}
+.mine-grid-owned { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+@media (max-width: 1024px) {
+  .mine-grid-owned { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+@media (max-width: 860px) {
+  .mine-grid { grid-template-columns: minmax(0, 1fr); }
+}
+@media (max-width: 640px) {
+  .mine-grid-owned { grid-template-columns: minmax(0, 1fr); }
+}
+/* Bar tab kategori Blueprint Saya: wadah pil membagi lebar penuh
+   jadi tiga sama rata (tetap sebaris di HP), tab aktif gradasi
+   cyan tema yang sama dengan tab detail, lencana hitungan kecil
+   di kanan label. */
+.mine-tabs {
+  display: grid; grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 4px; padding: 4px; margin-top: 20px;
+  background: var(--soft2); border: 1px solid var(--line);
+  border-radius: 999px;
+}
+.mine-tab {
+  display: flex; align-items: center; justify-content: center;
+  gap: 8px; min-width: 0; min-height: 48px;
+  border: 0; background: transparent; color: var(--muted);
+  border-radius: 999px; padding: 10px 14px;
+  font: inherit; font-size: 13.5px; font-weight: 700; line-height: 1.3;
+  cursor: pointer;
+  transition: background .15s ease, color .15s ease, box-shadow .15s ease;
+}
+.mine-tab:hover { color: var(--ink); }
+.mine-tab.on {
+  background: linear-gradient(135deg, var(--accent-2), var(--accent));
+  color: var(--on-accent);
+  box-shadow: 0 6px 16px rgba(0, 229, 255, .30);
+}
+[data-theme="dark"] .mine-tab.on { box-shadow: 0 0 20px rgba(0, 229, 255, .45); }
+.mine-tab:focus-visible {
+  outline: 2px solid var(--accent); outline-offset: 2px;
+}
+.mine-tab-icon { flex: 0 0 auto; display: grid; place-items: center; line-height: 0; }
+.mine-tab-label { min-width: 0; overflow-wrap: anywhere; }
+.mine-tab-count {
+  flex: 0 0 auto; min-width: 24px; padding: 2px 7px;
+  border-radius: 999px; text-align: center;
+  background: var(--soft); color: var(--accent-ink);
+  font-size: 11.5px; font-weight: 800; line-height: 1.45;
+}
+.mine-tab.on .mine-tab-count {
+  background: rgba(255, 255, 255, .28); color: var(--on-accent);
+}
+@media (max-width: 640px) {
+  .mine-tabs { border-radius: 24px; }
+  .mine-tab {
+    flex-direction: column; gap: 3px; min-height: 58px;
+    padding: 8px 6px; border-radius: 20px; font-size: 12px;
+  }
+  .mine-tab-count { min-width: 22px; padding: 1px 6px; font-size: 11px; }
+}
+.dash-card {
+  display: flex; flex-direction: column; gap: 12px; padding: 18px; min-width: 0;
+  background: var(--surface); border: 1px solid var(--line); border-radius: 24px;
+  box-shadow: var(--shadow-sm);
+}
+.dash-card.span { grid-column: 1 / -1; }
+/* Kepala kartu (rapikan 2026-12-12): grid tetap — foto kiri
+   membentang dua baris, judul di atas, chip status tepat di bawah
+   judul. Chip tidak lagi melompat ke baris baru di kanan saat
+   layar sempit. Kartu favorit: hati tetap pojok kanan atas. */
+.dash-head {
+  display: grid; min-width: 0; align-items: center;
+  grid-template-columns: auto minmax(0, 1fr);
+  grid-template-areas: "thumb title" "thumb chip";
+  column-gap: 14px; row-gap: 6px;
+}
+.dash-head:has(.dash-favorite) {
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-areas: "thumb title heart" "thumb title heart";
+}
+.dash-card .thumb {
+  grid-area: thumb;
+  width: 64px; height: 64px; border-radius: 16px;
+  object-fit: cover; display: block; background: var(--soft2);
+}
+.dash-head h4 {
+  grid-area: title; align-self: end; min-width: 0; margin: 0;
+  font-weight: 800; font-size: 18.5px; line-height: 1.25; overflow-wrap: anywhere;
+}
+.dash-head:has(.dash-favorite) h4 { align-self: center; }
+.dash-chip {
+  grid-area: chip; justify-self: start; align-self: start;
+  padding: 5px 11px; border-radius: 999px;
+  border: 1px solid var(--line); background: var(--soft2); color: var(--muted);
+  font-size: 11px; font-weight: 700; line-height: 1.45; white-space: nowrap;
+}
+.dash-chip.ok { background: #e9f7ee; border-color: #86c79b; color: #166534; }
+.dash-chip.wait { background: var(--soft); border-color: #cfe9f4; color: var(--accent-ink); }
+.dash-chip.need { background: var(--warn); border-color: #f062a8; color: #a30d5e; }
+.dash-chip.off { background: var(--warn); border-color: #f062a8; color: #a30d5e; }
+[data-theme="dark"] .dash-chip.ok {
+  background: #0d2013; border-color: #2f6b42; color: #4ade80;
+}
+[data-theme="dark"] .dash-chip.wait { border-color: rgba(185, 190, 224, .18); }
+[data-theme="dark"] .dash-chip.need, [data-theme="dark"] .dash-chip.off {
+  background: rgba(255, 46, 158, .12); border-color: rgba(255, 46, 158, .34); color: #ff7ac0;
+}
+.dash-meta {
+  display: flex; align-items: flex-start; justify-content: space-between; gap: 14px;
+  padding: 12px 14px; border: 1px solid var(--line); border-radius: 16px;
+  background: var(--soft2);
+}
+.dash-pkg { min-width: 0; font-size: 13.5px; font-weight: 700; line-height: 1.45; }
+.dash-promo {
+  display: block; margin-top: 2px;
+  font-size: 11.5px; font-weight: 600; color: var(--muted); line-height: 1.55;
+}
+.dash-price {
+  flex: 0 0 auto; white-space: nowrap;
+  font-size: 19.5px; font-weight: 800; line-height: 1.25;
+  letter-spacing: -.01em; color: var(--accent-ink);
+}
+.dash-progress-row {
+  display: flex; align-items: baseline; justify-content: space-between; gap: 12px;
+  font-size: 12.5px; font-weight: 600; color: var(--muted);
+}
+.dash-progress-row span {
+  min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.dash-progress-row b { flex: 0 0 auto; color: var(--ink); font-weight: 800; }
+.dash-card .bar { margin: 8px 0 0; }
+.dash-status {
+  display: flex; align-items: center; flex-wrap: wrap; gap: 4px 8px;
+  margin: 0; font-size: 12.5px; line-height: 1.55; color: var(--muted);
+}
+.dash-status i {
+  flex: 0 0 auto; width: 8px; height: 8px; border-radius: 50%;
+  background: var(--muted);
+}
+.dash-status.ok i { background: #2f9e5f; }
+.dash-status.wait i { background: var(--accent); }
+.dash-status.need i, .dash-status.off i { background: var(--cta-2); }
+.dash-order {
+  margin-left: auto; white-space: nowrap;
+  font-size: 11.5px; color: var(--muted);
+}
+.dash-tagline { margin: 0; color: var(--muted); font-size: 13px; line-height: 1.65; }
+/* Dashboard Blueprint Saya (rapikan 2026-12-12): ringkasan tiga
+   angka di bawah bar akun, lalu bagian-bagian berirama sama —
+   kepala bagian seragam (ubin ikon 1:1 + judul + hitungan kanan),
+   jarak antar bagian 32px, blok kosong kompak satu pola untuk
+   milikmu dan favorit. Urutan: milikmu → favorit → referral. */
+.mine-summary {
+  display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px;
+}
+.mine-stat {
+  display: grid; gap: 2px; padding: 12px 16px; min-width: 0;
+  background: var(--surface); border: 1px solid var(--line);
+  border-radius: 16px; box-shadow: var(--shadow-sm);
+}
+.mine-stat b {
+  font-size: 22px; font-weight: 800; line-height: 1.15;
+  letter-spacing: -.01em; color: var(--ink);
+}
+.mine-stat span { font-size: 11.5px; font-weight: 600; line-height: 1.45; color: var(--muted); }
+.mine-section { margin-top: 20px; }
+.mine-section-referral .ref-card { margin-top: 0; }
+.mine-empty {
+  display: flex; align-items: center; justify-content: space-between;
+  gap: 14px; flex-wrap: wrap;
+  border: 1px dashed var(--line); border-radius: 20px;
+  padding: 18px 20px; background: var(--soft2);
+}
+.mine-empty p { margin: 0; flex: 1 1 260px; min-width: 0; color: var(--muted); font-size: 13.5px; line-height: 1.65; }
+.mine-empty b { color: var(--ink); }
+.mine-empty .btn { flex: 0 0 auto; }
+.mine-empty-actions { display: flex; gap: 10px; flex-wrap: wrap; align-items: stretch; }
+.mine-empty-actions .btn { min-height: 44px; display: inline-flex; align-items: center; }
+/* Overlay pesanan belum terbaca (keputusan pemilik 2026-12-13):
+   kegagalan membaca pesanan dari server tampil sebagai overlay
+   modal di atas Blueprint Saya dengan aksi coba lagi / keluar &
+   masuk lagi; bar inline .orders-alert tetap tinggal sesudah
+   overlay ditutup. Ikon lingkaran 1:1 terkunci, tombol sebaris
+   sama tinggi, di HP tombol menumpuk selebar kartu. */
+.orders-alert {
+  display: flex; align-items: center; justify-content: space-between;
+  gap: 12px; flex-wrap: wrap; margin-bottom: 14px;
+}
+.orders-alert p { margin: 0; flex: 1 1 280px; min-width: 0; }
+.orders-alert .btn { flex: 0 0 auto; min-height: 44px; display: inline-flex; align-items: center; }
+.ws-modal.orders-overlay {
+  width: min(520px, 100%);
+  padding-bottom: calc(24px + var(--twsa-safe-area-inset-bottom, 0px));
+}
+.orders-overlay-body { display: grid; justify-items: center; text-align: center; padding-top: 10px; }
+.orders-overlay-icon {
+  width: 56px; height: 56px; aspect-ratio: 1; flex: 0 0 auto;
+  display: grid; place-items: center; border-radius: 50%;
+  background: var(--warn); color: var(--cta);
+  border: 1px solid #f3cfe0; margin-bottom: 14px;
+}
+[data-theme="dark"] .orders-overlay-icon { border-color: rgba(255, 46, 158, .30); color: #ff7ac0; }
+.orders-overlay-body h4 { margin: 0 0 8px; }
+.orders-overlay-body .ws-modal-status { margin: 0 0 18px; max-width: 42ch; }
+.orders-overlay-actions {
+  display: flex; gap: 10px; flex-wrap: wrap; justify-content: center;
+  width: 100%; align-items: stretch;
+}
+.orders-overlay-actions .btn {
+  flex: 1 1 170px; min-height: 48px;
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+}
+.orders-overlay-spinner {
+  width: 16px; height: 16px; aspect-ratio: 1; flex: 0 0 auto;
+  border-radius: 50%; border: 2px solid currentColor; border-top-color: transparent;
+  animation: orders-overlay-spin .7s linear infinite;
+}
+@keyframes orders-overlay-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .orders-overlay-spinner { animation: none; } }
+.orders-overlay-dismiss {
+  margin-top: 14px; border: 0; background: none; cursor: pointer;
+  color: var(--muted); font: inherit; font-size: 12.5px; font-weight: 700;
+  padding: 8px 12px; border-radius: 999px;
+}
+.orders-overlay-dismiss:hover { color: var(--accent-ink); background: var(--soft); }
+/* Bagian rekomendasi ide pendamping terpisah dari daftar
+   Blueprint Milikku (keputusan pemilik 2026-12-13): garis pemisah
+   + judul sendiri, kartu selebar kolom di bawahnya. */
+.mine-rec-section {
+  margin-top: 28px; padding-top: 22px;
+  border-top: 1px solid var(--line);
+}
+.mine-rec-head { margin-bottom: 14px; }
+.mine-rec-head h4 { margin: 0; font-size: 16.5px; font-weight: 800; letter-spacing: -.01em; }
+.mine-rec-head p { margin: 4px 0 0; color: var(--muted); font-size: 13px; line-height: 1.6; }
+/* Kartu ide pendamping selebar halaman (belum punya blueprint):
+   mendatar di desktop — identitas, tagline, tombol — supaya tidak
+   jadi blok tinggi kosong; di HP kembali bertumpuk. */
+@media (min-width: 861px) {
+  .dash-card.dash-rec.span {
+    display: grid; align-items: center; column-gap: 20px;
+    grid-template-columns: minmax(240px, .9fr) minmax(0, 1.1fr) auto;
+  }
+  .dash-rec.span .dash-actions { margin-top: 0; }
+  .dash-rec.span .dash-actions .btn { white-space: nowrap; }
+}
+/* Masuk Blueprint Saya (keputusan pemilik 2026-12-12): grid
+   2 kolom termasuk area judul — judul + deskripsi tetap di kolom
+   kiri, tiga kartu info di bawahnya, form masuk di kolom kanan
+   membentang dua baris. Layar sempit (≤1180px, sama dengan .cols)
+   jadi 1 kolom: judul → form → info, form tidak tenggelam di
+   bawah kartu info. */
+.mine-login-grid {
+  display: grid; align-items: start;
+  grid-template-columns: minmax(0, 1.05fr) minmax(0, .95fr);
+  /* Baris judul setinggi isinya, sisa tinggi (form membentang dua
+     baris) jatuh ke baris kartu info — tanpa ini kedua baris
+     meregang sama rata dan muncul ruang kosong besar di bawah
+     judul sebelum kartu info (keluhan pemilik 2026-12-13). */
+  grid-template-rows: auto 1fr;
+  grid-template-areas: "intro form" "notes form";
+  column-gap: 18px; row-gap: 18px;
+}
+.mine-login-grid > * { min-width: 0; }
+.mine-login-intro { grid-area: intro; }
+/* Kartu login sticky (keputusan pemilik 2026-12-13): form
+   mengikuti scroll di bawah header di semua lebar layar, jadi
+   tetap terjangkau saat judul + kartu info digulir. Aturan
+   lengkapnya (ruang gerak grid desktop, susunan 1 kolom HP)
+   ditegaskan di blok akhir berkas bersama footer fixed. */
+.mine-login-grid > .auth-panel {
+  grid-area: form; position: sticky; top: 86px; align-self: start;
+}
+.mine-login-notes { grid-area: notes; }
+@media (max-width: 1180px) {
+  .mine-login-grid {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-areas: "intro" "form" "notes";
+    row-gap: 16px;
+  }
+}
+

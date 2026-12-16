@@ -1,0 +1,76 @@
+---
+/* Asisten Ide Bisnis (FAB kanan bawah, sama React): panel tanya
+   jawab lewat gateway AI Kasol yang sama (Edge Function ai-gateway,
+   JWT Akun Kasol, kuota ditegakkan gateway). Belum masuk -> diarahkan
+   Daftar/Masuk dulu, sama seperti React. */
+const supabaseUrl = (import.meta.env.PUBLIC_SUPABASE_URL ?? "")
+  .trim()
+  .replace(/\/+$/, "");
+---
+
+<button
+  type="button"
+  class="mentor-fab"
+  id="assistant-fab"
+  aria-haspopup="dialog"
+  aria-expanded="false"
+  aria-label="Buka Asisten Ide Bisnis"
+>
+  <span class="mentor-fab-avatar" aria-hidden="true">
+    <img src="/mentor-avatar.webp" alt="Avatar mentor IdeBisnis" title="Mentor IdeBisnis" width="44" height="44" loading="lazy" />
+  </span>
+  <span class="mentor-fab-label">Asisten Ide Bisnis</span>
+</button>
+
+<div
+  class="mentor-panel"
+  id="assistant-panel"
+  role="dialog"
+  aria-modal="false"
+  aria-label="Asisten Ide Bisnis"
+  data-supabase-url={supabaseUrl}
+  hidden
+>
+  <div class="mentor-head">
+    <span class="mentor-fab-avatar" aria-hidden="true">
+      <img src="/mentor-avatar.webp" alt="Avatar mentor IdeBisnis" title="Mentor IdeBisnis" width="40" height="40" loading="lazy" />
+    </span>
+    <span class="mentor-head-main">
+      <b>Asisten Ide Bisnis</b>
+      <small>Bantu memilih blueprint &amp; paket</small>
+    </span>
+    <button
+      type="button"
+      class="mentor-close"
+      id="assistant-close"
+      aria-label="Tutup Asisten Ide Bisnis"
+    >
+      ×
+    </button>
+  </div>
+  <div class="mentor-scroll" id="assistant-messages" aria-live="polite">
+    <p class="mentor-msg mentor">
+      Halo! Aku Asisten Ide Bisnis. Aku bantu memilih blueprint,
+      membandingkan harga dan estimasi, dan menjelaskan paket serta
+      cara belinya. Modal dan tempat usahamu kira-kira bagaimana?
+    </p>
+  </div>
+  <form class="mentor-form" id="assistant-form">
+    <label class="sr-only" for="assistant-input">Tulis pertanyaanmu</label>
+    <input
+      id="assistant-input"
+      class="input"
+      type="text"
+      placeholder="Tulis pertanyaanmu…"
+      autocomplete="off"
+      maxlength="1000"
+    />
+    <button type="submit" class="btn btn-lime btn-sm" id="assistant-send">
+      Kirim
+    </button>
+  </form>
+</div>
+
+<script>
+  import "../../scripts/assistant";
+</script>

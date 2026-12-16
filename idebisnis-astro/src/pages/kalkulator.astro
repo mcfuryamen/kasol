@@ -1,0 +1,40 @@
+---
+/* Kalkulator Untung adalah modal di atas halaman aktif (pola React,
+   keputusan pemilik 2026-12-16). Rute /kalkulator/ dipertahankan
+   untuk tautan langsung/SEO: halaman ini membuka modal yang sama
+   otomatis; menutupnya menyisakan ringkasan + tombol buka lagi. */
+import BaseLayout from "../layouts/BaseLayout.astro";
+
+const jsonLd = {
+  "@context": "https://schema.org",
+  "@type": "WebApplication",
+  name: "Kalkulator Untung — Ide Bisnis by KasirSolo",
+  url: "https://idebisnis.kasirsolo.com/kalkulator/",
+  applicationCategory: "BusinessApplication",
+  operatingSystem: "Web",
+  offers: { "@type": "Offer", price: 0, priceCurrency: "IDR" },
+};
+---
+
+<BaseLayout
+  title="Kalkulator Untung: HPP, Margin & BEP"
+  description="Kalkulator Untung gratis tanpa login: hitung HPP, margin, titik impas (BEP), estimasi laba, dan perkiraan balik modal dari biaya dan harga jualmu."
+  canonicalPath="/kalkulator/"
+  jsonLd={jsonLd}
+>
+  <div class="section" data-calc-autopen>
+    <a class="back-link" href="/">← Kembali</a>
+    <div style="margin-top:14px">
+      <span class="eyebrow">Gratis · Tanpa login</span>
+    </div>
+    <h1 class="sec" style="font-size:clamp(26px,3.6vw,38px)">Kalkulator Untung</h1>
+    <p class="lead">
+      Geser angkanya sesuai harga bahan di daerahmu. Keluar HPP, margin, dan titik impas — sebelum
+      kamu keluar modal sepeser pun. BEP titik impas adalah BEP operasional murni (biaya tetap
+      saja); baris BEP + penghasilan pemilik menambahkan target penghasilan yang kamu isi sendiri.
+    </p>
+    <button type="button" class="btn btn-free" data-calc-open style="margin-top:18px">
+      Buka Kalkulator Untung — Gratis
+    </button>
+  </div>
+</BaseLayout>

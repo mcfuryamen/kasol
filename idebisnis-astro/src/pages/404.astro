@@ -1,0 +1,25 @@
+---
+/* Halaman tidak ditemukan (dist/404.html) — jujur, bermerek,
+   noindex. Paket ruang memakai isi halaman ini untuk rute hash
+   yang tidak dikenal. */
+import BaseLayout from "../layouts/BaseLayout.astro";
+---
+
+<BaseLayout
+  title="Halaman Tidak Ditemukan"
+  description="Halaman yang kamu cari tidak ditemukan di Ide Bisnis by KasirSolo. Kembali ke beranda atau lihat katalog blueprint."
+  noindex
+>
+  <div class="section" style="text-align:center">
+    <span class="eyebrow">404</span>
+    <h1 class="sec">Halaman tidak ditemukan</h1>
+    <p class="lead" style="margin:0 auto;max-width:560px">
+      Alamat yang kamu buka tidak ada di Ide Bisnis by KasirSolo — mungkin tautannya sudah
+      berubah atau ada salah ketik. Blueprint-nya tetap bisa kamu lihat di katalog.
+    </p>
+    <div style="display:flex;gap:10px;justify-content:center;flex-wrap:wrap;margin-top:22px">
+      <a class="btn btn-lime" href="/katalog/">Lihat Katalog Blueprint</a>
+      <a class="btn btn-ghost" href="/">Ke Beranda</a>
+    </div>
+  </div>
+</BaseLayout>

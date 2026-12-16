@@ -1,0 +1,24 @@
+---
+import BaseLayout from "../../../layouts/BaseLayout.astro";
+import PrivateApp from "../../../islands/PrivateApp";
+import { LIVE_ENTRIES } from "../../../data/catalog-live";
+import { cleanPlaceholderText } from "../../../lib/format";
+
+/* Rute dokumen semua blueprint tampil dari snapshot katalog/CMS
+   Supabase (diambil ulang tiap build); isi dokumen dibaca live
+   dari CMS oleh island. */
+export function getStaticPaths() {
+  return LIVE_ENTRIES.flatMap((e) =>
+    e.templates.map((d) => ({
+      params: { slug: e.slug, doc: d.id },
+      props: { title: e.name, docTitle: d.title },
+    })),
+  );
+}
+const { slug, doc } = Astro.params;
+const { title, docTitle: rawDocTitle } = Astro.props;
+const docTitle = cleanPlaceholderText(rawDocTitle);
+---
+<BaseLayout heading={`${docTitle} — Template SOP ${title}`} title={`${docTitle} — Template SOP ${title}`} description={`Baca, sesuaikan, salin, dan unduh PDF dokumen ${docTitle} dari Template SOP blueprint ${title}.`} noindex>
+  <PrivateApp client:only="react" page="template" slug={slug} title={title} doc={doc} />
+</BaseLayout>

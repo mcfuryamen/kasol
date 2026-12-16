@@ -1,0 +1,782 @@
+---
+/* Detail blueprint sama React sekarang (2026-12-14): kiri 3 tab
+   Ringkasan/Materi/Template + panah kembali paling kiri, kanan
+   kartu Pilih Paket tetap (harga snapshot, diperbarui live dari
+   Control oleh script), sticky CTA mobile, FAB Kalkulator.
+   Semua 37 blueprint tampil dari katalog live snapshot; preview
+   Bab 1-2 gratis, bab lain terkunci sampai terverifikasi. */
+import BaseLayout from "../../layouts/BaseLayout.astro";
+import CardActions from "../../components/public/CardActions.astro";
+import CardIconActions from "../../components/public/CardIconActions.astro";
+import Compare from "../../components/public/Compare.astro";
+import {
+  LIVE_ENTRIES,
+  isFreeEntry,
+  rupiah,
+  type LiveEntry,
+} from "../../data/catalog-live";
+import { cleanPlaceholderText } from "../../lib/format";
+import {
+  blueprintKeywords,
+  blueprintSeoDescription,
+  blueprintSeoTitle,
+  cloudinaryImage,
+  cloudinarySrcset,
+  ogImageUrl,
+} from "../../lib/seo";
+
+export function getStaticPaths() {
+  return LIVE_ENTRIES.map((e) => ({ params: { slug: e.slug }, props: { e } }));
+}
+interface Props {
+  e: LiveEntry;
+}
+const { e } = Astro.props;
+const free = isFreeEntry(e);
+const hasApp = Boolean(e.bundleApp);
+const chapterCount = e.chapterCount ?? e.chapters.length;
+const docCount = e.documentCount ?? e.templates.length;
+
+interface PkgOption {
+  id: string;
+  label: string;
+  desc: string;
+  price: number | null;
+  priceBefore: number | null;
+  complete?: boolean;
+}
+const templatePrice =
+  e.packages.blueprint_template?.price ??
+  e.packages.blueprint_app_template?.price ??
+  null;
+const templateBefore =
+  e.packages.blueprint_template?.priceBefore ??
+  e.packages.blueprint_app_template?.priceBefore ??
+  null;
+const pkgOptions: PkgOption[] = [
+  {
+    id: "blueprint",
+    label: "Blueprint Saja",
+    desc: `${chapterCount} bab + checklist di web.`,
+    price: e.packages.blueprint?.price ?? null,
+    priceBefore: e.packages.blueprint?.priceBefore ?? null,
+  },
+];
+if ((e.packages.blueprint_app?.price ?? 0) > 0) {
+  pkgOptions.push({
+    id: "blueprint_app",
+    label: `Blueprint + Aplikasi ${e.bundleApp}`,
+    desc: `Semua isi Blueprint Saja, ditambah aplikasi ${e.bundleApp} untuk operasional usaha ini.`,
+    price: e.packages.blueprint_app?.price ?? null,
+    priceBefore: e.packages.blueprint_app?.priceBefore ?? null,
+  });
+}
+if ((templatePrice ?? 0) > 0) {
+  pkgOptions.push({
+    id: "blueprint_app_template",
+    label: hasApp
+      ? `Blueprint + Aplikasi ${e.bundleApp} + Template SOP`
+      : "Blueprint + Template SOP",
+    desc: hasApp
+      ? `Isi Blueprint + Aplikasi + ${docCount} template SOP khas ${e.name}, bisa disesuaikan & diunduh PDF.`
+      : `Isi Blueprint Saja + ${docCount} template SOP khas ${e.name}, bisa disesuaikan & diunduh PDF.`,
+    price: templatePrice,
+    priceBefore: templateBefore,
+    complete: true,
+  });
+}
+
+/* SEO dari data Supabase (audit 2026-12-16): seo CMS bila ada,
+   selain itu dirakit dari nama/modal/bab/dokumen katalog — bukan
+   potongan 300 karakter deskripsi materi. */
+const seoTitle = blueprintSeoTitle(e);
+const seoDesc = blueprintSeoDescription(e);
+const seoKeywords = blueprintKeywords(e);
+const pageUrl = `https://idebisnis.kasirsolo.com/blueprint/${e.slug}/`;
+/* Tautan internal: blueprint lain sekategori (maks 4). */
+const related = LIVE_ENTRIES.filter(
+  (other) => other.slug !== e.slug && other.category === e.category,
+).slice(0, 4);
+const faq = e.seo?.faq ?? [];
+
+const jsonLd: unknown[] = [
+  {
+    "@context": "https://schema.org",
+    "@type": "Product",
+    name: e.name,
+    description: seoDesc,
+    category: e.category,
+    url: pageUrl,
+    sku: e.key ?? e.slug,
+    image: ogImageUrl(e.imageUrl) ?? undefined,
+    brand: { "@type": "Brand", name: "Ide Bisnis by KasirSolo" },
+    offers: pkgOptions
+      .filter((p) => p.price !== null)
+      .map((p) => ({
+        "@type": "Offer",
+        name: p.label,
+        price: p.price,
+        priceCurrency: "IDR",
+        availability: "https://schema.org/InStock",
+        url: pageUrl,
+      })),
+  },
+];
+jsonLd.push({
+  "@context": "https://schema.org",
+  "@type": "BreadcrumbList",
+  itemListElement: [
+    { "@type": "ListItem", position: 1, name: "Beranda", item: "https://idebisnis.kasirsolo.com/" },
+    { "@type": "ListItem", position: 2, name: "Katalog Ide Bisnis", item: "https://idebisnis.kasirsolo.com/katalog/" },
+    { "@type": "ListItem", position: 3, name: e.name, item: pageUrl },
+  ],
+});
+if (faq.length > 0) {
+  jsonLd.push({
+    "@context": "https://schema.org",
+    "@type": "FAQPage",
+    mainEntity: faq.map((item) => ({
+      "@type": "Question",
+      name: item.q,
+      acceptedAnswer: { "@type": "Answer", text: item.a },
+    })),
+  });
+}
+
+/* Ringkasan anti-bounce (port React 2026-12-16): satu CTA preview
+   Bab 1-2 gratis tanpa daftar tepat di bawah judul; di HP urutan
+   visual judul -> foto -> CTA -> deskripsi ringkas -> angka.
+   Sebelumnya layar pertama HP hanya dinding deskripsi dan
+   satu-satunya CTA terlihat bilah Checkout. */
+const firstChapterTitle = (e.chapters[0]?.title ?? "").replace(
+  /^Bab 1\s*[—-]\s*/,
+  "Bab 1 — ",
+);
+const previewNote = free
+  ? "Semua bab gratis dibuka, tanpa checkout."
+  : firstChapterTitle
+    ? `Tanpa daftar, tanpa bayar. Mulai dari ${firstChapterTitle}`
+    : "Tanpa daftar, tanpa bayar. Mulai dari Bab 1.";
+
+const fitRows = [
+  e.pelanggan && { label: "Pelanggan", value: e.pelanggan },
+  e.produkInti && { label: "Produk inti", value: e.produkInti },
+  e.kanal && { label: "Kanal jualan", value: e.kanal },
+  e.place && { label: "Tempat", value: e.place },
+  e.risiko && { label: "Risiko utama", value: e.risiko },
+].filter(Boolean) as { label: string; value: string }[];
+
+const tabs = [
+  { id: "ringkasan", label: "Ringkasan" },
+  { id: "materi", label: "Materi" },
+  { id: "template", label: "Template" },
+];
+---
+
+<BaseLayout
+  title={seoTitle}
+  description={seoDesc}
+  canonicalPath={`/blueprint/${e.slug}/`}
+  image={ogImageUrl(e.imageUrl)}
+  imageAlt={e.imageAlt ?? e.name}
+  keywords={seoKeywords}
+  jsonLd={jsonLd}
+>
+  <nav class="detail-breadcrumb" aria-label="Breadcrumb" style="font-size:12.5px;margin:0 0 10px;color:var(--muted)">
+    <a href="/">Beranda</a> <span aria-hidden="true">›</span>{" "}
+    <a href="/katalog/">Katalog Ide Bisnis</a> <span aria-hidden="true">›</span>{" "}
+    <span aria-current="page">{e.name}</span>
+  </nav>
+  <div class="detail-layout" data-detail-slug={e.slug}>
+    <div class="detail-main">
+      <div class="detail-tabs-row">
+        <a
+          class="detail-back-btn"
+          href="/katalog/"
+          aria-label="Kembali ke halaman sebelumnya"
+          data-detail-back
+        >
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M19 12H5" /><path d="m12 19-7-7 7-7" />
+          </svg>
+        </a>
+        <div class="detail-tabs" role="tablist" aria-label={`Isi blueprint ${e.name}`}>
+          {
+            tabs.map((t, i) => (
+              <button
+                type="button"
+                role="tab"
+                id={`detail-tab-${t.id}`}
+                class={`detail-tab${i === 0 ? " on" : ""}`}
+                aria-selected={i === 0 ? "true" : "false"}
+                aria-controls={`detail-panel-${t.id}`}
+                data-detail-tab={t.id}
+              >
+                {t.label}
+              </button>
+            ))
+          }
+        </div>
+        {/* Tombol ikon pencarian 1:1 rata kanan sejajar tab
+            (keputusan pemilik 2026-12-16): membuka pencarian
+            katalog, kolom cari langsung fokus (catalog.ts
+            membaca ?cari=1). */}
+        <a
+          class="detail-search-btn tooltip-below"
+          href="/katalog/?cari=1"
+          aria-label="Cari blueprint di katalog"
+          data-tooltip="Cari blueprint"
+        >
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true">
+            <circle cx="11" cy="11" r="7" />
+            <path d="m20 20-3.5-3.5" />
+          </svg>
+        </a>
+      </div>
+
+      <section
+        class="detail-panel detail-summary-panel detail-intro"
+        id="detail-panel-ringkasan"
+        role="tabpanel"
+        aria-labelledby="detail-tab-ringkasan"
+      >
+        <div class="detail-media">
+          {
+            e.imageUrl && (
+              <img
+                class="detail-img"
+                src={cloudinaryImage(e.imageUrl, 960)}
+                srcset={cloudinarySrcset(e.imageUrl, [480, 720, 960, 1280])}
+                sizes="(max-width: 900px) 100vw, 720px"
+                width="960"
+                height="600"
+                alt={e.imageAlt ?? e.name}
+                title={e.name}
+                loading="eager"
+                fetchpriority="high"
+                decoding="async"
+                draggable="false"
+              />
+            )
+          }
+          <span class="detail-media-meta">
+            <span>{e.category}</span>
+            {free && <span class="card-status-badge free">Gratis</span>}
+          </span>
+          {/* Trio Bandingkan–Favorit–Bagikan 1:1 rata kanan di
+              foto detail, sama persis kartu katalog (audit
+              2026-12-16: sebelumnya detail tidak punya tombol
+              ini sama sekali padahal CardActions sudah dimuat). */}
+          <CardIconActions slug={e.slug} name={e.name} />
+        </div>
+        <div class="detail-summary-head">
+          <h1 class="big detail-title">{e.name}</h1>
+        </div>
+        <div class="detail-preview-cta-wrap">
+          <a
+            class="btn btn-lime detail-preview-cta"
+            href={`/belajar/${e.slug}/`}
+          >
+            {free ? "Buka Materi Gratis →" : "Baca Preview Gratis Bab 1–2 →"}
+          </a>
+          <p class="detail-preview-cta-note">{previewNote}</p>
+        </div>
+        {e.description && <p class="lead detail-lead">{e.description}</p>}
+        {
+          e.description && (
+            <button
+              type="button"
+              class="detail-lead-toggle"
+              aria-expanded="false"
+              data-detail-lead-toggle
+            >
+              Baca deskripsi lengkapnya
+            </button>
+          )
+        }
+        <div class="stat-grid" aria-label={`Estimasi usaha ${e.name}`}>
+          <div class="stat">
+            <b>{e.modalLabel ?? "-"}</b>
+            <span>Modal awal (estimasi)</span>
+          </div>
+          <div class="stat">
+            <b>{e.margin ?? "-"}</b>
+            <span>Margin kotor (estimasi)</span>
+          </div>
+          <div class="stat">
+            <b>{(e.bep ?? "-").replace("±", "")}</b>
+            <span>{e.bepLabel ?? "BEP"} (estimasi)</span>
+          </div>
+          <div class="stat">
+            <b>{e.balikModal ?? "-"}</b>
+            <span>Balik modal (estimasi)</span>
+          </div>
+        </div>
+        {
+          fitRows.length > 0 && (
+            <section class="detail-fit" aria-label="Cocok buat siapa">
+              <h2 class="detail-section-title">Cocok buat siapa</h2>
+              <dl class="detail-fit-list">
+                {fitRows.map((row) => (
+                  <div class="detail-fit-row">
+                    <dt>{row.label}</dt>
+                    <dd>{row.value}</dd>
+                  </div>
+                ))}
+              </dl>
+            </section>
+          )
+        }
+        <div class="detail-contents" aria-label={`Isi paket ${e.name}`}>
+          <span class="detail-contents-label">Isi paketnya</span>
+          <ul class="check-list">
+            <li>
+              <span class="tick" aria-hidden="true">✓</span>
+              <span>
+                <b>{chapterCount} bab materi</b> — riset, hitungan, SOP,
+                sampai checklist eksekusi, progress tersimpan per akun.
+              </span>
+            </li>
+            {
+              hasApp && (
+                <li>
+                  <span class="tick" aria-hidden="true">✓</span>
+                  <span>
+                    <b>Aplikasi {e.bundleApp}</b> — operasional usaha ini
+                    dicatat di aplikasi Kasol pendukungnya (paket bundle).
+                  </span>
+                </li>
+              )
+            }
+            <li>
+              <span class="tick" aria-hidden="true">✓</span>
+              <span>
+                <b>{docCount} dokumen Template SOP</b> — khas usaha ini,
+                bisa disesuaikan &amp; diunduh PDF (paket +Template).
+              </span>
+            </li>
+            <li>
+              <span class="tick" aria-hidden="true">✓</span>
+              <span>
+                <b>Kalkulator modal, HPP &amp; balik modal</b> — hitung
+                angka usahamu sendiri, gratis.
+              </span>
+              <a
+                class="btn detail-calc-btn detail-contents-calc"
+                href={`/kalkulator/?blueprint=${e.slug}`}
+                data-calc-open
+                data-calc-slug={e.slug}
+                aria-label={`Buka Kalkulator HPP ${e.name}`}
+              >
+                Kalkulator
+              </a>
+            </li>
+          </ul>
+        </div>
+        {
+          faq.length > 0 && (
+            <div class="detail-faq">
+              <span class="eyebrow">Tanya jawab</span>
+              <h2 class="sec">Sering ditanyakan soal {e.name}</h2>
+              <div class="faq">
+                {faq.map((item, i) => (
+                  <div class="faq-item" data-faq-item>
+                    <button
+                      type="button"
+                      class="faq-question"
+                      aria-expanded="false"
+                      aria-controls={`detail-faq-${e.slug}-${i}`}
+                      data-faq-toggle
+                    >
+                      <span>{item.q}</span>
+                      <span class="faq-icon" aria-hidden="true">
+                        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">
+                          <path d="m6 9 6 6 6-6" />
+                        </svg>
+                      </span>
+                    </button>
+                    <div
+                      id={`detail-faq-${e.slug}-${i}`}
+                      class="faq-answer"
+                      role="region"
+                      aria-label={item.q}
+                      hidden
+                    >
+                      <p>{item.a}</p>
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )
+        }
+      </section>
+
+      <section
+        class="detail-panel"
+        id="detail-panel-materi"
+        role="tabpanel"
+        aria-labelledby="detail-tab-materi"
+        hidden
+      >
+        <div class="detail-panel-head">
+          <h2 class="detail-section-title">Materi {chapterCount} bab</h2>
+          <p class="lead">
+            Bab 1–2 bisa dibaca gratis sebagai preview. Bab berikutnya
+            terbuka sesudah pesananmu terverifikasi
+            {free ? " — blueprint ini gratis, semua bab terbuka tanpa pembayaran" : ""}.
+          </p>
+        </div>
+        <div class="chapter-list">
+          {
+            e.chapters.map((c, i) => (
+              <a
+                class="chapter chapter-link"
+                data-chapter-link
+                data-bab={i + 1}
+                href={`/belajar/${e.slug}/?bab=${i + 1}`}
+                aria-label={`Buka Bab ${i + 1}: ${cleanPlaceholderText(c.title)}${i < 2 || free ? " (preview gratis)" : " (terkunci sampai pesanan terverifikasi)"}`}
+              >
+                <span class="no" aria-hidden="true">{i + 1}</span>
+                <span class="grow">
+                  <b>{cleanPlaceholderText(c.title)}</b>
+                  {c.subtitle && (
+                    <span class="sub">{cleanPlaceholderText(c.subtitle)}</span>
+                  )}
+                  {c.documents.length > 0 && (
+                    <span class="chapter-docs">
+                      {c.documents.length} dokumen terkait
+                    </span>
+                  )}
+                </span>
+                <span
+                  class={`chapter-status-icon is-${i < 2 || free ? "open" : "locked"}`}
+                  aria-hidden="true"
+                >
+                  {i < 2 || free ? (
+                    <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <path d="M2 12c1.3-2.8 5-7 10-7s8.7 4.2 10 7c-1.3 2.8-5 7-10 7S3.3 14.8 2 12Z" />
+                      <circle cx="12" cy="12" r="3" />
+                    </svg>
+                  ) : (
+                    <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <rect x="4" y="11" width="16" height="10" rx="2" />
+                      <path d="M8 11V7a4 4 0 0 1 8 0v4" />
+                    </svg>
+                  )}
+                </span>
+                <span class="chapter-chev" aria-hidden="true">
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m9 6 6 6-6 6" /></svg>
+                </span>
+              </a>
+            ))
+          }
+        </div>
+      </section>
+
+      <section
+        class="detail-panel"
+        id="detail-panel-template"
+        role="tabpanel"
+        aria-labelledby="detail-tab-template"
+        hidden
+      >
+        <div class="detail-panel-head detail-template-head">
+          <h2 class="detail-section-title">Template SOP {docCount} dokumen</h2>
+          <p class="lead">
+            Dokumen operasional &amp; SDM khas {e.name}, dirujuk bab
+            materinya. Set lengkap terbuka di paket +Template sesudah
+            pesanan terverifikasi, bisa disesuaikan jadi versimu.
+          </p>
+        </div>
+        <div class="chapter-list">
+          {
+            e.templates.map((doc, i) => (
+              <a
+                class="chapter chapter-link"
+                data-template-link
+                href={`/template/${e.slug}/${doc.id}/`}
+                aria-label={`Buka dokumen ${cleanPlaceholderText(doc.title)}${i === 0 ? " (preview gratis)" : " (terkunci sampai paket +Template terverifikasi)"}`}
+              >
+                <span class="no" aria-hidden="true">{i + 1}</span>
+                <span class="grow">
+                  <b>{cleanPlaceholderText(doc.title)}</b>
+                  {doc.purpose && (
+                    <span class="sub">{cleanPlaceholderText(doc.purpose)}</span>
+                  )}
+                  {doc.category && (
+                    <span class="chapter-docs">
+                      {cleanPlaceholderText(doc.category)}
+                    </span>
+                  )}
+                </span>
+                {/* Ikon status sejajar kartu bab Materi: dokumen
+                    pertama preview gratis (mata hijau), dokumen
+                    berikutnya gembok terkunci sampai paket
+                    +Template blueprint ini terverifikasi. */}
+                <span
+                  class={`chapter-status-icon is-${i === 0 ? "open" : "locked"}`}
+                  aria-hidden="true"
+                >
+                  {i === 0 ? (
+                    <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <path d="M2 12c1.3-2.8 5-7 10-7s8.7 4.2 10 7c-1.3 2.8-5 7-10 7S3.3 14.8 2 12Z" />
+                      <circle cx="12" cy="12" r="3" />
+                    </svg>
+                  ) : (
+                    <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                      <rect x="4" y="11" width="16" height="10" rx="2" />
+                      <path d="M8 11V7a4 4 0 0 1 8 0v4" />
+                    </svg>
+                  )}
+                </span>
+                <span class="chapter-chev" aria-hidden="true">
+                  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="m9 6 6 6-6 6" /></svg>
+                </span>
+              </a>
+            ))
+          }
+        </div>
+      </section>
+    </div>
+
+    <aside class="detail-package-panel" aria-label="Pilih paket dan checkout">
+      <span class="eyebrow">Pilih paket</span>
+      <div role="radiogroup" aria-label="Pilihan paket">
+        {
+          pkgOptions.map((p, i) => (
+            <button
+              type="button"
+              role="radio"
+              aria-checked={i === 0 ? "true" : "false"}
+              class={`pkg${i === 0 ? " on" : ""}`}
+              data-pkg-option={p.id}
+              data-pkg-label={p.label}
+              data-pkg-price={p.price ?? ""}
+            >
+              <span class="pkg-head">
+                <span class="pkg-title">
+                  <span class="pkg-dot" aria-hidden="true" />
+                  {p.label}
+                </span>
+                <span class="pkg-badges">
+                  {i === 0 && <em data-pkg-selected>✓ Terpilih</em>}
+                  {p.complete && <em class="pkg-complete">Paling lengkap</em>}
+                </span>
+              </span>
+              <p>{p.desc}</p>
+              <span class="price">
+                <span class="pkg-price-main">
+                  {p.priceBefore && p.price && p.priceBefore > p.price && (
+                    <s>{rupiah(p.priceBefore)}</s>
+                  )}
+                  <span
+                    class={`price-after${free && p.id === "blueprint" ? " free-label" : ""}`}
+                    data-pkg-price-label
+                  >
+                    {free && p.id === "blueprint"
+                      ? "Gratis"
+                      : p.price
+                        ? rupiah(p.price)
+                        : "Harga belum terbaca"}
+                  </span>
+                </span>
+              </span>
+            </button>
+          ))
+        }
+      </div>
+      <a
+        class={`btn ${free ? "btn-free" : "btn-deep"}`}
+        id="detail-checkout-cta"
+        href={free ? `/belajar/${e.slug}/` : `/checkout/?slug=${e.slug}&paket=blueprint`}
+      >
+        {free ? "Mulai belajar gratis" : "Lanjut ke pembayaran"}
+      </a>
+      <p class="detail-package-note">
+        {
+          free
+            ? "Materi blueprint ini gratis. Paket +Template tetap bisa diambil kapan saja."
+            : "Bayar QRIS/transfer, upload bukti di Blueprint Saya, akses terbuka sesudah admin memverifikasi."
+        }
+      </p>
+    </aside>
+  </div>
+
+  {
+    related.length > 0 && (
+      <nav class="detail-related" aria-label={`Blueprint terkait kategori ${e.category}`} style="margin-top:22px">
+        <h2 class="detail-section-title">Blueprint terkait</h2>
+        <ul style="display:flex;flex-wrap:wrap;gap:8px;list-style:none;margin:10px 0 0;padding:0">
+          {related.map((other) => (
+            <li>
+              <a class="btn btn-ghost btn-sm" href={`/blueprint/${other.slug}/`}>
+                {other.name}
+              </a>
+            </li>
+          ))}
+          <li>
+            <a class="btn btn-ghost btn-sm" href="/katalog/">
+              Semua blueprint
+            </a>
+          </li>
+        </ul>
+      </nav>
+    )
+  }
+
+  <div class="detail-sticky-cta" role="region" aria-label="Paket terpilih dan lanjut">
+    <div class="detail-sticky-price">
+      <span id="detail-sticky-label">{pkgOptions[0]?.label}</span>
+      <b id="detail-sticky-price" class={free ? "free-label" : undefined}>
+        {free ? "Gratis" : pkgOptions[0]?.price ? rupiah(pkgOptions[0].price) : "-"}
+      </b>
+    </div>
+    <a
+      class={`btn ${free ? "btn-free" : "btn-lime"}`}
+      id="detail-sticky-cta"
+      href={free ? `/belajar/${e.slug}/` : `/checkout/?slug=${e.slug}&paket=blueprint`}
+    >
+      {free ? "Mulai belajar" : "Lanjut bayar"}
+    </a>
+  </div>
+
+  <a
+    class="calc-fab"
+    href={`/kalkulator/?blueprint=${e.slug}`}
+    data-calc-open
+    data-calc-slug={e.slug}
+    aria-label={`Buka Kalkulator HPP ${e.name}`}
+  >
+    <span class="calc-fab-icon" aria-hidden="true">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+        <rect x="5" y="2" width="14" height="20" rx="2" />
+        <path d="M8 6h8" />
+        <path d="M8 11h.01M12 11h.01M16 11h.01M8 15h.01M12 15h.01M16 15h.01M8 19h.01M12 19h.01M16 19h.01" />
+      </svg>
+    </span>
+    <span class="calc-fab-label">Kalkulator</span>
+  </a>
+
+  <Compare />
+  <CardActions />
+
+  <script>
+    const slug =
+      document.querySelector<HTMLElement>("[data-detail-slug]")?.dataset
+        .detailSlug ?? "";
+    /* Tab Ringkasan/Materi/Template + ?tab= dari tautan lama. */
+    const tabButtons = Array.from(
+      document.querySelectorAll<HTMLButtonElement>("[data-detail-tab]"),
+    );
+    function selectTab(id: string) {
+      tabButtons.forEach((btn) => {
+        const on = btn.dataset.detailTab === id;
+        btn.classList.toggle("on", on);
+        btn.setAttribute("aria-selected", String(on));
+        const panel = document.getElementById(
+          `detail-panel-${btn.dataset.detailTab}`,
+        );
+        if (panel) panel.hidden = !on;
+      });
+    }
+    tabButtons.forEach((btn) =>
+      btn.addEventListener("click", () => selectTab(btn.dataset.detailTab ?? "ringkasan")),
+    );
+    const params = new URLSearchParams(location.search);
+    const initialTab = params.get("tab");
+    if (initialTab && ["materi", "template"].includes(initialTab)) {
+      selectTab(initialTab);
+    }
+    /* Panah kembali ke halaman sebelumnya bila ada. */
+    document
+      .querySelector("[data-detail-back]")
+      ?.addEventListener("click", (event) => {
+        if (history.length > 1) {
+          event.preventDefault();
+          history.back();
+        }
+      });
+    /* Deskripsi ringkas HP anti-bounce: 4 baris + tombol buka,
+       supaya judul/foto/CTA preview tidak tenggelam. */
+    const leadToggle = document.querySelector<HTMLButtonElement>(
+      "[data-detail-lead-toggle]",
+    );
+    const detailLead = document.querySelector<HTMLElement>(".detail-lead");
+    leadToggle?.addEventListener("click", () => {
+      const open = detailLead?.classList.toggle("open") ?? false;
+      leadToggle.setAttribute("aria-expanded", String(open));
+      leadToggle.textContent = open
+        ? "Tutup deskripsi"
+        : "Baca deskripsi lengkapnya";
+    });
+    /* FAQ detail akordeon satu terbuka. */
+    document.querySelectorAll("[data-faq-item]").forEach((item) => {
+      const button = item.querySelector<HTMLButtonElement>("[data-faq-toggle]");
+      const answer = item.querySelector<HTMLElement>(".faq-answer");
+      if (!button || !answer) return;
+      button.addEventListener("click", () => {
+        const willOpen = !item.classList.contains("open");
+        document.querySelectorAll("[data-faq-item].open").forEach((other) => {
+          if (other === item) return;
+          other.classList.remove("open");
+          other.querySelector("[data-faq-toggle]")?.setAttribute("aria-expanded", "false");
+          const otherAnswer = other.querySelector<HTMLElement>(".faq-answer");
+          if (otherAnswer) otherAnswer.hidden = true;
+        });
+        item.classList.toggle("open", willOpen);
+        button.setAttribute("aria-expanded", String(willOpen));
+        answer.hidden = !willOpen;
+      });
+    });
+    /* Pilihan paket -> CTA checkout + sticky. */
+    const pkgButtons = Array.from(
+      document.querySelectorAll<HTMLButtonElement>("[data-pkg-option]"),
+    );
+    const rupiah = (n: number) => "Rp" + n.toLocaleString("id-ID");
+    function selectPkg(btn: HTMLButtonElement) {
+      pkgButtons.forEach((other) => {
+        const on = other === btn;
+        other.classList.toggle("on", on);
+        other.setAttribute("aria-checked", String(on));
+        const badge = other.querySelector("[data-pkg-selected]");
+        if (badge) badge.remove();
+        if (on) {
+          const em = document.createElement("em");
+          em.dataset.pkgSelected = "";
+          em.textContent = "✓ Terpilih";
+          other.querySelector(".pkg-badges")?.prepend(em);
+        }
+      });
+      const pkg = btn.dataset.pkgOption ?? "blueprint";
+      const price = Number(btn.dataset.pkgPrice || 0);
+      const freeBlueprint = pkg === "blueprint" && !price;
+      const href = freeBlueprint
+        ? `/belajar/${slug}/`
+        : `/checkout/?slug=${slug}&paket=${pkg}`;
+      const cta = document.getElementById("detail-checkout-cta") as HTMLAnchorElement | null;
+      if (cta) {
+        cta.href = href;
+        cta.textContent = freeBlueprint ? "Mulai belajar gratis" : "Lanjut ke pembayaran";
+      }
+      const sticky = document.getElementById("detail-sticky-cta") as HTMLAnchorElement | null;
+      if (sticky) {
+        sticky.href = href;
+        sticky.textContent = freeBlueprint ? "Mulai belajar" : "Lanjut bayar";
+      }
+      const stickyLabel = document.getElementById("detail-sticky-label");
+      if (stickyLabel) stickyLabel.textContent = btn.dataset.pkgLabel ?? "";
+      const stickyPrice = document.getElementById("detail-sticky-price");
+      if (stickyPrice) {
+        stickyPrice.textContent = freeBlueprint ? "Gratis" : price ? rupiah(price) : "-";
+        stickyPrice.classList.toggle("free-label", freeBlueprint);
+      }
+    }
+    pkgButtons.forEach((btn) => btn.addEventListener("click", () => selectPkg(btn)));
+    const initialPkg = params.get("paket");
+    if (initialPkg) {
+      const btn = pkgButtons.find((b) => b.dataset.pkgOption === initialPkg);
+      if (btn) selectPkg(btn);
+    }
+  </script>
+</BaseLayout>

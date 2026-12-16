@@ -1,0 +1,17 @@
+---
+import BaseLayout from "../layouts/BaseLayout.astro";
+import CardActions from "../components/public/CardActions.astro";
+import Compare from "../components/public/Compare.astro";
+import PrivateApp from "../islands/PrivateApp";
+---
+<BaseLayout heading="Blueprint Saya" title="Blueprint Saya" description="Pesanan, status pembayaran, dan progress belajar blueprint IdeBisnis kamu." noindex>
+  <PrivateApp client:only="react" page="saya" />
+  {/* Tray + modal Bandingkan dan delegasi Bagikan yang sama
+      dengan kartu publik: tombol ikon di kartu dashboard React
+      memakai atribut data-compare-toggle / data-share yang
+      sama, jadi satu klik langsung bekerja di dashboard juga
+      (audit 2026-12-16). Saat gerbang login tampil, tray/toast
+      disembunyikan CSS body:has(.login-center). */}
+  <Compare />
+  <CardActions />
+</BaseLayout>

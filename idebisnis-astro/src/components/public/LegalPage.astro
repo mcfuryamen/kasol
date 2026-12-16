@@ -1,0 +1,89 @@
+---
+/* Halaman legal sama persis LegalPage React (legal.tsx): tombol
+   kembali pink (.back-link), eyebrow, judul, tanggal berlaku, intro,
+   seksi bernomor, kontak admin, nav legal lain. Isi dari
+   src/data/legal (tim B). Nomor WA admin dibaca client dari
+   pengaturan Control via lib api — tidak hardcode; tanpa JS tampil
+   arahan fallback yang sama dengan React. */
+import {
+  LEGAL_CONTENT,
+  LEGAL_EFFECTIVE_DATE,
+  LEGAL_PAGES,
+  legalWaText,
+  type LegalPageId,
+} from "../../data/legal";
+
+interface Props {
+  page: LegalPageId;
+}
+const { page } = Astro.props;
+const content = LEGAL_CONTENT[page];
+const waText = legalWaText(page);
+const contactSuffix =
+  page === "refund"
+    ? ", dengan menyebutkan kode pesanan dan melampirkan bukti pembayaran."
+    : ".";
+const contactLead =
+  page === "refund"
+    ? "Pertanyaan dan pengajuan refund dapat disampaikan ke admin lewat "
+    : page === "privasi"
+      ? "Pertanyaan serta permintaan koreksi atau penghapusan data dapat disampaikan ke admin lewat "
+      : "Pertanyaan dapat disampaikan ke admin lewat ";
+---
+
+<div class="section legal-page">
+  <a class="back-link" href="/" data-legal-back>← Kembali</a>
+  <p class="legal-eyebrow">Ide Bisnis by KasirSolo · PT Mesin Kasir Solo</p>
+  <h1 class="legal-title">{content.title}</h1>
+  <p class="legal-effective">Berlaku sejak {LEGAL_EFFECTIVE_DATE}</p>
+  <p class="legal-intro">{content.intro}</p>
+
+  {
+    content.sections.map((section) => (
+      <section class="legal-section">
+        <h2>{section.heading}</h2>
+        {section.bulletsFirst && section.bullets && (
+          <ul>
+            {section.bullets.map((bullet) => (
+              <li>{bullet}</li>
+            ))}
+          </ul>
+        )}
+        {(section.paragraphs ?? []).map((paragraph) => (
+          <p>{paragraph}</p>
+        ))}
+        {!section.bulletsFirst && section.bullets && (
+          <ul>
+            {section.bullets.map((bullet) => (
+              <li>{bullet}</li>
+            ))}
+          </ul>
+        )}
+      </section>
+    ))
+  }
+
+  <section class="legal-section legal-contact">
+    <h2>Hubungi admin</h2>
+    <p
+      data-legal-contact
+      data-wa-text={waText}
+      data-contact-lead={contactLead}
+      data-contact-suffix={contactSuffix}
+    >
+      Hubungi admin lewat tombol konfirmasi WhatsApp di halaman Blueprint Saya{contactSuffix}
+    </p>
+  </section>
+
+  <nav class="legal-nav" aria-label="Halaman legal lain">
+    {
+      LEGAL_PAGES.filter((item) => item.id !== page).map((item) => (
+        <a href={`/${item.id}/`}>{item.label}</a>
+      ))
+    }
+  </nav>
+</div>
+
+<script>
+  import "../../scripts/legal-page";
+</script>

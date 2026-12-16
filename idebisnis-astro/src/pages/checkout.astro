@@ -1,0 +1,7 @@
+---
+import BaseLayout from "../layouts/BaseLayout.astro";
+import PrivateApp from "../islands/PrivateApp";
+---
+<BaseLayout heading="Checkout" title="Checkout" description="Selesaikan pesanan blueprint IdeBisnis: masuk Akun Kasol lalu bayar via QRIS atau transfer bank." noindex>
+  <PrivateApp client:only="react" page="checkout" />
+</BaseLayout>

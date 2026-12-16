@@ -1,0 +1,367 @@
+---
+/* Kalkulator Untung sebagai MODAL di atas halaman aktif (pola
+   CalculatorModal React, keputusan pemilik 2026-12-16): modal
+   utama Ringkasan BEP + tombol Atur Custom BEP; sub-modal custom
+   berisi preset blueprint, slider, target jual, modal awal, dan
+   target penghasilan pemilik. Semua pemicu kalkulator (FAB,
+   tombol detail, CTA beranda, tautan /kalkulator/) membuka modal
+   ini, bukan pindah halaman. Halaman /kalkulator/ tetap ada untuk
+   tautan langsung/SEO dan membuka modal yang sama otomatis.
+   HTML statis awal = preset pertama terhitung penuh. */
+import { LIVE_ENTRIES } from "../../data/catalog-live";
+const supabaseUrl = (import.meta.env.PUBLIC_SUPABASE_URL ?? "").replace(/\/+$/, "");
+const supabaseAnon = import.meta.env.PUBLIC_SUPABASE_ANON_KEY ?? "";
+const rupiah = (n: number) => "Rp" + n.toLocaleString("id-ID");
+
+const first = LIVE_ENTRIES[0]!;
+/* Preset awal dari CMS Supabase (snapshot build); tanpa preset
+   tampil nol jujur, bukan angka karangan. */
+const v = (first.calc ?? {
+  bahan: 0, kemasan: 0, lain: 0, harga: 0,
+  targetHari: 0, tetapBulan: 0, modal: 0, satuan: "pcs",
+}) as { bahan: number; kemasan: number; lain: number; harga: number; targetHari: number; tetapBulan: number; modal: number; satuan: string };
+const tetapHari = Math.round(v.tetapBulan / 30);
+const hpp = v.bahan + v.kemasan + v.lain;
+const untung = v.harga - hpp;
+const marginPct = v.harga > 0 ? Math.round((untung / v.harga) * 100) : 0;
+const bepHari = untung > 0 ? Math.ceil(tetapHari / untung) : 0;
+const labaBulan = untung * v.targetHari * 30 - v.tetapBulan;
+const balik = labaBulan > 0 ? v.modal / labaBulan : 0;
+
+/* Preset kalkulator hanya dari CMS Supabase
+   (content.blueprint.calc tiap blueprint tampil). */
+const presets = LIVE_ENTRIES.filter((e) => e.calc).map((e) => ({
+  slug: e.slug,
+  title: e.name,
+  calc: e.calc,
+}));
+
+const sliders = [
+  { id: "i-bahan", key: "bahan", label: `Biaya bahan per ${v.satuan}`, value: v.bahan, min: 0, max: 30000, step: 250 },
+  { id: "i-kemasan", key: "kemasan", label: `Kemasan per ${v.satuan}`, value: v.kemasan, min: 0, max: 5000, step: 100 },
+  { id: "i-ops", key: "lain", label: `Operasional per ${v.satuan}`, value: v.lain, min: 0, max: 6000, step: 100 },
+  { id: "i-jual", key: "harga", label: `Harga jual per ${v.satuan}`, value: v.harga, min: 0, max: 60000, step: 500 },
+  { id: "i-tetap", key: "tetapHari", label: "Biaya tetap per hari (sewa, listrik, dll)", value: tetapHari, min: 0, max: 500000, step: 5000 },
+];
+const pct = (s: (typeof sliders)[number]) =>
+  Math.min(100, Math.max(0, ((s.value - s.min) / (Math.max(s.max, s.value) - s.min)) * 100));
+---
+
+<script type="application/json" id="calc-presets" set:html={JSON.stringify(presets)} />
+<div hidden data-calc-live data-supabase-url={supabaseUrl} data-supabase-anon={supabaseAnon}></div>
+
+{/* Modal utama: Ringkasan BEP. */}
+<div class="calc-modal-backdrop" data-calc-backdrop hidden>
+  <div
+    class="calc-modal"
+    role="dialog"
+    aria-modal="true"
+    aria-labelledby="calc-modal-title"
+    id="kalkulator-untung"
+  >
+    <div class="ws-modal-head calc-modal-head">
+      <div class="calc-modal-head-text">
+        <span class="eyebrow">Gratis · Tanpa login</span>
+        <h2 id="calc-modal-title">Kalkulator Untung</h2>
+        <p class="lead">
+          Ringkasan BEP <b data-calc-preset-name>{first.name}</b> — geser
+          angkanya di Atur Custom BEP sesuai harga bahan di daerahmu.
+        </p>
+      </div>
+      <button
+        type="button"
+        class="ws-modal-close"
+        data-calc-close
+        aria-label="Tutup kalkulator"
+      >
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>
+      </button>
+    </div>
+    <div class="calc">
+      <div>
+    <div class="result">
+      <div class="row">
+        <span data-result-label="hpp">HPP per {v.satuan}</span>
+        <b data-result="hpp">{rupiah(hpp)}</b>
+      </div>
+      <div class="row">
+        <span data-result-label="untung">Untung per {v.satuan}</span>
+        <b data-result="untung">{untung < 0 ? "−" : ""}{rupiah(Math.abs(untung))}</b>
+      </div>
+      <div class="row big">
+        <span>Margin</span>
+        <b data-result="margin">{marginPct}%</b>
+      </div>
+      <div class="row">
+        <span>Titik impas (BEP)</span>
+        <b data-result="bep">{untung > 0 ? `${bepHari.toLocaleString("id-ID")} ${v.satuan}/hari` : "Tidak impas"}</b>
+      </div>
+      <div class="row">
+        <span>BEP + penghasilan pemilik</span>
+        <b data-result="bep-owner">{untung > 0 ? `${bepHari.toLocaleString("id-ID")} ${v.satuan}/hari` : "Tidak impas"}</b>
+      </div>
+      <div class="row">
+        <span>Estimasi laba / bulan</span>
+        <b data-result="laba">{labaBulan < 0 ? "−" : ""}{rupiah(Math.abs(labaBulan))}</b>
+      </div>
+      <div class="row">
+        <span>Perkiraan balik modal</span>
+        <b data-result="balik">{balik > 0 ? `±${balik.toFixed(1).replace(".", ",")} bulan` : "Belum balik"}</b>
+      </div>
+    </div>
+    <p style="color:var(--muted);font-size:13px;line-height:1.65;margin-top:14px">
+      Catatan: BEP titik impas adalah BEP operasional murni (biaya tetap saja); baris
+      BEP + penghasilan pemilik menambahkan target penghasilan yang kamu isi di Atur Custom BEP.
+      Angkanya bisa berbeda dari
+      rentang estimasi kartu/detail — misalnya preset Laundry marginnya di atas rentang kartu
+      karena biaya per kg presetnya rendah. Sesuaikan angkanya dengan kondisi daerahmu.
+    </p>
+    <p class="alert" role="alert" style="margin-top:14px" data-calc-alert hidden={untung > 0}>
+      Harga jual belum menutup HPP — naikkan harga jual atau tekan biaya bahan/kemasan.
+    </p>
+    <div class="upsell soft">
+      <div class="grow">
+        <b>Angkanya masuk?</b>
+        <span data-calc-upsell>
+          Blueprint {first.name} membedah hitungan ini sampai ke supplier dan SOP-nya.
+        </span>
+      </div>
+      <a class="btn btn-deep btn-sm" href={`/blueprint/${first.slug}/`} data-calc-upsell-link>
+        Lihat blueprint →
+      </a>
+    </div>
+      </div>
+    </div>
+    {/* FAB sticky di dalam modal (keputusan pemilik 2026-12-16):
+        tombol Atur Custom BEP selalu terlihat menempel kanan
+        bawah modal saat isinya discroll. Anak langsung
+        .calc-modal (kontainer scroll-nya) supaya sticky punya
+        ruang gerak sepanjang isi; di dalam grid .calc ia hanya
+        setinggi barisnya dan tidak bisa menempel. */}
+    <button type="button" class="btn calc-custom-btn calc-custom-fab" data-calc-custom-open>
+      <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true">
+        <path d="M4 7h9M17 7h3M4 17h3M11 17h9" />
+        <circle cx="15" cy="7" r="2.2" />
+        <circle cx="9" cy="17" r="2.2" />
+      </svg>
+      Atur Custom BEP
+    </button>
+  </div>
+</div>
+
+{/* Sub-modal Atur Custom BEP: preset, slider, target, modal awal,
+    target penghasilan pemilik; kaki sticky angka hidup. */}
+<div class="calc-custom-backdrop" data-calc-custom-backdrop hidden>
+  <div
+    class="calc-custom-modal"
+    role="dialog"
+    aria-modal="true"
+    aria-labelledby="calc-custom-title"
+  >
+    <div class="ws-modal-head calc-modal-head">
+      <div class="calc-modal-head-text">
+        <span class="eyebrow">Atur Custom BEP</span>
+        <h2 id="calc-custom-title" class="calc-custom-title">Angka usahamu sendiri</h2>
+        <p class="calc-custom-lead">
+          Pilih contoh blueprint, lalu geser biayanya. Ringkasan BEP
+          berubah langsung.
+        </p>
+      </div>
+      <button
+        type="button"
+        class="ws-modal-close"
+        data-calc-custom-close
+        aria-label="Kembali ke ringkasan BEP"
+      >
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>
+      </button>
+    </div>
+    <form class="calc-custom-form" data-calc-custom-form>
+    <span id="preset-label" class="field-label">Contoh dari blueprint</span>
+    <div class="custom-select" data-calc-select>
+      <button
+        id="preset"
+        type="button"
+        class="custom-select-button"
+        aria-labelledby="preset-label preset"
+        aria-haspopup="listbox"
+        aria-expanded="false"
+        aria-controls="preset-listbox"
+      >
+        <span data-calc-select-label>{first.name}</span>
+        <svg
+          class="custom-select-chevron"
+          width="18"
+          height="18"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2.4"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          aria-hidden="true"
+        >
+          <path d="m6 9 6 6 6-6" />
+        </svg>
+      </button>
+      <div id="preset-listbox" class="custom-select-menu" role="listbox" aria-labelledby="preset-label" hidden>
+        {
+          presets.map((b, i) => (
+            <button
+              type="button"
+              role="option"
+              aria-selected={i === 0 ? "true" : "false"}
+              class={`custom-select-option${i === 0 ? " on" : ""}`}
+              data-calc-option={b.slug}
+            >
+              <span>{b.title}</span>
+              {i === 0 && (
+                <svg
+                  width="17"
+                  height="17"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2.6"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  aria-hidden="true"
+                  data-calc-check
+                >
+                  <path d="m5 12 4 4L19 6" />
+                </svg>
+              )}
+            </button>
+          ))
+        }
+      </div>
+    </div>
+
+    {
+      sliders.map((s) => (
+        <div class="field">
+          <div class="field-label-row">
+            <span id={`${s.id}-label`} data-slider-label={s.key}>
+              {s.label}
+            </span>
+            <span class="slider-value" aria-hidden="true" data-slider-value={s.key}>
+              {rupiah(s.value)}
+            </span>
+          </div>
+          <div
+            id={s.id}
+            class="custom-slider"
+            role="slider"
+            tabindex="0"
+            aria-labelledby={`${s.id}-label`}
+            aria-valuemin={s.min}
+            aria-valuemax={Math.max(s.max, s.value)}
+            aria-valuenow={s.value}
+            aria-valuetext={`${s.label}: ${rupiah(s.value)}`}
+            data-slider={s.key}
+            data-min={s.min}
+            data-max={s.max}
+            data-step={s.step}
+          >
+            <span class="custom-slider-track" aria-hidden="true">
+              <span class="custom-slider-fill" style={`width:${pct(s)}%`} data-slider-fill />
+            </span>
+            <span class="custom-slider-thumb" style={`left:${pct(s)}%`} aria-hidden="true" data-slider-thumb />
+          </div>
+        </div>
+      ))
+    }
+
+    <div class="custom-number-grid">
+      <div>
+        <label class="field-label" for="i-target" data-number-label="targetHari">
+          Target jual / hari ({v.satuan})
+        </label>
+        <div class="custom-number">
+          <button type="button" class="custom-number-step" aria-label={`Target jual / hari (${v.satuan})`} data-number-step="targetHari:-1" data-tooltip="Kurangi">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" aria-hidden="true"><path d="M5 12h14" /></svg>
+          </button>
+          <input
+            id="i-target"
+            class="custom-number-input"
+            type="text"
+            inputmode="numeric"
+            autocomplete="off"
+            autocorrect="off"
+            autocapitalize="none"
+            spellcheck="false"
+            value={v.targetHari.toLocaleString("id-ID")}
+            data-number="targetHari"
+            data-step="1"
+          />
+          <button type="button" class="custom-number-step" aria-label={`Tambah Target jual / hari (${v.satuan})`} data-number-step="targetHari:1" data-tooltip="Tambah">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>
+          </button>
+        </div>
+      </div>
+      <div>
+        <label class="field-label" for="i-modal">Modal awal (Rp)</label>
+        <div class="custom-number">
+          <button type="button" class="custom-number-step" aria-label="Kurangi Modal awal (Rp)" data-number-step="modal:-1" data-tooltip="Kurangi">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" aria-hidden="true"><path d="M5 12h14" /></svg>
+          </button>
+          <input
+            id="i-modal"
+            class="custom-number-input"
+            type="text"
+            inputmode="numeric"
+            autocomplete="off"
+            autocorrect="off"
+            autocapitalize="none"
+            spellcheck="false"
+            value={v.modal.toLocaleString("id-ID")}
+            data-number="modal"
+            data-step="100000"
+          />
+          <button type="button" class="custom-number-step" aria-label="Tambah Modal awal (Rp)" data-number-step="modal:1" data-tooltip="Tambah">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>
+          </button>
+        </div>
+      </div>
+
+      <div>
+        <label class="field-label" for="i-penghasilan">Target penghasilan pemilik / bulan (Rp)</label>
+        <div class="custom-number">
+          <button type="button" class="custom-number-step" aria-label="Kurangi target penghasilan pemilik" data-number-step="penghasilan:-1" data-tooltip="Kurangi">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" aria-hidden="true"><path d="M5 12h14" /></svg>
+          </button>
+          <input
+            id="i-penghasilan"
+            class="custom-number-input"
+            type="text"
+            inputmode="numeric"
+            autocomplete="off"
+            autocorrect="off"
+            autocapitalize="none"
+            spellcheck="false"
+            value="0"
+            data-number="penghasilan"
+            data-step="250000"
+          />
+          <button type="button" class="custom-number-step" aria-label="Tambah target penghasilan pemilik" data-number-step="penghasilan:1" data-tooltip="Tambah">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" aria-hidden="true"><path d="M12 5v14M5 12h14" /></svg>
+          </button>
+        </div>
+      </div>
+    </div>
+    </form>
+    <div class="calc-custom-foot">
+      <div class="calc-custom-live" aria-live="polite">
+        <span>Margin <b data-result="margin-live">{marginPct}%</b></span>
+        <span>BEP <b data-result="bep-live">{untung > 0 ? `${bepHari.toLocaleString("id-ID")} ${v.satuan}/hari` : "Tidak impas"}</b></span>
+      </div>
+      <button type="button" class="btn btn-back" data-calc-custom-close>
+        ← Ringkasan
+      </button>
+    </div>
+  </div>
+</div>
+
+<script>
+  import "../../scripts/calculator-modal";
+</script>
