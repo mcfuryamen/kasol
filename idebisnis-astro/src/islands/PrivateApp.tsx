@@ -32,6 +32,10 @@ export interface PrivateAppProps {
   page: PrivatePage;
   /** Slug blueprint (belajar/template; checkout membaca query bila kosong). */
   slug?: string;
+  /** Judul blueprint dari halaman statis (belajar/template):
+      identitas mode belajar/template benar seketika tanpa
+      menunggu katalog live termuat. */
+  title?: string;
   /** Id dokumen template (template/[slug]/[doc]). */
   doc?: string;
 }
@@ -46,7 +50,24 @@ export default function PrivateApp(props: PrivateAppProps) {
   );
 }
 
-function PrivateInner({ page, slug, doc }: PrivateAppProps) {
+function PrivateInner({ page, slug, title, doc }: PrivateAppProps) {
+  /* Identitas blueprint belajar/template dari halaman statisnya
+     sendiri: mode belajar/dokumen yang diklik langsung benar
+     blueprint-nya, tidak menunggu katalog live (±147KB) dan
+     tidak jatuh ke blueprint pertama. Katalog live yang tiba
+     belakangan menimpa entri ini dengan foto/kategori aslinya. */
+  if (slug && title) {
+    registerCatalogBlueprints([
+      {
+        websiteSlug: slug,
+        name: title,
+        category: "",
+        imageUrl: null,
+        bundleApp: "",
+        featured: false,
+      },
+    ]);
+  }
   const [token, setTokenState] = useState<string>(() => {
     try {
       return window.localStorage.getItem(SESSION_KEY) ?? "";
@@ -91,9 +112,16 @@ function PrivateInner({ page, slug, doc }: PrivateAppProps) {
        (#/belajar/<slug>/?bab=N) bila sinkron URL ditolak webview,
        jadi baca keduanya — bab yang diklik yang dibuka, bukan
        selalu bab pertama. */
+    const spaceQuery = (window as unknown as { __spaceRouteQuery?: string })
+      .__spaceRouteQuery;
+    const fromSpace = spaceQuery
+      ? new URLSearchParams(spaceQuery).get("bab")
+      : null;
     const fromSearch = new URLSearchParams(window.location.search).get("bab");
     const hashQuery = window.location.hash.split("?")[1] ?? "";
-    const bab = Number(fromSearch ?? new URLSearchParams(hashQuery).get("bab"));
+    const bab = Number(
+      fromSpace ?? fromSearch ?? new URLSearchParams(hashQuery).get("bab"),
+    );
     return Number.isInteger(bab) && bab >= 1 ? bab - 1 : undefined;
   });
 
@@ -106,16 +134,6 @@ function PrivateInner({ page, slug, doc }: PrivateAppProps) {
   });
   if (catalog.data?.entries) registerCatalogBlueprints(catalog.data.entries);
 
-  /* Konten CMS Supabase (bab/worksheet/SOP semua blueprint):
-     dimuat ulang sesudah login supaya pembeli terverifikasi
-     menerima isi penuh Bab 3+/SOP dari server. */
-  const cms = useQuery({
-    queryKey: ["cms", token],
-    queryFn: () => api.getCmsContent({}),
-    staleTime: 60_000,
-  });
-  void cms.data?.signature;
-
   const state = useQuery({
     queryKey: ["state", token],
     queryFn: () => api.getState({ sessionToken: token }),
@@ -125,6 +143,39 @@ function PrivateInner({ page, slug, doc }: PrivateAppProps) {
     refetchInterval: token ? 30_000 : false,
   });
   const account = state.data?.account ?? null;
+
+  /* Konten CMS Supabase (bab/worksheet/SOP) hanya blueprint
+     yang sedang dibuka: belajar/template/checkout satu slug,
+     dashboard slug pesanan+favorit. Dulu 44 blueprint sekaligus
+     (±1,2MB) — lewat transport ruang/webview muatan itu sering
+     gagal/timeout dan klik kartu bab/dokumen jatuh ke halaman
+     kosong "belum terbaca" padahal datanya ada. Dimuat ulang
+     sesudah login supaya pembeli terverifikasi menerima isi
+     penuh Bab 3+/SOP dari server. */
+  const cmsSlugs =
+    page === "belajar" || page === "template"
+      ? slug
+        ? [slug]
+        : []
+      : page === "checkout"
+        ? checkoutParams?.slug
+          ? [checkoutParams.slug]
+          : []
+        : page === "saya" && state.data
+          ? [
+              ...new Set([
+                ...state.data.orders.map((o) => o.blueprintSlug),
+                ...state.data.favorites,
+              ]),
+            ]
+          : [];
+  const cms = useQuery({
+    queryKey: ["cms", token, cmsSlugs.join(",")],
+    queryFn: () => api.getCmsContent({ slugs: cmsSlugs }),
+    enabled: cmsSlugs.length > 0,
+    staleTime: 60_000,
+  });
+  void cms.data?.signature;
 
   /* Atribusi referral ?ref= yang tersimpan ditempel ke akun
      sesudah masuk (RPC Supabase), sekali per kode per sesi. */
@@ -365,11 +416,11 @@ function PrivateInner({ page, slug, doc }: PrivateAppProps) {
       );
     case "belajar": {
       const b = bySlug(slug ?? "");
-      /* Tunggu katalog live terdaftar dulu: blueprint di luar 6
-         bawaan baru dikenal sesudah katalog dimuat, tanpa itu
-         bySlug jatuh ke blueprint pertama dan mode belajar
-         membuka blueprint yang salah. */
-      if (cms.isPending || catalog.isPending) {
+      /* Identitas blueprint dari judul halaman statis (di atas),
+         jadi mode belajar hanya menunggu CMS blueprint ini
+         sendiri — bukan katalog live. Bab yang diklik langsung
+         terbuka, preview Bab 1–2 gratis tanpa login. */
+      if (cms.isPending) {
         return (
           <p className="section" style={{ textAlign: "center", color: "var(--muted)" }}>
             Memuat materi…
@@ -382,16 +433,24 @@ function PrivateInner({ page, slug, doc }: PrivateAppProps) {
             <h2 className="sec">Belajar {b.title}</h2>
             <p style={{ color: "var(--muted)", marginTop: 8 }}>
               Materi blueprint ini belum terbaca dari server. Coba muat
-              ulang sebentar lagi ya.
+              lagi sebentar ya.
             </p>
-            <button
-              type="button"
-              className="btn btn-deep"
-              style={{ marginTop: 12 }}
-              onClick={() => go({ name: "detail", slug: b.slug, tab: "materi" })}
-            >
-              Ke Detail Blueprint
-            </button>
+            <div style={{ display: "flex", gap: 10, justifyContent: "center", flexWrap: "wrap", marginTop: 12 }}>
+              <button
+                type="button"
+                className="btn btn-deep"
+                onClick={() => cms.refetch()}
+              >
+                Coba muat lagi
+              </button>
+              <button
+                type="button"
+                className="btn btn-ghost"
+                onClick={() => go({ name: "detail", slug: b.slug, tab: "materi" })}
+              >
+                Ke Detail Blueprint
+              </button>
+            </div>
           </div>
         );
       }
@@ -411,7 +470,9 @@ function PrivateInner({ page, slug, doc }: PrivateAppProps) {
     }
     case "template": {
       const b = bySlug(slug ?? "");
-      if (cms.isPending || catalog.isPending) {
+      /* Sama seperti belajar: hanya menunggu CMS blueprint ini,
+         dokumen yang diklik langsung terbuka. */
+      if (cms.isPending) {
         return (
           <p className="section" style={{ textAlign: "center", color: "var(--muted)" }}>
             Memuat dokumen…
@@ -424,16 +485,24 @@ function PrivateInner({ page, slug, doc }: PrivateAppProps) {
             <h2 className="sec">Template SOP {b.title}</h2>
             <p style={{ color: "var(--muted)", marginTop: 8 }}>
               Dokumen Template SOP blueprint ini belum terbaca dari
-              server. Coba muat ulang sebentar lagi ya.
+              server. Coba muat lagi sebentar ya.
             </p>
-            <button
-              type="button"
-              className="btn btn-deep"
-              style={{ marginTop: 12 }}
-              onClick={() => go({ name: "detail", slug: b.slug, tab: "template" })}
-            >
-              Ke Detail Blueprint
-            </button>
+            <div style={{ display: "flex", gap: 10, justifyContent: "center", flexWrap: "wrap", marginTop: 12 }}>
+              <button
+                type="button"
+                className="btn btn-deep"
+                onClick={() => cms.refetch()}
+              >
+                Coba muat lagi
+              </button>
+              <button
+                type="button"
+                className="btn btn-ghost"
+                onClick={() => go({ name: "detail", slug: b.slug, tab: "template" })}
+              >
+                Ke Detail Blueprint
+              </button>
+            </div>
           </div>
         );
       }

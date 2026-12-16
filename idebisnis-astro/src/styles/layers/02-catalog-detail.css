@@ -168,7 +168,8 @@ button.chapter:hover { border-color: var(--card-line-hover); }
 }
 .template-list { display: grid; gap: 10px; position: sticky; top: 96px; }
 .template-list-item {
-  display: flex; gap: 12px; align-items: flex-start; width: 100%;
+  display: grid; grid-template-columns: 34px minmax(0, 1fr) auto;
+  gap: 12px; align-items: start; width: 100%;
   text-align: left; background: var(--surface); border: 1px solid var(--line);
   border-radius: 18px; padding: 14px 16px; color: var(--ink);
   cursor: pointer; font: inherit; box-shadow: var(--shadow-sm);
@@ -180,6 +181,7 @@ button.chapter:hover { border-color: var(--card-line-hover); }
 }
 .template-list-no {
   flex: 0 0 auto; width: 34px; height: 34px; border-radius: 50%;
+  align-self: center;
   background: var(--soft); color: var(--accent-ink);
   display: grid; place-items: center; font-size: 13px; font-weight: 800;
 }
@@ -188,14 +190,23 @@ button.chapter:hover { border-color: var(--card-line-hover); }
   color: var(--on-accent);
 }
 .template-list-item .grow { flex: 1; min-width: 0; display: grid; gap: 2px; }
-.template-list-item b { font-size: 14px; font-weight: 700; line-height: 1.5; }
+.template-list-item .chapter-status-icon { align-self: center; }
+.template-list-item b {
+  font-size: 14px; font-weight: 700; line-height: 1.5;
+  overflow-wrap: break-word;
+}
 .template-reader {
   background: var(--surface); border: 1px solid var(--line); border-radius: 24px;
   padding: 30px; box-shadow: var(--shadow-sm); min-width: 0;
+  scroll-margin-top: 96px;
 }
-.template-reader h4 {
+/* Judul dokumen h3 + judul bagian h4 (level markup template.tsx):
+   gaya lama menunjuk h4/h5 sehingga judul dokumen tanpa gaya dan
+   nomor lingkaran bagian jatuh di atas judulnya. */
+.template-reader > h3 {
   font-size: 26px; font-weight: 800; letter-spacing: -.02em;
-  line-height: 1.2; margin: 14px 0 10px; color: var(--ink);
+  line-height: 1.25; margin: 14px 0 10px; color: var(--ink);
+  overflow-wrap: break-word;
 }
 /* Standar dokumen Template SOP (semua dokumen, semua blueprint):
    kop nomor dokumen, Tujuan/Kapan dipakai berlabel, bagian
@@ -217,10 +228,12 @@ button.chapter:hover { border-color: var(--card-line-hover); }
   color: var(--muted); font-size: 14px; line-height: 1.7; margin: 0;
 }
 .template-section { margin-top: 28px; }
-.template-section h5 {
-  display: flex; align-items: center; gap: 10px;
+.template-section > h4 {
+  display: grid; grid-template-columns: 30px minmax(0, 1fr);
+  align-items: center; gap: 10px;
   font-size: 16.5px; font-weight: 800; letter-spacing: -.01em;
-  margin: 0 0 6px; color: var(--ink);
+  line-height: 1.35; margin: 0 0 6px; color: var(--ink);
+  overflow-wrap: break-word;
 }
 .template-section-no {
   flex: 0 0 auto; width: 30px; height: 30px; border-radius: 50%;
@@ -233,7 +246,8 @@ button.chapter:hover { border-color: var(--card-line-hover); }
   font-size: 14.5px; line-height: 1.75;
 }
 .template-section li {
-  display: flex; gap: 12px; align-items: flex-start;
+  display: grid; grid-template-columns: 38px minmax(0, 1fr);
+  gap: 12px; align-items: start;
   padding: 10px 0; border-bottom: 1px solid var(--line);
 }
 .template-section li:last-child { border-bottom: 0; padding-bottom: 2px; }
@@ -276,7 +290,7 @@ button.chapter:hover { border-color: var(--card-line-hover); }
    dipakai, lalu bagian + poin dengan nomor otomatis yang sama
    seperti pembaca. Kontrol geser/hapus custom (bukan bawaan
    browser), target sentuh >= 40px. */
-.template-editor h4 { margin-bottom: 6px; }
+.template-editor > h3 { margin-bottom: 6px; }
 .template-editor-sub {
   color: var(--muted); font-size: 13.5px; line-height: 1.7; margin: 0 0 12px;
 }
@@ -365,7 +379,7 @@ button.chapter:hover { border-color: var(--card-line-hover); }
   .template-profile-grid { grid-template-columns: 1fr; }
   .template-list { grid-template-columns: 1fr; }
   .template-reader { padding: 20px 16px; border-radius: 20px; }
-  .template-reader h4 { font-size: 22px; }
+  .template-reader > h3 { font-size: 21px; }
   .template-actions .btn { flex: 1 1 auto; }
   .template-locked { padding: 18px 16px; }
   .template-locked .btn { flex: 1 1 auto; }

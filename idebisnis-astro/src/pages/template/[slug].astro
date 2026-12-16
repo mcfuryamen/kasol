@@ -13,5 +13,5 @@ const { slug } = Astro.params;
 const { title } = Astro.props;
 ---
 <BaseLayout heading={`Template SOP ${title}`} title={`Template SOP ${title}`} description={`Perpustakaan template SOP dan dokumen operasional blueprint ${title}.`} noindex>
-  <PrivateApp client:only="react" page="template" slug={slug} />
+  <PrivateApp client:only="react" page="template" slug={slug} title={title} />
 </BaseLayout>

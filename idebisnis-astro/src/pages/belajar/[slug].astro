@@ -13,5 +13,5 @@ const { slug } = Astro.params;
 const { title } = Astro.props;
 ---
 <BaseLayout heading={`Belajar ${title}`} title={`Belajar ${title}`} description={slug === "snack-box-rumahan" ? `Mode belajar blueprint ${title}: materi bab, checklist, dan worksheet.` : `Mode belajar blueprint ${title}: materi bab dan checklist.`} noindex>
-  <PrivateApp client:only="react" page="belajar" slug={slug} />
+  <PrivateApp client:only="react" page="belajar" slug={slug} title={title} />
 </BaseLayout>

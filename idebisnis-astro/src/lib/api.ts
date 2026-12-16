@@ -46,7 +46,7 @@ import {
   supabaseConfigured,
 } from "./supabase";
 import {
-  replaceCmsOverrides,
+  mergeCmsOverrides,
   type CmsOverride,
 } from "../data/cms-live";
 import type { Chapter } from "../data/blueprint-chapters";
@@ -1964,26 +1964,55 @@ function parseCmsSop(value: unknown): TemplateDocument[] | null {
   return docs;
 }
 
-async function fetchCmsContent(): Promise<{ reachable: boolean; signature: string }> {
+/* CMS dibaca per blueprint yang sedang dibuka saja (slug
+   website): satu baris ±36KB, bukan 44 blueprint sekaligus
+   ±1,2MB yang lewat transport ruang/webview sering gagal atau
+   timeout sampai klik kartu bab/dokumen jatuh ke halaman
+   kosong "belum terbaca". Tanpa slug = menyeluruh (cadangan).
+   Gagal sekali dicoba lagi sekali: satu gangguan transport
+   tidak boleh mengosongkan mode belajar/template. */
+async function fetchCmsContent(
+  slugs?: string[],
+): Promise<{ reachable: boolean; signature: string }> {
   if (!supabaseConfigured) return { reachable: false, signature: "" };
+  const wanted = [...new Set((slugs ?? []).filter(Boolean))];
+  const keys = wanted.map(
+    (slug) =>
+      `ide_bisnis_cms_${(BLUEPRINT_CONTROL[slug]?.catalogSlug ?? slug).replace(/-/g, "_")}`,
+  );
+  const filter = keys.length
+    ? keys.length === 1
+      ? `key=eq.${keys[0]}`
+      : `key=in.(${keys.join(",")})`
+    : "key=like.ide_bisnis_cms_*";
   const { data: sessionData } = await supabase.auth.getSession().catch(() => ({ data: { session: null } }));
   const jwt = sessionData.session?.access_token;
-  let res: Response;
-  try {
-    res = await fetch(
-      `${SUPABASE_URL}/rest/v1/site_content?select=key,value&key=like.ide_bisnis_cms_*`,
-      {
-        headers: {
-          apikey: SUPABASE_ANON_KEY,
-          Authorization: `Bearer ${jwt ?? SUPABASE_ANON_KEY}`,
+  let res: Response | null = null;
+  for (let attempt = 0; attempt < 2 && !res; attempt += 1) {
+    if (attempt > 0) {
+      await new Promise((resolve) => setTimeout(resolve, 600));
+    }
+    try {
+      const attemptRes = await fetch(
+        `${SUPABASE_URL}/rest/v1/site_content?select=key,value&${filter}`,
+        {
+          headers: {
+            apikey: SUPABASE_ANON_KEY,
+            Authorization: `Bearer ${jwt ?? SUPABASE_ANON_KEY}`,
+          },
+          signal:
+            typeof AbortSignal !== "undefined" &&
+            typeof AbortSignal.timeout === "function"
+              ? AbortSignal.timeout(20000)
+              : undefined,
         },
-        signal: AbortSignal.timeout(20000),
-      },
-    );
-  } catch {
-    return { reachable: false, signature: "" };
+      );
+      if (attemptRes.ok) res = attemptRes;
+    } catch {
+      /* coba lagi sekali di putaran berikutnya */
+    }
   }
-  if (!res.ok) return { reachable: false, signature: "" };
+  if (!res) return { reachable: false, signature: "" };
   const rows = (await res.json().catch(() => null)) as unknown;
   if (!Array.isArray(rows)) return { reachable: false, signature: "" };
   const next: Record<string, CmsOverride> = {};
@@ -2032,7 +2061,10 @@ async function fetchCmsContent(): Promise<{ reachable: boolean; signature: strin
       next[slug] = override;
     }
   }
-  return { reachable: true, signature: replaceCmsOverrides(next) };
+  return {
+    reachable: true,
+    signature: mergeCmsOverrides(next, wanted.length ? wanted : "all"),
+  };
 }
 
 /* Pencairan fee referral: RPC Supabase yang sama dengan Mitra
@@ -2331,14 +2363,13 @@ export const api = {
   },
 
   /* Muat konten CMS tayang dari Supabase ke registri cms-live
-     (bab/worksheet/SOP semua blueprint). Panggil sebelum render
-     belajar/template/dashboard; tanda tangan berubah = render
-     ulang dengan materi terbaru. */
+     (bab/worksheet/SOP blueprint yang dibuka saja, per slug).
+     Panggil sebelum render belajar/template/dashboard; tanda
+     tangan berubah = render ulang dengan materi terbaru. */
   async getCmsContent(
-    _args: Record<string, never> = {},
+    args: { slugs?: string[] } = {},
   ): Promise<{ reachable: boolean; signature: string }> {
-    void _args;
-    return fetchCmsContent();
+    return fetchCmsContent(args.slugs);
   },
 
   /* Catat kejadian bagikan ke Supabase (RPC record_product_share,

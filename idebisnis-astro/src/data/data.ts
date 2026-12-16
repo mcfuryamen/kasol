@@ -5,7 +5,7 @@ import laundryImg from "./assets/laundry";
 import kelontongImg from "./assets/kelontong";
 import rosokImg from "./assets/rosok";
 import { SNACK_BOX_CHAPTERS } from "./snack-box-content";
-import { cmsContentLoaded, cmsOverrideFor } from "./cms-live";
+import { cmsOverrideFor, cmsSlugLoaded } from "./cms-live";
 import { SNACK_WORKSHEET, type WsGroup } from "./snack-box-worksheet";
 import {
   CHAPTER_OUTLINES,
@@ -237,7 +237,7 @@ export const BLUEPRINTS: Blueprint[] = [
 export function chaptersFor(b: Blueprint): Chapter[] {
   const cms = cmsOverrideFor(b.slug)?.chapters;
   if (cms && cms.length > 0) return cms;
-  if (cmsContentLoaded()) return [];
+  if (cmsSlugLoaded(b.slug)) return [];
   if (b.slug === "snack-box-rumahan") return SNACK_BOX_CHAPTERS;
   return CHAPTER_OUTLINES[b.slug as Exclude<BlueprintSlug, "snack-box-rumahan">] ?? [];
 }
@@ -247,7 +247,7 @@ export function chaptersFor(b: Blueprint): Chapter[] {
 export function worksheetFor(slug: string): Record<number, WsGroup[]> {
   const cms = cmsOverrideFor(slug)?.worksheet;
   if (cms) return cms;
-  if (cmsContentLoaded()) return {};
+  if (cmsSlugLoaded(slug)) return {};
   return slug === "snack-box-rumahan" ? SNACK_WORKSHEET : {};
 }
 

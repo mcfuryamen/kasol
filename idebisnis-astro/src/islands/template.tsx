@@ -284,14 +284,42 @@ export function TemplateLibrary({
       ? initialDocId
       : (templateSet.documents[0]?.id ?? ""),
   );
+  /* Dokumen awal dari rute hanya diterapkan SEKALI per id:
+     templateSet dibuat ulang tiap render, jadi efek tanpa
+     penanda ini jalan terus dan membatalkan setiap klik daftar
+     dokumen (termasuk bergembok) balik ke dokumen awal —
+     kliknya terasa mati. */
+  const appliedInitialDocRef = useRef<string | undefined>(undefined);
   useEffect(() => {
-    if (
-      initialDocId &&
-      templateSet.documents.some((doc) => doc.id === initialDocId)
-    ) {
+    if (!initialDocId || appliedInitialDocRef.current === initialDocId) {
+      return;
+    }
+    if (templateSet.documents.some((doc) => doc.id === initialDocId)) {
+      appliedInitialDocRef.current = initialDocId;
       setSelectedId(initialDocId);
     }
   }, [initialDocId, templateSet]);
+  /* Klik kartu dokumen (termasuk yang bergembok) di tab Template
+     detail harus langsung memperlihatkan dokumen itu di
+     perpustakaan — pembaca terkunci + CTA belinya — bukan mendarat
+     di kepala halaman lalu terasa diam. Sama untuk klik daftar
+     dokumen di HP: pembaca ada di bawah daftar, jadi digulir ke
+     layar bila belum terlihat. */
+  const readerScrollRef = useRef<HTMLElement | null>(null);
+  const scrollReaderIntoView = (force = false) => {
+    const el = readerScrollRef.current;
+    if (!el) return;
+    const rect = el.getBoundingClientRect();
+    if (force || rect.top < 72 || rect.top > window.innerHeight * 0.55) {
+      el.scrollIntoView({ behavior: "smooth", block: "start" });
+    }
+  };
+  useEffect(() => {
+    if (!initialDocId) return;
+    const t = window.setTimeout(() => scrollReaderIntoView(true), 80);
+    return () => window.clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [initialDocId]);
   const [copyStatus, setCopyStatus] = useState("");
   const profileKey = `idebisnis-template-profile-${b.slug}`;
   const [profile, setProfile] = useState<TemplateProfile>(() => {
@@ -831,6 +859,9 @@ export function TemplateLibrary({
                   leaveEditor(() => {
                     setSelectedId(doc.id);
                     setCopyStatus("");
+                    /* Dokumen terkunci pun langsung terlihat:
+                       pembaca digulir ke layar sesudah terpilih. */
+                    window.setTimeout(() => scrollReaderIntoView(), 60);
                   })
                 }
               >
@@ -853,7 +884,10 @@ export function TemplateLibrary({
         <article
           className="template-reader"
           aria-live="polite"
-          ref={readerRef}
+          ref={(el) => {
+            readerRef.current = el;
+            readerScrollRef.current = el;
+          }}
         >
           <span className="eyebrow">
             Dokumen {selectedIndex + 1} dari {templateSet.documents.length} ·{" "}

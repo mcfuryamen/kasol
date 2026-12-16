@@ -544,7 +544,7 @@ h1.sec, h2.sec, h3.sec { font-size: clamp(21px, 2.39vw, 28.5px); margin: 10px 0 
 .template-list { gap: 8px; top: 80px; }
 .template-list-item { padding: 11px 13px; border-radius: 15px; gap: 10px; }
 .template-reader { padding: 22px; border-radius: 19px; }
-.template-reader h4 { font-size: 22px; margin: 10px 0 8px; }
+.template-reader > h3 { font-size: 22px; margin: 10px 0 8px; }
 .template-section { margin-top: 20px; }
 .template-actions { margin-top: 20px; gap: 8px; }
 

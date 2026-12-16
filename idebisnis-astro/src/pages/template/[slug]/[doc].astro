@@ -20,5 +20,5 @@ const { title, docTitle: rawDocTitle } = Astro.props;
 const docTitle = cleanPlaceholderText(rawDocTitle);
 ---
 <BaseLayout heading={`${docTitle} — Template SOP ${title}`} title={`${docTitle} — Template SOP ${title}`} description={`Baca, sesuaikan, salin, dan unduh PDF dokumen ${docTitle} dari Template SOP blueprint ${title}.`} noindex>
-  <PrivateApp client:only="react" page="template" slug={slug} doc={doc} />
+  <PrivateApp client:only="react" page="template" slug={slug} title={title} doc={doc} />
 </BaseLayout>

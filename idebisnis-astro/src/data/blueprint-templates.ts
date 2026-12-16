@@ -1,5 +1,5 @@
 import type { BlueprintSlug } from "./blueprint-chapters";
-import { cmsContentLoaded, cmsOverrideFor } from "./cms-live";
+import { cmsOverrideFor, cmsSlugLoaded } from "./cms-live";
 
 /* Template SOP & dokumen operasional paket Blueprint + Aplikasi +
    Template SOP (keputusan pemilik 2026-12-11): isinya dokumen kerja
@@ -1924,7 +1924,7 @@ export function templatesFor(slug: string): BlueprintTemplateSet {
       documents: cms,
     };
   }
-  if (!cmsContentLoaded()) {
+  if (!cmsSlugLoaded(slug)) {
     const bundled = BLUEPRINT_TEMPLATES[slug as BlueprintSlug];
     if (bundled) return bundled;
   }

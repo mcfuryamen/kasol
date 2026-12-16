@@ -503,6 +503,15 @@ a.chapter.chapter-link .chapter-docs { display: block; margin-top: 1px; }
   .template-list-item { gap: 10px; padding: 12px 13px; align-items: center; }
   .chapter { padding: 13px 14px; }
 
+  /* Perpustakaan Template HP: judul dokumen utuh tidak kepotong,
+     nomor bagian/subpoin kolom tetap tidak menimpa teks. */
+  .template-reader { scroll-margin-top: 84px; }
+  .template-reader > h3 { font-size: 20px; line-height: 1.3; }
+  .template-section > h4 { gap: 9px; font-size: 15.5px; }
+  .template-section li {
+    grid-template-columns: 34px minmax(0, 1fr); gap: 10px; padding: 9px 0;
+  }
+
   /* Dashboard: baris kode referral + Keluar tetap sebaris muat. */
   .mine-dash .dash-hero { padding: 14px 14px 13px; }
   .mine-dash .dash-refcode-row { gap: 8px; }
@@ -770,6 +779,41 @@ a.chapter.chapter-link .no { align-self: flex-start; }
   .mine-dash .dash-icon-actions .card-compare::after,
   .mine-dash .dash-icon-actions .card-favorite::after,
   .mine-dash .dash-icon-actions .card-share::after { inset: -7px; }
+}
+
+/* Kartu Ide pendamping di rel kiri sempit (248px desktop):
+   kepala 3 kolom foto+judul+trio menghimpit judul jadi patah
+   per huruf dan foto kecil 52px. Kartu ini khusus: foto banner
+   selebar kartu dengan trio ikon di pojoknya, judul utuh
+   selebar kartu di bawahnya, badge, lalu deskripsi + CTA. */
+.mine-dash .dash-rec { gap: 10px; padding: 14px; }
+.mine-dash .dash-rec .dash-head:has(.dash-icon-actions) {
+  position: relative;
+  grid-template-columns: minmax(0, 1fr) auto;
+  grid-template-areas: "thumb thumb" "title title" "chip chip";
+  column-gap: 10px; row-gap: 8px;
+}
+.mine-dash .dash-rec .thumb {
+  width: 100%; height: 112px; border-radius: 14px;
+}
+.mine-dash .dash-rec .dash-head h4 {
+  align-self: start; font-size: 16px; line-height: 1.3;
+  overflow-wrap: break-word;
+}
+.mine-dash .dash-rec .dash-chip { align-self: center; }
+/* Trio menimpa pojok kanan atas foto banner (bahasa trio kartu
+   katalog), bukan sebaris badge yang sempit di rel kiri. */
+.mine-dash .dash-rec .dash-icon-actions {
+  position: absolute; top: 10px; right: 10px; z-index: 2;
+}
+.mine-dash .dash-rec .dash-icon-actions .card-compare,
+.mine-dash .dash-rec .dash-icon-actions .card-favorite,
+.mine-dash .dash-rec .dash-icon-actions .card-share {
+  width: 32px; height: 32px; border-radius: 10px;
+}
+.mine-dash .dash-rec .dash-tagline { font-size: 13px; line-height: 1.6; }
+@media (max-width: 640px) {
+  .mine-dash .dash-rec .thumb { height: 120px; }
 }
 
 /* (2) Trio di foto detail: pojok kanan ATAS foto (bukan bawah
