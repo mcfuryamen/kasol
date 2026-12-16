@@ -96,3 +96,13 @@ Port dev tetap **13134** (React Ide Bisnis 13133, Mitra Astro
   `<script>import "../../scripts/<nama>"</script>`. Halaman di
   `src/pages/` hanya komposisi + data halaman. Fitur baru mengikuti
   lapisan yang sama.
+
+- Tracking perilaku (2026-12-16, sebelum iklan poster): 
+  `src/scripts/tracking.ts` + `components/public/Tracking.astro`
+  di BaseLayout semua halaman -> RPC Supabase
+  `record_ide_bisnis_events` -> tabel `ide_bisnis_analytics_events`
+  (RLS tanpa akses publik; baca admin Control saja via
+  `ide_bisnis_analytics_summary`). Skema + kontrak baca Control di
+  `docs/sql/ide-bisnis-analytics.sql`. Jangan catat PIN/password/
+  WA mentah; kata cari tersanitasi; event host non-produksi
+  ditandai `is_test`.
