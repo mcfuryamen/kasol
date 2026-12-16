@@ -1,0 +1,16 @@
+{
+  "name": "kasir-solo-company",
+  "version": "0.2.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "astro dev --port 13131 --host 127.0.0.1",
+    "build": "astro build",
+    "preview": "astro preview --port 13131 --host 127.0.0.1"
+  },
+  "dependencies": {
+    "@supabase/supabase-js": "^2.118.0",
+    "astro": "^7.4.12",
+    "zod": "^3.25.76"
+  }
+}

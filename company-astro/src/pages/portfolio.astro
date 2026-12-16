@@ -1,0 +1,278 @@
+---
+/**
+ * /portfolio — lapisan VISUAL saja (atomic: data/visual/logic terpisah).
+ * Data: site_content.projects dari Supabase lewat data/portfolio.ts
+ * (kosong jujur bila server gagal, tanpa daftar cadangan).
+ * Logic pengelompokan/unggulan/paginasi: logic/portofolio.ts;
+ * filter + paginasi client: logic/paginasi-portofolio.ts.
+ * Kartu proyek: components/KartuProyek.astro (foto 16:9).
+ * Navigasi halaman: components/Paginasi.astro.
+ * Rombak padat high-density: hero dua kolom (copy + foto proyek
+ * unggulan 16:9), chip filter kategori custom, grup proyek grid
+ * 4 kolom tanpa outline berbayangan, paginasi maks 8 kartu per
+ * halaman menyambung filter, CTA menyatu. Tema terang
+ * konsep 1 / gelap konsep 2 mengikuti token global; oranye gelap
+ * #c2410c / #d94a02.
+ */
+import Base from '../layouts/Base.astro';
+import KartuProyek from '../components/KartuProyek.astro';
+import Paginasi from '../components/Paginasi.astro';
+import { site, projects, categoryLabel } from '../data/portfolio';
+import {
+  MAKS_KARTU_PER_HALAMAN,
+  grupProyek,
+  proyekUnggulan,
+} from '../logic/portofolio';
+
+const title = 'Jejak Perang — Portfolio Proyek | PT Mesin Kasir Solo';
+const description =
+  'Bukti otentik instalasi mesin kasir & sistem digital: kafe, toko ritel, sekolah, sampai franchise 50+ cabang. Foto asli lapangan, bukan colongan.';
+const breadcrumb = {
+  '@context': 'https://schema.org',
+  '@type': 'BreadcrumbList',
+  itemListElement: [
+    { '@type': 'ListItem', position: 1, name: 'Beranda', item: `${Astro.site}` },
+    { '@type': 'ListItem', position: 2, name: 'Portfolio', item: new URL('/portfolio', Astro.site).toString() },
+  ],
+};
+
+const grup = grupProyek(projects);
+const unggulan = proyekUnggulan(projects);
+// Halaman pertama filter Semua dirender server: maks 8 kartu tampil,
+// sisanya hidden sampai paginasi client mengambil alih (tanpa kedip).
+const posisiAwal = new Map(
+  grup.flatMap((g) => g.list).map((p, i) => [p.slug, i]),
+);
+const tampilAwal = (slug: string) =>
+  (posisiAwal.get(slug) ?? MAKS_KARTU_PER_HALAMAN) < MAKS_KARTU_PER_HALAMAN;
+const filter = [
+  { key: 'ALL', label: 'Semua', i18n: 'por.filterAll', jumlah: projects.length },
+  ...grup.map((g) => ({
+    key: g.key,
+    label: categoryLabel[g.key],
+    i18n: g.key === 'PHYSICAL' ? 'por.filterPhysical' : 'por.filterDigital',
+    jumlah: g.list.length,
+  })),
+];
+---
+<Base title={title} description={description}>
+  <script type="application/ld+json" set:html={JSON.stringify(breadcrumb)} />
+
+  {/* ============ HERO PADAT: copy + foto unggulan 16:9 ============ */}
+  <section class="pf-hero">
+    <div class="hero-bg" aria-hidden="true">
+      <div class="orb-1"></div>
+      <div class="grid-lines"></div>
+    </div>
+    <div class="container">
+      <div class="pf-hero-grid">
+        <div class="pf-hero-copy">
+          <span class="hero-badge anim-fade" data-i18n="por.badge">Jejak Perang</span>
+          <h1 class="anim-fade anim-d1" data-i18n="por.heroTitle">Bukan Kaleng-<span class="accent">Kaleng.</span></h1>
+          <p class="pf-hero-sub anim-fade anim-d2" data-i18n="por.heroSub">
+            Bukti otentik instalasi Mesin Kasir Solo dan sistem digital yang dikerjakan.
+            Foto asli lapangan, klien nyata. Cek sendiri.
+          </p>
+          <div class="pf-hero-cta anim-fade anim-d3">
+            <a class="btn btn-primary pf-btn" href="#arsenal"><span data-i18n="por.ctaLihat">Lihat Proyeknya</span><svg xmlns="http://www.w3.org/2000/svg" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M6 13l6 6 6-6"/></svg><span class="shine"></span></a>
+            <a class="btn btn-outline pf-btn" href={`https://wa.me/${site.whatsapp}`} target="_blank" rel="noopener"><span data-i18n="por.ctaBtn">Mulai Proyek Baru</span></a>
+          </div>
+        </div>
+
+        {unggulan && (
+          <a class="pf-unggulan anim-fade anim-d2" href={`/portfolio/${unggulan.slug}`}>
+            <img src={unggulan.image} alt={unggulan.title} width="1200" height="675" />
+            <span class="pf-unggulan-shade" aria-hidden="true"></span>
+            <span class="pf-unggulan-meta">
+              <span class="pf-unggulan-tag">{unggulan.tag} · {unggulan.city}</span>
+              <b>{unggulan.title}</b>
+            </span>
+          </a>
+        )}
+      </div>
+    </div>
+  </section>
+
+  {/* ============ DAFTAR PROYEK ============ */}
+  <section class="block dense pf-section" id="arsenal">
+    <div class="container">
+      {projects.length === 0 ? (
+        <p class="pf-kosong" data-i18n="por.kosong">
+          Daftar proyek lagi belum bisa dimuat. Coba muat ulang halaman ini sebentar lagi.
+        </p>
+      ) : (
+        <>
+          <div class="pf-filter" role="group" aria-label="Filter kategori proyek">
+            {filter.map((f, idx) => (
+              <button
+                type="button"
+                class:list={['pf-chip', { aktif: idx === 0 }]}
+                data-filter={f.key}
+                aria-pressed={idx === 0 ? 'true' : 'false'}
+              >
+                <span data-i18n={f.i18n}>{f.label}</span>
+                <b>{f.jumlah}</b>
+              </button>
+            ))}
+          </div>
+
+          {grup.map((g) => (
+            <div
+              class="pf-grup"
+              data-group={g.key}
+              hidden={!g.list.some((p) => tampilAwal(p.slug))}
+            >
+              <div class="dense-head">
+                <div>
+                  <span class="dense-kicker">{categoryLabel[g.key]}</span>
+                  <h2>{g.list.length} Proyek <span class="hl" data-i18n={g.i18nVerb}>{g.verb}</span></h2>
+                </div>
+                <p class="pf-head-sub" data-i18n={g.i18nNote}>{g.note}</p>
+              </div>
+              <div class="pf-grid">
+                {g.list.map((p) => (
+                  <KartuProyek project={p} sembunyi={!tampilAwal(p.slug)} />
+                ))}
+              </div>
+            </div>
+          ))}
+
+          <Paginasi total={projects.length} />
+        </>
+      )}
+    </div>
+  </section>
+
+  {/* ============ CTA ============ */}
+  <section class="block dense pf-section pf-last">
+    <div class="container">
+      <div class="pf-cta">
+        <div>
+          <h2 data-i18n="por.ctaTitle">Mau Bisnis Lo Masuk Sini?</h2>
+          <p data-i18n="por.ctaSub">Jangan cuma jadi penonton kesuksesan orang lain. Giliran lo yang di-upgrade sistemnya.</p>
+        </div>
+        <a href={`https://wa.me/${site.whatsapp}`} target="_blank" rel="noopener" class="btn btn-primary pf-btn pf-cta-btn"><span data-i18n="por.ctaBtn">Mulai Proyek Baru</span><span class="shine"></span></a>
+      </div>
+    </div>
+  </section>
+</Base>
+
+<script>
+  // Filter kategori + paginasi maks 8 kartu: logic/paginasi-portofolio.ts.
+  import { pasangPaginasiPortofolio } from '../logic/paginasi-portofolio';
+  pasangPaginasiPortofolio();
+</script>
+
+<style>
+  /* ── Hero padat dua kolom ── */
+  .pf-hero { position: relative; overflow: hidden; isolation: isolate; }
+  .pf-hero-grid {
+    display: grid; grid-template-columns: 1.02fr .98fr;
+    gap: clamp(20px, 3.5vw, 44px); align-items: center;
+    padding-top: calc(var(--header-h) + clamp(22px, 3.5vw, 40px));
+  }
+  .pf-hero-copy { display: flex; flex-direction: column; align-items: flex-start; justify-content: center; min-width: 0; }
+  .pf-hero-copy .hero-badge { margin-bottom: 16px; }
+  .pf-hero-copy h1 {
+    font-size: clamp(34px, 4.6vw, 54px); font-weight: 700; line-height: 1.1;
+    letter-spacing: -.02em; color: var(--heading);
+  }
+  .pf-hero-copy h1 :global(.accent) { color: var(--orange); }
+  .pf-hero-sub { margin-top: 14px; max-width: 560px; color: var(--text-2); font-size: 15.5px; line-height: 1.55; }
+  .pf-hero-cta { margin-top: 22px; display: flex; gap: 12px; flex-wrap: wrap; }
+  .pf-btn { height: 50px; padding: 0 26px; border-radius: 999px; text-transform: none; letter-spacing: 0; font-size: 14.5px; }
+
+  /* Foto unggulan 16:9 + label proyek di atas gradasi */
+  .pf-unggulan {
+    position: relative; display: block; min-width: 0;
+    border-radius: 20px; overflow: hidden; text-decoration: none;
+    box-shadow: 0 18px 44px rgba(154, 52, 18, .22);
+    background: var(--dark);
+  }
+  html[data-theme="dark"] .pf-unggulan { box-shadow: 0 18px 44px rgba(0, 0, 0, .45); }
+  .pf-unggulan img {
+    width: 100%; height: auto; aspect-ratio: 16/9; object-fit: cover; display: block;
+    transition: transform .4s ease;
+  }
+  .pf-unggulan:hover img { transform: scale(1.03); }
+  .pf-unggulan-shade {
+    position: absolute; inset: auto 0 0 0; height: 58%;
+    background: linear-gradient(180deg, transparent, rgba(43, 22, 8, .86));
+    pointer-events: none;
+  }
+  .pf-unggulan-meta {
+    position: absolute; left: 18px; right: 18px; bottom: 15px;
+    display: flex; flex-direction: column; gap: 3px;
+  }
+  .pf-unggulan-tag {
+    color: #ffb37e; font-size: 11.5px; font-weight: 800;
+    letter-spacing: 0.04em; text-transform: uppercase; line-height: 1.4;
+  }
+  .pf-unggulan-meta b { color: #fff; font-size: clamp(16px, 2vw, 20px); line-height: 1.3; }
+
+  /* ── Filter + grup padat ── */
+  .pf-section { padding-bottom: clamp(24px, 3.2vw, 38px); }
+  .pf-last { padding-bottom: 0; }
+  .pf-filter { display: flex; flex-wrap: wrap; gap: 9px; margin-bottom: 22px; }
+  .pf-chip {
+    display: inline-flex; align-items: center; gap: 8px;
+    height: 40px; padding: 0 16px; border-radius: 999px; cursor: pointer;
+    background: var(--card); color: var(--text); border: none;
+    font: inherit; font-size: 13.5px; font-weight: 700; line-height: 1.3;
+    box-shadow: 0 8px 22px rgba(154, 52, 18, .1);
+    transition: background .2s ease, color .2s ease, transform .2s ease;
+  }
+  html[data-theme="dark"] .pf-chip { box-shadow: 0 8px 22px rgba(0, 0, 0, .35); }
+  .pf-chip b {
+    background: var(--dim); color: var(--orange);
+    font-size: 12px; font-weight: 800; line-height: 1.4;
+    padding: 1px 8px; border-radius: 999px;
+  }
+  .pf-chip:hover { transform: translateY(-1px); }
+  .pf-chip.aktif { background: linear-gradient(135deg, #c2410c, #9a3412); color: #fff; }
+  html[data-theme="dark"] .pf-chip.aktif { background: linear-gradient(135deg, #d94a02, #9a3412); }
+  .pf-chip.aktif b { background: rgba(255, 255, 255, .22); color: #fff; }
+
+  .pf-grup + .pf-grup { margin-top: clamp(28px, 4vw, 44px); }
+  .pf-grup[hidden] { display: none; }
+  .pf-head-sub { color: var(--text-2); font-size: 14px; line-height: 1.5; max-width: 420px; text-align: right; }
+  .pf-section .dense-head h2 :global(.hl) { color: var(--orange); }
+  .pf-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; }
+  .pf-kosong {
+    background: var(--card); border-radius: 16px; padding: 22px;
+    color: var(--text-2); font-size: 14.5px; line-height: 1.55;
+    box-shadow: 0 10px 30px rgba(154, 52, 18, .1);
+  }
+  html[data-theme="dark"] .pf-kosong { box-shadow: 0 12px 32px rgba(0, 0, 0, .35); }
+
+  /* ── CTA menyatu ── */
+  .pf-cta {
+    display: flex; align-items: center; justify-content: space-between;
+    gap: 20px; flex-wrap: wrap;
+    background: linear-gradient(120deg, var(--dim), var(--dark));
+    border: 1px solid var(--line); border-radius: 20px;
+    padding: clamp(22px, 3.5vw, 36px);
+  }
+  html[data-theme="dark"] .pf-cta { background: linear-gradient(120deg, #2a1a0c, var(--card)); }
+  .pf-cta h2 { font-size: clamp(24px, 3.4vw, 36px); line-height: 1.2; color: var(--heading); }
+  .pf-cta p { margin-top: 9px; color: var(--text-2); font-size: 15px; line-height: 1.55; max-width: 560px; }
+  .pf-cta-btn { flex: 0 0 auto; }
+
+  @media (max-width: 1023px) {
+    .pf-grid { grid-template-columns: repeat(2, 1fr); }
+  }
+  @media (max-width: 860px) {
+    .pf-hero-grid { grid-template-columns: 1fr; }
+    .pf-head-sub { text-align: left; }
+    .pf-section .dense-head { flex-direction: column; align-items: flex-start; gap: 6px; }
+  }
+  @media (max-width: 560px) {
+    .pf-grid { grid-template-columns: 1fr; }
+    .pf-hero-cta .pf-btn, .pf-cta-btn { flex: 1 1 auto; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .pf-hero .anim-fade { animation: none; opacity: 1; }
+    .pf-unggulan img, .pf-chip { transition: none; }
+    .pf-unggulan:hover img, .pf-chip:hover { transform: none; }
+  }
+</style>

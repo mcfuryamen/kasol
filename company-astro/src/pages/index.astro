@@ -1,0 +1,222 @@
+---
+import Base from '../layouts/Base.astro';
+import KartuArtikel from '../components/KartuArtikel.astro';
+import {
+  site, katalogProduk, hardware, ownerPhoto, cities, projects, services, formatRupiah, artikel,
+} from '../data/portfolio';
+import { pathProduk } from '../logic/inovasi';
+import { formatLabelHarga, labelBadgePromo } from '../logic/harga';
+import { PATH_OPTIMASI_SEO } from '../logic/layanan-jasa-digital';
+---
+<Base>
+  {/* ============ HERO (konsep padat) ============ */}
+  <section class="hero">
+    <div class="hero-bg">
+      <div class="orb-1"></div>
+      <div class="orb-2"></div>
+      <div class="grid-lines"></div>
+    </div>
+    <div class="hero-inner hero-split">
+      <div class="hero-copy">
+        <span class="hero-badge anim-fade">{site.legalName} — Sejak 2015</span>
+        <h1 class="anim-fade anim-d1" data-i18n="home.heroTitle">Mesin kasir &amp; aplikasi<br />buat usaha <span class="accent">makin rapi.</span></h1>
+        <p class="hero-sub anim-fade anim-d2" data-i18n="home.heroSub">Aplikasi kasir, mesin siap pakai, dan pendampingan langsung dari owner. Harga jelas, support orang beneran.</p>
+        <div class="hero-cta anim-fade anim-d3">
+          <a href="#etalase" class="btn btn-primary btn-hero"><span data-i18n="home.ctaBorong">Lihat Katalog →</span><span class="shine"></span></a>
+          <a href={`https://wa.me/${site.whatsapp}`} target="_blank" rel="noopener" class="btn btn-outline btn-hero"><span data-i18n="home.ctaTanya">Tanya Owner</span><svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg></a>
+        </div>
+        <div class="hero-proof anim-fade anim-d3">
+          <div class="proof-item">
+            <span class="proof-ic"><svg xmlns="http://www.w3.org/2000/svg" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="m9 12 2 2 4-4"/></svg></span>
+            <span><b>Harga jelas</b><small>Tanpa biaya tersembunyi</small></span>
+          </div>
+          <div class="proof-item">
+            <span class="proof-ic"><svg xmlns="http://www.w3.org/2000/svg" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 14h3a2 2 0 0 1 2 2v3a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><path d="M21 14h-3a2 2 0 0 0-2 2v3a2 2 0 0 0 2 2h1a2 2 0 0 0 2-2z"/><path d="M21 14v-3a9 9 0 0 0-18 0v3"/></svg></span>
+            <span><b>Support orang beneran</b><small>Fast respon langsung</small></span>
+          </div>
+          <div class="proof-item">
+            <span class="proof-ic"><svg xmlns="http://www.w3.org/2000/svg" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m2 7 4.4-4h11.2L22 7"/><path d="M2 7v3a3 3 0 0 0 6 0 3 3 0 0 0 6 0 3 3 0 0 0 6 0V7"/><path d="M4 12v9h16v-9"/></svg></span>
+            <span><b>Untuk UMKM</b><small>Kafe, ritel, resto, dll</small></span>
+          </div>
+        </div>
+      </div>
+      <div class="hero-visual anim-fade anim-d2">
+        {ownerPhoto && (
+          <img class="hero-photo" src={ownerPhoto} alt="Owner PT Mesin Kasir Solo" width="800" height="680" />
+        )}
+        {site.stats?.[0] && (
+          <div class="hero-float hero-float-stat">
+            <span class="hf-ic"><svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/></svg></span>
+            <span><b>{site.stats[0].value}</b><small>{site.stats[0].label}</small><small class="hf-stars">★★★★★</small></span>
+          </div>
+        )}
+        {katalogProduk[0] && (katalogProduk[0].priceLabel || katalogProduk[0].priceStatusLabel) && (
+          <a class="hero-float hero-float-price" href={pathProduk(katalogProduk[0])}>
+            {katalogProduk[0].imageUrl && <img class="hf-thumb" src={katalogProduk[0].imageUrl} alt={katalogProduk[0].name} width="88" height="60" />}
+            <span><small>Kasir Solo Ecosystem</small><b>{(katalogProduk[0].priceLabel || katalogProduk[0].priceStatusLabel || '').replace(/^Rp\s+/, 'Rp')}</b></span>
+            <span class="hf-arrow"><svg xmlns="http://www.w3.org/2000/svg" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14M13 6l6 6-6 6"/></svg></span>
+          </a>
+        )}
+      </div>
+    </div>
+  </section>
+
+  {/* ============ ETALASE UNGGULAN ============ */}
+  <section class="block dense" id="etalase">
+    <div class="container">
+      <div class="etalase-grid" id="etalaseGrid">
+        {katalogProduk.slice(0, 3).map((a, i) => (
+          <article class="etalase-card" data-app-card={i}>
+            <div class="etalase-thumb">
+              <span class="etalase-badge">{i === 0 ? 'Terlaris' : i === 1 ? 'Untuk toko' : 'Blueprint usaha'}</span>
+              {/* Badge promo pojok kanan atas ("PROMO -70%"), persen
+                  dihitung dari harga + harga coret database; sembunyi
+                  bila tidak ada harga coret. Selalu dirender supaya
+                  penyegaran database saat halaman dibuka bisa
+                  menampilkannya. */}
+              <span class="etalase-discount" data-etalase-discount hidden={labelBadgePromo(a.priceLabel, a.priceBeforeLabel) === null}>{labelBadgePromo(a.priceLabel, a.priceBeforeLabel) ?? ''}</span>
+              {a.imageUrl && <img src={a.imageUrl} alt={a.name} loading="lazy" width="640" height="360" />}
+            </div>
+            <div class="etalase-title"><h3>{a.name}</h3><a class="etalase-link" href={pathProduk(a)}>Lihat &amp; beli →</a></div>
+            <p>{a.description}</p>
+            {(a.priceLabel || a.priceStatusLabel || a.priceBeforeLabel) && (
+              <p class="etalase-price">
+                <span data-etalase-price>{formatLabelHarga(a.priceLabel || a.priceStatusLabel)}</span>
+                <s data-etalase-price-before hidden={!a.priceBeforeLabel}>{formatLabelHarga(a.priceBeforeLabel)}</s>
+              </p>
+            )}
+          </article>
+        ))}
+        {hardware[0] && (
+          <article class="etalase-card">
+            <div class="etalase-thumb">
+              <span class="etalase-badge">Siap pakai</span>
+              <img src={hardware[0].image} alt={hardware[0].name} loading="lazy" width="640" height="360" />
+            </div>
+            <div class="etalase-title"><h3>{hardware[0].name}</h3><a class="etalase-link" href={`/hardware#p${hardware[0].id}`}>Lihat &amp; beli →</a></div>
+            <p>{hardware[0].desc}</p>
+            <p class="etalase-price">{formatRupiah(hardware[0].price)}</p>
+          </article>
+        )}
+      </div>
+      <div class="trust-strip">
+        <span><svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z"/><circle cx="12" cy="10" r="3"/></svg> Solo Raya</span>
+        <span><svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 18V6a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v11a1 1 0 0 0 1 1h2"/><path d="M15 18h-5"/><path d="M15 8h4l3 5v4a1 1 0 0 1-1 1h-2"/><circle cx="7" cy="18" r="2"/><circle cx="17" cy="18" r="2"/></svg> Kirim se-Indonesia</span>
+        <span><svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/></svg> Support WhatsApp</span>
+      </div>
+    </div>
+  </section>
+
+  {/* ============ JASA DIGITAL ============ */}
+  <section class="block dense" id="jasa">
+    <div class="container">
+      <div class="dense-head">
+        <div>
+          <span class="dense-kicker">Jasa digital</span>
+          <h2>Bukan cuma jual mesin, kami bantu beres.</h2>
+        </div>
+      </div>
+      <div class="grid grid-3 snap-wrap">
+        {services.map((s, i) => (
+          <article class="card dense-card jasa-card">
+            <span class="jasa-num">0{i + 1}</span>
+            <span class="type">{s.subtitle}</span>
+            <h3>{s.title}</h3>
+            <p>{s.desc}</p>
+            {s.id === 'seo' ? (
+              <a class="etalase-link" href={PATH_OPTIMASI_SEO}>Pelajari →</a>
+            ) : (
+              <a class="etalase-link" href={`https://wa.me/${site.whatsapp}?text=${encodeURIComponent(`Halo, saya mau tanya jasa ${s.title}.`)}`} target="_blank" rel="noopener">Pelajari →</a>
+            )}
+          </article>
+        ))}
+      </div>
+    </div>
+  </section>
+
+  {/* ============ PORTOFOLIO ============ */}
+  <section class="block dense" id="portfolio">
+    <div class="container">
+      <div class="dense-head">
+        <div>
+          <span class="dense-kicker">Portofolio</span>
+          <h2>Dipercaya pemilik usaha di Solo &amp; sekitarnya</h2>
+        </div>
+        <a class="dense-more" href="/portfolio">Lihat semua →</a>
+      </div>
+      <div class="porto-grid">
+        {projects.slice(0, 4).map((p) => (
+          <a class="porto-card" href={`/portfolio/${p.slug}`}>
+            <img src={p.image} alt={p.title} loading="lazy" width="640" height="360" />
+            <b>{p.title}</b>
+            <span>{p.city} — {p.tag}</span>
+          </a>
+        ))}
+      </div>
+      <div class="cities dense-cities" id="jangkauan">
+        {cities.map((c) => <a class={`city ${c.type.toLowerCase()}`} href={`/kota/${c.slug}`}>{c.name}</a>)}
+      </div>
+    </div>
+  </section>
+
+
+  {/* ============ WAWASAN ============ */}
+  <section class="block dense" id="wawasan">
+    <div class="container">
+      <div class="dense-head">
+        <div>
+          <span class="dense-kicker" data-i18n="nav.wawasan">Wawasan</span>
+          <h2>Belajar dulu, biar nggak salah pilih.</h2>
+        </div>
+        <a class="etalase-link" href="/artikel"><span data-i18n="art.homeSemua">Semua artikel</span> →</a>
+      </div>
+      {artikel.length > 0 ? (
+        <div class="grid grid-3 snap-wrap">
+          {artikel.slice(0, 3).map((a) => <KartuArtikel artikel={a} />)}
+        </div>
+      ) : (
+      <div class="grid grid-3 snap-wrap">
+        <article class="card dense-card jasa-card wawasan-card">
+          {hardware[0] && <img class="wawasan-thumb" src={hardware[0].image} alt="Mesin kasir" loading="lazy" width="640" height="360" />}
+          <span class="type">Panduan</span>
+          <h3>Cara memilih mesin kasir</h3>
+          <p>Bedakan kebutuhan warung, kafe, dan toko retail sebelum keluar modal, biar alatnya kepakai bertahun-tahun.</p>
+          <a class="etalase-link" href="/hardware">Baca →</a>
+        </article>
+        <article class="card dense-card jasa-card wawasan-card">
+          {projects[0] && <img class="wawasan-thumb" src={projects[0].image} alt={projects[0].title} loading="lazy" width="640" height="360" />}
+          <span class="type">Cerita usaha</span>
+          <h3>Belajar dari portofolio</h3>
+          <p>Lihat usaha-usaha di Solo dan sekitarnya yang sudah beres kasirnya, lalu tiru pola yang cocok buat usahamu.</p>
+          <a class="etalase-link" href="/portfolio">Baca →</a>
+        </article>
+        <article class="card dense-card jasa-card wawasan-card">
+          {projects[1] && <img class="wawasan-thumb" src={projects[1].image} alt={projects[1].title} loading="lazy" width="640" height="360" />}
+          <span class="type">Jangkauan</span>
+          <h3>Kasir buat kotamu</h3>
+          <p>Cek jangkauan layanan dan kirim-kirim kami, dari Solo Raya sampai se-Indonesia.</p>
+          <a class="etalase-link" href="/#jangkauan">Baca →</a>
+        </article>
+      </div>
+      )}
+    </div>
+  </section>
+
+  {/* ============ CTA ============ */}
+  <section class="block dense">
+    <div class="container">
+      <div class="cta-banner">
+        <div>
+          <h2>Tanya dulu, baru putuskan.</h2>
+          <p>Ceritakan kebutuhan usahamu, kami bantu pilihkan yang paling pas — tanpa maksa.</p>
+        </div>
+        <a href={`https://wa.me/${site.whatsapp}?text=${encodeURIComponent('Halo founder, saya mau tanya soal mesin kasir.')}`} target="_blank" rel="noopener" class="btn btn-primary cta-banner-btn"><span>Chat Founder</span><span class="shine"></span></a>
+      </div>
+    </div>
+  </section>
+
+  <script>
+    import { segarkanEtalase } from '../logic/segarkan-etalase';
+    segarkanEtalase();
+  </script>
+</Base>

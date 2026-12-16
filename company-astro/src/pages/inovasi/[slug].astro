@@ -1,0 +1,337 @@
+---
+/**
+ * /inovasi/[slug] — lapisan VISUAL saja (atomic).
+ * Halaman produk buatan Kasir Solo per produk katalog Supabase
+ * (tabel `products`, hanya Tayang + Tampil + Aktif) lewat
+ * data/portfolio.ts `katalogProduk`. Slug/harga/fitur/produk lain:
+ * logic/inovasi.ts. Kartu produk lain: components/KartuProduk.astro.
+ * Nama/harga/foto/fitur disegarkan dari database saat halaman
+ * dibuka: logic/segarkan-produk.ts.
+ * Padat high-density dua tema: breadcrumb, hero dua kolom (copy +
+ * harga + CTA | foto landscape 16:9), fitur, produk inovasi lain,
+ * CTA menyatu. Tema terang konsep 1 / gelap konsep 2 token global.
+ */
+import Base from '../../layouts/Base.astro';
+import KartuProduk from '../../components/KartuProduk.astro';
+import { katalogProduk, site } from '../../data/portfolio';
+import {
+  slugProduk,
+  labelHarga,
+  labelHargaCoret,
+  fiturProduk,
+  produkLainnya,
+} from '../../logic/inovasi';
+
+export function getStaticPaths() {
+  return katalogProduk.map((p) => ({
+    params: { slug: slugProduk(p) },
+    props: { produk: p },
+  }));
+}
+
+const { produk } = Astro.props;
+const harga = labelHarga(produk);
+const hargaCoret = labelHargaCoret(produk);
+const fitur = fiturProduk(produk);
+const lainnya = produkLainnya(katalogProduk, produk, 4);
+const waTanya = `https://wa.me/${site.whatsapp}?text=${encodeURIComponent(
+  `Halo founder, saya mau tanya produk ${produk.name}.`,
+)}`;
+
+const title = `${produk.name} — Inovasi Kasir Solo | ${site.legalName}`;
+const description =
+  produk.description ||
+  `${produk.name}, produk buatan Kasir Solo untuk usaha makin rapi.`;
+const breadcrumb = {
+  '@context': 'https://schema.org',
+  '@type': 'BreadcrumbList',
+  itemListElement: [
+    { '@type': 'ListItem', position: 1, name: 'Beranda', item: `${Astro.site}` },
+    { '@type': 'ListItem', position: 2, name: 'Inovasi', item: new URL('/#etalase', Astro.site).toString() },
+    { '@type': 'ListItem', position: 3, name: produk.name, item: new URL(`/inovasi/${slugProduk(produk)}`, Astro.site).toString() },
+  ],
+};
+const productLd = {
+  '@context': 'https://schema.org',
+  '@type': 'Product',
+  name: produk.name,
+  description,
+  brand: { '@type': 'Brand', name: 'Kasir Solo' },
+  ...(produk.imageUrl ? { image: produk.imageUrl } : {}),
+  ...(produk.url ? { url: produk.url } : {}),
+};
+---
+<Base title={title} description={description}>
+  <script type="application/ld+json" set:html={JSON.stringify(breadcrumb)} />
+  <script type="application/ld+json" set:html={JSON.stringify(productLd)} />
+
+  {/* ============ HERO PRODUK: copy + harga + CTA | foto landscape ============ */}
+  <section class="ip-hero" data-produk-apptype={produk.appType}>
+    <div class="hero-bg" aria-hidden="true">
+      <div class="orb-1"></div>
+      <div class="grid-lines"></div>
+    </div>
+    <div class="container">
+      <nav class="ip-crumbs" aria-label="Breadcrumb">
+        <a href="/">Beranda</a><span aria-hidden="true">/</span>
+        <a href="/#etalase">Inovasi</a><span aria-hidden="true">/</span>
+        <em data-produk-crumb>{produk.name}</em>
+      </nav>
+
+      <div class="ip-hero-grid">
+        <div class="ip-hero-copy">
+          <span class="ip-tag anim-fade">Inovasi Kasir Solo</span>
+          <h1 class="anim-fade anim-d1" data-produk-nama>{produk.name}</h1>
+          {produk.description && (
+            <p class="ip-lead anim-fade anim-d2" data-produk-desc>{produk.description}</p>
+          )}
+
+          {(harga || hargaCoret) && (
+            <div class="ip-price anim-fade anim-d3">
+              <small>Harga</small>
+              <span class="ip-price-row">
+                {harga && <b data-produk-harga>{harga}</b>}
+                {hargaCoret && <s data-produk-harga-coret>{hargaCoret}</s>}
+              </span>
+            </div>
+          )}
+
+          <div class="ip-hero-cta anim-fade anim-d3">
+            {produk.url && (
+              <a class="btn btn-primary ip-btn" href={produk.url} target="_blank" rel="noopener" data-produk-cta>
+                <span>Buka Aplikasi</span><span class="shine"></span>
+              </a>
+            )}
+            <a class="btn btn-outline ip-btn" href={waTanya} target="_blank" rel="noopener">
+              <span>Tanya Dulu</span>
+            </a>
+          </div>
+        </div>
+
+        {produk.imageUrl && (
+          <figure class="ip-cover anim-fade anim-d2">
+            <img src={produk.imageUrl} alt={produk.name} width="1200" height="675" data-produk-foto />
+            <figcaption>{produk.name} · Kasir Solo</figcaption>
+          </figure>
+        )}
+      </div>
+    </div>
+  </section>
+
+  {/* ============ FITUR DARI DATABASE ============ */}
+  <section class="block dense ip-section">
+    <div class="container">
+      <div class="dense-head">
+        <div>
+          <span class="dense-kicker">Fitur</span>
+          <h2>Yang kamu dapat di <span class="hl">{produk.name}.</span></h2>
+        </div>
+      </div>
+
+      <ul class="ip-fitur-grid" data-produk-fitur hidden={fitur.length === 0}>
+        {fitur.map((f) => (
+          <li class="ip-fitur-item"><span>{f}</span></li>
+        ))}
+      </ul>
+      {fitur.length === 0 && (
+        <div class="ip-fitur-kosong" data-produk-fitur-kosong>
+          <p>
+            Daftar fitur {produk.name} belum diisi di katalog. Tanya langsung
+            ke founder, nanti dibantu jelaskan yang paling pas buat usahamu.
+          </p>
+          <a href={waTanya} target="_blank" rel="noopener">Tanya Fiturnya →</a>
+        </div>
+      )}
+
+      <div class="ip-cta">
+        <div>
+          <h2>Mau coba {produk.name}?</h2>
+          <p>Buka aplikasinya langsung, atau tanya dulu ke founder — tanpa maksa.</p>
+        </div>
+        {produk.url ? (
+          <a href={produk.url} target="_blank" rel="noopener" class="btn btn-primary ip-btn ip-cta-btn" data-produk-cta>
+            <span>Buka Aplikasi</span><span class="shine"></span>
+          </a>
+        ) : (
+          <a href={waTanya} target="_blank" rel="noopener" class="btn btn-primary ip-btn ip-cta-btn">
+            <span>Chat Founder</span><span class="shine"></span>
+          </a>
+        )}
+      </div>
+    </div>
+  </section>
+
+  {/* ============ PRODUK INOVASI LAIN ============ */}
+  {lainnya.length > 0 && (
+    <section class="block dense ip-section ip-last">
+      <div class="container">
+        <div class="dense-head">
+          <div>
+            <span class="dense-kicker">Inovasi Lainnya</span>
+            <h2>Produk lain buatan <span class="hl">Kasir Solo.</span></h2>
+          </div>
+          <a class="dense-more" href="/#etalase">Semua Produk →</a>
+        </div>
+        <div class="ip-grid">
+          {lainnya.map((p) => <KartuProduk produk={p} />)}
+        </div>
+      </div>
+    </section>
+  )}
+</Base>
+
+<script>
+  // Segarkan nama/harga/foto/fitur dari Supabase: logic/segarkan-produk.ts.
+  import { segarkanProduk } from '../../logic/segarkan-produk';
+  const appType = document
+    .querySelector('[data-produk-apptype]')
+    ?.getAttribute('data-produk-apptype');
+  if (appType) segarkanProduk(appType);
+</script>
+
+<style>
+  /* ── Hero produk padat dua kolom ── */
+  .ip-hero { position: relative; overflow: hidden; isolation: isolate; }
+  .ip-hero .container { padding-top: calc(var(--header-h) + clamp(18px, 3vw, 30px)); }
+  .ip-crumbs {
+    display: flex; flex-wrap: wrap; gap: 8px; align-items: center;
+    font-size: 13px; font-weight: 600; color: var(--text-2); margin-bottom: 18px;
+  }
+  .ip-crumbs a { color: var(--text-2); text-decoration: none; }
+  .ip-crumbs a:hover { color: var(--orange); }
+  .ip-crumbs em { font-style: normal; color: var(--heading); font-weight: 800; }
+  .ip-hero-grid {
+    display: grid; grid-template-columns: 1.02fr .98fr;
+    gap: clamp(20px, 3.5vw, 44px); align-items: center;
+  }
+  .ip-hero-copy { display: flex; flex-direction: column; align-items: flex-start; min-width: 0; }
+  .ip-tag {
+    background: var(--dim); color: var(--orange);
+    font-size: 11.5px; font-weight: 800; letter-spacing: 0.04em;
+    text-transform: uppercase; line-height: 1.4;
+    padding: 5px 12px; border-radius: 999px; margin-bottom: 15px;
+    box-shadow: 0 6px 14px rgba(154, 52, 18, .12);
+  }
+  html[data-theme="dark"] .ip-tag { box-shadow: 0 6px 14px rgba(0, 0, 0, .35); }
+  .ip-hero-copy h1 {
+    font-size: clamp(30px, 4.2vw, 48px); font-weight: 700; line-height: 1.12;
+    letter-spacing: -.02em; color: var(--heading);
+  }
+  .ip-lead { margin-top: 13px; max-width: 560px; color: var(--text-2); font-size: 15.5px; line-height: 1.55; }
+
+  .ip-price {
+    margin-top: 20px; width: 100%;
+    background: var(--card); border-radius: 16px; padding: 16px 18px;
+    box-shadow: 0 10px 30px rgba(154, 52, 18, .1);
+  }
+  html[data-theme="dark"] .ip-price { box-shadow: 0 12px 32px rgba(0, 0, 0, .35); }
+  .ip-price small {
+    display: block; color: var(--orange); font-size: 11.5px; font-weight: 800;
+    letter-spacing: 0.04em; text-transform: uppercase; line-height: 1.4;
+  }
+  .ip-price-row {
+    margin-top: 4px; display: flex; flex-wrap: wrap;
+    align-items: baseline; gap: 6px 14px;
+  }
+  .ip-price-row b {
+    color: var(--orange); font-family: var(--font-display);
+    font-size: clamp(26px, 3.4vw, 36px); font-weight: 800; line-height: 1.2;
+  }
+  .ip-price-row s { color: var(--text-3); font-size: 16px; font-weight: 700; line-height: 1.4; }
+
+  .ip-hero-cta { margin-top: 20px; display: flex; gap: 12px; flex-wrap: wrap; }
+  .ip-btn { height: 50px; padding: 0 26px; border-radius: 999px; text-transform: none; letter-spacing: 0; font-size: 14.5px; }
+
+  /* Foto landscape 16:9 + keterangan produk */
+  .ip-cover {
+    position: relative; min-width: 0; margin: 0;
+    border-radius: 20px; overflow: hidden;
+    background: linear-gradient(135deg, var(--dim), #fff3e4);
+    box-shadow: 0 18px 44px rgba(154, 52, 18, .22);
+  }
+  html[data-theme="dark"] .ip-cover {
+    background: linear-gradient(135deg, #2a1a0c, var(--dark));
+    box-shadow: 0 18px 44px rgba(0, 0, 0, .45);
+  }
+  .ip-cover img { width: 100%; height: auto; aspect-ratio: 16/9; object-fit: cover; display: block; }
+  .ip-cover figcaption {
+    position: absolute; left: 14px; bottom: 14px;
+    background: rgba(43, 22, 8, .82); color: #fff;
+    font-size: 12.5px; font-weight: 800; line-height: 1.4;
+    padding: 6px 13px; border-radius: 999px;
+    box-shadow: 0 6px 14px rgba(0, 0, 0, .28);
+  }
+
+  /* ── Fitur: grid kartu tanpa outline berbayangan ── */
+  .ip-section { padding-bottom: clamp(24px, 3.2vw, 38px); }
+  .ip-last { padding-bottom: 0; }
+  .ip-section .dense-head h2 :global(.hl) { color: var(--orange); }
+  .ip-fitur-grid {
+    list-style: none;
+    display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px;
+  }
+  .ip-fitur-grid[hidden] { display: none; }
+  /* :global karena item fitur juga dibuat ulang dari database oleh
+     logic/segarkan-produk.ts (tanpa atribut scoped Astro). */
+  :global(.ip-fitur-item) {
+    display: flex; align-items: flex-start; gap: 12px;
+    background: var(--card); border-radius: 16px; padding: 17px 18px;
+    box-shadow: 0 10px 30px rgba(154, 52, 18, .1);
+    color: var(--heading); font-size: 14.5px; font-weight: 700; line-height: 1.5;
+  }
+  html[data-theme="dark"] :global(.ip-fitur-item) { box-shadow: 0 12px 32px rgba(0, 0, 0, .35); }
+  :global(.ip-fitur-item)::before {
+    content: '✓'; flex: 0 0 auto;
+    width: 26px; height: 26px; border-radius: 999px;
+    display: grid; place-items: center;
+    background: linear-gradient(135deg, #c2410c, #9a3412); color: #fff;
+    font-size: 13.5px; font-weight: 800; line-height: 1;
+    box-shadow: 0 6px 14px rgba(194, 65, 12, .32);
+  }
+  html[data-theme="dark"] :global(.ip-fitur-item)::before {
+    background: linear-gradient(135deg, #d94a02, #9a3412);
+    box-shadow: 0 6px 14px rgba(0, 0, 0, .4);
+  }
+  .ip-fitur-kosong {
+    background: var(--card); border-radius: 16px; padding: 20px;
+    box-shadow: 0 10px 30px rgba(154, 52, 18, .1);
+  }
+  html[data-theme="dark"] .ip-fitur-kosong { box-shadow: 0 12px 32px rgba(0, 0, 0, .35); }
+  .ip-fitur-kosong[hidden] { display: none; }
+  .ip-fitur-kosong p { color: var(--text-2); font-size: 14.5px; line-height: 1.55; max-width: 640px; }
+  .ip-fitur-kosong a {
+    display: inline-block; margin-top: 10px;
+    color: var(--orange); font-size: 14px; font-weight: 800; text-decoration: none;
+  }
+  .ip-fitur-kosong a:hover { text-decoration: underline; }
+
+  /* ── CTA menyatu + produk lain ── */
+  .ip-cta {
+    margin-top: 14px;
+    display: flex; align-items: center; justify-content: space-between;
+    gap: 20px; flex-wrap: wrap;
+    background: linear-gradient(120deg, var(--dim), var(--dark));
+    border: 1px solid var(--line); border-radius: 20px;
+    padding: clamp(22px, 3.5vw, 36px);
+  }
+  html[data-theme="dark"] .ip-cta { background: linear-gradient(120deg, #2a1a0c, var(--card)); }
+  .ip-cta h2 { font-size: clamp(24px, 3.4vw, 36px); line-height: 1.2; color: var(--heading); }
+  .ip-cta p { margin-top: 9px; color: var(--text-2); font-size: 15px; line-height: 1.55; }
+  .ip-cta-btn { flex: 0 0 auto; }
+  .ip-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; }
+
+  @media (max-width: 1023px) {
+    .ip-grid { grid-template-columns: repeat(2, 1fr); }
+    .ip-fitur-grid { grid-template-columns: repeat(2, 1fr); }
+  }
+  @media (max-width: 860px) {
+    .ip-hero-grid { grid-template-columns: 1fr; }
+  }
+  @media (max-width: 560px) {
+    .ip-grid, .ip-fitur-grid { grid-template-columns: 1fr; }
+    .ip-hero-cta .ip-btn, .ip-cta-btn { flex: 1 1 auto; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .ip-hero .anim-fade { animation: none; opacity: 1; }
+  }
+</style>

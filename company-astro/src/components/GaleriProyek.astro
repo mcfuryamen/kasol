@@ -1,0 +1,220 @@
+---
+/**
+ * GaleriProyek — komponen VISUAL galeri foto detail proyek.
+ * Foto dari database (site_content.projects gallery/image, Cloudinary
+ * lewat Control) dinormalisasi di data/portfolio.ts. Grid landscape
+ * 16:9 tanpa outline berbayangan; klik foto membuka modal custom
+ * (logic/galeri-portofolio.ts), bukan dialog bawaan browser.
+ */
+import type { FotoProyek } from '../data/portfolio';
+
+interface Props {
+  photos: FotoProyek[];
+  /** Judul seksi; kosong = bawaan galeri detail proyek (ber-i18n). */
+  kicker?: string;
+  judul?: string;
+  judulHl?: string;
+  sub?: string;
+  /** Di HP grid jadi swipe menyamping snap (desktop tetap grid). */
+  geserMobile?: boolean;
+  /** Capture gede: desktop 2 kolom besar, HP swipe hampir selebar layar. */
+  besar?: boolean;
+  /** Sembunyikan kepala seksi galeri (judul diatur halaman). */
+  tanpaJudul?: boolean;
+}
+const { photos, kicker, judul, judulHl, sub, geserMobile = false, besar = false, tanpaJudul = false } = Astro.props;
+const judulCustom = Boolean(kicker || judul || judulHl || sub);
+const kolom = besar
+  ? photos.length <= 1 ? 1 : 2
+  : photos.length <= 1 ? 1 : photos.length === 2 ? 2 : photos.length === 3 ? 3 : 4;
+---
+{photos.length > 0 && (
+  <div class="pd-galeri">
+    {!tanpaJudul && (
+    <div class="dense-head pd-galeri-head">
+      <div>
+        {judulCustom ? (
+          <>
+            <span class="dense-kicker">{kicker}</span>
+            <h2>{judul} <span class="hl">{judulHl}</span></h2>
+          </>
+        ) : (
+          <>
+            <span class="dense-kicker" data-i18n="por.galeriKicker">Galeri Foto</span>
+            <h2><span data-i18n="por.galeri">Dokumentasi</span> <span class="hl" data-i18n="por.galeriHl">Lapangan.</span></h2>
+          </>
+        )}
+      </div>
+      {judulCustom ? (
+        <p class="pd-galeri-sub">{sub}</p>
+      ) : (
+        <p class="pd-galeri-sub" data-i18n="por.galeriSub">Klik foto buat lihat lebih besar.</p>
+      )}
+    </div>
+    )}
+
+    <div
+      class:list={['pd-galeri-grid', { 'pd-galeri-geser': geserMobile, 'pd-galeri-besar': besar }]}
+      data-kolom={kolom}
+      role={geserMobile ? 'region' : undefined}
+      aria-label={geserMobile ? 'Galeri capture proyek, geser untuk melihat lainnya' : undefined}
+      tabindex={geserMobile ? '0' : undefined}
+    >
+      {photos.map((foto, i) => (
+        <button
+          type="button"
+          class="pd-galeri-item"
+          data-besar={foto.besar}
+          data-alt={foto.alt}
+          aria-label={`Perbesar foto ${i + 1}: ${foto.alt}`}
+        >
+          <img src={foto.url} alt={foto.alt} loading="lazy" width="900" height="506" />
+          <span class="pd-galeri-zoom" aria-hidden="true">
+            <svg xmlns="http://www.w3.org/2000/svg" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3M11 8v6M8 11h6"/></svg>
+          </span>
+        </button>
+      ))}
+    </div>
+
+    <div
+      class="pd-modal"
+      role="dialog"
+      aria-modal="true"
+      aria-label="Foto proyek diperbesar"
+      data-i18n-aria="por.galeriModal"
+      hidden
+    >
+      <button type="button" class="pd-modal-btn pd-modal-tutup" aria-label="Tutup foto" data-i18n-aria="por.galeriTutup">
+        <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>
+      </button>
+      <button type="button" class="pd-modal-btn pd-modal-prev" aria-label="Foto sebelumnya" data-i18n-aria="por.galeriPrev" hidden={photos.length <= 1}>
+        <svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg>
+      </button>
+      <figure class="pd-modal-figure">
+        <img class="pd-modal-img" src={photos[0]?.besar} alt={photos[0]?.alt} width="1600" height="900" />
+        <figcaption>
+          <span class="pd-modal-caption">{photos[0]?.alt}</span>
+          <span class="pd-modal-count">{photos.length > 1 ? `1 / ${photos.length}` : ''}</span>
+        </figcaption>
+      </figure>
+      <button type="button" class="pd-modal-btn pd-modal-next" aria-label="Foto berikutnya" data-i18n-aria="por.galeriNext" hidden={photos.length <= 1}>
+        <svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg>
+      </button>
+    </div>
+  </div>
+)}
+
+<style>
+  .pd-galeri { margin-top: clamp(28px, 4vw, 44px); }
+  .pd-galeri-head { margin-bottom: 16px; }
+  .pd-galeri-head h2 :global(.hl) { color: var(--orange); }
+  .pd-galeri-sub { color: var(--text-2); font-size: 14px; line-height: 1.5; text-align: right; }
+
+  .pd-galeri-grid { display: grid; gap: 14px; }
+  .pd-galeri-grid[data-kolom="1"] { grid-template-columns: 1fr; }
+  .pd-galeri-grid[data-kolom="2"] { grid-template-columns: repeat(2, 1fr); }
+  .pd-galeri-grid[data-kolom="3"] { grid-template-columns: repeat(3, 1fr); }
+  .pd-galeri-grid[data-kolom="4"] { grid-template-columns: repeat(4, 1fr); }
+
+  .pd-galeri-item {
+    position: relative; display: block; min-width: 0; padding: 0;
+    border: none; border-radius: 16px; overflow: hidden; cursor: zoom-in;
+    background: var(--dark);
+    box-shadow: 0 10px 30px rgba(154, 52, 18, .14);
+    transition: transform .25s ease, box-shadow .25s ease;
+  }
+  html[data-theme="dark"] .pd-galeri-item { box-shadow: 0 12px 32px rgba(0, 0, 0, .4); }
+  .pd-galeri-item:hover {
+    transform: translateY(-3px);
+    box-shadow: 0 16px 38px rgba(154, 52, 18, .2);
+  }
+  .pd-galeri-item:focus-visible { outline: 2px solid var(--orange); outline-offset: 2px; }
+  .pd-galeri-item img {
+    width: 100%; height: auto; aspect-ratio: 16/9; object-fit: cover; display: block;
+    transition: transform .4s ease;
+  }
+  /* Satu foto saja: banner landscape lebar di atas kartu CTA. */
+  .pd-galeri-grid[data-kolom="1"] .pd-galeri-item img { aspect-ratio: 21/9; }
+  .pd-galeri-item:hover img { transform: scale(1.04); }
+  .pd-galeri-zoom {
+    position: absolute; right: 12px; bottom: 12px;
+    width: 38px; height: 38px; border-radius: 999px;
+    display: grid; place-items: center;
+    background: rgba(43, 22, 8, .82); color: #fff;
+    box-shadow: 0 6px 14px rgba(0, 0, 0, .28);
+    transition: background .2s ease;
+  }
+  .pd-galeri-item:hover .pd-galeri-zoom { background: var(--orange); }
+
+  /* ── Modal custom foto besar ── */
+  .pd-modal {
+    position: fixed; inset: 0; z-index: 120;
+    display: grid; place-items: center;
+    padding: clamp(14px, 4vw, 40px);
+    background: rgba(24, 12, 4, .94);
+    overscroll-behavior: contain;
+  }
+  .pd-modal[hidden] { display: none; }
+  :global(html.pd-modal-terbuka) { overflow: hidden; }
+  .pd-modal-figure { margin: 0; max-width: min(1120px, 100%); width: 100%; }
+  .pd-modal-img {
+    width: 100%; height: auto; max-height: calc(100dvh - 150px);
+    aspect-ratio: 16/9; object-fit: cover; display: block;
+    border-radius: 18px; background: var(--dark);
+    box-shadow: 0 24px 64px rgba(0, 0, 0, .5);
+  }
+  .pd-modal-figure figcaption {
+    display: flex; align-items: baseline; justify-content: space-between; gap: 16px;
+    margin-top: 13px; color: #fff3e4; font-size: 14px; font-weight: 600; line-height: 1.5;
+    text-shadow: 0 1px 8px rgba(0, 0, 0, .65);
+  }
+  .pd-modal-count { flex: 0 0 auto; color: #ffb37e; font-weight: 800; }
+  .pd-modal-btn {
+    position: absolute; z-index: 1;
+    width: 46px; height: 46px; border: none; border-radius: 999px; cursor: pointer;
+    display: grid; place-items: center;
+    background: rgba(255, 248, 240, .14); color: #fff;
+    box-shadow: 0 8px 22px rgba(0, 0, 0, .35);
+    transition: background .2s ease, transform .2s ease;
+  }
+  .pd-modal-btn:hover { background: var(--orange); transform: translateY(-1px); }
+  .pd-modal-btn:focus-visible { outline: 2px solid #ffb37e; outline-offset: 2px; }
+  .pd-modal-btn[hidden] { display: none; }
+  .pd-modal-tutup { top: 16px; right: 16px; }
+  .pd-modal-prev { left: 16px; top: 50%; transform: translateY(-50%); }
+  .pd-modal-next { right: 16px; top: 50%; transform: translateY(-50%); }
+  .pd-modal-prev:hover, .pd-modal-next:hover { transform: translateY(calc(-50% - 1px)); }
+
+  @media (max-width: 1023px) {
+    .pd-galeri-grid[data-kolom="4"] { grid-template-columns: repeat(2, 1fr); }
+    .pd-galeri-grid[data-kolom="3"] { grid-template-columns: repeat(2, 1fr); }
+  }
+  /* ── Swipe menyamping snap di HP (opt-in geserMobile) ── */
+  @media (max-width: 760px) {
+    .pd-galeri-grid.pd-galeri-geser {
+      display: flex; gap: 14px;
+      overflow-x: auto; overscroll-behavior-x: contain;
+      scroll-snap-type: x mandatory; scroll-padding-left: 18px;
+      margin: 0 -18px; padding: 4px 18px 18px;
+      scrollbar-width: none;
+    }
+    .pd-galeri-grid.pd-galeri-geser::-webkit-scrollbar { display: none; }
+    .pd-galeri-geser .pd-galeri-item {
+      flex: 0 0 min(82vw, 340px);
+      scroll-snap-align: start;
+    }
+    .pd-galeri-geser .pd-galeri-item img { aspect-ratio: 16/9; }
+    .pd-galeri-geser.pd-galeri-besar .pd-galeri-item { flex-basis: min(88vw, 440px); }
+  }
+  @media (max-width: 640px) {
+    .pd-galeri-sub { text-align: left; }
+    .pd-galeri-grid[data-kolom="1"] .pd-galeri-item img { aspect-ratio: 16/9; }
+    .pd-modal-prev { left: 8px; }
+    .pd-modal-next { right: 8px; }
+    .pd-modal-btn { width: 42px; height: 42px; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .pd-galeri-item, .pd-galeri-item img, .pd-modal-btn { transition: none; }
+    .pd-galeri-item:hover, .pd-galeri-item:hover img { transform: none; }
+  }
+</style>

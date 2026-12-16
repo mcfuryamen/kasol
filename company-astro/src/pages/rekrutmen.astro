@@ -1,0 +1,384 @@
+---
+/**
+ * /rekrutmen — lapisan VISUAL saja (atomic: data/visual/logic terpisah).
+ * Data: site_content.rekrutmen + site/about/owner_photo dari Supabase
+ * lewat data/portfolio.ts (cadangan editorial di data/rekrutmen.ts).
+ * Logic tautan CV: logic/rekrutmen.ts.
+ * Rombak padat high-density: hero dua kolom (copy + panel DNA oranye
+ * gelap), DNA 3 kolom tanpa outline berbayangan,
+ * panel larangan marun kontras, posisi tempur menyatu foto founder +
+ * CTA CV WhatsApp/email. Tema terang konsep 1 / gelap konsep 2
+ * mengikuti token global; oranye gelap #c2410c / #d94a02.
+ */
+import Base from '../layouts/Base.astro';
+import {
+  site, about, ownerPhoto, rekrutmen, rekrutmenDariSupabase,
+} from '../data/portfolio';
+import { tautanCvWhatsApp, tautanCvEmail } from '../logic/rekrutmen';
+
+const founderName = about?.founder?.name || 'Amin Maghfuri';
+const founderTagline = about?.founder?.tagline || '';
+// Teks dari Supabase tidak ditimpa kamus EN; cadangan lokal tetap dwibahasa.
+const i18n = (key: string) => (rekrutmenDariSupabase ? undefined : key);
+
+const title = 'Rekrutmen — Gabung Barisan | PT Mesin Kasir Solo';
+const description =
+  'PT Mesin Kasir Solo gak cari karyawan — gue cari partner perjuangan. Lihat DNA tim, larangan masuk, dan jalur rekrutmen spontan lewat WhatsApp.';
+const breadcrumb = {
+  '@context': 'https://schema.org',
+  '@type': 'BreadcrumbList',
+  itemListElement: [
+    { '@type': 'ListItem', position: 1, name: 'Beranda', item: `${Astro.site}` },
+    { '@type': 'ListItem', position: 2, name: 'Rekrutmen', item: new URL('/rekrutmen', Astro.site).toString() },
+  ],
+};
+
+const waCv = tautanCvWhatsApp(site.whatsapp, rekrutmen.waMessage);
+const emailCv = site.email ? tautanCvEmail(site.email, rekrutmen.emailSubject) : '';
+
+const ICONS: Record<string, string> = {
+  flame: '<path d="M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.072-2.143-.224-4.054 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.153.433-2.294 1-3a2.5 2.5 0 0 0 2.5 2.5z"/>',
+  target: '<circle cx="12" cy="12" r="10"/><circle cx="12" cy="12" r="6"/><circle cx="12" cy="12" r="2"/>',
+  heart: '<path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/>',
+};
+---
+<Base title={title} description={description}>
+  <script type="application/ld+json" set:html={JSON.stringify(breadcrumb)} />
+
+  {/* ============ HERO PADAT: copy + panel DNA ============ */}
+  <section class="rk-hero">
+    <div class="hero-bg" aria-hidden="true">
+      <div class="orb-1"></div>
+      <div class="grid-lines"></div>
+    </div>
+    <div class="container">
+      <div class="rk-hero-grid">
+        <div class="rk-hero-copy">
+          <span class="hero-badge anim-fade" data-i18n={i18n('rk.badge')}>{rekrutmen.heroBadge}</span>
+          <h1 class="anim-fade anim-d1" data-i18n={i18n('rk.heroTitle')} set:html={rekrutmen.heroTitle} />
+          <p class="rk-hero-sub anim-fade anim-d2" data-i18n={i18n('rk.heroSub')}>{rekrutmen.heroSub}</p>
+          <div class="rk-hero-cta anim-fade anim-d3">
+            <a class="btn btn-primary rk-btn" href="#dna"><span data-i18n={i18n('rk.ctaDna')}>{rekrutmen.heroPrimary}</span><svg xmlns="http://www.w3.org/2000/svg" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M6 13l6 6 6-6"/></svg><span class="shine"></span></a>
+            <a class="btn btn-outline rk-btn" href={waCv} target="_blank" rel="noopener"><span data-i18n={i18n('rk.ctaCv')}>{rekrutmen.heroSecondary}</span></a>
+          </div>
+        </div>
+
+        <article class="rk-panel anim-fade anim-d2">
+          <div class="rk-panel-head">
+            <span class="rk-panel-icon" aria-hidden="true">
+              <svg xmlns="http://www.w3.org/2000/svg" width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+            </span>
+            <span class="rk-panel-label" data-i18n={i18n('rk.panelLabel')}>{rekrutmen.panelLabel}</span>
+          </div>
+          <p class="rk-panel-title" data-i18n={i18n('rk.panelTitle')}>{rekrutmen.panelTitle}</p>
+          <ul class="rk-panel-list">
+            {rekrutmen.dna.map((d, idx) => (
+              <li>
+                <span class="rk-panel-check" aria-hidden="true">
+                  <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>
+                </span>
+                <span data-i18n={i18n(`rk.d${idx + 1}T`)}>{d.title}</span>
+              </li>
+            ))}
+          </ul>
+          <div class="rk-panel-foot">
+            <b>{founderName}</b>
+            {founderTagline && <span>{founderTagline}</span>}
+          </div>
+        </article>
+      </div>
+
+    </div>
+  </section>
+
+  {/* ============ DNA TIM ============ */}
+  <section class="block dense rk-section" id="dna">
+    <div class="container">
+      <div class="dense-head">
+        <div>
+          <span class="dense-kicker" data-i18n={i18n('rk.dnaKicker')}>{rekrutmen.dnaKicker}</span>
+          <h2 data-i18n={i18n('rk.dnaTitle')} set:html={rekrutmen.dnaTitle} />
+        </div>
+        <p class="rk-head-sub" data-i18n={i18n('rk.dnaSub')}>{rekrutmen.dnaSub}</p>
+      </div>
+      <div class="rk-dna-grid">
+        {rekrutmen.dna.map((d, idx) => (
+          <article class="card rk-dna-card">
+            <span class="rk-dna-icon" aria-hidden="true">
+              <svg xmlns="http://www.w3.org/2000/svg" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" set:html={ICONS[d.icon] ?? ICONS.flame} />
+            </span>
+            <div class="rk-dna-body">
+              <h3 data-i18n={i18n(`rk.d${idx + 1}T`)}>{d.title}</h3>
+              <p data-i18n={i18n(`rk.d${idx + 1}D`)}>{d.desc}</p>
+            </div>
+          </article>
+        ))}
+      </div>
+    </div>
+  </section>
+
+  {/* ============ LARANGAN MASUK ============ */}
+  <section class="block dense rk-section" id="larangan">
+    <div class="container">
+      <div class="rk-warn-panel">
+        <div class="rk-warn-head">
+          <span class="rk-warn-icon" aria-hidden="true">
+            <svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
+          </span>
+          <div>
+            <span class="rk-warn-kicker" data-i18n={i18n('rk.warnKicker')}>{rekrutmen.warnKicker}</span>
+            <h2 data-i18n={i18n('rk.warn')}>{rekrutmen.warnTitle}</h2>
+          </div>
+        </div>
+        <div class="rk-pills">
+          {rekrutmen.larangan.map((l, idx) => (
+            <span class="rk-pill">
+              <span class="rk-pill-x" aria-hidden="true">
+                <svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg>
+              </span>
+              <span data-i18n={i18n(`rk.p${idx + 1}`)}>{l}</span>
+            </span>
+          ))}
+        </div>
+      </div>
+    </div>
+  </section>
+
+  {/* ============ POSISI TEMPUR + CTA CV ============ */}
+  <section class="block dense rk-section rk-last" id="posisi">
+    <div class="container">
+      <div class="dense-head">
+        <div>
+          <span class="dense-kicker" data-i18n={i18n('rk.posisiKicker')}>{rekrutmen.posisiKicker}</span>
+          <h2 data-i18n={i18n('rk.posisiTitle')} set:html={rekrutmen.posisiTitle} />
+        </div>
+        <p class="rk-head-sub" data-i18n={i18n('rk.posisiSub')}>{rekrutmen.posisiSub}</p>
+      </div>
+
+      <div class="rk-posisi">
+        <div class="rk-posisi-copy">
+          <span class="rk-shield" aria-hidden="true">
+            <svg xmlns="http://www.w3.org/2000/svg" width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
+          </span>
+          <h3 data-i18n={i18n('rk.emptyT')}>{rekrutmen.emptyTitle}</h3>
+          <p data-i18n={i18n('rk.emptyD')}>{rekrutmen.emptyDesc}</p>
+          <div class="rk-posisi-cta">
+            <a class="btn btn-primary rk-btn" href={waCv} target="_blank" rel="noopener"><span data-i18n={i18n('rk.emptyBtn')}>{rekrutmen.emptyButton}</span><span class="shine"></span></a>
+            {emailCv && (
+              <a class="btn btn-outline rk-btn" href={emailCv}><span data-i18n={i18n('rk.emailBtn')}>{rekrutmen.emailButton}</span></a>
+            )}
+          </div>
+        </div>
+        <div class="rk-posisi-side">
+          {ownerPhoto && <img class="rk-posisi-photo" src={ownerPhoto} alt={`${founderName} — Founder PT Mesin Kasir Solo`} width="800" height="600" loading="lazy" />}
+          <div class="rk-posisi-by">
+            <b>{founderName}</b>
+            {founderTagline && <span>{founderTagline}</span>}
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+</Base>
+
+<style>
+  /* ── Hero padat dua kolom ── */
+  .rk-hero { position: relative; overflow: hidden; isolation: isolate; }
+  .rk-hero-grid {
+    display: grid; grid-template-columns: 1.02fr .98fr;
+    gap: clamp(20px, 3.5vw, 44px); align-items: stretch;
+    padding-top: calc(var(--header-h) + clamp(22px, 3.5vw, 40px));
+  }
+  .rk-hero-copy { display: flex; flex-direction: column; align-items: flex-start; justify-content: center; min-width: 0; }
+  .rk-hero-copy .hero-badge { margin-bottom: 16px; }
+  .rk-hero-copy h1 {
+    font-size: clamp(34px, 4.6vw, 54px); font-weight: 700; line-height: 1.1;
+    letter-spacing: -.02em; color: var(--heading);
+  }
+  .rk-hero-copy h1 :global(.accent) { color: var(--orange); }
+  .rk-hero-sub { margin-top: 14px; max-width: 560px; color: var(--text-2); font-size: 15.5px; line-height: 1.55; }
+  .rk-hero-cta { margin-top: 22px; display: flex; gap: 12px; flex-wrap: wrap; }
+  .rk-btn { height: 50px; padding: 0 26px; border-radius: 999px; text-transform: none; letter-spacing: 0; font-size: 14.5px; }
+
+  /* Panel DNA: oranye gelap, ikon putih solid berbayangan */
+  .rk-panel {
+    position: relative; overflow: hidden; min-width: 0;
+    display: flex; flex-direction: column; justify-content: center;
+    background: linear-gradient(130deg, #9a3412 0%, #c2410c 58%, #7c2d12 100%);
+    border-radius: 20px; padding: clamp(22px, 3vw, 32px);
+    box-shadow: 0 16px 40px rgba(154, 52, 18, .3);
+  }
+  html[data-theme="dark"] .rk-panel {
+    background: linear-gradient(130deg, #7c2d12 0%, #c2410c 55%, #9a3412 100%);
+    box-shadow: 0 16px 40px rgba(0, 0, 0, .45);
+  }
+  .rk-panel::after {
+    content: ''; position: absolute; right: -70px; bottom: -100px;
+    width: 240px; height: 240px; border-radius: 50%;
+    border: 32px solid rgba(255, 255, 255, .1); pointer-events: none;
+  }
+  .rk-panel-head { display: flex; align-items: center; gap: 14px; position: relative; z-index: 1; }
+  .rk-panel-icon {
+    flex: 0 0 auto; width: 52px; height: 52px; border-radius: 14px;
+    background: #fff; color: #c2410c; display: grid; place-items: center;
+    box-shadow: 0 8px 20px rgba(0, 0, 0, .25);
+  }
+  .rk-panel-label {
+    color: rgba(255, 255, 255, .88); font-size: 11.5px; font-weight: 800;
+    letter-spacing: 0.04em; text-transform: uppercase; line-height: 1.4;
+  }
+  .rk-panel-title {
+    position: relative; z-index: 1; margin-top: 16px; color: #fff;
+    font-size: clamp(20px, 2.4vw, 26px); font-weight: 700; line-height: 1.3;
+  }
+  .rk-panel-list {
+    position: relative; z-index: 1; list-style: none;
+    margin-top: 16px; display: grid; gap: 10px;
+  }
+  .rk-panel-list li {
+    display: flex; align-items: center; gap: 11px;
+    color: #fff; font-size: 15px; font-weight: 700; line-height: 1.35;
+  }
+  .rk-panel-check {
+    flex: 0 0 auto; width: 26px; height: 26px; border-radius: 999px;
+    background: #fff; color: #c2410c; display: grid; place-items: center;
+    box-shadow: 0 6px 14px rgba(0, 0, 0, .22);
+  }
+  .rk-panel-foot {
+    position: relative; z-index: 1; margin-top: 20px; padding-top: 14px;
+    border-top: 1px solid rgba(255, 255, 255, .28);
+    display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: baseline;
+  }
+  .rk-panel-foot b { color: #fff; font-size: 14.5px; }
+  .rk-panel-foot span { color: rgba(255, 255, 255, .85); font-size: 13.5px; font-style: italic; }
+
+
+  /* ── Seksi padat ── */
+  .rk-section { padding-bottom: clamp(24px, 3.2vw, 38px); }
+  .rk-head-sub { color: var(--text-2); font-size: 14px; line-height: 1.5; max-width: 460px; text-align: right; }
+  .rk-section .dense-head h2 :global(.hl) { color: var(--orange); }
+
+  /* DNA: 3 kolom, tanpa outline, bayangan lembut, satu aksen oranye */
+  .rk-dna-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; }
+  .rk-dna-card {
+    display: flex; gap: 14px; align-items: flex-start;
+    border: none;
+    box-shadow: 0 10px 30px rgba(154, 52, 18, .1);
+    transition: transform .25s ease, box-shadow .25s ease;
+  }
+  .rk-dna-card:hover { border: none; transform: translateY(-3px); box-shadow: 0 14px 36px rgba(154, 52, 18, .14); }
+  html[data-theme="dark"] .rk-dna-card { box-shadow: 0 12px 32px rgba(0, 0, 0, .35); }
+  html[data-theme="dark"] .rk-dna-card:hover { box-shadow: 0 16px 40px rgba(0, 0, 0, .45); }
+  .rk-dna-icon {
+    flex: 0 0 auto; width: 44px; height: 44px; border-radius: 12px;
+    display: grid; place-items: center;
+    background: var(--dim); color: var(--orange);
+    box-shadow: 0 6px 14px rgba(154, 52, 18, .14);
+  }
+  html[data-theme="dark"] .rk-dna-icon { background: rgba(217, 74, 2, .18); box-shadow: 0 6px 14px rgba(0, 0, 0, .35); }
+  .rk-dna-body { min-width: 0; }
+  .rk-dna-body h3 { margin: 0 0 6px; font-size: 17px; line-height: 1.3; }
+  .rk-dna-body p { color: var(--text-2); font-size: 13.5px; line-height: 1.55; }
+
+  /* ── Panel larangan: marun gelap, teks putih kontras kedua tema ── */
+  .rk-warn-panel {
+    position: relative; overflow: hidden;
+    background: linear-gradient(120deg, #4c0519 0%, #881337 58%, #500724 100%);
+    border-radius: 20px; padding: clamp(20px, 3vw, 30px);
+    box-shadow: 0 16px 40px rgba(76, 5, 25, .28);
+  }
+  html[data-theme="dark"] .rk-warn-panel {
+    background: linear-gradient(120deg, #3b0413 0%, #6d0f2c 58%, #3f0618 100%);
+    box-shadow: 0 16px 40px rgba(0, 0, 0, .45);
+  }
+  .rk-warn-panel::after {
+    content: ''; position: absolute; right: -60px; top: -110px;
+    width: 220px; height: 220px; border-radius: 50%;
+    border: 30px solid rgba(255, 255, 255, .07); pointer-events: none;
+  }
+  .rk-warn-head { display: flex; align-items: center; gap: 14px; position: relative; z-index: 1; }
+  .rk-warn-icon {
+    flex: 0 0 auto; width: 50px; height: 50px; border-radius: 14px;
+    background: #fff; color: #9f1239; display: grid; place-items: center;
+    box-shadow: 0 8px 20px rgba(0, 0, 0, .28);
+  }
+  .rk-warn-kicker {
+    display: block; color: rgba(255, 255, 255, .78); font-size: 11.5px; font-weight: 800;
+    letter-spacing: 0.04em; text-transform: uppercase; line-height: 1.4;
+  }
+  .rk-warn-head h2 { color: #fff; font-size: clamp(20px, 2.8vw, 28px); line-height: 1.2; margin-top: 3px; }
+  .rk-pills {
+    position: relative; z-index: 1; margin-top: 18px;
+    display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px;
+  }
+  .rk-pill {
+    display: flex; align-items: center; gap: 10px; min-width: 0;
+    border: 1px solid rgba(255, 255, 255, .28); border-radius: 14px;
+    padding: 12px 14px; color: #fff;
+    font-size: 13.5px; font-weight: 700; line-height: 1.35;
+    background: rgba(255, 255, 255, .08);
+  }
+  .rk-pill-x {
+    flex: 0 0 auto; width: 24px; height: 24px; border-radius: 999px;
+    background: #fff; color: #9f1239; display: grid; place-items: center;
+    box-shadow: 0 5px 12px rgba(0, 0, 0, .24);
+  }
+
+  /* ── Posisi tempur menyatu foto founder + CTA ── */
+  .rk-posisi {
+    display: grid; grid-template-columns: 1.15fr .85fr;
+    gap: clamp(20px, 3.5vw, 44px); align-items: center;
+    background: linear-gradient(120deg, var(--dim), var(--dark));
+    border: 1px solid var(--line); border-radius: 20px;
+    padding: clamp(22px, 3.5vw, 36px);
+  }
+  html[data-theme="dark"] .rk-posisi { background: linear-gradient(120deg, #2a1a0c, var(--card)); }
+  .rk-shield {
+    width: 52px; height: 52px; border-radius: 14px; margin-bottom: 16px;
+    display: grid; place-items: center;
+    background: linear-gradient(135deg, #c2410c, #9a3412); color: #fff;
+    box-shadow: 0 8px 20px rgba(194, 65, 12, .32);
+  }
+  html[data-theme="dark"] .rk-shield {
+    background: linear-gradient(135deg, #d94a02, #9a3412);
+    box-shadow: 0 8px 20px rgba(0, 0, 0, .4);
+  }
+  .rk-posisi-copy h3 {
+    font-size: clamp(24px, 3.4vw, 36px); font-weight: 700; line-height: 1.2;
+    letter-spacing: -.01em; color: var(--heading);
+  }
+  .rk-posisi-copy p { margin-top: 12px; color: var(--text-2); font-size: 15px; line-height: 1.55; max-width: 520px; }
+  .rk-posisi-cta { margin-top: 20px; display: flex; gap: 12px; flex-wrap: wrap; }
+  .rk-posisi-side { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+  .rk-posisi-photo {
+    width: 100%; height: auto; aspect-ratio: 16/10; object-fit: cover; display: block;
+    border-radius: 16px; border: 1px solid var(--line-2); box-shadow: var(--shadow-card);
+    background: var(--dark);
+  }
+  .rk-posisi-by { display: flex; flex-wrap: wrap; gap: 3px 10px; align-items: baseline; }
+  .rk-posisi-by b { color: var(--heading); font-size: 14.5px; }
+  .rk-posisi-by span { color: var(--text-2); font-size: 13.5px; font-style: italic; }
+
+  @media (max-width: 1023px) {
+    .rk-dna-grid { grid-template-columns: repeat(2, 1fr); }
+    .rk-pills { grid-template-columns: repeat(2, 1fr); }
+  }
+  @media (max-width: 860px) {
+    .rk-hero-grid { grid-template-columns: 1fr; }
+    .rk-posisi { grid-template-columns: 1fr; }
+    .rk-head-sub { text-align: left; }
+    .rk-section .dense-head { flex-direction: column; align-items: flex-start; gap: 6px; }
+  }
+  @media (max-width: 640px) {
+    .rk-dna-grid { grid-template-columns: 1fr; }
+    .rk-hero-cta .rk-btn, .rk-posisi-cta .rk-btn { flex: 1 1 auto; }
+  }
+  @media (max-width: 430px) {
+    .rk-pills { grid-template-columns: 1fr; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .rk-hero .anim-fade { animation: none; opacity: 1; }
+    .rk-dna-card { transition: none; }
+    .rk-dna-card:hover { transform: none; }
+  }
+</style>

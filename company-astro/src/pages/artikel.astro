@@ -1,0 +1,217 @@
+---
+/**
+ * /artikel — lapisan VISUAL saja (atomic: data/visual/logic terpisah).
+ * Data: site_content.artikel dari Supabase lewat data/portfolio.ts
+ * (belum ada key-nya: kosong jujur, tanpa artikel karangan).
+ * Logic kategori/filter/tanggal: logic/artikel.ts.
+ * Kartu: components/KartuArtikel.astro (foto 16:9).
+ * Padat high-density: hero ringkas + chip filter kategori custom +
+ * grid kartu 3 kolom tanpa outline berbayangan + CTA menyatu.
+ * Tema terang konsep 1 / gelap konsep 2 mengikuti token global;
+ * teks antarmuka Inggris lewat kamus art.* (isi artikel bahasa
+ * aslinya dari database).
+ */
+import Base from '../layouts/Base.astro';
+import KartuArtikel from '../components/KartuArtikel.astro';
+import { site, artikel, artikelEditorial } from '../data/portfolio';
+import { kategoriArtikel } from '../logic/artikel';
+
+const ed = artikelEditorial;
+const title = 'Wawasan & Artikel | PT Mesin Kasir Solo';
+const description = ed.heroSub;
+const kategori = kategoriArtikel(artikel);
+const breadcrumb = {
+  '@context': 'https://schema.org',
+  '@type': 'BreadcrumbList',
+  itemListElement: [
+    { '@type': 'ListItem', position: 1, name: 'Beranda', item: `${Astro.site}` },
+    { '@type': 'ListItem', position: 2, name: 'Artikel', item: new URL('/artikel', Astro.site).toString() },
+  ],
+};
+const daftarJsonLd = artikel.length
+  ? {
+      '@context': 'https://schema.org',
+      '@type': 'ItemList',
+      name: 'Artikel Wawasan PT Mesin Kasir Solo',
+      itemListElement: artikel.map((a, i) => ({
+        '@type': 'ListItem',
+        position: i + 1,
+        item: {
+          '@type': 'Article',
+          headline: a.title,
+          url: new URL(`/artikel/${a.slug}`, Astro.site).toString(),
+          ...(a.date ? { datePublished: a.date } : {}),
+        },
+      })),
+    }
+  : null;
+---
+<Base title={title} description={description}>
+  <script type="application/ld+json" set:html={JSON.stringify(breadcrumb)} />
+  {daftarJsonLd && <script type="application/ld+json" set:html={JSON.stringify(daftarJsonLd)} />}
+
+  {/* ============ HERO PADAT ============ */}
+  <section class="art-hero">
+    <div class="hero-bg" aria-hidden="true">
+      <div class="orb-1"></div>
+      <div class="grid-lines"></div>
+    </div>
+    <div class="container">
+      <div class="art-hero-copy">
+        <span class="hero-badge anim-fade" data-i18n="art.badge">{ed.heroBadge}</span>
+        <h1 class="anim-fade anim-d1" data-i18n="art.heroTitle">{ed.heroTitle}</h1>
+        <p class="art-hero-sub anim-fade anim-d2" data-i18n="art.heroSub">{ed.heroSub}</p>
+        {artikel.length > 0 && (
+          <p class="art-hero-jumlah anim-fade anim-d3">
+            <b>{artikel.length}</b> <span data-i18n="art.jumlah">artikel tayang</span>
+            {kategori.length > 0 && <> · <b>{kategori.length}</b> <span data-i18n="art.jumlahKategori">kategori</span></>}
+          </p>
+        )}
+      </div>
+    </div>
+  </section>
+
+  {/* ============ DAFTAR ARTIKEL ============ */}
+  <section class="block dense art-section">
+    <div class="container">
+      {artikel.length === 0 ? (
+        <div class="art-kosong">
+          <span class="art-kosong-ic" aria-hidden="true">
+            <svg xmlns="http://www.w3.org/2000/svg" width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
+          </span>
+          <h2 data-i18n="art.kosongTitle">{ed.kosongTitle}</h2>
+          <p data-i18n="art.kosongDesc">{ed.kosongDesc}</p>
+          <div class="art-kosong-cta">
+            <a class="btn btn-primary art-btn" href="/hardware"><span data-i18n="art.kosongMesin">Lihat Semua Mesin Kasir</span><span class="shine"></span></a>
+            <a class="btn btn-outline art-btn" href="/portfolio"><span data-i18n="art.kosongPorto">Lihat Portofolio</span></a>
+          </div>
+        </div>
+      ) : (
+        <>
+          {kategori.length > 1 && (
+            <div class="art-filter" role="group" aria-label="Filter kategori artikel" data-i18n-aria="art.filterAria">
+              <button type="button" class="art-chip aktif" data-art-filter="" aria-pressed="true">
+                <span data-i18n="art.filterAll">Semua</span><b>{artikel.length}</b>
+              </button>
+              {kategori.map((k) => (
+                <button type="button" class="art-chip" data-art-filter={k.label} aria-pressed="false">
+                  <span>{k.label}</span><b>{k.jumlah}</b>
+                </button>
+              ))}
+            </div>
+          )}
+          <div class="art-grid">
+            {artikel.map((a) => <KartuArtikel artikel={a} />)}
+          </div>
+        </>
+      )}
+    </div>
+  </section>
+
+  {/* ============ CTA ============ */}
+  <section class="block dense art-section art-last">
+    <div class="container">
+      <div class="art-cta">
+        <div>
+          <h2 data-i18n="art.ctaTitle">{ed.ctaTitle}</h2>
+          <p data-i18n="art.ctaSub">{ed.ctaSub}</p>
+        </div>
+        <a href={`https://wa.me/${site.whatsapp}?text=${encodeURIComponent('Halo founder, saya mau tanya soal mesin kasir.')}`} target="_blank" rel="noopener" class="btn btn-primary art-btn art-cta-btn"><span data-i18n="art.ctaButton">{ed.ctaButton}</span><span class="shine"></span></a>
+      </div>
+    </div>
+  </section>
+</Base>
+
+<script>
+  import { pasangFilterArtikel, sesuaikanTanggalArtikel } from '../logic/artikel';
+  pasangFilterArtikel();
+  sesuaikanTanggalArtikel();
+</script>
+
+<style>
+  .art-hero { position: relative; overflow: hidden; isolation: isolate; }
+  .art-hero-copy {
+    display: flex; flex-direction: column; align-items: flex-start;
+    max-width: 760px; min-width: 0;
+    padding-top: calc(var(--header-h) + clamp(22px, 3.5vw, 40px));
+  }
+  .art-hero-copy .hero-badge { margin-bottom: 16px; }
+  .art-hero-copy h1 {
+    font-size: clamp(32px, 4.4vw, 50px); font-weight: 700; line-height: 1.12;
+    letter-spacing: -.02em; color: var(--heading);
+  }
+  .art-hero-sub { margin-top: 14px; color: var(--text-2); font-size: 15.5px; line-height: 1.55; }
+  .art-hero-jumlah { margin-top: 16px; color: var(--text-2); font-size: 13.5px; line-height: 1.5; }
+  .art-hero-jumlah b { color: var(--orange); font-weight: 800; }
+  .art-btn { height: 50px; padding: 0 26px; border-radius: 999px; text-transform: none; letter-spacing: 0; font-size: 14.5px; }
+
+  .art-section { padding-bottom: clamp(24px, 3.2vw, 38px); }
+  .art-last { padding-bottom: 0; }
+  .art-filter { display: flex; flex-wrap: wrap; gap: 9px; margin-bottom: 22px; }
+  .art-chip {
+    display: inline-flex; align-items: center; gap: 8px;
+    height: 40px; padding: 0 16px; border-radius: 999px; cursor: pointer;
+    background: var(--card); color: var(--text); border: none;
+    font: inherit; font-size: 13.5px; font-weight: 700; line-height: 1.3;
+    box-shadow: 0 8px 22px rgba(154, 52, 18, .1);
+    transition: background .2s ease, color .2s ease, transform .2s ease;
+  }
+  html[data-theme="dark"] .art-chip { box-shadow: 0 8px 22px rgba(0, 0, 0, .35); }
+  .art-chip b {
+    background: var(--dim); color: var(--orange);
+    font-size: 12px; font-weight: 800; line-height: 1.4;
+    padding: 1px 8px; border-radius: 999px;
+  }
+  .art-chip:hover { transform: translateY(-1px); }
+  .art-chip.aktif { background: linear-gradient(135deg, #c2410c, #9a3412); color: #fff; }
+  html[data-theme="dark"] .art-chip.aktif { background: linear-gradient(135deg, #d94a02, #9a3412); }
+  .art-chip.aktif b { background: rgba(255, 255, 255, .22); color: #fff; }
+
+  .art-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; }
+
+  .art-kosong {
+    display: flex; flex-direction: column; align-items: flex-start; gap: 10px;
+    background: var(--card); border-radius: 20px;
+    padding: clamp(24px, 4vw, 40px);
+    box-shadow: 0 12px 34px rgba(154, 52, 18, .12);
+  }
+  html[data-theme="dark"] .art-kosong { box-shadow: 0 14px 36px rgba(0, 0, 0, .4); }
+  .art-kosong-ic {
+    display: grid; place-items: center; width: 58px; height: 58px;
+    border-radius: 16px; color: var(--orange);
+    background: linear-gradient(135deg, var(--dim), #fff3e4);
+    box-shadow: 0 10px 24px rgba(154, 52, 18, .16);
+  }
+  html[data-theme="dark"] .art-kosong-ic {
+    background: linear-gradient(135deg, #2a1a0c, var(--dark));
+    color: #fdba74; box-shadow: 0 10px 24px rgba(0, 0, 0, .4);
+  }
+  .art-kosong h2 { font-size: clamp(24px, 3.4vw, 34px); line-height: 1.2; color: var(--heading); }
+  .art-kosong p { color: var(--text-2); font-size: 15px; line-height: 1.55; max-width: 640px; }
+  .art-kosong-cta { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 10px; }
+
+  .art-cta {
+    display: flex; align-items: center; justify-content: space-between;
+    gap: 20px; flex-wrap: wrap;
+    background: linear-gradient(120deg, var(--dim), var(--dark));
+    border: 1px solid var(--line); border-radius: 20px;
+    padding: clamp(22px, 3.5vw, 36px);
+  }
+  html[data-theme="dark"] .art-cta { background: linear-gradient(120deg, #2a1a0c, var(--card)); }
+  .art-cta h2 { font-size: clamp(24px, 3.4vw, 36px); line-height: 1.2; color: var(--heading); }
+  .art-cta p { margin-top: 9px; color: var(--text-2); font-size: 15px; line-height: 1.55; max-width: 560px; }
+  .art-cta-btn { flex: 0 0 auto; }
+
+  @media (max-width: 1023px) {
+    .art-grid { grid-template-columns: repeat(2, 1fr); }
+  }
+  @media (max-width: 560px) {
+    .art-grid { grid-template-columns: 1fr; }
+    .art-kosong-cta .art-btn, .art-cta-btn { flex: 1 1 auto; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .art-hero .anim-fade { animation: none; opacity: 1; }
+    .art-chip { transition: none; }
+    .art-chip:hover { transform: none; }
+  }
+</style>

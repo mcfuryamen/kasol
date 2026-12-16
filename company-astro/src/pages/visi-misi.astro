@@ -1,0 +1,298 @@
+---
+/**
+ * /visi-misi — lapisan VISUAL saja (atomic: data/visual/logic terpisah).
+ * Data: site_content.visiMisi + site/about/owner_photo dari Supabase
+ * lewat data/portfolio.ts (cadangan editorial di data/visi-misi.ts).
+ * Tidak ada logic klien di halaman ini.
+ * Rombak padat: hero dua kolom (copy + kartu visi oranye gelap),
+ * misi 4 kolom, DNA 3 kolom satu aksen oranye,
+ * kutipan founder menyatu CTA. Tema terang konsep 1 / gelap konsep 2
+ * mengikuti token global; oranye gelap #c2410c / #d94a02.
+ */
+import Base from '../layouts/Base.astro';
+import { site, about, ownerPhoto, visiMisi, visiMisiDariSupabase } from '../data/portfolio';
+
+const founderName = about?.founder?.name || 'Amin Maghfuri';
+const founderTagline = about?.founder?.tagline || '';
+// Teks dari Supabase tidak ditimpa kamus EN; cadangan lokal tetap dwibahasa.
+const i18n = (key: string) => (visiMisiDariSupabase ? undefined : key);
+
+const title = 'Visi & Misi — PT Mesin Kasir Solo';
+const description =
+  'Visi & misi PT Mesin Kasir Solo: jadi benteng pertahanan digital #1 buat UMKM Indonesia — misi harian, DNA tim, dan prinsip yang gue tanam di tiap produk.';
+const breadcrumb = {
+  '@context': 'https://schema.org',
+  '@type': 'BreadcrumbList',
+  itemListElement: [
+    { '@type': 'ListItem', position: 1, name: 'Beranda', item: `${Astro.site}` },
+    { '@type': 'ListItem', position: 2, name: 'Visi & Misi', item: new URL('/visi-misi', Astro.site).toString() },
+  ],
+};
+
+const ICONS: Record<string, string> = {
+  shield: '<path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="m9 12 2 2 4-4"/>',
+  trend: '<polyline points="23 6 13.5 15.5 8.5 10.5 1 18"/><polyline points="17 6 23 6 23 12"/>',
+  monitor: '<rect x="2" y="3" width="20" height="14" rx="2"/><line x1="8" y1="21" x2="16" y2="21"/><line x1="12" y1="17" x2="12" y2="21"/>',
+  users: '<path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M23 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/>',
+  zap: '<polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/>',
+  globe: '<circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/>',
+};
+---
+<Base title={title} description={description}>
+  <script type="application/ld+json" set:html={JSON.stringify(breadcrumb)} />
+
+  {/* ============ HERO PADAT: copy + kartu visi ============ */}
+  <section class="vm-hero">
+    <div class="hero-bg" aria-hidden="true">
+      <div class="orb-1"></div>
+      <div class="grid-lines"></div>
+    </div>
+    <div class="container">
+      <div class="vm-hero-grid">
+        <div class="vm-hero-copy">
+          <span class="hero-badge anim-fade" data-i18n={i18n('visi.badge')}>{visiMisi.heroBadge}</span>
+          <h1 class="anim-fade anim-d1" data-i18n={i18n('visi.heroTitle')} set:html={visiMisi.heroTitle} />
+          <p class="vm-hero-sub anim-fade anim-d2" data-i18n={i18n('visi.heroSub')}>{visiMisi.heroSub}</p>
+          <div class="vm-hero-cta anim-fade anim-d3">
+            <a class="btn btn-primary vm-btn" href="#misi"><span data-i18n="visi.ctaMisi">Lihat Misi Harian</span><svg xmlns="http://www.w3.org/2000/svg" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M6 13l6 6 6-6"/></svg><span class="shine"></span></a>
+            <a class="btn btn-outline vm-btn" href={`https://wa.me/${site.whatsapp}`} target="_blank" rel="noopener"><span data-i18n="visi.ctaBtn">Kenalan Sama Founder</span></a>
+          </div>
+        </div>
+
+        <article class="vm-visi anim-fade anim-d2" id="visi">
+          <div class="vm-visi-head">
+            <span class="vm-visi-icon" aria-hidden="true">
+              <svg xmlns="http://www.w3.org/2000/svg" width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"></circle><circle cx="12" cy="12" r="6"></circle><circle cx="12" cy="12" r="2"></circle></svg>
+            </span>
+            <span class="vm-visi-label" data-i18n={i18n('visi.label')}>{visiMisi.visiLabel}</span>
+          </div>
+          <p class="vm-visi-quote" data-i18n={i18n('visi.quote')}>{visiMisi.visiQuote}</p>
+          <div class="vm-visi-foot">
+            <b>{founderName}</b>
+            {founderTagline && <span>{founderTagline}</span>}
+          </div>
+        </article>
+      </div>
+
+    </div>
+  </section>
+
+  {/* ============ MISI HARIAN ============ */}
+  <section class="block dense vm-section" id="misi">
+    <div class="container">
+      <div class="dense-head">
+        <div>
+          <span class="dense-kicker" data-i18n={i18n('visi.misiKicker')}>{visiMisi.misiKicker}</span>
+          <h2 data-i18n={i18n('visi.misiTitle')} set:html={visiMisi.misiTitle} />
+        </div>
+        <p class="vm-head-sub" data-i18n={i18n('visi.misiSub')}>{visiMisi.misiSub}</p>
+      </div>
+      <div class="vm-misi-grid">
+        {visiMisi.misi.map((m, idx) => (
+          <article class="card vm-misi-card">
+            <span class="vm-misi-no" aria-hidden="true">{String(idx + 1).padStart(2, '0')}</span>
+            <h3 data-i18n={i18n(`visi.m${idx + 1}T`)}>{m.title}</h3>
+            <p data-i18n={i18n(`visi.m${idx + 1}D`)}>{m.desc}</p>
+          </article>
+        ))}
+      </div>
+    </div>
+  </section>
+
+  {/* ============ DNA ============ */}
+  <section class="block dense tint vm-section" id="dna">
+    <div class="container">
+      <div class="dense-head">
+        <div>
+          <span class="dense-kicker" data-i18n={i18n('visi.dnaKicker')}>{visiMisi.dnaKicker}</span>
+          <h2 data-i18n={i18n('visi.dnaTitle')} set:html={visiMisi.dnaTitle} />
+        </div>
+        <p class="vm-head-sub" data-i18n={i18n('visi.dnaSub')}>{visiMisi.dnaSub}</p>
+      </div>
+      <div class="vm-dna-grid">
+        {visiMisi.dna.map((d, idx) => (
+          <article class="card vm-dna-card">
+            <span class="vm-dna-icon" aria-hidden="true">
+              <svg xmlns="http://www.w3.org/2000/svg" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" set:html={ICONS[d.icon] ?? ICONS.shield} />
+            </span>
+            <div class="vm-dna-body">
+              <h3 data-i18n={i18n(`visi.d${idx + 1}T`)}>{d.title}</h3>
+              <p data-i18n={i18n(`visi.d${idx + 1}D`)}>{d.desc}</p>
+            </div>
+          </article>
+        ))}
+      </div>
+    </div>
+  </section>
+
+  {/* ============ KUTIPAN FOUNDER + CTA ============ */}
+  <section class="block dense vm-section vm-last" id="kutipan">
+    <div class="container">
+      <div class="vm-quote">
+        <div class="vm-quote-copy">
+          <h2 data-i18n={i18n('visi.quoteBig')} set:html={visiMisi.quoteBig} />
+          <p class="vm-quote-text" data-i18n={i18n('visi.quoteCard')}>{visiMisi.quoteCard}</p>
+          <span class="vm-quote-by">— {founderName.toUpperCase()}, FOUNDER{founderTagline ? ` · ${founderTagline}` : ''}</span>
+        </div>
+        <div class="vm-quote-side">
+          {ownerPhoto && <img class="vm-quote-photo" src={ownerPhoto} alt={`${founderName} — Founder PT Mesin Kasir Solo`} width="800" height="600" loading="lazy" />}
+          <div class="vm-quote-cta">
+            <a class="btn btn-primary vm-btn" href={`https://wa.me/${site.whatsapp}`} target="_blank" rel="noopener"><span data-i18n="visi.ctaBtn">Kenalan Sama Founder</span><span class="shine"></span></a>
+            <a class="btn btn-outline vm-btn" href="/about"><span data-i18n="visi.ctaProfil">Profil Founder</span></a>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+</Base>
+
+<style>
+  /* ── Hero padat dua kolom ── */
+  .vm-hero { position: relative; overflow: hidden; isolation: isolate; }
+  .vm-hero-grid {
+    display: grid; grid-template-columns: 1.02fr .98fr;
+    gap: clamp(20px, 3.5vw, 44px); align-items: stretch;
+    padding-top: calc(var(--header-h) + clamp(22px, 3.5vw, 40px));
+  }
+  .vm-hero-copy { display: flex; flex-direction: column; align-items: flex-start; justify-content: center; min-width: 0; }
+  .vm-hero-copy .hero-badge { margin-bottom: 16px; }
+  .vm-hero-copy h1 {
+    font-size: clamp(34px, 4.6vw, 54px); font-weight: 700; line-height: 1.1;
+    letter-spacing: -.02em; color: var(--heading);
+  }
+  .vm-hero-copy h1 :global(.accent) { color: var(--orange); }
+  .vm-hero-sub { margin-top: 14px; max-width: 560px; color: var(--text-2); font-size: 15.5px; line-height: 1.55; }
+  .vm-hero-cta { margin-top: 22px; display: flex; gap: 12px; flex-wrap: wrap; }
+  .vm-btn { height: 50px; padding: 0 26px; border-radius: 999px; text-transform: none; letter-spacing: 0; font-size: 14.5px; }
+
+  /* Kartu visi: oranye gelap, ikon putih solid berbayangan */
+  .vm-visi {
+    position: relative; overflow: hidden; min-width: 0;
+    display: flex; flex-direction: column; justify-content: center;
+    background: linear-gradient(130deg, #9a3412 0%, #c2410c 58%, #7c2d12 100%);
+    border-radius: 20px; padding: clamp(22px, 3vw, 32px);
+    box-shadow: 0 16px 40px rgba(154, 52, 18, .3);
+  }
+  html[data-theme="dark"] .vm-visi {
+    background: linear-gradient(130deg, #7c2d12 0%, #c2410c 55%, #9a3412 100%);
+    box-shadow: 0 16px 40px rgba(0, 0, 0, .45);
+  }
+  .vm-visi::after {
+    content: ''; position: absolute; right: -70px; bottom: -100px;
+    width: 240px; height: 240px; border-radius: 50%;
+    border: 32px solid rgba(255, 255, 255, .1); pointer-events: none;
+  }
+  .vm-visi-head { display: flex; align-items: center; gap: 14px; position: relative; z-index: 1; }
+  .vm-visi-icon {
+    flex: 0 0 auto; width: 52px; height: 52px; border-radius: 14px;
+    background: #fff; color: #c2410c; display: grid; place-items: center;
+    box-shadow: 0 8px 20px rgba(0, 0, 0, .25);
+  }
+  .vm-visi-label {
+    color: rgba(255, 255, 255, .88); font-size: 11.5px; font-weight: 800;
+    letter-spacing: 0.04em; text-transform: uppercase; line-height: 1.4;
+  }
+  .vm-visi-quote {
+    position: relative; z-index: 1; margin-top: 16px; color: #fff;
+    font-size: clamp(17px, 2vw, 21px); font-weight: 700; line-height: 1.5;
+  }
+  .vm-visi-foot {
+    position: relative; z-index: 1; margin-top: 18px; padding-top: 14px;
+    border-top: 1px solid rgba(255, 255, 255, .28);
+    display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: baseline;
+  }
+  .vm-visi-foot b { color: #fff; font-size: 14.5px; }
+  .vm-visi-foot span { color: rgba(255, 255, 255, .85); font-size: 13.5px; font-style: italic; }
+
+
+  /* ── Seksi padat ── */
+  .vm-section { padding-bottom: clamp(24px, 3.2vw, 38px); }
+  .vm-head-sub { color: var(--text-2); font-size: 14px; line-height: 1.5; max-width: 420px; text-align: right; }
+  .vm-section .dense-head h2 :global(.hl) { color: var(--orange); }
+
+  /* Misi: 4 kolom, nomor solid oranye berbayangan */
+  .vm-misi-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; }
+  .vm-misi-card { display: flex; flex-direction: column; }
+  .vm-misi-card:hover, .vm-dna-card:hover { transform: translateY(-3px); }
+  .vm-misi-no {
+    width: 44px; height: 44px; border-radius: 12px; margin-bottom: 14px;
+    display: grid; place-items: center;
+    background: linear-gradient(135deg, #c2410c, #9a3412); color: #fff;
+    font-family: var(--font-display); font-size: 17px; font-weight: 700;
+    box-shadow: 0 8px 18px rgba(194, 65, 12, .32);
+  }
+  html[data-theme="dark"] .vm-misi-no {
+    background: linear-gradient(135deg, #d94a02, #9a3412);
+    box-shadow: 0 8px 18px rgba(0, 0, 0, .4);
+  }
+  .vm-misi-card h3, .vm-dna-card h3 { margin: 0 0 6px; font-size: 17px; line-height: 1.3; }
+  .vm-misi-card p, .vm-dna-card p { color: var(--text-2); font-size: 13.5px; line-height: 1.55; }
+
+  /* DNA: 3 kolom, satu aksen oranye (bukan pelangi) */
+  .vm-dna-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; }
+  /* Kartu DNA tanpa outline, bayangan lembut (kedua tema) */
+  .vm-dna-card {
+    display: flex; gap: 14px; align-items: flex-start;
+    border: none;
+    box-shadow: 0 10px 30px rgba(154, 52, 18, .1);
+  }
+  .vm-dna-card:hover { border: none; box-shadow: 0 14px 36px rgba(154, 52, 18, .14); }
+  html[data-theme="dark"] .vm-dna-card { box-shadow: 0 12px 32px rgba(0, 0, 0, .35); }
+  html[data-theme="dark"] .vm-dna-card:hover { box-shadow: 0 16px 40px rgba(0, 0, 0, .45); }
+  .vm-dna-icon {
+    flex: 0 0 auto; width: 44px; height: 44px; border-radius: 12px;
+    display: grid; place-items: center;
+    background: var(--dim); color: var(--orange);
+    box-shadow: 0 6px 14px rgba(154, 52, 18, .14);
+  }
+  html[data-theme="dark"] .vm-dna-icon { background: rgba(217, 74, 2, .18); box-shadow: 0 6px 14px rgba(0, 0, 0, .35); }
+  .vm-dna-body { min-width: 0; }
+
+  /* ── Kutipan founder menyatu CTA ── */
+  .vm-quote {
+    display: grid; grid-template-columns: 1.15fr .85fr;
+    gap: clamp(20px, 3.5vw, 44px); align-items: center;
+    background: linear-gradient(120deg, var(--dim), var(--dark));
+    border: 1px solid var(--line); border-radius: 20px;
+    padding: clamp(22px, 3.5vw, 36px);
+  }
+  html[data-theme="dark"] .vm-quote { background: linear-gradient(120deg, #2a1a0c, var(--card)); }
+  .vm-quote-copy h2 {
+    font-size: clamp(24px, 3.4vw, 36px); font-weight: 700; line-height: 1.2;
+    letter-spacing: -.01em; color: var(--heading);
+  }
+  .vm-quote-copy h2 :global(.hl) { color: var(--orange); }
+  .vm-quote-text { margin-top: 14px; color: var(--text-2); font-size: 14.5px; font-style: italic; line-height: 1.55; }
+  .vm-quote-by {
+    display: block; margin-top: 14px; color: var(--orange);
+    font-size: 11.5px; font-weight: 800; letter-spacing: 0.04em; text-transform: uppercase; line-height: 1.5;
+  }
+  .vm-quote-side { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+  .vm-quote-photo {
+    width: 100%; height: auto; aspect-ratio: 16/10; object-fit: cover; display: block;
+    border-radius: 16px; border: 1px solid var(--line-2); box-shadow: var(--shadow-card);
+    background: var(--dark);
+  }
+  .vm-quote-cta { display: flex; gap: 12px; flex-wrap: wrap; }
+  .vm-quote-cta .vm-btn { flex: 1 1 auto; }
+
+  @media (max-width: 1023px) {
+    .vm-misi-grid { grid-template-columns: repeat(2, 1fr); }
+    .vm-dna-grid { grid-template-columns: repeat(2, 1fr); }
+  }
+  @media (max-width: 860px) {
+    .vm-hero-grid { grid-template-columns: 1fr; }
+    .vm-quote { grid-template-columns: 1fr; }
+    .vm-head-sub { text-align: left; }
+    .vm-section .dense-head { flex-direction: column; align-items: flex-start; gap: 6px; }
+  }
+  @media (max-width: 640px) {
+    .vm-misi-grid, .vm-dna-grid { grid-template-columns: 1fr; }
+    .vm-hero-cta .vm-btn { flex: 1 1 auto; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .vm-hero .anim-fade { animation: none; opacity: 1; }
+    .vm-misi-card, .vm-dna-card { transition: none; }
+    .vm-misi-card:hover, .vm-dna-card:hover { transform: none; }
+  }
+</style>

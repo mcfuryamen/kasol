@@ -1,0 +1,71 @@
+---
+/**
+ * /layanan/jasa-digital/optimasi-seo-website — halaman hanya
+ * merakit (atomic). Visual: components/HalamanSeo.astro — format beda dari
+ * Company Profile: hero mock pencarian Google, sebelum–sesudah,
+ * checklist audit, timeline hasil. Editorial dari Supabase
+ * site_content.layananJasaDigital.optimasiSeoWebsite
+ * (data/layanan-jasa-digital.ts + portfolio.ts, cadangan per
+ * field); bukti portofolio: logic/layanan-jasa-digital.ts;
+ * tautan konsultasi: logic/layanan-webapp.ts. Bukti tampil kartu
+ * proyek landscape saja, tanpa galeri capture.
+ * WhatsApp dari settings.company_contact. Google Bisnis dijual
+ * terpisah — panel terpisah* di tengah halaman yang menyebutnya.
+ * Harga tidak ditulis angka — konsultasi dulu, tiap website beda
+ * kondisinya.
+ */
+import Base from '../../../layouts/Base.astro';
+import HalamanSeo from '../../../components/HalamanSeo.astro';
+import { optimasiSeoWebsite as seo, projects, site } from '../../../data/portfolio';
+import { buktiSeoWebsite, PATH_OPTIMASI_SEO } from '../../../logic/layanan-jasa-digital';
+import { tautanKonsultasi } from '../../../logic/layanan-webapp';
+
+const bukti = buktiSeoWebsite(projects, 6);
+const statistik: { value: string; label: string }[] = Array.isArray(site.stats)
+  ? site.stats.slice(0, 4)
+  : [];
+const waKonsultasi = tautanKonsultasi(site.whatsapp, seo.waMessage);
+
+const title = `Jasa Optimasi SEO Website — Layanan Jasa Digital | ${site.legalName}`;
+const description =
+  'Jasa optimasi SEO website buat UMKM: audit kata kunci, judul dan isi halaman yang mengundang klik, struktur per layanan dan kota, ringan di HP. Google Bisnis tersedia sebagai layanan terpisah. Konsultasi gratis langsung dengan founder.';
+const breadcrumb = {
+  '@context': 'https://schema.org',
+  '@type': 'BreadcrumbList',
+  itemListElement: [
+    { '@type': 'ListItem', position: 1, name: 'Beranda', item: `${Astro.site}` },
+    { '@type': 'ListItem', position: 2, name: 'Layanan', item: new URL('/#jasa', Astro.site).toString() },
+    { '@type': 'ListItem', position: 3, name: 'Jasa Digital', item: new URL('/#jasa', Astro.site).toString() },
+    { '@type': 'ListItem', position: 4, name: 'Optimasi SEO Website', item: new URL(PATH_OPTIMASI_SEO, Astro.site).toString() },
+  ],
+};
+const serviceLd = {
+  '@context': 'https://schema.org',
+  '@type': 'Service',
+  name: 'Jasa Optimasi SEO Website',
+  serviceType: 'Optimasi SEO website',
+  description,
+  provider: { '@type': 'Organization', name: site.legalName, url: `${Astro.site}` },
+  areaServed: 'ID',
+  url: new URL(PATH_OPTIMASI_SEO, Astro.site).toString(),
+};
+---
+<Base title={title} description={description}>
+  <script type="application/ld+json" set:html={JSON.stringify(breadcrumb)} />
+  <script type="application/ld+json" set:html={JSON.stringify(serviceLd)} />
+  <HalamanSeo
+    data={seo}
+    crumbs={[
+      { label: 'Beranda', href: '/', i18n: 'seo.crumbBeranda' },
+      { label: 'Layanan', href: '/#jasa', i18n: 'seo.crumbLayanan' },
+      { label: 'Jasa Digital', i18n: 'seo.crumbJasaDigital' },
+      { label: 'Optimasi SEO Website', i18n: 'seo.crumbSeo' },
+    ]}
+    waKonsultasi={waKonsultasi}
+    waTerpisah={tautanKonsultasi(site.whatsapp, seo.terpisahWaMessage)}
+    bukti={bukti}
+    statistik={statistik}
+    buktiKosong="Portofolio website belum tampil saat ini. Tanya langsung ke founder, nanti dikirimkan contoh yang paling mirip usahamu."
+    stickySub="Slot audit terbatas, dibalas founder"
+  />
+</Base>

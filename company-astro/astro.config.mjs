@@ -1,0 +1,27 @@
+import { defineConfig } from 'astro/config';
+
+// Company — situs publik PT Mesin Kasir Solo (Astro, port 13131).
+// Pola env sama dengan Mitra: URL + anon/publishable key diambil dari nama
+// env mana pun yang tersedia lalu diekspos ke bundle lewat define.
+// Secret/service-role/JWT TIDAK PERNAH diambil di sini.
+const env = process.env;
+const supabaseUrl = env.PUBLIC_SUPABASE_URL || env.SUPABASE_URL || env.NEXT_PUBLIC_SUPABASE_URL || '';
+const supabaseAnon = env.PUBLIC_SUPABASE_ANON_KEY || env.SUPABASE_ANON_KEY || env.SUPABASE_PUBLISHABLE_KEY || env.NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY || '';
+
+export default defineConfig({
+  site: 'https://www.kasirsolo.com',
+  server: { port: 13131 },
+  redirects: {
+    '/akun': 'https://mitra.kasirsolo.com/akun',
+    '/daftar': 'https://mitra.kasirsolo.com/akun',
+    '/login': 'https://mitra.kasirsolo.com/akun',
+  },
+  build: { inlineStylesheets: 'never' },
+  vite: {
+    build: { assetsInlineLimit: 0 },
+    define: {
+      __MKS_SUPABASE_URL__: JSON.stringify(supabaseUrl),
+      __MKS_SUPABASE_ANON_KEY__: JSON.stringify(supabaseAnon),
+    },
+  },
+});

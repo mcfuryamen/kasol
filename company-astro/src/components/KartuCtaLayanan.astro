@@ -1,0 +1,81 @@
+---
+/**
+ * KartuCtaLayanan — komponen VISUAL kartu CTA penutup halaman
+ * sub-layanan. Satu model untuk Company Profile
+ * (HalamanLayanan.astro) dan Optimasi SEO Website
+ * (HalamanSeo.astro): banner peach gradasi + gelembung cahaya
+ * (gaya .cta-banner global), pill slot terbatas berdot berdenyut,
+ * judul, sub, catatan FOMO jujur, tombol WhatsApp berdenyut.
+ * Teks dari editorial Supabase tiap halaman (slotChip/ctaTitle/
+ * ctaSub/ctaNote/ctaButton), tautan konsultasi dari logic halaman.
+ * Kunci EN opsional (kunci*) diteruskan halaman yang editorialnya
+ * sudah diterjemahkan di kamus i18n; tanpa kunci teks tetap ID.
+ * Tema gelap: pill slot + catatan oranye muda di atas banner
+ * gelap global, kontras dicek dua tema.
+ */
+interface Props {
+  slotChip: string;
+  title: string;
+  sub: string;
+  note: string;
+  button: string;
+  href: string;
+  kunciSlot?: string;
+  kunciTitle?: string;
+  kunciSub?: string;
+  kunciNote?: string;
+  kunciButton?: string;
+}
+const {
+  slotChip, title, sub, note, button, href,
+  kunciSlot, kunciTitle, kunciSub, kunciNote, kunciButton,
+} = Astro.props;
+---
+<div class="cta-banner kartu-cta">
+  <div>
+    <p class="kartu-cta-slot"><span class="kartu-cta-dot" aria-hidden="true"></span><span data-i18n={kunciSlot}>{slotChip}</span></p>
+    <h2 data-i18n={kunciTitle}>{title}</h2>
+    <p data-i18n={kunciSub}>{sub}</p>
+    <p class="kartu-cta-note" data-i18n={kunciNote}>{note}</p>
+  </div>
+  <a href={href} target="_blank" rel="noopener" class="btn btn-primary cta-banner-btn kartu-cta-btn">
+    <span data-i18n={kunciButton}>{button}</span><span class="shine"></span>
+  </a>
+</div>
+
+<style>
+  .kartu-cta { margin-top: 14px; }
+  .kartu-cta-slot {
+    margin: 0 0 12px; display: inline-flex; align-items: center; gap: 8px;
+    font-size: 13px; font-weight: 800; color: #9a3412;
+    background: #ffedd5; border-radius: 999px; padding: 7px 14px; line-height: 1.4;
+  }
+  html[data-theme="dark"] .kartu-cta-slot { background: #3a2110; color: #fdba74; }
+  .kartu-cta-dot {
+    width: 9px; height: 9px; border-radius: 999px; background: #ea580c; flex: 0 0 auto;
+    box-shadow: 0 0 0 0 rgba(234,88,12,.5); animation: kartuCtaDot 1.8s ease-out infinite;
+  }
+  @keyframes kartuCtaDot { 70% { box-shadow: 0 0 0 8px rgba(234,88,12,0); } 100% { box-shadow: 0 0 0 0 rgba(234,88,12,0); } }
+  .kartu-cta-note { margin-top: 10px; font-size: 13.5px; font-weight: 700; color: #9a3412; max-width: 620px; }
+  html[data-theme="dark"] .kartu-cta-note { color: #fdba74; }
+  .kartu-cta-btn {
+    flex: 0 0 auto;
+    animation: kartuCtaPulse 2.6s ease-in-out infinite;
+  }
+  @keyframes kartuCtaPulse {
+    0%, 100% { box-shadow: 0 10px 26px rgba(194,65,12,.35), 0 0 0 0 rgba(217,74,2,.35); }
+    50% { box-shadow: 0 12px 30px rgba(194,65,12,.45), 0 0 0 9px rgba(217,74,2,0); }
+  }
+  .kartu-cta-btn:focus-visible {
+    outline: 3px solid var(--orange); outline-offset: 3px;
+  }
+  html[data-theme="dark"] .kartu-cta-btn:focus-visible {
+    outline-color: #fdba74;
+  }
+  @media (max-width: 560px) {
+    .kartu-cta-btn { flex: 1 1 auto; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .kartu-cta-btn, .kartu-cta-dot { animation: none; }
+  }
+</style>
