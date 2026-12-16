@@ -1,12 +1,17 @@
 # Rencana Vercel: Preview branch + Production branch
 
-Status 2026-12-16: **folder `idebisnis-astro/` di repo kasol branch
-`preview`** (keputusan nobi: folder di repo kasol, bukan repo
-baru), proyek Vercel `idebisnis-astro` dibuat dengan Preview
-branch `preview` + Production branch `main`, env publik Supabase
-terpasang, Preview terdeploy untuk uji. **Production belum
-dideploy, domain produksi belum cutover** — tahap itu menunggu
-perintah eksplisit nobi berikutnya.
+Status 2026-12-16: **LIVE.** Folder `idebisnis-astro/` di repo
+kasol branch `preview` + `main` (merge PR #3, main 95455f6),
+proyek Vercel `idebisnis-astro` Preview branch `preview` +
+Production branch `main`, env publik Supabase terpasang.
+Production terdeploy dari main
+(dpl_CHpSDoaSwtNZdaevovru8acXRaEz READY) dan alias
+`idebisnis.kasirsolo.com` dipindah dari deployment React lama
+ke deployment Astro itu atas perintah nobi. Pemasangan domain
+masih di proyek React lama `idebisnis` (add ke proyek Astro
+ditolak domain_already_in_use, konektor tidak punya alat lepas
+domain): deploy Production berikutnya wajib assign_alias
+ulang, atau domain dipindah manual di dashboard Vercel.
 
 ## Keputusan yang sudah disetujui nobi
 

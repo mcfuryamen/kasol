@@ -3,13 +3,16 @@
 Migrasi website Ide Bisnis (`idebisnis.kasirsolo.com`) dari aplikasi
 React hash-routing ke **Astro static** supaya halaman publik punya
 HTML asli per URL (SEO), sementara bagian privat/interaktif tetap
-React sebagai island. Tema N2 neon cyan-magenta, gelap default,
-branding logo PT Mesin Kasir Solo — sama dengan aplikasi React.
+React sebagai island. Pemilih tema 4 palet (Neon/Tenang/Hangat/
+Gelap Premium), default pengguna baru Tenang terang, branding
+logo PT Mesin Kasir Solo.
 
-**Status 2026-12-16: folder `idebisnis-astro/` di repo kasol branch `preview`,
-proyek Vercel `idebisnis-astro` Preview branch `preview` /
-Production branch `main`, Preview terdeploy untuk uji;
-Production belum dideploy dan domain produksi belum cutover.** Ringkasan anti-bounce React sudah diporting
+**Status 2026-12-16: LIVE. Folder `idebisnis-astro/` di repo
+kasol branch `preview` + `main` (merge PR #3), proyek Vercel
+`idebisnis-astro` Preview branch `preview` / Production branch
+`main`, Production terdeploy dan `idebisnis.kasirsolo.com`
+cutover dari React ke Astro (alias dipindah; pemasangan domain
+di proyek React lama belum dilepas).** Ringkasan anti-bounce React sudah diporting
 (CTA preview Bab 1–2 di tab Ringkasan detail + ringkasan checkout
 stabil berkode unik reservasi server). Rencana Vercel satu proyek
 Preview branch untuk uji + Production branch untuk LIVE ada di
@@ -50,9 +53,10 @@ Supabase Auth browser + Edge Function `ide-bisnis-orders` /
   `manifest.webmanifest`, `robots.txt`, `theme-init.js`.
 - `src/pages/sitemap.xml.ts` — sitemap halaman publik saja.
 
-Tema: gelap default; pilihan terang tersimpan di localStorage kunci
-`idebisnis-theme` (sama dengan React, jadi pilihan lama terbawa).
-`public/theme-init.js` dimuat sinkron di `<head>` sebelum paint.
+Tema: default pengguna baru Tenang terang; pilihan palet
+tersimpan di localStorage `idebisnis-palette`, mode terang/gelap
+di kunci lama `idebisnis-theme`. `public/theme-init.js` dimuat
+sinkron di `<head>` sebelum paint.
 
 ## Rute
 
