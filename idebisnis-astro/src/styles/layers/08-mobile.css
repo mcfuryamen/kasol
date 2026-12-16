@@ -972,3 +972,40 @@ body:has(.login-center) .compare-toast { display: none !important; }
 @media (max-width: 420px) {
   .nav > .btn { height: 40px; min-height: 40px; }
 }
+
+/* (9) Latar kontainer hero dashboard Blueprint Saya dibuat jelas
+   berbeda warna dari latar halaman di bawahnya (permintaan
+   pemilik 2026-12-16): sebelumnya gradasi cyan/lavender sangat
+   pucat di atas latar lavender muda halaman, nyaris menyatu.
+   Sekarang gradasi cyan jenuh -> biru -> ungu yang sama dengan
+   kartu "Akun Kasol terhubung" checkout yang sudah disetujui
+   pemilik, garis cyan tegas + bayangan cyan; panel Tier dan
+   kotak kode referral putih di dalamnya tetap menonjol, teks
+   sekunder digelapkan supaya terbaca di atas gradasi. Gelap:
+   tint cyan/magenta dinaikkan di atas navy, garis + glow cyan,
+   panel Tier digelapkan supaya terpisah dari latar hero. */
+.mine-dash .dash-hero {
+  background: linear-gradient(120deg, #6fd6f7 0%, #9ac0ff 55%, #cfa9ff 100%);
+  border: 1.5px solid rgba(0, 128, 171, .55);
+  box-shadow:
+    0 16px 36px rgba(0, 149, 191, .30),
+    inset 0 1px 0 rgba(255, 255, 255, .65);
+}
+.mine-dash .dash-hero .lead,
+.mine-dash .dash-account,
+.mine-dash .dash-refcode-label,
+.mine-dash .dash-refcode-note { color: #2b3057; }
+.mine-dash .dash-account .dash-ref-code { color: #00455f; }
+[data-theme="dark"] .mine-dash .dash-hero {
+  background:
+    linear-gradient(120deg, rgba(0, 229, 255, .38) 0%, rgba(255, 46, 158, .30) 100%),
+    #14143c;
+  border: 1.5px solid rgba(0, 229, 255, .65);
+  box-shadow: 0 16px 36px rgba(0, 229, 255, .28);
+}
+[data-theme="dark"] .mine-dash .dash-hero .lead,
+[data-theme="dark"] .mine-dash .dash-account,
+[data-theme="dark"] .mine-dash .dash-refcode-label,
+[data-theme="dark"] .mine-dash .dash-refcode-note { color: var(--muted); }
+[data-theme="dark"] .mine-dash .dash-account .dash-ref-code { color: var(--accent-ink); }
+[data-theme="dark"] .mine-dash .dash-tier-panel { background: rgba(7, 7, 26, .55); }
