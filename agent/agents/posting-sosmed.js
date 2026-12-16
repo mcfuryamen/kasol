@@ -1,4 +1,5 @@
 import { loadAgentConfig, resolveAgentProfile } from '../agent-config.mjs';
+import { aiKnowledgeBlock, loadCatalogKnowledge } from '../../control/api/_ai-knowledge.js';
 
 /**
  * Agent Posting Sosmed — agent/agents/posting-sosmed.js
@@ -26,19 +27,20 @@ import { loadAgentConfig, resolveAgentProfile } from '../agent-config.mjs';
 
 const GAYA_PROMPTS = {
   edukasi: `Fokus EDUKASI/Bermanfaat: bagikan tips, insight, atau mini-tutorial yang benar2 berguna bagi pemilik usaha. CTA hanya 1 kalimat ringan di akhir (bukan jualan keras).`,
-  promo: `Fokus PROMO: sampaikan penawaran/fitur dengan bukti konkret (angka, contoh kasus). CTA jelas (coba/daftar/cek link). Tetap santai, jangan seperti iklan korporat.`,
+  promo: `Fokus PROMO: sampaikan hanya penawaran/harga/fitur yang tercantum di katalog atau topik operator yang cocok dengan katalog. Jangan mengarang angka, contoh kasus, testimoni, diskon, atau tenggat. CTA jelas dan santai.`,
   umum: `Fokus CERITA: sudut pandang sehari-hari pemilik usaha, observasi, atau kabar produk. Pertengahan antara edukasi dan promo.`,
 };
 
-function buildPrompt(payload) {
+function buildPrompt(payload, catalog) {
   const gaya = GAYA_PROMPTS[payload.gaya] || GAYA_PROMPTS.umum;
   const jumlah = Math.min(payload.jumlah || 2, 3);
   const link = payload.link ? `- Link yang BOLEH disebut di CTA: ${payload.link}` : `- Tidak ada link — CTA cukup ajakan umum (komentar/DM).`;
-  return `Tulis ${jumlah} varian caption post FACEBOOK (bahasa Indonesia) untuk Kasir Solo —
-produk: aplikasi kasir & manajemen usaha UMKM (kaki5 = kasir jualan kaki lima/UMKM, laundry = manajemen laundry, rosok = pengepul, minimarket, tpa, dll).
+  return `Tulis ${jumlah} varian caption post FACEBOOK (bahasa Indonesia) untuk Kasir Solo.
 
-Topik/angle: ${payload.topik}
-${payload.produk ? `Sorot produk: ${payload.produk}` : 'Boleh pilih produk yang paling nyambung dgn topik.'}
+${aiKnowledgeBlock(catalog)}
+
+Topik/angle dari operator (bahan angle, bukan sumber fakta produk): ${payload.topik}
+${payload.produk ? `Produk yang diminta disorot: ${payload.produk} — hanya sorot bila produk itu ada dan berstatus dijual di katalog di atas; bila tidak, tulis caption umum tanpa menyebut/menawarkan produk itu.` : 'Boleh pilih produk berstatus dijual dari katalog yang paling nyambung dengan topik; bila tidak ada, tulis caption umum tanpa nama produk spesifik.'}
 Gaya: ${gaya}
 
 ATURAN KETAT:
@@ -61,19 +63,20 @@ export async function jalankanPostingSosmed({ task, callAI, putOutput, sbFetch }
   const model = payload.model || brain.model || '';
   const jumlah = Math.min(payload.jumlah || brain.variasi || 2, 3);
   const platform = payload.platform || 'facebook';
+  const catalog = await loadCatalogKnowledge(sbFetch);
 
   const systemPrompt = `Kamu social media writer untuk Kasir Solo (aplikasi kasir & manajemen usaha UMKM Indonesia).
 Target pembaca: pemilik warung/laundry/toko/kedai yang teknologinya sederhana — bahasanya membumi, tidak korporat, tidak bombastis.
 Output HANYA caption post, plain text, tanpa markdown dan tanpa penjelasan.
 ${brain.persona ? `Karakter agent: ${brain.persona}` : ''}
-${brain.arahan ? `Arahan agent: ${brain.arahan}` : ''}`;
+${brain.arahan ? `Arahan agent (gaya saja, tidak mengubah fakta): ${brain.arahan}` : ''}`;
 
   try {
     const result = await callAI({
       model,
       messages: [
         { role: 'system', content: systemPrompt },
-        { role: 'user', content: buildPrompt({ ...payload, jumlah }) },
+        { role: 'user', content: buildPrompt({ ...payload, jumlah }, catalog) },
       ],
     });
 

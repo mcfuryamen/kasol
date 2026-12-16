@@ -5,7 +5,7 @@
 
 create table if not exists public.grow_up_research_keywords (
   id uuid primary key default gen_random_uuid(),
-  kategori text not null check (kategori in ('riset_pertama','riset_kedua_persis','riset_kedua_variasi','riset_ketiga','riset_keempat','pola_pencarian_web','promosi_mitra')),
+  kategori text not null check (kategori in ('riset_pertama','riset_kedua_persis','riset_kedua_variasi','riset_ketiga','riset_keempat','riset_kelima','riset_keenam','riset_ketujuh','riset_kesebelas','riset_kedua_belas','riset_ketiga_belas','pola_pencarian_web','promosi_mitra')),
   frasa text not null check (char_length(btrim(frasa)) between 1 and 300),
   sumber text not null default 'daftar-pencari-kerja-sampingan.md',
   tanggal_riset date not null default date '2026-12-14',
@@ -19,12 +19,12 @@ create unique index if not exists grow_up_research_keywords_kategori_frasa_uidx
   on public.grow_up_research_keywords (kategori, lower(btrim(frasa)));
 
 comment on table public.grow_up_research_keywords is 'Kata kunci riset Grow Up agar riset berikutnya memakai lagi frasa yang sama; baca/tulis hanya jalur admin Control service_role.';
--- Untuk tabel yang sudah ada sebelum kategori promosi_mitra/riset_ketiga/riset_keempat: lebarkan constraint-nya.
+-- Untuk tabel yang sudah ada sebelum kategori promosi_mitra/riset_ketiga/riset_keempat/riset_kelima/riset_keenam/riset_ketujuh/riset_kesebelas/riset_kedua_belas/riset_ketiga_belas: lebarkan constraint-nya.
 alter table public.grow_up_research_keywords drop constraint if exists grow_up_research_keywords_kategori_check;
 alter table public.grow_up_research_keywords add constraint grow_up_research_keywords_kategori_check
-  check (kategori in ('riset_pertama','riset_kedua_persis','riset_kedua_variasi','riset_ketiga','riset_keempat','pola_pencarian_web','promosi_mitra'));
+  check (kategori in ('riset_pertama','riset_kedua_persis','riset_kedua_variasi','riset_ketiga','riset_keempat','riset_kelima','riset_keenam','riset_ketujuh','riset_kesebelas','riset_kedua_belas','riset_ketiga_belas','pola_pencarian_web','promosi_mitra'));
 
-comment on column public.grow_up_research_keywords.kategori is 'riset_pertama, riset_kedua_persis, riset_kedua_variasi, riset_ketiga, riset_keempat, pola_pencarian_web, atau promosi_mitra.';
+comment on column public.grow_up_research_keywords.kategori is 'riset_pertama, riset_kedua_persis, riset_kedua_variasi, riset_ketiga, riset_keempat, riset_kelima, riset_keenam, riset_ketujuh, riset_kesebelas, riset_kedua_belas, riset_ketiga_belas, pola_pencarian_web, atau promosi_mitra.';
 comment on column public.grow_up_research_keywords.frasa is 'Frasa pencarian persis dari catatan riset.';
 
 alter table public.grow_up_research_keywords enable row level security;
@@ -175,6 +175,143 @@ insert into public.grow_up_research_keywords (kategori, frasa, sumber, tanggal_r
   ('riset_keempat','grup WhatsApp loker Solo Raya','daftar-pencari-kerja-sampingan.md',date '2026-12-14',true,'Riset keempat WhatsApp Business; 0 entri, tidak bergabung ke grup.'),
   ('riset_keempat','site:chat.whatsapp.com loker Solo/kerja sampingan/part time Solo','daftar-pencari-kerja-sampingan.md',date '2026-12-14',true,'Pola pencarian WhatsApp Business riset keempat; 0 entri.'),
   ('riset_keempat','komunitas grup lowongan kerja Solo Sukoharjo Jawa Tengah','daftar-pencari-kerja-sampingan.md',date '2026-12-14',true,'Riset keempat WhatsApp Business; 0 entri, tidak bergabung ke grup.')
+on conflict (kategori, lower(btrim(frasa))) do update
+  set sumber = excluded.sumber,
+      tanggal_riset = excluded.tanggal_riset,
+      aktif = true,
+      catatan = excluded.catatan,
+      updated_at = now();
+
+insert into public.grow_up_research_keywords (kategori, frasa, sumber, tanggal_riset, aktif, catatan) values
+  ('riset_kelima','lagi nyari kerja Solo part time','daftar-pencari-kerja-sampingan.md',date '2026-12-14',true,'Riset kelima Threads/Facebook/Instagram.'),
+  ('riset_kelima','butuh kerjaan dong Solo','daftar-pencari-kerja-sampingan.md',date '2026-12-14',true,'Riset kelima Threads/Facebook/Instagram.'),
+  ('riset_kelima','siap kerja apa saja Solo','daftar-pencari-kerja-sampingan.md',date '2026-12-14',true,'Riset kelima Threads/Facebook/Instagram.'),
+  ('riset_kelima','cari kerja harian Solo Raya','daftar-pencari-kerja-sampingan.md',date '2026-12-14',true,'Riset kelima Threads/Facebook/Instagram.'),
+  ('riset_kelima','butuh pemasukan tambahan Solo','daftar-pencari-kerja-sampingan.md',date '2026-12-14',true,'Riset kelima Threads/Facebook/Instagram.'),
+  ('riset_kelima','lagi nyari kerja Solo siap kerja','daftar-pencari-kerja-sampingan.md',date '2026-12-14',true,'Riset kelima Threads/Facebook/Instagram.'),
+  ('riset_kelima','cari kerja harian Sukoharjo','daftar-pencari-kerja-sampingan.md',date '2026-12-14',true,'Riset kelima Threads/Facebook/Instagram.'),
+  ('riset_kelima','siap kerja apa saja Karanganyar','daftar-pencari-kerja-sampingan.md',date '2026-12-14',true,'Riset kelima Threads/Facebook/Instagram.'),
+  ('riset_kelima','butuh pemasukan tambahan Jawa Tengah','daftar-pencari-kerja-sampingan.md',date '2026-12-14',true,'Riset kelima Threads/Facebook/Instagram.'),
+  ('riset_kelima','aku butuh part time Klaten','daftar-pencari-kerja-sampingan.md',date '2026-12-14',true,'Riset kelima Threads/Facebook/Instagram.'),
+  ('riset_kelima','info part time dong Karanganyar','daftar-pencari-kerja-sampingan.md',date '2026-12-14',true,'Riset kelima Threads/Facebook/Instagram.'),
+  ('riset_kelima','aku lagi cari kerja Semarang','daftar-pencari-kerja-sampingan.md',date '2026-12-14',true,'Riset kelima Threads/Facebook/Instagram.'),
+  ('riset_kelima','butuh kerjaan Boyolali part time','daftar-pencari-kerja-sampingan.md',date '2026-12-14',true,'Riset kelima Threads/Facebook/Instagram.'),
+  ('riset_kelima','cari sampingan mahasiswa Surakarta','daftar-pencari-kerja-sampingan.md',date '2026-12-14',true,'Riset kelima Threads/Facebook/Instagram.'),
+  ('riset_kelima','nyari kerjaan Semarang siap kerja','daftar-pencari-kerja-sampingan.md',date '2026-12-14',true,'Riset kelima Threads/Facebook/Instagram.'),
+  ('riset_kelima','butuh kerjaan Klaten saya','daftar-pencari-kerja-sampingan.md',date '2026-12-14',true,'Riset kelima Threads/Facebook/Instagram.'),
+  ('riset_kelima','cari kerja harian Boyolali','daftar-pencari-kerja-sampingan.md',date '2026-12-14',true,'Riset kelima Threads/Facebook/Instagram.'),
+  ('riset_kelima','siap kerja apa saja Sragen','daftar-pencari-kerja-sampingan.md',date '2026-12-14',true,'Riset kelima Threads/Facebook/Instagram.'),
+  ('riset_kelima','lagi nganggur cari kerja Wonogiri','daftar-pencari-kerja-sampingan.md',date '2026-12-14',true,'Riset kelima Threads/Facebook/Instagram.'),
+  ('riset_kelima','nyari kerjaan Purwokerto siap kerja','daftar-pencari-kerja-sampingan.md',date '2026-12-14',true,'Riset kelima Threads/Facebook/Instagram.'),
+  ('riset_kelima','butuh kerjaan Kudus saya cari','daftar-pencari-kerja-sampingan.md',date '2026-12-14',true,'Riset kelima Threads/Facebook/Instagram.'),
+  ('riset_kelima','cari kerja harian Tegal Pekalongan','daftar-pencari-kerja-sampingan.md',date '2026-12-14',true,'Riset kelima Threads/Facebook/Instagram.'),
+  ('riset_kelima','siap kerja apa saja Magelang Salatiga','daftar-pencari-kerja-sampingan.md',date '2026-12-14',true,'Riset kelima Threads/Facebook/Instagram.'),
+  ('riset_kelima','lagi nganggur cari kerja Cilacap','daftar-pencari-kerja-sampingan.md',date '2026-12-14',true,'Riset kelima Threads/Facebook/Instagram.'),
+  ('riset_kelima','aku butuh part time Semarang','daftar-pencari-kerja-sampingan.md',date '2026-12-14',true,'Riset kelima Threads/Facebook/Instagram.'),
+  ('riset_kelima','info part time dong Purwokerto','daftar-pencari-kerja-sampingan.md',date '2026-12-14',true,'Riset kelima Threads/Facebook/Instagram.'),
+  ('riset_kelima','aku lagi cari kerja Kudus','daftar-pencari-kerja-sampingan.md',date '2026-12-14',true,'Riset kelima Threads/Facebook/Instagram.'),
+  ('riset_kelima','butuh kerjaan Salatiga part time','daftar-pencari-kerja-sampingan.md',date '2026-12-14',true,'Riset kelima Threads/Facebook/Instagram.'),
+  ('riset_kelima','open freelance Semarang jasa','daftar-pencari-kerja-sampingan.md',date '2026-12-14',true,'Riset kelima Threads/Facebook/Instagram.'),
+  ('riset_kelima','site:tiktok.com "butuh kerjaan" Solo/Sukoharjo/Semarang part time','daftar-pencari-kerja-sampingan.md',date '2026-12-14',true,'Pola pencarian TikTok riset kelima; 0 entri bersih.'),
+  ('riset_kelima','site:linkedin.com/posts "sedang mencari pekerjaan" Surakarta/Solo/Semarang/Jawa Tengah','daftar-pencari-kerja-sampingan.md',date '2026-12-14',true,'Pola pencarian LinkedIn riset kelima; 0 entri bersih.'),
+  ('riset_kelima','site:x.com "cari part time" Solo/Sukoharjo/Semarang/Klaten','daftar-pencari-kerja-sampingan.md',date '2026-12-14',true,'Pola pencarian X riset kelima; 0 entri terverifikasi.')
+on conflict (kategori, lower(btrim(frasa))) do update
+  set sumber = excluded.sumber,
+      tanggal_riset = excluded.tanggal_riset,
+      aktif = true,
+      catatan = excluded.catatan,
+      updated_at = now();
+
+-- Riset keenam (14 Des 2026 23:52 WIB): 8 frasa baru; X ditolak 403, Instagram/TikTok/LinkedIn 0 entri bersih.
+insert into public.grow_up_research_keywords (kategori, frasa, sumber, tanggal_riset, aktif, catatan) values
+  ('riset_keenam','siap part time Solo pengalaman waiter','daftar-pencari-kerja-sampingan.md',date '2026-12-14',true,'Riset keenam 14 Des 2026 23:52 WIB.'),
+  ('riset_keenam','kontrak habis cari freelance Solo','daftar-pencari-kerja-sampingan.md',date '2026-12-14',true,'Riset keenam 14 Des 2026 23:52 WIB.'),
+  ('riset_keenam','info freelance Solo mahasiswa farmasi','daftar-pencari-kerja-sampingan.md',date '2026-12-14',true,'Riset keenam 14 Des 2026 23:52 WIB.'),
+  ('riset_keenam','butuh sampingan Solo sore malam','daftar-pencari-kerja-sampingan.md',date '2026-12-14',true,'Riset keenam 14 Des 2026 23:52 WIB.'),
+  ('riset_keenam','cari kerja Magelang siap kerja apa saja','daftar-pencari-kerja-sampingan.md',date '2026-12-14',true,'Riset keenam 14 Des 2026 23:52 WIB.'),
+  ('riset_keenam','butuh kerjaan Purwokerto part time','daftar-pencari-kerja-sampingan.md',date '2026-12-14',true,'Riset keenam 14 Des 2026 23:52 WIB.'),
+  ('riset_keenam','lagi nyari kerja Kudus Pati','daftar-pencari-kerja-sampingan.md',date '2026-12-14',true,'Riset keenam 14 Des 2026 23:52 WIB.'),
+  ('riset_keenam','siap kerja harian Tegal Pekalongan','daftar-pencari-kerja-sampingan.md',date '2026-12-14',true,'Riset keenam 14 Des 2026 23:52 WIB.')
+on conflict (kategori, lower(btrim(frasa))) do update
+  set sumber = excluded.sumber,
+      tanggal_riset = excluded.tanggal_riset,
+      aktif = true,
+      catatan = excluded.catatan,
+      updated_at = now();
+
+-- Riset ketujuh (15 Des 2026 05:52 WIB): 4 frasa baru; X 403, 0 kandidat X terverifikasi.
+insert into public.grow_up_research_keywords (kategori, frasa, sumber, tanggal_riset, aktif, catatan) values
+  ('riset_ketujuh','part time liburan sekolah Solo','daftar-pencari-kerja-sampingan.md',date '2026-12-15',true,'Riset ketujuh 15 Des 2026 05:52 WIB.'),
+  ('riset_ketujuh','part time libur kuliah Solo','daftar-pencari-kerja-sampingan.md',date '2026-12-15',true,'Riset ketujuh 15 Des 2026 05:52 WIB.'),
+  ('riset_ketujuh','marketing freelance Solo Raya tambahan pemasukan','daftar-pencari-kerja-sampingan.md',date '2026-12-15',true,'Riset ketujuh 15 Des 2026 05:52 WIB.'),
+  ('riset_ketujuh','butuh kerjaan kuli kenek Kudus merantau','daftar-pencari-kerja-sampingan.md',date '2026-12-15',true,'Riset ketujuh 15 Des 2026 05:52 WIB.')
+on conflict (kategori, lower(btrim(frasa))) do update
+  set sumber = excluded.sumber,
+      tanggal_riset = excluded.tanggal_riset,
+      aktif = true,
+      catatan = excluded.catatan,
+      updated_at = now();
+
+-- Riset kesebelas (16 Des 2026 05:52 WIB): 11 variasi kata kunci orang-pertama baru.
+insert into public.grow_up_research_keywords (kategori, frasa, sumber, tanggal_riset, aktif, catatan) values
+  ('riset_kesebelas','aku butuh part time Solo','daftar-pencari-kerja-sampingan.md',date '2026-12-16',true,'Riset kesebelas 16 Des 2026 05:52 WIB; variasi orang-pertama.'),
+  ('riset_kesebelas','info part time dong Solo','daftar-pencari-kerja-sampingan.md',date '2026-12-16',true,'Riset kesebelas 16 Des 2026 05:52 WIB; variasi orang-pertama.'),
+  ('riset_kesebelas','saya siap kerja Solo','daftar-pencari-kerja-sampingan.md',date '2026-12-16',true,'Riset kesebelas 16 Des 2026 05:52 WIB; variasi orang-pertama.'),
+  ('riset_kesebelas','saya butuh kerjaan Sukoharjo','daftar-pencari-kerja-sampingan.md',date '2026-12-16',true,'Riset kesebelas 16 Des 2026 05:52 WIB; variasi orang-pertama.'),
+  ('riset_kesebelas','saya cari kerja Semarang siap kerja','daftar-pencari-kerja-sampingan.md',date '2026-12-16',true,'Riset kesebelas 16 Des 2026 05:52 WIB; variasi orang-pertama.'),
+  ('riset_kesebelas','butuh kerjaan harian Semarang saya','daftar-pencari-kerja-sampingan.md',date '2026-12-16',true,'Riset kesebelas 16 Des 2026 05:52 WIB; variasi orang-pertama.'),
+  ('riset_kesebelas','cari kerja Purwokerto siap kerja saya','daftar-pencari-kerja-sampingan.md',date '2026-12-16',true,'Riset kesebelas 16 Des 2026 05:52 WIB; variasi orang-pertama.'),
+  ('riset_kesebelas','butuh kerjaan Klaten saya cari','daftar-pencari-kerja-sampingan.md',date '2026-12-16',true,'Riset kesebelas 16 Des 2026 05:52 WIB; variasi orang-pertama.'),
+  ('riset_kesebelas','cari part time Boyolali saya','daftar-pencari-kerja-sampingan.md',date '2026-12-16',true,'Riset kesebelas 16 Des 2026 05:52 WIB; variasi orang-pertama.'),
+  ('riset_kesebelas','aku cari kerja Karanganyar','daftar-pencari-kerja-sampingan.md',date '2026-12-16',true,'Riset kesebelas 16 Des 2026 05:52 WIB; variasi orang-pertama.'),
+  ('riset_kesebelas','butuh part time Sukoharjo saya','daftar-pencari-kerja-sampingan.md',date '2026-12-16',true,'Riset kesebelas 16 Des 2026 05:52 WIB; variasi orang-pertama.')
+on conflict (kategori, lower(btrim(frasa))) do update
+  set sumber = excluded.sumber,
+      tanggal_riset = excluded.tanggal_riset,
+      aktif = true,
+      catatan = excluded.catatan,
+      updated_at = now();
+
+-- Riset kedua belas 16 Des 2026 11:52 WIB; variasi orang-pertama. 13 variasi kata kunci orang-pertama.
+insert into public.grow_up_research_keywords (kategori, frasa, sumber, tanggal_riset, aktif, catatan) values
+  ('riset_kedua_belas','aku lagi cari kerja Solo','daftar-pencari-kerja-sampingan.md',date '2026-12-16',true,'Riset kedua belas 16 Des 2026 11:52 WIB; variasi orang-pertama.'),
+  ('riset_kedua_belas','saya butuh kerjaan Solo','daftar-pencari-kerja-sampingan.md',date '2026-12-16',true,'Riset kedua belas 16 Des 2026 11:52 WIB; variasi orang-pertama.'),
+  ('riset_kedua_belas','info part time dong Solo','daftar-pencari-kerja-sampingan.md',date '2026-12-16',true,'Riset kedua belas 16 Des 2026 11:52 WIB; variasi orang-pertama.'),
+  ('riset_kedua_belas','saya siap kerja Sukoharjo','daftar-pencari-kerja-sampingan.md',date '2026-12-16',true,'Riset kedua belas 16 Des 2026 11:52 WIB; variasi orang-pertama.'),
+  ('riset_kedua_belas','aku butuh part time Klaten Karanganyar','daftar-pencari-kerja-sampingan.md',date '2026-12-16',true,'Riset kedua belas 16 Des 2026 11:52 WIB; variasi orang-pertama.'),
+  ('riset_kedua_belas','saya cari kerja Semarang butuh','daftar-pencari-kerja-sampingan.md',date '2026-12-16',true,'Riset kedua belas 16 Des 2026 11:52 WIB; variasi orang-pertama.'),
+  ('riset_kedua_belas','lagi nganggur butuh kerja Jawa Tengah','daftar-pencari-kerja-sampingan.md',date '2026-12-16',true,'Riset kedua belas 16 Des 2026 11:52 WIB; variasi orang-pertama.'),
+  ('riset_kedua_belas','open jasa freelance Solo DM','daftar-pencari-kerja-sampingan.md',date '2026-12-16',true,'Riset kedua belas 16 Des 2026 11:52 WIB; variasi orang-pertama.'),
+  ('riset_kedua_belas','saya cari kerja Purwokerto butuh','daftar-pencari-kerja-sampingan.md',date '2026-12-16',true,'Riset kedua belas 16 Des 2026 11:52 WIB; variasi orang-pertama.'),
+  ('riset_kedua_belas','aku butuh kerjaan Kudus Pati','daftar-pencari-kerja-sampingan.md',date '2026-12-16',true,'Riset kedua belas 16 Des 2026 11:52 WIB; variasi orang-pertama.'),
+  ('riset_kedua_belas','saya siap kerja Magelang Salatiga','daftar-pencari-kerja-sampingan.md',date '2026-12-16',true,'Riset kedua belas 16 Des 2026 11:52 WIB; variasi orang-pertama.'),
+  ('riset_kedua_belas','info loker dong saya cari kerja Solo','daftar-pencari-kerja-sampingan.md',date '2026-12-16',true,'Riset kedua belas 16 Des 2026 11:52 WIB; variasi orang-pertama.'),
+  ('riset_kedua_belas','siap berangkat kerja Solo mess','daftar-pencari-kerja-sampingan.md',date '2026-12-16',true,'Riset kedua belas 16 Des 2026 11:52 WIB; variasi orang-pertama.')
+on conflict (kategori, lower(btrim(frasa))) do update
+  set sumber = excluded.sumber,
+      tanggal_riset = excluded.tanggal_riset,
+      aktif = true,
+      catatan = excluded.catatan,
+      updated_at = now();
+
+-- Riset ketiga belas 16 Des 2026 17:52 WIB; variasi orang-pertama. 16 variasi kata kunci orang-pertama.
+insert into public.grow_up_research_keywords (kategori, frasa, sumber, tanggal_riset, aktif, catatan) values
+  ('riset_ketiga_belas','aku lagi cari kerja Solo butuh','daftar-pencari-kerja-sampingan.md',date '2026-12-16',true,'Riset ketiga belas 16 Des 2026 17:52 WIB; variasi orang-pertama.'),
+  ('riset_ketiga_belas','saya siap kerja apa saja Solo','daftar-pencari-kerja-sampingan.md',date '2026-12-16',true,'Riset ketiga belas 16 Des 2026 17:52 WIB; variasi orang-pertama.'),
+  ('riset_ketiga_belas','info part time dong Solo mahasiswa','daftar-pencari-kerja-sampingan.md',date '2026-12-16',true,'Riset ketiga belas 16 Des 2026 17:52 WIB; variasi orang-pertama.'),
+  ('riset_ketiga_belas','lagi nganggur butuh kerja Solo','daftar-pencari-kerja-sampingan.md',date '2026-12-16',true,'Riset ketiga belas 16 Des 2026 17:52 WIB; variasi orang-pertama.'),
+  ('riset_ketiga_belas','butuh kerjaan harian Semarang saya','daftar-pencari-kerja-sampingan.md',date '2026-12-16',true,'Riset ketiga belas 16 Des 2026 17:52 WIB; variasi orang-pertama.'),
+  ('riset_ketiga_belas','saya cari kerja Purwokerto butuh','daftar-pencari-kerja-sampingan.md',date '2026-12-16',true,'Riset ketiga belas 16 Des 2026 17:52 WIB; variasi orang-pertama.'),
+  ('riset_ketiga_belas','aku butuh part time Klaten','daftar-pencari-kerja-sampingan.md',date '2026-12-16',true,'Riset ketiga belas 16 Des 2026 17:52 WIB; variasi orang-pertama.'),
+  ('riset_ketiga_belas','siap berangkat kerja mess Jawa Tengah saya','daftar-pencari-kerja-sampingan.md',date '2026-12-16',true,'Riset ketiga belas 16 Des 2026 17:52 WIB; variasi orang-pertama.'),
+  ('riset_ketiga_belas','saya cari kerja Solo siap berangkat','daftar-pencari-kerja-sampingan.md',date '2026-12-16',true,'Riset ketiga belas 16 Des 2026 17:52 WIB; variasi orang-pertama.'),
+  ('riset_ketiga_belas','butuh kerjaan saya Solo Raya harian','daftar-pencari-kerja-sampingan.md',date '2026-12-16',true,'Riset ketiga belas 16 Des 2026 17:52 WIB; variasi orang-pertama.'),
+  ('riset_ketiga_belas','cari kerja tambahan sore malam Solo saya','daftar-pencari-kerja-sampingan.md',date '2026-12-16',true,'Riset ketiga belas 16 Des 2026 17:52 WIB; variasi orang-pertama.'),
+  ('riset_ketiga_belas','info loker dong saya cari kerja Sukoharjo','daftar-pencari-kerja-sampingan.md',date '2026-12-16',true,'Riset ketiga belas 16 Des 2026 17:52 WIB; variasi orang-pertama.'),
+  ('riset_ketiga_belas','saya cari kerja Tegal Pekalongan butuh','daftar-pencari-kerja-sampingan.md',date '2026-12-16',true,'Riset ketiga belas 16 Des 2026 17:52 WIB; variasi orang-pertama.'),
+  ('riset_ketiga_belas','aku butuh kerjaan Magelang Salatiga','daftar-pencari-kerja-sampingan.md',date '2026-12-16',true,'Riset ketiga belas 16 Des 2026 17:52 WIB; variasi orang-pertama.'),
+  ('riset_ketiga_belas','cari kerja harian Kudus Pati saya','daftar-pencari-kerja-sampingan.md',date '2026-12-16',true,'Riset ketiga belas 16 Des 2026 17:52 WIB; variasi orang-pertama.'),
+  ('riset_ketiga_belas','butuh part time Purwokerto saya cari','daftar-pencari-kerja-sampingan.md',date '2026-12-16',true,'Riset ketiga belas 16 Des 2026 17:52 WIB; variasi orang-pertama.')
 on conflict (kategori, lower(btrim(frasa))) do update
   set sumber = excluded.sumber,
       tanggal_riset = excluded.tanggal_riset,

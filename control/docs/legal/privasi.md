@@ -12,7 +12,10 @@ Kota/provinsi dan foto profil hanya bila kamu mengisinya.
 Data pesanan dan lisensi: produk yang dipilih, nominal, metode
 pembayaran, kode promo atau referral bila dipakai, bukti bayar yang
 kamu upload, status verifikasi, serta lisensi dan perangkat yang
-terhubung ke akunmu.
+memakai akunmu. Lisensi menempel pada Akun Kasol dan jumlah
+perangkat tidak dibatasi; perangkat yang memakai akun tetap dapat
+dicatat/dipantau untuk keamanan dan dukungan, bukan sebagai kuota
+atau batas jumlah perangkat.
 
 Data usaha yang kamu simpan di aplikasi mengikuti cara kerja
 aplikasinya: pada aplikasi offline, data transaksi tersimpan di
@@ -23,7 +26,8 @@ yang memang dirancang tersinkron tersimpan di server.
 ## Untuk apa data dipakai [SERAGAM + KHUSUS]
 
 Membuat dan mengamankan akun, memproses pesanan dan verifikasi
-pembayaran, menerbitkan dan memeriksa lisensi, menghitung fee
+pembayaran, menerbitkan dan memeriksa lisensi, memantau perangkat
+yang memakai akun untuk keamanan dan dukungan, menghitung fee
 referral, mencegah penyalahgunaan, dan menghubungimu soal akun,
 pesanan, atau layananmu.
 

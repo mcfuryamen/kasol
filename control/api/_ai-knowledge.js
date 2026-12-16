@@ -98,7 +98,8 @@ export function formatCatalogKnowledge(products, { includeHidden = false, maxCha
     const harga = catalogField(p.price_label, 80) || catalogField(p.price_status_label, 120);
     const parts = [
       `Nama: ${catalogField(p.name, 120)}`,
-      catalogField(p.app_type, 60) ? `Jenis: ${catalogField(p.app_type, 60)}` : '',
+      catalogField(p.jenis_produk, 40) ? `Jenis produk: ${catalogField(p.jenis_produk, 40)}` : '',
+      catalogField(p.app_type, 60) ? `Kode katalog: ${catalogField(p.app_type, 60)}` : '',
       dijual
         ? 'Status: dijual (Tayang, Tampil di katalog, Aktif)'
         : `Status: belum dijual (status=${catalogField(p.status, 40) || 'tidak tercantum'}, tampil=${p.visible === true ? 'ya' : 'tidak'}, aktif=${p.active === true ? 'ya' : 'tidak'})`,
@@ -113,7 +114,7 @@ export function formatCatalogKnowledge(products, { includeHidden = false, maxCha
 }
 
 export const CATALOG_SELECT =
-  'name,app_type,tagline,description,price_label,price_before_label,price_status_label,features,status,visible,active,order_index';
+  'name,app_type,jenis_produk,tagline,description,price_label,price_before_label,price_status_label,features,status,visible,active,order_index';
 
 /** Muat katalog Supabase segar server-side. Gagal/kosong -> []. */
 export async function loadCatalogProducts(supabaseUrl, serviceKey, { includeHidden = false } = {}) {

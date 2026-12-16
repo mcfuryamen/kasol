@@ -125,7 +125,7 @@ CRUD untuk aplikasi di shop:
 
 ### 4. Lisensi (Generate & Verify)
 
-Modul untuk penerbitan lisensi device-bound:
+Modul untuk penerbitan lisensi yang menempel Akun Kasol; perangkat pemakai tetap dicatat/dipantau, tetapi jumlahnya tidak dibatasi:
 - **Product Registry**: Daftar produk dengan prefix & salt (grid responsif 3-tier)
 - **Generate Serial**: Pilih produk + Device Code + Expiry → Serial HMAC-SHA256 (auto-format device code)
 - **Verify Serial**: Pilih produk + Serial + Device Code (opsional) → validasi HMAC + device match
@@ -134,7 +134,7 @@ Modul untuk penerbitan lisensi device-bound:
 
 > **Arah: generate + validasi via Supabase** (Lapisan Meta/CRM) — memungkinkan
 > revoke/reset lisensi terpusat. **Sudah jalan:** control/ terhubung Supabase
-> (Fase 2 selesai) + binding perangkat kini server-side via akun (app_my_license,
+> (Fase 2 selesai) + lisensi server-side menempel akun (app_my_license,
 > F1 2026-11-11). Detail: 04-license-system.md & ../CLOUD-ROADMAP.md.
 
 ### 5. Pengaturan
@@ -184,7 +184,7 @@ Form untuk mengontrol konten shop + backup:
 | **Auth** | ⏸️ Password hardcoded `admin123` — **DI-SKIP sementara** (keputusan 2026-08-10). Agent jangan ubah sampai pemilik beresin (auth Supabase + RLS). JWT secret sudah di env hermes. |
 | **Data** | localStorage (local only) | Supabase (cloud, encrypted) |
 | **Multi-user** | Single user | RLS policies (owner write, team read) |
-| **Lisensi** | HMAC-SHA256 + device-bound | Sama, tapi validasi via cloud |
+| **Lisensi** | HMAC-SHA256, menempel Akun Kasol; perangkat terpantau tanpa batas jumlah | Validasi via cloud |
 
 > ⚠️ **Peringatan:** Password saat ini hardcoded di source code. Untuk produksi,
 > ganti dengan sistem autentikasi yang lebih kuat.

@@ -53,7 +53,7 @@ async function fetchProductsFromSupabase() {
   // THROW saat gagal: pemanggil mempertahankan katalog live lama dan
   // menandai error — mengembalikan [] pernah tampil seperti katalog kosong
   // dan KPI revenue Rp0.
-  const res = await supabaseFetch('/rest/v1/products?select=id,kode_produk,app_type,icon,color,image_url,name,description,price_label,price_before_label,order_index,visible,active,status,store_url,vercel_url,tx_quota,max_users,tutorials,gate&order=order_index.asc&kode_produk=not.is.null');
+  const res = await supabaseFetch('/rest/v1/products?select=id,kode_produk,app_type,icon,color,image_url,name,description,features,price_label,price_before_label,order_index,visible,active,status,store_url,vercel_url,tx_quota,max_users,tutorials,gate&order=order_index.asc&kode_produk=not.is.null');
   if (!res.ok || !Array.isArray(res.data)) {
     throw new Error('Gagal memuat katalog produk (HTTP ' + res.status + ')');
   }
@@ -72,6 +72,9 @@ async function fetchProductsFromSupabase() {
       imageUrl: p.image_url || '',
       name: p.name,
       desc: p.description || '',
+      // Fitur katalog (products.features) diedit di Control desain;
+      // editor legacy hanya mempertahankannya saat Simpan.
+      features: Array.isArray(p.features) ? p.features : [],
       // price_label kosong/0 = harga belum ditetapkan (null), bukan Rp0 gratis.
       price: parseCatalogPrice(String(p.price_label || '').replace(/\D/g, '')),
       priceBefore: parseCatalogPrice(String(p.price_before_label || '').replace(/\D/g, '')),
@@ -178,7 +181,7 @@ function ideProductApp() {
     desc: 'Web Ide Bisnis KasirSolo — katalog blueprint ide bisnis end-to-end, belajar di web, bundle aplikasi Kasol.',
     price: null, priceBefore: null, category: 'bisnis', hot: false,
     orderIndex: (STATE.catalog || []).length, visible: false,
-    status: 'development', storeUrl: '', vercelUrl: '', txQuota: null,
+    status: 'development', storeUrl: '', vercelUrl: '', txQuota: null, features: [],
     maxUsers: null, tutorials: [], gate: null,
     isIdeProduct: true, ideSynthetic: true
   };
@@ -786,7 +789,9 @@ window.saveCatalogApp = async function(idx = null) {
     description: desc,
     price_label: price ? `Rp ${price.toLocaleString('id-ID')}` : null,
     price_before_label: price && priceBefore > price ? `Rp ${priceBefore.toLocaleString('id-ID')}` : null,
-    features: [],
+    // Fitur katalog diedit di Control desain; editor legacy ini tidak
+    // mengeditnya, jadi nilai tersimpan dipertahankan (produk baru = []).
+    features: Array.isArray(existing?.features) ? existing.features : [],
     icon: icon,
     // Warna/gambar thumbnail dipertahankan dari data tersimpan;
     // editor legacy ini tidak mengeditnya (Control desain yang mengedit).
@@ -1809,7 +1814,8 @@ window.saveIdeProduct = async function () {
     name,
     tagline: `${name} - Sistem Terbaik`,
     description: desc,
-    features: [],
+    // Fitur katalog diedit di Control desain; dipertahankan apa adanya.
+    features: Array.isArray(app.features) ? app.features : [],
     icon: app.icon || '💡',
     color: app.color || '#F5821F',
     image_url: app.imageUrl || null,

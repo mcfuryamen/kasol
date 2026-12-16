@@ -68,7 +68,11 @@ const ALLOWED_REST_TABLES = new Set([
   'grow_up_research_keywords',
   // Penanda sudah dibalas pencari kerja Grow Up — baca + upsert status
   // lewat proxy admin (guard di bawah, tanpa DELETE). Parity berkas lain.
-  'grow_up_job_seeker_status'
+  'grow_up_job_seeker_status',
+  // Kejadian pembagian produk/blueprint — menu Pembagian hanya
+  // membaca (read-only di bawah). Migrasi:
+  // docs/product-share-events.migration.sql. Parity server.js.
+  'product_share_events'
 ]);
 const ALLOWED_FUNCTIONS = new Set([
   'activate-license',
@@ -85,12 +89,15 @@ const ALLOWED_FUNCTIONS = new Set([
 // portal / referral_resolve_pending warisan skema lama). SECURITY DEFINER svc-only.
 const ALLOWED_RPCS = new Set([
   'license_claim_identity', 'license_activate_device',
-  'partner_approve', 'partner_issue_token', 'referral_resolve_pending'
+  'partner_approve', 'partner_issue_token', 'referral_resolve_pending',
+  // Ringkasan analitik perilaku Ide Bisnis (kontrak Astro): baca
+  // saja, guard RPC service_role/admin. Parity server.js.
+  'ide_bisnis_analytics_summary'
 ]);
 
 import { checkAdminGate } from './_gate.js';
 import { buktiObjectPath, buktiPathForUnit, buktiPathForIdeOrder } from './_receipt-path.js';
-import { askAssistant } from './_ai-core.js';
+import { askAssistant, loadAssistantConfig, ASSISTANT_CONFIGS } from './_ai-core.js';
 import { maskBankInfo, mergeBankInfo, mergeQrisInfo, validateQrisUpload } from './_payment-settings.js';
 
 /* ── Bukti pembayaran: jalur & kepemilikan unit ──────────────────────────────
@@ -565,20 +572,36 @@ export default async function handler(req, res) {
     const svc = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABASE_SERVICE_KEY || '';
     if (!baseUrl || !svc) return res.status(500).json({ error: 'server_not_configured' });
     try {
+      /* assistant:'mitra' / 'ide_bisnis' = uji chat Asisten Mitra /
+         Asisten Ide Bisnis dari menu Agent AI, config persona+
+         pengetahuan TERPISAH per asisten (settings.mitra_assistant_config
+         / settings.ide_bisnis_assistant_config). Persona/pengetahuan
+         draf editor boleh dikirim untuk diuji sebelum disimpan,
+         selain itu dibaca dari Supabase config asisten itu sendiri. */
+      const assistantKind = body.assistant === 'mitra' ? 'mitra'
+        : body.assistant === 'ide_bisnis' ? 'ide_bisnis' : null;
       let persona = '';
-      try {
-        const r = await fetch(`${baseUrl}/rest/v1/settings?key=eq.agent_config&select=value&limit=1`, {
-          headers: { apikey: svc, Authorization: `Bearer ${svc}` },
-          signal: AbortSignal.timeout(10000),
-        });
-        if (r.ok) {
-          const rows = await r.json().catch(() => []);
-          let v = rows?.[0]?.value;
-          if (typeof v === 'string') { try { v = JSON.parse(v); } catch { v = null; } }
-          persona = String(v?.persona || '');
-        }
-      } catch { /* persona opsional */ }
-      const out = await askAssistant({ supabaseUrl: baseUrl, serviceKey: svc, question: body.question, persona });
+      let knowledge = '';
+      if (assistantKind) {
+        const cfg = await loadAssistantConfig(baseUrl, svc, assistantKind);
+        const limits = ASSISTANT_CONFIGS[assistantKind];
+        persona = typeof body.persona === 'string' ? body.persona.trim().slice(0, limits.personaMaxChars) : cfg.persona;
+        knowledge = typeof body.knowledge === 'string' ? body.knowledge.trim().slice(0, limits.knowledgeMaxChars) : cfg.knowledge;
+      } else {
+        try {
+          const r = await fetch(`${baseUrl}/rest/v1/settings?key=eq.agent_config&select=value&limit=1`, {
+            headers: { apikey: svc, Authorization: `Bearer ${svc}` },
+            signal: AbortSignal.timeout(10000),
+          });
+          if (r.ok) {
+            const rows = await r.json().catch(() => []);
+            let v = rows?.[0]?.value;
+            if (typeof v === 'string') { try { v = JSON.parse(v); } catch { v = null; } }
+            persona = String(v?.persona || '');
+          }
+        } catch { /* persona opsional */ }
+      }
+      const out = await askAssistant({ supabaseUrl: baseUrl, serviceKey: svc, question: body.question, context: body.context, persona, knowledge, assistant: assistantKind ?? undefined });
       return res.status(200).json(out.ok
         ? { ok: true, answer: out.answer, provider: out.provider, model: out.model, ms: out.ms, usage: out.usage ?? null }
         : { ok: false, error: out.error || 'ai_chat_failed', detail: out.message || '', ms: out.ms ?? null });
@@ -614,7 +637,7 @@ export default async function handler(req, res) {
       return res.status(403).json({ error: 'forbidden_method', method: m });
     }
     // Tabel/view yang di UI hanya dibaca — tulis ditolak di proxy.
-    const READ_ONLY = new Set(['masjid_sites', 'masjid_website', 'crm_contacts', 'code_redemptions', 'payout_requests', 'grow_up_research_keywords']);
+    const READ_ONLY = new Set(['masjid_sites', 'masjid_website', 'crm_contacts', 'code_redemptions', 'payout_requests', 'grow_up_research_keywords', 'product_share_events']);
     if (READ_ONLY.has(table) && !['GET', 'HEAD'].includes(m)) {
       return res.status(403).json({ error: 'read_only_table', table });
     }

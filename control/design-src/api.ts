@@ -32,11 +32,22 @@ import {
   revisionBaseSlug,
   syncCatalogEntries,
   withBlueprintCategory,
+  withBlueprintFeatured,
   withBlueprintEstimate,
   type BlueprintEstimate,
   withBlueprintImage,
   withBlueprintStartTime,
 } from "./blueprint-sync";
+import {
+  CLOUDINARY_PROJECT_FOLDERS,
+  cloudinaryProjectFolder,
+  uploadCloudinary,
+  type CloudinaryFolder,
+  type CloudinaryProject,
+  type CloudinaryStatus,
+  type CloudinaryUploadOptions,
+  type CloudinaryUploadResult,
+} from "./cloudinary";
 
 export type Row = Record<string, unknown>;
 
@@ -155,18 +166,20 @@ const getRows = async (path: string): Promise<Row[]> => {
 };
 
 /* ---------- bootstrap ---------- */
-const TABLES: { name: string; label: string; select: string; limit: number; fallbackSelect?: string }[] = [
+const TABLES: { name: string; label: string; select: string; limit: number; order?: string; fallbackSelect?: string }[] = [
   /* Gambar produk kanonis: products.image_url (text, nullable),
      dibaca bersama icon + color sebagai kontrak thumbnail satu
-     sumber (kartu katalog Control & mitra). fallbackSelect tanpa
-     image_url dipakai bila lingkungan belum menjalankan migrasi
-     docs/produk-gambar-thumbnail.migration.sql, supaya katalog
-     tidak kosong hanya karena kolomnya belum ada. */
-  { name: "products", label: "Produk", limit: 200, select: "id,app_type,name,tagline,description,price_label,price_before_label,price_status_label,features,tutorials,icon,color,image_url,order_index,visible,status,kode_produk,tx_quota,store_url,vercel_url,active,max_devices,max_users,gate,created_at,updated_at", fallbackSelect: "id,app_type,name,tagline,description,price_label,price_before_label,features,tutorials,icon,color,order_index,visible,status,kode_produk,tx_quota,store_url,vercel_url,active,max_devices,max_users,gate,created_at,updated_at" },
+     sumber (kartu katalog Control & mitra). Template kartu dibaca
+     dari products.card_template (standar/etalase) dan jenisnya dari
+     products.jenis_produk (aplikasi/hardware/layanan) apa adanya.
+     fallbackSelect tanpa kolom-kolom baru dipakai bila lingkungan
+     belum menjalankan migrasinya, supaya katalog tidak kosong
+     hanya karena kolomnya belum ada. */
+  { name: "products", label: "Produk", limit: 200, select: "id,app_type,name,tagline,description,price_label,price_before_label,price_status_label,features,tutorials,icon,color,image_url,card_template,jenis_produk,order_index,visible,status,kode_produk,tx_quota,store_url,vercel_url,active,max_users,gate,created_at,updated_at", fallbackSelect: "id,app_type,name,tagline,description,price_label,price_before_label,features,tutorials,icon,color,order_index,visible,status,kode_produk,tx_quota,store_url,vercel_url,active,max_users,gate,created_at,updated_at" },
   { name: "clients", label: "Klien", limit: 500, select: "id,app_type,nama_usaha,nama_pemilik,no_whatsapp,provinsi,kabkota,kecamatan,desa,alamat_detail,first_seen,last_seen,created_at,license_status,license_expires_at,lead_source,status,source,email,notes,verified_at,activated_at,device_type,os,tx_month,tx_used,global_identity_id,purchase_discount,price_paid,referred_by_code,device_code,unit_id,bukti_url,nama_pembayar" },
   { name: "crm_contacts", label: "Kontak klien & mitra", limit: 500, select: "identity_key,nama,wa,kota,provinsi,kinds,client_id,partner_id,status_klien,status_mitra,tier_mitra,kode_referral,app_type,app_types,nilai_klien,last_seen,global_identity_id" },
   { name: "global_identities", label: "Akun Kasol", limit: 500, select: "id,phone_e164,display_name,avatar_url,status,created_at" },
-  { name: "licenses", label: "Lisensi", limit: 500, select: "id,global_identity_id,product_id,app_type,outlet_ref,source_client_id,plan,max_devices,status,expires_at,tx_month,tx_used,transfer_count,created_at" },
+  { name: "licenses", label: "Lisensi", limit: 500, select: "id,global_identity_id,product_id,app_type,outlet_ref,source_client_id,plan,status,expires_at,tx_month,tx_used,transfer_count,created_at" },
   { name: "license_devices", label: "Perangkat lisensi", limit: 500, select: "id,license_id,device_code,device_label,status,activated_at,last_seen" },
   { name: "app_memberships", label: "Peran aplikasi", limit: 500, select: "id,global_identity_id,app_key,role,outlet_ref,status,expires_at,created_at" },
   { name: "license_codes", label: "Kode lisensi/diskon", limit: 500, select: "id,kind,app_type,discount_type,discount_value,max_discount,min_purchase,discount_max_uses,discount_used_count,grant_plan,redeem_max_uses,redeem_used_count,status,expires_at,notes,price_paid,created_at" },
@@ -181,6 +194,11 @@ const TABLES: { name: string; label: string; select: string; limit: number; fall
   { name: "masjid_sites", label: "Situs masjid", limit: 200, select: "id,outlet_ref,slug,nama,status,created_at,updated_at" },
   { name: "ide_bisnis_orders", label: "Pesanan Ide Bisnis", limit: 200, select: "id,created_at,updated_at,global_identity_id,buyer_name,buyer_wa,blueprint_key,blueprint_slug,package_key,bundle_app,amount,payment_method,referral_code,note,status,proof_path,proof_uploaded_at,verified_at,promo_code,promo_discount,amount_before_discount,referral_fee,referral_tier_pct,referral_sale_no,referral_ready_at,referral_paid_at" },
   { name: "product_requests", label: "Request katalog mitra", limit: 500, select: "id,jenis,nama_kebutuhan,cerita,nama,whatsapp,anggaran,kode_referral,status,created_at,updated_at" },
+  /* Pemantauan pembagian produk/blueprint: satu sumber kejadian
+     Supabase untuk semua aplikasi. Aplikasi pencatat menulis lewat
+     RPC record_product_share; Control hanya membaca lewat proxy
+     admin. Kontrak: docs/18-pemantauan-pembagian.md. */
+  { name: "product_share_events", label: "Pembagian produk & blueprint", limit: 5000, order: "created_at.desc", select: "id,event_id,item_type,item_slug,item_name,sharer_gid,sharer_name,referral_code,channel,device_type,os_name,browser_name,source_app,created_at" },
   { name: "ide_bisnis_promos", label: "Promo Ide Bisnis", limit: 200, select: "id,code,description,discount_type,discount_value,max_discount,min_amount,starts_at,ends_at,quota,per_account_limit,used_count,active,blueprint_keys,package_keys,created_at,updated_at" },
   { name: "ide_bisnis_cms_documents", label: "CMS blueprint", limit: 100, select: "id,slug,title,status,meta,created_at,updated_at" },
   { name: "agent_tasks", label: "Tugas Agent AI", limit: 200, select: "id,agent,tipe,status,priority,attempts,max_attempts,last_error,claimed_at,finished_at,created_at,updated_at" },
@@ -487,16 +505,16 @@ async function controlBootstrap(): Promise<Bootstrap> {
         let rowsIn: Row[];
         try {
           rowsIn = await getRows(
-            `/rest/v1/${t.name}?select=${encodeURIComponent(t.select)}&limit=${t.limit}`,
+            `/rest/v1/${t.name}?select=${encodeURIComponent(t.select)}${t.order ? `&order=${encodeURIComponent(t.order)}` : ""}&limit=${t.limit}`,
           );
         } catch (e) {
           /* Kolom baru belum ada di lingkungan ini (mis. image_url
              sebelum migrasi): baca ulang tanpa kolom itu. Error
              lain tetap dilempar apa adanya. */
           const msg = e instanceof Error ? e.message : "";
-          if (!t.fallbackSelect || !/image_url|price_status_label|column|schema cache/i.test(msg)) throw e;
+          if (!t.fallbackSelect || !/image_url|price_status_label|card_template|jenis_produk|column|schema cache/i.test(msg)) throw e;
           rowsIn = await getRows(
-            `/rest/v1/${t.name}?select=${encodeURIComponent(t.fallbackSelect)}&limit=${t.limit}`,
+            `/rest/v1/${t.name}?select=${encodeURIComponent(t.fallbackSelect)}${t.order ? `&order=${encodeURIComponent(t.order)}` : ""}&limit=${t.limit}`,
           );
         }
         data[t.name] = normalize(t.name, rowsIn);
@@ -571,6 +589,10 @@ const DELETE_ENTITIES = new Set([
 
 const DROP_KEYS = new Set([
   "_crud_origin", "_crud_updated_at", "created_at", "updated_at",
+  // Lisensi menempel Akun Kasol dan jumlah perangkat tidak dibatasi.
+  // Kolom warisan ini tidak pernah dikirim lagi; perangkat tetap
+  // dicatat/dipantau lewat license_devices.
+  "max_devices",
   "current_serial_masked", "license_serial_masked", "code_masked",
   "has_proof", "proof_path", "bukti_url",
   "nama", "jabatan", "peran", "no_whatsapp", "tanggal_mulai", "catatan",
@@ -620,9 +642,48 @@ function cleanData(entity: string, input: Row): Row {
     if (out.status === "ditindaklanjuti") out.status = "dibalas";
     delete out.email;
   }
-  if (entity === "hardware" && "price" in input) {
-    const price = Number(input.price);
-    out.price = Number.isFinite(price) && price > 0 ? price : null;
+  if (entity === "hardware") {
+    /* Bentuk site_content.hardware persis yang dibaca Company:
+       id angka, category ANDROID/PC/PERIPHERALS, price angka,
+       image/gallery URL, desc/review/specs/inBox/weight/
+       dimensions/tag. Field tak dikenal dipertahankan apa adanya. */
+    if ("price" in input) {
+      const price = Number(input.price);
+      out.price = Number.isFinite(price) && price > 0 ? price : null;
+    }
+    if ("category" in input) {
+      const category = String(input.category ?? "").trim().toUpperCase();
+      if (category && !["ANDROID", "PC", "PERIPHERALS"].includes(category)) {
+        throw new Error("Kategori hardware pilih salah satu: POS Android, Desktop PC, Aksesoris.");
+      }
+      out.category = category || "PERIPHERALS";
+    }
+    const urlFoto = (value: unknown, label: string): string => {
+      const url = String(value ?? "").trim();
+      if (!url) return "";
+      let parsed: URL;
+      try { parsed = new URL(url); } catch {
+        throw new Error(`${label} harus alamat foto https yang valid.`);
+      }
+      if (parsed.protocol !== "https:" && parsed.protocol !== "http:") {
+        throw new Error(`${label} harus alamat foto https yang valid.`);
+      }
+      return url;
+    };
+    if ("image" in input) out.image = urlFoto(input.image, "Foto utama hardware");
+    if ("gallery" in input) {
+      const items = Array.isArray(input.gallery) ? input.gallery : [];
+      out.gallery = [...new Set(items.map((x) => urlFoto(x, "Foto galeri hardware")).filter(Boolean))];
+    }
+    for (const key of ["name", "desc", "review", "weight", "dimensions", "tag"]) {
+      if (key in input) out[key] = String(input[key] ?? "").trim();
+    }
+    for (const key of ["specs", "inBox"]) {
+      if (key in input) {
+        out[key] = (Array.isArray(input[key]) ? input[key] : [])
+          .map((x) => String(x ?? "").trim()).filter(Boolean);
+      }
+    }
   }
   if (entity === "product") {
     /* Harga kosong/0 = harga katalog belum ditetapkan, bukan
@@ -647,6 +708,29 @@ function cleanData(entity: string, input: Row): Row {
       const label = String(input.price_status_label ?? "").trim();
       if (label.length > 120) throw new Error("Status harga cukup 120 karakter.");
       out.price_status_label = label || null;
+    }
+    /* Template kartu katalog (products.card_template): pilihan
+       yang tersedia hanya standar dan etalase. Kosong mengikuti
+       default database standar; nilai lain ditolak agar tampilan
+       etalase tidak menerima template yang tidak dikenal. */
+    if ("card_template" in input) {
+      const template = String(input.card_template ?? "").trim().toLowerCase();
+      if (template && template !== "standar" && template !== "etalase") {
+        throw new Error("Template kartu pilih salah satu: Standar, Etalase.");
+      }
+      out.card_template = template || "standar";
+    }
+    /* Jenis produk katalog (products.jenis_produk): satu tabel
+       products untuk aplikasi, hardware, dan layanan/jasa yang
+       tampil di katalog mitra. Kosong mengikuti default database
+       aplikasi; nilai lain ditolak agar pengelompokan katalog
+       tidak menerima jenis yang tidak dikenal. */
+    if ("jenis_produk" in input) {
+      const jenis = String(input.jenis_produk ?? "").trim().toLowerCase();
+      if (jenis && !["aplikasi", "hardware", "layanan"].includes(jenis)) {
+        throw new Error("Jenis produk pilih salah satu: Aplikasi, Hardware, Layanan.");
+      }
+      out.jenis_produk = jenis || "aplikasi";
     }
     /* Kontrak thumbnail satu sumber: image_url + icon + color.
        Gambar diisi lewat URL http/https saja (bukan upload);
@@ -736,7 +820,16 @@ async function saveSiteArray(key: string, externalId: string, item: Row | null):
   if (item === null) {
     next = current.filter((_, i) => i !== idx);
   } else if (idx >= 0) {
-    next = current.map((r, i) => (i === idx ? { ...r, ...item, id: externalId } : r));
+    /* Id lama dipertahankan apa adanya: id hardware di database
+       angka dan Company mencocokkan kartu/modal dari angka itu,
+       jadi jangan diubah jadi string saat simpan. */
+    next = current.map((r, i) => (i === idx ? { ...r, ...item, id: r.id ?? externalId } : r));
+  } else if (key === "hardware") {
+    const maxId = current.reduce((max, r) => {
+      const value = Number(r.id);
+      return Number.isFinite(value) && value > max ? value : max;
+    }, 0);
+    next = [...current, { ...item, id: maxId + 1 }];
   } else {
     next = [...current, { ...item, id: externalId }];
   }
@@ -1004,26 +1097,385 @@ async function saveSettingValue(key: string, value: unknown): Promise<{ ok: true
   const existing = await getRows(
     `/rest/v1/settings?select=key&key=eq.${encodeURIComponent(key)}&limit=1`,
   );
-  if (existing.length) {
-    await rest("PATCH", `/rest/v1/settings?key=eq.${encodeURIComponent(key)}`, { value });
-  } else {
-    await rest("POST", "/rest/v1/settings", [{ key, value }], {
-      Prefer: "return=representation",
-    });
+  const out = existing.length
+    ? await rest("PATCH", `/rest/v1/settings?key=eq.${encodeURIComponent(key)}`, { value }, {
+        Prefer: "return=representation",
+      })
+    : await rest("POST", "/rest/v1/settings", [{ key, value }], {
+        Prefer: "return=representation",
+      });
+  const savedRow = Array.isArray(out) ? (out[0] as Row | undefined) : undefined;
+  if (!savedRow || String(savedRow.key ?? "") !== key) {
+    throw new Error("Pengaturan belum terkonfirmasi tersimpan. Muat ulang data untuk memeriksa isi terakhirnya.");
   }
   return { ok: true as const };
 }
 
-/* Unggah gambar QRIS merchant lewat proxy yang sama dengan Control
-   lama (bucket qris, nama merchant-qris.*), lalu simpan URL publiknya
-   ke settings.qris_url. Cache-buster supaya gambar baru langsung
-   tampil walau nama berkasnya sama. */
+/* Simpan satu baris site_content (mis. visiMisi Company) utuh;
+   baris belum ada dibuat, sudah ada diperbarui, balikan diverifikasi. */
+async function saveSiteContentValue(key: string, value: unknown): Promise<{ ok: true }> {
+  const existing = await getRows(
+    `/rest/v1/site_content?select=key&key=eq.${encodeURIComponent(key)}&limit=1`,
+  );
+  const out = existing.length
+    ? await rest("PATCH", `/rest/v1/site_content?key=eq.${encodeURIComponent(key)}`, { value }, {
+        Prefer: "return=representation",
+      })
+    : await rest("POST", "/rest/v1/site_content", [{ key, value }], {
+        Prefer: "return=representation",
+      });
+  const savedRow = Array.isArray(out) ? (out[0] as Row | undefined) : undefined;
+  if (!savedRow || String(savedRow.key ?? "") !== key) {
+    throw new Error("Konten belum terkonfirmasi tersimpan. Muat ulang data untuk memeriksa isi terakhirnya.");
+  }
+  return { ok: true as const };
+}
+
+/* ---------- Cloudinary (gambar publik; docs/17-cloudinary.md) ----------
+   Status + tanda tangan dari server sendiri (/api/cloudinary-sign,
+   ter-gate sesi admin); secret tidak pernah ke browser. Env masih
+   kosong = belum siap, pemanggil memakai jalur lama apa adanya. */
+async function cloudinaryStatus(): Promise<CloudinaryStatus> {
+  await refreshToken();
+  const call = () => fetch("/api/cloudinary-sign", {
+    method: "GET",
+    credentials: "same-origin",
+    cache: "no-store",
+    headers: { "x-session-key": token },
+  });
+  let r = await call();
+  if (r.status === 401) {
+    await refreshToken(true);
+    r = await call();
+    if (r.status === 401) throw new AuthRequiredError();
+  }
+  const body = (await r.json().catch(() => null)) as Row | null;
+  if (!r.ok || !body) throw new Error("Status Cloudinary belum bisa dibaca.");
+  return {
+    ok: body.ok === true,
+    ready: body.ready === true,
+    signedReady: body.signedReady === true,
+    unsignedReady: body.unsignedReady === true,
+    missing: Array.isArray(body.missing) ? body.missing.map(String) : [],
+    cloudName: String(body.cloudName ?? ""),
+    uploadPreset: String(body.uploadPreset ?? ""),
+    folderBase: String(body.folderBase ?? "control"),
+    projectFolder: String(body.projectFolder ?? body.folderBase ?? "control"),
+    projectFolders: Array.isArray(body.projectFolders)
+      ? body.projectFolders.map(String)
+      : [...CLOUDINARY_PROJECT_FOLDERS],
+  };
+}
+
+/** Unggah lewat Cloudinary (signed dulu, gagal coba unsigned).
+ *  Mengembalikan null bila Cloudinary belum diatur di server —
+ *  pemanggil lanjut jalur lama. Gagal unggah saat sudah diatur
+ *  diteruskan sebagai error, tidak diam-diam pindah jalur. */
+/* Cloud name + preset unsigned bukan rahasia (docs/17-cloudinary.md);
+   bawaan ini sama dengan server (_cloudinary-core.js) agar unggah gambar
+   publik tetap jalan sebelum env server diisi. */
+const CLOUDINARY_DEFAULT_CLOUD_NAME = "khljyz4o";
+const CLOUDINARY_DEFAULT_UPLOAD_PRESET = "kasol-unsigned";
+
+async function uploadViaCloudinaryResult(
+  file: File,
+  folder: CloudinaryFolder,
+  options: CloudinaryUploadOptions = {},
+): Promise<CloudinaryUploadResult | null> {
+  const status = await cloudinaryStatus();
+  await refreshToken();
+  return uploadCloudinary(
+    {
+      cloudName: status.cloudName || CLOUDINARY_DEFAULT_CLOUD_NAME,
+      uploadPreset: status.uploadPreset || CLOUDINARY_DEFAULT_UPLOAD_PRESET,
+      signEndpoint: "/api/cloudinary-sign",
+      headers: { "x-session-key": token },
+      folderBase: status.folderBase,
+      signedReady: status.signedReady,
+    },
+    file,
+    folder,
+    options,
+  );
+}
+
+async function uploadViaCloudinary(
+  file: File,
+  folder: CloudinaryFolder,
+  options: CloudinaryUploadOptions = {},
+): Promise<string | null> {
+  const result = await uploadViaCloudinaryResult(file, folder, options);
+  return result?.secureUrl ?? null;
+}
+
+/** Tes unggah dari kartu Pengaturan: membuktikan jalur Cloudinary
+ *  jalan tanpa menyimpan URL ke pengaturan mana pun. Folder tujuan
+ *  <proyek>/tes; proyek dipilih pemilik di kartu (bawaan control). */
+async function testCloudinaryUpload(
+  file: File,
+  project: string = "control",
+): Promise<{ ok: true; url: string; folder: string }> {
+  if (!(CLOUDINARY_PROJECT_FOLDERS as readonly string[]).includes(project)) {
+    throw new Error("Folder proyek tes unggah tidak dikenal.");
+  }
+  const folder = cloudinaryProjectFolder(project as CloudinaryProject, "tes");
+  const url = await uploadViaCloudinary(file, folder);
+  if (!url) throw new Error("Tes unggah belum berhasil. Coba lagi sebentar lagi.");
+  return { ok: true as const, url, folder };
+}
+
+/** Logo perusahaan lewat Cloudinary (control/logo); null = belum diatur, pakai jalur lama. */
+async function uploadLogoImage(file: File): Promise<string | null> {
+  return uploadViaCloudinary(file, cloudinaryProjectFolder("control", "logo"));
+}
+
+const OWNER_PHOTO_SLUG = "foto-owner-kasir-solo";
+const OWNER_PHOTO_FOLDER = cloudinaryProjectFolder("company", "avatar");
+
+/**
+ * Siapkan foto sebelum upload sesuai aturan SEO Cloudinary: nama
+ * berkas deskriptif, WebP ringan, EXIF dibuang oleh canvas. Aspek
+ * asli dipertahankan; pemotongan tampil dilakukan object-fit.
+ */
+async function prepareSeoWebp(
+  file: File,
+  opts: { slug: string; label: string; widths: number[]; maxHeightRatio: number; targetBytes: number },
+): Promise<File> {
+  if (!/^image\/(?:png|jpe?g|webp)$/i.test(file.type)) {
+    throw new Error(`${opts.label} harus PNG, JPG, atau WebP.`);
+  }
+  if (file.size > 10 * 1024 * 1024) {
+    throw new Error(`${opts.label} terlalu besar. Pilih foto maksimal 10 MB.`);
+  }
+  const objectUrl = URL.createObjectURL(file);
+  try {
+    const image = await new Promise<HTMLImageElement>((resolve, reject) => {
+      const img = new Image();
+      img.onload = () => resolve(img);
+      img.onerror = () => reject(new Error(`${opts.label} belum bisa dibaca.`));
+      img.src = objectUrl;
+    });
+    if (!image.naturalWidth || !image.naturalHeight) {
+      throw new Error(`${opts.label} belum bisa dibaca.`);
+    }
+    let smallest: Blob | null = null;
+    for (const maxWidth of opts.widths) {
+      const scale = Math.min(
+        1,
+        maxWidth / image.naturalWidth,
+        (maxWidth * opts.maxHeightRatio) / image.naturalHeight,
+      );
+      const width = Math.max(1, Math.round(image.naturalWidth * scale));
+      const height = Math.max(1, Math.round(image.naturalHeight * scale));
+      const canvas = document.createElement("canvas");
+      canvas.width = width;
+      canvas.height = height;
+      const context = canvas.getContext("2d");
+      if (!context) throw new Error(`${opts.label} belum bisa disiapkan.`);
+      context.drawImage(image, 0, 0, width, height);
+      for (const quality of [0.86, 0.78, 0.7, 0.62]) {
+        const blob = await new Promise<Blob | null>((resolve) => {
+          canvas.toBlob(resolve, "image/webp", quality);
+        });
+        if (!blob || blob.type !== "image/webp") continue;
+        if (!smallest || blob.size < smallest.size) smallest = blob;
+        if (blob.size <= opts.targetBytes) {
+          return new File([blob], `${opts.slug}.webp`, {
+            type: "image/webp",
+            lastModified: Date.now(),
+          });
+        }
+      }
+    }
+    if (!smallest) throw new Error(`${opts.label} belum bisa disiapkan sebagai WebP ringan.`);
+    return new File([smallest], `${opts.slug}.webp`, {
+      type: "image/webp",
+      lastModified: Date.now(),
+    });
+  } finally {
+    URL.revokeObjectURL(objectUrl);
+  }
+}
+
+/**
+ * Foto owner untuk halaman Tentang Company. URL publik + alt/judul +
+ * public_id disimpan satu sumber di settings.owner_photo; Company
+ * membaca field url. Tidak ada jalur data URL: foto publik memang
+ * harus berupa URL publik Cloudinary company/avatar.
+ */
+async function uploadOwnerPhoto(
+  file: File,
+  companyName: string,
+): Promise<{ ok: true; url: string; alt: string; title: string; public_id: string }> {
+  const name = companyName.trim() || "PT Mesin Kasir Solo";
+  const alt = `Foto owner ${name}`;
+  const title = `Owner ${name}`;
+  // Slug SEO + penanda unik per unggahan: jalur unsigned tidak boleh
+  // menimpa aset lama, jadi nama tetap akan bentrok saat foto diganti
+  // kedua kali. URL hasil tetap disimpan utuh di settings.owner_photo.
+  const slug = `${OWNER_PHOTO_SLUG}-${Date.now().toString(36)}`;
+  const prepared = await prepareSeoWebp(file, {
+    slug, label: "Foto owner",
+    widths: [900, 768, 640], maxHeightRatio: 4 / 3, targetBytes: 300 * 1024,
+  });
+  const result = await uploadViaCloudinaryResult(prepared, OWNER_PHOTO_FOLDER, {
+    publicId: slug,
+    altText: alt,
+    title,
+    overwrite: true,
+  });
+  if (!result) {
+    throw new Error("Foto owner belum bisa diunggah. Coba lagi sebentar lagi.");
+  }
+  if (result.publicId !== `${OWNER_PHOTO_FOLDER}/${slug}`) {
+    throw new Error("Foto terunggah ke folder Cloudinary yang tidak sesuai, jadi belum disimpan.");
+  }
+  const saved = {
+    url: result.secureUrl,
+    alt,
+    title,
+    public_id: result.publicId,
+  };
+  await saveSettingValue("owner_photo", saved);
+  return { ok: true as const, ...saved };
+}
+
+/** Hapus foto owner dari pengaturan; Company kembali ke placeholder/fallback. */
+async function deleteOwnerPhoto(): Promise<{ ok: true }> {
+  await saveSettingValue("owner_photo", { url: "" });
+  return { ok: true as const };
+}
+
+const PROJECT_GALLERY_FOLDER = cloudinaryProjectFolder("company", "portofolio");
+
+const seoSlug = (value: string): string =>
+  value.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "")
+    .replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 72)
+    .replace(/-+$/g, "") || "proyek";
+
+/**
+ * Foto galeri proyek portofolio Company: unggah ke Cloudinary
+ * company/portofolio dengan nama SEO dari judul/klien proyek, lalu
+ * pemanggil menyimpan {url, alt, title, public_id} ke field
+ * gallery proyek itu di site_content.projects. Tanpa jalur data
+ * URL — alamat foto publik memang URL Cloudinary di database.
+ */
+async function uploadProjectGalleryPhoto(
+  file: File,
+  projectLabel: string,
+  urutan: number,
+): Promise<{ ok: true; url: string; alt: string; title: string; public_id: string }> {
+  const label = projectLabel.trim() || "Proyek Kasir Solo";
+  const alt = `${label} — foto ${Math.max(1, Math.round(urutan))}`;
+  const title = alt;
+  const slug = `portofolio-${seoSlug(label)}-${Date.now().toString(36)}`;
+  const prepared = await prepareSeoWebp(file, {
+    slug, label: "Foto galeri proyek",
+    widths: [1600, 1280, 1024], maxHeightRatio: 3 / 4, targetBytes: 500 * 1024,
+  });
+  const result = await uploadViaCloudinaryResult(prepared, PROJECT_GALLERY_FOLDER, {
+    publicId: slug,
+    altText: alt,
+    title,
+  });
+  if (!result) {
+    throw new Error("Foto galeri belum bisa diunggah. Coba lagi, atau tempel tautan foto Cloudinary yang sudah ada.");
+  }
+  if (result.publicId !== `${PROJECT_GALLERY_FOLDER}/${slug}`) {
+    throw new Error("Foto terunggah ke folder Cloudinary yang tidak sesuai, jadi belum disimpan.");
+  }
+  return {
+    ok: true as const,
+    url: result.secureUrl,
+    alt,
+    title,
+    public_id: result.publicId,
+  };
+}
+
+const HARDWARE_PHOTO_FOLDER = cloudinaryProjectFolder("company", "produk");
+
+/**
+ * Foto hardware Company: unggah ke Cloudinary company/produk
+ * dengan nama SEO dari nama hardware, lalu pemanggil menyimpan
+ * URL-nya ke field image/gallery item itu di site_content.hardware
+ * (galeri hardware berupa daftar URL, beda dari galeri portofolio).
+ */
+async function uploadHardwarePhoto(
+  file: File,
+  hardwareLabel: string,
+  urutan: number,
+): Promise<{ ok: true; url: string; alt: string; title: string; public_id: string }> {
+  const label = hardwareLabel.trim() || "Hardware Kasir Solo";
+  const alt = `${label} — foto ${Math.max(1, Math.round(urutan))}`;
+  const slug = `hardware-${seoSlug(label)}-${Date.now().toString(36)}`;
+  const prepared = await prepareSeoWebp(file, {
+    slug, label: "Foto hardware",
+    widths: [1600, 1280, 1024], maxHeightRatio: 3 / 4, targetBytes: 500 * 1024,
+  });
+  const result = await uploadViaCloudinaryResult(prepared, HARDWARE_PHOTO_FOLDER, {
+    publicId: slug,
+    altText: alt,
+    title: alt,
+  });
+  if (!result) {
+    throw new Error("Foto hardware belum bisa diunggah. Coba lagi, atau tempel tautan foto Cloudinary yang sudah ada.");
+  }
+  if (result.publicId !== `${HARDWARE_PHOTO_FOLDER}/${slug}`) {
+    throw new Error("Foto terunggah ke folder Cloudinary yang tidak sesuai, jadi belum disimpan.");
+  }
+  return { ok: true as const, url: result.secureUrl, alt, title: alt, public_id: result.publicId };
+}
+
+const ARTICLE_COVER_FOLDER = cloudinaryProjectFolder("company", "artikel");
+
+/**
+ * Sampul artikel Wawasan Company: unggah ke Cloudinary
+ * company/artikel dengan nama SEO dari judul artikel, lalu pemanggil
+ * menyimpan URL + alt/judul + public_id ke item artikel itu di
+ * site_content.artikel. Tanpa jalur data URL.
+ */
+async function uploadArticlePhoto(
+  file: File,
+  articleTitle: string,
+): Promise<{ ok: true; url: string; alt: string; title: string; public_id: string }> {
+  const title = articleTitle.trim() || "Artikel Kasir Solo";
+  const alt = title.slice(0, 240);
+  const slug = `artikel-${seoSlug(title)}-${Date.now().toString(36)}`;
+  const prepared = await prepareSeoWebp(file, {
+    slug, label: "Sampul artikel",
+    widths: [1600, 1280, 1024], maxHeightRatio: 3 / 4, targetBytes: 500 * 1024,
+  });
+  const result = await uploadViaCloudinaryResult(prepared, ARTICLE_COVER_FOLDER, {
+    publicId: slug,
+    altText: alt,
+    title: alt,
+  });
+  if (!result) {
+    throw new Error("Sampul artikel belum bisa diunggah. Coba lagi, atau tempel tautan foto Cloudinary yang sudah ada.");
+  }
+  if (result.publicId !== `${ARTICLE_COVER_FOLDER}/${slug}`) {
+    throw new Error("Foto terunggah ke folder Cloudinary yang tidak sesuai, jadi belum disimpan.");
+  }
+  return { ok: true as const, url: result.secureUrl, alt, title: alt, public_id: result.publicId };
+}
+
+/* Unggah gambar QRIS merchant: Cloudinary bila sudah diatur di
+   server, selain itu jalur lama lewat proxy (bucket qris, nama
+   merchant-qris.*). URL publiknya disimpan ke settings.qris_url;
+   cache-buster jalur lama supaya gambar baru langsung tampil walau
+   nama berkasnya sama. */
 async function uploadQrisImage(file: File): Promise<{ ok: true; url: string }> {
   if (!/^image\/(?:png|jpe?g|webp)$/i.test(file.type)) {
     throw new Error("Gambar QRIS harus PNG, JPG, atau WebP.");
   }
   if (file.size > 5 * 1024 * 1024) {
     throw new Error("Gambar QRIS terlalu besar. Pilih gambar maksimal 5 MB.");
+  }
+  const cloudinaryUrl = await uploadViaCloudinary(file, cloudinaryProjectFolder("control", "qris"));
+  if (cloudinaryUrl) {
+    await saveSettingValue("qris_url", { url: cloudinaryUrl });
+    return { ok: true as const, url: cloudinaryUrl };
   }
   const ext = file.type === "image/png" ? "png" : file.type === "image/webp" ? "webp" : "jpg";
   const data = await new Promise<string>((resolve, reject) => {
@@ -1129,6 +1581,32 @@ async function setGrowUpSeekerStatus(args: {
     throw new Error("Penanda belum terkonfirmasi tersimpan. Muat ulang data untuk memeriksa status terakhirnya.");
   }
   return { ok: true as const, status: String(row.status) };
+}
+
+/* Tandai notifikasi admin sudah dibaca — PATCH admin_notifications
+   is_read=true + read_at=now(), hasil diverifikasi dari representasi
+   balikan agar badge tidak berkurang sebelum tersimpan. Tanpa ids =
+   semua yang belum dibaca. Tabel sudah ada di Supabase (RLS tanpa
+   policy publik, akses lewat proxy admin). */
+async function markAdminNotificationsRead(args: { ids?: string[] }): Promise<{ ok: true; count: number }> {
+  const ids = (args.ids ?? []).map((x) => String(x || "").trim()).filter(Boolean);
+  const filter = ids.length > 0
+    ? `id=in.(${ids.map((id) => encodeURIComponent(id)).join(",")})`
+    : "is_read=eq.false";
+  const out = (await rest(
+    "PATCH",
+    `/rest/v1/admin_notifications?${filter}`,
+    { is_read: true, read_at: new Date().toISOString() },
+    { Prefer: "return=representation" },
+  )) as Row[];
+  const updated = Array.isArray(out) ? out : [];
+  if (ids.length > 0 && updated.length !== ids.length) {
+    throw new Error("Notifikasi belum terkonfirmasi tersimpan sebagai sudah dibaca. Muat ulang data untuk memeriksa status terakhirnya.");
+  }
+  if (updated.some((r) => r.is_read !== true)) {
+    throw new Error("Notifikasi belum terkonfirmasi tersimpan sebagai sudah dibaca. Muat ulang data untuk memeriksa status terakhirnya.");
+  }
+  return { ok: true as const, count: updated.length };
 }
 
 async function deleteCrudRecord(args: { entity: string; externalId: string; origin: string }) {
@@ -1858,6 +2336,116 @@ async function saveBlueprintEstimate(args: {
   return { ok: true as const, estimate, updatedAt: now };
 }
 
+
+/** Kartu Pilihan blueprint: daftar slug terurut adalah daftar akhir
+    pilihan pemilik. Kanonis di meta.featured/meta.featuredOrder
+    dokumen CMS, salinan persis featured/featuredOrder di entri
+    katalog jualan yang dibaca web Ide Bisnis. Hanya blueprint
+    tayang (dokumen published) yang tampil di katalog
+    (status tampil + visible) boleh dipilih — divalidasi ulang dari
+    data segar sebelum menulis. Entri dobel/revisi dibersihkan dari
+    featured. Urutan dinormalisasi 1..N tanpa celah. updatedAt entri
+    katalog dan updated_at dokumen sengaja tidak diubah supaya
+    urutan "terbaru" katalog web tidak bergeser. */
+async function saveBlueprintFeatured(args: { slugs: string[] }) {
+  const slugs = args.slugs.map((slug) => slug.trim().toLowerCase()).filter(Boolean);
+  if (new Set(slugs).size !== slugs.length) {
+    throw new Error("Kartu Pilihan tidak boleh dobel.");
+  }
+  for (const slug of slugs) {
+    if (!/^[a-z0-9][a-z0-9-]*$/.test(slug)) {
+      throw new Error("Alamat blueprint tidak valid.");
+    }
+  }
+  const [docs, catalogRows] = await Promise.all([
+    getRows("/rest/v1/ide_bisnis_cms_documents?select=slug,status,meta&order=updated_at.desc"),
+    getRows("/rest/v1/site_content?select=key,value&key=eq.ide_bisnis_catalog"),
+  ]);
+  const catalog = (Array.isArray(catalogRows[0]?.value)
+    ? catalogRows[0].value : []) as Row[];
+  const docBySlug = new Map<string, Row>();
+  for (const doc of docs) {
+    const slug = String(doc.slug ?? "").toLowerCase();
+    if (slug && !docBySlug.has(slug)) docBySlug.set(slug, doc);
+  }
+  const entrySlug = (entry: Row) => String(entry.slug ?? "").toLowerCase();
+  /* Entri utama per slug: yang tampil di katalog menang, entri
+     dobel berpenanda duplicateOf tidak pernah jadi utama. */
+  const primaryBySlug = new Map<string, Row>();
+  for (const entry of catalog) {
+    const slug = entrySlug(entry);
+    if (!slug || entry.duplicateOf) continue;
+    const current = primaryBySlug.get(slug);
+    const score = (e: Row) =>
+      (String(e.status ?? "").toLowerCase() === "tampil" ? 2 : 0)
+      + (e.visible === true ? 1 : 0);
+    if (!current || score(entry) > score(current)) primaryBySlug.set(slug, entry);
+  }
+  for (const slug of slugs) {
+    const doc = docBySlug.get(slug);
+    const entry = primaryBySlug.get(slug);
+    const tayang = String(doc?.status ?? "").toLowerCase() === "published";
+    const tampil = entry !== undefined
+      && String(entry.status ?? "").toLowerCase() === "tampil"
+      && entry.visible === true;
+    if (!tayang || !tampil) {
+      throw new Error(
+        `Blueprint ${slug} belum tayang dan tampil di katalog, ` +
+        "jadi belum bisa jadi Kartu Pilihan. Muat ulang data lalu coba lagi.",
+      );
+    }
+  }
+  const orderBySlug = new Map(slugs.map((slug, i) => [slug, i + 1]));
+  /* Meta CMS: pilihan ditulis, yang dilepas dihapus field-nya
+     (tidak ada field = bukan pilihan). */
+  for (const doc of docBySlug.values()) {
+    const slug = String(doc.slug ?? "").toLowerCase();
+    const oldMeta = (doc.meta ?? {}) as Row;
+    const order = orderBySlug.get(slug) ?? null;
+    const meta = { ...oldMeta } as Row;
+    if (order !== null) {
+      meta.featured = true;
+      meta.featuredOrder = order;
+    } else {
+      delete meta.featured;
+      delete meta.featuredOrder;
+    }
+    if (JSON.stringify(meta) === JSON.stringify(oldMeta)) continue;
+    await rest(
+      "PATCH",
+      `/rest/v1/ide_bisnis_cms_documents?slug=eq.${encodeURIComponent(slug)}`,
+      { meta },
+    );
+  }
+  const nextCatalog = catalog.map((entry) => {
+    const slug = entrySlug(entry);
+    const order = primaryBySlug.get(slug) === entry
+      ? orderBySlug.get(slug) ?? null
+      : null;
+    return withBlueprintFeatured(entry, order);
+  });
+  if (catalogRows.length) {
+    await rest("PATCH", "/rest/v1/site_content?key=eq.ide_bisnis_catalog", { value: nextCatalog });
+  } else if (slugs.length > 0) {
+    throw new Error("Katalog Ide Bisnis belum ada. Muat ulang data lalu coba lagi.");
+  }
+  /* Baca ulang katalog: pilihan yang tersimpan harus persis daftar
+     yang diminta, urut featuredOrder. */
+  const freshRows = await getRows(
+    "/rest/v1/site_content?select=key,value&key=eq.ide_bisnis_catalog",
+  );
+  const fresh = (Array.isArray(freshRows[0]?.value)
+    ? freshRows[0].value : []) as Row[];
+  const saved = fresh
+    .filter((entry) => entry.featured === true)
+    .sort((a, b) => Number(a.featuredOrder ?? 99) - Number(b.featuredOrder ?? 99))
+    .map(entrySlug);
+  if (JSON.stringify(saved) !== JSON.stringify(slugs)) {
+    throw new Error("Kartu Pilihan belum tersimpan persis. Muat ulang data lalu coba lagi.");
+  }
+  return { ok: true as const, featured: slugs };
+}
+
 /* Bukti pembayaran pesanan Ide Bisnis: gambar privat di bucket
    `bukti` dibuka lewat signed URL berumur pendek dari /api/rest
    (storageSign). Yang tampil di kartu thumbnail terkompres
@@ -2030,7 +2618,7 @@ async function testAiProvider(args: {
 
 /* Asisten AI: pertanyaan dijawab server lewat gateway Otak AI Global;
    API key provider tidak pernah sampai ke browser. */
-async function askAiAssistant(args: { question: string }): Promise<{
+async function askAiAssistant(args: { question: string; assistant?: "mitra" | "ide_bisnis"; persona?: string; knowledge?: string; context?: string }): Promise<{
   ok: boolean; answer: string; detail: string; ms: number;
 }> {
   await refreshToken();
@@ -2039,7 +2627,7 @@ async function askAiAssistant(args: { question: string }): Promise<{
       method: "POST",
       credentials: "same-origin",
       headers: { "Content-Type": "application/json", "x-session-key": token },
-      body: JSON.stringify({ aiChat: true, question: args.question }),
+      body: JSON.stringify({ aiChat: true, question: args.question, assistant: args.assistant, persona: args.persona, knowledge: args.knowledge, context: args.context }),
     });
   let r = await call();
   if (r.status === 401) {
@@ -2057,10 +2645,100 @@ async function askAiAssistant(args: { question: string }): Promise<{
   };
 }
 
+/* ---------- analitik perilaku Ide Bisnis (kontrak Astro) ----------
+   Tracking Astro menulis ide_bisnis_analytics_events; Control
+   hanya membaca ringkasan RPC ide_bisnis_analytics_summary lewat
+   proxy admin (service_role). Tabel event tidak dibuka ke browser.
+   Kontrak: idebisnis-astro/docs/sql/ide-bisnis-analytics.sql +
+   docs/ide-bisnis-analytics-summary.migration.sql. */
+export type IdeBisnisAnalyticsSummary = {
+  totalEvents: number;
+  sessions: number;
+  visitors: number;
+  byEvent: { event: string; n: number }[];
+  byCampaign: {
+    utmSource: string; utmMedium: string; utmCampaign: string;
+    sessions: number; pageViews: number; orders: number;
+  }[];
+  funnel: {
+    pageViewSessions: number; cardClickSessions: number;
+    previewSessions: number; checkoutSessions: number;
+    orderSessions: number;
+  };
+  topBlueprints: { slug: string; n: number }[];
+  topSearches: { term: string; n: number }[];
+  dwellByPageType: {
+    pageType: string; n: number;
+    avgActiveMs: number; avgMaxScrollPct: number;
+  }[];
+  scrollDepth: { depth: number; n: number }[];
+};
+
+async function ideBisnisAnalyticsSummary(args: {
+  days: 7 | 30 | 90 | 0;
+}): Promise<IdeBisnisAnalyticsSummary> {
+  const to = new Date();
+  const from = args.days === 0
+    ? new Date("2020-01-01T00:00:00.000Z")
+    : new Date(to.getTime() - args.days * 864e5);
+  const out = await rest("POST", "/rest/v1/rpc/ide_bisnis_analytics_summary", {
+    p_from: from.toISOString(),
+    p_to: to.toISOString(),
+    p_include_test: false,
+  });
+  const r = (out && typeof out === "object" ? out : {}) as Row;
+  const numOf = (v: unknown) => {
+    const x = Number(v);
+    return Number.isFinite(x) ? x : 0;
+  };
+  const list = (v: unknown): Row[] =>
+    Array.isArray(v) ? (v as Row[]) : [];
+  const funnel = (r.funnel && typeof r.funnel === "object"
+    ? r.funnel : {}) as Row;
+  return {
+    totalEvents: numOf(r.total_events),
+    sessions: numOf(r.sessions),
+    visitors: numOf(r.visitors),
+    byEvent: list(r.by_event).map((x) => ({
+      event: String(x.event ?? ""), n: numOf(x.n),
+    })).filter((x) => x.event),
+    byCampaign: list(r.by_campaign).map((x) => ({
+      utmSource: String(x.utm_source ?? ""),
+      utmMedium: String(x.utm_medium ?? ""),
+      utmCampaign: String(x.utm_campaign ?? ""),
+      sessions: numOf(x.sessions),
+      pageViews: numOf(x.page_views),
+      orders: numOf(x.orders),
+    })),
+    funnel: {
+      pageViewSessions: numOf(funnel.page_view_sessions),
+      cardClickSessions: numOf(funnel.card_click_sessions),
+      previewSessions: numOf(funnel.preview_sessions),
+      checkoutSessions: numOf(funnel.checkout_sessions),
+      orderSessions: numOf(funnel.order_sessions),
+    },
+    topBlueprints: list(r.top_blueprints).map((x) => ({
+      slug: String(x.slug ?? ""), n: numOf(x.n),
+    })).filter((x) => x.slug),
+    topSearches: list(r.top_searches).map((x) => ({
+      term: String(x.term ?? ""), n: numOf(x.n),
+    })).filter((x) => x.term),
+    dwellByPageType: list(r.dwell_by_page_type).map((x) => ({
+      pageType: String(x.page_type ?? ""), n: numOf(x.n),
+      avgActiveMs: numOf(x.avg_active_ms),
+      avgMaxScrollPct: numOf(x.avg_max_scroll_pct),
+    })),
+    scrollDepth: list(r.scroll_depth).map((x) => ({
+      depth: numOf(x.depth), n: numOf(x.n),
+    })).filter((x) => x.depth > 0),
+  };
+}
+
 export const api = {
   controlBootstrap: (_args: Record<string, never>) => controlBootstrap(),
   testAiProvider,
   askAiAssistant,
+  ideBisnisAnalyticsSummary,
   orderPaymentProof,
   clientPaymentProof,
   controlLogin,
@@ -2079,7 +2757,17 @@ export const api = {
   saveCrudRecord,
   setProductRequestStatus,
   setGrowUpSeekerStatus,
+  markAdminNotificationsRead,
   saveSettingValue,
+  saveSiteContentValue,
+  cloudinaryStatus,
+  testCloudinaryUpload,
+  uploadLogoImage,
+  uploadOwnerPhoto,
+  deleteOwnerPhoto,
+  uploadProjectGalleryPhoto,
+  uploadHardwarePhoto,
+  uploadArticlePhoto,
   uploadQrisImage,
   deleteCrudRecord,
   deleteContactPermanent,
@@ -2092,6 +2780,7 @@ export const api = {
   saveBlueprintCategory,
   saveBlueprintStartTime,
   saveBlueprintEstimate,
+  saveBlueprintFeatured,
   saveLegalDocuments,
   adminLogout,
 };

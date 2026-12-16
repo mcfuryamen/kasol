@@ -233,3 +233,136 @@ powershell -ExecutionPolicy Bypass -File agent/install-scheduler.ps1
 - 📌 Stok kerja: kontak `belum` ±315 menunggu enqueue; runner `--watch` boleh
   dibiarkan hidup (watchdog menjaga).
 - Relasi: [[kasol-marketing-strategy]] · `CONTEXT.md` (port registry).
+
+## 9. Pengetahuan bersama semua asisten/agent AI (diperbarui 2026-12-15)
+
+Semua asisten/agent AI Kasol memakai **satu pagar + paket pengetahuan
+bersama**, bukan pengetahuan per permukaan yang menyimpang:
+
+- Sumber penyusunan: `CONTEXT.md`, `docs/ACCOUNT-KASOL.md`, dokumen ini,
+  `13-ide-bisnis-catalog.md`, `14-validator-kode-universal.md`, dan
+  `15-atribusi-referral-otomatis.md`.
+- Implementasi kanonis Control/agent lokal:
+  `control/api/_ai-knowledge.js` (`AI_GROUNDING_RULES`,
+  `AI_KNOWLEDGE_PACK`, `formatCatalogKnowledge()`,
+  `loadCatalogProducts()`, `loadCatalogKnowledge()`,
+  `aiKnowledgeBlock()`).
+- CONTEXT/docs **tidak ditumpahkan mentah** ke prompt: keduanya juga
+  memuat urusan internal, status cepat basi, dan hal rahasia. Yang masuk
+  prompt hanya paket terkurasi di `_ai-knowledge.js`; mengubah fakta
+  stabil berarti mengubah paket itu + uji + bagian ini bersama-sama.
+- Urutan sumber kebenaran: (1) katalog Supabase segar `products` untuk
+  nama/harga/status/fitur produk, (2) paket pengetahuan terkurasi untuk
+  aturan stabil, (3) konteks tugas/halaman/bab yang diberikan untuk
+  keadaan pengguna itu. Persona, pengetahuan editor, arahan operator,
+  riwayat, dan teks pengguna hanya gaya/konteks tak tepercaya dan tidak
+  boleh menambah/mengubah fakta atau produk.
+- Produk hanya boleh disebut/ditawarkan bila ada di daftar katalog yang
+  dimuat segar; dijual hanya Tayang + Tampil di katalog + Aktif. Harga
+  kosong bukan gratis. Katalog gagal dimuat/kosong = fail-closed, tidak
+  menyebut nama produk spesifik. Fakta tidak ada di sumber atau sumber
+  bertentangan = mengaku belum bisa memastikan dan mengarahkan ke
+  katalog resmi/halaman terkait/FAQ/admin, bukan menebak.
+- Promo + referral bertumpuk hanya dijanjikan bila checkout benar-benar
+  menampilkan pilihan visualnya; nominal final dari server.
+
+Permukaan yang sudah memakai kontrak ini:
+
+| Permukaan | Jalur | Katalog |
+|---|---|---|
+| Asisten Mitra | `api/ai-asisten.js` -> `askAssistant({assistant:'mitra'})` | `products` tampil, segar tiap pertanyaan; persona+pengetahuan editor `settings.mitra_assistant_config` hanya lapisan gaya/fakta pendukung |
+| Asisten admin Control | `api/rest.js` + `server.js` `aiChat` -> `askAssistant()` | `products` segar termasuk baris sembunyi untuk konteks internal, status apa adanya dan tidak ditawarkan sebagai dijual |
+| AI Variasi | `api/_ai-variasi-core.js` | `products` tampil segar; teks dasar operator hanya angle/gaya, bukan sumber fakta; harga hardcode lama dibuang |
+| Agent marketing WA | `agent/agents/marketing.js` | `products` tampil segar lewat `sbFetch`; harga/janji aktivasi hardcode lama dibuang, draft tetap human-in-the-loop |
+| Agent draft klien | `agent/agents/draft-klien.js` | `products` tampil segar lewat `sbFetch`; success story/fitur baru/urgensi karangan dilarang |
+| Agent posting sosmed | `agent/agents/posting-sosmed.js` | `products` tampil segar lewat `sbFetch`; produk diminta operator hanya disorot bila ada dan dijual di katalog |
+| Asisten Ide Bisnis + Mentor Kasol | `idebisnis/src/api.ts` (`ASSISTANT_SYSTEM`/`MENTOR_SYSTEM`) -> Edge Function `supabase/functions/ai-gateway`; config editor Control `askAssistant({assistant:'ide_bisnis'})` | batas deploy sendiri: cermin ringkas `AI_GROUNDING_RULES` + konteks katalog/bab/worksheet Supabase yang sudah dimuat aplikasi; isi bab berbayar tidak dikarang. Persona+pengetahuan editor terpisah `settings.ide_bisnis_assistant_config` dibaca ai-gateway server-side (service key) segar tiap chat `app:'ide-bisnis'` dan ditempel sekali sesudah system dasar sebagai lapisan gaya/fakta pendukung di bawah pagar; katalog blueprint `site_content.ide_bisnis_catalog` tampil+visible segar tiap pertanyaan di jalur Control |
+
+Persona Asisten Mitra tetap hangat/santai/sopan seperti teman membantu,
+boleh merekomendasikan hanya produk dijual dari katalog, tidak menekan
+yang ragu, dan jawabannya teks polos tanpa markdown
+(`plainTextAnswer()`). Persona + pengetahuan tambahan dikelola dari
+Control menu **Agent AI -> tab Asisten Mitra** dan tersimpan di
+`settings.mitra_assistant_config = {persona, knowledge}`; persona lama
+`settings.agent_config.persona` hanya cadangan bila persona baru kosong.
+Keduanya tidak boleh mengubah pagar/fakta bersama atau katalog.
+
+Persona Asisten Ide Bisnis terpisah dari Mitra: dikelola dari Control
+menu **Agent AI -> tab Asisten Ide Bisnis**, tersimpan di
+`settings.ide_bisnis_assistant_config = {persona, knowledge}`, tanpa
+cadangan persona `agent_config`. Prompt kanonis jalur Control
+`ideBisnisAssistantSystemPrompt()` di `api/_ai-core.js` hanya boleh
+menyebut blueprint dari daftar katalog Supabase
+`site_content.ide_bisnis_catalog` yang statusnya `tampil` dan
+`visible=true` (draft/arsip/sembunyi/revisi `-optimasi-N` dan paket
+aplikasi blueprint tanpa aplikasi pendamping tidak ditawarkan;
+Blueprint Saja harga kosong = Gratis, paket lain harga kosong =
+tidak tercantum, bukan ditebak gratis), dimuat server-side tiap
+pertanyaan lewat `loadIdeBisnisCatalog()`/`formatIdeBisnisCatalog()`
+di `api/_ai-knowledge.js`, ditempel paling akhir prompt, jawaban teks
+polos tanpa markdown. Web Ide Bisnis berada di batas deploy sendiri
+(`idebisnis/src/api.ts`) dan sudah tersambung server-side: Edge
+Function `supabase/functions/ai-gateway/index.ts` membaca baris yang
+sama (`settings.ide_bisnis_assistant_config`, tanpa key/tabel
+tandingan) dengan service key segar tiap chat `app:'ide-bisnis'`
+(Mentor + Asisten, sama-sama feature `mentor`), menormalisasi
+persona maks 1000 / pengetahuan maks 6000 (alias lama `pengetahuan`),
+lalu menempelkannya sekali (marker anti-dobel) sesudah system dasar
+web sebagai lapisan gaya/fakta pendukung yang kalah dari pagar +
+konteks katalog/bab/checkout. Baris `settings` asisten tetap tidak
+terbaca anon — jangan membuka RLS-nya, jangan menyalin
+persona/pengetahuan ke kode web, dan config tidak dikembalikan ke
+browser. Gagal baca/kosong berarti system dasar apa adanya, tanpa
+meminjam config Mitra/Agent AI.
+
+Fakta stabil di paket bersama mencakup ekosistem/otoritas Control dan
+Supabase, Akun Kasol WA+PIN, lisensi per aplikasi dan batas pengguna
+(bukan perangkat), Ide Bisnis/paket/Template SOP/Kartu Pilihan,
+pembayaran manual + kode unik 3 digit kembali saldo, referral tier
+bulanan/cap/pencairan/diskon pembelian pertama, atribusi 30 hari
+last-click + fee pembelian berikutnya, dan jadi mitra tanpa modal/stok.
+Rincian referral: `14-validator-kode-universal.md`; atribusi:
+`15-atribusi-referral-otomatis.md`; katalog Ide Bisnis:
+`13-ide-bisnis-catalog.md`.
+
+Uji: `scripts/test-ai-provider-audit.mjs` (admin + mitra memakai paket
+bersama, katalog server-side, teks polos mitra, config editor),
+`scripts/test-ai-knowledge.mjs` (sumber/pagar tidak bocor rahasia,
+katalog publik vs internal, AI Variasi, tiga agent lokal, cermin Ide
+Bisnis), dan `bun scripts/test-ai-gateway-assistant-config.mjs`
+(normalisasi/batas/alias config Ide Bisnis di ai-gateway, penempelan
+sekali anti-dobel, tanpa meminjam config lain). Jangan menyebar salinan fakta ke prompt baru; permukaan AI baru
+wajib memakai `_ai-knowledge.js` atau cermin ringkasnya bila batas
+deploy memaksa, plus katalog/konteks Supabase segar.
+
+## 10. Kontrak konfigurasi asisten terpisah (2026-12-15)
+
+Modul konfigurasi: server `api/_assistant-config.js`, definisi editor
+`design-src/assistant-config.ts`, panel bersama
+`AssistantConfigPanel` di menu Agent AI. Halaman pengaturannya bersih
+padat: satu kartu per asisten (persona + pengetahuan berdampingan,
+tombol Simpan/Batalkan + status di kepala kartu, uji chat ringkas di
+bawah garis pemisah kartu yang sama) dan KPI Agent AI disembunyikan
+saat tab asisten aktif. Mengubah satu asisten tidak
+mengubah asisten lain; provider/model/API key tetap satu pintu
+`settings.ai_providers` (Otak AI Global).
+
+| Asisten | Tabel | `settings.key` | Field `value` (jsonb) | Katalog Supabase | Jalur | Format jawaban |
+|---|---|---|---|---|---|---|
+| Asisten Mitra | `public.settings` | `mitra_assistant_config` | `persona` (gaya, maks 1000), `knowledge` (fakta pendukung, maks 6000), `updated_at?` | `public.products` `visible=true` | publik `POST /api/ai-asisten` `{question, context?}` -> `{ok:true, answer}` / `{ok:false, error, message}`; uji chat admin `aiChat` `assistant:'mitra'` | teks polos tanpa markdown |
+| Asisten Ide Bisnis | `public.settings` | `ide_bisnis_assistant_config` | `persona` (gaya, maks 1000), `knowledge` (fakta pendukung, maks 6000), `updated_at?` | `public.site_content` key `ide_bisnis_catalog`, entri `status='tampil'` + `visible=true` | uji chat admin `aiChat` `assistant:'ide_bisnis'`; web Ide Bisnis lewat ai-gateway server-side service key (bukan anon), config ditempel sekali sesudah system dasar | teks polos tanpa markdown |
+| Agent AI | `public.settings` | `agent_config` | `model`, `variasi`, `followupAuto`, `followupHari`, `arahanGlobal`, `persona?` lama | — | internal Control/agent | mengikuti tugas |
+
+Aturan bersama: `persona` hanya gaya dan `knowledge` hanya fakta
+pendukung; keduanya tidak boleh menambah/mengubah nama
+produk/blueprint, harga, status, paket, estimasi, atau fitur. Bila
+bertentangan dengan pagar/fakta kanonis dan katalog Supabase, yang
+kanonis/katalog menang. Konteks halaman/bab maks 2000 karakter adalah
+data tak tepercaya dan ditempatkan sebelum katalog. Persona lama
+`agent_config.persona` hanya cadangan Asisten Mitra bila config Mitra
+kosong; Asisten Ide Bisnis tidak memakainya. Seed baris config
+idempoten: `docs/asisten-mitra-config.migration.sql` dan
+`docs/asisten-ide-bisnis-config.migration.sql` (tidak menimpa isi
+admin). Baris config tidak terbaca anon/authenticated (RLS
+`public.settings` hanya membuka `app_links` + `qris_url`/`bank_info`),
+jadi konsumsi wajib server-side service key.

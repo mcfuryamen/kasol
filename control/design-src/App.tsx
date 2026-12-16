@@ -15,6 +15,30 @@ CustomTextInput,
 import { pushToast } from "./toast";
 import { SheetFooter, SheetFooterSlotContext } from "./sheet-footer";
 import { LegalEditor } from "./legal";
+import { ASSISTANT_CONFIG_DEFS, type AssistantKind } from "./assistant-config";
+import {
+  ARTIKEL_EDITORIAL_FIELDS,
+  artikelAuthor,
+  artikelCategory,
+  artikelContentText,
+  artikelDate,
+  artikelExcerpt,
+  artikelId,
+  artikelImage,
+  artikelMatchesSearch,
+  artikelPublished,
+  artikelSlug,
+  artikelTags,
+  artikelTitle,
+  newArtikelItem,
+  parseArtikelContent,
+  patchArtikelItem,
+  slugifyArtikel,
+  uniqueArtikelSlug,
+  validArtikelDate,
+  validArtikelImageUrl,
+  type ArtikelContent,
+} from "./artikel-company";
 import { GROW_UP_JOB_SEEKERS } from "./grow-up-job-seekers";
 import { GROW_UP_REPLY_TEMPLATES } from "./grow-up-reply-templates";
 import {
@@ -22,6 +46,7 @@ import {
   BLUEPRINT_SYNC_ISSUE_LABEL,
   blueprintCategory,
   blueprintEstimate,
+  blueprintFeatured,
   EMPTY_BLUEPRINT_ESTIMATE,
   type BlueprintEstimate,
   blueprintChapterCount,
@@ -29,6 +54,7 @@ import {
   blueprintStartTime,
   blueprintMaterialAccess,
   blueprintMaterialAccessLabel,
+  blueprintMatchesSearch,
   blueprintPackageIsFree,
   blueprintPackagePrice,
   blueprintPublicKey,
@@ -44,7 +70,7 @@ import {
 type Bootstrap = ApiResponse<typeof api, "controlBootstrap">;
 type Row = Record<string, unknown>;
 type View =
-  | "analitik" | "katalog" | "klien" | "laporan" | "agent" | "pegawai"
+  | "analitik" | "katalog" | "klien" | "laporan" | "pembagian" | "notifikasi" | "agent" | "pegawai"
   | "kontak" | "konten" | "growup" | "pengaturan" | "sinkronisasi" | "bantuan";
 
 /* ---------- helper data ---------- */
@@ -407,6 +433,7 @@ const PATHS: Record<string, ReactNode> = {
   katalog: <><rect x="3" y="3" width="7" height="7" rx="1.5" /><rect x="14" y="3" width="7" height="7" rx="1.5" /><rect x="3" y="14" width="7" height="7" rx="1.5" /><rect x="14" y="14" width="7" height="7" rx="1.5" /></>,
   klien: <><circle cx="9" cy="8" r="3.5" /><path d="M2.5 20c.8-3.4 3.4-5 6.5-5s5.7 1.6 6.5 5M16 5.2a3.5 3.5 0 0 1 0 5.9M17.8 15.3c2 .6 3.3 2.1 3.8 4.7" /></>,
   laporan: <><path d="M6 2.5h8L19 7v14.5H6z" /><path d="M14 2.5V7h5M9.5 16v-3M13 16V9.5M16.5 16v-5" /></>,
+  pembagian: <><circle cx="6" cy="12" r="3" /><circle cx="18" cy="5" r="3" /><circle cx="18" cy="19" r="3" /><path d="m8.6 10.6 6.8-4.2M8.6 13.4l6.8 4.2" /></>,
   growup: <><path d="M5 15c-1.5 1.2-2 5-2 5s3.8-.5 5-2M14 4c3-2 7-2 7-2s0 4-2 7l-8 8H7v-4Z" /><circle cx="15" cy="9" r="2" /></>,
   agent: <><rect x="4" y="8" width="16" height="11" rx="3" /><path d="M12 8V4M8.5 4h7" /><circle cx="9" cy="13.5" r="1" fill="currentColor" /><circle cx="15" cy="13.5" r="1" fill="currentColor" /></>,
   pegawai: <><rect x="3" y="7.5" width="18" height="12" rx="2.5" /><path d="M9 7.5V6a3 3 0 0 1 3-3v0a3 3 0 0 1 3 3v1.5M3 13h18" /></>,
@@ -420,6 +447,7 @@ const PATHS: Record<string, ReactNode> = {
   sun: <><circle cx="12" cy="12" r="4" /><path d="M12 2.5v2.5M12 19v2.5M2.5 12H5M19 12h2.5M5 5l1.8 1.8M17.2 17.2 19 19M19 5l-1.8 1.8M6.8 17.2 5 19" /></>,
   palette: <><path d="M12 3a9 9 0 1 0 0 18c1.2 0 1.8-.9 1.8-1.8 0-.8-.6-1.3-.6-2.1 0-.9.7-1.6 1.7-1.6H17a4 4 0 0 0 4-4c0-4.7-4-8.5-9-8.5Z" /><circle cx="7.5" cy="10.5" r="1" fill="currentColor" /><circle cx="11" cy="7.5" r="1" fill="currentColor" /><circle cx="15.5" cy="9" r="1" fill="currentColor" /></>,
   bell: <><path d="M6 16v-5a6 6 0 1 1 12 0v5l1.5 3h-15Z" /><path d="M10 21a2.2 2.2 0 0 0 4 0" /></>,
+  notifikasi: <><path d="M6 16v-5a6 6 0 1 1 12 0v5l1.5 3h-15Z" /><path d="M10 21a2.2 2.2 0 0 0 4 0" /></>,
   chev: <path d="m9 5 7 7-7 7" />,
   info: <><circle cx="12" cy="12" r="9" /><path d="M12 11v5.5" /><circle cx="12" cy="7.8" r="1" fill="currentColor" /></>,
   check: <><circle cx="12" cy="12" r="9" /><path d="m8.2 12.4 2.6 2.6 5-5.4" /></>,
@@ -462,18 +490,20 @@ function SearchAddActions({
   placeholder,
   value,
   onChange,
-  addLabel,
+  addLabel = "Tambah",
   onAdd,
   hideAdd = false,
+  className = "",
   children,
 }: {
   searchLabel: string;
   placeholder: string;
   value: string;
   onChange: (value: string) => void;
-  addLabel: string;
-  onAdd: () => void;
+  addLabel?: string;
+  onAdd?: () => void;
   hideAdd?: boolean;
+  className?: string;
   children?: ReactNode;
 }) {
   const [open, setOpen] = useState(() => value.trim().length > 0);
@@ -491,7 +521,7 @@ function SearchAddActions({
   }, [open]);
 
   return (
-    <div className="action-toolbar">
+    <div className={`action-toolbar${className ? ` ${className}` : ""}`}>
       <div className="action-toolbar-main">{children}</div>
       <div className="search-add-actions">
         <button
@@ -583,6 +613,8 @@ const MENUS: { id: View; title: string; desc: string; group: "Utama" | "Pengelol
   { id: "katalog", title: "Katalog", desc: "Kelola software, hardware, jasa layanan, lisensi, konten blueprint, dan request katalog mitra.", group: "Utama" },
   { id: "klien", title: "Klien & Mitra", desc: "Kelola klien, mitra, outreach, referral, dan verifikasi pesanan.", group: "Utama" },
   { id: "laporan", title: "Laporan", desc: "Pantau pendapatan, pembayaran, pencairan, dan dompet mitra.", group: "Utama" },
+  { id: "pembagian", title: "Pembagian", desc: "Pantau produk dan blueprint yang dibagikan, pembaginya, kanal, dan perangkatnya.", group: "Utama" },
+  { id: "notifikasi", title: "Notifikasi", desc: "Notifikasi admin dan request katalog baru; dibuka langsung jadi sudah dibaca.", group: "Utama" },
   { id: "agent", title: "Agent AI", desc: "Tinjau draft, tugas, dan bank materi Agent AI sebelum digunakan.", group: "Pengelolaan" },
   { id: "pegawai", title: "Pegawai", desc: "Kelola tim internal, lowongan, kandidat, dan akses Control.", group: "Pengelolaan" },
   { id: "kontak", title: "Kontak", desc: "Tinjau pesan masuk dan riwayat komunikasi WhatsApp.", group: "Pengelolaan" },
@@ -770,6 +802,13 @@ async function readLogoFile(file: File): Promise<string> {
   }
 }
 
+/* Logo lewat Cloudinary bila sudah diatur di server; env masih
+   kosong memakai jalur lama (data URL hasil kompres di browser). */
+async function uploadLogoValue(file: File): Promise<string> {
+  const url = await api.uploadLogoImage(file);
+  return url ?? readLogoFile(file);
+}
+
 function CrudImageField({
   field,
   value,
@@ -801,7 +840,7 @@ function CrudImageField({
             setFile(nextFile);
             if (!nextFile) return;
             setBusy(true);
-            void readLogoFile(nextFile)
+            void uploadLogoValue(nextFile)
               .then((dataUrl) => {
                 onChange(dataUrl);
                 pushToast("success", "Logo siap disimpan.");
@@ -2220,13 +2259,16 @@ export function App() {
       ["menunggu_pembayaran", "menunggu_verifikasi"].includes(s(r.status))).length;
     const newRequests = rows(data, "product_requests")
       .filter((r) => s(r.status) === "baru").length;
-    return { drafts, pendingOrders, newRequests };
+    const unreadNotifications = rows(data, "admin_notifications")
+      .filter((r) => r.is_read !== true).length;
+    return { drafts, pendingOrders, newRequests, unreadNotifications };
   }, [data]);
 
   const badge = (id: View): number =>
     id === "klien" ? counts.pendingOrders
       : id === "agent" ? counts.drafts
-        : id === "katalog" ? counts.newRequests : 0;
+        : id === "katalog" ? counts.newRequests
+          : id === "notifikasi" ? counts.unreadNotifications + counts.newRequests : 0;
 
   const go = (v: View) => {
     setView(v);
@@ -2400,8 +2442,8 @@ export function App() {
           onStatus={openSupabasePanel}
           theme={theme}
           onTheme={setTheme}
-          pending={counts.pendingOrders + counts.drafts}
-          onBell={() => go("analitik")}
+          pending={counts.unreadNotifications + counts.newRequests}
+          onBell={() => go("notifikasi")}
           onMobileSearch={() => setMobileSearch((v) => !v)}
         />
 
@@ -2439,6 +2481,8 @@ export function App() {
             {view === "katalog" && <Katalog ctx={ctx} />}
             {view === "klien" && <Klien ctx={ctx} />}
             {view === "laporan" && <Laporan ctx={ctx} />}
+            {view === "pembagian" && <Pembagian ctx={ctx} />}
+            {view === "notifikasi" && <Notifikasi ctx={ctx} />}
             {view === "agent" && <AgentAI ctx={ctx} />}
             {view === "pegawai" && <Pegawai ctx={ctx} />}
             {view === "kontak" && <Kontak ctx={ctx} />}
@@ -2622,31 +2666,73 @@ const productPriceDisplay = (p: Row): string =>
 /* Status tampil adalah status Supabase apa adanya; harga kosong
    tidak boleh menimpanya menjadi development. */
 const productDisplayStatus = (p: Row): string => s(p.status);
+/* Template kartu produk dari Supabase (products.card_template):
+   standar adalah default database, etalase untuk kartu etalase.
+   Nilai tak dikenal tetap ditampilkan apa adanya agar tidak
+   tertutup label karangan; pilihan simpan hanya dua nilai ini. */
+const PRODUCT_CARD_TEMPLATE_OPTIONS = opts(
+  ["standar", "Standar"],
+  ["etalase", "Etalase"],
+);
+const productCardTemplate = (p?: Row | null): string =>
+  s(p?.card_template).trim().toLowerCase() || "standar";
+const productCardTemplateLabel = (p?: Row | null): string => {
+  const value = productCardTemplate(p);
+  return PRODUCT_CARD_TEMPLATE_OPTIONS.find((o) => o.value === value)?.label ?? value;
+};
+/* Jenis produk dari Supabase (products.jenis_produk): katalog
+   mitra mengelompokkan aplikasi, hardware, dan layanan/jasa dari
+   tabel products yang sama. Nilai tak dikenal tampil apa adanya;
+   pilihan simpan hanya tiga nilai ini. */
+const PRODUCT_JENIS_OPTIONS = opts(
+  ["aplikasi", "Aplikasi"],
+  ["hardware", "Hardware"],
+  ["layanan", "Layanan"],
+);
+const productJenis = (p?: Row | null): string =>
+  s(p?.jenis_produk).trim().toLowerCase() || "aplikasi";
+const productJenisLabel = (p?: Row | null): string => {
+  const value = productJenis(p);
+  return PRODUCT_JENIS_OPTIONS.find((o) => o.value === value)?.label ?? value;
+};
+const productJenisTone = (p?: Row | null): string =>
+  productJenis(p) === "hardware" ? "amber" : productJenis(p) === "layanan" ? "green" : "blue";
 const hardwarePriceDisplay = (h: Row): string =>
   n(h.price) > 0 ? rp(h.price) : "Harga belum ditetapkan";
+/* Kategori hardware site_content.hardware: nilai persis yang
+   dipakai filter halaman Mesin Kasir Company. */
+const HARDWARE_CATEGORY_OPTIONS = opts(
+  ["ANDROID", "POS Android"],
+  ["PC", "Desktop PC"],
+  ["PERIPHERALS", "Aksesoris"],
+);
+const hardwareCategoryLabel = (value: unknown): string =>
+  HARDWARE_CATEGORY_OPTIONS.find((o) => o.value === s(value).trim().toUpperCase())?.label
+  ?? s(value).trim();
 
 const productConfig = (product?: Row | null): CrudConfig => {
   const ide = isIdeProduct(product);
+  const jenis = productJenis(product);
   return {
   entity: "product",
-  title: ide ? "Ide Bisnis" : "Produk Software",
+  title: ide ? "Ide Bisnis" : jenis === "hardware" ? "Produk Hardware" : jenis === "layanan" ? "Produk Layanan" : "Produk Aplikasi",
   icon: "katalog", tone: "orange", idField: "id", dense: true,
   sections: ide
     ? [
-        { title: "Identitas Ide Bisnis", keys: ["name", "app_type", "image_url", "icon", "color", "kode_produk", "tagline", "description"] },
-        { title: "Harga & status", keys: ["price_label", "price_status_label", "status", "order_index", "visible", "active"] },
+        { title: "Identitas Ide Bisnis", keys: ["name", "app_type", "image_url", "icon", "color", "kode_produk", "tagline", "description", "features"] },
+        { title: "Harga, status & tampilan", keys: ["price_label", "price_status_label", "status", "jenis_produk", "card_template", "order_index", "visible", "active"] },
         { title: "Video tutorial & tautan", keys: ["tutorials", "store_url", "vercel_url"] },
       ]
     : [
-        { title: "Identitas produk", keys: ["name", "app_type", "image_url", "icon", "color", "kode_produk", "tagline", "description"] },
-        { title: "Harga & status", keys: ["price_label", "price_before_label", "price_status_label", "status", "order_index", "visible", "active"] },
-        { title: "Kapasitas", keys: ["tx_quota", "max_devices", "max_users"] },
+        { title: "Identitas produk", keys: ["name", "app_type", "image_url", "icon", "color", "kode_produk", "tagline", "description", "features"] },
+        { title: "Harga, status & tampilan", keys: ["price_label", "price_before_label", "price_status_label", "status", "jenis_produk", "card_template", "order_index", "visible", "active"] },
+        { title: "Kapasitas", keys: ["tx_quota", "max_users"] },
         { title: "Video tutorial & tautan", keys: ["tutorials", "store_url", "vercel_url"] },
       ],
-  defaults: { status: "development", visible: true, active: true, order_index: 99 },
+  defaults: { status: "development", visible: true, active: true, order_index: 99, card_template: "standar", jenis_produk: "aplikasi" },
   fields: [
     { key: "name", label: ide ? "Nama di katalog" : "Nama produk", required: true, span: 3, placeholder: ide ? "mis. Ide Bisnis" : "mis. Kasir Kaki Lima" },
-    { key: "app_type", label: ide ? "Kode sistem" : "Kode aplikasi", required: true, span: 3, placeholder: "mis. kaki5" },
+    { key: "app_type", label: ide ? "Kode sistem" : jenis === "aplikasi" ? "Kode aplikasi" : "Kode katalog", required: true, span: 3, placeholder: jenis === "hardware" ? "mis. hardware-printer-thermal" : jenis === "layanan" ? "mis. layanan-web" : "mis. kaki5" },
     {
       key: "image_url", label: "Gambar produk", span: 6,
       hint: "URL gambar thumbnail katalog. Kosong = placeholder ikon/warna.",
@@ -2672,15 +2758,29 @@ const productConfig = (product?: Row | null): CrudConfig => {
     },
     { key: "tagline", label: "Tagline", span: 6, placeholder: "Satu kalimat jualan singkat" },
     { key: "description", label: ide ? "Deskripsi katalog" : "Deskripsi", type: "textarea", rows: 3, placeholder: "Untuk siapa dan masalah apa yang diselesaikan" },
+    {
+      key: "features", label: "Fitur katalog", type: "textarea", format: "lines", rows: 5,
+      hint: "Satu fitur per baris. Tampil di katalog mitra dan halaman produk Company.",
+      placeholder: "Kasir jualan dine-in, take-away & ojol\nLaporan omzet & untung bersih",
+    },
     { key: "price_label", label: "Harga tampil", span: 2, placeholder: "Kosong = ikut status harga", hint: "Harga kosong tidak mengubah status jual. Dijual ditentukan Status produk Tayang + Tampil di katalog + Produk aktif." } as CrudField,
     { key: "price_status_label", label: "Status harga", span: 2, placeholder: "mis. Harga per blueprint", hint: "Tampil saat harga kosong. Kosong = tanpa label." } as CrudField,
     ...(ide ? [] : [
       { key: "price_before_label", label: "Harga coret", span: 2, placeholder: "mis. Rp799.000" } as CrudField,
       { key: "tx_quota", label: "Kuota transaksi", type: "number", span: 2 } as CrudField,
-      { key: "max_devices", label: "Maks. perangkat", type: "number", span: 2 } as CrudField,
       { key: "max_users", label: "Maks. pengguna", type: "number", span: 2 } as CrudField,
     ]),
     { key: "status", label: "Status produk", type: "select", span: ide ? 3 : 2, options: opts(["live", "Tayang"], ["ready", "Siap"], ["development", "Pengembangan"], ["draft", "Draf"]) },
+    {
+      key: "jenis_produk", label: "Jenis produk", type: "select", span: ide ? 3 : 2,
+      options: PRODUCT_JENIS_OPTIONS,
+      hint: "Pengelompokan katalog mitra: Aplikasi, Hardware, atau Layanan.",
+    },
+    {
+      key: "card_template", label: "Template kartu", type: "select", span: ide ? 3 : 2,
+      options: PRODUCT_CARD_TEMPLATE_OPTIONS,
+      hint: "Standar untuk kartu katalog biasa, Etalase untuk kartu etalase.",
+    },
     { key: "kode_produk", label: "Kode produk", span: 2, placeholder: "mis. KKS" },
     { key: "order_index", label: "Urutan tampil", type: "number", span: ide ? 3 : 2 },
     {
@@ -2709,14 +2809,34 @@ const productConfig = (product?: Row | null): CrudConfig => {
 const hardwareConfig = (): CrudConfig => ({
   entity: "hardware", title: "Hardware", icon: "box", tone: "amber", idField: "id",
   sections: [
-    { title: "Identitas hardware", keys: ["name", "category", "tag", "desc"] },
+    { title: "Identitas hardware", keys: ["name", "category", "tag", "desc", "review"] },
+    { title: "Foto & galeri", keys: ["image", "gallery"] },
     { title: "Harga & ukuran", keys: ["price", "weight", "dimensions"] },
     { title: "Spesifikasi & isi paket", keys: ["specs", "inBox"] },
   ],
+  defaults: { category: "PERIPHERALS" },
   fields: [
     { key: "name", label: "Nama hardware", required: true },
-    { key: "category", label: "Kategori" },
+    {
+      key: "category", label: "Kategori", type: "select", required: true,
+      options: HARDWARE_CATEGORY_OPTIONS,
+      hint: "Filter halaman Mesin Kasir Company mengikuti kategori ini.",
+    },
     { key: "desc", label: "Deskripsi", type: "textarea", rows: 4 },
+    {
+      key: "review", label: "Ulasan / cerita produk", type: "textarea", rows: 5,
+      hint: "Tampil di detail hardware Company, di bawah harga.",
+      placeholder: "Kenapa hardware ini layak dipilih, untuk usaha apa",
+    },
+    {
+      key: "image", label: "Foto utama (tautan)", placeholder: "https://res.cloudinary.com/…",
+      hint: "Alamat foto utama. Unggah foto dari modal detail hardware sesudah tersimpan.",
+    },
+    {
+      key: "gallery", label: "Galeri foto (tautan)", type: "textarea", format: "lines", rows: 4,
+      hint: "Satu tautan foto https per baris. Unggah foto dari modal detail hardware.",
+      placeholder: "https://res.cloudinary.com/…",
+    },
     { key: "price", label: "Harga (Rp)", type: "number", placeholder: "Kosong = harga belum ditetapkan", hint: "Kosong/0 = harga belum ditetapkan, bukan gratis." },
     { key: "tag", label: "Label promosi" },
     { key: "weight", label: "Berat" },
@@ -2745,7 +2865,7 @@ const licenseConfig = (product?: Row): CrudConfig => ({
   entity: "license", title: "Lisensi", icon: "key", tone: "blue", idField: "id",
   sections: [
     { title: "Paket lisensi", keys: ["app_type", "plan", "status", "current_serial_masked"] },
-    { title: "Outlet & perangkat", keys: ["outlet_ref", "max_devices", "expires_at"] },
+    { title: "Outlet & perangkat terpantau", keys: ["outlet_ref", "expires_at"] },
   ],
   defaults: { app_type: s(product?.app_type), product_id: s(product?.id), status: "active", plan: "standar" },
   fields: [
@@ -2753,7 +2873,6 @@ const licenseConfig = (product?: Row): CrudConfig => ({
     { key: "plan", label: "Paket lisensi", required: true },
     { key: "outlet_ref", label: "Outlet / referensi" },
     { key: "status", label: "Status lisensi", type: "select", options: opts(["active", "Aktif"], ["pending", "Menunggu"], ["revoked", "Dicabut"], ["expired", "Kedaluwarsa"]) },
-    { key: "max_devices", label: "Maksimum perangkat", type: "number" },
     { key: "expires_at", label: "Berakhir pada", type: "date" },
     { key: "current_serial_masked", label: "Serial tersamar", placeholder: "••••1234" },
   ],
@@ -2930,8 +3049,8 @@ const socialPostConfig = (): CrudConfig => ({
 });
 
 /* Grow Up bertab (porting preview 14 Des 2026): Antrian posting,
-   Bank materi, dan Pencari kerja sampingan (106 entri riset sosmed,
-   termasuk 25 baru riset keempat; saran balasan promosi mitra siap
+   Bank materi, dan Pencari kerja sampingan (166 entri riset sosmed,
+   termasuk 5 baru riset ketiga belas; saran balasan promosi mitra siap
    salin per entri + penanda sudah dibalas Supabase; klik langsung ke
    postingannya) + kartu Kata kunci riset yang membaca tabel
    Supabase grow_up_research_keywords apa adanya, berkelompok per
@@ -2942,6 +3061,12 @@ const GROW_UP_KEYWORD_CATEGORY_LABELS: Record<string, string> = {
   riset_kedua_variasi: "Riset kedua — variasi tambahan",
   riset_ketiga: "Riset ketiga",
   riset_keempat: "Riset keempat",
+  riset_kelima: "Riset kelima",
+  riset_keenam: "Riset keenam",
+  riset_ketujuh: "Riset ketujuh",
+  riset_kesebelas: "Riset kesebelas",
+  riset_kedua_belas: "Riset kedua belas",
+  riset_ketiga_belas: "Riset ketiga belas",
   pola_pencarian_web: "Pola pencarian web",
   promosi_mitra: "Promosi mitra",
 };
@@ -3087,9 +3212,15 @@ function GrowUp({ ctx }: { ctx: Ctx }) {
   for (const [link, status] of Object.entries(statusOverrides)) seekerStatus.set(link, status);
   const isReplied = (link: string) => seekerStatus.get(link) === "sudah_dibalas";
   const repliedCount = GROW_UP_JOB_SEEKERS.filter((r) => isReplied(r.link)).length;
+  const inStatusFilter = (r: (typeof GROW_UP_JOB_SEEKERS)[number]) =>
+    statusFilter === "semua" ||
+    (statusFilter === "sudah" ? isReplied(r.link) : !isReplied(r.link));
+  const platformCount = (match: (r: (typeof GROW_UP_JOB_SEEKERS)[number]) => boolean) =>
+    GROW_UP_JOB_SEEKERS.filter((r) => match(r) && inStatusFilter(r)).length;
   const seekers = GROW_UP_JOB_SEEKERS.filter((r) => {
     if (platform === "threads" && r.platform !== "Threads") return false;
     if (platform === "facebook" && !r.platform.startsWith("Facebook")) return false;
+    if (platform === "x" && r.platform !== "X") return false;
     if (platform === "linkedin" && r.platform !== "LinkedIn") return false;
     if (statusFilter === "belum" && isReplied(r.link)) return false;
     if (statusFilter === "sudah" && !isReplied(r.link)) return false;
@@ -3262,19 +3393,22 @@ function GrowUp({ ctx }: { ctx: Ctx }) {
       <>
       <div className="card">
         <div className="card-head"><div><h3>Pencari kerja sampingan</h3>
-          <div className="card-sub">{num(GROW_UP_JOB_SEEKERS.length)} entri hasil riset 14 Desember 2026, fokus Solo Raya. Yang sudah dibalas keluar dari daftar aktif ke arsip. Klik entri untuk langsung membuka postingannya.</div></div></div>
+          <div className="card-sub">{num(GROW_UP_JOB_SEEKERS.length)} entri hasil riset 14–16 Desember 2026, fokus Solo Raya. Yang sudah dibalas keluar dari daftar aktif ke arsip. Klik entri untuk langsung membuka postingannya.</div></div></div>
         <div className="seg request-filter" role="group" aria-label="Saring platform pencari kerja">
           <button type="button" className={platform === "semua" ? "on" : ""} onClick={() => setPlatform("semua")}>
-            Semua · {GROW_UP_JOB_SEEKERS.length}
+            Semua · {platformCount(() => true)}
           </button>
           <button type="button" className={platform === "threads" ? "on" : ""} onClick={() => setPlatform("threads")}>
-            Threads · {GROW_UP_JOB_SEEKERS.filter((r) => r.platform === "Threads").length}
+            Threads · {platformCount((r) => r.platform === "Threads")}
           </button>
           <button type="button" className={platform === "facebook" ? "on" : ""} onClick={() => setPlatform("facebook")}>
-            Facebook · {GROW_UP_JOB_SEEKERS.filter((r) => r.platform.startsWith("Facebook")).length}
+            Facebook · {platformCount((r) => r.platform.startsWith("Facebook"))}
+          </button>
+          <button type="button" className={platform === "x" ? "on" : ""} onClick={() => setPlatform("x")}>
+            X · {platformCount((r) => r.platform === "X")}
           </button>
           <button type="button" className={platform === "linkedin" ? "on" : ""} onClick={() => setPlatform("linkedin")}>
-            LinkedIn · {GROW_UP_JOB_SEEKERS.filter((r) => r.platform === "LinkedIn").length}
+            LinkedIn · {platformCount((r) => r.platform === "LinkedIn")}
           </button>
         </div>
         <div className="seg request-filter" role="group" aria-label="Saring status balasan pencari kerja">
@@ -4007,9 +4141,7 @@ function openLicenseDetail(ctx: Ctx, l: Row, product?: Row) {
     ),
     stats: [
       ["Status", statusLabel(l.status), titleCase(s(l.plan) || "Lisensi")],
-      ["Perangkat terhubung", `${num(deviceCount)} perangkat`,
-        l.max_devices === null || l.max_devices === undefined
-          ? undefined : `Maksimum ${num(n(l.max_devices))}`],
+      ["Perangkat terpantau", `${num(deviceCount)} perangkat`, "Tanpa batas perangkat"],
       ["Berakhir pada", fmtDate(l.expires_at), s(l.expires_at) ? undefined : "Tanpa tanggal berakhir"],
       ["Terdaftar sejak", fmtDate(l.created_at), titleCase(s(l.app_type))],
     ],
@@ -4027,11 +4159,11 @@ function openLicenseDetail(ctx: Ctx, l: Row, product?: Row) {
         ],
       },
       {
-        title: "Outlet & perangkat",
+        title: "Outlet & perangkat terpantau",
         rows: [
           ["Outlet / referensi", <CrudInlineField key="outlet_ref" config={licenseConfig(product)} row={l} fieldKey="outlet_ref" />],
-          ["Perangkat terhubung", `${num(deviceCount)} perangkat`],
-          ["Maksimum perangkat", <CrudInlineField key="max_devices" config={licenseConfig(product)} row={l} fieldKey="max_devices" />],
+          ["Perangkat terpantau", `${num(deviceCount)} perangkat`],
+          ["Batas perangkat", "Tidak dibatasi"],
           ["Berakhir pada", <CrudInlineField key="expires_at" config={licenseConfig(product)} row={l} fieldKey="expires_at" />],
           ["Terdaftar sejak", fmtDate(l.created_at)],
         ],
@@ -4928,6 +5060,18 @@ function PaKv({ rows: kvRows }: { rows: [string, ReactNode][] }) {
    katalog blueprint; aplikasi lain dari klien, lisensi, perangkat,
    kode, dan item referral aplikasinya. */
 function SoftwareAnalyticsTab({ ctx, product }: { ctx: Ctx; product: Row }) {
+  const [trackRange, setTrackRange] = useState<7 | 30 | 90 | 0>(30);
+  /* Metrik perilaku Ide Bisnis dari RPC ringkasan analitik Astro
+     (ide_bisnis_analytics_summary) lewat proxy admin; hanya kartu
+     Ide Bisnis yang memanggilnya. Gagal baca tampil jujur, bukan 0. */
+  const behavior = useQuery({
+    queryKey: ["ide-bisnis-analytics", trackRange],
+    queryFn: () => api.ideBisnisAnalyticsSummary({ days: trackRange }),
+    enabled: isIdeProduct(product),
+    staleTime: 60_000,
+    refetchOnWindowFocus: false,
+    refetchOnReconnect: false,
+  });
   const d = ctx.data;
   const appType = s(product.app_type);
   const { thisMonth, lastMonth } = paMonths();
@@ -4968,6 +5112,116 @@ function SoftwareAnalyticsTab({ ctx, product }: { ctx: Ctx; product: Row }) {
       .filter((o) => s(o.created_at))
       .sort((a, b) => s(b.created_at).localeCompare(s(a.created_at)))
       .slice(0, 6);
+
+    /* Tracking Ide Bisnis: perilaku pengunjung dari RPC
+       ide_bisnis_analytics_summary (tracking Astro, event uji
+       dikecualikan server), bagikan blueprint/produk dari
+       product_share_events, pesanan + bukti + verifikasi,
+       referral, promo, dan pemakaian kode dari data Control. */
+    const trackSince = trackRange === 0 ? 0 : Date.now() - trackRange * 864e5;
+    const inTrackRange = (r: Row, key = "created_at") => {
+      if (trackSince === 0) return true;
+      const at = new Date(s(r[key])).getTime();
+      return Number.isFinite(at) && at >= trackSince;
+    };
+    const sharesAll = rows(d, "product_share_events").filter((r) =>
+      s(r.item_type) === "blueprint" ||
+      (s(r.item_type) === "product" && s(r.item_slug).toLowerCase() === "idebisnis"));
+    const shares = sharesAll.filter((r) => inTrackRange(r));
+    const trackOrders = orders.filter((o) => inTrackRange(o));
+    const trackProof = trackOrders.filter((o) =>
+      o.has_proof === true || Boolean(s(o.proof_uploaded_at)));
+    const trackVerified = trackOrders.filter((o) => s(o.status) === "terverifikasi");
+    const trackLost = trackOrders.filter((o) =>
+      ["ditolak", "dibatalkan", "batal"].includes(s(o.status)));
+    const trackReferralOrders = trackOrders.filter((o) => Boolean(s(o.referral_code)));
+    const trackPromoOrders = trackOrders.filter((o) =>
+      Boolean(s(o.promo_code)) || n(o.promo_discount) > 0);
+    const trackRedemptions = redemptions.filter((r) => inTrackRange(r));
+    const trackReferralItems = referralItems.filter((r) =>
+      inTrackRange(r, "verified_at") || inTrackRange(r, "created_at"));
+    const sharedBlueprints = new Set(
+      shares.filter((r) => s(r.item_type) === "blueprint").map((r) => s(r.item_slug)),
+    ).size;
+    const registeredSharers = new Set(
+      shares.map((r) => s(r.sharer_gid) || s(r.referral_code).toUpperCase()).filter(Boolean),
+    ).size;
+    const guestShares = shares.filter((r) =>
+      !s(r.sharer_gid) && !s(r.referral_code)).length;
+    const trackRangeLabel = trackRange === 0 ? "semua waktu" : `${trackRange} hari terakhir`;
+    const channelLabel = (v: unknown): string => {
+      switch (s(v).toLowerCase()) {
+        case "whatsapp": return "WhatsApp";
+        case "telegram": return "Telegram";
+        case "facebook": return "Facebook";
+        case "x": return "X";
+        case "copy_link": return "Salin tautan";
+        case "native_share": return "Bagikan lewat perangkat";
+        default: return "Lainnya";
+      }
+    };
+    const deviceLabel = (v: unknown): string => {
+      switch (s(v).toLowerCase()) {
+        case "hp": return "HP";
+        case "tablet": return "Tablet";
+        case "desktop": return "Desktop";
+        default: return "Tidak diketahui";
+      }
+    };
+    const shareTrend = paTrend14(sharesAll, (r) => s(r.created_at));
+    const orderTrend = paTrend14(orders, (o) => s(o.created_at));
+    const verifiedTrend = paTrend14(verified, (o) => s(o.verified_at || o.created_at));
+    const beh = behavior.data;
+    const behPageViews = beh?.byEvent.find((x) => x.event === "page_view")?.n ?? 0;
+    const behValue = (v: number | undefined) =>
+      behavior.isPending ? "…" : behavior.isError || v === undefined ? "—" : num(v);
+    const eventLabel = (v: string): string => {
+      switch (v) {
+        case "page_view": return "Halaman dibuka";
+        case "page_dwell": return "Lama di halaman";
+        case "section_dwell": return "Lama di bagian";
+        case "scroll_depth": return "Scroll halaman";
+        case "catalog_search": return "Cari di katalog";
+        case "catalog_filter": return "Filter katalog";
+        case "catalog_sort": return "Urut katalog";
+        case "catalog_page": return "Pindah halaman katalog";
+        case "blueprint_card_click": return "Klik kartu blueprint";
+        case "favorite_click": return "Klik favorit";
+        case "compare_click": return "Klik bandingkan";
+        case "share_click": return "Klik bagikan";
+        case "detail_tab": return "Tab detail";
+        case "preview_open": return "Buka preview gratis";
+        case "package_select": return "Pilih paket";
+        case "calculator_open": return "Buka kalkulator";
+        case "checkout_cta_click": return "Klik tombol checkout";
+        case "checkout_view": return "Lihat checkout";
+        case "payment_method_select": return "Pilih metode bayar";
+        case "promo_apply": return "Pakai promo";
+        case "order_submit": return "Kirim pesanan";
+        case "order_created": return "Pesanan tercatat";
+        case "order_failed": return "Pesanan gagal";
+        case "login_submit": return "Kirim login";
+        case "login_success": return "Login berhasil";
+        case "login_failed": return "Login gagal";
+        case "register_submit": return "Kirim daftar";
+        case "register_success": return "Daftar berhasil";
+        case "register_failed": return "Daftar gagal";
+        case "auth_gate_view": return "Gerbang login tampil";
+        case "chapter_click": return "Klik bab";
+        case "template_doc_click": return "Klik dokumen template";
+        case "assistant_open": return "Buka asisten";
+        case "cta_click": return "Klik tombol utama";
+        default: return displayName(v) || v;
+      }
+    };
+    const campaignLabel = (c: NonNullable<typeof beh>["byCampaign"][number]) =>
+      [c.utmCampaign, c.utmSource, c.utmMedium].filter(Boolean).join(" · ")
+      || "Tanpa kampanye (organik/langsung)";
+    const dwellLabel = (v: string) =>
+      v ? displayName(v) : "Tidak diketahui";
+    const dwellTime = (ms: number) =>
+      ms >= 60_000 ? `${num(Math.round(ms / 60_000))} mnt`
+        : `${num(Math.round(ms / 1000))} dtk`;
     return (
       <PaShell
         kpis={[
@@ -4984,8 +5238,206 @@ function SoftwareAnalyticsTab({ ctx, product }: { ctx: Ctx; product: Row }) {
           ["Fee referral tercatat", rp(paSum(verified, "referral_fee"))],
           ["Diskon diberikan", rp(paSum(verified, "promo_discount"))],
         ]}
-        note="Angka dari pesanan Ide Bisnis dan katalog blueprint di Control. Pesanan belum terverifikasi tidak dihitung sebagai pendapatan."
+        note="Angka dari pesanan Ide Bisnis, katalog blueprint, kejadian bagikan, dan tracking perilaku web Ide Bisnis. Pesanan belum terverifikasi tidak dihitung sebagai pendapatan; kunjungan uji dikecualikan dari metrik perilaku."
       >
+        <section className="card pa-card pa-wide track-card">
+          <div className="card-head track-head">
+            <div>
+              <h2>Tracking Ide Bisnis</h2>
+              <div className="card-sub">
+                Pengunjung, sesi, pageview, bagikan blueprint, pesanan, dan verifikasi — {trackRangeLabel}.
+              </div>
+            </div>
+            <div className="seg" role="group" aria-label="Rentang tracking Ide Bisnis">
+              {([7, 30, 90, 0] as const).map((days) => (
+                <button key={days} type="button" className={trackRange === days ? "on" : ""}
+                  onClick={() => setTrackRange(days)}>
+                  {days === 0 ? "Semua" : `${days} hari`}
+                </button>
+              ))}
+            </div>
+          </div>
+          <div className="track-kpis">
+            {[
+              ["Pengunjung unik", behValue(beh?.visitors),
+                behavior.isError
+                  ? "Metrik perilaku belum terbaca"
+                  : beh ? `${num(beh.totalEvents)} kejadian tercatat` : "Memuat metrik perilaku…"],
+              ["Sesi kunjungan", behValue(beh?.sessions),
+                beh && beh.sessions
+                  ? `${(behPageViews / beh.sessions).toLocaleString("id-ID", { maximumFractionDigits: 1 })} pageview per sesi`
+                  : "Belum ada sesi tercatat"],
+              ["Pageview", behValue(beh ? behPageViews : undefined),
+                beh
+                  ? `${paPct(beh.funnel.cardClickSessions, beh.funnel.pageViewSessions)} sesi klik kartu blueprint`
+                  : "Belum ada pageview tercatat"],
+              ["Dibagikan", `${num(shares.length)}×`,
+                shares.length
+                  ? `${num(sharedBlueprints)} blueprint · ${num(registeredSharers)} pembagi terdaftar`
+                  : "Belum ada kejadian bagikan tercatat"],
+            ].map(([label, value, note]) => (
+              <div key={label} className="track-kpi">
+                <span>{label}</span><b>{value}</b><small>{note}</small>
+              </div>
+            ))}
+          </div>
+          <div className="track-cols">
+            <div>
+              <h3 className="an-subhead">Corong perilaku (sesi)</h3>
+              {behavior.isError ? (
+                <p className="an-empty">
+                  Metrik perilaku belum terbaca
+                  {behavior.error instanceof Error ? `: ${behavior.error.message}` : ""}.
+                  Angka pesanan di samping tetap dari data Control.
+                </p>
+              ) : (
+              <div className="an-funnel">
+                {([
+                  ["Halaman dibuka", beh?.funnel.pageViewSessions ?? 0],
+                  ["Klik kartu blueprint", beh?.funnel.cardClickSessions ?? 0],
+                  ["Buka preview gratis", beh?.funnel.previewSessions ?? 0],
+                  ["Lihat checkout", beh?.funnel.checkoutSessions ?? 0],
+                  ["Pesanan tercatat", beh?.funnel.orderSessions ?? 0],
+                ] as [string, number][]).map(([label, count], i, all) => (
+                  <div key={label as string} className="an-funnel-row">
+                    <span>{label}</span>
+                    <span className="bar-track">
+                      <span className="bar-fill" style={{
+                        display: "block",
+                        width: `${all[0][1] ? (Number(count) / Number(all[0][1])) * 100 : 0}%`,
+                      }} />
+                    </span>
+                    <b>{num(Number(count))}
+                      <small>{i > 0 ? ` · ${paPct(Number(count), Number(all[i - 1][1]))}` : ""}</small>
+                    </b>
+                  </div>
+                ))}
+              </div>
+              )}
+              <p className="track-note">
+                Pesanan masuk {num(trackOrders.length)} · bukti bayar {num(trackProof.length)}
+                {" "}({paPct(trackProof.length, trackOrders.length)}) · terverifikasi{" "}
+                {num(trackVerified.length)} ({paPct(trackVerified.length, trackOrders.length)}
+                {trackVerified.length ? ` · ${rp(paSum(trackVerified, "amount"))}` : ""}).
+                {trackLost.length
+                  ? ` ${num(trackLost.length)} pesanan ditolak/dibatalkan pada rentang ini.`
+                  : " Tidak ada pesanan ditolak/dibatalkan pada rentang ini."}
+              </p>
+            </div>
+            <div>
+              <h3 className="an-subhead">Jejak referral & promo</h3>
+              <PaKv rows={[
+                ["Bagikan dari tamu", `${num(guestShares)}×`],
+                ["Pesanan berkode referral", `${num(trackReferralOrders.length)} pesanan`],
+                ["Item referral sah", `${num(trackReferralItems.length)} item`],
+                ["Fee referral pesanan ini", rp(paSum(trackVerified, "referral_fee"))],
+                ["Pesanan berpromo", `${num(trackPromoOrders.length)} pesanan`],
+                ["Kode terpakai", `${num(trackRedemptions.length)}×`],
+              ]} />
+            </div>
+          </div>
+        </section>
+        <PaCard title="Kampanye & sumber kunjungan"
+          sub={`Sesi per UTM dari tracking web, ${trackRangeLabel}.`}>
+          {behavior.isError
+            ? <p className="an-empty">Metrik perilaku belum terbaca.</p>
+            : !beh
+              ? <p className="an-empty">Memuat metrik perilaku…</p>
+              : <>
+                  <AnBars
+                    items={beh.byCampaign.slice(0, 8).map((c) =>
+                      [campaignLabel(c), c.sessions] as [string, number])}
+                    total={beh.sessions}
+                    empty="Belum ada kunjungan tercatat pada rentang ini." />
+                  {beh.byCampaign.length > 0 && (
+                    <PaKv rows={beh.byCampaign.slice(0, 4).map((c) => [
+                      campaignLabel(c),
+                      `${num(c.pageViews)} pageview · ${num(c.orders)} pesanan`,
+                    ] as [string, string])} />
+                  )}
+                </>}
+        </PaCard>
+        <PaCard title="Blueprint paling diklik & pencarian"
+          sub={`Klik kartu dan kata cari katalog, ${trackRangeLabel}.`}>
+          {behavior.isError
+            ? <p className="an-empty">Metrik perilaku belum terbaca.</p>
+            : !beh
+              ? <p className="an-empty">Memuat metrik perilaku…</p>
+              : <>
+                  <h3 className="an-subhead">Klik kartu blueprint</h3>
+                  <AnBars
+                    items={beh.topBlueprints.slice(0, 8).map((x) =>
+                      [displayName(x.slug) || x.slug, x.n] as [string, number])}
+                    total={beh.topBlueprints.reduce((a, x) => a + x.n, 0)}
+                    empty="Belum ada klik kartu blueprint tercatat." />
+                  <h3 className="an-subhead">Kata cari teratas</h3>
+                  <AnBars
+                    items={beh.topSearches.slice(0, 8).map((x) =>
+                      [x.term, x.n] as [string, number])}
+                    total={beh.topSearches.reduce((a, x) => a + x.n, 0)}
+                    empty="Belum ada pencarian katalog tercatat." />
+                </>}
+        </PaCard>
+        <PaCard title="Kejadian, lama halaman & scroll"
+          sub={`Perilaku tercatat di web Ide Bisnis, ${trackRangeLabel}.`} wide>
+          {behavior.isError
+            ? <p className="an-empty">Metrik perilaku belum terbaca.</p>
+            : !beh
+              ? <p className="an-empty">Memuat metrik perilaku…</p>
+              : <div className="track-cols">
+                  <div>
+                    <h3 className="an-subhead">Kejadian teratas</h3>
+                    <AnBars
+                      items={beh.byEvent.slice(0, 8).map((x) =>
+                        [eventLabel(x.event), x.n] as [string, number])}
+                      total={beh.totalEvents}
+                      empty="Belum ada kejadian tercatat." />
+                  </div>
+                  <div>
+                    <h3 className="an-subhead">Lama aktif per jenis halaman</h3>
+                    {beh.dwellByPageType.length === 0
+                      ? <p className="an-empty">Belum ada data lama halaman.</p>
+                      : <PaKv rows={beh.dwellByPageType.slice(0, 6).map((x) => [
+                          dwellLabel(x.pageType),
+                          `${dwellTime(x.avgActiveMs)} · scroll ${num(x.avgMaxScrollPct)}% · ${num(x.n)}×`,
+                        ] as [string, string])} />}
+                    <h3 className="an-subhead">Kedalaman scroll</h3>
+                    <AnBars
+                      items={beh.scrollDepth.map((x) =>
+                        [`${num(x.depth)}% halaman`, x.n] as [string, number])}
+                      total={beh.scrollDepth.reduce((a, x) => a + x.n, 0)}
+                      empty="Belum ada data scroll." />
+                  </div>
+                </div>}
+        </PaCard>
+        <PaCard title="Tren tracking 14 hari"
+          sub="Kejadian bagikan, pesanan masuk, dan penjualan terverifikasi per hari." wide>
+          <PaTrend labels={shareTrend.labels} series={[
+            { label: "Dibagikan", color: "var(--blue)", points: shareTrend.points },
+            { label: "Pesanan masuk", color: "var(--amber)", points: orderTrend.points },
+            { label: "Terverifikasi", color: "var(--green)", points: verifiedTrend.points },
+          ]} />
+        </PaCard>
+        <PaCard title="Blueprint paling dibagikan"
+          sub={`Kejadian bagikan tercatat, ${trackRangeLabel}.`}>
+          <AnBars
+            items={paGroup(shares, (r) =>
+              s(r.item_name).trim() || displayName(r.item_slug) || "Blueprint")}
+            total={shares.length}
+            empty="Belum ada blueprint dibagikan tercatat pada rentang ini." />
+        </PaCard>
+        <PaCard title="Kanal, perangkat & sumber"
+          sub={`Cara dan perangkat saat membagikan, ${trackRangeLabel}.`}>
+          <h3 className="an-subhead">Kanal</h3>
+          <AnBars items={paGroup(shares, (r) => channelLabel(r.channel))}
+            total={shares.length} empty="Belum ada kanal tercatat." />
+          <h3 className="an-subhead">Perangkat</h3>
+          <AnBars items={paGroup(shares, (r) => deviceLabel(r.device_type))}
+            total={shares.length} empty="Belum ada perangkat tercatat." />
+          <h3 className="an-subhead">Aplikasi asal</h3>
+          <AnBars items={paGroup(shares, (r) => displayName(r.source_app) || "Tidak diketahui")}
+            total={shares.length} empty="Belum ada sumber tercatat." />
+        </PaCard>
         <PaCard title="Pendapatan 14 hari" sub="Penjualan terverifikasi per hari." wide>
           <PaTrend labels={trend.labels} money
             series={[{ label: "Pendapatan", color: "var(--green)", points: trend.points }]} />
@@ -5151,7 +5603,7 @@ function SoftwareAnalyticsTab({ ctx, product }: { ctx: Ctx; product: Row }) {
           ["Klien belum tercatat membayar", `${num(clients.length - paidClients.length)} klien`],
           ["Perangkat diam >30 hari", devicesQuiet30.length ? `${num(devicesQuiet30.length)} perangkat` : "Tidak ada"],
           ["Kuota transaksi", product.tx_quota === null || product.tx_quota === undefined ? "Belum tercatat" : num(n(product.tx_quota))],
-          ["Maksimum perangkat", product.max_devices === null || product.max_devices === undefined ? "Belum tercatat" : num(n(product.max_devices))],
+          ["Perangkat terpantau", `${num(devices.length)} perangkat · tanpa batas`],
         ]} />
       </PaCard>
       <PaCard title="Aktivitas terbaru" sub="Klien dan lisensi terakhir produk ini." wide>
@@ -5318,9 +5770,169 @@ function ServiceAnalyticsTab({ ctx, service }: { ctx: Ctx; service: Row }) {
    ulang dari data terbaru setiap render. Tanpa tombol Ubah di footer
    (keputusan pemilik 13 Des 2026): semua isi langsung diedit di
    barisnya dan tersimpan ke katalog Supabase yang sama. */
+/* Foto & galeri hardware: field image + gallery (daftar URL) di
+   site_content.hardware, bentuk persis yang dibaca Company.
+   Unggahan masuk Cloudinary company/produk, alamatnya di database. */
+function HardwareGalleryEditor({ hardware, saveField }: {
+  hardware: Row;
+  saveField: (key: string, value: unknown, label: string) => Promise<void>;
+}) {
+  const [busy, setBusy] = useState(false);
+  const [file, setFile] = useState<File | null>(null);
+  const [linkDraft, setLinkDraft] = useState("");
+  const [confirmDelete, setConfirmDelete] = useState<number | null>(null);
+  const [overlay, setOverlay] = useState<{ src: string; title: string } | null>(null);
+  const name = s(hardware.name).trim() || "Hardware";
+  const image = s(hardware.image).trim();
+  const gallery = arr(hardware.gallery).map(s).map((x) => x.trim())
+    .filter((x) => /^https?:\/\//.test(x));
+  const run = async (action: () => Promise<void>) => {
+    setBusy(true);
+    try { await action(); } catch (error) {
+      pushToast("error", error instanceof Error ? error.message : "Foto hardware belum bisa disimpan.");
+    } finally { setBusy(false); }
+  };
+  const addPhoto = (url: string) => run(async () => {
+    if (gallery.includes(url)) throw new Error("Foto itu sudah ada di galeri hardware ini.");
+    const base = gallery.length === 0 && image && image !== url ? [image] : gallery;
+    await saveField("gallery", [...base, url], "Foto galeri hardware");
+    if (!image) await saveField("image", url, "Foto utama hardware");
+  });
+  const move = (index: number, dir: -1 | 1) => run(async () => {
+    const next = [...gallery];
+    [next[index + dir], next[index]] = [next[index]!, next[index + dir]!];
+    await saveField("gallery", next, `Foto ${index + 1} hardware`);
+  });
+  return (
+    <section className="cd-card cd-card-wide">
+      <h3>Foto &amp; galeri</h3>
+      {gallery.length === 0 && !image && (
+        <p className="visi-misi-empty">
+          Belum ada foto. Unggah foto pertama, otomatis jadi foto utama dan masuk galeri.
+        </p>
+      )}
+      {gallery.length === 0 && image && (
+        <p className="visi-misi-empty">
+          Galeri masih kosong, Company menampilkan foto utama saja.
+          Foto pertama yang ditambah membuat foto utama ikut masuk galeri.
+        </p>
+      )}
+      <div className="project-gallery-grid">
+        {(gallery.length ? gallery : image ? [image] : []).map((url, index) => {
+          const isMain = image !== "" && image === url;
+          return (
+            <div className="project-gallery-item" key={`${url}-${index}`}>
+              <button
+                type="button" className="project-gallery-thumb" aria-haspopup="dialog"
+                aria-label={`Lihat foto ${index + 1} ${name} ukuran asli`}
+                onClick={() => setOverlay({ src: url, title: `${name} — foto ${index + 1}` })}
+              >
+                <img src={url} alt={`${name} — foto ${index + 1}`} loading="lazy" />
+              </button>
+              <div className="project-gallery-meta">
+                <span className="chip grey">Foto {index + 1}</span>
+                {isMain && <span className="chip green">Foto utama</span>}
+              </div>
+              {gallery.length > 0 && (
+                <div className="project-gallery-actions">
+                  <button type="button" className="mini-btn" disabled={busy || index === 0}
+                    aria-label={`Naikkan foto ${index + 1}`} onClick={() => void move(index, -1)}>
+                    Naik
+                  </button>
+                  <button type="button" className="mini-btn" disabled={busy || index === gallery.length - 1}
+                    aria-label={`Turunkan foto ${index + 1}`} onClick={() => void move(index, 1)}>
+                    Turun
+                  </button>
+                  {!isMain && (
+                    <button type="button" className="mini-btn" disabled={busy}
+                      onClick={() => void run(() => saveField("image", url, "Foto utama hardware"))}>
+                      Jadikan utama
+                    </button>
+                  )}
+                  {confirmDelete === index ? (
+                    <span className="payment-confirm">
+                      Hapus foto ini?
+                      <button type="button" className="btn danger small" disabled={busy}
+                        onClick={() => { setConfirmDelete(null); void run(async () => {
+                          await saveField("gallery", gallery.filter((_, i) => i !== index), `Foto ${index + 1} hardware`);
+                          if (isMain) {
+                            const rest = gallery.filter((_, i) => i !== index);
+                            await saveField("image", rest[0] ?? "", "Foto utama hardware");
+                          }
+                        }); }}>
+                        Ya, hapus
+                      </button>
+                      <button type="button" className="btn ghost small" disabled={busy}
+                        onClick={() => setConfirmDelete(null)}>
+                        Batal
+                      </button>
+                    </span>
+                  ) : (
+                    <button type="button" className="mini-btn danger" disabled={busy}
+                      aria-label={`Hapus foto ${index + 1}`} onClick={() => setConfirmDelete(index)}>
+                      Hapus
+                    </button>
+                  )}
+                </div>
+              )}
+            </div>
+          );
+        })}
+      </div>
+      <div className="project-gallery-add">
+        <CustomFileInput
+          ariaLabel={`Unggah foto ${name}`}
+          accept="image/png,image/jpeg,image/webp"
+          file={file}
+          disabled={busy}
+          buttonLabel={busy ? "Mengunggah…" : "Unggah foto"}
+          onChange={(nextFile) => {
+            setFile(nextFile);
+            if (!nextFile) return;
+            void run(async () => {
+              const uploaded = await api.uploadHardwarePhoto(nextFile, name, gallery.length + 1);
+              await addPhoto(uploaded.url);
+            }).finally(() => setFile(null));
+          }}
+        />
+        <div className="project-gallery-link">
+          <CustomTextInput
+            className="form-input"
+            aria-label={`Tautan foto ${name}`}
+            value={linkDraft}
+            placeholder="Atau tempel tautan foto Cloudinary https://…"
+            inputMode="url"
+            autoComplete="off"
+            disabled={busy}
+            onChange={(e) => setLinkDraft(e.target.value)}
+          />
+          <button
+            type="button" className="mini-btn" disabled={busy || !linkDraft.trim()}
+            onClick={() => {
+              const url = linkDraft.trim();
+              let valid = false;
+              try { valid = new URL(url).protocol === "https:"; } catch { valid = false; }
+              if (!valid) {
+                pushToast("error", "Tautan foto harus alamat https yang valid.");
+                return;
+              }
+              void addPhoto(url).then(() => setLinkDraft(""));
+            }}
+          >
+            Tambah dari tautan
+          </button>
+        </div>
+      </div>
+      {overlay && (
+        <ImageOriginalOverlay title={overlay.title} src={overlay.src} onClose={() => setOverlay(null)} />
+      )}
+    </section>
+  );
+}
+
 function openHardwareDetail(ctx: Ctx, hardware: Row) {
   ctx.open({
-    title: s(hardware.name), sub: s(hardware.category) || "Hardware",
+    title: s(hardware.name), sub: hardwareCategoryLabel(hardware.category) || "Hardware",
     icon: "box", tone: "amber", wide: true, body: null,
     render: (fresh) => {
       const h = (arr(siteValue(fresh.data, "hardware")) as Row[])
@@ -5372,7 +5984,7 @@ function openHardwareDetail(ctx: Ctx, hardware: Row) {
       );
       return {
         title: s(h.name) || "Hardware",
-        sub: s(h.category) || "Hardware",
+        sub: hardwareCategoryLabel(h.category) || "Hardware",
         avatarText: initials(s(h.name) || "Hardware"),
         avatarTone: "amber",
         body: (
@@ -5381,13 +5993,13 @@ function openHardwareDetail(ctx: Ctx, hardware: Row) {
               chips={(
                 <>
                   {s(h.tag) && <span className="chip amber">{s(h.tag)}</span>}
-                  {s(h.category) && <span className="chip grey">{s(h.category)}</span>}
+                  {s(h.category) && <span className="chip grey">{hardwareCategoryLabel(h.category)}</span>}
                   <span className="chip blue">Hardware</span>
                 </>
               )}
               stats={[
                 ["Harga", hardwarePriceDisplay(h), n(h.price) > 0 ? (s(h.tag) || undefined) : "Harga belum ditetapkan"],
-                ["Kategori", s(h.category) || "—", undefined],
+                ["Kategori", hardwareCategoryLabel(h.category) || "—", undefined],
                 ["Spesifikasi", `${specs.length} poin`, specs.length === 0 ? "Belum dicatat" : undefined],
                 ["Isi paket", `${inBox.length} item`, inBox.length === 0 ? "Belum dicatat" : undefined],
               ]}
@@ -5439,7 +6051,19 @@ function openHardwareDetail(ctx: Ctx, hardware: Row) {
                       }}
                     />
                   )],
-                  ["Kategori", editText("category", "Kategori hardware", { emptyLabel: "—" })],
+                  ["Kategori", (
+                    <CustomSelect
+                      ariaLabel="Kategori hardware"
+                      value={s(h.category).trim().toUpperCase()}
+                      options={HARDWARE_CATEGORY_OPTIONS}
+                      placeholder="Pilih kategori"
+                      onChange={(next) => {
+                        void saveField("category", next, "Kategori hardware")
+                          .catch((error: unknown) => pushToast("error",
+                            error instanceof Error ? error.message : "Kategori belum bisa disimpan."));
+                      }}
+                    />
+                  )],
                   ["Spesifikasi tercatat", `${specs.length} poin`],
                   ["Isi paket tercatat", `${inBox.length} item`],
                 ]}
@@ -5453,6 +6077,15 @@ function openHardwareDetail(ctx: Ctx, hardware: Row) {
                 })}
               </section>
               <section className="cd-card">
+                <h3>Ulasan / cerita produk</h3>
+                {editText("review", "Ulasan hardware", {
+                  emptyLabel: "Ulasan belum dicatat — klik untuk mengisi",
+                  placeholder: "Kenapa hardware ini layak dipilih, untuk usaha apa",
+                  multiline: true,
+                })}
+              </section>
+              <HardwareGalleryEditor hardware={h} saveField={saveField} />
+              <section className="cd-card">
                 <h3>Spesifikasi</h3>
                 {editLines("specs", "Spesifikasi hardware")}
               </section>
@@ -5462,7 +6095,7 @@ function openHardwareDetail(ctx: Ctx, hardware: Row) {
               </section>
             </div>
             <p className="cd-note">
-              Harga, spesifikasi, dan isi paket mengikuti katalog hardware yang tayang.
+              Foto, harga, ulasan, spesifikasi, dan isi paket mengikuti katalog hardware yang tayang di Company.
             </p>
                     </>
                   ),
@@ -5820,6 +6453,501 @@ function ProductRequestsTab({ ctx, q }: { ctx: Ctx; q: string }) {
   );
 }
 
+/* ---------- Pembagian produk & blueprint ----------
+   Pemantauan kejadian bagikan dari satu sumber Supabase
+   product_share_events. Aplikasi pencatat menulis lewat RPC
+   record_product_share; halaman ini hanya membaca. Nama item,
+   pembagi, dan kode referral adalah snapshot server saat kejadian,
+   dengan cadangan nama akun/mitra terbaru bila snapshot kosong. */
+const shareChannelLabel = (v: unknown): string => {
+  switch (s(v).toLowerCase()) {
+    case "whatsapp": return "WhatsApp";
+    case "telegram": return "Telegram";
+    case "facebook": return "Facebook";
+    case "x": return "X";
+    case "copy_link": return "Salin tautan";
+    case "native_share": return "Bagikan lewat perangkat";
+    default: return "Lainnya";
+  }
+};
+const shareDeviceLabel = (v: unknown): string => {
+  switch (s(v).toLowerCase()) {
+    case "hp": return "HP";
+    case "tablet": return "Tablet";
+    case "desktop": return "Desktop";
+    default: return "Perangkat tidak diketahui";
+  }
+};
+
+function Pembagian({ ctx }: { ctx: Ctx }) {
+  const [type, setType] = useState<"semua" | "blueprint" | "product">("semua");
+  const [range, setRange] = useState<7 | 30 | 90 | 0>(30);
+  const [q, setQ] = useState("");
+  const [busy, setBusy] = useState(false);
+  const d = ctx.data;
+  const events = [...rows(d, "product_share_events")]
+    .sort((a, b) => s(b.created_at).localeCompare(s(a.created_at)));
+  const capped = events.length >= 5000;
+
+  const identityName = new Map(
+    rows(d, "global_identities").map((r) => [s(r.id), s(r.display_name).trim()]),
+  );
+  const partnerByGid = new Map<string, Row>();
+  const partnerByCode = new Map<string, Row>();
+  for (const p of rows(d, "referral_partners")) {
+    if (s(p.global_identity_id)) partnerByGid.set(s(p.global_identity_id), p);
+    if (s(p.code)) partnerByCode.set(s(p.code).toUpperCase(), p);
+  }
+  const sharerName = (r: Row): string => {
+    const gid = s(r.sharer_gid);
+    const code = s(r.referral_code).toUpperCase();
+    return s(r.sharer_name).trim()
+      || (gid ? identityName.get(gid) ?? "" : "")
+      || s(partnerByGid.get(gid)?.nama).trim()
+      || s(partnerByCode.get(code)?.nama).trim()
+      || (gid || code ? "Pembagi terdaftar" : "Tamu");
+  };
+  const itemName = (r: Row): string =>
+    s(r.item_name).trim() || displayName(r.item_slug) || "Tanpa nama";
+  const itemKind = (r: Row): string =>
+    s(r.item_type) === "blueprint" ? "Blueprint" : "Produk";
+
+  const since = range === 0 ? 0 : Date.now() - range * 864e5;
+  const needle = q.trim().toLowerCase();
+  const found = events.filter((r) => {
+    if (type !== "semua" && s(r.item_type) !== type) return false;
+    const at = new Date(s(r.created_at)).getTime();
+    if (since > 0 && (!Number.isFinite(at) || at < since)) return false;
+    if (!needle) return true;
+    return [
+      itemName(r), s(r.item_slug), itemKind(r), sharerName(r),
+      s(r.referral_code), shareChannelLabel(r.channel),
+      shareDeviceLabel(r.device_type), s(r.os_name), s(r.browser_name),
+      s(r.source_app),
+    ].join(" ").toLowerCase().includes(needle);
+  });
+
+  const group = (
+    list: Row[],
+    key: (r: Row) => string,
+    label: (r: Row) => string,
+    sub?: (r: Row) => string,
+  ) => {
+    const map = new Map<string, { label: string; sub: string; count: number; latest: string }>();
+    for (const r of list) {
+      const k = key(r);
+      const current = map.get(k);
+      if (current) current.count += 1;
+      else map.set(k, {
+        label: label(r), sub: sub?.(r) ?? "", count: 1, latest: s(r.created_at),
+      });
+    }
+    return [...map.values()].sort((a, b) =>
+      b.count - a.count || b.latest.localeCompare(a.latest));
+  };
+
+  const topItems = group(
+    found,
+    (r) => `${s(r.item_type)}:${s(r.item_slug)}`,
+    itemName,
+    (r) => `${itemKind(r)} · ${s(r.item_slug)}`,
+  );
+  const topSharers = group(
+    found,
+    (r) => s(r.sharer_gid) || (s(r.referral_code)
+      ? `kode:${s(r.referral_code).toUpperCase()}` : "tamu"),
+    sharerName,
+    (r) => s(r.referral_code) ? `Kode ${s(r.referral_code)}` : "Tanpa kode referral",
+  );
+  const byChannel = group(found, (r) => s(r.channel), (r) => shareChannelLabel(r.channel));
+  const byDevice = group(found, (r) => s(r.device_type), (r) => shareDeviceLabel(r.device_type));
+  const byOs = group(found, (r) => s(r.os_name) || "Tidak diketahui", (r) => s(r.os_name) || "Tidak diketahui");
+  const byBrowser = group(found, (r) => s(r.browser_name) || "Tidak diketahui", (r) => s(r.browser_name) || "Tidak diketahui");
+  const registeredSharers = new Set(
+    found.map((r) => s(r.sharer_gid) || s(r.referral_code).toUpperCase()).filter(Boolean),
+  ).size;
+  const guestShares = found.filter((r) => !s(r.sharer_gid) && !s(r.referral_code)).length;
+  const rangeLabel = range === 0 ? "semua waktu" : `${range} hari terakhir`;
+
+  const reload = async () => {
+    if (busy) return;
+    setBusy(true);
+    try {
+      await ctx.refresh();
+      pushToast("success", "Data pembagian sudah dimuat ulang.");
+    } catch (e) {
+      pushToast("error", userErrorMessage(e, "Data pembagian belum bisa dimuat ulang. Coba lagi sebentar lagi."));
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <div className="an share-monitor">
+      <SearchAddActions
+        searchLabel="Cari pembagian"
+        placeholder="Cari produk, blueprint, pembagi, kode, kanal, atau perangkat…"
+        value={q}
+        onChange={setQ}
+        hideAdd
+      >
+        <div className="seg" role="group" aria-label="Saring jenis yang dibagikan">
+          <button type="button" className={type === "semua" ? "on" : ""} onClick={() => setType("semua")}>Semua</button>
+          <button type="button" className={type === "blueprint" ? "on" : ""} onClick={() => setType("blueprint")}>Blueprint</button>
+          <button type="button" className={type === "product" ? "on" : ""} onClick={() => setType("product")}>Produk</button>
+        </div>
+        <div className="seg" role="group" aria-label="Saring rentang waktu pembagian">
+          {([7, 30, 90, 0] as const).map((days) => (
+            <button key={days} type="button" className={range === days ? "on" : ""}
+              onClick={() => setRange(days)}>
+              {days === 0 ? "Semua waktu" : `${days} hari`}
+            </button>
+          ))}
+        </div>
+        <button type="button" className="btn ghost" disabled={busy} onClick={() => void reload()}>
+          <Icon name="restore" size={17} /> {busy ? "Memuat…" : "Muat ulang"}
+        </button>
+      </SearchAddActions>
+
+      <div className="an-kpis">
+        <div className="kpi an-kpi" style={{ "--kpi-c": "var(--accent)" } as React.CSSProperties}>
+          <div className="k-label"><span className="k-dot" />Total dibagikan</div>
+          <div className="k-num">{num(found.length)}×</div>
+          <span className="k-note info">{rangeLabel}{capped ? " · 5.000 terbaru" : ""}</span>
+        </div>
+        <div className="kpi an-kpi" style={{ "--kpi-c": "var(--blue)" } as React.CSSProperties}>
+          <div className="k-label"><span className="k-dot" />Produk & blueprint</div>
+          <div className="k-num">{num(topItems.length)}</div>
+          <span className="k-note info">{topItems[0] ? `Teratas: ${topItems[0].label}` : "Belum ada data"}</span>
+        </div>
+        <div className="kpi an-kpi" style={{ "--kpi-c": "var(--green)" } as React.CSSProperties}>
+          <div className="k-label"><span className="k-dot" />Pembagi terdaftar</div>
+          <div className="k-num">{num(registeredSharers)}</div>
+          <span className="k-note info">{num(guestShares)}× dari tamu</span>
+        </div>
+        <div className="kpi an-kpi" style={{ "--kpi-c": "var(--amber)" } as React.CSSProperties}>
+          <div className="k-label"><span className="k-dot" />Kanal teratas</div>
+          <div className="k-num share-kpi-text">{byChannel[0]?.label ?? "—"}</div>
+          <span className="k-note info">{byChannel[0] ? `${num(byChannel[0].count)}× dibagikan` : "Belum ada data"}</span>
+        </div>
+      </div>
+
+      {events.length === 0 ? (
+        <Empty
+          title="Belum ada pembagian tercatat"
+          text="Produk dan blueprint yang dibagikan dari aplikasi Kasir Solo akan tampil di sini lengkap dengan pembagi, waktu, kanal, dan perangkatnya."
+        />
+      ) : found.length === 0 ? (
+        <Empty
+          title="Tidak ada pembagian pada saringan ini"
+          text="Coba rentang waktu, jenis, atau kata pencarian lain."
+        />
+      ) : (
+        <>
+          <div className="an-grid share-grid">
+            <section className="card an-span4">
+              <div className="card-head"><div>
+                <h2>Paling sering dibagikan</h2>
+                <div className="card-sub">Jumlah per produk dan blueprint, {rangeLabel}.</div>
+              </div></div>
+              <AnBars
+                items={topItems.slice(0, 8).map((x) => [x.label, x.count])}
+                total={found.length}
+                empty="Belum ada pembagian pada saringan ini."
+              />
+            </section>
+
+            <section className="card an-span4">
+              <div className="card-head"><div>
+                <h2>Pembagi teraktif</h2>
+                <div className="card-sub">Nama akun dan kode referral pembagi.</div>
+              </div></div>
+              {topSharers.slice(0, 8).map((x, i) => (
+                <div key={`${x.label}-${x.sub}-${i}`} className="row-item an-row">
+                  <span className="qico green"><Icon name="klien" size={18} /></span>
+                  <span className="row-main"><b>{x.label}</b><span>{x.sub}</span></span>
+                  <span className="chip green">{num(x.count)}×</span>
+                </div>
+              ))}
+            </section>
+
+            <section className="card an-span4">
+              <div className="card-head"><div>
+                <h2>Kanal & perangkat</h2>
+                <div className="card-sub">Cara membagikan dan perangkat yang dipakai.</div>
+              </div></div>
+              <h3 className="an-subhead">Kanal</h3>
+              <AnBars items={byChannel.map((x) => [x.label, x.count])} total={found.length} empty="Belum ada kanal tercatat." />
+              <h3 className="an-subhead">Perangkat</h3>
+              <AnBars items={byDevice.map((x) => [x.label, x.count])} total={found.length} empty="Belum ada perangkat tercatat." />
+              <h3 className="an-subhead">Sistem operasi</h3>
+              <AnBars items={byOs.slice(0, 5).map((x) => [x.label, x.count])} total={found.length} empty="Belum ada sistem operasi tercatat." />
+              <h3 className="an-subhead">Browser</h3>
+              <AnBars items={byBrowser.slice(0, 5).map((x) => [x.label, x.count])} total={found.length} empty="Belum ada browser tercatat." />
+            </section>
+          </div>
+
+          <section className="card share-history">
+            <div className="card-head"><div>
+              <h2>Riwayat pembagian</h2>
+              <div className="card-sub">
+                {num(found.length)} kejadian, {rangeLabel}
+                {capped ? ", dari 5.000 kejadian terbaru yang dimuat" : ""}.
+              </div>
+            </div></div>
+            <Paged key={`${type}-${range}-${needle}`} items={found} label="pembagian">
+              {(pageItems) => pageItems.map((r) => (
+                <div key={s(r.id) || s(r.event_id)} className="row-item share-row">
+                  <span className={`qico ${s(r.item_type) === "blueprint" ? "blue" : "orange"}`}>
+                    <Icon name="pembagian" size={18} />
+                  </span>
+                  <span className="row-main">
+                    <b>{itemName(r)}</b>
+                    <span>
+                      {itemKind(r)} · {s(r.item_slug)} · oleh {sharerName(r)}
+                      {s(r.referral_code) ? ` · kode ${s(r.referral_code)}` : ""}
+                    </span>
+                    <span>
+                      {shareChannelLabel(r.channel)} · {shareDeviceLabel(r.device_type)}
+                      {" · "}{s(r.os_name) || "Tidak diketahui"}
+                      {" · "}{s(r.browser_name) || "Tidak diketahui"}
+                      {s(r.source_app) ? ` · dari ${displayName(r.source_app)}` : ""}
+                    </span>
+                  </span>
+                  <span className="share-time">{fmtDateTime(r.created_at)}</span>
+                </div>
+              ))}
+            </Paged>
+          </section>
+        </>
+      )}
+    </div>
+  );
+}
+
+/* ---------- Notifikasi ----------
+   Modul notifikasi admin: daftar dari Supabase admin_notifications
+   ditambah request katalog mitra yang masih baru. Membuka notifikasi
+   langsung menyimpan is_read=true + read_at (badge berkurang sesudah
+   tersimpan; gagal simpan badge tidak berubah dan bisa dicoba lagi
+   dari detail). Membuka request baru mengubah statusnya jadi
+   ditinjau. Tidak ada notifikasi karangan: tabel kosong tampil
+   kosong jujur. */
+const notifSeverityLabel = (r: Row): string =>
+  s(r.severity) === "kritis" ? "Kritis"
+    : s(r.severity) === "peringatan" ? "Peringatan" : "Info";
+const notifSeverityTone = (r: Row): string =>
+  s(r.severity) === "kritis" ? "red"
+    : s(r.severity) === "peringatan" ? "amber" : "blue";
+
+function NotificationDetail({ ctx, notification: r }: { ctx: Ctx; notification: Row }) {
+  const [read, setRead] = useState(r.is_read === true);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const attemptedRef = useRef(false);
+  const markRead = async () => {
+    if (busy || read) return;
+    setBusy(true);
+    setError("");
+    try {
+      await api.markAdminNotificationsRead({ ids: [s(r.id)] });
+      setRead(true);
+      await ctx.refresh();
+    } catch (e) {
+      const message = userErrorMessage(e, "Notifikasi belum bisa ditandai sudah dibaca. Coba lagi sebentar lagi.");
+      setError(message);
+      pushToast("error", message);
+    } finally {
+      setBusy(false);
+    }
+  };
+  /* Dibuka = sudah dibaca: tandai sekali saat detail pertama tampil. */
+  useEffect(() => {
+    if (attemptedRef.current || read) return;
+    attemptedRef.current = true;
+    void markRead();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  const link = /^https?:\/\/\S+$/.test(s(r.link)) ? s(r.link) : "";
+  return (
+    <div className="cd">
+      <DetailSummary
+        chips={(
+          <>
+            <span className={`chip ${notifSeverityTone(r)}`}>{notifSeverityLabel(r)}</span>
+            <span className={`chip ${read ? "grey" : "red"}`}>{read ? "Sudah dibaca" : "Belum dibaca"}</span>
+            {s(r.kind) && s(r.kind) !== "info" && <span className="chip grey">{titleCase(s(r.kind))}</span>}
+          </>
+        )}
+        stats={[
+          ["Masuk", fmtDate(r.created_at), fmtDateTime(r.created_at)],
+          ["Status", read ? "Sudah dibaca" : "Belum dibaca",
+            s(r.read_at) ? `Dibaca ${fmtDateTime(r.read_at)}` : undefined],
+        ]}
+      />
+      <div className="cd-info-grid">
+        <section className="cd-card cd-card-wide">
+          <h3>{s(r.title) || "Notifikasi"}</h3>
+          <p style={{ margin: 0, whiteSpace: "pre-wrap", lineHeight: 1.6, fontSize: 14 }}>
+            {s(r.body) || "—"}
+          </p>
+          {error && (
+            <p className="cd-note" role="alert" style={{ marginTop: 12 }}>
+              {error} Statusnya tetap belum dibaca; coba tandai lagi lewat tombol di bawah.
+            </p>
+          )}
+        </section>
+      </div>
+      <SheetFooter>
+        {link && (
+          <a className="btn ghost" href={link} target="_blank" rel="noreferrer">
+            <Icon name="external" size={17} /> Buka tautan
+          </a>
+        )}
+        <span className="spacer" />
+        {!read && (
+          <button type="button" className="btn" disabled={busy} onClick={() => void markRead()}>
+            <Icon name="check" size={17} /> {busy ? "Menyimpan…" : "Tandai sudah dibaca"}
+          </button>
+        )}
+      </SheetFooter>
+    </div>
+  );
+}
+
+function openNotification(ctx: Ctx, notification: Row) {
+  ctx.open({
+    title: s(notification.title) || "Notifikasi",
+    sub: `${notifSeverityLabel(notification)} · ${fmtDateTime(notification.created_at)}`,
+    icon: "notifikasi", tone: "amber", wide: true, footerSlot: true, body: null,
+    render: (fresh) => {
+      const r = freshRow(fresh, "admin_notifications", notification);
+      return {
+        title: s(r.title) || "Notifikasi",
+        sub: `${notifSeverityLabel(r)} · ${fmtDateTime(r.created_at)}`,
+        body: <NotificationDetail ctx={fresh} notification={r} />,
+      };
+    },
+  });
+}
+
+function Notifikasi({ ctx }: { ctx: Ctx }) {
+  const [filter, setFilter] = useState<"semua" | "belum" | "sudah">("semua");
+  const [busyAll, setBusyAll] = useState(false);
+  const notifications = [...rows(ctx.data, "admin_notifications")]
+    .sort((a, b) => s(b.created_at).localeCompare(s(a.created_at)));
+  const newRequests = [...rows(ctx.data, "product_requests")]
+    .filter((r) => s(r.status) === "baru")
+    .sort((a, b) => s(b.created_at).localeCompare(s(a.created_at)));
+  type Item = { key: string; kind: "notif" | "request"; row: Row; read: boolean };
+  const items: Item[] = [
+    ...notifications.map((r): Item => ({
+      key: `notif-${s(r.id)}`, kind: "notif", row: r, read: r.is_read === true,
+    })),
+    ...newRequests.map((r): Item => ({
+      key: `request-${s(r.id)}`, kind: "request", row: r, read: false,
+    })),
+  ].sort((a, b) => s(b.row.created_at).localeCompare(s(a.row.created_at)));
+  const unreadCount = items.filter((x) => !x.read).length;
+  const readCount = items.filter((x) => x.read).length;
+  const unreadNotifCount = notifications.filter((r) => r.is_read !== true).length;
+  const found = items.filter((x) =>
+    filter === "semua" ? true : filter === "belum" ? !x.read : x.read);
+
+  const markAllRead = async () => {
+    if (busyAll || unreadNotifCount === 0) return;
+    setBusyAll(true);
+    try {
+      const out = await api.markAdminNotificationsRead({});
+      await ctx.refresh();
+      pushToast("success", `${num(out.count)} notifikasi ditandai sudah dibaca.`);
+    } catch (e) {
+      pushToast("error", userErrorMessage(e, "Notifikasi belum bisa ditandai sudah dibaca. Coba lagi sebentar lagi."));
+    } finally {
+      setBusyAll(false);
+    }
+  };
+
+  const openItem = async (item: Item) => {
+    if (item.kind === "notif") {
+      openNotification(ctx, item.row);
+      return;
+    }
+    /* Request baru dibuka = mulai ditinjau, lalu detailnya tampil. */
+    try {
+      await api.setProductRequestStatus({ id: s(item.row.id), status: "ditinjau" });
+      await ctx.refresh();
+    } catch (e) {
+      pushToast("error", userErrorMessage(e, "Status request belum bisa diubah jadi ditinjau. Detailnya tetap dibuka."));
+    }
+    openProductRequest(ctx, item.row);
+  };
+
+  return (
+    <>
+      <div style={{ display: "flex", gap: 10, flexWrap: "wrap", alignItems: "center", marginBottom: 14 }}>
+        <div className="seg" role="group" aria-label="Saring status notifikasi">
+          <button type="button" className={filter === "semua" ? "on" : ""} onClick={() => setFilter("semua")}>
+            Semua · {items.length}
+          </button>
+          <button type="button" className={filter === "belum" ? "on" : ""} onClick={() => setFilter("belum")}>
+            Belum dibaca · {unreadCount}
+          </button>
+          <button type="button" className={filter === "sudah" ? "on" : ""} onClick={() => setFilter("sudah")}>
+            Sudah dibaca · {readCount}
+          </button>
+        </div>
+        <span style={{ flex: 1 }} />
+        <button type="button" className="btn ghost" disabled={busyAll || unreadNotifCount === 0}
+          onClick={() => void markAllRead()}>
+          <Icon name="check" size={17} /> {busyAll ? "Menyimpan…" : "Tandai semua dibaca"}
+        </button>
+      </div>
+      {items.length === 0
+        ? <Empty title="Belum ada notifikasi" text="Notifikasi admin dan request katalog mitra yang baru masuk akan tampil di sini. Yang dibuka langsung berubah jadi sudah dibaca." />
+        : found.length === 0
+          ? <Empty title="Tidak ada notifikasi pada saringan ini" text="Coba saringan lain untuk melihat notifikasi yang sudah atau belum dibaca." />
+          : (
+            <Paged key={filter} items={found} label="notifikasi">
+              {(pageItems) => (
+                <div className="prod-grid request-grid">
+                  {pageItems.map((item) => {
+                    const r = item.row;
+                    const isRequest = item.kind === "request";
+                    return (
+                      <button key={item.key} className="prod" onClick={() => void openItem(item)}>
+                        <div className="request-chips">
+                          {isRequest
+                            ? <span className={`chip ${requestJenisTone(r)}`}>Request {requestJenisLabel(r)}</span>
+                            : <span className={`chip ${notifSeverityTone(r)}`}>{notifSeverityLabel(r)}</span>}
+                          <span className={`chip ${item.read ? "grey" : "red"}`}>
+                            {item.read ? "Sudah dibaca" : "Belum dibaca"}
+                          </span>
+                        </div>
+                        <h3>{isRequest
+                          ? s(r.nama_kebutuhan) || "Request katalog"
+                          : s(r.title) || "Notifikasi"}</h3>
+                        <p>{isRequest ? s(r.cerita) || "—" : s(r.body) || "—"}</p>
+                        <div className="request-meta">
+                          {isRequest
+                            ? `${s(r.nama) || "Peminta"}${s(r.whatsapp) ? ` · ${s(r.whatsapp)}` : ""}`
+                            : fmtDateTime(r.created_at)}
+                        </div>
+                        <div className="price">
+                          {isRequest ? "Request baru dari katalog mitra" : notifSeverityLabel(r)}
+                          <s>{fmtDate(r.created_at)}</s>
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+            </Paged>
+          )}
+    </>
+  );
+}
+
 /* ---------- Katalog ---------- */
 function Katalog({ ctx }: { ctx: Ctx }) {
   const [tab, setTab] = useState<"software" | "hardware" | "jasa" | "request">("software");
@@ -5839,12 +6967,12 @@ function Katalog({ ctx }: { ctx: Ctx }) {
         placeholder={tab === "request" ? "Cari request, peminta, atau WhatsApp…" : "Cari produk…"}
         value={q}
         onChange={setQ}
-        addLabel={`Tambah ${tab === "software" ? "Software" : tab === "hardware" ? "Hardware" : "Jasa"}`}
+        addLabel={`Tambah ${tab === "software" ? "Produk" : tab === "hardware" ? "Hardware" : "Jasa"}`}
         hideAdd={tab === "request"}
         onAdd={() => ctx.crud(tab === "hardware" ? hardwareConfig() : tab === "jasa" ? serviceConfig() : productConfig())}
       >
         <div className="tabs" role="tablist" aria-label="Jenis katalog">
-          <button className={tab === "software" ? "on" : ""} onClick={() => setTab("software")}>Software · {products.length}</button>
+          <button className={tab === "software" ? "on" : ""} onClick={() => setTab("software")}>Produk · {products.length}</button>
           <button className={tab === "hardware" ? "on" : ""} onClick={() => setTab("hardware")}>Hardware · {hardware.length}</button>
           <button className={tab === "jasa" ? "on" : ""} onClick={() => setTab("jasa")}>Jasa Layanan · {services.length}</button>
           <button className={tab === "request" ? "on" : ""} onClick={() => setTab("request")}>
@@ -5855,7 +6983,7 @@ function Katalog({ ctx }: { ctx: Ctx }) {
       </SearchAddActions>
 
       {tab === "software" && (() => {
-        const found = products.filter((p) => match(s(p.name) + s(p.tagline)));
+        const found = products.filter((p) => match([s(p.name), s(p.tagline), s(p.description), productJenisLabel(p), s(p.app_type)].join(" ")));
         if (found.length === 0)
           return <Empty title="Tidak ada produk yang cocok" text="Coba kata kunci lain atau kosongkan pencarian untuk melihat seluruh katalog." />;
         const groups: { id: string; label: string; items: Row[] }[] = [
@@ -5896,12 +7024,15 @@ function Katalog({ ctx }: { ctx: Ctx }) {
                   <h3>{s(p.name)}</h3>
                   <p>{s(p.tagline) || s(p.description) || "—"}</p>
                   <div style={{ display: "flex", gap: 6, marginTop: 8, flexWrap: "wrap" }}>
+                    <span className={`chip ${productJenisTone(p)}`}>{productJenisLabel(p)}</span>
                     {ide
                       ? <span className="chip orange">{num(blueprintTotal)} blueprint</span>
-                      : <>
-                          <span className="chip blue">{num(rows(d, "licenses").filter((l) => s(l.app_type) === s(p.app_type)).length)} lisensi</span>
-                          <span className="chip grey">{num(rows(d, "clients").filter((c) => s(c.app_type) === s(p.app_type)).length)} klien</span>
-                        </>}
+                      : productJenis(p) === "aplikasi"
+                        ? <>
+                            <span className="chip blue">{num(rows(d, "licenses").filter((l) => s(l.app_type) === s(p.app_type)).length)} lisensi</span>
+                            <span className="chip grey">{num(rows(d, "clients").filter((c) => s(c.app_type) === s(p.app_type)).length)} klien</span>
+                          </>
+                        : null}
                   </div>
                   <div className="price">
                     {productPriceDisplay(p)}{!isEmptyPriceLabel(p.price_label) && s(p.price_before_label) && <s>{s(p.price_before_label)}</s>}
@@ -5924,12 +7055,16 @@ function Katalog({ ctx }: { ctx: Ctx }) {
             <div className="prod-grid">
               {pageItems.map((h, i) => (
                 <button key={s(h.id) || offset + i} className="prod" onClick={() => openHardwareDetail(ctx, h)}>
-                  <span className="qico amber" style={{ width: 38, height: 38 }}><Icon name="box" size={23} /></span>
+                  {s(h.image).trim() ? (
+                    <span className="prod-thumb"><img src={s(h.image)} alt="" loading="lazy" /></span>
+                  ) : (
+                    <span className="qico amber" style={{ width: 38, height: 38 }}><Icon name="box" size={23} /></span>
+                  )}
                   <h3>{s(h.name)}</h3>
                   <p>{s(h.desc)}</p>
                   <div style={{ display: "flex", gap: 6, marginTop: 12 }}>
                     {s(h.tag) && <span className="chip amber">{s(h.tag)}</span>}
-                    {s(h.category) && <span className="chip grey">{s(h.category)}</span>}
+                    {s(h.category) && <span className="chip grey">{hardwareCategoryLabel(h.category)}</span>}
                   </div>
                   <div className="price">{hardwarePriceDisplay(h)}</div>
                 </button>
@@ -6212,7 +7347,8 @@ function openProduct(ctx: Ctx, product: Row) {
   const licenses = rows(d, "licenses").filter((l) => s(l.app_type) === s(p.app_type) || s(l.product_id) === s(p.id));
   const activeLicenses = licenses.filter((l) => s(l.status) === "active").length;
   const clients = rows(d, "clients").filter((c) => s(c.app_type) === s(p.app_type));
-  const devices = rows(d, "license_devices");
+  const licenseIds = new Set(licenses.map((l) => s(l.id)));
+  const devices = rows(d, "license_devices").filter((x) => licenseIds.has(s(x.license_id)));
   const isIde = isIdeProduct(p);
   const isMasjid = s(p.name).toLowerCase().includes("manajemen masjid");
   const blueprintItems = isIde ? buildBlueprintItems(d) : [];
@@ -6322,6 +7458,19 @@ function openProduct(ctx: Ctx, product: Row) {
     opts(["aktif", "Aktif"], ["nonaktif", "Nonaktif"]),
     (next) => next === "aktif",
   );
+  const cardTemplateEdit = editChoice(
+    "card_template", "Template kartu",
+    productCardTemplate(p), productCardTemplateLabel(p),
+    PRODUCT_CARD_TEMPLATE_OPTIONS,
+    (next) => next,
+  );
+  const jenisEdit = editChoice(
+    "jenis_produk", "Jenis produk",
+    productJenis(p), productJenisLabel(p),
+    PRODUCT_JENIS_OPTIONS,
+    (next) => next,
+  );
+  const isAplikasi = productJenis(p) === "aplikasi";
   const editUrl = (key: "store_url" | "vercel_url", label: string, emptyLabel: string) => (
     <span className="product-url-inline">
       {editText(key, label, { emptyLabel, placeholder: "https://…" })}
@@ -6397,6 +7546,30 @@ function openProduct(ctx: Ctx, product: Row) {
   const tutorialsText = tutorials
     .map((v) => [v.judul, v.url, v.durasi, v.deskripsi].filter(Boolean).join(" | "))
     .join("\n");
+  /* Fitur katalog satu sumber products.features (array teks):
+     tampil di katalog mitra + halaman produk Company, diedit
+     langsung satu fitur per baris di modal detail ini. */
+  const fiturList = arr(p.features).map((x) => s(x).trim()).filter(Boolean);
+  const fiturText = fiturList.join("\n");
+  const fiturKatalog = (
+    <section className="cd-card cd-card-wide">
+      <h3>Fitur katalog ({fiturList.length})</h3>
+      <InlineEditText
+        key={`features:${fiturText}`}
+        value={fiturText}
+        emptyLabel="Belum ada fitur katalog — klik untuk mengisi, satu fitur per baris"
+        placeholder={"Kasir jualan dine-in, take-away & ojol\nLaporan omzet & untung bersih"}
+        ariaLabel="Fitur katalog"
+        multiline
+        collapseSpaces={false}
+        onSave={(next) => saveField(
+          "features",
+          next.split("\n").map((line) => line.trim()).filter(Boolean),
+          "Fitur katalog",
+        )}
+      />
+    </section>
+  );
   const videoTutorial = (
     <section className="cd-card cd-card-wide">
       <h3>Video tutorial YouTube ({tutorials.length})</h3>
@@ -6434,6 +7607,8 @@ function openProduct(ctx: Ctx, product: Row) {
               ["Status produk", statusEdit],
               ["Tampil di katalog", visibleEdit],
               ["Produk aktif", activeEdit],
+              ["Jenis produk", jenisEdit],
+              ["Template kartu", cardTemplateEdit],
               ["Urutan tampil", editNumber("order_index", "Urutan tampil", true)],
             ]}
           />
@@ -6471,26 +7646,42 @@ function openProduct(ctx: Ctx, product: Row) {
               ["Status produk", statusEdit],
               ["Tampil di katalog", visibleEdit],
               ["Produk aktif", activeEdit],
+              ["Jenis produk", jenisEdit],
+              ["Template kartu", cardTemplateEdit],
               ["Urutan tampil", editNumber("order_index", "Urutan tampil", true)],
               ["Kode produk", editText("kode_produk", "Kode produk", { emptyLabel: "—", mono: true })],
-              ["Kode aplikasi", editText("app_type", "Kode aplikasi", { required: true, mono: true })],
+              [isAplikasi ? "Kode aplikasi" : "Kode katalog", editText("app_type", isAplikasi ? "Kode aplikasi" : "Kode katalog", { required: true, mono: true })],
             ]}
           />
-          <CdInfoCard
-            title="Kapasitas"
-            rows={[
-              ["Klien tercatat", num(clients.length)],
-              ["Lisensi terbit", `${num(licenses.length)} (${num(activeLicenses)} aktif)`],
-              ["Kuota transaksi", editNumber("tx_quota", "Kuota transaksi")],
-              ["Maksimum perangkat", editNumber("max_devices", "Maksimum perangkat")],
-              ["Maksimum pengguna", editNumber("max_users", "Maksimum pengguna")],
-              ["Diperbarui", fmtDateTime(p.updated_at)],
-            ]}
-          />
+          {isAplikasi ? (
+            <CdInfoCard
+              title="Kapasitas"
+              rows={[
+                ["Klien tercatat", num(clients.length)],
+                ["Lisensi terbit", `${num(licenses.length)} (${num(activeLicenses)} aktif)`],
+                ["Kuota transaksi", editNumber("tx_quota", "Kuota transaksi")],
+                ["Perangkat terpantau", `${num(devices.length)} perangkat · tanpa batas`],
+                ["Maksimum pengguna", editNumber("max_users", "Maksimum pengguna")],
+                ["Diperbarui", fmtDateTime(p.updated_at)],
+              ]}
+            />
+          ) : (
+            <CdInfoCard
+              title="Katalog mitra"
+              rows={[
+                ["Jenis produk", productJenisLabel(p)],
+                ["Template kartu", productCardTemplateLabel(p)],
+                ["Urutan tampil", num(p.order_index)],
+                ["Alamat katalog", s(p.store_url) || "Belum diisi"],
+                ["Diperbarui", fmtDateTime(p.updated_at)],
+              ]}
+            />
+          )}
         </>
       )}
       {tentang}
       {alamatProyek}
+      {fiturKatalog}
       {videoTutorial}
     </div>
   );
@@ -6599,10 +7790,12 @@ function openProduct(ctx: Ctx, product: Row) {
 
   const tabs = [
     { id: "ringkasan", label: "Ringkasan", content: ringkasan },
-    {
-      id: "analitik", label: "Analitik",
-      content: <SoftwareAnalyticsTab ctx={ctx} product={p} />,
-    },
+    ...(isIde || isAplikasi
+      ? [{
+          id: "analitik", label: "Analitik",
+          content: <SoftwareAnalyticsTab ctx={ctx} product={p} />,
+        }]
+      : []),
     ...(isIde
       ? [
           {
@@ -6631,13 +7824,13 @@ function openProduct(ctx: Ctx, product: Row) {
           },
         ]
       : []),
-    ...(!isIde || licenses.length > 0
+    ...((isIde && licenses.length > 0) || (!isIde && isAplikasi)
       ? [{
           id: "lisensi", label: "Lisensi", count: licenses.length, content: lisensi,
           action: { label: "Tambah lisensi", onClick: () => ctx.crud(licenseConfig(p)) },
         }]
       : []),
-    ...(!isIde
+    ...(!isIde && isAplikasi
       ? [{
           id: "promo-referral",
           label: "Promo & Referral",
@@ -6671,15 +7864,18 @@ function openProduct(ctx: Ctx, product: Row) {
                 {p.active === true ? "Produk aktif" : "Produk nonaktif"}
               </span>
               {productDijual(p) && <span className="chip green">Dijual</span>}
+              <span className={`chip ${productJenisTone(p)}`}>{productJenisLabel(p)}</span>
               {isIde
                 ? <>
                     <span className="chip orange">{blueprintItems.length} blueprint</span>
                     {draftBlueprints > 0 && <span className="chip amber">{draftBlueprints} draf</span>}
                   </>
-                : <>
-                    <span className="chip blue">{licenses.length} lisensi</span>
-                    <span className="chip grey">{clients.length} klien</span>
-                  </>}
+                : isAplikasi
+                  ? <>
+                      <span className="chip blue">{licenses.length} lisensi</span>
+                      <span className="chip grey">{clients.length} klien</span>
+                    </>
+                  : null}
               {s(p.kode_produk) && <span className="chip orange mono">{s(p.kode_produk)}</span>}
             </>
           )}
@@ -6693,19 +7889,26 @@ function openProduct(ctx: Ctx, product: Row) {
                 ["Pesanan", num(orders.length), `${num(promos.length)} promo`],
                 ["Diperbarui", fmtDate(p.updated_at), fmtDateTime(p.updated_at)],
               ]
-            : [
-                ["Harga", productPriceDisplay(p),
-                  s(p.price_before_label) && !isEmptyPriceLabel(p.price_label)
-                    ? `Harga coret ${s(p.price_before_label)}`
-                    : productDijual(p)
-                      ? "Dijual"
-                      : statusLabel(productDisplayStatus(p))],
-                ["Lisensi", `${num(licenses.length)} terbit`, `${num(activeLicenses)} aktif`],
-                ["Klien", num(clients.length), clients.length === 0 ? "Belum ada klien tercatat" : "Tercatat memakai produk ini"],
-                isMasjid
-                  ? ["Situs Masjid", `${num(masjidSites.length)} situs`, "Terhubung ke Manajemen Masjid"]
-                  : ["Diperbarui", fmtDate(p.updated_at), fmtDateTime(p.updated_at)],
-              ]}
+            : isAplikasi
+              ? [
+                  ["Harga", productPriceDisplay(p),
+                    s(p.price_before_label) && !isEmptyPriceLabel(p.price_label)
+                      ? `Harga coret ${s(p.price_before_label)}`
+                      : productDijual(p)
+                        ? "Dijual"
+                        : statusLabel(productDisplayStatus(p))],
+                  ["Lisensi", `${num(licenses.length)} terbit`, `${num(activeLicenses)} aktif`],
+                  ["Klien", num(clients.length), clients.length === 0 ? "Belum ada klien tercatat" : "Tercatat memakai produk ini"],
+                  isMasjid
+                    ? ["Situs Masjid", `${num(masjidSites.length)} situs`, "Terhubung ke Manajemen Masjid"]
+                    : ["Diperbarui", fmtDate(p.updated_at), fmtDateTime(p.updated_at)],
+                ]
+              : [
+                  ["Harga", productPriceDisplay(p), productDijual(p) ? "Dijual" : statusLabel(productDisplayStatus(p))],
+                  ["Jenis produk", productJenisLabel(p), "Katalog mitra"],
+                  ["Template kartu", productCardTemplateLabel(p), `Urutan ${num(p.order_index)}`],
+                  ["Diperbarui", fmtDate(p.updated_at), fmtDateTime(p.updated_at)],
+                ]}
         />
         <SheetTabs
           className="cd-tabs"
@@ -6767,6 +7970,10 @@ type BlueprintItem = {
   /* Estimasi usaha dari Supabase: meta.estimate dokumen CMS,
      fallback estimate entri katalog. */
   estimate: BlueprintEstimate;
+  /* Kartu Pilihan dari Supabase: meta.featured/meta.featuredOrder
+     dokumen CMS menang, fallback featured/featuredOrder katalog. */
+  featured: boolean;
+  featuredOrder: number | null;
   packages: Record<string, Row>;
   /* Paket harga yang sengaja dihapus (penanda katalog/meta);
      tidak ditampilkan dan tidak dihidupkan lagi saat sinkron. */
@@ -6849,6 +8056,8 @@ function buildBlueprintItems(d: Bootstrap): BlueprintItem[] {
     category: "",
     startTime: "",
     estimate: { ...EMPTY_BLUEPRINT_ESTIMATE },
+    featured: false,
+    featuredOrder: null,
     packages: {},
     deletedPackages: [],
     catalog: null,
@@ -6907,6 +8116,9 @@ function buildBlueprintItems(d: Bootstrap): BlueprintItem[] {
     item.category = blueprintCategory(primary);
     item.startTime = blueprintStartTime(primary);
     item.estimate = blueprintEstimate(primary);
+    const primaryFeatured = blueprintFeatured(primary);
+    item.featured = primaryFeatured.featured;
+    item.featuredOrder = primaryFeatured.featuredOrder;
     item.deletedPackages = normalizeDeletedBlueprintPackages(primary);
     item.packages = withoutDeletedBlueprintPackages(
       (primary.packages ?? {}) as Record<string, Row>, item.deletedPackages,
@@ -6982,6 +8194,9 @@ function buildBlueprintItems(d: Bootstrap): BlueprintItem[] {
       existing.category = blueprintCategory(meta, existing.catalog);
       existing.startTime = blueprintStartTime(meta, existing.catalog);
       existing.estimate = blueprintEstimate(meta, existing.catalog);
+      const metaFeatured = blueprintFeatured(meta, existing.catalog);
+      existing.featured = metaFeatured.featured;
+      existing.featuredOrder = metaFeatured.featuredOrder;
       if (!existing.key) existing.key = s(meta.key);
     } else {
       const item = ensure(slug);
@@ -6993,6 +8208,9 @@ function buildBlueprintItems(d: Bootstrap): BlueprintItem[] {
       item.category = blueprintCategory(meta);
       item.startTime = blueprintStartTime(meta);
       item.estimate = blueprintEstimate(meta);
+      const docFeatured = blueprintFeatured(meta);
+      item.featured = docFeatured.featured;
+      item.featuredOrder = docFeatured.featuredOrder;
       item.deletedPackages = normalizeDeletedBlueprintPackages(meta);
       item.packages = withoutDeletedBlueprintPackages(pricingPackages, item.deletedPackages);
       item.cms = doc;
@@ -7980,6 +9198,9 @@ function openBlueprintDetail(ctx: Ctx, slug: string) {
                 <span className={`chip ${blueprintStatusChip(item.status)}`}>
                   {blueprintStatusLabel(item.status)}
                 </span>
+                {item.featured && (
+                  <span className="chip orange">Pilihan #{item.featuredOrder ?? "—"}</span>
+                )}
                 {item.bundleApp && <span className="chip blue">Bundle {item.bundleApp}</span>}
                 {item.category && <span className="chip grey">{item.category}</span>}
                 {blueprintMaterialAccess(effectiveBlueprintPackages(item)) === "gratis" && (
@@ -8023,6 +9244,13 @@ function openBlueprintDetail(ctx: Ctx, slug: string) {
                   <span className={`chip ${blueprintStatusChip(item.status)}`} key="st">
                     {blueprintStatusLabel(item.status)}
                   </span>
+                )],
+                ["Kartu Pilihan", (
+                  <BlueprintFeaturedInline
+                    key={`pilihan:${item.featured}:${item.featuredOrder ?? ""}`}
+                    item={item}
+                    items={allItems}
+                  />
                 )],
                 ["Diperbarui", fmtDateTime(item.cms?.updated_at)],
               ]}
@@ -8084,14 +9312,46 @@ function BlueprintThumb({ item }: { item: BlueprintItem }) {
   );
 }
 
-function BlueprintList({ ctx, items }: { ctx: Ctx; items: BlueprintItem[] }) {
+function BlueprintList({
+  ctx,
+  items,
+  q,
+  setQ,
+}: {
+  ctx: Ctx;
+  items: BlueprintItem[];
+  q: string;
+  setQ: (value: string) => void;
+}) {
   const [subTab, setSubTab] = useState<"blueprint" | "draft">("blueprint");
   const [page, setPage] = useState(1);
+  /* Pencarian menyaring kedua sub-tab sekaligus (hitungan di tab
+     ikut hasil saringan), dicari dari nama, slug, kategori, bundle,
+     status, waktu mulai, estimasi, dan ringkasan harga yang tampil
+     di kartu. Panel Kartu Pilihan di atas disembunyikan selama
+     pencarian aktif supaya hasil pencarian langsung terlihat;
+     panel muncul lagi begitu pencarian dikosongkan. */
+  const found = items.filter((x) => blueprintMatchesSearch([
+    x.name,
+    x.slug,
+    x.key,
+    x.category,
+    x.bundleApp ? `bundle ${x.bundleApp}` : "",
+    blueprintStatusLabel(x.status),
+    x.startTime ? `Mulai ${x.startTime}` : "",
+    x.estimate.modal ? `Modal ${x.estimate.modal}` : "",
+    x.estimate.balikModal ? `balik modal ${x.estimate.balikModal}` : "",
+    blueprintPriceSummary(x),
+    x.featured ? `Pilihan ${x.featuredOrder ?? ""}` : "",
+    x.chapterCount ? `${x.chapterCount} bab` : "",
+  ], q));
   /* Tab mengikuti status dokumen: Tayang di Blueprint, Draft
      (dan yang belum ada dokumennya) di Draft Blueprint. */
-  const tayang = items.filter((x) => x.status === "tayang");
-  const draft = items.filter((x) => x.status !== "tayang");
+  const tayang = found.filter((x) => x.status === "tayang");
+  const draft = found.filter((x) => x.status !== "tayang");
   const list = subTab === "blueprint" ? tayang : draft;
+  const otherCount = subTab === "blueprint" ? draft.length : tayang.length;
+  const searching = q.trim().length > 0;
   const pageCount = Math.max(1, Math.ceil(list.length / BLUEPRINT_PAGE_SIZE));
   const safePage = Math.min(page, pageCount);
   const pageItems = list.slice(
@@ -8104,19 +9364,33 @@ function BlueprintList({ ctx, items }: { ctx: Ctx; items: BlueprintItem[] }) {
   };
   return (
     <div>
-      <div className="tabs sub-tabs" role="tablist" aria-label="Daftar blueprint">
-        <button className={subTab === "blueprint" ? "on" : ""} onClick={() => switchTab("blueprint")}>
-          Blueprint · {tayang.length}
-        </button>
-        <button className={subTab === "draft" ? "on" : ""} onClick={() => switchTab("draft")}>
-          Draft Blueprint · {draft.length}
-        </button>
-      </div>
+      <SearchAddActions
+        className="blueprint-search-toolbar"
+        searchLabel="Cari blueprint"
+        placeholder="Cari nama, kategori, atau bundle blueprint…"
+        value={q}
+        onChange={(value) => { setQ(value); setPage(1); }}
+        hideAdd
+      >
+        <div className="tabs sub-tabs" role="tablist" aria-label="Daftar blueprint">
+          <button className={subTab === "blueprint" ? "on" : ""} onClick={() => switchTab("blueprint")}>
+            Blueprint · {tayang.length}
+          </button>
+          <button className={subTab === "draft" ? "on" : ""} onClick={() => switchTab("draft")}>
+            Draft Blueprint · {draft.length}
+          </button>
+        </div>
+      </SearchAddActions>
       {pageItems.length === 0
-        ? <CdEmpty icon="laporan" title="Belum ada blueprint"
-            text={subTab === "blueprint"
-              ? "Belum ada blueprint tayang. Yang draft ada di tab Draft Blueprint."
-              : "Belum ada blueprint draft."} />
+        ? searching
+          ? <CdEmpty icon="laporan" title="Tidak ada blueprint yang cocok"
+              text={otherCount > 0
+                ? `Tidak ada hasil di tab ${subTab === "blueprint" ? "Blueprint" : "Draft Blueprint"}. Ada ${num(otherCount)} hasil di tab ${subTab === "blueprint" ? "Draft Blueprint" : "Blueprint"} — pindah tab untuk melihatnya, atau kosongkan pencarian.`
+                : "Coba kata kunci lain, atau kosongkan pencarian untuk melihat semua blueprint."} />
+          : <CdEmpty icon="laporan" title="Belum ada blueprint"
+              text={subTab === "blueprint"
+                ? "Belum ada blueprint tayang. Yang draft ada di tab Draft Blueprint."
+                : "Belum ada blueprint draft."} />
         : (
           <div className="blueprint-grid">
             {pageItems.map((item) => {
@@ -8151,6 +9425,9 @@ function BlueprintList({ ctx, items }: { ctx: Ctx; items: BlueprintItem[] }) {
                     <span className="blueprint-card-foot">
                       <span className="blueprint-card-price">{blueprintPriceSummary(item)}</span>
                       <span className="blueprint-card-chips">
+                        {item.featured && (
+                          <span className="chip orange">Pilihan #{item.featuredOrder ?? "—"}</span>
+                        )}
                         {gratis && <span className="chip green">Gratis</span>}
                         {item.syncIssues.length > 0 && (
                           <span className="chip amber">Perlu sinkron</span>
@@ -8186,6 +9463,168 @@ function BlueprintList({ ctx, items }: { ctx: Ctx; items: BlueprintItem[] }) {
   );
 }
 
+
+/* ---------- Kartu Pilihan blueprint ----------
+   Pilihan pemilik yang tampil di atas katalog web Ide Bisnis.
+   Sumber kebenaran Supabase: meta.featured/meta.featuredOrder
+   dokumen CMS + salinan featured/featuredOrder entri katalog.
+   Hanya blueprint tayang yang tampil di katalog boleh dipilih;
+   pilihan draft/tidak tampil tidak muncul di web. */
+const blueprintFeaturedEligible = (item: BlueprintItem): boolean =>
+  item.status === "tayang"
+  && item.inCatalog
+  && s(item.catalog?.status).toLowerCase() === "tampil"
+  && item.catalog?.visible === true;
+
+const featuredSlugsOf = (items: BlueprintItem[]): string[] =>
+  items
+    .filter((x) => x.featured)
+    .sort((a, b) => (a.featuredOrder ?? 99) - (b.featuredOrder ?? 99)
+      || a.name.localeCompare(b.name, "id"))
+    .map((x) => x.slug);
+
+function useSaveBlueprintFeatured() {
+  const queryClient = useQueryClient();
+  return useMutation({
+    mutationFn: (slugs: string[]) => api.saveBlueprintFeatured({ slugs }),
+    onSuccess: async (_res, slugs) => {
+      await queryClient.invalidateQueries({ queryKey: ["control-bootstrap"] });
+      pushToast("success", slugs.length > 0
+        ? `Kartu Pilihan tersimpan: ${slugs.length} blueprint.`
+        : "Kartu Pilihan dikosongkan.");
+    },
+    onError: (e) => {
+      pushToast("error", e instanceof Error
+        ? e.message
+        : "Kartu Pilihan belum bisa disimpan. Coba lagi sebentar lagi.");
+    },
+  });
+}
+
+function BlueprintFeaturedPanel({ items }: { items: BlueprintItem[] }) {
+  const save = useSaveBlueprintFeatured();
+  const bySlug = new Map(items.map((x) => [x.slug, x]));
+  const featured = featuredSlugsOf(items)
+    .map((slug) => bySlug.get(slug))
+    .filter((x): x is BlueprintItem => Boolean(x));
+  const candidates = items.filter(
+    (x) => blueprintFeaturedEligible(x) && !x.featured,
+  );
+  const slugs = featured.map((x) => x.slug);
+  const move = (index: number, delta: number) => {
+    const next = [...slugs];
+    const target = index + delta;
+    if (target < 0 || target >= next.length) return;
+    [next[index], next[target]] = [next[target]!, next[index]!];
+    save.mutate(next);
+  };
+  return (
+    <section className="card featured-panel" aria-label="Kartu Pilihan blueprint">
+      <div className="card-head">
+        <div>
+          <h2>Kartu Pilihan <span className="chip orange">{featured.length} kartu</span></h2>
+          <div className="card-sub">
+            Blueprint pilihan yang tampil di atas katalog web Ide Bisnis,
+            urut nomor. Hanya blueprint tayang yang tampil di katalog
+            yang bisa dipilih.
+          </div>
+        </div>
+      </div>
+      {featured.length === 0 ? (
+        <p className="featured-empty">
+          Belum ada Kartu Pilihan. Tambahkan blueprint tayang di bawah ini.
+        </p>
+      ) : (
+        <ol className="featured-list">
+          {featured.map((item, index) => (
+            <li key={item.slug} className="featured-row">
+              <span className="featured-order" aria-label={`Urutan ${index + 1}`}>
+                {index + 1}
+              </span>
+              <BlueprintThumb key={item.imageUrl} item={item} />
+              <span className="featured-main">
+                <b>{item.name}</b>
+                <span>{item.slug}</span>
+              </span>
+              <span className="featured-actions">
+                <button type="button" className="mini-btn"
+                  aria-label={`Naikkan ${item.name}`}
+                  disabled={save.isPending || index === 0}
+                  onClick={() => move(index, -1)}>
+                  Naik
+                </button>
+                <button type="button" className="mini-btn"
+                  aria-label={`Turunkan ${item.name}`}
+                  disabled={save.isPending || index === featured.length - 1}
+                  onClick={() => move(index, 1)}>
+                  Turun
+                </button>
+                <button type="button" className="mini-btn danger"
+                  aria-label={`Lepas ${item.name} dari Kartu Pilihan`}
+                  disabled={save.isPending}
+                  onClick={() => save.mutate(slugs.filter((slug) => slug !== item.slug))}>
+                  Lepas
+                </button>
+              </span>
+            </li>
+          ))}
+        </ol>
+      )}
+      {candidates.length > 0 && (
+        <div className="featured-add">
+          <CustomSelect
+            ariaLabel="Tambah blueprint ke Kartu Pilihan"
+            value=""
+            placeholder="Tambah blueprint tayang…"
+            disabled={save.isPending}
+            options={candidates.map((x) => ({ value: x.slug, label: x.name }))}
+            onChange={(slug) => { if (slug) save.mutate([...slugs, slug]); }}
+          />
+        </div>
+      )}
+    </section>
+  );
+}
+
+/* Baris tandai/lepas Kartu Pilihan di modal detail blueprint. */
+function BlueprintFeaturedInline({
+  item,
+  items,
+}: {
+  item: BlueprintItem;
+  items: BlueprintItem[];
+}) {
+  const save = useSaveBlueprintFeatured();
+  const slugs = featuredSlugsOf(items);
+  if (item.featured) {
+    return (
+      <span className="featured-inline">
+        <span className="chip orange">Pilihan #{item.featuredOrder ?? "—"}</span>
+        <button type="button" className="mini-btn danger"
+          aria-label={`Lepas ${item.name} dari Kartu Pilihan`}
+          disabled={save.isPending}
+          onClick={() => save.mutate(slugs.filter((slug) => slug !== item.slug))}>
+          Lepas
+        </button>
+      </span>
+    );
+  }
+  if (!blueprintFeaturedEligible(item)) {
+    return <span>Belum bisa dipilih — blueprint harus tayang dan tampil di katalog.</span>;
+  }
+  return (
+    <span className="featured-inline">
+      <span>Bukan Kartu Pilihan</span>
+      <button type="button" className="mini-btn"
+        aria-label={`Jadikan ${item.name} Kartu Pilihan`}
+        disabled={save.isPending}
+        onClick={() => save.mutate([...slugs, item.slug])}>
+        Jadikan Pilihan
+      </button>
+    </span>
+  );
+}
+
 function IdeBisnisSection({
   ctx,
   orders,
@@ -8195,16 +9634,24 @@ function IdeBisnisSection({
   orders: Row[];
   part: "blueprint" | "pesanan";
 }) {
+  const [blueprintQuery, setBlueprintQuery] = useState("");
   if (part === "blueprint") {
     const items = buildBlueprintItems(ctx.data);
     const draftCount = items.filter((x) => x.status === "draf").length;
+    const searching = blueprintQuery.trim().length > 0;
     return (
       <div>
         <h3 className="cd-section-title">
           Blueprint Ide Bisnis <span>{items.length}</span>
           {draftCount > 0 && <span className="chip amber">{draftCount} draft</span>}
         </h3>
-        <BlueprintList ctx={ctx} items={items} />
+        {!searching && <BlueprintFeaturedPanel items={items} />}
+        <BlueprintList
+          ctx={ctx}
+          items={items}
+          q={blueprintQuery}
+          setQ={setBlueprintQuery}
+        />
       </div>
     );
   }
@@ -8758,7 +10205,10 @@ function Klien({ ctx }: { ctx: Ctx }) {
   const activeContacts = contacts.filter((c) => !isContactArchived(c));
   const archivedContacts = contacts.filter((c) => isContactArchived(c));
   const orders = rows(d, "ide_bisnis_orders");
-  const pending = orders.filter((o) => ["menunggu_pembayaran", "menunggu_verifikasi"].includes(s(o.status)));
+  /* Daftar verifikasi urut terbaru, sama seperti preview. */
+  const pending = orders
+    .filter((o) => ["menunggu_pembayaran", "menunggu_verifikasi"].includes(s(o.status)))
+    .sort((x, y) => s(y.created_at).localeCompare(s(x.created_at)));
 
   const kinds = (c: Row) => arr(c.kinds).map(s);
   const filtered = contacts.filter((c) => {
@@ -8780,11 +10230,19 @@ function Klien({ ctx }: { ctx: Ctx }) {
         </button>
       </div>
 
+      {/* Daftar verifikasi selalu dari data live Supabase hasil
+          bootstrap; tidak ada overlay CRUD/snapshot lokal yang bisa
+          menghidupkan lagi pesanan TES yang sudah dibersihkan dari
+          Supabase (akar masalah di preview). Tombol Muat ulang
+          khusus daftar ini membaca antrean terbaru. */}
       {pending.length > 0 && tab === "daftar" && (
         <section className="card" style={{ borderColor: "var(--amber)" }}>
           <div className="card-head">
             <div><h2>Verifikasi pesanan ({pending.length})</h2>
               <div className="card-sub">Pesanan Ide Bisnis yang menunggu pembayaran atau verifikasi.</div></div>
+            <button type="button" className="btn ghost small" onClick={() => void ctx.refresh()}>
+              <Icon name="sinkron" size={16} /> Muat ulang
+            </button>
           </div>
           <Paged items={pending} label="pesanan menunggu">
             {(pageItems) => (
@@ -10220,14 +11678,181 @@ function openAgentDraftDetail(ctx: Ctx, o: Row) {
   });
 }
 
+/* ---------- Konfigurasi asisten (menu Agent AI) ----------
+   Editor persona + pengetahuan tambahan per asisten, TERPISAH:
+   Asisten Mitra -> settings.mitra_assistant_config, Asisten Ide
+   Bisnis -> settings.ide_bisnis_assistant_config (definisi modul
+   design-src/assistant-config.ts). Endpoint server membacanya
+   server-side; katalog yang boleh disebut dimuat segar dari
+   Supabase (Mitra: products tampil, Ide Bisnis: blueprint
+   ide_bisnis_catalog tampil+visible). Fakta kanonis dan pagar tetap
+   bawaan prompt dan tidak ditimpa editor ini. Uji chat memakai draf
+   yang sedang diedit, jadi bisa dicoba sebelum disimpan. */
+function AssistantConfigPanel({ ctx, kind, initialPersona, initialKnowledge }: {
+  ctx: Ctx; kind: AssistantKind; initialPersona: string; initialKnowledge: string;
+}) {
+  const def = ASSISTANT_CONFIG_DEFS[kind];
+  const [persona, setPersona] = useState(initialPersona);
+  const [knowledge, setKnowledge] = useState(initialKnowledge);
+  const [saved, setSaved] = useState({ persona: initialPersona, knowledge: initialKnowledge });
+  const [saving, setSaving] = useState(false);
+  const [question, setQuestion] = useState("");
+  const [answer, setAnswer] = useState("");
+  const [status, setStatus] = useState("");
+  const [busy, setBusy] = useState(false);
+  const dirty = persona !== saved.persona || knowledge !== saved.knowledge;
+
+  const save = async () => {
+    if (saving || !dirty) return;
+    setSaving(true);
+    try {
+      const value = {
+        persona: persona.trim(),
+        knowledge: knowledge.trim(),
+        updated_at: new Date().toISOString(),
+      };
+      await api.saveSettingValue(def.settingKey, value);
+      setPersona(value.persona);
+      setKnowledge(value.knowledge);
+      setSaved({ persona: value.persona, knowledge: value.knowledge });
+      await ctx.refresh();
+      pushToast("success", `Persona dan pengetahuan ${def.title} tersimpan.`);
+    } catch (e) {
+      pushToast("error", e instanceof Error ? e.message : "Belum bisa menyimpan. Coba lagi sebentar lagi.");
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const ask = async () => {
+    const q = question.trim();
+    if (!q || busy) return;
+    setBusy(true);
+    setStatus(`${def.title} sedang menjawab…`);
+    try {
+      const out = await api.askAiAssistant({
+        question: q, assistant: kind,
+        persona: persona.trim(), knowledge: knowledge.trim(),
+      });
+      if (out.ok && out.answer) {
+        setAnswer(out.answer);
+        setStatus(`Terjawab dalam ${(out.ms / 1000).toFixed(1)} detik${dirty ? " · memakai draf yang belum disimpan" : ""}.`);
+        pushToast("success", `${def.title} menjawab.`);
+      } else {
+        setAnswer("");
+        setStatus(`${def.title} belum bisa menjawab${out.detail ? `: ${out.detail}` : ""}.`);
+        pushToast("error", `${def.title} gagal${out.detail ? `: ${out.detail}` : ""}.`);
+      }
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : `${def.title} belum bisa dihubungi.`;
+      setStatus(msg);
+      pushToast("error", msg);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <>
+      <section className="card">
+        <div className="card-head">
+          <span className="qico blue"><Icon name="agent" /></span>
+          <div>
+            <h2>{def.title}</h2>
+            <div className="card-sub assistant-explain">{def.subtitle}</div>
+          </div>
+          <span className="assistant-head-actions">
+            <span className={`chip ${dirty ? "amber" : "green"}`}>{dirty ? "Belum disimpan" : "Tersimpan"}</span>
+            {dirty && (
+              <button className="btn ghost" disabled={saving}
+                onClick={() => { setPersona(saved.persona); setKnowledge(saved.knowledge); }}>
+                Batalkan
+              </button>
+            )}
+            <button className="btn" disabled={saving || !dirty} onClick={() => void save()}>
+              {saving ? "Menyimpan…" : "Simpan"}
+            </button>
+          </span>
+        </div>
+
+        <div className="mitra-assistant-grid">
+          <label className="mitra-assistant-field">
+            <span className="mitra-assistant-label">Persona <span className="card-sub">gaya bicara · {persona.length}/{def.personaMaxChars}</span></span>
+            <CustomTextArea
+              className="form-input"
+              aria-label={`Persona ${def.title}`}
+              placeholder={def.personaPlaceholder}
+              maxLength={def.personaMaxChars}
+              rows={4}
+              value={persona}
+              onChange={(e) => setPersona(e.target.value)}
+            />
+            <span className="assistant-explain">{def.personaHint}</span>
+          </label>
+
+          <label className="mitra-assistant-field">
+            <span className="mitra-assistant-label">Pengetahuan tambahan <span className="card-sub">fakta pendukung · {knowledge.length}/{def.knowledgeMaxChars}</span></span>
+            <CustomTextArea
+              className="form-input"
+              aria-label={`Pengetahuan tambahan ${def.title}`}
+              placeholder={def.knowledgePlaceholder}
+              maxLength={def.knowledgeMaxChars}
+              rows={6}
+              value={knowledge}
+              onChange={(e) => setKnowledge(e.target.value)}
+            />
+            <span className="assistant-explain">{def.knowledgeHint}</span>
+          </label>
+        </div>
+
+        <div className="assistant-test">
+          <div className="assistant-test-head">
+            <b>{def.testTitle}</b>
+            <span className="assistant-explain">{def.testSubtitle}{dirty ? " · memakai draf di atas" : ""}</span>
+          </div>
+          <div className="ai-assistant-row">
+            <CustomTextInput
+              className="form-input"
+              aria-label={`Pertanyaan uji untuk ${def.title}`}
+              placeholder={def.questionPlaceholder}
+              maxLength={1000}
+              value={question}
+              disabled={busy}
+              onChange={(e) => setQuestion(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") { e.preventDefault(); void ask(); }
+              }}
+            />
+            <button className="btn" disabled={busy || !question.trim()} onClick={() => void ask()}>
+              {busy ? "Menjawab…" : "Tanya"}
+            </button>
+          </div>
+          <div className="ai-assistant-chips">
+            {def.chips.map((chip) => (
+              <button key={chip} className="chip grey" disabled={busy}
+                onClick={() => setQuestion(chip)}>{chip}</button>
+            ))}
+          </div>
+          {answer && <p className="ai-assistant-answer">{answer}</p>}
+          {status && <div className="card-sub" role="status">{status}</div>}
+        </div>
+      </section>
+    </>
+  );
+}
+
 function AgentAI({ ctx }: { ctx: Ctx }) {
-  const [tab, setTab] = useState<"draft" | "tugas" | "materi">("draft");
+  const [tab, setTab] = useState<"draft" | "tugas" | "materi" | AssistantKind>("draft");
   const d = ctx.data;
   const outputs = [...rows(d, "agent_outputs")].sort((a, b) => s(b.created_at).localeCompare(s(a.created_at)));
   const tasks = [...rows(d, "agent_tasks")].sort((a, b) => s(b.created_at).localeCompare(s(a.created_at)));
   const materials = rows(d, "content_materials");
   const config = (settingValue(d, "agent_config") ?? {}) as Row;
   const heartbeat = (settingValue(d, "runner_heartbeat") ?? {}) as Row;
+  const mitraConfig = (settingValue(d, ASSISTANT_CONFIG_DEFS.mitra.settingKey) ?? {}) as Row;
+  const mitraSettingRow = rows(d, "settings").find((r) => s(r.key) === ASSISTANT_CONFIG_DEFS.mitra.settingKey);
+  const ideBisnisConfig = (settingValue(d, ASSISTANT_CONFIG_DEFS.ide_bisnis.settingKey) ?? {}) as Row;
+  const ideBisnisSettingRow = rows(d, "settings").find((r) => s(r.key) === ASSISTANT_CONFIG_DEFS.ide_bisnis.settingKey);
   const agentSettingConfig = settingConfig(
     "agent_config", "Pengaturan Agent AI", "agent", "blue",
     [
@@ -10268,9 +11893,10 @@ function AgentAI({ ctx }: { ctx: Ctx }) {
   );
   const agentSettingRow = rows(d, "settings").find((r) => s(r.key) === "agent_config") ?? { key: "agent_config", _crud_origin: "local" };
 
+  const assistantTab = tab === "mitra" || tab === "ide_bisnis";
   return (
     <>
-      <div className="kpi-grid" style={{ gridTemplateColumns: "repeat(auto-fit,minmax(170px,1fr))" }}>
+      {!assistantTab && <div className="kpi-grid" style={{ gridTemplateColumns: "repeat(auto-fit,minmax(170px,1fr))" }}>
         <div className="kpi" style={{ "--kpi-c": "var(--amber)" } as React.CSSProperties}>
           <span className="k-label"><span className="k-dot" />Draft menunggu tinjauan</span>
           <div className="k-num">{outputs.filter((o) => s(o.status) === "draft").length}</div>
@@ -10291,19 +11917,38 @@ function AgentAI({ ctx }: { ctx: Ctx }) {
           <div className="k-num" style={{ fontSize: 20, paddingTop: 8 }}>{s(heartbeat.runner) || "Belum aktif"}</div>
           <span className="k-note info">Aktif terakhir {fmtDateTime(heartbeat.at)}</span>
         </div>
-      </div>
+      </div>}
 
       <div className="tabs" role="tablist" aria-label="Tab Agent AI">
         <button className={tab === "draft" ? "on" : ""} onClick={() => setTab("draft")}>Draft tinjauan · {outputs.length}</button>
         <button className={tab === "tugas" ? "on" : ""} onClick={() => setTab("tugas")}>Tugas · {tasks.length}</button>
         <button className={tab === "materi" ? "on" : ""} onClick={() => setTab("materi")}>Bank materi · {materials.length}</button>
-        <AddIconButton
+        <button className={tab === "mitra" ? "on" : ""} onClick={() => setTab("mitra")}>Asisten Mitra</button>
+        <button className={tab === "ide_bisnis" ? "on" : ""} onClick={() => setTab("ide_bisnis")}>Asisten Ide Bisnis</button>
+        {tab !== "mitra" && tab !== "ide_bisnis" && <AddIconButton
           label={`Tambah ${tab === "draft" ? "draft" : tab === "tugas" ? "tugas" : "materi"}`}
           style={{ marginLeft: "auto" }}
           onClick={() => ctx.crud(tab === "draft" ? agentDraftConfig() : tab === "tugas" ? agentTaskConfig() : materialConfig())}
-        />
+        />}
       </div>
 
+      {tab === "mitra" ? (
+        <AssistantConfigPanel
+          key={s(mitraSettingRow?.updated_at) || "mitra-baru"}
+          ctx={ctx}
+          kind="mitra"
+          initialPersona={s(mitraConfig.persona) || s(config.persona)}
+          initialKnowledge={s(mitraConfig.knowledge)}
+        />
+      ) : tab === "ide_bisnis" ? (
+        <AssistantConfigPanel
+          key={s(ideBisnisSettingRow?.updated_at) || "ide-bisnis-baru"}
+          ctx={ctx}
+          kind="ide_bisnis"
+          initialPersona={s(ideBisnisConfig.persona)}
+          initialKnowledge={s(ideBisnisConfig.knowledge)}
+        />
+      ) : (<>
       <section className="card">
         {tab === "draft" && (outputs.length === 0
           ? <Empty title="Belum ada draft" text="Hasil kerja Agent AI yang menunggu tinjauan akan tampil di sini." />
@@ -10366,6 +12011,7 @@ function AgentAI({ ctx }: { ctx: Ctx }) {
           <button className="btn ghost" onClick={() => ctx.go("pengaturan")}>Buka Otak AI Global</button>
         </p>
       </section>
+      </>)}
     </>
   );
 }
@@ -10526,6 +12172,703 @@ function Kontak({ ctx }: { ctx: Ctx }) {
   );
 }
 
+/* ---------- Artikel Wawasan Company (Konten Web) ---------- */
+/* CRUD artikel halaman /artikel Company. Satu sumber Supabase
+   site_content.artikel { items, ...editorial }; draft tidak
+   ditayangkan Company, urutan tampil Company mengikuti tanggal
+   terbaru. Sampul unggahan masuk Cloudinary company/artikel dan
+   alamatnya disimpan di item artikel database. */
+
+const artikelToday = (): string =>
+  new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Jakarta" }).format(new Date());
+
+const artikelReadMinutes = (item: Row): number => {
+  const words = artikelContentText(item).split(/\s+/).filter(Boolean).length;
+  return words ? Math.max(1, Math.round(words / 180)) : 0;
+};
+
+function ArtikelAddForm({
+  content,
+  onCreated,
+  onCancel,
+}: {
+  content: ArtikelContent;
+  onCreated: (next: ArtikelContent, index: number) => void;
+  onCancel: () => void;
+}) {
+  const queryClient = useQueryClient();
+  const formId = useId();
+  const [title, setTitle] = useState("");
+  const [category, setCategory] = useState("");
+  const [date, setDate] = useState(artikelToday());
+  const [status, setStatus] = useState("draft");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const categories = [...new Set(content.items.map(artikelCategory).filter(Boolean))];
+
+  const submit = async () => {
+    if (!title.trim()) {
+      setError("Judul artikel wajib diisi.");
+      return;
+    }
+    if (!validArtikelDate(date)) {
+      setError("Tanggal artikel belum valid.");
+      return;
+    }
+    setBusy(true);
+    setError("");
+    try {
+      const item = newArtikelItem({ title, category, date, status }, content.items);
+      const next: ArtikelContent = { ...content, items: [...content.items, item] };
+      await api.saveSiteContentValue("artikel", next);
+      await queryClient.invalidateQueries({ queryKey: ["control-bootstrap"] })
+        .catch(() => undefined);
+      pushToast("success", status === "draft"
+        ? "Artikel tersimpan sebagai draft."
+        : "Artikel tersimpan dan tayang di Wawasan Company.");
+      onCreated(next, next.items.length - 1);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Artikel belum bisa disimpan.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <form
+      id={formId}
+      className="crud-form dense"
+      noValidate
+      onSubmit={(e) => { e.preventDefault(); void submit(); }}
+    >
+      <div className="crud-field wide">
+        <label className="crud-label" htmlFor="artikel-baru-judul">Judul artikel *</label>
+        <CustomTextInput
+          id="artikel-baru-judul"
+          className="form-input"
+          aria-label="Judul artikel"
+          value={title}
+          placeholder="cth. Cara memilih mesin kasir untuk warung"
+          maxLength={220}
+          autoComplete="off"
+          disabled={busy}
+          onChange={(e) => { setTitle(e.target.value); setError(""); }}
+        />
+        <span className="crud-hint">
+          Alamat artikel dibuat dari judul{title.trim() ? `: /artikel/${uniqueArtikelSlug(title, content.items)}` : ""}.
+        </span>
+      </div>
+      <div className="crud-field">
+        <label className="crud-label" htmlFor="artikel-baru-kategori">Kategori</label>
+        <CustomTextInput
+          id="artikel-baru-kategori"
+          className="form-input"
+          aria-label="Kategori artikel"
+          value={category}
+          placeholder="cth. Panduan"
+          maxLength={80}
+          autoComplete="off"
+          disabled={busy}
+          onChange={(e) => setCategory(e.target.value)}
+        />
+        {categories.length > 0 && (
+          <span className="inline-edit-chips">
+            {categories.map((value) => (
+              <button
+                key={value}
+                type="button"
+                className={`inline-edit-chip${category === value ? " on" : ""}`}
+                disabled={busy}
+                onClick={() => setCategory(value)}
+              >
+                {value}
+              </button>
+            ))}
+          </span>
+        )}
+      </div>
+      <div className="crud-field">
+        <label className="crud-label" htmlFor="artikel-baru-tanggal">Tanggal</label>
+        <CustomDatePicker
+          id="artikel-baru-tanggal"
+          ariaLabel="Tanggal artikel"
+          value={date}
+          disabled={busy}
+          onChange={setDate}
+        />
+      </div>
+      <div className="crud-field wide">
+        <span className="crud-label">Status</span>
+        <div className="crud-checks" role="group" aria-label="Status artikel baru">
+          {[
+            { value: "draft", label: "Draft — belum tayang" },
+            { value: "published", label: "Tayang di Wawasan" },
+          ].map((option) => (
+            <button
+              key={option.value}
+              type="button"
+              className={`crud-check${status === option.value ? " on" : ""}`}
+              aria-pressed={status === option.value}
+              disabled={busy}
+              onClick={() => setStatus(option.value)}
+            >
+              {status === option.value ? "✓ " : ""}{option.label}
+            </button>
+          ))}
+        </div>
+        <span className="crud-hint">Isi, ringkasan, penulis, tag, dan sampul dilengkapi sesudah artikel dibuat.</span>
+      </div>
+      {error && <span className="inline-edit-error" role="alert">{error}</span>}
+      <SheetFooter>
+        <span className="artikel-form-actions">
+          <button type="button" className="btn ghost" disabled={busy} onClick={onCancel}>
+            Batal
+          </button>
+          <button type="submit" form={formId} className="btn primary" disabled={busy}>
+            {busy ? "Menyimpan…" : "Simpan artikel"}
+          </button>
+        </span>
+      </SheetFooter>
+    </form>
+  );
+}
+
+function ArtikelDetail({
+  ctx,
+  initialContent,
+  initialIndex,
+}: {
+  ctx: Ctx;
+  initialContent: ArtikelContent;
+  initialIndex: number;
+}) {
+  const queryClient = useQueryClient();
+  const [content, setContent] = useState(initialContent);
+  const [busy, setBusy] = useState(false);
+  const [file, setFile] = useState<File | null>(null);
+  const [linkDraft, setLinkDraft] = useState("");
+  const [confirmRemoveImage, setConfirmRemoveImage] = useState(false);
+  const [overlay, setOverlay] = useState(false);
+  const item = content.items[initialIndex];
+
+  if (!item) {
+    return <Empty title="Artikel tidak ditemukan" text="Artikel ini mungkin sudah dihapus. Tutup lalu buka lagi daftar artikel." />;
+  }
+
+  const title = artikelTitle(item) || "Artikel tanpa judul";
+  const published = artikelPublished(item);
+  const image = artikelImage(item);
+  const categories = [...new Set(content.items.map(artikelCategory).filter(Boolean))];
+
+  const saveItems = async (items: Row[], message: string): Promise<boolean> => {
+    const next: ArtikelContent = { ...content, items };
+    setBusy(true);
+    try {
+      await api.saveSiteContentValue("artikel", next);
+      setContent(next);
+      await queryClient.invalidateQueries({ queryKey: ["control-bootstrap"] })
+        .catch(() => undefined);
+      pushToast("success", message);
+      return true;
+    } finally {
+      setBusy(false);
+    }
+  };
+  const savePatch = async (patch: Row, message: string): Promise<void> => {
+    await saveItems(
+      content.items.map((entry, i) => (i === initialIndex ? patchArtikelItem(entry, patch) : entry)),
+      message,
+    );
+  };
+  const saveText = (
+    key: string,
+    label: string,
+    validate?: (next: string) => string,
+  ) => async (next: string) => {
+    const problem = validate?.(next) ?? "";
+    if (problem) throw new Error(problem);
+    await savePatch({ [key]: next }, next ? `${label} tersimpan.` : `${label} dikosongkan.`);
+  };
+
+  const textField = (
+    key: string,
+    label: string,
+    value: string,
+    placeholder: string,
+    opts: {
+      multiline?: boolean;
+      maxLength?: number;
+      suggestions?: { value: string; label: string }[];
+      validate?: (next: string) => string;
+      hint?: string;
+    } = {},
+  ) => (
+    <Fragment key={key}>
+      <dt>{label}</dt>
+      <dd>
+        <InlineEditText
+          value={value}
+          placeholder={placeholder}
+          ariaLabel={`${label.toLowerCase()} artikel`}
+          maxLength={opts.maxLength ?? 600}
+          multiline={opts.multiline}
+          collapseSpaces={!opts.multiline}
+          suggestions={opts.suggestions}
+          disabled={busy}
+          onSave={saveText(key, label, opts.validate)}
+        />
+        {opts.hint && <span className="crud-hint artikel-field-hint">{opts.hint}</span>}
+      </dd>
+    </Fragment>
+  );
+
+  return (
+    <div className="artikel-detail">
+      <div className="artikel-detail-meta">
+        <span className={`chip ${published ? "green" : "amber"}`}>{published ? "Tayang" : "Draft"}</span>
+        {artikelCategory(item) && <span className="chip grey">{artikelCategory(item)}</span>}
+        {artikelDate(item) && <span className="chip grey">{fmtDate(artikelDate(item))}</span>}
+        {artikelReadMinutes(item) > 0 && (
+          <span className="chip grey">{artikelReadMinutes(item)} menit baca</span>
+        )}
+        <span className="artikel-detail-slug">/artikel/{artikelSlug(item)}</span>
+      </div>
+
+      <section className="cd-card">
+        <h3>Artikel</h3>
+        <dl className="kv artikel-kv">
+          {textField("title", "Judul", artikelTitle(item), "Judul artikel", {
+            maxLength: 220,
+            validate: (next) => next.trim() ? "" : "Judul artikel wajib diisi.",
+            hint: "Mengubah judul tidak mengubah alamat artikel.",
+          })}
+          <dt>Alamat</dt>
+          <dd>
+            <InlineEditText
+              value={artikelSlug(item)}
+              placeholder="alamat-artikel"
+              ariaLabel="alamat artikel"
+              maxLength={120}
+              disabled={busy}
+              onSave={async (next) => {
+                if (!slugifyArtikel(next)) throw new Error("Alamat artikel wajib diisi huruf atau angka.");
+                const slug = uniqueArtikelSlug(next, content.items, initialIndex);
+                await savePatch({ slug }, `Alamat artikel tersimpan: /artikel/${slug}.`);
+              }}
+            />
+            <span className="crud-hint artikel-field-hint">Huruf kecil dan tanda hubung; alamat yang sudah dipakai artikel lain diberi nomor.</span>
+          </dd>
+          {textField("excerpt", "Ringkasan", artikelExcerpt(item), "Ringkasan singkat untuk kartu dan hasil pencarian", {
+            multiline: true,
+            maxLength: 600,
+          })}
+          {textField("category", "Kategori", artikelCategory(item), "cth. Panduan", {
+            maxLength: 80,
+            suggestions: categories.map((value) => ({ value, label: value })),
+          })}
+          {textField("author", "Penulis", artikelAuthor(item), "Nama penulis", { maxLength: 120 })}
+          <dt>Tanggal</dt>
+          <dd>
+            <span className="artikel-date-row">
+              <CustomDatePicker
+                ariaLabel="Tanggal artikel"
+                value={artikelDate(item)}
+                disabled={busy}
+                onChange={(next) => {
+                  if (!validArtikelDate(next)) {
+                    pushToast("error", "Tanggal artikel belum valid.");
+                    return;
+                  }
+                  void savePatch({ date: next }, next ? "Tanggal artikel tersimpan." : "Tanggal artikel dikosongkan.")
+                    .catch((e) => pushToast("error", e instanceof Error ? e.message : "Tanggal belum bisa disimpan."));
+                }}
+              />
+              {artikelDate(item) && (
+                <button
+                  type="button"
+                  className="mini-btn"
+                  disabled={busy}
+                  onClick={() => void savePatch({ date: "" }, "Tanggal artikel dikosongkan.")
+                    .catch((e) => pushToast("error", e instanceof Error ? e.message : "Tanggal belum bisa disimpan."))}
+                >
+                  Kosongkan
+                </button>
+              )}
+            </span>
+          </dd>
+          <dt>Tag</dt>
+          <dd>
+            <InlineEditText
+              value={artikelTags(item).join(", ")}
+              placeholder="cth. mesin kasir, warung, panduan"
+              ariaLabel="tag artikel"
+              maxLength={500}
+              disabled={busy}
+              onSave={async (next) => {
+                const tags = [...new Set(next.split(",").map((value) => value.trim()).filter(Boolean))];
+                await savePatch({ tags }, tags.length ? "Tag artikel tersimpan." : "Tag artikel dikosongkan.");
+              }}
+            />
+            <span className="crud-hint artikel-field-hint">Pisahkan dengan koma.</span>
+          </dd>
+          <dt>Status</dt>
+          <dd>
+            <div className="crud-checks" role="group" aria-label="Status artikel">
+              {[
+                { value: "draft", label: "Draft — belum tayang" },
+                { value: "published", label: "Tayang di Wawasan" },
+              ].map((option) => {
+                const active = published === (option.value === "published");
+                return (
+                  <button
+                    key={option.value}
+                    type="button"
+                    className={`crud-check${active ? " on" : ""}`}
+                    aria-pressed={active}
+                    disabled={busy || active}
+                    onClick={() => {
+                      setBusy(true);
+                      void savePatch(
+                        { status: option.value, published: option.value === "published" },
+                        option.value === "published"
+                          ? "Artikel tayang di Wawasan Company."
+                          : "Artikel kembali jadi draft dan tidak tayang.",
+                      )
+                        .catch((e) => pushToast("error", e instanceof Error ? e.message : "Status belum bisa disimpan."))
+                        .finally(() => setBusy(false));
+                    }}
+                  >
+                    {active ? "✓ " : ""}{option.label}
+                  </button>
+                );
+              })}
+            </div>
+          </dd>
+        </dl>
+      </section>
+
+      <section className="cd-card">
+        <h3>Sampul</h3>
+        <div className="artikel-cover-row">
+          {image ? (
+            <button
+              type="button"
+              className="artikel-cover-thumb"
+              aria-haspopup="dialog"
+              aria-label={`Lihat sampul ${title} ukuran asli`}
+              onClick={() => setOverlay(true)}
+            >
+              <img src={image} alt={s(item.image_alt) || title} loading="lazy" />
+            </button>
+          ) : (
+            <span className="artikel-cover-thumb empty" aria-hidden="true">
+              <Icon name="konten" size={24} />
+            </span>
+          )}
+          <div className="artikel-cover-controls">
+            <CustomFileInput
+              ariaLabel={`Unggah sampul ${title}`}
+              accept="image/png,image/jpeg,image/webp"
+              file={file}
+              disabled={busy}
+              buttonLabel={busy ? "Mengunggah…" : image ? "Ganti sampul" : "Unggah sampul"}
+              onChange={(nextFile) => {
+                setFile(nextFile);
+                if (!nextFile) return;
+                setBusy(true);
+                void api.uploadArticlePhoto(nextFile, title)
+                  .then(async (uploaded) => {
+                    await savePatch(
+                      { image: uploaded.url, image_alt: uploaded.alt, image_public_id: uploaded.public_id },
+                      "Sampul artikel tersimpan.",
+                    );
+                  })
+                  .catch((error: unknown) => {
+                    pushToast("error", error instanceof Error ? error.message : "Sampul artikel belum bisa diunggah.");
+                  })
+                  .finally(() => {
+                    setBusy(false);
+                    setFile(null);
+                  });
+              }}
+            />
+            <div className="project-gallery-link">
+              <CustomTextInput
+                className="form-input"
+                aria-label={`Tautan sampul ${title}`}
+                value={linkDraft}
+                placeholder="Atau tempel tautan foto Cloudinary https://…"
+                inputMode="url"
+                autoComplete="off"
+                disabled={busy}
+                onChange={(e) => setLinkDraft(e.target.value)}
+              />
+              <button
+                type="button"
+                className="mini-btn"
+                disabled={busy || !linkDraft.trim()}
+                onClick={() => {
+                  const url = linkDraft.trim();
+                  if (!validArtikelImageUrl(url)) {
+                    pushToast("error", "Tautan sampul harus alamat http atau https yang valid.");
+                    return;
+                  }
+                  setBusy(true);
+                  void savePatch({ image: url, image_alt: title, image_public_id: "" }, "Sampul artikel tersimpan.")
+                    .then(() => setLinkDraft(""))
+                    .catch((e) => pushToast("error", e instanceof Error ? e.message : "Sampul belum bisa disimpan."))
+                    .finally(() => setBusy(false));
+                }}
+              >
+                Pakai tautan
+              </button>
+            </div>
+            {image && (confirmRemoveImage ? (
+              <span className="payment-confirm">
+                Hapus sampul ini?
+                <button
+                  type="button"
+                  className="btn danger small"
+                  disabled={busy}
+                  onClick={() => {
+                    setConfirmRemoveImage(false);
+                    setBusy(true);
+                    void savePatch({ image: "", image_alt: "", image_public_id: "" }, "Sampul artikel dihapus.")
+                      .catch((e) => pushToast("error", e instanceof Error ? e.message : "Sampul belum bisa dihapus."))
+                      .finally(() => setBusy(false));
+                  }}
+                >
+                  Ya, hapus
+                </button>
+                <button type="button" className="btn ghost small" disabled={busy} onClick={() => setConfirmRemoveImage(false)}>
+                  Batal
+                </button>
+              </span>
+            ) : (
+              <button type="button" className="mini-btn danger" disabled={busy} onClick={() => setConfirmRemoveImage(true)}>
+                Hapus sampul
+              </button>
+            ))}
+          </div>
+        </div>
+        {image && (
+          <dl className="kv artikel-kv artikel-cover-alt">
+            {textField("image_alt", "Keterangan sampul", s(item.image_alt), "Keterangan foto sampul", { maxLength: 240 })}
+          </dl>
+        )}
+      </section>
+
+      <section className="cd-card">
+        <h3>Isi artikel</h3>
+        <InlineEditText
+          value={artikelContentText(item)}
+          placeholder={"Tulis isi artikel di sini.\n\n## Subjudul\n\nParagraf isi.\n\n- Poin pertama\n- Poin kedua"}
+          ariaLabel="isi artikel"
+          maxLength={100000}
+          multiline
+          collapseSpaces={false}
+          disabled={busy}
+          onSave={saveText("content", "Isi artikel")}
+        />
+        <p className="cd-note">
+          Baris kosong memisahkan paragraf. Awali baris dengan ## untuk subjudul,
+          dan - untuk daftar poin. Klik luar atau Ctrl+Enter untuk menyimpan.
+        </p>
+      </section>
+
+      <SheetFooter>
+        <FooterDelete
+          label="Hapus artikel"
+          confirmText={`Hapus artikel “${title}”? Artikel yang tayang ikut hilang dari Wawasan Company.`}
+          onDelete={async () => {
+            await saveItems(
+              content.items.filter((_, i) => i !== initialIndex),
+              `Artikel “${title}” sudah dihapus.`,
+            );
+            ctx.close();
+          }}
+        />
+      </SheetFooter>
+      {overlay && image && (
+        <ImageOriginalOverlay title={title} src={image} onClose={() => setOverlay(false)} />
+      )}
+    </div>
+  );
+}
+
+function ArtikelCompanyCard({
+  ctx,
+  rawValue,
+  updatedAt,
+}: {
+  ctx: Ctx;
+  rawValue: unknown;
+  updatedAt: unknown;
+}) {
+  const queryClient = useQueryClient();
+  const [query, setQuery] = useState("");
+  const [editorialOpen, setEditorialOpen] = useState(false);
+  const content = parseArtikelContent(rawValue);
+  const publishedCount = content.items.filter(artikelPublished).length;
+  const draftCount = content.items.length - publishedCount;
+  const filtered = content.items
+    .map((item, index) => ({ item, index }))
+    .filter(({ item }) => artikelMatchesSearch(item, query))
+    .sort((a, b) =>
+      (artikelDate(b.item) || "").localeCompare(artikelDate(a.item) || "") ||
+      artikelTitle(a.item).localeCompare(artikelTitle(b.item), "id"));
+
+  const saveEditorial = (key: string, label: string) => async (next: string) => {
+    await api.saveSiteContentValue("artikel", { ...content, [key]: next });
+    await queryClient.invalidateQueries({ queryKey: ["control-bootstrap"] })
+      .catch(() => undefined);
+    pushToast("success", next ? `${label} tersimpan.` : `${label} dikosongkan, teks bawaan Company dipakai.`);
+  };
+
+  const openDetail = (nextContent: ArtikelContent, index: number) => {
+    const item = nextContent.items[index];
+    if (!item) return;
+    ctx.open({
+      title: artikelTitle(item) || "Artikel Wawasan",
+      sub: `Artikel Company · ${artikelPublished(item) ? "Tayang" : "Draft"} · /artikel/${artikelSlug(item)}`,
+      icon: "konten",
+      tone: "green",
+      wide: true,
+      footerSlot: true,
+      body: <ArtikelDetail ctx={ctx} initialContent={nextContent} initialIndex={index} />,
+    });
+  };
+
+  const openAdd = () => {
+    ctx.open({
+      title: "Tambah artikel",
+      sub: "Artikel Wawasan Company",
+      icon: "konten",
+      tone: "green",
+      footerSlot: true,
+      body: (
+        <ArtikelAddForm
+          content={content}
+          onCancel={ctx.close}
+          onCreated={(next, index) => {
+            ctx.close();
+            openDetail(next, index);
+          }}
+        />
+      ),
+    });
+  };
+
+  return (
+    <section className="card artikel-card">
+      <div className="card-head">
+        <div>
+          <h2>Artikel Wawasan Company</h2>
+          <div className="card-sub">
+            Artikel halaman Wawasan perusahaan. Draft tidak tayang; artikel tayang
+            tampil sesudah Company membaca ulang database.
+            {s(updatedAt) ? ` Diperbarui ${fmtDateTime(updatedAt)}.` : ""}
+          </div>
+        </div>
+      </div>
+      <SearchAddActions
+        searchLabel="Cari artikel"
+        placeholder="Cari judul, kategori, penulis, tag, atau status…"
+        value={query}
+        onChange={setQuery}
+        addLabel="Tambah artikel"
+        onAdd={openAdd}
+      >
+        <span className="chip grey">{content.items.length} artikel</span>
+        <span className="chip green">{publishedCount} tayang</span>
+        <span className="chip amber">{draftCount} draft</span>
+      </SearchAddActions>
+
+      <div className="artikel-editorial">
+        <button
+          type="button"
+          className="mini-btn"
+          aria-expanded={editorialOpen}
+          onClick={() => setEditorialOpen((value) => !value)}
+        >
+          Teks halaman Wawasan
+          <span className={`chev artikel-editorial-chev${editorialOpen ? " open" : ""}`}>
+            <Icon name="chev" size={15} />
+          </span>
+        </button>
+        {editorialOpen && (
+          <dl className="kv artikel-kv artikel-editorial-kv">
+            {ARTIKEL_EDITORIAL_FIELDS.map((field) => (
+              <Fragment key={field.key}>
+                <dt>{field.label}</dt>
+                <dd>
+                  <InlineEditText
+                    value={s(content[field.key])}
+                    placeholder={field.placeholder}
+                    ariaLabel={`${field.label.toLowerCase()} halaman wawasan`}
+                    maxLength={field.maxLength}
+                    multiline={"multiline" in field && field.multiline}
+                    collapseSpaces={!("multiline" in field && field.multiline)}
+                    onSave={saveEditorial(field.key, field.label)}
+                  />
+                </dd>
+              </Fragment>
+            ))}
+          </dl>
+        )}
+      </div>
+
+      {filtered.length === 0 ? (
+        <Empty
+          title={content.items.length === 0 ? "Belum ada artikel" : "Artikel tidak ditemukan"}
+          text={content.items.length === 0
+            ? "Tambah artikel pertama lewat tombol tambah di kanan atas. Simpan sebagai draft dulu bila isinya belum lengkap."
+            : "Tidak ada artikel yang cocok dengan pencarian."}
+        />
+      ) : (
+        <Paged items={filtered} label="artikel">
+          {(pageItems) => pageItems.map(({ item, index }) => {
+            const title = artikelTitle(item) || "Artikel tanpa judul";
+            const image = artikelImage(item);
+            const published = artikelPublished(item);
+            const meta = [
+              artikelCategory(item),
+              artikelDate(item) ? fmtDate(artikelDate(item)) : "",
+              artikelAuthor(item),
+            ].filter(Boolean).join(" · ");
+            return (
+              <button
+                key={artikelId(item, index)}
+                type="button"
+                className="row-item artikel-row"
+                aria-label={`Buka artikel ${title}`}
+                onClick={() => openDetail(content, index)}
+              >
+                {image ? (
+                  <img className="artikel-row-cover" src={image} alt="" loading="lazy" />
+                ) : (
+                  <span className="artikel-row-cover empty" aria-hidden="true">
+                    <Icon name="konten" size={20} />
+                  </span>
+                )}
+                <span className="row-main">
+                  <b>{title}</b>
+                  <span>{meta || `/artikel/${artikelSlug(item)}`}</span>
+                  {artikelExcerpt(item) && <span className="artikel-row-excerpt">{artikelExcerpt(item)}</span>}
+                </span>
+                <span className={`chip ${published ? "green" : "amber"}`}>
+                  {published ? "Tayang" : "Draft"}
+                </span>
+                <span className="chev"><Icon name="chev" size={18} /></span>
+              </button>
+            );
+          })}
+        </Paged>
+      )}
+    </section>
+  );
+}
+
 /* ---------- Konten Web ---------- */
 const CONTENT_LABELS: Record<string, string> = {
   hardware: "Katalog Hardware",
@@ -10537,6 +12880,11 @@ const CONTENT_LABELS: Record<string, string> = {
   apps: "Aplikasi KasirSolo",
   portal: "Portal Klien",
   about: "Tentang KasirSolo",
+  visiMisi: "Visi & Misi",
+  rekrutmen: "Rekrutmen",
+  layananWebapp: "Layanan Webapp",
+  layananJasaDigital: "Layanan Jasa Digital",
+  artikel: "Artikel Wawasan",
   site: "Identitas Situs",
   founderSlots: "Slot Pendiri",
   pulseEvents: "Aktivitas Terbaru",
@@ -10571,14 +12919,19 @@ function openContentSectionDetail(ctx: Ctx, row: Row) {
 function Konten({ ctx }: { ctx: Ctx }) {
   const d = ctx.data;
   // Konten Web khusus konten perusahaan; dokumen legal dikelola dari
-  // editor Pengaturan → Legal, bukan dicampur di sini.
-  const content = rows(d, "site_content").filter((r) => s(r.key) !== "legal_documents");
+  // editor Pengaturan → Legal, bukan dicampur di sini. Artikel punya
+  // CRUD khusus di kartu atas, jadi baris generiknya tidak diduplikasi.
+  const artikelRow = rows(d, "site_content").find((r) => s(r.key) === "artikel");
+  const content = rows(d, "site_content")
+    .filter((r) => s(r.key) !== "legal_documents" && s(r.key) !== "artikel");
   const label = (key: string) => CONTENT_LABELS[key] ?? titleCase(key);
   return (
-    <section className="card">
+    <>
+      <ArtikelCompanyCard ctx={ctx} rawValue={artikelRow?.value} updatedAt={artikelRow?.updated_at} />
+      <section className="card">
       <div className="card-head">
         <div>
-          <h2>Konten Web ({content.length} bagian)</h2>
+          <h2>Bagian Konten Web Lain ({content.length} bagian)</h2>
           <div className="card-sub">Kelola teks, harga, dan status tampil halaman publik KasirSolo.</div>
         </div>
         <div className="spacer">
@@ -10596,7 +12949,8 @@ function Konten({ ctx }: { ctx: Ctx }) {
           </button>
           ))}
         </Paged>}
-    </section>
+      </section>
+    </>
   );
 }
 
@@ -11618,6 +13972,1409 @@ function ImageOriginalOverlay({
   );
 }
 
+type CompanyAddress = {
+  label: string;
+  street: string;
+  city: string;
+  maps_query: string;
+};
+type CompanyContact = {
+  email: string;
+  whatsapp: string;
+  phone_display: string;
+  addresses: { legal: CompanyAddress; operational: CompanyAddress };
+};
+
+const normalizeWhatsapp = (value: unknown): string => {
+  const digits = s(value).replace(/\D/g, "");
+  return digits.startsWith("0") ? `62${digits.slice(1)}` : digits;
+};
+
+const companyAddressFrom = (
+  raw: unknown,
+  fallback: unknown,
+  label: string,
+): CompanyAddress => {
+  const value = (raw && typeof raw === "object" ? raw : {}) as Row;
+  const old = (fallback && typeof fallback === "object" ? fallback : {}) as Row;
+  return {
+    label,
+    street: s(value.street) || s(old.street),
+    city: s(value.city) || s(old.city),
+    maps_query: s(value.maps_query) || s(value.mapsQuery) || s(old.maps_query) || s(old.mapsQuery),
+  };
+};
+
+/* Kontak publik Company satu sumber di settings.company_contact.
+   biz_info/site_content hanya cadangan baca untuk data lama; sesudah
+   disimpan dari kartu ini, Company membaca company_contact. */
+const companyContactFrom = (raw: unknown, biz: Row, site: Row): CompanyContact => {
+  const value = (raw && typeof raw === "object" ? raw : {}) as Row;
+  const addresses = (value.addresses && typeof value.addresses === "object"
+    ? value.addresses : {}) as Row;
+  const siteAddresses = (site.address && typeof site.address === "object"
+    ? site.address : {}) as Row;
+  const whatsapp = normalizeWhatsapp(value.whatsapp || site.whatsapp || biz.bizWa);
+  return {
+    email: s(value.email) || s(biz.bizEmail),
+    whatsapp,
+    phone_display: s(value.phone_display) || s(site.phoneDisplay) || (whatsapp ? `+${whatsapp}` : ""),
+    addresses: {
+      legal: companyAddressFrom(addresses.legal, siteAddresses.legal, "Markas Legal"),
+      operational: companyAddressFrom(
+        addresses.operational, siteAddresses.operational, "Markas Operasional",
+      ),
+    },
+  };
+};
+
+const fullCompanyAddress = (address: CompanyAddress): string =>
+  [address.street, address.city].filter(Boolean).join(", ");
+
+function CompanyContactCard({ contact, biz }: { contact: CompanyContact; biz: Row }) {
+  const queryClient = useQueryClient();
+  const saveContact = async (next: CompanyContact, message: string) => {
+    await api.saveSettingValue("company_contact", next);
+    // Cermin lama tetap selaras untuk permukaan internal yang masih
+    // membaca biz_info; sumber publik Company adalah company_contact.
+    await api.saveSettingValue("biz_info", {
+      ...biz,
+      bizWa: next.whatsapp,
+      bizEmail: next.email,
+      bizAddr: fullCompanyAddress(next.addresses.legal),
+    });
+    await queryClient.invalidateQueries({ queryKey: ["control-bootstrap"] })
+      .catch(() => undefined);
+    pushToast("success", message);
+  };
+  const saveEmail = async (next: string) => {
+    if (next && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(next)) {
+      throw new Error("Email belum valid.");
+    }
+    await saveContact(
+      { ...contact, email: next },
+      next ? `Email tersimpan: ${next}.` : "Email dikosongkan.",
+    );
+  };
+  const saveWhatsapp = async (next: string) => {
+    const whatsapp = normalizeWhatsapp(next);
+    if (next && (whatsapp.length < 9 || whatsapp.length > 15)) {
+      throw new Error("Nomor WhatsApp belum valid.");
+    }
+    await saveContact(
+      {
+        ...contact,
+        whatsapp,
+        phone_display: whatsapp === contact.whatsapp
+          ? contact.phone_display
+          : (whatsapp ? `+${whatsapp}` : ""),
+      },
+      whatsapp ? `WhatsApp tersimpan: ${whatsapp}.` : "WhatsApp dikosongkan.",
+    );
+  };
+  const saveAddress = (
+    kind: "legal" | "operational",
+    key: keyof CompanyAddress,
+    label: string,
+  ) => async (next: string) => {
+    if (key === "maps_query" && /^https?:\/\//i.test(next)) {
+      try { new URL(next); } catch { throw new Error("Tautan Maps belum valid."); }
+    }
+    const address = { ...contact.addresses[kind], [key]: next };
+    await saveContact(
+      { ...contact, addresses: { ...contact.addresses, [kind]: address } },
+      next ? `${label} tersimpan.` : `${label} dikosongkan.`,
+    );
+  };
+  const addressFields = (kind: "legal" | "operational", title: string) => {
+    const address = contact.addresses[kind];
+    const fields: { key: keyof CompanyAddress; label: string; placeholder: string; maxLength: number }[] = [
+      { key: "street", label: "Jalan", placeholder: "Jalan dan nomor", maxLength: 240 },
+      { key: "city", label: "Kota / kode pos", placeholder: "Kota, provinsi, kode pos", maxLength: 160 },
+      {
+        key: "maps_query",
+        label: "Kata kunci / tautan Maps",
+        placeholder: "Kosong = pakai alamat di atas",
+        maxLength: 500,
+      },
+    ];
+    return (
+      <section className="company-address-panel" aria-label={title}>
+        <h3>{title}</h3>
+        <dl className="kv">
+          {fields.map((field) => (
+            <Fragment key={field.key}>
+              <dt>{field.label}</dt>
+              <dd>
+                <InlineEditText
+                  value={address[field.key]}
+                  placeholder={field.placeholder}
+                  ariaLabel={`${field.label.toLowerCase()} ${title.toLowerCase()}`}
+                  maxLength={field.maxLength}
+                  collapseSpaces={field.key !== "maps_query"}
+                  onSave={saveAddress(kind, field.key, `${field.label} ${title.toLowerCase()}`)}
+                />
+              </dd>
+            </Fragment>
+          ))}
+        </dl>
+      </section>
+    );
+  };
+  return (
+    <section className="card company-contact-card">
+      <div className="card-head">
+        <div>
+          <h2>Kontak &amp; markas Company</h2>
+          <div className="card-sub">Email, WhatsApp, alamat, dan sumber peta website perusahaan.</div>
+        </div>
+      </div>
+      <dl className="kv company-contact-kv">
+        <dt>Email</dt>
+        <dd>
+          <InlineEditText
+            value={contact.email}
+            placeholder="cth. owner@kasirsolo.com"
+            ariaLabel="email company"
+            maxLength={160}
+            onSave={saveEmail}
+          />
+        </dd>
+        <dt>WhatsApp</dt>
+        <dd>
+          <InlineEditText
+            value={contact.whatsapp}
+            placeholder="cth. 62812…"
+            ariaLabel="whatsapp company"
+            maxLength={20}
+            inputMode="numeric"
+            onSave={saveWhatsapp}
+          />
+        </dd>
+      </dl>
+      <div className="company-address-grid">
+        {addressFields("legal", "Markas Legal")}
+        {addressFields("operational", "Markas Operasional")}
+      </div>
+    </section>
+  );
+}
+
+
+/* Kartu Visi & Misi Company: satu sumber site_content.visiMisi,
+   bentuk persis yang dibaca halaman /visi-misi Company. Field kosong
+   berarti Company memakai teks cadangannya per field. */
+type VisiMisiItem = { title: string; desc: string; icon?: string };
+const VISI_MISI_ICONS = [
+  { value: "shield", label: "Perisai" },
+  { value: "trend", label: "Tren naik" },
+  { value: "monitor", label: "Monitor" },
+  { value: "users", label: "Pengguna" },
+  { value: "zap", label: "Petir" },
+  { value: "globe", label: "Globe" },
+];
+function VisiMisiCard({ raw }: { raw: Row }) {
+  const queryClient = useQueryClient();
+  const [busy, setBusy] = useState(false);
+  const text = (key: string) => s(raw[key]);
+  const items = (key: "misi" | "dna"): VisiMisiItem[] =>
+    arr(raw[key]).map((item) => {
+      const row = (item && typeof item === "object" ? item : {}) as Row;
+      return key === "dna"
+        ? { icon: s(row.icon) || "shield", title: s(row.title), desc: s(row.desc) }
+        : { title: s(row.title), desc: s(row.desc) };
+    });
+  const save = async (patch: Row, message: string) => {
+    await api.saveSiteContentValue("visiMisi", { ...raw, ...patch });
+    await queryClient.invalidateQueries({ queryKey: ["control-bootstrap"] })
+      .catch(() => undefined);
+    pushToast("success", message);
+  };
+  const saveText = (key: string, label: string) => async (next: string) => {
+    await save({ [key]: next }, next ? `${label} tersimpan.` : `${label} dikosongkan, teks bawaan Company dipakai.`);
+  };
+  const saveItems = async (key: "misi" | "dna", next: VisiMisiItem[], message: string) => {
+    setBusy(true);
+    try { await save({ [key]: next }, message); }
+    catch (error) {
+      pushToast("error", error instanceof Error ? error.message : "Belum bisa disimpan.");
+    } finally { setBusy(false); }
+  };
+  const textField = (
+    key: string, label: string, placeholder: string,
+    opts: { multiline?: boolean; maxLength?: number } = {},
+  ) => (
+    <Fragment key={key}>
+      <dt>{label}</dt>
+      <dd>
+        <InlineEditText
+          value={text(key)}
+          placeholder={placeholder}
+          ariaLabel={label.toLowerCase()}
+          maxLength={opts.maxLength ?? 600}
+          multiline={opts.multiline}
+          collapseSpaces={!opts.multiline}
+          onSave={saveText(key, label)}
+        />
+      </dd>
+    </Fragment>
+  );
+  const itemList = (key: "misi" | "dna", title: string, addLabel: string) => {
+    const list = items(key);
+    return (
+      <section className="visi-misi-list" aria-label={title}>
+        <div className="visi-misi-list-head">
+          <h3>{title} · {list.length}</h3>
+          <button
+            type="button" className="mini-btn" disabled={busy}
+            onClick={() => void saveItems(
+              key,
+              [...list, key === "dna" ? { icon: "shield", title: "", desc: "" } : { title: "", desc: "" }],
+              `${addLabel} ditambah, isi judul dan penjelasannya.`,
+            )}
+          >
+            + Tambah
+          </button>
+        </div>
+        {list.length === 0 && (
+          <p className="visi-misi-empty">Kosong, Company memakai daftar bawaannya.</p>
+        )}
+        {list.map((item, index) => (
+          <div className="visi-misi-item" key={`${key}-${index}`}>
+            <dl className="kv">
+              {key === "dna" && (
+                <>
+                  <dt>Ikon</dt>
+                  <dd>
+                    <CustomSelect
+                      ariaLabel={`ikon dna ${index + 1}`}
+                      value={item.icon || "shield"}
+                      options={VISI_MISI_ICONS}
+                      disabled={busy}
+                      onChange={(icon) => void saveItems(
+                        key,
+                        list.map((row, i) => (i === index ? { ...row, icon } : row)),
+                        `Ikon DNA ${index + 1} tersimpan.`,
+                      )}
+                    />
+                  </dd>
+                </>
+              )}
+              <dt>Judul</dt>
+              <dd>
+                <InlineEditText
+                  value={item.title}
+                  placeholder="Judul item"
+                  ariaLabel={`judul ${title.toLowerCase()} ${index + 1}`}
+                  maxLength={160}
+                  onSave={async (next) => {
+                    await save({ [key]: list.map((row, i) => (i === index ? { ...row, title: next } : row)) },
+                      `Judul ${title.toLowerCase()} ${index + 1} tersimpan.`);
+                  }}
+                />
+              </dd>
+              <dt>Penjelasan</dt>
+              <dd>
+                <InlineEditText
+                  value={item.desc}
+                  placeholder="Penjelasan item"
+                  ariaLabel={`penjelasan ${title.toLowerCase()} ${index + 1}`}
+                  maxLength={600}
+                  multiline
+                  collapseSpaces={false}
+                  onSave={async (next) => {
+                    await save({ [key]: list.map((row, i) => (i === index ? { ...row, desc: next } : row)) },
+                      `Penjelasan ${title.toLowerCase()} ${index + 1} tersimpan.`);
+                  }}
+                />
+              </dd>
+            </dl>
+            <button
+              type="button" className="mini-btn danger" disabled={busy}
+              aria-label={`Hapus ${title.toLowerCase()} ${index + 1}`}
+              onClick={() => void saveItems(
+                key,
+                list.filter((_, i) => i !== index),
+                `${title} ${index + 1} dihapus.`,
+              )}
+            >
+              Hapus
+            </button>
+          </div>
+        ))}
+      </section>
+    );
+  };
+  return (
+    <section className="card visi-misi-card">
+      <div className="card-head">
+        <div>
+          <h2>Visi &amp; misi Company</h2>
+          <div className="card-sub">
+            Teks halaman Visi Misi website perusahaan. Kosong = teks bawaan Company dipakai.
+          </div>
+        </div>
+      </div>
+      <dl className="kv visi-misi-kv">
+        {textField("heroBadge", "Lencana pembuka", "cth. Peta Perang Kita", { maxLength: 120 })}
+        {textField("heroTitle", "Judul pembuka", "Judul besar halaman", { maxLength: 240 })}
+        {textField("heroSub", "Subjudul pembuka", "Kalimat pembuka", { multiline: true })}
+        {textField("visiLabel", "Label visi", "cth. VISI GUE (THE DREAM)", { maxLength: 120 })}
+        {textField("visiQuote", "Isi visi", "Kutipan visi", { multiline: true })}
+        {textField("misiKicker", "Label misi", "cth. Misi Harian (The Grind)", { maxLength: 120 })}
+        {textField("misiTitle", "Judul misi", "Judul seksi misi", { maxLength: 240 })}
+        {textField("misiSub", "Subjudul misi", "Kalimat pengantar misi", { maxLength: 300 })}
+      </dl>
+      {itemList("misi", "Misi harian", "Misi")}
+      <dl className="kv visi-misi-kv">
+        {textField("dnaKicker", "Label DNA", "cth. Premium Arsenal", { maxLength: 120 })}
+        {textField("dnaTitle", "Judul DNA", "Judul seksi DNA", { maxLength: 240 })}
+        {textField("dnaSub", "Subjudul DNA", "Kalimat pengantar DNA", { maxLength: 300 })}
+      </dl>
+      {itemList("dna", "DNA tim", "DNA")}
+      <dl className="kv visi-misi-kv">
+        {textField("quoteBig", "Kutipan besar penutup", "Kutipan besar", { multiline: true })}
+        {textField("quoteCard", "Kartu kutipan penutup", "Isi kartu kutipan", { multiline: true })}
+      </dl>
+    </section>
+  );
+}
+
+/* Kartu Rekrutmen Company: satu sumber site_content.rekrutmen,
+   bentuk persis yang dibaca halaman /rekrutmen Company. Field kosong
+   berarti Company memakai teks cadangannya per field. */
+const REKRUTMEN_ICONS = [
+  { value: "flame", label: "Api" },
+  { value: "target", label: "Target" },
+  { value: "heart", label: "Hati" },
+];
+function RekrutmenCard({ raw }: { raw: Row }) {
+  const queryClient = useQueryClient();
+  const [busy, setBusy] = useState(false);
+  const text = (key: string) => s(raw[key]);
+  const dna = arr(raw.dna).map((item) => {
+    const row = (item && typeof item === "object" ? item : {}) as Row;
+    return { icon: s(row.icon) || "flame", title: s(row.title), desc: s(row.desc) };
+  });
+  const larangan = arr(raw.larangan).map((item) => s(item));
+  const save = async (patch: Row, message: string) => {
+    await api.saveSiteContentValue("rekrutmen", { ...raw, ...patch });
+    await queryClient.invalidateQueries({ queryKey: ["control-bootstrap"] })
+      .catch(() => undefined);
+    pushToast("success", message);
+  };
+  const saveText = (key: string, label: string) => async (next: string) => {
+    await save({ [key]: next }, next ? `${label} tersimpan.` : `${label} dikosongkan, teks bawaan Company dipakai.`);
+  };
+  const saveList = async (patch: Row, message: string) => {
+    setBusy(true);
+    try { await save(patch, message); }
+    catch (error) {
+      pushToast("error", error instanceof Error ? error.message : "Belum bisa disimpan.");
+    } finally { setBusy(false); }
+  };
+  const textField = (
+    key: string, label: string, placeholder: string,
+    opts: { multiline?: boolean; maxLength?: number } = {},
+  ) => (
+    <Fragment key={key}>
+      <dt>{label}</dt>
+      <dd>
+        <InlineEditText
+          value={text(key)}
+          placeholder={placeholder}
+          ariaLabel={label.toLowerCase()}
+          maxLength={opts.maxLength ?? 600}
+          multiline={opts.multiline}
+          collapseSpaces={!opts.multiline}
+          onSave={saveText(key, label)}
+        />
+      </dd>
+    </Fragment>
+  );
+  return (
+    <section className="card visi-misi-card">
+      <div className="card-head">
+        <div>
+          <h2>Rekrutmen Company</h2>
+          <div className="card-sub">
+            Teks halaman Rekrutmen website perusahaan. Kosong = teks bawaan Company dipakai.
+          </div>
+        </div>
+      </div>
+      <dl className="kv visi-misi-kv">
+        {textField("heroBadge", "Lencana pembuka", "cth. Join The Resistance", { maxLength: 120 })}
+        {textField("heroTitle", "Judul pembuka", "Judul besar halaman", { maxLength: 240 })}
+        {textField("heroSub", "Subjudul pembuka", "Kalimat pembuka", { multiline: true })}
+        {textField("heroPrimary", "Tombol utama", "cth. Lihat DNA Tim", { maxLength: 80 })}
+        {textField("heroSecondary", "Tombol kedua", "cth. Kirim CV Spontan", { maxLength: 80 })}
+        {textField("panelLabel", "Label panel", "cth. DNA yang dicari", { maxLength: 120 })}
+        {textField("panelTitle", "Judul panel", "Judul panel pembuka", { maxLength: 200 })}
+        {textField("dnaKicker", "Label DNA", "cth. DNA Tim", { maxLength: 120 })}
+        {textField("dnaTitle", "Judul DNA", "Judul seksi DNA", { maxLength: 240 })}
+        {textField("dnaSub", "Subjudul DNA", "Kalimat pengantar DNA", { multiline: true })}
+      </dl>
+      <section className="visi-misi-list" aria-label="DNA yang dicari">
+        <div className="visi-misi-list-head">
+          <h3>DNA yang dicari · {dna.length}</h3>
+          <button
+            type="button" className="mini-btn" disabled={busy}
+            onClick={() => void saveList(
+              { dna: [...dna, { icon: "flame", title: "", desc: "" }] },
+              "DNA ditambah, isi judul dan penjelasannya.",
+            )}
+          >
+            + Tambah
+          </button>
+        </div>
+        {dna.length === 0 && (
+          <p className="visi-misi-empty">Kosong, Company memakai daftar bawaannya.</p>
+        )}
+        {dna.map((item, index) => (
+          <div className="visi-misi-item" key={`rekrutmen-dna-${index}`}>
+            <dl className="kv">
+              <dt>Ikon</dt>
+              <dd>
+                <CustomSelect
+                  ariaLabel={`ikon dna rekrutmen ${index + 1}`}
+                  value={item.icon || "flame"}
+                  options={REKRUTMEN_ICONS}
+                  disabled={busy}
+                  onChange={(icon) => void saveList(
+                    { dna: dna.map((row, i) => (i === index ? { ...row, icon } : row)) },
+                    `Ikon DNA ${index + 1} tersimpan.`,
+                  )}
+                />
+              </dd>
+              <dt>Judul</dt>
+              <dd>
+                <InlineEditText
+                  value={item.title}
+                  placeholder="Judul DNA"
+                  ariaLabel={`judul dna rekrutmen ${index + 1}`}
+                  maxLength={160}
+                  onSave={async (next) => {
+                    await save({ dna: dna.map((row, i) => (i === index ? { ...row, title: next } : row)) },
+                      `Judul DNA ${index + 1} tersimpan.`);
+                  }}
+                />
+              </dd>
+              <dt>Penjelasan</dt>
+              <dd>
+                <InlineEditText
+                  value={item.desc}
+                  placeholder="Penjelasan DNA"
+                  ariaLabel={`penjelasan dna rekrutmen ${index + 1}`}
+                  maxLength={600}
+                  multiline
+                  collapseSpaces={false}
+                  onSave={async (next) => {
+                    await save({ dna: dna.map((row, i) => (i === index ? { ...row, desc: next } : row)) },
+                      `Penjelasan DNA ${index + 1} tersimpan.`);
+                  }}
+                />
+              </dd>
+            </dl>
+            <button
+              type="button" className="mini-btn danger" disabled={busy}
+              aria-label={`Hapus dna rekrutmen ${index + 1}`}
+              onClick={() => void saveList(
+                { dna: dna.filter((_, i) => i !== index) },
+                `DNA ${index + 1} dihapus.`,
+              )}
+            >
+              Hapus
+            </button>
+          </div>
+        ))}
+      </section>
+      <dl className="kv visi-misi-kv">
+        {textField("warnKicker", "Label saringan", "cth. Saringan masuk", { maxLength: 120 })}
+        {textField("warnTitle", "Judul saringan", "Judul larangan masuk", { maxLength: 200 })}
+      </dl>
+      <section className="visi-misi-list" aria-label="Larangan masuk">
+        <div className="visi-misi-list-head">
+          <h3>Larangan masuk · {larangan.length}</h3>
+          <button
+            type="button" className="mini-btn" disabled={busy}
+            onClick={() => void saveList(
+              { larangan: [...larangan, ""] },
+              "Larangan ditambah, isi teksnya.",
+            )}
+          >
+            + Tambah
+          </button>
+        </div>
+        {larangan.length === 0 && (
+          <p className="visi-misi-empty">Kosong, Company memakai daftar bawaannya.</p>
+        )}
+        {larangan.map((item, index) => (
+          <div className="visi-misi-item" key={`rekrutmen-larangan-${index}`}>
+            <dl className="kv">
+              <dt>Larangan {index + 1}</dt>
+              <dd>
+                <InlineEditText
+                  value={item}
+                  placeholder="Teks larangan"
+                  ariaLabel={`larangan masuk ${index + 1}`}
+                  maxLength={160}
+                  onSave={async (next) => {
+                    await save({ larangan: larangan.map((row, i) => (i === index ? next : row)) },
+                      `Larangan ${index + 1} tersimpan.`);
+                  }}
+                />
+              </dd>
+            </dl>
+            <button
+              type="button" className="mini-btn danger" disabled={busy}
+              aria-label={`Hapus larangan masuk ${index + 1}`}
+              onClick={() => void saveList(
+                { larangan: larangan.filter((_, i) => i !== index) },
+                `Larangan ${index + 1} dihapus.`,
+              )}
+            >
+              Hapus
+            </button>
+          </div>
+        ))}
+      </section>
+      <dl className="kv visi-misi-kv">
+        {textField("posisiKicker", "Label jalur masuk", "cth. Jalur masuk", { maxLength: 120 })}
+        {textField("posisiTitle", "Judul jalur masuk", "Judul seksi posisi", { maxLength: 240 })}
+        {textField("posisiSub", "Subjudul jalur masuk", "Kalimat pengantar posisi", { maxLength: 300 })}
+        {textField("emptyTitle", "Judul belum ada lowongan", "Judul keadaan kosong", { maxLength: 200 })}
+        {textField("emptyDesc", "Isi belum ada lowongan", "Penjelasan keadaan kosong", { multiline: true })}
+        {textField("emptyButton", "Tombol CV WhatsApp", "cth. Kirim CV via WhatsApp", { maxLength: 80 })}
+        {textField("emailButton", "Tombol CV email", "cth. Kirim CV via Email", { maxLength: 80 })}
+        {textField("waMessage", "Pesan WhatsApp CV", "Pesan pembuka kirim CV", { multiline: true })}
+        {textField("emailSubject", "Subjek email CV", "Subjek email kirim CV", { maxLength: 200 })}
+      </dl>
+    </section>
+  );
+}
+
+
+/* Kartu Layanan Webapp Company: satu sumber
+   site_content.layananWebapp.companyProfile, bentuk persis yang
+   dibaca halaman /layanan/webapp/company-profile Company. Field
+   saudara sub-layanan lain dan field tak dikenal dipertahankan.
+   Field kosong berarti Company memakai teks cadangannya per field. */
+type LayananWebappItem = { title: string; desc: string };
+function LayananWebappCard({ raw }: { raw: Row }) {
+  const queryClient = useQueryClient();
+  const [busy, setBusy] = useState(false);
+  const profile = (
+    raw.companyProfile && typeof raw.companyProfile === "object" && !Array.isArray(raw.companyProfile)
+      ? raw.companyProfile
+      : {}
+  ) as Row;
+  const text = (key: string) => s(profile[key]);
+  const panelItems = arr(profile.panelItems).map((item) => s(item));
+  const items = (key: "dapat" | "cara" | "kenapa"): LayananWebappItem[] =>
+    arr(profile[key]).map((item) => {
+      const row = (item && typeof item === "object" ? item : {}) as Row;
+      return { title: s(row.title), desc: s(row.desc) };
+    });
+  const save = async (patch: Row, message: string) => {
+    await api.saveSiteContentValue("layananWebapp", {
+      ...raw,
+      companyProfile: { ...profile, ...patch },
+    });
+    await queryClient.invalidateQueries({ queryKey: ["control-bootstrap"] })
+      .catch(() => undefined);
+    pushToast("success", message);
+  };
+  const saveText = (key: string, label: string) => async (next: string) => {
+    await save({ [key]: next }, next ? `${label} tersimpan.` : `${label} dikosongkan, teks bawaan Company dipakai.`);
+  };
+  const saveList = async (patch: Row, message: string) => {
+    setBusy(true);
+    try { await save(patch, message); }
+    catch (error) {
+      pushToast("error", error instanceof Error ? error.message : "Belum bisa disimpan.");
+    } finally { setBusy(false); }
+  };
+  const textField = (
+    key: string, label: string, placeholder: string,
+    opts: { multiline?: boolean; maxLength?: number } = {},
+  ) => (
+    <Fragment key={key}>
+      <dt>{label}</dt>
+      <dd>
+        <InlineEditText
+          value={text(key)}
+          placeholder={placeholder}
+          ariaLabel={label.toLowerCase()}
+          maxLength={opts.maxLength ?? 600}
+          multiline={opts.multiline}
+          collapseSpaces={!opts.multiline}
+          onSave={saveText(key, label)}
+        />
+      </dd>
+    </Fragment>
+  );
+  const panelList = (
+    <section className="visi-misi-list" aria-label="Isi panel pembuka">
+      <div className="visi-misi-list-head">
+        <h3>Isi panel pembuka · {panelItems.length}</h3>
+        <button
+          type="button" className="mini-btn" disabled={busy}
+          onClick={() => void saveList(
+            { panelItems: [...panelItems, ""] },
+            "Isi panel ditambah, isi teksnya.",
+          )}
+        >
+          + Tambah
+        </button>
+      </div>
+      {panelItems.length === 0 && (
+        <p className="visi-misi-empty">Kosong, Company memakai daftar bawaannya.</p>
+      )}
+      {panelItems.map((item, index) => (
+        <div className="visi-misi-item" key={`layanan-webapp-panel-${index}`}>
+          <dl className="kv">
+            <dt>Poin {index + 1}</dt>
+            <dd>
+              <InlineEditText
+                value={item}
+                placeholder="Teks poin panel"
+                ariaLabel={`poin panel layanan webapp ${index + 1}`}
+                maxLength={240}
+                onSave={async (next) => {
+                  await save(
+                    { panelItems: panelItems.map((row, i) => (i === index ? next : row)) },
+                    `Poin panel ${index + 1} tersimpan.`,
+                  );
+                }}
+              />
+            </dd>
+          </dl>
+          <button
+            type="button" className="mini-btn danger" disabled={busy}
+            aria-label={`Hapus poin panel layanan webapp ${index + 1}`}
+            onClick={() => void saveList(
+              { panelItems: panelItems.filter((_, i) => i !== index) },
+              `Poin panel ${index + 1} dihapus.`,
+            )}
+          >
+            Hapus
+          </button>
+        </div>
+      ))}
+    </section>
+  );
+  const itemList = (key: "dapat" | "cara" | "kenapa", title: string, addLabel: string) => {
+    const list = items(key);
+    return (
+      <section className="visi-misi-list" aria-label={title}>
+        <div className="visi-misi-list-head">
+          <h3>{title} · {list.length}</h3>
+          <button
+            type="button" className="mini-btn" disabled={busy}
+            onClick={() => void saveList(
+              { [key]: [...list, { title: "", desc: "" }] },
+              `${addLabel} ditambah, isi judul dan penjelasannya.`,
+            )}
+          >
+            + Tambah
+          </button>
+        </div>
+        {list.length === 0 && (
+          <p className="visi-misi-empty">Kosong, Company memakai daftar bawaannya.</p>
+        )}
+        {list.map((item, index) => (
+          <div className="visi-misi-item" key={`layanan-webapp-${key}-${index}`}>
+            <dl className="kv">
+              <dt>Judul</dt>
+              <dd>
+                <InlineEditText
+                  value={item.title}
+                  placeholder={`Judul ${title.toLowerCase()}`}
+                  ariaLabel={`judul ${title.toLowerCase()} layanan webapp ${index + 1}`}
+                  maxLength={160}
+                  onSave={async (next) => {
+                    await save(
+                      { [key]: list.map((row, i) => (i === index ? { ...row, title: next } : row)) },
+                      `Judul ${title.toLowerCase()} ${index + 1} tersimpan.`,
+                    );
+                  }}
+                />
+              </dd>
+              <dt>Penjelasan</dt>
+              <dd>
+                <InlineEditText
+                  value={item.desc}
+                  placeholder={`Penjelasan ${title.toLowerCase()}`}
+                  ariaLabel={`penjelasan ${title.toLowerCase()} layanan webapp ${index + 1}`}
+                  maxLength={600}
+                  multiline
+                  collapseSpaces={false}
+                  onSave={async (next) => {
+                    await save(
+                      { [key]: list.map((row, i) => (i === index ? { ...row, desc: next } : row)) },
+                      `Penjelasan ${title.toLowerCase()} ${index + 1} tersimpan.`,
+                    );
+                  }}
+                />
+              </dd>
+            </dl>
+            <button
+              type="button" className="mini-btn danger" disabled={busy}
+              aria-label={`Hapus ${title.toLowerCase()} layanan webapp ${index + 1}`}
+              onClick={() => void saveList(
+                { [key]: list.filter((_, i) => i !== index) },
+                `${title} ${index + 1} dihapus.`,
+              )}
+            >
+              Hapus
+            </button>
+          </div>
+        ))}
+      </section>
+    );
+  };
+  return (
+    <section className="card visi-misi-card">
+      <div className="card-head">
+        <div>
+          <h2>Layanan Webapp Company</h2>
+          <div className="card-sub">
+            Teks halaman contoh Company Profile website perusahaan. Kosong = teks bawaan Company dipakai.
+          </div>
+        </div>
+      </div>
+      <dl className="kv visi-misi-kv">
+        {textField("heroBadge", "Lencana pembuka", "cth. Layanan Webapp", { maxLength: 120 })}
+        {textField("heroTitle", "Judul pembuka", "Judul besar halaman", { maxLength: 240 })}
+        {textField("heroSub", "Subjudul pembuka", "Kalimat pembuka", { multiline: true })}
+        {textField("heroPrimary", "Tombol utama", "cth. Konsultasi WhatsApp", { maxLength: 80 })}
+        {textField("heroSecondary", "Tombol kedua", "cth. Lihat Bukti", { maxLength: 80 })}
+        {textField("panelLabel", "Label panel", "cth. Yang langsung beres", { maxLength: 120 })}
+        {textField("panelTitle", "Judul panel", "Judul panel pembuka", { maxLength: 200 })}
+      </dl>
+      {panelList}
+      <dl className="kv visi-misi-kv">
+        {textField("dapatKicker", "Label yang didapat", "cth. Yang Didapat", { maxLength: 120 })}
+        {textField("dapatTitle", "Judul yang didapat", "Judul seksi yang didapat", { maxLength: 240 })}
+        {textField("dapatSub", "Subjudul yang didapat", "Kalimat pengantar yang didapat", { multiline: true })}
+      </dl>
+      {itemList("dapat", "Yang didapat", "Item yang didapat")}
+      <dl className="kv visi-misi-kv">
+        {textField("buktiKicker", "Label bukti", "cth. Bukti", { maxLength: 120 })}
+        {textField("buktiTitle", "Judul bukti", "Judul seksi bukti", { maxLength: 240 })}
+        {textField("buktiSub", "Subjudul bukti", "Kalimat pengantar bukti", { multiline: true })}
+        {textField("caraKicker", "Label cara kerja", "cth. Cara Kerja", { maxLength: 120 })}
+        {textField("caraTitle", "Judul cara kerja", "Judul seksi cara kerja", { maxLength: 240 })}
+        {textField("caraSub", "Subjudul cara kerja", "Kalimat pengantar cara kerja", { multiline: true })}
+      </dl>
+      {itemList("cara", "Cara kerja", "Langkah cara kerja")}
+      <dl className="kv visi-misi-kv">
+        {textField("kenapaKicker", "Label kenapa di sini", "cth. Kenapa di Sini", { maxLength: 120 })}
+        {textField("kenapaTitle", "Judul kenapa di sini", "Judul seksi kenapa di sini", { maxLength: 240 })}
+      </dl>
+      {itemList("kenapa", "Kenapa di sini", "Alasan kenapa di sini")}
+      <dl className="kv visi-misi-kv">
+        {textField("ctaTitle", "Judul penutup", "Judul ajakan penutup", { maxLength: 240 })}
+        {textField("ctaSub", "Subjudul penutup", "Kalimat ajakan penutup", { multiline: true })}
+        {textField("ctaButton", "Tombol penutup", "cth. Chat Founder", { maxLength: 80 })}
+        {textField("waMessage", "Pesan WhatsApp", "Pesan pembuka konsultasi", { multiline: true })}
+      </dl>
+    </section>
+  );
+}
+
+/* Kartu Layanan Jasa Digital Company: satu sumber
+   site_content.layananJasaDigital.optimasiSeoWebsite, bentuk persis
+   yang dibaca halaman /layanan/jasa-digital/optimasi-seo-website
+   Company, termasuk panel Google Bisnis dijual terpisah. Field
+   saudara sub-layanan lain dan field tak dikenal dipertahankan.
+   Field kosong berarti Company memakai teks cadangannya per field. */
+function LayananJasaDigitalCard({ raw }: { raw: Row }) {
+  const queryClient = useQueryClient();
+  const [busy, setBusy] = useState(false);
+  const seo = (
+    raw.optimasiSeoWebsite && typeof raw.optimasiSeoWebsite === "object" && !Array.isArray(raw.optimasiSeoWebsite)
+      ? raw.optimasiSeoWebsite
+      : {}
+  ) as Row;
+  const text = (key: string) => s(seo[key]);
+  const strings = (key: string) => arr(seo[key]).map((item) => s(item));
+  const items = (key: "dapat" | "cara" | "kenapa"): LayananWebappItem[] =>
+    arr(seo[key]).map((item) => {
+      const row = (item && typeof item === "object" ? item : {}) as Row;
+      return { title: s(row.title), desc: s(row.desc) };
+    });
+  const save = async (patch: Row, message: string) => {
+    await api.saveSiteContentValue("layananJasaDigital", {
+      ...raw,
+      optimasiSeoWebsite: { ...seo, ...patch },
+    });
+    await queryClient.invalidateQueries({ queryKey: ["control-bootstrap"] })
+      .catch(() => undefined);
+    pushToast("success", message);
+  };
+  const saveText = (key: string, label: string) => async (next: string) => {
+    await save({ [key]: next }, next ? `${label} tersimpan.` : `${label} dikosongkan, teks bawaan Company dipakai.`);
+  };
+  const saveList = async (patch: Row, message: string) => {
+    setBusy(true);
+    try { await save(patch, message); }
+    catch (error) {
+      pushToast("error", error instanceof Error ? error.message : "Belum bisa disimpan.");
+    } finally { setBusy(false); }
+  };
+  const textField = (
+    key: string, label: string, placeholder: string,
+    opts: { multiline?: boolean; maxLength?: number } = {},
+  ) => (
+    <Fragment key={key}>
+      <dt>{label}</dt>
+      <dd>
+        <InlineEditText
+          value={text(key)}
+          placeholder={placeholder}
+          ariaLabel={label.toLowerCase()}
+          maxLength={opts.maxLength ?? 600}
+          multiline={opts.multiline}
+          collapseSpaces={!opts.multiline}
+          onSave={saveText(key, label)}
+        />
+      </dd>
+    </Fragment>
+  );
+  const stringList = (key: string, title: string, addLabel: string) => {
+    const list = strings(key);
+    return (
+      <section className="visi-misi-list" aria-label={title}>
+        <div className="visi-misi-list-head">
+          <h3>{title} · {list.length}</h3>
+          <button
+            type="button" className="mini-btn" disabled={busy}
+            onClick={() => void saveList(
+              { [key]: [...list, ""] },
+              `${addLabel} ditambah, isi teksnya.`,
+            )}
+          >
+            + Tambah
+          </button>
+        </div>
+        {list.length === 0 && (
+          <p className="visi-misi-empty">Kosong, Company memakai daftar bawaannya.</p>
+        )}
+        {list.map((item, index) => (
+          <div className="visi-misi-item" key={`layanan-jasa-digital-${key}-${index}`}>
+            <dl className="kv">
+              <dt>Poin {index + 1}</dt>
+              <dd>
+                <InlineEditText
+                  value={item}
+                  placeholder={`Teks ${title.toLowerCase()}`}
+                  ariaLabel={`${title.toLowerCase()} layanan jasa digital ${index + 1}`}
+                  maxLength={240}
+                  onSave={async (next) => {
+                    await save(
+                      { [key]: list.map((row, i) => (i === index ? next : row)) },
+                      `${title} ${index + 1} tersimpan.`,
+                    );
+                  }}
+                />
+              </dd>
+            </dl>
+            <button
+              type="button" className="mini-btn danger" disabled={busy}
+              aria-label={`Hapus ${title.toLowerCase()} layanan jasa digital ${index + 1}`}
+              onClick={() => void saveList(
+                { [key]: list.filter((_, i) => i !== index) },
+                `${title} ${index + 1} dihapus.`,
+              )}
+            >
+              Hapus
+            </button>
+          </div>
+        ))}
+      </section>
+    );
+  };
+  const itemList = (key: "dapat" | "cara" | "kenapa", title: string, addLabel: string) => {
+    const list = items(key);
+    return (
+      <section className="visi-misi-list" aria-label={title}>
+        <div className="visi-misi-list-head">
+          <h3>{title} · {list.length}</h3>
+          <button
+            type="button" className="mini-btn" disabled={busy}
+            onClick={() => void saveList(
+              { [key]: [...list, { title: "", desc: "" }] },
+              `${addLabel} ditambah, isi judul dan penjelasannya.`,
+            )}
+          >
+            + Tambah
+          </button>
+        </div>
+        {list.length === 0 && (
+          <p className="visi-misi-empty">Kosong, Company memakai daftar bawaannya.</p>
+        )}
+        {list.map((item, index) => (
+          <div className="visi-misi-item" key={`layanan-jasa-digital-${key}-${index}`}>
+            <dl className="kv">
+              <dt>Judul</dt>
+              <dd>
+                <InlineEditText
+                  value={item.title}
+                  placeholder={`Judul ${title.toLowerCase()}`}
+                  ariaLabel={`judul ${title.toLowerCase()} layanan jasa digital ${index + 1}`}
+                  maxLength={160}
+                  onSave={async (next) => {
+                    await save(
+                      { [key]: list.map((row, i) => (i === index ? { ...row, title: next } : row)) },
+                      `Judul ${title.toLowerCase()} ${index + 1} tersimpan.`,
+                    );
+                  }}
+                />
+              </dd>
+              <dt>Penjelasan</dt>
+              <dd>
+                <InlineEditText
+                  value={item.desc}
+                  placeholder={`Penjelasan ${title.toLowerCase()}`}
+                  ariaLabel={`penjelasan ${title.toLowerCase()} layanan jasa digital ${index + 1}`}
+                  maxLength={600}
+                  multiline
+                  collapseSpaces={false}
+                  onSave={async (next) => {
+                    await save(
+                      { [key]: list.map((row, i) => (i === index ? { ...row, desc: next } : row)) },
+                      `Penjelasan ${title.toLowerCase()} ${index + 1} tersimpan.`,
+                    );
+                  }}
+                />
+              </dd>
+            </dl>
+            <button
+              type="button" className="mini-btn danger" disabled={busy}
+              aria-label={`Hapus ${title.toLowerCase()} layanan jasa digital ${index + 1}`}
+              onClick={() => void saveList(
+                { [key]: list.filter((_, i) => i !== index) },
+                `${title} ${index + 1} dihapus.`,
+              )}
+            >
+              Hapus
+            </button>
+          </div>
+        ))}
+      </section>
+    );
+  };
+  return (
+    <section className="card visi-misi-card">
+      <div className="card-head">
+        <div>
+          <h2>Layanan Jasa Digital Company</h2>
+          <div className="card-sub">
+            Teks halaman Optimasi SEO Website, termasuk panel Google Bisnis dijual terpisah. Kosong = teks bawaan Company dipakai.
+          </div>
+        </div>
+      </div>
+      <dl className="kv visi-misi-kv">
+        {textField("heroBadge", "Lencana pembuka", "cth. Jasa Digital", { maxLength: 120 })}
+        {textField("heroTitle", "Judul pembuka", "Judul besar halaman", { maxLength: 240 })}
+        {textField("heroSub", "Subjudul pembuka", "Kalimat pembuka", { multiline: true })}
+        {textField("heroPrimary", "Tombol utama", "cth. Konsultasi WhatsApp", { maxLength: 80 })}
+        {textField("heroSecondary", "Tombol kedua", "cth. Lihat Bukti", { maxLength: 80 })}
+        {textField("slotChip", "Chip slot", "cth. Slot audit terbatas", { maxLength: 200 })}
+        {textField("panelLabel", "Label panel", "cth. Yang langsung beres", { maxLength: 120 })}
+        {textField("panelTitle", "Judul panel", "Judul panel pembuka", { maxLength: 200 })}
+      </dl>
+      {stringList("heroProof", "Bukti pembuka", "Bukti pembuka")}
+      {stringList("panelItems", "Isi panel pembuka", "Isi panel")}
+      <dl className="kv visi-misi-kv">
+        {textField("bandingKicker", "Label perbandingan", "cth. Jangan Kalah Start", { maxLength: 120 })}
+        {textField("bandingTitle", "Judul perbandingan", "Judul seksi perbandingan", { maxLength: 240 })}
+        {textField("bandingSub", "Subjudul perbandingan", "Kalimat pengantar perbandingan", { multiline: true })}
+        {textField("tanpaTitle", "Judul tanpa optimasi", "Judul kolom tanpa optimasi", { maxLength: 200 })}
+      </dl>
+      {stringList("tanpaItems", "Tanpa optimasi SEO", "Poin tanpa optimasi")}
+      <dl className="kv visi-misi-kv">
+        {textField("denganTitle", "Judul dengan optimasi", "Judul kolom dengan optimasi", { maxLength: 200 })}
+      </dl>
+      {stringList("denganItems", "Dengan optimasi SEO", "Poin dengan optimasi")}
+      <dl className="kv visi-misi-kv">
+        {textField("dapatKicker", "Label yang didapat", "cth. Yang Didapat", { maxLength: 120 })}
+        {textField("dapatTitle", "Judul yang didapat", "Judul seksi yang didapat", { maxLength: 240 })}
+        {textField("dapatSub", "Subjudul yang didapat", "Kalimat pengantar yang didapat", { multiline: true })}
+      </dl>
+      {itemList("dapat", "Yang didapat", "Item yang didapat")}
+      <dl className="kv visi-misi-kv">
+        {textField("terpisahLabel", "Label dijual terpisah", "cth. Dijual Terpisah", { maxLength: 120 })}
+        {textField("terpisahTitle", "Judul Google Bisnis terpisah", "cth. Google Bisnis itu layanan sendiri", { maxLength: 200 })}
+        {textField("terpisahDesc", "Penjelasan Google Bisnis terpisah", "Kenapa Google Bisnis dijual terpisah", { multiline: true })}
+      </dl>
+      {stringList("terpisahItems", "Isi Google Bisnis terpisah", "Poin Google Bisnis")}
+      <dl className="kv visi-misi-kv">
+        {textField("terpisahButton", "Tombol Google Bisnis", "cth. Tanya Google Bisnis", { maxLength: 80 })}
+        {textField("terpisahWaMessage", "Pesan WhatsApp Google Bisnis", "Pesan pembuka tanya Google Bisnis", { multiline: true })}
+        {textField("buktiKicker", "Label bukti", "cth. Bukti", { maxLength: 120 })}
+        {textField("buktiTitle", "Judul bukti", "Judul seksi bukti", { maxLength: 240 })}
+        {textField("buktiSub", "Subjudul bukti", "Kalimat pengantar bukti", { multiline: true })}
+        {textField("caraKicker", "Label cara kerja", "cth. Cara Kerja", { maxLength: 120 })}
+        {textField("caraTitle", "Judul cara kerja", "Judul seksi cara kerja", { maxLength: 240 })}
+        {textField("caraSub", "Subjudul cara kerja", "Kalimat pengantar cara kerja", { multiline: true })}
+      </dl>
+      {itemList("cara", "Cara kerja", "Langkah cara kerja")}
+      <dl className="kv visi-misi-kv">
+        {textField("kenapaKicker", "Label kenapa di sini", "cth. Kenapa di Sini", { maxLength: 120 })}
+        {textField("kenapaTitle", "Judul kenapa di sini", "Judul seksi kenapa di sini", { maxLength: 240 })}
+      </dl>
+      {itemList("kenapa", "Kenapa di sini", "Alasan kenapa di sini")}
+      <dl className="kv visi-misi-kv">
+        {textField("ctaTitle", "Judul penutup", "Judul ajakan penutup", { maxLength: 240 })}
+        {textField("ctaSub", "Subjudul penutup", "Kalimat ajakan penutup", { multiline: true })}
+        {textField("ctaButton", "Tombol penutup", "cth. Chat Founder", { maxLength: 80 })}
+        {textField("ctaNote", "Catatan penutup", "Catatan slot di bawah tombol", { multiline: true })}
+        {textField("waMessage", "Pesan WhatsApp", "Pesan pembuka konsultasi SEO", { multiline: true })}
+      </dl>
+    </section>
+  );
+}
+
+/* Kartu Galeri portofolio Company: foto detail tiap proyek di
+   site_content.projects[].gallery — bentuk {url, alt, title,
+   public_id?} persis yang dibaca halaman detail portofolio Company.
+   Unggahan masuk Cloudinary company/portofolio, alamatnya disimpan
+   di database. Galeri kosong berarti Company menampilkan foto
+   utama proyek (field image) saja. */
+type GalleryPhoto = Row & { url: string; alt: string; title: string };
+const galleryOf = (project: Row): GalleryPhoto[] =>
+  arr(project.gallery ?? project.images ?? project.photos)
+    .map((item) => {
+      const row = (item && typeof item === "object" ? item : { url: item }) as Row;
+      const url = s(row.url ?? row.src).trim();
+      const alt = s(row.alt ?? row.caption ?? row.title).trim();
+      return { ...row, url, alt, title: s(row.title).trim() || alt };
+    })
+    .filter((photo) => /^https?:\/\//.test(photo.url));
+
+function ProjectGalleryCard({ projects }: { projects: Row[] }) {
+  const queryClient = useQueryClient();
+  const [busy, setBusy] = useState(false);
+  const [query, setQuery] = useState("");
+  const [openIndex, setOpenIndex] = useState<number | null>(null);
+  const [file, setFile] = useState<File | null>(null);
+  const [linkDraft, setLinkDraft] = useState("");
+  const [confirmDelete, setConfirmDelete] = useState<string | null>(null);
+  const [overlay, setOverlay] = useState<{ src: string; title: string } | null>(null);
+
+  const saveProjects = async (next: Row[], message: string): Promise<boolean> => {
+    setBusy(true);
+    try {
+      await api.saveSiteContentValue("projects", next);
+      await queryClient.invalidateQueries({ queryKey: ["control-bootstrap"] })
+        .catch(() => undefined);
+      pushToast("success", message);
+      return true;
+    } catch (error) {
+      pushToast("error", error instanceof Error ? error.message : "Galeri belum bisa disimpan.");
+      return false;
+    } finally {
+      setBusy(false);
+    }
+  };
+  const updateProject = (index: number, patch: Row, message: string) =>
+    saveProjects(
+      projects.map((project, i) => (i === index ? { ...project, ...patch } : project)),
+      message,
+    );
+  const saveGallery = (index: number, gallery: GalleryPhoto[], message: string) =>
+    updateProject(index, { gallery }, message);
+
+  const addPhoto = async (index: number, photo: GalleryPhoto) => {
+    const project = projects[index]!;
+    const gallery = galleryOf(project);
+    if (gallery.some((item) => item.url === photo.url)) {
+      pushToast("error", "Foto itu sudah ada di galeri proyek ini.");
+      return false;
+    }
+    // Galeri yang masih kosong: foto utama ikut masuk sebagai foto
+    // pertama supaya tidak hilang dari halaman detail sesudah foto
+    // baru ditambahkan.
+    const image = s(project.image).trim();
+    const base = gallery.length === 0 && /^https?:\/\//.test(image) && image !== photo.url
+      ? [{ url: image, alt: s(project.title).trim(), title: s(project.title).trim() }]
+      : gallery;
+    return saveGallery(index, [...base, photo], "Foto galeri tersimpan.");
+  };
+
+  const needle = query.trim().toLowerCase();
+  const filtered = projects
+    .map((project, index) => ({ project, index }))
+    .filter(({ project }) => !needle || [project.title, project.client, project.city, project.category]
+      .map((v) => s(v).toLowerCase()).join(" ").includes(needle));
+
+  return (
+    <section className="card project-gallery-card">
+      <div className="card-head">
+        <div>
+          <h2>Galeri portofolio Company</h2>
+          <div className="card-sub">
+            Foto halaman detail tiap proyek portofolio. Unggahan masuk Cloudinary,
+            alamatnya tersimpan di database. Galeri kosong = foto utama proyek yang tampil.
+          </div>
+        </div>
+        <span className="chip grey">{projects.length} proyek</span>
+      </div>
+      <CustomSearchBox
+        ariaLabel="Cari proyek portofolio"
+        placeholder="Cari judul, klien, atau kota proyek…"
+        value={query}
+        onChange={setQuery}
+      />
+      {filtered.length === 0 ? (
+        <p className="visi-misi-empty">
+          {projects.length === 0
+            ? "Belum ada proyek portofolio di database."
+            : "Tidak ada proyek yang cocok dengan pencarian."}
+        </p>
+      ) : (
+        <Paged items={filtered} label="proyek portofolio">
+          {(pageItems) => pageItems.map(({ project, index }) => {
+            const gallery = galleryOf(project);
+            const image = s(project.image).trim();
+            const title = s(project.title).trim() || s(project.client).trim() || `Proyek ${index + 1}`;
+            const open = openIndex === index;
+            return (
+              <div className="project-gallery-project" key={`${s(project.slug)}-${index}`}>
+                <button
+                  type="button"
+                  className="project-gallery-head"
+                  aria-expanded={open}
+                  aria-label={`${open ? "Tutup" : "Buka"} galeri ${title}`}
+                  onClick={() => {
+                    setOpenIndex(open ? null : index);
+                    setFile(null);
+                    setLinkDraft("");
+                    setConfirmDelete(null);
+                  }}
+                >
+                  {image ? (
+                    <img className="project-gallery-cover" src={image} alt="" loading="lazy" />
+                  ) : (
+                    <span className="project-gallery-cover empty" aria-hidden="true">
+                      <Icon name="konten" size={20} />
+                    </span>
+                  )}
+                  <span className="row-main">
+                    <b>{title}</b>
+                    <span>{[s(project.client), s(project.city)].filter(Boolean).join(" · ")}</span>
+                  </span>
+                  <span className={`chip ${gallery.length ? "green" : "amber"}`}>
+                    {gallery.length ? `${gallery.length} foto` : "Galeri kosong"}
+                  </span>
+                  <span className={`chev project-gallery-chev${open ? " open" : ""}`}>
+                    <Icon name="chev" size={18} />
+                  </span>
+                </button>
+                {open && (
+                  <div className="project-gallery-body">
+                    {gallery.length === 0 && (
+                      <p className="visi-misi-empty">
+                        Galeri masih kosong, halaman detail menampilkan foto utama proyek saja.
+                        Foto pertama yang ditambah membuat foto utama ikut masuk galeri.
+                      </p>
+                    )}
+                    <div className="project-gallery-grid">
+                      {gallery.map((photo, photoIndex) => {
+                        const deleteKey = `${index}-${photoIndex}`;
+                        const isMain = image !== "" && image === photo.url;
+                        return (
+                          <div className="project-gallery-item" key={`${photo.url}-${photoIndex}`}>
+                            <button
+                              type="button"
+                              className="project-gallery-thumb"
+                              aria-haspopup="dialog"
+                              aria-label={`Lihat foto ${photoIndex + 1} ${title} ukuran asli`}
+                              onClick={() => setOverlay({ src: photo.url, title: photo.alt || title })}
+                            >
+                              <img src={photo.url} alt={photo.alt || title} loading="lazy" />
+                            </button>
+                            <div className="project-gallery-meta">
+                              <span className="chip grey">Foto {photoIndex + 1}</span>
+                              {isMain && <span className="chip green">Foto utama</span>}
+                            </div>
+                            <InlineEditText
+                              value={photo.alt}
+                              placeholder="Keterangan foto"
+                              ariaLabel={`keterangan foto ${photoIndex + 1} ${title}`}
+                              maxLength={240}
+                              disabled={busy}
+                              onSave={async (next) => {
+                                const ok = await saveGallery(
+                                  index,
+                                  gallery.map((item, i) => (i === photoIndex
+                                    ? { ...item, alt: next, title: next }
+                                    : item)),
+                                  `Keterangan foto ${photoIndex + 1} tersimpan.`,
+                                );
+                                if (!ok) throw new Error("Keterangan foto belum bisa disimpan.");
+                              }}
+                            />
+                            <div className="project-gallery-actions">
+                              <button
+                                type="button" className="mini-btn" disabled={busy || photoIndex === 0}
+                                aria-label={`Naikkan foto ${photoIndex + 1}`}
+                                onClick={() => {
+                                  const next = [...gallery];
+                                  [next[photoIndex - 1], next[photoIndex]] =
+                                    [next[photoIndex]!, next[photoIndex - 1]!];
+                                  void saveGallery(index, next, `Foto ${photoIndex + 1} dinaikkan.`);
+                                }}
+                              >
+                                Naik
+                              </button>
+                              <button
+                                type="button" className="mini-btn"
+                                disabled={busy || photoIndex === gallery.length - 1}
+                                aria-label={`Turunkan foto ${photoIndex + 1}`}
+                                onClick={() => {
+                                  const next = [...gallery];
+                                  [next[photoIndex + 1], next[photoIndex]] =
+                                    [next[photoIndex]!, next[photoIndex + 1]!];
+                                  void saveGallery(index, next, `Foto ${photoIndex + 1} diturunkan.`);
+                                }}
+                              >
+                                Turun
+                              </button>
+                              {!isMain && (
+                                <button
+                                  type="button" className="mini-btn" disabled={busy}
+                                  onClick={() => void updateProject(
+                                    index, { image: photo.url },
+                                    `Foto ${photoIndex + 1} jadi foto utama proyek.`,
+                                  )}
+                                >
+                                  Jadikan utama
+                                </button>
+                              )}
+                              {confirmDelete === deleteKey ? (
+                                <span className="payment-confirm">
+                                  Hapus foto ini?
+                                  <button
+                                    type="button" className="btn danger small" disabled={busy}
+                                    onClick={() => {
+                                      setConfirmDelete(null);
+                                      void saveGallery(
+                                        index,
+                                        gallery.filter((_, i) => i !== photoIndex),
+                                        `Foto ${photoIndex + 1} dihapus dari galeri.`,
+                                      );
+                                    }}
+                                  >
+                                    Ya, hapus
+                                  </button>
+                                  <button
+                                    type="button" className="btn ghost small" disabled={busy}
+                                    onClick={() => setConfirmDelete(null)}
+                                  >
+                                    Batal
+                                  </button>
+                                </span>
+                              ) : (
+                                <button
+                                  type="button" className="mini-btn danger" disabled={busy}
+                                  aria-label={`Hapus foto ${photoIndex + 1}`}
+                                  onClick={() => setConfirmDelete(deleteKey)}
+                                >
+                                  Hapus
+                                </button>
+                              )}
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                    <div className="project-gallery-add">
+                      <CustomFileInput
+                        ariaLabel={`Unggah foto galeri ${title}`}
+                        accept="image/png,image/jpeg,image/webp"
+                        file={file}
+                        disabled={busy}
+                        buttonLabel={busy ? "Mengunggah…" : "Unggah foto"}
+                        onChange={(nextFile) => {
+                          setFile(nextFile);
+                          if (!nextFile) return;
+                          setBusy(true);
+                          void api.uploadProjectGalleryPhoto(
+                            nextFile,
+                            s(project.client).trim() || title,
+                            gallery.length + 1,
+                          )
+                            .then(async (uploaded) => {
+                              setBusy(false);
+                              await addPhoto(index, {
+                                url: uploaded.url,
+                                alt: uploaded.alt,
+                                title: uploaded.title,
+                                public_id: uploaded.public_id,
+                              });
+                            })
+                            .catch((error: unknown) => {
+                              pushToast("error", error instanceof Error
+                                ? error.message
+                                : "Foto galeri belum bisa diunggah.");
+                            })
+                            .finally(() => {
+                              setBusy(false);
+                              setFile(null);
+                            });
+                        }}
+                      />
+                      <div className="project-gallery-link">
+                        <CustomTextInput
+                          className="form-input"
+                          aria-label={`Tautan foto galeri ${title}`}
+                          value={linkDraft}
+                          placeholder="Atau tempel tautan foto Cloudinary https://…"
+                          inputMode="url"
+                          autoComplete="off"
+                          disabled={busy}
+                          onChange={(e) => setLinkDraft(e.target.value)}
+                        />
+                        <button
+                          type="button" className="mini-btn" disabled={busy || !linkDraft.trim()}
+                          onClick={() => {
+                            const url = linkDraft.trim();
+                            let valid = false;
+                            try { valid = new URL(url).protocol === "https:"; } catch { valid = false; }
+                            if (!valid) {
+                              pushToast("error", "Tautan foto harus alamat https yang valid.");
+                              return;
+                            }
+                            const alt = `${s(project.client).trim() || title} — foto ${gallery.length + 1}`;
+                            void addPhoto(index, { url, alt, title: alt })
+                              .then((ok) => { if (ok) setLinkDraft(""); });
+                          }}
+                        >
+                          Tambah dari tautan
+                        </button>
+                      </div>
+                    </div>
+                  </div>
+                )}
+              </div>
+            );
+          })}
+        </Paged>
+      )}
+      {overlay && (
+        <ImageOriginalOverlay
+          title={overlay.title}
+          src={overlay.src}
+          onClose={() => setOverlay(null)}
+        />
+      )}
+    </section>
+  );
+}
+
 function CompanyProfileCard({ biz, bizLogo }: { biz: Row; bizLogo: string }) {
   const queryClient = useQueryClient();
   const [logoFile, setLogoFile] = useState<File | null>(null);
@@ -11636,9 +15393,6 @@ function CompanyProfileCard({ biz, bizLogo }: { biz: Row; bizLogo: string }) {
   };
   const saveField = (key: string, label: string) => async (next: string) => {
     if (key === "bizName" && !next) throw new Error("Nama usaha wajib diisi.");
-    if (key === "bizEmail" && next && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(next)) {
-      throw new Error("Email usaha belum valid.");
-    }
     await saveBiz(
       { ...biz, bizLogo, [key]: next },
       next ? `${label} tersimpan: ${next}.` : `${label} dikosongkan.`,
@@ -11647,11 +15401,8 @@ function CompanyProfileCard({ biz, bizLogo }: { biz: Row; bizLogo: string }) {
   const fields: { key: string; label: string; placeholder: string; maxLength?: number }[] = [
     { key: "bizName", label: "Nama usaha", placeholder: "Nama usaha" },
     { key: "bizTag", label: "Tagline", placeholder: "Tagline usaha" },
-    { key: "bizWa", label: "WhatsApp", placeholder: "cth. 62812…" },
-    { key: "bizEmail", label: "Email", placeholder: "cth. halo@kasirsolo.com" },
     { key: "bizPhone", label: "Telepon", placeholder: "Nomor telepon usaha" },
     { key: "bizIg", label: "Instagram", placeholder: "cth. @ptmesinkasirsolo" },
-    { key: "bizAddr", label: "Alamat", placeholder: "Alamat usaha", maxLength: 240 },
   ];
   return (
     <section className="card company-profile-card">
@@ -11685,7 +15436,7 @@ function CompanyProfileCard({ biz, bizLogo }: { biz: Row; bizLogo: string }) {
               setLogoFile(file);
               if (!file) return;
               setLogoBusy(true);
-              void readLogoFile(file)
+              void uploadLogoValue(file)
                 .then((dataUrl) => saveBiz(
                   { ...biz, bizLogo: dataUrl },
                   "Logo tersimpan.",
@@ -11739,6 +15490,141 @@ function CompanyProfileCard({ biz, bizLogo }: { biz: Row; bizLogo: string }) {
         <ImageOriginalOverlay
           title={`Logo ${COMPANY_NAME}`}
           src={bizLogo || COMPANY_LOGO_FALLBACK}
+          onClose={() => setOverlayOpen(false)}
+        />
+      )}
+    </section>
+  );
+}
+
+function OwnerPhotoCard({ ownerPhoto, biz }: { ownerPhoto: Row; biz: Row }) {
+  const queryClient = useQueryClient();
+  const savedUrl = s(ownerPhoto.url).trim();
+  const legacyUrl = s(biz.ownerPhotoUrl).trim();
+  const url = savedUrl || legacyUrl;
+  const alt = s(ownerPhoto.alt).trim() || `Foto owner ${COMPANY_NAME}`;
+  const [file, setFile] = useState<File | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [overlayOpen, setOverlayOpen] = useState(false);
+  const [broken, setBroken] = useState(false);
+  useEffect(() => setBroken(false), [url]);
+  const refresh = () => queryClient.invalidateQueries({ queryKey: ["control-bootstrap"] })
+    .catch(() => undefined);
+  const remove = async () => {
+    setBusy(true);
+    try {
+      await api.deleteOwnerPhoto();
+      // Cadangan lama di biz_info ikut dikosongkan supaya foto benar-benar
+      // hilang dari Company, bukan muncul lagi lewat fallback.
+      if (legacyUrl) {
+        await api.saveSettingValue("biz_info", { ...biz, ownerPhotoUrl: "" });
+      }
+      await refresh();
+      setConfirmDelete(false);
+      pushToast("success", "Foto owner dihapus.");
+    } catch (error) {
+      pushToast("error", error instanceof Error ? error.message : "Foto owner belum bisa dihapus.");
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <section className="card company-owner-photo-card">
+      <div className="card-head">
+        <div>
+          <h2>Foto owner</h2>
+          <div className="card-sub">Tampil di halaman Tentang website perusahaan.</div>
+        </div>
+      </div>
+      <div className="owner-photo-layout">
+        {url && !broken ? (
+          <button
+            type="button"
+            className="owner-photo-thumb"
+            aria-haspopup="dialog"
+            aria-label="Lihat foto owner ukuran asli"
+            onClick={() => setOverlayOpen(true)}
+          >
+            <img src={url} alt={alt} onError={() => setBroken(true)} />
+          </button>
+        ) : (
+          <span className="owner-photo-thumb empty" aria-hidden="true">
+            <Icon name="klien" size={28} />
+          </span>
+        )}
+        <div className="owner-photo-main">
+          <dl className="kv">
+            <dt>Foto</dt>
+            <dd>{url ? (savedUrl ? "Sudah diatur" : "Foto lama dari profil usaha") : "Belum ada"}</dd>
+          </dl>
+          {broken && (
+            <span className="inline-edit-error" role="alert">
+              Foto tidak bisa dimuat.
+            </span>
+          )}
+          <div className="owner-photo-actions">
+            <CustomFileInput
+              ariaLabel="Unggah foto owner"
+              accept="image/png,image/jpeg,image/webp"
+              file={file}
+              disabled={busy}
+              buttonLabel={busy ? "Mengunggah…" : url ? "Ganti foto" : "Unggah foto"}
+              onChange={(nextFile) => {
+                setFile(nextFile);
+                if (!nextFile) return;
+                setBusy(true);
+                void api.uploadOwnerPhoto(nextFile, s(biz.bizName) || COMPANY_NAME)
+                  .then(async () => {
+                    await refresh();
+                    pushToast("success", "Foto owner tersimpan.");
+                  })
+                  .catch((error: unknown) => {
+                    pushToast("error", error instanceof Error ? error.message : "Foto owner belum bisa diunggah.");
+                  })
+                  .finally(() => {
+                    setBusy(false);
+                    setFile(null);
+                  });
+              }}
+            />
+            {url && (confirmDelete ? (
+              <span className="payment-confirm">
+                Hapus foto owner?
+                <button
+                  type="button"
+                  className="btn danger small"
+                  disabled={busy}
+                  onClick={() => void remove()}
+                >
+                  Ya, hapus
+                </button>
+                <button
+                  type="button"
+                  className="btn ghost small"
+                  disabled={busy}
+                  onClick={() => setConfirmDelete(false)}
+                >
+                  Batal
+                </button>
+              </span>
+            ) : (
+              <button
+                type="button"
+                className="mini-btn payment-delete"
+                disabled={busy}
+                onClick={() => setConfirmDelete(true)}
+              >
+                Hapus
+              </button>
+            ))}
+          </div>
+        </div>
+      </div>
+      {overlayOpen && url && !broken && (
+        <ImageOriginalOverlay
+          title={alt}
+          src={url}
           onClose={() => setOverlayOpen(false)}
         />
       )}
@@ -12161,6 +16047,138 @@ function QrisCard({ qris }: { qris: Row }) {
   );
 }
 
+/* Kartu Cloudinary di Pengaturan: status env dari server (nama env
+   yang belum terisi disebut, nilainya tidak), tes unggah, cek lagi.
+   Env kosong = QRIS/logo tetap jalur lama. */
+function CloudinaryCard() {
+  type Status = Awaited<ReturnType<typeof api.cloudinaryStatus>>;
+  const [status, setStatus] = useState<Status | null>(null);
+  const [loadError, setLoadError] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [file, setFile] = useState<File | null>(null);
+  const [testUrl, setTestUrl] = useState("");
+  const [testProject, setTestProject] = useState("control");
+  const load = async () => {
+    setBusy(true);
+    try {
+      setStatus(await api.cloudinaryStatus());
+      setLoadError("");
+    } catch (error) {
+      setLoadError(error instanceof Error ? error.message : "Status Cloudinary belum bisa dibaca.");
+    } finally {
+      setBusy(false);
+    }
+  };
+  useEffect(() => { void load(); }, []);
+  return (
+    <section className="card company-cloudinary-card">
+      <div className="card-head">
+        <div>
+          <h2>Cloudinary</h2>
+          <div className="card-sub">
+            Gambar publik (QRIS, logo, foto owner, foto produk/blueprint) diunggah ke Cloudinary;
+            bukti pembayaran tetap di penyimpanan privat.
+          </div>
+        </div>
+        <div className="spacer">
+          {status && (
+            <span className={status.ready ? "chip green" : "chip"}>
+              {status.ready ? "Siap" : "Belum diatur"}
+            </span>
+          )}
+        </div>
+      </div>
+      {loadError ? (
+        <p className="card-sub" role="alert">{loadError}</p>
+      ) : !status ? (
+        <p className="card-sub">Membaca status…</p>
+      ) : status.ready ? (
+        <dl className="kv">
+          <dt>Cloud name</dt><dd>{status.cloudName}</dd>
+          <dt>Folder proyek</dt>
+          <dd>
+            {(status.projectFolders ?? [status.folderBase])
+              .map((project) => `${project}/`)
+              .join(" · ")}
+          </dd>
+          <dt>Jalur unggah</dt>
+          <dd>
+            {status.signedReady ? "Signed (tanda tangan server)" : ""}
+            {status.signedReady && status.unsignedReady ? " · " : ""}
+            {status.unsignedReady ? "Unsigned preset" : ""}
+          </dd>
+          {status.missing.length > 0 && (
+            <>
+              <dt>Env belum terisi</dt>
+              <dd>{status.missing.join(", ")}</dd>
+            </>
+          )}
+        </dl>
+      ) : (
+        <p className="card-sub">
+          Belum diatur — isi env server berikut lalu cek lagi:{" "}
+          <b>{status.missing.join(", ")}</b>. Selama belum diatur, unggah QRIS
+          dan logo tetap memakai jalur lama; foto owner menunggu Cloudinary siap.
+        </p>
+      )}
+      {testUrl && (
+        <p className="card-sub">
+          Tes unggah berhasil:{" "}
+          <a href={testUrl} target="_blank" rel="noreferrer">{testUrl}</a>
+        </p>
+      )}
+      <div className="qris-actions">
+        {status?.ready && (
+          <CustomSelect
+            ariaLabel="Folder proyek tes unggah Cloudinary"
+            value={testProject}
+            disabled={busy}
+            options={(status.projectFolders ?? ["control"]).map((project) => ({
+              value: project,
+              label: `${project}/tes`,
+            }))}
+            onChange={setTestProject}
+          />
+        )}
+        {status?.ready && (
+          <CustomFileInput
+            ariaLabel="Tes unggah gambar ke Cloudinary"
+            accept="image/png,image/jpeg,image/webp"
+            file={file}
+            disabled={busy}
+            buttonLabel={busy ? "Mengunggah…" : "Tes unggah"}
+            onChange={(nextFile) => {
+              setFile(nextFile);
+              if (!nextFile) return;
+              setBusy(true);
+              void api.testCloudinaryUpload(nextFile, testProject)
+                .then((out) => {
+                  setTestUrl(out.url);
+                  pushToast("success", "Tes unggah Cloudinary berhasil.");
+                })
+                .catch((error: unknown) => {
+                  pushToast("error", error instanceof Error ? error.message : "Tes unggah belum berhasil.");
+                })
+                .finally(() => {
+                  setBusy(false);
+                  setFile(null);
+                });
+            }}
+          />
+        )}
+        <button
+          type="button"
+          className="btn ghost small"
+          disabled={busy}
+          onClick={() => void load()}
+        >
+          Cek lagi
+        </button>
+      </div>
+    </section>
+  );
+}
+
 /* ---------- Pengaturan + Otak AI Global ---------- */
 function Pengaturan({ ctx }: { ctx: Ctx }) {
   const [tab, setTab] = useState<"usaha" | "ai" | "referral" | "legal">("usaha");
@@ -12169,6 +16187,20 @@ function Pengaturan({ ctx }: { ctx: Ctx }) {
   const bizLogo = s(biz.bizLogo) || s(biz.logoUrl) || s(biz.logo_url) || s(biz.companyLogo);
   const bank = (settingValue(d, "bank_info") ?? {}) as Row;
   const qris = (settingValue(d, "qris_url") ?? {}) as Row;
+  const ownerPhotoRaw = settingValue(d, "owner_photo");
+  const ownerPhoto = (
+    typeof ownerPhotoRaw === "string"
+      ? { url: ownerPhotoRaw }
+      : (ownerPhotoRaw ?? {})
+  ) as Row;
+  const siteContent = (rows(d, "site_content").find((r) => s(r.key) === "site")?.value ?? {}) as Row;
+  const companyContact = companyContactFrom(settingValue(d, "company_contact"), biz, siteContent);
+  const visiMisi = (rows(d, "site_content").find((r) => s(r.key) === "visiMisi")?.value ?? {}) as Row;
+  const rekrutmen = (rows(d, "site_content").find((r) => s(r.key) === "rekrutmen")?.value ?? {}) as Row;
+  const layananWebapp = (rows(d, "site_content").find((r) => s(r.key) === "layananWebapp")?.value ?? {}) as Row;
+  const layananJasaDigital = (rows(d, "site_content").find((r) => s(r.key) === "layananJasaDigital")?.value ?? {}) as Row;
+  const projects = arr(rows(d, "site_content").find((r) => s(r.key) === "projects")?.value)
+    .filter((item) => item && typeof item === "object") as Row[];
   const links = (settingValue(d, "app_links") ?? {}) as Row;
   const providers = arr(settingValue(d, "ai_providers")) as Row[];
   const referral = (settingValue(d, "referral_config") ?? {}) as Row;
@@ -12247,8 +16279,16 @@ function Pengaturan({ ctx }: { ctx: Ctx }) {
         <div className="grid-2 settings-profile-grid">
          <div className="settings-profile-stack">
           <CompanyProfileCard biz={biz} bizLogo={bizLogo} />
+          <OwnerPhotoCard ownerPhoto={ownerPhoto} biz={biz} />
+          <CompanyContactCard contact={companyContact} biz={biz} />
+          <VisiMisiCard raw={visiMisi} />
+          <RekrutmenCard raw={rekrutmen} />
+          <LayananWebappCard raw={layananWebapp} />
+          <LayananJasaDigitalCard raw={layananJasaDigital} />
+          <ProjectGalleryCard projects={projects} />
           <BankAccountsCard bank={bank} />
           <QrisCard qris={qris} />
+          <CloudinaryCard />
          </div>
          <section className="card company-links-card">
             <div className="card-head">

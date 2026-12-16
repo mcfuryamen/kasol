@@ -53,8 +53,10 @@ konsep aplikasinya:
   berjalan; akses mengikuti masa langganan yang aktif.
 
 Ketentuan tiap aplikasi dapat berbeda — misalnya kuota pemakaian
-gratis, jumlah pengguna, atau perangkat — dan ketentuan aplikasi
-itulah yang berlaku. Lisensi menempel pada akun pembeli, bukan untuk
+gratis atau jumlah pengguna — dan ketentuan aplikasi itulah yang
+berlaku. Jumlah perangkat tidak dibatasi; perangkat yang memakai
+akun tetap dapat dicatat/dipantau untuk keamanan dan dukungan.
+Lisensi menempel pada akun pembeli, bukan untuk
 dibagikan, dijual ulang, atau dipindahtangankan tanpa persetujuan
 admin. Control adalah pihak yang menerbitkan, mengaktifkan, dan
 bila perlu mencabut lisensi, misalnya untuk lisensi hasil pembayaran

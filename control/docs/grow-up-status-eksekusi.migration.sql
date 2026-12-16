@@ -1,6 +1,11 @@
 -- Status eksekusi Grow Up pencari kerja sampingan, keputusan nobi 2026-12-14.
 -- Penanda per entri: belum / sudah_dibalas, ditandai manual oleh nobi atau
--- otomatis saat saran balasan dicopy / link postingan dibuka.
+-- otomatis hanya saat link postingan dibuka/dilihat; menyalin saran balasan
+-- tidak mengubah status (nilai lama 'otomatis_salin' sisa trigger lama).
+-- Yang sudah dibalas jangan diangkat lagi: riset berkala wajib dedupe
+-- terhadap daftar entri yang sudah ada dan daftar sudah dibalas di tabel
+-- ini; link berstatus sudah_dibalas dilewati, tidak dimasukkan lagi sebagai
+-- entri baru, dan statusnya tidak direset. Lihat 16-grow-up-pencari-kerja.md.
 -- Identitas entri adalah link postingannya (unik di daftar riset), jadi
 -- status tetap menempel walau daftar snapshot di kode diperbarui.
 -- Entri tanpa baris di tabel ini berarti belum dibalas.

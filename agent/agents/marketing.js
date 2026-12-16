@@ -1,8 +1,10 @@
+import { aiKnowledgeBlock, loadCatalogKnowledge } from '../../control/api/_ai-knowledge.js';
+
 /**
  * Agent Marketing — agent/agents/marketing.js
  * =============================================================================
  * SPESIALIS draft pesan WhatsApp outreach — Mesin Kasir Solo (kasirsolo.com).
- * Berbekal basis pengetahuan produk (PRODUK), jawaban keberatan (OBJECTION),
+ * Berbekal paket pengetahuan bersama + katalog Supabase segar,
  * dan sudut manfaat per jenis usaha (hookKategori), dia menyusun draft
  * kontekstual per kontak — SEMUA berhenti sebagai 'draft' di agent_outputs
  * untuk direview manusia di Control → Agent (human-in-the-loop).
@@ -32,25 +34,19 @@
  * diubah sembarangan.
  */
 
-// ── Basis pengetahuan ─────────────────────────────────────────────────────────
-const PRODUK = `
-Fakta produk (WAJIB akurat — jangan mengarang fitur/harga/promo lain):
-- Produk: aplikasi kasir "Kasir Solo" — jalan di HP, dipasang seperti aplikasi (PWA), ringan.
-- Offline-first: data jualan tersimpan di HP sendiri, tetap jalan tanpa internet.
-- Fitur inti: catat penjualan, buka/tutup kas harian, catat pengeluaran & pemasukan, laporan untung harian/mingguan, cetak struk via printer Bluetooth, backup data.
-- Harga: SEKALI BAYAR Rp 500.000 untuk SELAMANYA — tanpa langganan bulanan/tahunan.
-- Bisa dicoba gratis dulu (kuota transaksi gratis tiap bulan, tanpa kartu kredit).
-- Bayar: QRIS atau transfer bank, bukti di-upload di aplikasi, lisensi aktif umumnya < 1 jam.
-- Pasang didampingi lewat video call sampai jalan.
-- Link: https://kaki5.kasirsolo.com
-`;
-
 const OBJECTION = `
-Jawaban keberatan umum (pakai bila relevan, cukup satu per pesan):
-- "Mahal" → sekali Rp 500rb selamanya vs aplikasi langganan yang nempel tiap bulan; kalau dihitung setahun < Rp 1.500/hari.
-- "Ribet / gaptek" → tampilannya sederhana buat UMKM; pasang didampingi video call sampai jalan.
-- "Takut data hilang" → data ada di HP sendiri + bisa dibackup; tanpa internet pun tetap jalan.
-- "Sudah pakai aplikasi lain" → tanpa biaya bulanan, ringan, bisa coba gratis dulu tanpa harus pindah data.
+Jawaban keberatan umum (pakai bila relevan, cukup satu per pesan; jangan
+menambah harga/promo/fitur di luar katalog Supabase yang diberikan):
+- "Mahal" -> ajak membandingkan harga tampil di katalog dengan kebutuhan
+  usahanya; jangan mengarang diskon, cicilan, atau hitungan penghematan.
+- "Ribet / gaptek" -> tawarkan penjelasan langkah awal yang sederhana dan
+  tanyakan bagian mana yang paling membingungkan; jangan menjanjikan
+  pendampingan/jadwal yang tidak tercantum di konteks tugas.
+- "Takut data hilang" -> hanya jelaskan mekanisme backup/offline bila
+  tercantum pada keterangan/fitur produk di katalog; bila tidak, akui
+  perlu dicek ke admin.
+- "Sudah pakai aplikasi lain" -> jangan merendahkan pesaing atau mengarang
+  perbandingan; tanyakan kebutuhan yang belum terpenuhi.
 `;
 
 const GAYA = `
@@ -70,11 +66,11 @@ const HOOK_KATEGORI = [
   [/makan|warung|kedai|cafe|resto|rm\b|ayam|seblak|bakso|mie|kopi|jajan|warteg/i,
     'Sudut manfaat: catat pesanan & kas warung jadi rapi — tiap tutup usaha langsung kelihatan untung harian.'],
   [/kelontong|sembako|toko\b|grosir|pulsa|bangunan|sparepart|alat/i,
-    'Sudut manfaat: struk rapi + laporan per barang — gampang lihat mana yang paling laku dan untungnya.'],
+    'Sudut manfaat: tanyakan apakah catatan stok/penjualan tokonya sudah rapi; sebut fitur hanya bila tercantum di katalog.'],
   [/salon|barber|laundry|service|servis|jasa|bengkel|foto|rental|travel|iuran/i,
     'Sudut manfaat: catat pelanggan & pembayaran jadi satu di HP — tidak ada transaksi kelewat.'],
   [/butik|fashion|baju|sepatu|tas|olshop|online shop/i,
-    'Sudut manfaat: penjualan online & offline tercatat jadi satu, laporan per item tinggal buka.'],
+    'Sudut manfaat: tanyakan apakah penjualan online dan offline masih dicatat terpisah; sebut fitur hanya bila tercantum di katalog.'],
   [/rosok|pengepul|dagang|jualan|keliling/i,
     'Sudut manfaat: catat beli-jual langsung di HP — ringkas, tanpa buku besar.'],
 ];
@@ -113,7 +109,7 @@ function faseKonteks(k) {
     return ['AFTER SALES', 'Kontak SUDAH MEMBELI — cukup makasih + satu tips pakai + tawaran bantuan bila ada kendala. JANGAN menjual lagi.'];
   }
   if (k.status === 'minat') {
-    return ['CLOSING', 'Kontak sudah bilang MINAT — bantu ia memutuskan: sekali bayar Rp 500rb selamanya, bayar QRIS/transfer, lisensi aktif < 1 jam, pasang didampingi. Tanya kapan mau mulai coba.'];
+    return ['CLOSING', 'Kontak sudah bilang MINAT — bantu ia memutuskan hanya dengan produk dijual, harga tampil, dan langkah berikutnya yang tercantum di katalog/konteks tugas. Jangan menjanjikan waktu aktivasi atau pendampingan. Tanya kebutuhan terakhirnya sebelum mulai.'];
   }
   const hari = hariSejak(k.last_contact_at);
   if ((Number(k.sent_count) || 0) > 0 || ['terkirim', 'bales'].includes(k.status)) {
@@ -123,8 +119,8 @@ function faseKonteks(k) {
 }
 
 // ── Prompt dasar ──────────────────────────────────────────────────────────────
-function systemPrompt() {
-  return `Kamu SPESIALIS marketing WhatsApp untuk Mesin Kasir Solo (kasirsolo.com), bisnis aplikasi kasir UMKM Indonesia.\n${PRODUK}${GAYA}`;
+function systemPrompt(catalog) {
+  return `Kamu SPESIALIS marketing WhatsApp untuk Mesin Kasir Solo (kasirsolo.com), ekosistem aplikasi dan blueprint usaha UMKM Indonesia.\n${aiKnowledgeBlock(catalog)}\n${GAYA}`;
 }
 
 function dataKontak(k) {
@@ -217,7 +213,7 @@ const profilAgent = (konfig, task) =>
   (konfig.agents || []).find((a) => a.id === task.payload?.agent_id) || null;
 
 // ── Tipe: draft_wa ────────────────────────────────────────────────────────────
-async function handlerDraft({ task, callAI, contoh, konfig, ag }) {
+async function handlerDraft({ task, callAI, contoh, konfig, ag, catalog }) {
   const k = task.payload?.kontak || {};
   if (!k.nama) throw new Error('payload.kontak.nama wajib ada');
   const arahan = task.payload?.arahan || ag?.arahan || konfig.arahanGlobal || '';
@@ -239,7 +235,7 @@ async function handlerDraft({ task, callAI, contoh, konfig, ag }) {
   const { varian, model } = await buatDraftTervalidasi({
     callAI,
     messages: [
-      { role: 'system', content: systemPrompt() },
+      { role: 'system', content: systemPrompt(catalog) },
       { role: 'user', content: user },
     ],
     temperature: 0.85,
@@ -312,7 +308,7 @@ async function buatDraftTervalidasi({ callAI, messages, temperature, maxTokens, 
 }
 
 // ── Tipe: followup_wa ─────────────────────────────────────────────────────────
-async function handlerFollowup({ task, callAI, contoh, konfig, ag }) {
+async function handlerFollowup({ task, callAI, contoh, konfig, ag, catalog }) {
   const p = task.payload || {};
   const k = p.kontak || {};
   if (!k.nama) throw new Error('payload.kontak.nama wajib ada');
@@ -341,7 +337,7 @@ async function handlerFollowup({ task, callAI, contoh, konfig, ag }) {
   const { varian, model } = await buatDraftTervalidasi({
     callAI,
     messages: [
-      { role: 'system', content: systemPrompt() },
+      { role: 'system', content: systemPrompt(catalog) },
       { role: 'user', content: user },
     ],
     temperature: 0.8,
@@ -397,7 +393,8 @@ export async function jalankanMarketing({ task, callAI, putOutput, sbFetch }) {
     throw new Error(`[NON-RETRYABLE] agent nonaktif: ${ag.nama || ag.id}`);
   }
 
-  const drafts = await TIPE[tipe]({ task, callAI, contoh, konfig, ag });
+  const catalog = await loadCatalogKnowledge(sbFetch);
+  const drafts = await TIPE[tipe]({ task, callAI, contoh, konfig, ag, catalog });
   for (const d of drafts) {
     await putOutput({
       task_id: task.id,

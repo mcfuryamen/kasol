@@ -188,7 +188,7 @@ node control/server.js 8082        # http://localhost:8082
 | **Auth** | ⏸️ Password hardcoded `admin123` — **DI-SKIP sementara** (keputusan 2026-08-10). Agent jangan ubah sampai pemilik beresin (auth Supabase + RLS). JWT secret sudah di env hermes. |
 | **Data** | Supabase via proxy `/api/rest` + service-role (Fase 2 selesai); localStorage hanya untuk cache/backup lokal | Lanjutan RLS per-role |
 | **Multi-user** | Single user | RLS policies (owner write, team read) |
-| **Lisensi** | HMAC-SHA256 + device-bound; **binding perangkat kini server-side via akun** (`app_my_license`, F1 2026-11-11) | Revoke terpusat + step-up PIN |
+| **Lisensi** | HMAC-SHA256, menempel **Akun Kasol** (`app_my_license`); perangkat dicatat/dipantau, jumlahnya tidak dibatasi | Revoke terpusat + step-up PIN |
 
 ⚠️ **Production:** Ganti password di `js/auth.js` sebelum deploy.
 

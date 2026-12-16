@@ -6,12 +6,13 @@ import { createHmac, randomUUID } from 'node:crypto';
 import { makeSocialFbCore } from './api/_social-fb-core.js';
 import { makeSocialOauthCore, oauthCallbackHtml } from './api/_social-oauth-core.js';
 import { makeAiVariasiCore } from './api/_ai-variasi-core.js';
-import { askAssistant } from './api/_ai-core.js';
+import { askAssistant, loadAssistantConfig, ASSISTANT_CONFIGS } from './api/_ai-core.js';
 import { maskBankInfo, mergeBankInfo, mergeQrisInfo, validateQrisUpload } from './api/_payment-settings.js';
 import { handleAiAsisten } from './api/ai-asisten.js';
 import { buktiObjectPath, buktiPathForUnit, buktiPathForIdeOrder } from './api/_receipt-path.js';
 import { mintSessionToken, validateSessionToken } from './api/_token.js';
 import { checkAdminPassword, adminPasswordConfigured, mintAdminSession, sessionCookieHeader, clearCookieHeader, checkSessionCookie, originAllowed, loginRateLimited, loginSucceeded } from './api/_auth.js';
+import { cloudinaryStatus, mintCloudinarySignature } from './api/_cloudinary-core.js';
 
 const root = path.dirname(fileURLToPath(import.meta.url));
 
@@ -68,7 +69,10 @@ const allowedTables = new Set([
   'grow_up_research_keywords',
   // Penanda sudah dibalas pencari kerja Grow Up — baca + upsert status
   // lewat proxy admin (guard di bawah, tanpa DELETE). Parity berkas lain.
-  'grow_up_job_seeker_status'
+  'grow_up_job_seeker_status',
+  // Kejadian pembagian produk/blueprint — hanya dibaca menu
+  // Pembagian. Parity api/rest.js.
+  'product_share_events'
 ]);
 const allowedFunctions = new Set([
   'activate-license',
@@ -79,7 +83,10 @@ const allowedFunctions = new Set([
 // RPC Postgres (parity dengan ALLOWED_RPCS di api/rest.js)
 const allowedRpcs = new Set([
   'license_claim_identity', 'license_activate_device',
-  'partner_approve', 'partner_issue_token', 'referral_resolve_pending'
+  'partner_approve', 'partner_issue_token', 'referral_resolve_pending',
+  // Ringkasan analitik perilaku Ide Bisnis (kontrak Astro): baca
+  // saja, guard RPC service_role/admin. Parity api/rest.js.
+  'ide_bisnis_analytics_summary'
 ]);
 const mimeTypes = {
   '.html': 'text/html; charset=utf-8',
@@ -460,20 +467,36 @@ async function proxy(req, res) {
      agent_config, gate sesi admin di atas). */
   if (body.aiChat === true) {
     try {
+      /* assistant:'mitra' / 'ide_bisnis' = uji chat Asisten Mitra /
+         Asisten Ide Bisnis dari menu Agent AI, config persona+
+         pengetahuan TERPISAH per asisten (settings.mitra_assistant_config
+         / settings.ide_bisnis_assistant_config). Persona/pengetahuan
+         draf editor boleh dikirim untuk diuji sebelum disimpan,
+         selain itu dibaca dari Supabase config asisten itu sendiri. */
+      const assistantKind = body.assistant === 'mitra' ? 'mitra'
+        : body.assistant === 'ide_bisnis' ? 'ide_bisnis' : null;
       let persona = '';
-      try {
-        const r = await fetch(`${base}/rest/v1/settings?key=eq.agent_config&select=value&limit=1`, {
-          headers: { apikey: svc, Authorization: `Bearer ${svc}` },
-          signal: AbortSignal.timeout(10000),
-        });
-        if (r.ok) {
-          const rows = await r.json().catch(() => []);
-          let v = rows?.[0]?.value;
-          if (typeof v === 'string') { try { v = JSON.parse(v); } catch { v = null; } }
-          persona = String(v?.persona || '');
-        }
-      } catch { /* persona opsional */ }
-      const out = await askAssistant({ supabaseUrl: base, serviceKey: svc, question: body.question, persona });
+      let knowledge = '';
+      if (assistantKind) {
+        const cfg = await loadAssistantConfig(base, svc, assistantKind);
+        const limits = ASSISTANT_CONFIGS[assistantKind];
+        persona = typeof body.persona === 'string' ? body.persona.trim().slice(0, limits.personaMaxChars) : cfg.persona;
+        knowledge = typeof body.knowledge === 'string' ? body.knowledge.trim().slice(0, limits.knowledgeMaxChars) : cfg.knowledge;
+      } else {
+        try {
+          const r = await fetch(`${base}/rest/v1/settings?key=eq.agent_config&select=value&limit=1`, {
+            headers: { apikey: svc, Authorization: `Bearer ${svc}` },
+            signal: AbortSignal.timeout(10000),
+          });
+          if (r.ok) {
+            const rows = await r.json().catch(() => []);
+            let v = rows?.[0]?.value;
+            if (typeof v === 'string') { try { v = JSON.parse(v); } catch { v = null; } }
+            persona = String(v?.persona || '');
+          }
+        } catch { /* persona opsional */ }
+      }
+      const out = await askAssistant({ supabaseUrl: base, serviceKey: svc, question: body.question, context: body.context, persona, knowledge, assistant: assistantKind ?? undefined });
       return json(res, 200, out.ok
         ? { ok: true, answer: out.answer, provider: out.provider, model: out.model, ms: out.ms, usage: out.usage ?? null }
         : { ok: false, error: out.error || 'ai_chat_failed', detail: out.message || '', ms: out.ms ?? null });
@@ -561,7 +584,7 @@ async function proxy(req, res) {
       if (!allowedTables.has(table)) return json(res, 403, { error: 'forbidden_table' });
       const requestedMethod = String(body.method || 'GET').toUpperCase();
       if (!['GET', 'HEAD', 'POST', 'PATCH', 'DELETE'].includes(requestedMethod)) return json(res, 403, { error: 'forbidden_method' });
-      const READ_ONLY = new Set(['masjid_sites', 'masjid_website', 'crm_contacts', 'code_redemptions', 'payout_requests', 'grow_up_research_keywords']);
+      const READ_ONLY = new Set(['masjid_sites', 'masjid_website', 'crm_contacts', 'code_redemptions', 'payout_requests', 'grow_up_research_keywords', 'product_share_events']);
       if (READ_ONLY.has(table) && !['GET', 'HEAD'].includes(requestedMethod)) return json(res, 403, { error: 'read_only_table' });
       // Request katalog mitra: admin hanya baca + ubah status. Parity api/rest.js.
       if (table === 'grow_up_job_seeker_status' && !['GET', 'HEAD', 'POST', 'PATCH'].includes(requestedMethod)) return json(res, 403, { error: 'status_only_table' });
@@ -666,6 +689,35 @@ const server = http.createServer(async (req, res) => {
       res.writeHead(200, { 'Content-Type': 'application/json', 'Cache-Control': 'no-store', 'Set-Cookie': sessionCookieHeader(req, token) });
       res.end(JSON.stringify({ token, expiresIn: Math.round((expiresAt - Date.now()) / 1000), expiresAt }));
       return;
+    }
+
+    // GET/POST /api/cloudinary-sign — status + tanda tangan upload
+    // Cloudinary (dev local; SATU SUMBER logika dgn api/cloudinary-sign.js
+    // via api/_cloudinary-core.js, ter-gate sesi admin, secret server saja)
+    if (urlPath === '/api/cloudinary-sign') {
+      if (req.method !== 'GET' && req.method !== 'POST') return json(res, 405, { error: 'method_not_allowed' });
+      if (!originAllowed(req)) return json(res, 403, { error: 'origin_not_allowed' });
+      const gate = checkAdminGate(req);
+      if (!gate.ok) return json(res, gate.code, { error: gate.error });
+      if (req.method === 'GET') return json(res, 200, cloudinaryStatus());
+      let body;
+      try { body = await readBody(req); } catch { return json(res, 400, { error: 'bad_json' }); }
+      const minted = mintCloudinarySignature({
+        folder: body?.folder, purpose: body?.purpose,
+        public_id: body?.public_id, context: body?.context,
+        overwrite: body?.overwrite, invalidate: body?.invalidate,
+      });
+      if (!minted.ok) return json(res, minted.code, { error: minted.error });
+      return json(res, 200, {
+        cloudName: minted.cloudName, apiKey: minted.apiKey,
+        uploadPreset: minted.uploadPreset, timestamp: minted.timestamp,
+        folder: minted.folder,
+        ...(minted.public_id ? { public_id: minted.public_id } : {}),
+        ...(minted.context ? { context: minted.context } : {}),
+        ...(minted.overwrite ? { overwrite: true } : {}),
+        ...(minted.invalidate ? { invalidate: true } : {}),
+        signature: minted.signature,
+      });
     }
 
     if (urlPath === '/api/rest') return await proxy(req, res);

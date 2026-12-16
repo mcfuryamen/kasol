@@ -74,6 +74,8 @@ mengikuti `chapterCount` dari entri, bukan angka hardcode.
   },
   "status": "draft",
   "visible": false,
+  "featured": false,
+  "featuredOrder": null,
   "orderIndex": 1,
   "updatedAt": null
 }
@@ -83,6 +85,18 @@ mengikuti `chapterCount` dari entri, bukan angka hardcode.
   `null` = belum diisi nobi dari Control. **Harga tidak boleh dikarang**
   di kode web, seed, atau fallback.
 - `status`: `draft` | `tampil` | `arsip`. `visible` turunan (`status === 'tampil'`).
+- `featured` / `featuredOrder` (keputusan nobi 2026-12-14): Kartu Pilihan
+  yang dipilih nobi dari Control. `featuredOrder` integer 1-based,
+  `null` bila bukan pilihan. Cermin kanonis editor di
+  `ide_bisnis_cms_documents.meta.featured` / `meta.featuredOrder`
+  (hanya terisi pada blueprint pilihan). Web menampilkan kartu pilihan
+  hanya bila `featured === true` **dan** `status === 'tampil'` **dan**
+  `visible === true`, urut `featuredOrder` naik; pilihan yang
+  draft/tidak tampil tidak muncul. Jumlah pilihan tidak dikunci skema.
+  Seed awal 2026-12-14: 3 hampers Natal
+  (`hampers-natal-rumahan-modal-kecil` 1, `hampers-natal-korporat-kantor` 2,
+  `hampers-natal-self-care` 3), migrasi
+  [`ide-bisnis-kartu-pilihan.migration.sql`](./ide-bisnis-kartu-pilihan.migration.sql).
 - `bundleApp`: `kaki5` | `laundry` | `retail` | `rosok` — software bundle
   yang menyertai paket `blueprint_app*`.
 - `bundleLicense`: selalu `"once_pay_lifetime"` untuk paket bundle. Lisensi

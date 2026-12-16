@@ -1,10 +1,11 @@
 /* Daftar pencari kerja / kerja sampingan hasil riset sosmed
-   14 Desember 2026 (sumber: daftar-pencari-kerja-sampingan.md,
-   106 entri: 81 lama + 25 baru riset keempat, tanpa duplikat link).
+   14–16 Desember 2026 (sumber: daftar-pencari-kerja-sampingan.md,
+   166 entri: 161 lama + 5 baru riset ketiga belas, tanpa duplikat link).
    Snapshot riset untuk dieksekusi manual dari tab Grow Up; klik
    entri langsung ke postingannya. Kata kunci riset hidup di
    Supabase grow_up_research_keywords, penanda sudah dibalas di
-   grow_up_job_seeker_status — bukan di berkas ini. */
+   grow_up_job_seeker_status — bukan di berkas ini. Entri yang
+   sudah dibalas tetap di arsip dan tidak diangkat lagi. */
 export type GrowUpJobSeeker = {
   nama: string;
   platform: string;
@@ -755,5 +756,425 @@ export const GROW_UP_JOB_SEEKERS: GrowUpJobSeeker[] = [
     "kebutuhan": "Berbasis Kendal/Semarang, mencari peluang kerja konstruksi/manajemen proyek, #OpenToWork",
     "tanggal": "2026-05-12",
     "link": "https://id.linkedin.com/in/toriqul-huda"
+  },
+  {
+    "nama": "Dhodhy Setiawan",
+    "platform": "Facebook Grup",
+    "kebutuhan": "Cari kerja sesudah kontrak pabrik habis, konteks Semarang",
+    "tanggal": "2026-12-14",
+    "link": "https://www.facebook.com/groups/356873211165362/permalink/3420814578104528/"
+  },
+  {
+    "nama": "anggap saja susu kedele @susukedeleee98",
+    "platform": "Threads",
+    "kebutuhan": "Open jasa asisten pribadi/pendamping acara Rp25rb/jam area Klaten/Jogja",
+    "tanggal": "2026-12-14",
+    "link": "https://www.threads.com/@susukedeleee98/post/Dg6V87yk4lD"
+  },
+  {
+    "nama": "kayarayaplis @ubicilembuuuy_",
+    "platform": "Threads",
+    "kebutuhan": "Cari part-time barista area Semarang",
+    "tanggal": "2026-12-11",
+    "link": "https://www.threads.com/@ubicilembuuuy_/post/DgzVM_mAIjQ"
+  },
+  {
+    "nama": "Iwan Setiawan",
+    "platform": "Facebook Grup",
+    "kebutuhan": "Cari kerja las/HPL, posisi di Semarang",
+    "tanggal": "2026-12-11",
+    "link": "https://www.facebook.com/groups/3033063600156572/permalink/29185730584463183/"
+  },
+  {
+    "nama": "Angg Gaa",
+    "platform": "Facebook Grup",
+    "kebutuhan": "Cari kerja juru masak gorengan/penyetan area Solo Raya, utamakan ada mess",
+    "tanggal": "2026-12-10",
+    "link": "https://www.facebook.com/groups/163034915365022/permalink/1478314620503705/"
+  },
+  {
+    "nama": "Le Lesta Lestari",
+    "platform": "Facebook Grup",
+    "kebutuhan": "Minta info kerja harian/mingguan 2–3x seminggu area Purwokerto, butuh untuk hidup",
+    "tanggal": "2026-12-09",
+    "link": "https://www.facebook.com/groups/1800570763591417/permalink/4605433159771816/"
+  },
+  {
+    "nama": "Rian Yusnianto",
+    "platform": "Facebook Grup",
+    "kebutuhan": "Cari kerja pendamping/bawakan barang untuk bos, lok pbg",
+    "tanggal": "2026-12-09",
+    "link": "https://www.facebook.com/groups/565943371879534/permalink/1658441842629676/"
+  },
+  {
+    "nama": "Oktha viana @okta_vyana",
+    "platform": "Threads",
+    "kebutuhan": "Kontrak habis bulan ini, pengalaman admin finance, cari kerja Kudus/Pati/Semarang",
+    "tanggal": "2026-12-09",
+    "link": "https://www.threads.com/@okta_vyana/post/DgtssEjkmyJ"
+  },
+  {
+    "nama": "Al II",
+    "platform": "Facebook Grup InfoLokerJawaTengah",
+    "kebutuhan": "Minta info loker Semarang, modal KTP dan SIM A",
+    "tanggal": "2026-12-09",
+    "link": "https://www.facebook.com/groups/InfoLokerJawaTengah/permalink/30394232363497575/"
+  },
+  {
+    "nama": "Gerrybontang Ganzz",
+    "platform": "Facebook Grup",
+    "kebutuhan": "Minta bantuan info kerja area Purwokerto/Purbalingga",
+    "tanggal": "2026-12-08",
+    "link": "https://www.facebook.com/groups/667025781553179/permalink/1673769937545420/"
+  },
+  {
+    "nama": "Sri Wahyuningsih",
+    "platform": "Facebook Grup",
+    "kebutuhan": "Perempuan 33 tahun cari kerja Semarang Tengah dan sekitarnya",
+    "tanggal": "2026-12-04",
+    "link": "https://www.facebook.com/groups/388234802114534/permalink/2234902770781052/"
+  },
+  {
+    "nama": "Dhevi Veronica",
+    "platform": "Facebook Grup",
+    "kebutuhan": "Di Semarang, aktif cari kerja, siap kerja kasar dan berangkat ke mana saja",
+    "tanggal": "2026-12-03",
+    "link": "https://www.facebook.com/groups/410091184203714/permalink/1611861834026637/"
+  },
+  {
+    "nama": "Ahmad Nur Syifa",
+    "platform": "Facebook Grup",
+    "kebutuhan": "Usia 22, pengalaman pabrik rak piring, mendesak cari kerja Purwokerto",
+    "tanggal": "2026-12-03",
+    "link": "https://www.facebook.com/groups/1146221226760752/permalink/1956008502448683/"
+  },
+  {
+    "nama": "Siiguds Joko Lelono",
+    "platform": "Facebook Grup",
+    "kebutuhan": "Menawarkan diri jadi sopir Solo Raya, punya SIM B1 umum",
+    "tanggal": "2026-12-01",
+    "link": "https://www.facebook.com/groups/473263333083393/permalink/2501629296913443/"
+  },
+  {
+    "nama": "Wahyu Arap",
+    "platform": "Facebook Grup",
+    "kebutuhan": "Laki-laki 27 tahun lulusan SMK Purwokerto, pengalaman kenek bangunan, cari kerja",
+    "tanggal": "2026-12-01",
+    "link": "https://www.facebook.com/groups/2184157648534893/permalink/4643974562553177/"
+  },
+  {
+    "nama": "Eko Setiawan @eko.stiawn",
+    "platform": "Threads",
+    "kebutuhan": "Open freelance branding, desain grafis, dan kelola sosmed, tag lokasi Semarang",
+    "tanggal": "2026-11-24",
+    "link": "https://www.threads.com/@eko.stiawn/post/DgIUZbJkoZt"
+  },
+  {
+    "nama": "Wiro Sableng",
+    "platform": "Facebook Grup",
+    "kebutuhan": "Dua orang siap kerja kasar/laden, posisi Solo kota",
+    "tanggal": "2026-11-20",
+    "link": "https://www.facebook.com/groups/6425337684227089/permalink/29237063315961202/"
+  },
+  {
+    "nama": "Nafis Jaya Nafis",
+    "platform": "Facebook Grup",
+    "kebutuhan": "Siap kerja, khusus area Kudus",
+    "tanggal": "2026-11-15",
+    "link": "https://www.facebook.com/groups/303242431535450/permalink/1665665251959821/"
+  },
+  {
+    "nama": "Ukyy",
+    "platform": "Facebook Grup",
+    "kebutuhan": "Usia 19 cari kerja Sokaraja–Purwokerto, pengalaman helper warung bakso, maunya berangkat pagi pulang sore",
+    "tanggal": "2026-10-14",
+    "link": "https://www.facebook.com/groups/537927804320181/permalink/1855840515862230/"
+  },
+  {
+    "nama": "gie @monolougief",
+    "platform": "X",
+    "kebutuhan": "Semarang, sulit mencari kerjaan tambahan untuk mengisi waktu luang",
+    "tanggal": "2026-12-14",
+    "link": "https://x.com/monolougief/status/2132334436779966830"
+  },
+  {
+    "nama": "Melody @tealblues5",
+    "platform": "X",
+    "kebutuhan": "Boyolali, butuh kerjaan admin rekap/packing",
+    "tanggal": "2026-12-13",
+    "link": "https://x.com/tealblues5/status/2132110478197575816"
+  },
+  {
+    "nama": "nessa @promiesue",
+    "platform": "X",
+    "kebutuhan": "Mencari info part time di Solo/Surakarta",
+    "tanggal": "2026-12-09",
+    "link": "https://x.com/promiesue/status/2130607886057488522"
+  },
+  {
+    "nama": "mel @abcdumel",
+    "platform": "X",
+    "kebutuhan": "Solo, mencari freelance/penghasilan tambahan remote dari HP (label Parody account, verifikasi dulu)",
+    "tanggal": "2026-11-17",
+    "link": "https://x.com/abcdumel/status/2121840639477600264"
+  },
+  {
+    "nama": "Je @jeennyx",
+    "platform": "X",
+    "kebutuhan": "Semarang, mencari info freelance",
+    "tanggal": "2026-10-07",
+    "link": "https://x.com/jeennyx/status/2105519775823368442"
+  },
+  {
+    "nama": "grey @skyzierr",
+    "platform": "X",
+    "kebutuhan": "Mencari part-time Solo/freelance sore, belum berpengalaman",
+    "tanggal": "2026-08-12",
+    "link": "https://x.com/skyzierr/status/2087420000613118424"
+  },
+  {
+    "nama": "Fafa @esthernyaa",
+    "platform": "X",
+    "kebutuhan": "Mencari kerja area Solo/Jogja/Semarang/Wonosobo",
+    "tanggal": "2026-08-10",
+    "link": "https://x.com/esthernyaa/status/2086808275924963731"
+  },
+  {
+    "nama": "Jivex @Gxelion",
+    "platform": "X",
+    "kebutuhan": "Mencari info part-time Solo Raya",
+    "tanggal": "2026-08-02",
+    "link": "https://x.com/Gxelion/status/2083921888494203152"
+  },
+  {
+    "nama": "Nac @tanpanada__",
+    "platform": "X",
+    "kebutuhan": "Mencari part-time/freelance Solo setelah 18.00",
+    "tanggal": "2026-07-27",
+    "link": "https://x.com/tanpanada__/status/2081733796316201176"
+  },
+  {
+    "nama": "Neli @bluestillness25",
+    "platform": "X",
+    "kebutuhan": "Mencari kerja area Joglo gaji di atas UMR Solo",
+    "tanggal": "2026-07-06",
+    "link": "https://x.com/bluestillness25/status/2074137863462244472"
+  },
+  {
+    "nama": "Rara Aulia Putri Hapsari @raraalph_",
+    "platform": "Threads",
+    "kebutuhan": "Kontrak pelatih SMA di Solo berakhir akhir tahun, cari info freelance; mahasiswa akhir Farmasi, bisa Word/Excel/PPT/desain sederhana/konten/talent",
+    "tanggal": "2026-12-14",
+    "link": "https://www.threads.com/@raraalph_/post/Dg7wytpBMtf"
+  },
+  {
+    "nama": "@xxalnm_",
+    "platform": "Threads",
+    "kebutuhan": "Siap part-time area Solo, pengalaman waiter",
+    "tanggal": "2026-12-14",
+    "link": "https://www.threads.com/@xxalnm_/post/Dg6y6S6gF7S"
+  },
+  {
+    "nama": "Jojo Zee",
+    "platform": "Facebook Grup",
+    "kebutuhan": "Siap kerja harian/part-time Solo, pengalaman waiter sekitar 1 tahun",
+    "tanggal": "2026-12-14",
+    "link": "https://www.facebook.com/groups/1408618003018893/permalink/2291942838019734/"
+  },
+  {
+    "nama": "Remon S",
+    "platform": "Facebook Grup",
+    "kebutuhan": "Mencarikan kerja untuk laki-laki 19 tahun area Magelang, siap kerja apa saja/sales/koperasi, tanpa ijazah, siap merantau bila ada mess",
+    "tanggal": "2026-12-13",
+    "link": "https://www.facebook.com/groups/1521096361471151/permalink/4610984752482281/"
+  },
+  {
+    "nama": "Pak Chom",
+    "platform": "Facebook Grup",
+    "kebutuhan": "Siap jadi marketing freelance untuk usaha yang butuh tenaga pemasaran wilayah Solo Raya, untuk tambahan pemasukan",
+    "tanggal": "2026-12-14",
+    "link": "https://www.facebook.com/groups/2276530662441078/permalink/29498326153168161/"
+  },
+  {
+    "nama": "Abdul Wahid Khusnul Wafa",
+    "platform": "Facebook Grup",
+    "kebutuhan": "Butuh kerjaan sekitar Kudus sebagai kuli kenek, siap merantau ke Jepara/Semarang",
+    "tanggal": "2026-12-14",
+    "link": "https://www.facebook.com/groups/bangunankudus/permalink/2933021593747075/"
+  },
+  {
+    "nama": "@alyaforyyou",
+    "platform": "Threads",
+    "kebutuhan": "Cari kerja part-time selama liburan sekolah 2 minggu, area Solo",
+    "tanggal": "2026-12-14",
+    "link": "https://www.threads.com/@alyaforyyou/post/Dg6hRdDEVYO"
+  },
+  {
+    "nama": "@snrhmlg",
+    "platform": "Threads",
+    "kebutuhan": "Minta info part-time untuk mengisi libur kuliah, area Solo",
+    "tanggal": "2026-12-14",
+    "link": "https://www.threads.com/@snrhmlg/post/Dg61dFpk-1U"
+  },
+  {
+    "nama": "Ady Ady @adynata817",
+    "platform": "Threads",
+    "kebutuhan": "Mendesak butuh kerjaan area Solo, minta diberi kerjaan",
+    "tanggal": "2026-12-15",
+    "link": "https://www.threads.com/@adynata817/post/Dg85RnEluQU"
+  },
+  {
+    "nama": "Al Bert",
+    "platform": "Facebook Grup",
+    "kebutuhan": "Laki-laki 20 tahun lulusan SMK, pengalaman perusahaan di Cikarang, cari kerja/part-time/sampingan area Purwokerto",
+    "tanggal": "2026-12-14",
+    "link": "https://www.facebook.com/groups/206267212889305/permalink/3580730405442952/"
+  },
+  {
+    "nama": "Keysa Khumaira",
+    "platform": "Facebook Grup",
+    "kebutuhan": "Cari part-time area Solo jam 09.00–15.00, pengalaman cat sitter",
+    "tanggal": "2026-12-13",
+    "link": "https://www.facebook.com/groups/644646845207420/permalink/1155816177423815/"
+  },
+  {
+    "nama": "Erris Nor Diyana",
+    "platform": "Facebook Grup",
+    "kebutuhan": "Siap kerja kasar harian, area Solo Raya",
+    "tanggal": "2026-12-15",
+    "link": "https://www.facebook.com/groups/1771942336467289/permalink/4642856339375860/"
+  },
+  {
+    "nama": "Tomang Angin",
+    "platform": "Facebook Grup",
+    "kebutuhan": "Minta info loker Sukoharjo/Karanganyar, tanpa KTP, pendidikan SMP",
+    "tanggal": "2026-12-14",
+    "link": "https://www.facebook.com/groups/478191849698996/permalink/2426554228196072/"
+  },
+  {
+    "nama": "roseadore @jeqqyyy",
+    "platform": "Threads",
+    "kebutuhan": "Warga Solo, open freelance personal assistant, pengalaman Event Organizer, bisa take content/edit video/sosmed",
+    "tanggal": "2026-12-15",
+    "link": "https://www.threads.com/@jeqqyyy/post/Dg9tFzpkjDr"
+  },
+  {
+    "nama": "Sego Gurih",
+    "platform": "Facebook Grup",
+    "kebutuhan": "Lama menganggur, skill laden, lokasi Mojosongo Solo, siap berangkat besok",
+    "tanggal": "2026-12-14",
+    "link": "https://www.facebook.com/groups/1607732032936086/permalink/3044797349229540/"
+  },
+  {
+    "nama": "Surya All Xxl",
+    "platform": "Facebook Grup",
+    "kebutuhan": "Usia 40-an ijazah SMK, pengalaman pabrik/jualan/driver/cuci mobil, cari kerja ada mess (grup loker Boyolali)",
+    "tanggal": "2026-12-14",
+    "link": "https://www.facebook.com/groups/542265534523859/permalink/1509878177762585/"
+  },
+  {
+    "nama": "Bayu",
+    "platform": "Facebook Grup",
+    "kebutuhan": "Cari kerja upah harian modal KTP, area Ngaliyan Semarang",
+    "tanggal": "2026-12-15",
+    "link": "https://www.facebook.com/groups/702012421628762/permalink/1705717537924907/"
+  },
+  {
+    "nama": "Yusuf Irawan",
+    "platform": "Facebook Grup",
+    "kebutuhan": "Memposting CV lulusan SMP, pengalaman pedagang dan driver distributor, alamat PasirMuncang Purwokerto Barat",
+    "tanggal": "2026-12-15",
+    "link": "https://www.facebook.com/groups/1800570763591417/permalink/4614103458904786/"
+  },
+  {
+    "nama": "Dhika Satya Anggita Putra",
+    "platform": "Facebook Grup",
+    "kebutuhan": "Cari kerja sales motoris/kurir/driver, punya SIM B1, konteks Klaten",
+    "tanggal": "2026-12-14",
+    "link": "https://www.facebook.com/groups/3133368400308056/permalink/4480110992300450/"
+  },
+  {
+    "nama": "Agus Priono",
+    "platform": "Facebook Grup",
+    "kebutuhan": "Usia 38, pengalaman gudang, cari kerja area Purwokerto",
+    "tanggal": "2026-12-14",
+    "link": "https://www.facebook.com/groups/1800570763591417/permalink/4612497859065346/"
+  },
+  {
+    "nama": "Diplomats Click",
+    "platform": "Facebook Grup",
+    "kebutuhan": "Cari kerja area Solo, saat ini buruh/karyawan",
+    "tanggal": "2026-12-14",
+    "link": "https://www.facebook.com/groups/1607732032936086/permalink/3044570552585553/"
+  },
+  {
+    "nama": "Sugirin Susilo",
+    "platform": "Facebook Grup",
+    "kebutuhan": "Siap kerja bangunan/tukang/mandor area Semarang, rumah Meranggen",
+    "tanggal": "2026-12-14",
+    "link": "https://www.facebook.com/groups/2086062311804586/permalink/2642504382827040/"
+  },
+  {
+    "nama": "Johan Yusuf Ardian",
+    "platform": "Facebook Grup",
+    "kebutuhan": "Cari kerja gudang gaji sekitar Rp2,8jt, fleksibel soal mess (grup lowongansoloupdate)",
+    "tanggal": "2026-12-13",
+    "link": "https://www.facebook.com/groups/lowongansoloupdate/permalink/30272866625638934/"
+  },
+  {
+    "nama": "Aziist Djokam",
+    "platform": "Facebook Grup",
+    "kebutuhan": "Laki-laki 23 tahun pengalaman server rumah makan/penjaga toko/driver online, cari kerja Solo ada mess",
+    "tanggal": "2026-12-13",
+    "link": "https://www.facebook.com/groups/lowongansoloupdate/permalink/30271917345733862/"
+  },
+  {
+    "nama": "Mahdaleni @_dumpith",
+    "platform": "Threads",
+    "kebutuhan": "Open freelance kelola konten untuk Solo/Jogja, 25 konten Rp1,5jt, bisa remote dari rumah",
+    "tanggal": "2026-12-15",
+    "link": "https://www.threads.com/@_dumpith/post/Dg-IK31EoSO"
+  },
+  {
+    "nama": "Baihaqi Romadhon @baihaqiromadhon",
+    "platform": "Threads",
+    "kebutuhan": "Sedang menganggur, cari part-time harian/bulanan area Purwokerto sampai Februari, pengalaman buruh pabrik Suzuki, painter di Jepang, dan maintenance resto",
+    "tanggal": "2026-12-16",
+    "link": "https://www.threads.com/@baihaqiromadhon/post/Dg_tfWpji-F"
+  },
+  {
+    "nama": "Sity Ropiah",
+    "platform": "Facebook Grup",
+    "kebutuhan": "Cari kerjaan proyek area Solo, tukang finishing",
+    "tanggal": "2026-12-15",
+    "link": "https://www.facebook.com/groups/1607732032936086/permalink/3045571495818792/"
+  },
+  {
+    "nama": "Bang Asep",
+    "platform": "Facebook Grup",
+    "kebutuhan": "Cari part-time sore–malam area Sukoharjo",
+    "tanggal": "2026-12-15",
+    "link": "https://www.facebook.com/groups/953491774717767/permalink/29873035862336640/"
+  },
+  {
+    "nama": "Andreyansyah Ndrey",
+    "platform": "Facebook Grup",
+    "kebutuhan": "Menawarkan diri jadi sopir truk area Solo Raya, siap rute luar kota",
+    "tanggal": "2026-12-15",
+    "link": "https://www.facebook.com/groups/1248709091862259/permalink/29486545300985260/"
+  },
+  {
+    "nama": "Nariyem Nariyem",
+    "platform": "Facebook Grup",
+    "kebutuhan": "Usia 56 cari kerja apa saja area selatan Solo, bisa menyetir",
+    "tanggal": "2026-12-15",
+    "link": "https://www.facebook.com/groups/478191849698996/permalink/2427522424765919/"
+  },
+  {
+    "nama": "Ical Muhammad",
+    "platform": "Facebook Grup",
+    "kebutuhan": "Cari kerja tukang martabak area Tegal/Pemalang/Brebes/Pekalongan",
+    "tanggal": "2026-12-15",
+    "link": "https://www.facebook.com/groups/167645970607418/permalink/2137257386979590/"
   }
 ];

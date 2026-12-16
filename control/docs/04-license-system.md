@@ -25,17 +25,20 @@ Detail lengkap algoritma lisensi HMAC-SHA256 yang terintegrasi di Control Center
 | **Algoritma** | HMAC-SHA256 |
 | **Encoding Signature** | Base32 (6 karakter) |
 | **Format Serial** | `PREFIX-XXXX-XXXX-XX-XXXXXX` |
-| **Menempel ke** | **AKUN Kasol** (jalur utama sejak Fase B1) + `unit_id` perangkat; **jumlah perangkat tidak dibatasi** (2026-12-05) |
+| **Menempel ke** | **AKUN Kasol** (jalur utama sejak Fase B1); `unit_id`/perangkat hanya dicatat untuk pemantauan dan **jumlah perangkat tidak dibatasi** (ditegaskan pemilik 2026-12-16) |
 | **Yang dibatasi** | **Jumlah pengguna** per akun — `products.max_users` (kosong = tanpa batas) |
 | **Expiry** | Fleksibel: seumur hidup, bulan, atau hari |
 | **Produk** | Tidak terbatas (registry di localStorage) |
 
-> **Jatah perangkat → batas pengguna (2026-12-05).** Serial & kode aktivasi masih
-> mengikat perangkat (device code tetap ada di serial), tetapi lisensi berjalan
-> **per akun**: satu akun boleh dipasang di berapa pun HP. `products.max_devices`
-> tinggal warisan DB (`app_my_license` membalas `max_devices: null`) dan Control
-> tidak lagi mengirim kolom itu saat Simpan produk. Yang menjaga penyalahgunaan
-> sekarang jumlah pengguna (`app_add_member` / `app_max_users`).
+> **Tanpa batas perangkat (ditegaskan pemilik 2026-12-16).** Lisensi berjalan
+> **per Akun Kasol**: satu akun boleh dipasang di berapa pun perangkat dan
+> tidak boleh diblokir karena jumlah perangkat. Perangkat yang memakai akun
+> tetap dicatat/dipantau (`license_devices`), termasuk kode perangkat warisan
+> pada serial bila masih ada, tetapi catatan itu bukan jatah/batas aktif.
+> `max_devices` tinggal warisan DB (`app_my_license` membalas
+> `max_devices: null`) dan Control tidak membaca/mengirim kolom itu sebagai
+> pengaturan. Yang dibatasi hanya jumlah pengguna (`app_add_member` /
+> `app_max_users`).
 
 ---
 

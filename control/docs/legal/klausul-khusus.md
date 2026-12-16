@@ -7,7 +7,10 @@ Klausul di bawah ini melengkapi Syarat & Ketentuan, Kebijakan
 Privasi, dan Kebijakan Refund katalog aplikasi klien. Klausul
 ditampilkan mengikuti aplikasi yang dibeli; bila klausul khusus dan
 isi utama berbeda, klausul khusus aplikasi itulah yang berlaku untuk
-pemakaian aplikasi tersebut.
+pemakaian aplikasi tersebut. Untuk semua aplikasi, lisensi menempel
+pada Akun Kasol dan jumlah perangkat tidak dibatasi; perangkat yang
+memakai akun tetap dapat dicatat/dipantau untuk keamanan dan
+dukungan.
 
 ## Kaki5 (Kasir Kaki Lima) [KHUSUS PER APLIKASI]
 

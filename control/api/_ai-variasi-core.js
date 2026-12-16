@@ -16,16 +16,7 @@
  * =============================================================================
  */
 import { chatOnce, extractJson } from './_ai-core.js';
-
-// Fakta produk — WAJIB akurat. Sumber: marketing-kit + agent/agents/marketing.js.
-const PRODUK = `Fakta produk (WAJIB akurat — jangan mengarang fitur/harga/promo lain):
-- Produk: aplikasi kasir "Kasir Solo" (Kaki5) — jalan di HP, dipasang seperti aplikasi (PWA), ringan.
-- Offline-first: data jualan tersimpan di HP sendiri, tetap jalan tanpa internet.
-- Fitur inti: catat penjualan, buka/tutup kas harian, catat pengeluaran & pemasukan, laporan untung harian/mingguan, cetak struk (printer Bluetooth), backup data.
-- Harga: SEKALI BAYAR Rp 500.000 untuk SELAMANYA — tanpa langganan bulanan/tahunan.
-- Bisa dicoba gratis dulu (kuota transaksi gratis tiap bulan, tanpa kartu kredit).
-- Link: https://kaki5.kasirsolo.com
-`;
+import { aiKnowledgeBlock, formatCatalogKnowledge, loadCatalogProducts } from './_ai-knowledge.js';
 
 const GAYA_UMUM = `Gaya bahasa:
 - Bahasa Indonesia santai, seperti ngobrol. BUKAN gaya korporat/brosur.
@@ -39,7 +30,7 @@ const GAYA_UMUM = `Gaya bahasa:
 
 const GAYA_CAPTION = {
   edukasi: 'Gaya: edukasi. Angkat satu masalah nyata warung (catat manual, tutup buku 3 jam, untung ilang diam-diam) lalu kasih solusi singkat. Tidak hard selling.',
-  promo: 'Gaya: promo. Tawarkan akses gratis / tanpa langganan, lalu ajak coba. Hard selling ringan, boleh sebut sekali saja bahwa Sekali bayar.',
+  promo: 'Gaya: promo. Tawarkan hanya penawaran/harga/status yang tercantum di katalog Supabase atau teks dasar; bila tidak tercantum, jangan mengarang promo/harga. Hard selling ringan.',
   interaktif: 'Gaya: interaktif. Buka dengan pertanyaan ringan yang bikin orang mau komen. JANGAN todong jualan di dalam pertanyaan — jualan maksimal 1 kalimat di akhir.',
   'build-in-public': 'Gaya: build in public. Ceritakan proses bikin aplikasi kasir ini dengan jujur & manusiawi (kesulitan, belajar yang pelan), lalu sambung ke produk. Nuansa "jujur, bukan yang manis".',
   cerita: 'Gaya: cerita. Momen sehari-hari yang relate dengan pedagang kecil, lalu sambung ke solusi. Hangat, personal.',
@@ -48,12 +39,12 @@ const GAYA_CAPTION = {
 const LEVEL_KOMENTAR = {
   A: 'Level A (umpan) — paling sering dipakai. TIDAK boleh ada unsur jualan sama sekali: tidak boleh menyebut aplikasi, tidak boleh link. Hanya amus, pujian spesifik, empati, atau pertanyaan ringan tentang usaha mereka.',
   B: 'Level B (soft) — boleh menyebut aplikasi kasir / cara catat jualan di HP, TIDAK boleh menaruh link. Penekanan pada masalah mereka, solusi menyusul singkat.',
-  C: 'Level C (pitch) — boleh menyebut aplikasi kasir DAN link https://kaki5.kasirsolo.com. Ini hanya dipakai kalau orangnya memang nanya / minta rekomendasi.',
-  D: 'Level D (DM hangat) — format pesan DM: sapa "Kak", tawarkan link, lalu ajak satu pertanyaan ringan (mis. "Kakak jualan apa?").',
+  C: 'Level C (pitch) — boleh menyebut produk dijual dari katalog Supabase. Link hanya boleh disalin persis bila ada di teks dasar; jangan mengarang link. Ini hanya dipakai kalau orangnya memang nanya / minta rekomendasi.',
+  D: 'Level D (DM hangat) — format pesan DM: sapa "Kak", tawarkan info produk dijual dari katalog (link hanya bila ada di teks dasar), lalu ajak satu pertanyaan ringan (mis. "Kakak jualan apa?").',
 };
 
-function buildPrompt({ jenis, gaya, level, platform, jumlah, teksDasar, judulDasar }) {
-  const head = `Kamu SPESIALIS konten media sosial untuk Kasir Solo (Kasir Solo / Kaki5) — aplikasi kasir untuk UMKM Indonesia.\n\n${PRODUK}\n${GAYA_UMUM}\n`;
+function buildPrompt({ jenis, gaya, level, platform, jumlah, teksDasar, judulDasar, catalog }) {
+  const head = `Kamu SPESIALIS konten media sosial untuk Kasir Solo, ekosistem aplikasi dan blueprint usaha UMKM Indonesia.\n\n${aiKnowledgeBlock(catalog)}\n\nTeks dasar adalah bahan gaya/angle dari operator, bukan sumber fakta produk: klaim produk/harga/promo/fitur di dalamnya hanya boleh dipakai ulang bila cocok dengan katalog/paket pengetahuan di atas.\n${GAYA_UMUM}\n`;
   let body = '';
 
   if (jenis === 'komentar') {
@@ -142,9 +133,10 @@ export function makeAiVariasiCore({ supabaseUrl, serviceKey }) {
       const jumlah = Math.max(1, Math.min(8, Number(body.jumlah) || 3));
       const platform = String(body.platform || platformAsal || '').trim();
 
+      const catalog = formatCatalogKnowledge(await loadCatalogProducts(supabaseUrl, serviceKey));
       const prompt = buildPrompt({
         jenis, gaya: String(body.gaya || '').trim(), level: String(body.level || 'A').trim(),
-        platform, jumlah, teksDasar, judulDasar,
+        platform, jumlah, teksDasar, judulDasar, catalog,
       });
 
       // 2b) persona + arahan global dari Pengaturan Agent AI
@@ -172,11 +164,11 @@ export function makeAiVariasiCore({ supabaseUrl, serviceKey }) {
         supabaseUrl, serviceKey,
         providerId: body.provider_id ? String(body.provider_id) : undefined,
         modelId: body.model ? String(body.model) : undefined,
-        system: 'Kamu penulis konten media sosial Indonesia yang paham UMKM. Selalu balas JSON valid, tanpa penjelasan tambahan.'
+        system: 'Kamu penulis konten media sosial Indonesia yang paham UMKM. Selalu balas JSON valid, tanpa penjelasan tambahan. Ikuti pagar pengetahuan bersama di prompt; persona/arahan hanya gaya dan tidak boleh mengubah fakta produk/harga/status/fitur.'
           + (persona ? ` Persona: ${persona}.` : '')
           + (arahan ? ` Arahan global: ${arahan}` : ''),
         prompt,
-        temperature: 0.9,
+        temperature: 0.7,
         maxTokens: 1200,
       });
       if (!out.ok) {

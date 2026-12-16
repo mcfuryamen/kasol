@@ -30,7 +30,7 @@
   │  └───────────────────────────────────────────┘  │
   │                                                 │
   │  ┌───────────────────────────────────────────┐  │
-  │  │  License: HMAC-SHA256 device-bound         │  │
+  │  │  License: HMAC-SHA256 akun Kasol           │  │
   │  │  Prefix unik per produk + salt rahasia     │  │
   │  └───────────────────────────────────────────┘  │
   └─────────────────────────────────────────────────┘
@@ -58,12 +58,18 @@ Sebelum jalanin preview/dev server, SELALU pakai port dari tabel ini. **Jangan n
 | Omniroute (otak AI lokal) | `agent/` (runner+callAI) | **20128** | ekosistem |
 | Company (Astro) | `company/` | **13131** | proyek terpisah, di luar registry 8081–8089 — **jalankan `npm install` DI DALAM `company/`** (company bukan workspace root, `astro`/`zod` tidak ter-hoist) lalu `npm run dev` |
 | Mitra (Astro) | `mitra/` | **13132** | proyek terpisah — **Program Mitra + Portal Mitra** (`mitra.kasirsolo.com`). Sama kayak `company/`: `npm install` DI DALAM `mitra/` |
+| Ide Bisnis (Vite + React) | `idebisnis/` | **13133** | proyek terpisah — website blueprint Ide Bisnis (`idebisnis.kasirsolo.com`), workspace root; data katalog/pesanan/promo/progress di Supabase Control lewat Edge Function, sesi Akun Kasol Supabase Auth di browser |
 | Website korporat (Next.js) | `C:\Users\Admin\Documents\kasol-v2` | **3000** | proyek terpisah, di luar repo |
 
 > ⚠️ **Bentrok port 8088 ( laundry ↔ TPA)** — `tpa/package.json` pin `8088 --strictPort`;
 > `laundry/EVALUASI-MODUL.md` juga mengklaim 8088 (menyebut 8087 dipakai TPA). Hanya satu
 > bisa jalan. **Jangan ini yang diprioritaskan** — kalau harus pilih, TPA (memakai
 > `--strictPort`, gagal keras) menang. Blankup: **butuh keputusan pemilik**.
+>
+> **Folder tanpa port tetap di registry** (belum masuk tabel): `masjid/` (2 sub-repo,
+> dev bebas), `landing-new/` (Astro, preview terakhir pakai 8081 = bentrok dengan shop),
+> `fnb/`, `kelontong/`, `retail-enterprise/` (placeholder lockfile/.env saja).
+> Kalau salah satunya jadi app sungguhan, **daftarkan portnya di tabel ini**.
 
 **Aturan penomoran app klien baru:** aplikasi selanjutnya meneruskan urutan dari 8089 ke atas
 (urutan app klien). Ekosistem (shop/control) memegang 8081–8082 secara permanen.
@@ -74,7 +80,7 @@ Sebelum jalanin preview/dev server, SELALU pakai port dari tabel ini. **Jangan n
 
 ## 📊 Status Ekosistem — di mana Things Berada (live)
 
-> **Snapshot 2026-10-24.** Detail lengkap & angka terkini → **[`docs/STATUS-LIVE.md`](./docs/STATUS-LIVE.md)**.
+> **Snapshot 2026-11-11.** Detail lengkap & angka terkini → **[`docs/STATUS-LIVE.md`](./docs/STATUS-LIVE.md)**.
 > File itu berisi fakta cepat basi (jumlah baris DB, status deploy, proses lokal) — **verifikasi
 > ulang sebelum mengutip angkanya**. Yang tetap berlaku permanen ada di file ini.
 
@@ -83,21 +89,28 @@ Sebelum jalanin preview/dev server, SELALU pakai port dari tabel ini. **Jangan n
 ```
 LAPIS 1 — APLIKASI KLIEN (offline-first, lisensi HMAC, Dexie)
   kaki5 (referensi arsitektur) · rosok (flagship) · laundry · retail
-  grosir/kelontong/retail-enterprise → placeholder kosong
+  grosir/kelontong/retail-enterprise/fnb → placeholder kosong (hanya lockfile/.env)
+  kaki5 & rosok sudah punya login Akun Kasol (gerbang boot); laundry menyusul
         ▲ lisensi & profil (sync), ❌ transaksi tidak pernah ke server
         │
 LAPIS 2 — CONTROL CENTER (control/) = OTORITAS LISENSI + MARKETING
-  Tab Klien · Lisensi · Katalog · Outreach · Sosmed · Konten · Kalender · AI Variasi
+  Nav: Dashboard · Katalog · Konten Web · CRM · Grow Up · Agent AI · Pengaturan
         │ write
         ▼
 LAPIS 3 — SUPABASE (2 project — JANGAN TERTUKAR)
-  hhywrvedlwljawgxzpkq → Control/Platform + HUB + Minimarket
+  hhywrvedlwljawgxzpkq → Control/Platform + HUB (Akun Kasol) + Minimarket + Masjid
   ozsjflxfkbcygbuxgwyf → TPA staging (domain tpa_* terpisah)
+                         ⚠️ status LIVE: INACTIVE / di-pause (dicek 2026-11-11)
 
-PROYEK TERPISAH (di luar repo, tanpa .git):
-  kasol-v2  → website korporat Next.js/Turbo/Firebase (port 3000)
+PROYEK BEDA TOOLCHAIN (di dalam repo, port di luar 8081–8089):
   company/  → website korporat Astro (port 13131)
-  mitra/    → Program Mitra + Portal Mitra, Astro (port 13132)
+  mitra/    → Program Mitra + Akun Kasol, Astro (port 13132)
+  idebisnis/ → website Ide Bisnis, Vite + React (port 13133, workspace root)
+  minimarket/ & tpa/ → app web (Vite, port 8087 / 8088), auth sendiri, BUKAN Dexie offline
+  masjid/   → 2 sub-repo (adm-masjid PWA + web-masjid statis) di project hhywr...
+
+DI LUAR REPO (tanpa .git):
+  kasol-v2  → website korporat Next.js/Turbo/Firebase (port 3000)
 ```
 
 ### Aturan ouro yang berlaku (ringkas, sudah panjang di bawah)
@@ -110,7 +123,9 @@ PROYEK TERPISAH (di luar repo, tanpa .git):
   lihat lisensi lintas app, dan opt-in jadi mitra. Kontrak: `docs/ACCOUNT-KASOL.md`.
   Catatan: dokumen lama menyebut ini "HUB" dan sempat FREEZE (2026-10-21); dinaikkan lagi
   lewat `migration-hub-fase1-jembatan-akun.sql` (28-29/10) + `migration-account-kasol-fase-a1.sql` (03/11).
-  **Login dari app klien = Fase A2, belum.**
+  **Login dari app klien = SUDAH LIVE** untuk `kaki5/` & `rosok/` (gerbang login
+  layer pertama saat boot, sejak 2026-11-04; modul `js/account.js` + `js/account.ui.js`).
+  `laundry/`, `retail/` & app lain **menyusul** (belum punya modul akun).
 - **Auto-posting FB/IG belum pernah hidup.** Yang hidup = jalur **manual** (Kalender Konten).
   Lihat section "📱 Otomatisasi Sosmed" di bawah.
 
@@ -136,6 +151,21 @@ agar memaksa kepatuhan agent mana pun (ZCode maupun di luar ZCode).**
    temuan lain = SARAN tertulis untuk dipilih pemilik — jangan sekalian dikerjakan.
 4. Pelanggaran tercatat 2026-09-06: diminta naikkan batas qty → agent ikut rilis
    live tanpa diminta. Jangan diulang.
+5. **Kerja lokal dulu, batch, preview yang terlihat pemilik.** Jangan push GitHub
+   tanpa persetujuan pemilik; push kecil-kecil setengah jadi membakar kuota Vercel
+   (104 deployment pada 2026-12-12). "Lokal" = preview yang benar-benar bisa
+   dilihat pemilik, bukan sekadar ada di repo/beta.
+6. **Deploy mandiri (2026-12-13): push TIDAK memicu deploy.** Semua root folder
+   proyek Vercel beta + LIVE berisi `git.deploymentEnabled: false` di
+   `vercel.json` (ter-push `e4daf14` kasol-beta, `eb1b67c` kasol). Deploy hanya
+   lewat **deploy hook `manual-main`** per proyek (14 proyek tim mcfury: 9 beta
+   kasol-beta + 5 LIVE kasol), atas perintah pemilik. Git tetap terhubung;
+   **jangan** pakai `github.enabled: false` (mematikan hook) dan jangan
+   disconnect Git (hook hilang — terbukti uji 2026-12-13). Ignored Build Step =
+   Automatic. Detail: `DEPLOYMENT.md`.
+7. **Konteks antar sesi (2026-12-13):** pekerjaan proyek yang dikerjakan agen
+   sesi utama wajib dikabarkan konteksnya ke sesi proyek terkait, agar sesi itu
+   tidak ngelantur karena tidak tahu perubahan/skema baru.
 
 ### Fokus kerja (Prioritas)
 
@@ -196,7 +226,7 @@ domain tabel + RLS + `appKey` untuk kontrak identity). Project yang diketahui:
 | Project ref | Pemakai | Ciri tabel |
 |---|---|---|
 | `hhywrvedlwljawgxzpkq` ("mcfury's Project", ap-northeast-1) | **Control/Platform + HUB + Minimarket** | `pos_products`, `orders`, `loyalty_transactions`, `content_materials`, `outreach_contacts`, `social_posts`, `settings` + HUB: `global_identities`, `app_memberships`, `licenses`, `license_devices`, `identity_recovery_challenges` (kolom `global_identity_id`) |
-| `ozsjflxfkbcygbuxgwyf` ("kasol", ap-southeast-1) | **TPA staging** + domain POS/identity | `tpa_*` (students, teachers, classes, guardians, memberships, spp_*, hafalan, iqro, schedules, locations, cash_flows) + tabel POS + `identity_otp_attempts`, `identity_recovery_audit`, `identity_recovery_challenges` (kolom **`identity_id`**), `identity_security_events` |
+| `ozsjflxfkbcygbuxgwyf` ("kasol", ap-southeast-1) | **TPA staging** + domain POS/identity | ⚠️ **INACTIVE / di-pause** (dicek 2026-11-11 — query balas HTTP 400); `tpa_*` (students, teachers, classes, guardians, memberships, spp_*, hafalan, iqro, schedules, locations, cash_flows) + tabel POS + `identity_otp_attempts`, `identity_recovery_audit`, `identity_recovery_challenges` (kolom **`identity_id`**), `identity_security_events` |
 
 **Jebakan fatal:** `SUPABASE_URL` di root `.env.local` menunjuk project
 **minimarket** (`hhywr...`), BUKAN TPA. Apply migrasi TPA tanpa target eksplisit
@@ -233,20 +263,21 @@ Status migrasi platform per 2026-10-24: `20261023_social_posts_status_terjadwal.
 Modul frontend di `control/js/`, API di `control/api/` (Vercel) **dan** `control/server.js`
 (dev mirror lokal, port **8082**).
 
-### Modul aktif (per 2026-10-24)
+### Modul aktif (nav top-level, per 2026-11-11)
 
-| Modul | File | Isi |
+| Modul (nav) | File | Isi |
 |---|---|---|
-| Dashboard | `js/dashboard.js` | ringkasan pipeline & stats |
-| Klien | `js/clients.js` | **Tab "👤 Per Akun"** (default) & **"📱 Perangkat"**; profil outlet, perangkat, bukti bayar, buat Akun Hub, paket multi-perangkat |
-| Katalog | `js/catalog.js` | katalog produk + filter kode produk |
-| Lisensi | `js/license-core.js`, `api/license.js` | generate/aktivasi/revoke serial HMAC |
-| Outreach | `js/outreach.js` | pipeline prospek → kontak → DM |
-| Sosmed | `js/sosmed.js`, `api/_social-fb-core.js` | koneksi Meta, posting, jadwal, komentar |
-| Konten | `js/content.js` | materi & caption |
-| **Kalender** 🆕 | `js/kalender.js` | 2 tab: **Jadwal Bulanan** (grid, "Isi bulan ini" dari bank materi, status `planned`/`sudah tayang`) + **Bank Materi** (141 materi) |
-| **AI Variasi** 🆕 | `api/_ai-core.js`, `api/_ai-variasi-core.js`, `api/ai-variasi.js` | AI bikin 3–8 varian caption/komentar/brief dari materi, **server-side** |
-| Settings | `js/settings.js` | konfigurasi |
+| **Dashboard** | `js/dashboard.js` | ringkasan pipeline & stats |
+| **Katalog** | `js/catalog.js` | produk/hardware/layanan + filter kode produk + tab **Kode Diskon** (`license_codes`: voucher `DSK-` + referral `MKS-`/`AJK-`) + batas pengguna per akun; perangkat terpantau tanpa batas jumlah |
+| **Konten Web** | `js/content.js` | materi & caption |
+| **CRM** 🔄 merge 2026-10-28 | `js/crm.js` (shell) + `clients.js` + `partners.js` + `outreach.js` + `crm-whatsapp.js` | 4 sub-tab: **Kontak · Klien** (profil outlet, perangkat, bukti bayar, buat Akun Hub, bukti outlet) **· Mitra** (`referral_partners`) **· Outreach** (pipeline prospek → kontak → DM) |
+| **Grow Up** 🔄 merge 2026-10-28 | `js/growup.js` (shell) + `sosmed.js` + `kalender.js` | 2 tab: **Sosmed** (koneksi Meta, posting, jadwal, komentar) + **Kalender** (Jadwal Bulanan grid + Bank Materi 141) |
+| **Agent AI** 🆕 | `js/agents.js`, `agent-draft*.js` | konfigurasi karakter & provider agent (key `settings.agents` — **masih kosong**); AI Variasi server-side di `api/_ai-variasi-core.js` |
+| **Pengaturan** | `js/settings.js` | konfigurasi |
+| (inti lisensi, dipakai lintas modul) | `js/license-core.js`, `api/license.js` | generate/aktivasi/revoke serial HMAC |
+
+> ⚠️ Tabel lama menyebut "Tab Klien · Lisensi · Outreach · Sosmed · Kalender · AI Variasi"
+> sebagai modul terpisah — sudah digabung (CRM & Grow Up) pada merge 2026-10-28.
 
 ### 📱 Otomatisasi Sosmed — 3 jalur, status tiap jalur
 
@@ -264,10 +295,22 @@ Modul frontend di `control/js/`, API di `control/api/` (Vercel) **dan** `control
 ### 🤖 AI — server-side, bukan lewat runner lokal
 
 `api/_ai-core.js` memanggil provider OpenAI-compatible langsung dari Control → **jalan terus
-walaupun runner lokal mati**. Membaca `settings.ai_providers` → **kunci ini masih KOSONG**,
-jadi fitur Variasikan akan gagal sampai diisi. Provider aktif yang dipakai: `openrouter`
-(baseUrl hosted → bisa dipanggil dari Vercel). Kalau diganti ke provider lokal (`127.0.0.1`),
+walaupun runner lokal mati**. Membaca `settings.ai_providers` → **kini SUDAH terisi**
+(cek live 2026-11-11: provider `openrouter` aktif + apiKey terisi) — fitur Variasikan
+bisa dipanggil. Kalau diganti ke provider lokal (`127.0.0.1`),
 fitur ini **hanya jalan di dev**, bukan produksi.
+
+**Pengetahuan semua asisten/agent AI (2026-12-15):** Asisten Mitra, asisten
+admin Control, AI Variasi, agent marketing/draft klien/posting sosmed,
+Asisten Ide Bisnis, dan Mentor Kasol memakai satu pagar + paket pengetahuan
+terkurasi dari file ini dan docs repo (`control/api/_ai-knowledge.js`;
+Ide Bisnis mencerminkan aturan ringkasnya karena batas deploy sendiri).
+CONTEXT/docs tidak ditumpahkan mentah ke prompt (ada internal/status basi/
+rahasia). Nama/harga/status/fitur produk hanya dari katalog Supabase segar
+`products`; produk di luar daftar tidak disebut/ditawarkan, katalog gagal
+dimuat = fail-closed, dan fakta yang tidak ada di sumber atau bertentangan
+diakui belum bisa dipastikan — **jangan mengarang**. Rincian:
+`control/docs/12-agent-ai.md` bagian 9.
 
 > `control/api/_ai-core.js` **harus self-contained** — root Vercel = folder `control/`, jadi
 > file di luar folder itu tidak ikut ter-deploy (import ke `agent/callAI.js` akan 404 di produksi).
@@ -290,32 +333,66 @@ fitur ini **hanya jalan di dev**, bukan produksi.
 
 ## 🤝 Program Mitra (referral & afiliasi) — app `mitra/`
 
-> Spec penuh → **[`docs/ADR-VOUCHER-REFERRAL.md`](./docs/ADR-VOUCHER-REFERRAL.md)**.
-> App terpisah di `mitra/` (Astro, port **13132**, domain `mitra.kasirsolo.com`) —
-> **D1 direvisi 2026-10-25** dari `company/`.
+> App terpisah di `mitra/` (Astro, port **13132**, domain `mitra.kasirsolo.com`).
+> Narasi afiliasi/referral/mitra bersifat **generik** — semua produk/jasa
+> ekosistem Kasir Solo, tanpa menyebut produk spesifik. Penghasilan mitra satu
+> bahasa: **fee rupiah, TANPA poin**.
+>
+> ⚠️ **Status penerapan (2026-12-13):** skema di bawah adalah keputusan pemilik
+> 2026-12-13 dan sudah diterapkan di **kode lokal** repo mitra + draf migrasi
+> `control/docs/referral-tier-bulanan.migration.sql` + draf legal — **belum
+> live**. Server produksi masih menjalankan skema lama (tier kumulatif,
+> cap per pesanan); migrasi belum diterapkan dan legal draf belum berlaku.
+> Jangan klaim skema baru sudah jalan sebelum migrasi + legal disahkan pemilik.
+> Spec lama [`docs/ADR-VOUCHER-REFERRAL.md`](./docs/ADR-VOUCHER-REFERRAL.md)
+> **superseded** untuk urusan tier/poin/payout (lihat penanda di dokumen itu).
 
-| Halaman | Route | Isi |
-|---|---|---|
-| Landing | `/` | Narasi program (teks owner, persis) · 3 keunggulan · "Dua-duanya Menang" · 3 langkah · FAQ akordeon · klarifikasi istilah · section "Portal Mitra" · form daftar |
-| Pendaftaran | `/daftar` | Form + "Habis Daftar, Terus Apa?" |
-| Portal | `/portal` | Dashboard P0: Kode Saya · Poin & Saldo · Riwayat Referral · Klien Saya · Ajukan Pencairan · Riwayat Pencairan |
-| Link referral | `/r/<kode>` | Halaman buat yang DIREKOMENDASIKAN (kode + pilih aplikasi + tombol diskon) |
+### Skema tier mitra (keputusan pemilik 2026-12-13)
 
-**Aturan penting:**
+Tier ditentukan dari **jumlah item terverifikasi dalam satu bulan kalender**,
+bukan kumulatif selamanya dan bukan jumlah pesanan:
 
-1. **"Mitra" = orang yang merekomendasikan**, BUKAN pengguna aplikasi. Di website "Mitra
-   Mesin Kasir" = klien. Dua konteks beda — jangan dibalik (ADR §14.2).
-2. **Akses portal = token via WA** (`/portal?t=<token>`), nggak ada password. Validasi di
-   server lewat RPC `partner_session(p_token)` — bukan di browser.
-3. **Data portal = mock sampai Fase 1.** `src/lib/api.ts` nge-poll RPC; kalau 404 → jatuh
-   ke `src/lib/mock.ts` + badge "Data contoh". Begitu RPC hidup, sumber data **otomatis**
-   berubah tanpa edit markup.
-4. **Poin 1 poin = Rp 1.000.** Siklus payout ikut **status mitra**: punya lisensi = **7 hari**,
-   referral-only = **30 hari** — **berulang**, bukan sekali. Tier poin 50/5 tetap dari referee.
-5. **Pencairan manual** — request dicatat, **owner transfer bank sendiri**. Minimal Rp 50.000.
-6. **Link `/r/<kode>`** butuh rewrite Vercel (`vercel.json` → `/r?code=:code`). Di dev,
-   `src/middleware.ts` meniru perilaku yang sama.
-7. **Narasi = kutipan persis owner.** Kalau owner koreksi aturan → cek ADR dulu, bukan cuma edit teks.
+| Tier | Item terverifikasi sebulan | Fee per item |
+|------|----------------------------|--------------|
+| Bronze | 1–10 item | 8% harga item |
+| Silver | 11–50 item | 10% harga item |
+| Gold | 51+ item | 15% harga item |
+
+1. **Persen tier final bulan itu berlaku ke SEMUA item bulan itu** (mitra yang
+   tembus 51 item di akhir bulan, semua itemnya bulan itu dibayar 15%).
+2. **Tier reset tiap bulan.** Mitra Gold bulan ini bisa turun Bronze bulan
+   depan bila itemnya sedikit.
+3. Item yang belum terverifikasi sampai lewat bulan **ikut bulan verifikasinya
+   selesai**, bukan bulan pesanannya.
+4. **Fee dihitung per item, cap Rp300.000 PER ITEM** (item Rp10 juta fee-nya
+   mentok Rp300.000 di tier mana pun).
+5. **Pencairan mitra maksimal tanggal 7 bulan berikutnya.** Minimum cair
+   Rp100.000; belum sampai minimum digabung bulan berikutnya.
+6. **User biasa** (punya kode referral, bukan mitra terdaftar): **Bronze tetap
+   8%** per item, cap sama, pencairan maksimal **tanggal 14** bulan berikutnya.
+7. **Beli memakai kode sendiri tidak menghasilkan fee.**
+8. **Saldo fee bisa dicairkan tunai ataupun dipakai beli lisensi.**
+9. **Diskon pemakai kode referral = 5% pembelian pertama**, lewat **satu form
+   universal** kode referral/promo/diskon yang sama di semua aplikasi (struktur
+   dan narasi identik, warna mengikuti tema aplikasi). Form sudah terpasang di
+   lokal pada 8 aplikasi (kaki5, rosok, laundry, retail, minimarket, tpa, shop,
+   company) — **validasi server belum terhubung**, harga belum dipotong dari
+   tebakan client; baris diskon hanya tampil dari respons server.
+10. Nama di akun mitra = **nama lengkap orangnya**, bukan nama usaha.
+
+### Rencana masa depan (nanti saja, jangan dikerjakan sekarang)
+
+Program **mitra upgrade**: mitra tidak hanya jualan, tapi juga **maintenance**
+dan **memegang wilayah masing-masing**. Dicatat 2026-12-13; rancangan wilayah,
+tugas maintenance, dan kompensasinya menyusul atas perintah pemilik.
+
+### Skema lama — SUPERSEDED, tidak berlaku lagi
+
+Jangan dipakai sebagai aturan: poin 1 poin = Rp1.000, tier poin 50/5, siklus
+payout 7 hari (punya lisensi) / 30 hari (referral-only), minimum cair
+Rp50.000, tier kumulatif selamanya, cap Rp300.000 per pesanan, dan jadwal cair
+"sesudah masa refund 7 hari". Semua itu digantikan skema di atas per
+2026-12-13 (penerapan server menunggu migrasi + legal, lihat status di atas).
 
 ---
 
@@ -718,6 +795,7 @@ overlay force-update), `CACHE_NAME` (`sw.js`), `?v=` (`index.html` & README).
 
 ```json
 {
+  "git": { "deploymentEnabled": false },
   "name": "kasir-nama-aplikasi",
   "buildCommand": null,
   "outputDirectory": ".",
@@ -736,27 +814,35 @@ overlay force-update), `CACHE_NAME` (`sw.js`), `?v=` (`index.html` & README).
 }
 ```
 
-### Deployment — Alur 2-Mirror (Vercel Git Integration, tanpa GitHub Actions)
+### Deployment — deploy hook per proyek, push tidak memicu deploy (2026-12-13)
 
-> GitHub Actions **tidak dipakai** lagi. Semua `.github/workflows/*` sudah dihapus. Deploy otomatis lewat **Vercel git integration** (auto-detect).
+> **Aturan berlaku sekarang:** push ke GitHub **tidak** memicu deployment apa
+> pun. Deploy hanya jalan saat **deploy hook `manual-main`** proyek itu
+> dipanggil, atas perintah pemilik. Prosedur lama "push → Vercel deploy
+> otomatis" di bawah ini **superseded**; detail lengkap di `DEPLOYMENT.md`.
 
-**Folder kerja TIDAK pernah push langsung ke GitHub.** Setiap app punya **2 proyek Vercel** (dua environment) yang terhubung ke repo GitHub berbeda:
-
-1. **BETA** — mirror `kasol-beta` → push GitHub BETA main → deploy `<app>.vercel.app`. Dijalankan dari folder kerja via `.\push-beta.ps1` (sync worktree, squash 1 commit snapshot, push).
-2. **LIVE** — mirror `kasol` → push GitHub LIVE main → deploy `<app>.kasirsolo.com`. Dijalankan dari mirror beta via `.\push-live.ps1` (fetch beta main, sync, squash, push) — hanya dari beta yang **stabil**.
-3. Ada error di URL beta? → kembali ke folder kerja, perbaiki, rilis beta lagi (langkah 1) sampai stabil, baru rilis live.
-
-Tidak ada secrets CI (`VERCEL_TOKEN`, `VERCEL_ORG_ID`, `VERCEL_PROJECT_ID_*`).
-
-| App | Vercel Project | Root Directory | Build Command |
-|-----|----------------|----------------|---------------|
-| rosok | `kasir-rosok` | `rosok/` | (kosong) |
-| retail | `kasir-retail` | `retail/` | (kosong) |
-| shop | `shop` | `shop/` | (kosong) |
-| kaki5 | `kasir-kaki5` | `kaki5/` | (kosong) |
-| control | `control` | `control/` | `node scripts/build-env-loader.mjs` |
-
-Env var per project (mis. `SUPABASE_URL`, `SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY` untuk admin) diatur di dashboard Vercel / konektor Vercel+Supabase — **tidak di-commit**.
+- Semua root folder proyek Vercel beta + LIVE berisi
+  `"git": { "deploymentEnabled": false }` di `vercel.json` (ter-push
+  `e4daf14` kasol-beta, `eb1b67c` kasol; terbukti commit itu sendiri tidak
+  memicu deployment, dan deploy manual satu proyek tidak menyeret proyek lain).
+- **14 proyek tim mcfury** masing-masing punya hook `manual-main` branch main:
+  9 beta kasol-beta (idebisnisbeta, tpabeta, control-beta, comp-beta,
+  laundrybeta, mitrabeta, masjid-beta, rosok-beta, kaki5beta) + 5 LIVE kasol
+  (control, rosok, tpa, shop, kaki5). Petalbrook tanpa Git, dilewati.
+- Git **tetap terhubung** di semua proyek. Jangan disconnect (hook hilang —
+  terbukti uji disconnect idebisnisbeta 2026-12-13, lalu dipulihkan) dan
+  jangan pakai `github.enabled: false` (juga mematikan hook).
+- Ignored Build Step = **Automatic** di semua proyek. Perintah custom
+  `git diff HEAD^ HEAD --quiet -- ./` pernah dipasang lalu dicabut: terbukti
+  error "Not a git repository" karena `.vercelignore` root membuang `.git`
+  (log redeploy idebisnisbeta 2026-12-13 01:28 WIB). Baris `.git` di
+  `.vercelignore` sudah dibersihkan di kedua repo.
+- URL hook bersifat rahasia: ada di Settings → Git → Deploy Hooks tiap proyek
+  di dashboard Vercel, jangan ditulis ke repo/chat.
+- Alur kerja tetap: lokal dulu (preview terlihat pemilik) → batch → push atas
+  persetujuan pemilik → deploy per proyek via hook atas perintah pemilik.
+  LIVE tetap butuh perintah eksplisit per rilis.
+- GitHub Actions tidak dipakai. Tidak ada secrets CI.
 
 **Wajib per app:** jika app PWA meng-load `dexie.min.js`, file itu harus ter-track git. Root `.gitignore` meng-ignore `*.min.js` sehingga tiap app butuh pengecualian `!<app>/dexie.min.js`; kalau tidak → deploy = `Dexie is not defined` (app mati).
 
@@ -792,8 +878,8 @@ bertahap):**
 - Overlay/pembungkusnya sendiri TIDAK scroll (hindari dua scroll ganda); kontainer
   sheet jadi `display:flex; column` + `overflow:hidden`, body `flex:1; min-height:0;
   overflow-y:auto` dengan `overscroll-behavior:contain`.
-- Pola rujukan: `#sheetSyarat` rosok & kaki5 (2026-12-05). App lain ikuti saat
-  disentuh — jangan tunggu diminta ulang.
+- Pola rujukan: `#sheetNota` rosok (sudah lama), `#sheetSyarat` rosok & kaki5
+  (2026-12-05). App lain ikuti saat disentuh — jangan tunggu diminta ulang.
 - Tab "📜 S & K" di halaman Bantuan rosok DIHAPUS; sheet tetap terbuka dari tautan
   S&K di modal akun.
 
@@ -823,5 +909,5 @@ bertahap):**
 ---
 
 *CONTEXT.md — KASIRSOLO Ecosystem Standards*
-*PT Mesin Kasir Solo — Agustus 2026 · terakhir diperbarui 2026-10-25*
+*PT Mesin Kasir Solo — Agustus 2026 · terakhir diperbarui 2026-12-13*
 *Referensi utama: rosok.zip (single HTML production build)*

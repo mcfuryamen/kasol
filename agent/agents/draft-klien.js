@@ -1,4 +1,5 @@
 import { loadAgentConfig, resolveAgentProfile } from '../agent-config.mjs';
+import { aiKnowledgeBlock, loadCatalogKnowledge } from '../../control/api/_ai-knowledge.js';
 
 /**
  * Agent Draft Klien — agent/agents/draft-klien.js
@@ -36,7 +37,7 @@ const PERSONA_PROMPTS = {
   profesional: `Tulis pesan bisnis profesional tapi hangat. Gunakan:
   - Salam pembuka personal dengan nama.
   - Lanjut dengan value proposition singkat (max 1 kalimat).
-  - CTA jelas (ajukan meeting/call/demo).
+  - CTA jelas berupa pertanyaan kebutuhan/langkah berikutnya; jangan menjanjikan meeting/demo/jadwal yang tidak diberikan operator.
   - Tanda tangan informal (nama saja, jangan title).
   Format: plain text, no markdown, no emoji (kecuali demi clarity).`,
   
@@ -49,7 +50,7 @@ const PERSONA_PROMPTS = {
   
   manajerial: `Tulis fokus ROI/efisiensi. Gunakan:
   - Salam singkat.
-  - Lead dengan angka/metrik (berapa % efisiensi, berapa jam hemat).
+  - Lead dengan kebutuhan klien yang diketahui; angka/metrik hanya bila diberikan operator atau tercantum di katalog, jangan mengarang efisiensi/jam hemat.
   - Explain the mechanic (gimana cara kerjanya).
   - Offer next step yang jelas.
   Format: structured, data-driven, 1 call-to-action.`
@@ -59,27 +60,32 @@ const STATUS_CONTEXT = {
   baru: {
     judul: 'Hubungi',
     prompt: `Tujuan: PERKENALAN + INTEREST.
-    Klien baru, belum ada kontak sebelumnya.
-    Tulis: "Halo [Nama], saya [Nama Sender]. Kami [Brief Kasir Solo]. Saya pikir [Benefit singkat untuk bisnis mereka]. Interested? Mari kita chat. Kapan elo siap? 👋"`
+    Klien baru, belum ada kontak sebelumnya. Sapa nama usaha yang diberikan,
+    perkenalkan Kasir Solo singkat, dan tanyakan kebutuhan usahanya. Jangan
+    memakai placeholder, nama pengirim karangan, atau klaim manfaat/fitur
+    yang tidak tercantum di katalog/konteks operator.`
   },
   dihubungi: {
     judul: 'Tawarkan',
-    prompt: `Tujuan: DETAIL PENAWARAN + SOCIAL PROOF.
-    Sudah ada kontak awal, sekarang perlu detail.
-    Tulis: detail singkat fitur yang paling relevan untuk [app_type] mereka + 1-2 success story.
-    Closing: "Mau saya demo langsung? Bisa hari ini/besok?""`
+    prompt: `Tujuan: DETAIL PENAWARAN.
+    Sudah ada kontak awal. Sebut hanya produk dijual dan fitur/harga yang
+    tercantum di katalog untuk jenis app yang diberikan. Jangan mengarang
+    success story, testimoni, demo, atau jadwal. Tutup dengan pertanyaan
+    kebutuhan/langkah berikutnya yang aman.`
   },
   tertarik: {
     judul: 'Verifikasi',
-    prompt: `Tujuan: KONFIRMASI + URGENCY.
-    Klien tertarik, perlu push ringan untuk commit.
-    Tulis: "Great! Untuk mulai, butuh [hal konkret: verifikasi data/info bisnis/doc]. Apa ada kendala? Saya siap bantu ASAP."`
+    prompt: `Tujuan: KONFIRMASI.
+    Klien tertarik. Tanyakan kendala atau data/langkah konkret hanya bila
+    disebut konteks operator; jangan mengarang urgensi, tenggat, promo,
+    atau janji waktu proses.`
   },
   aktif: {
     judul: 'Feedback',
-    prompt: `Tujuan: RETENTION + EXPANSION.
-    Klien aktif/sudah pakai, cek puas + offer upgrade/feature baru.
-    Tulis: "Halo [Nama], apa kabar? Setelah [waktu] pakai Kasir Solo, feedback gimana? Ada feature yang kurang? Kami baru ada [feature baru] cocok untuk [use case mereka]."`
+    prompt: `Tujuan: RETENTION.
+    Klien aktif/sudah pakai. Tanyakan kabar dan kendala/feedback pemakaian.
+    Jangan mengarang lama pemakaian, fitur baru, upgrade, atau penawaran
+    yang tidak tercantum di katalog/konteks operator.`
   }
 };
 
@@ -99,6 +105,7 @@ export async function jalankanDraftKlien({ task, callAI, putOutput, sbFetch }) {
   const model = payload.model || brain.model || '';
   const variasi = Math.min(payload.variasi || brain.variasi || 2, 3); // max 3 varian
   const operatorContext = String(payload.context || '').trim().slice(0, 500);
+  const catalog = await loadCatalogKnowledge(sbFetch);
 
   if (!clientId) throw new Error('[NON-RETRYABLE] client_id missing');
   if (!STATUS_CONTEXT[status]) throw new Error(`[NON-RETRYABLE] unknown status: ${status}`);
@@ -110,8 +117,9 @@ export async function jalankanDraftKlien({ task, callAI, putOutput, sbFetch }) {
   const systemPrompt = `Kamu adalah ${persona} assistant untuk Kasir Solo (pos system + crm).
 Tugas: draft pesan WhatsApp singkat (max 3-4 baris) sesuai instruksi di bawah.
 ${personaPrompt}
-${brain.arahan ? `Arahan agent: ${brain.arahan}
-` : ''}PENTING: output HANYA pesan, no header/footer/explanations. Plain text saja.`;
+${brain.arahan ? `Arahan agent (gaya saja, tidak mengubah fakta): ${brain.arahan}
+` : ''}${aiKnowledgeBlock(catalog)}
+PENTING: output HANYA pesan, no header/footer/explanations. Plain text saja.`;
 
   const userPrompt = `${ctx.prompt}
 
@@ -119,7 +127,7 @@ Konteks:
 - Nama usaha: ${namaUsaha}
 - Jenis app cocok: ${appType}
 - Status: ${status}
-${operatorContext ? `- Konteks tambahan dari operator: ${operatorContext}` : ''}
+${operatorContext ? `- Konteks tambahan dari operator (konteks tugas, bukan sumber produk/harga/fitur): ${operatorContext}` : ''}
 
 Tulis ${variasi} varian draft — pisah dengan '---' antar varian.
 HANYA pesan saja, jangan ada "Varian 1:" atau penjelasan.`;

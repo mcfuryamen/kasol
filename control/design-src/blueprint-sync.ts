@@ -23,6 +23,25 @@ export function blueprintPublicKey(slug: string): string {
   return `ide_bisnis_cms_${slug.replace(/[^a-z0-9]+/gi, "_").toLowerCase()}`;
 }
 
+/** Pencarian blueprint tab Blueprint & Konten: huruf kecil, aksen
+    dibuang, tanda hubung/garis bawah slug jadi spasi, dan tiap kata
+    pencarian harus ketemu (AND) supaya "hampers natal" menyempit,
+    bukan melebar. Kosong = semua tampil. */
+const normalizeBlueprintSearch = (value: unknown): string =>
+  text(value)
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, " ")
+    .trim();
+
+export function blueprintMatchesSearch(fields: unknown[], query: string): boolean {
+  const tokens = normalizeBlueprintSearch(query).split(" ").filter(Boolean);
+  if (tokens.length === 0) return true;
+  const haystack = ` ${fields.map(normalizeBlueprintSearch).filter(Boolean).join(" ")} `;
+  return tokens.every((token) => haystack.includes(token));
+}
+
 /** URL gambar blueprint dari sumber Supabase. Kanonisnya
     `ide_bisnis_cms_documents.meta.image_url`; entri katalog
     `ide_bisnis_catalog` menyimpan salinan `image_url` + `imageUrl`
@@ -123,6 +142,46 @@ export function withBlueprintStartTime<T extends BlueprintRow>(
     materi; paket aplikasi/template boleh tetap berbayar sebagai
     peningkatan. Nilai negatif/teks bukan angka dianggap kosong
     supaya label akses tidak mengarang harga. */
+
+/** Kartu Pilihan blueprint (keputusan pemilik 2026-12-14):
+    kanonis di `meta.featured` / `meta.featuredOrder` dokumen CMS,
+    salinan persis `featured` / `featuredOrder` di entri katalog
+    jualan yang dibaca web. Sumber pertama yang punya field
+    `featured` menang (meta mengalahkan katalog); tidak ada field
+    di mana pun = bukan pilihan. Urutan hanya berarti bila
+    featured; selain itu null. */
+export type BlueprintFeatured = { featured: boolean; featuredOrder: number | null };
+export function blueprintFeatured(...sources: unknown[]): BlueprintFeatured {
+  for (const source of sources) {
+    const r = row(source);
+    if (!Object.prototype.hasOwnProperty.call(r, "featured")) continue;
+    const featured = r.featured === true;
+    const order = Number(r.featuredOrder);
+    return {
+      featured,
+      featuredOrder: featured && Number.isInteger(order) && order >= 1 ? order : null,
+    };
+  }
+  return { featured: false, featuredOrder: null };
+}
+
+/** Tulis Kartu Pilihan ke entri katalog: pilihan menyimpan
+    featured=true + featuredOrder 1-based, bukan pilihan eksplisit
+    featured=false + featuredOrder=null (kontrak katalog web). */
+export function withBlueprintFeatured<T extends BlueprintRow>(
+  entry: T, featuredOrder: number | null,
+): T {
+  const next = { ...entry } as BlueprintRow;
+  if (featuredOrder !== null && Number.isInteger(featuredOrder) && featuredOrder >= 1) {
+    next.featured = true;
+    next.featuredOrder = featuredOrder;
+  } else {
+    next.featured = false;
+    next.featuredOrder = null;
+  }
+  return next as T;
+}
+
 export function blueprintPackagePrice(pkg: unknown): number | null {
   const raw = row(pkg).price;
   if (raw === null || raw === undefined || text(raw) === "") return null;
