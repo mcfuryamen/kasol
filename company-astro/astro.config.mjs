@@ -15,6 +15,8 @@ export default defineConfig({
     '/akun': 'https://mitra.kasirsolo.com/akun',
     '/daftar': 'https://mitra.kasirsolo.com/akun',
     '/login': 'https://mitra.kasirsolo.com/akun',
+    // Visi & Misi menyatu halaman Profil; alamat lama ke seksinya.
+    '/visi-misi': '/about#visi-misi',
   },
   build: { inlineStylesheets: 'never' },
   vite: {

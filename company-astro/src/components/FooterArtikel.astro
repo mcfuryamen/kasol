@@ -1,0 +1,249 @@
+---
+/**
+ * FooterArtikel — komponen VISUAL kaki detail artikel: bagikan +
+ * komentar bermoderasi. Logic: pasangBagikanArtikel +
+ * pasangKomentarArtikel (logic/artikel.ts); data komentar:
+ * lib/komentar.ts (Supabase artikel_komentar, tampil sesudah
+ * disetujui). Padat high-density, tema terang konsep 1 / gelap
+ * konsep 2, antarmuka Inggris lewat kamus art.*.
+ */
+interface Props {
+  slug: string;
+  title: string;
+  /** URL kanonis artikel untuk dibagikan. */
+  url: string;
+  /** Tautan WhatsApp founder (alternatif menanggapi). */
+  waTanya: string;
+}
+const { slug, title, url, waTanya } = Astro.props;
+const teks = encodeURIComponent(title);
+const tautan = encodeURIComponent(url);
+const kanal = [
+  { label: 'WhatsApp', kelas: 'wa', href: `https://wa.me/?text=${teks}%0A${tautan}` },
+  { label: 'Facebook', kelas: 'fb', href: `https://www.facebook.com/sharer/sharer.php?u=${tautan}` },
+  { label: 'X', kelas: 'x', href: `https://twitter.com/intent/tweet?text=${teks}&url=${tautan}` },
+  { label: 'Telegram', kelas: 'tg', href: `https://t.me/share/url?url=${tautan}&text=${teks}` },
+];
+---
+<div class="ad-footer">
+  {/* ============ BAGIKAN ============ */}
+  <section class="ad-bagikan" data-art-bagikan data-art-url={url} data-art-judul={title} aria-label="Bagikan artikel" data-i18n-aria="art.bagikanAria">
+    <div class="ad-bagikan-copy">
+      <span class="ad-footer-kicker" data-i18n="art.bagikanKicker">Bagikan</span>
+      <b data-i18n="art.bagikanTitle">Artikel ini ngebantu? Bagikan ke sesama pelaku usaha.</b>
+    </div>
+    <div class="ad-bagikan-aksi">
+      {kanal.map((k) => (
+        <a class={`ad-share ad-share-${k.kelas}`} href={k.href} target="_blank" rel="noopener">
+          <span class="ad-share-dot" aria-hidden="true"></span>{k.label}
+        </a>
+      ))}
+      <button type="button" class="ad-share ad-share-salin" data-art-salin>
+        <svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M10 13a5 5 0 0 0 7.54.54l3-3a5 5 0 0 0-7.07-7.07l-1.72 1.71"/><path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71"/></svg>
+        <span data-art-salin-label data-i18n="art.salinTautan">Salin tautan</span>
+      </button>
+      <button type="button" class="ad-share ad-share-bawaan" data-art-bagikan-bawaan hidden>
+        <svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="m8.59 13.51 6.83 3.98M15.41 6.51l-6.82 3.98"/></svg>
+        <span data-i18n="art.bagikanLainnya">Lainnya</span>
+      </button>
+    </div>
+  </section>
+
+  {/* ============ KOMENTAR ============ */}
+  <section class="ad-komentar" data-art-komentar data-art-slug={slug} aria-label="Komentar artikel" data-i18n-aria="art.komentarAria">
+    <div class="ad-komentar-head">
+      <div>
+        <span class="ad-footer-kicker" data-i18n="art.komentarKicker">Komentar</span>
+        <h2>
+          <span data-i18n="art.komentarTitle">Kata pembaca</span>
+          <span class="ad-komentar-hitung" data-komen-hitung aria-live="polite">0</span>
+        </h2>
+      </div>
+      <a class="ad-komentar-wa" href={waTanya} target="_blank" rel="noopener">
+        <span data-i18n="art.komentarWa">Tanggapi via WhatsApp</span> <span aria-hidden="true">→</span>
+      </a>
+    </div>
+    <div class="ad-komentar-grid">
+      <form class="komen-form" data-komen-form novalidate>
+        <label class="komen-field">
+          <span data-i18n="art.komentarNama">Nama</span>
+          <input
+            type="text"
+            data-komen-nama
+            maxlength="60"
+            autocomplete="name"
+            placeholder="Nama kamu"
+            data-i18n-ph="art.komentarNamaPh"
+          />
+        </label>
+        <label class="komen-field">
+          <span data-i18n="art.komentarIsi">Komentar</span>
+          <textarea
+            data-komen-isi
+            maxlength="1000"
+            rows="4"
+            placeholder="Tulis tanggapan atau pertanyaanmu soal artikel ini…"
+            data-i18n-ph="art.komentarIsiPh"
+          ></textarea>
+        </label>
+        {/* Jebakan bot: manusia tidak melihat/mengisinya. */}
+        <input type="text" data-komen-jebakan tabindex="-1" autocomplete="off" aria-hidden="true" class="komen-jebakan" />
+        <p class="komen-status" data-komen-status aria-live="polite" hidden></p>
+        <button type="submit" class="btn btn-primary komen-kirim" data-komen-kirim>
+          <span data-i18n="art.komentarKirim">Kirim komentar</span><span class="shine"></span>
+        </button>
+        <small class="komen-catatan" data-i18n="art.komentarCatatan">
+          Komentar tayang sesudah disetujui, biar tetap nyaman dibaca semua orang.
+        </small>
+      </form>
+      <div class="komen-daftar" data-komen-daftar></div>
+    </div>
+  </section>
+</div>
+
+<style>
+  .ad-footer { margin-top: clamp(30px, 4vw, 44px); display: flex; flex-direction: column; gap: 14px; }
+  .ad-footer-kicker {
+    color: var(--orange); font-size: 11.5px; font-weight: 800;
+    letter-spacing: 0.04em; text-transform: uppercase; line-height: 1.4;
+  }
+  html[data-theme="dark"] .ad-footer-kicker { color: #fdba74; }
+
+  /* Bagikan: bar oranye menyatu, tombol pill putih. */
+  .ad-bagikan {
+    display: flex; align-items: center; justify-content: space-between;
+    gap: 16px 22px; flex-wrap: wrap; color: #fff;
+    background: linear-gradient(120deg, #c2410c, #7c2d12);
+    border-radius: 20px; padding: clamp(18px, 3vw, 26px);
+    box-shadow: 0 18px 44px rgba(154, 52, 18, .28);
+  }
+  html[data-theme="dark"] .ad-bagikan {
+    background: linear-gradient(120deg, #d94a02, #7c2d12);
+    box-shadow: 0 18px 44px rgba(0, 0, 0, .45);
+  }
+  .ad-bagikan .ad-footer-kicker { color: #ffd9bd; }
+  .ad-bagikan-copy { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+  .ad-bagikan-copy b { font-size: clamp(17px, 2.4vw, 21px); line-height: 1.3; color: #fff; }
+  .ad-bagikan-aksi { display: flex; flex-wrap: wrap; gap: 9px; }
+  .ad-share {
+    display: inline-flex; align-items: center; gap: 8px;
+    height: 42px; padding: 0 16px; border: none; border-radius: 999px;
+    background: #fff; color: #9a3412; text-decoration: none; cursor: pointer;
+    font: inherit; font-size: 13.5px; font-weight: 800; line-height: 1.3;
+    transition: transform .2s ease, background .2s ease;
+  }
+  .ad-share:hover { transform: translateY(-1px); background: #fff3e4; }
+  .ad-share:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
+  .ad-share[hidden] { display: none; }
+  .ad-share-dot { width: 9px; height: 9px; border-radius: 999px; flex: 0 0 auto; }
+  .ad-share-wa .ad-share-dot { background: #25d366; }
+  .ad-share-fb .ad-share-dot { background: #1877f2; }
+  .ad-share-x .ad-share-dot { background: #14171a; }
+  .ad-share-tg .ad-share-dot { background: #229ed9; }
+  .ad-share-salin.tersalin { background: #dcfce7; color: #166534; }
+
+  /* Komentar: kartu putih, form kiri + daftar kanan. */
+  .ad-komentar {
+    background: var(--card); border-radius: 20px;
+    padding: clamp(20px, 3.2vw, 30px);
+    box-shadow: 0 14px 36px rgba(154, 52, 18, .12);
+  }
+  html[data-theme="dark"] .ad-komentar { box-shadow: 0 14px 36px rgba(0, 0, 0, .4); }
+  .ad-komentar-head {
+    display: flex; align-items: flex-end; justify-content: space-between;
+    gap: 14px; flex-wrap: wrap; margin-bottom: 18px;
+  }
+  .ad-komentar-head h2 {
+    display: flex; align-items: center; gap: 10px;
+    margin-top: 4px; font-size: clamp(22px, 3vw, 30px); line-height: 1.2; color: var(--heading);
+  }
+  .ad-komentar-hitung {
+    background: var(--dim); color: var(--orange);
+    font-size: 13px; font-weight: 800; line-height: 1.4;
+    padding: 2px 11px; border-radius: 999px;
+  }
+  html[data-theme="dark"] .ad-komentar-hitung { background: #2a1a0c; color: #fdba74; }
+  .ad-komentar-wa { color: var(--orange); font-weight: 800; font-size: 13.5px; text-decoration: none; white-space: nowrap; }
+  .ad-komentar-wa:hover { text-decoration: underline; }
+  .ad-komentar-grid {
+    display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
+    gap: clamp(18px, 3vw, 32px); align-items: start;
+  }
+
+  .komen-form { display: flex; flex-direction: column; gap: 13px; min-width: 0; }
+  .komen-field { display: flex; flex-direction: column; gap: 6px; }
+  .komen-field > span { font-size: 13px; font-weight: 800; line-height: 1.4; color: var(--heading); }
+  .komen-field input,
+  .komen-field textarea {
+    width: 100%; box-sizing: border-box; border: 1.5px solid var(--line);
+    border-radius: 13px; background: var(--bg); color: var(--text);
+    font: inherit; font-size: 14.5px; line-height: 1.5; padding: 11px 14px;
+    outline: none; transition: border-color .2s ease, box-shadow .2s ease;
+  }
+  .komen-field textarea { resize: vertical; min-height: 104px; }
+  .komen-field input:focus,
+  .komen-field textarea:focus {
+    border-color: var(--orange);
+    box-shadow: 0 0 0 3px rgba(194, 65, 12, .18);
+  }
+  .komen-field input:disabled,
+  .komen-field textarea:disabled { opacity: .55; cursor: not-allowed; }
+  .komen-field input::placeholder,
+  .komen-field textarea::placeholder { color: var(--text-3); }
+  .komen-jebakan { position: absolute; left: -9999px; width: 1px; height: 1px; opacity: 0; }
+  .komen-status { font-size: 13.5px; font-weight: 600; line-height: 1.5; color: var(--text-2); }
+  .komen-status[hidden] { display: none; }
+  .komen-status-sukses { color: #15803d; }
+  html[data-theme="dark"] .komen-status-sukses { color: #4ade80; }
+  .komen-status-gagal { color: #b91c1c; }
+  html[data-theme="dark"] .komen-status-gagal { color: #f87171; }
+  .komen-kirim {
+    height: 48px; padding: 0 24px; border-radius: 999px; align-self: flex-start;
+    text-transform: none; letter-spacing: 0; font-size: 14.5px;
+  }
+  .komen-kirim:disabled { opacity: .55; cursor: not-allowed; }
+  .komen-catatan { color: var(--text-3); font-size: 12.5px; line-height: 1.5; }
+
+  /* Daftar komentar dirender logic: gaya :global. */
+  :global(.komen-daftar) { display: flex; flex-direction: column; min-width: 0; }
+  :global(.komen-kosong) {
+    background: var(--dim); border-radius: 14px; padding: 16px 18px;
+    color: var(--text-2); font-size: 14px; line-height: 1.55;
+  }
+  :global(html[data-theme="dark"] .komen-kosong) { background: #2a1a0c; }
+  :global(.komen-item) {
+    display: flex; gap: 12px; padding: 14px 2px;
+    border-bottom: 1px solid var(--line);
+  }
+  :global(.komen-item:first-child) { padding-top: 2px; }
+  :global(.komen-item:last-child) { border-bottom: none; padding-bottom: 2px; }
+  :global(.komen-avatar) {
+    flex: 0 0 auto; display: grid; place-items: center;
+    width: 40px; height: 40px; border-radius: 999px;
+    background: linear-gradient(135deg, #c2410c, #9a3412); color: #fff;
+    font-size: 16px; font-weight: 800; line-height: 1;
+  }
+  :global(html[data-theme="dark"] .komen-avatar) {
+    background: linear-gradient(135deg, #d94a02, #9a3412);
+  }
+  :global(.komen-badan) { min-width: 0; }
+  :global(.komen-kepala) {
+    display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 9px;
+    line-height: 1.4;
+  }
+  :global(.komen-kepala b) { color: var(--heading); font-size: 14.5px; }
+  :global(.komen-kepala time) { color: var(--text-3); font-size: 12.5px; font-weight: 600; }
+  :global(.komen-isi) {
+    margin-top: 4px; color: var(--text); font-size: 14.5px; line-height: 1.55;
+    white-space: pre-line; overflow-wrap: anywhere;
+  }
+
+  @media (max-width: 860px) {
+    .ad-komentar-grid { grid-template-columns: 1fr; }
+    .komen-kirim { align-self: stretch; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .ad-share { transition: none; }
+    .ad-share:hover { transform: none; }
+  }
+</style>

@@ -1,10 +1,11 @@
 ---
 import Base from '../layouts/Base.astro';
+import VisiMisi from '../components/VisiMisi.astro';
 import { about, site, ownerPhoto } from '../data/portfolio';
 
-const title = 'Tentang Kami — Sejarah PT Mesin Kasir Solo | KASIRSOLO';
+const title = 'Profil & Visi Misi — Sejarah PT Mesin Kasir Solo | KASIRSOLO';
 const description =
-  'Bukan vendor biasa. Cerita Amin Maghfuri: sales jalanan 2015, 500+ outlet 2019, kiamat digital 2022, comeback 2025 — lahirlah Kasir Solo Ecosystem.';
+  'Bukan vendor biasa. Cerita Amin Maghfuri: sales jalanan 2015, 500+ outlet 2019, kiamat digital 2022, comeback 2025 — lahirlah Kasir Solo Ecosystem, lengkap dengan visi, misi harian, dan DNA timnya.';
 
 const breadcrumb = {
   '@context': 'https://schema.org',
@@ -131,6 +132,9 @@ const mapsEmbed = (address: typeof site.address.legal): string => {
     </div>
   </section>
 
+  {/* ============ VISI & MISI poin ringkas (menyatu Profil; /visi-misi redirect ke #visi-misi) ============ */}
+  <VisiMisi />
+
   {/* ============ MARKAS + KONTAK (satu modul menyatu) ============ */}
   <section class="office-merge" id="markas">
     <div class="office-band">
@@ -153,11 +157,11 @@ const mapsEmbed = (address: typeof site.address.legal): string => {
       <div class="contact-panel">
         <div class="maps-grid">
           <figure class="map-card">
-            <figcaption><strong>Markas Legal</strong><span>{site.address.legal.street}, {site.address.legal.city}</span></figcaption>
+            <figcaption><strong data-i18n="about.markasLegal">Markas Legal</strong><span>{site.address.legal.street}, {site.address.legal.city}</span></figcaption>
             <iframe title="Peta Markas Legal" loading="lazy" src={mapsEmbed(site.address.legal)}></iframe>
           </figure>
           <figure class="map-card">
-            <figcaption><strong>Markas Operasional</strong><span>{site.address.operational.street}, {site.address.operational.city}</span></figcaption>
+            <figcaption><strong data-i18n="about.markasOperasional">Markas Operasional</strong><span>{site.address.operational.street}, {site.address.operational.city}</span></figcaption>
             <iframe title="Peta Markas Operasional" loading="lazy" src={mapsEmbed(site.address.operational)}></iframe>
           </figure>
         </div>

@@ -61,7 +61,7 @@ const productLd = {
   ...(produk.url ? { url: produk.url } : {}),
 };
 ---
-<Base title={title} description={description}>
+<Base title={title} description={description} ogImage={produk.imageUrl}>
   <script type="application/ld+json" set:html={JSON.stringify(breadcrumb)} />
   <script type="application/ld+json" set:html={JSON.stringify(productLd)} />
 

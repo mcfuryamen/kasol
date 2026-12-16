@@ -10,12 +10,11 @@ export const GET: APIRoute = ({ site }) => {
   const urls = [
     { path: '/', priority: '1.0', freq: 'weekly' },
     { path: '/about', priority: '0.8', freq: 'monthly' },
-    { path: '/visi-misi', priority: '0.7', freq: 'monthly' },
     { path: '/rekrutmen', priority: '0.7', freq: 'monthly' },
     { path: '/hardware', priority: '0.9', freq: 'weekly' },
     { path: '/portfolio', priority: '0.9', freq: 'weekly' },
     { path: PATH_ARTIKEL, priority: '0.8', freq: 'weekly' },
-    ...artikel.map((a) => ({ path: pathArtikel(a), priority: '0.7', freq: 'monthly' as const })),
+    ...artikel.map((a) => ({ path: pathArtikel(a), priority: '0.7', freq: 'monthly' as const, lastmod: a.dateModified || a.date })),
     { path: PATH_COMPANY_PROFILE, priority: '0.9', freq: 'weekly' },
     { path: PATH_OPTIMASI_SEO, priority: '0.9', freq: 'weekly' },
     ...cities.map((c) => ({ path: `/kota/${c.slug}`, priority: '0.8', freq: 'monthly' as const })),
@@ -28,7 +27,7 @@ ${urls
     .map(
       (u) => `  <url>
     <loc>${new URL(u.path, base)}</loc>
-    <changefreq>${u.freq}</changefreq>
+${'lastmod' in u && u.lastmod ? `    <lastmod>${u.lastmod}</lastmod>\n` : ''}    <changefreq>${u.freq}</changefreq>
     <priority>${u.priority}</priority>
   </url>`
     )

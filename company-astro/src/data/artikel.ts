@@ -30,6 +30,12 @@ export interface Artikel {
   author: string;
   /** ISO date (YYYY-MM-DD) atau kosong bila database tidak mengisi. */
   date: string;
+  /** Tanggal diperbarui (YYYY-MM-DD) dari database; kosong bila tidak ada. */
+  dateModified: string;
+  /** Alt foto utama dari database; fallback judul artikel. */
+  imageAlt: string;
+  /** Jumlah kata isi (JSON-LD wordCount). */
+  kata: number;
   tags: string[];
   blok: BlokArtikel[];
   /** Perkiraan menit baca dari isi database (0 bila isi kosong). */

@@ -3,23 +3,57 @@
  * /artikel — lapisan VISUAL saja (atomic: data/visual/logic terpisah).
  * Data: site_content.artikel dari Supabase lewat data/portfolio.ts
  * (belum ada key-nya: kosong jujur, tanpa artikel karangan).
- * Logic kategori/filter/tanggal: logic/artikel.ts.
- * Kartu: components/KartuArtikel.astro (foto 16:9).
- * Padat high-density: hero ringkas + chip filter kategori custom +
- * grid kartu 3 kolom tanpa outline berbayangan + CTA menyatu.
+ * Logic kategori/filter/pencarian/tanggal: logic/artikel.ts.
+ * Kartu: components/KartuArtikel.astro (foto 16:9, terbaru unggulan).
+ * Hero Konsep 1 Editorial Split persis sampel pemilik: breadcrumb,
+ * badge pill, judul sangat besar tiga baris (baris ketiga serif
+ * italic oranye bergaris lengkung), dua tombol, tiga statistik data
+ * asli, foto pilar besar ke tepi kanan bertepi kiri melengkung arch,
+ * kartu pilar putih melayang menimpa foto, tiga kartu artikel
+ * terbaru kecil di bawah foto, baris kategori teks di bawah hero.
+ * Strip cari + chip kategori di bawah hero (di luar komposisi),
+ * grid kartu 3 kolom tanpa outline berbayangan, paginasi maks 12
+ * artikel per halaman (components/PaginasiArtikel.astro), CTA oranye menyatu.
  * Tema terang konsep 1 / gelap konsep 2 mengikuti token global;
  * teks antarmuka Inggris lewat kamus art.* (isi artikel bahasa
  * aslinya dari database).
  */
 import Base from '../layouts/Base.astro';
 import KartuArtikel from '../components/KartuArtikel.astro';
+import PaginasiArtikel from '../components/PaginasiArtikel.astro';
 import { site, artikel, artikelEditorial } from '../data/portfolio';
-import { kategoriArtikel } from '../logic/artikel';
+import {
+  artikelPilar,
+  artikelTerbaruSelainPilar,
+  badgeHeroArtikel,
+  formatTanggalArtikel,
+  formatTanggalSingkat,
+  kategoriArtikel,
+  pathArtikel,
+  pecahJudulHeroArtikel,
+  potongMeta,
+  totalMenitBaca,
+} from '../logic/artikel';
 
 const ed = artikelEditorial;
 const title = 'Wawasan & Artikel | PT Mesin Kasir Solo';
-const description = ed.heroSub;
+const description = potongMeta(ed.heroSub);
 const kategori = kategoriArtikel(artikel);
+const pilar = artikelPilar(artikel);
+const terbaru = artikel[0];
+const kartuKecil = artikelTerbaruSelainPilar(artikel, 3);
+const [judulBaris1, judulBaris2, judulBaris3] = pecahJudulHeroArtikel(ed.heroTitle);
+const totalMenit = totalMenitBaca(artikel);
+// Foto artikel dari database bisa mati di host-nya (Unsplash 404):
+// hero jangan kosong — gambar gagal muat jatuh ke foto artikel lain
+// dari dataset yang sama (perbaikan permanen tetap di Control).
+const fotoCadanganHero =
+  artikel.find((a) => a.image && a.image !== pilar?.image)?.image ?? '';
+// Dipakai shell ruang lewat data-fallback sesudah transport gagal
+// (onerror langsung akan kepicu duluan sebelum transport selesai).
+const dataFallback = fotoCadanganHero || undefined;
+const pilarTanggalId = pilar ? formatTanggalArtikel(pilar.date, 'id') : '';
+const pilarTanggalEn = pilar ? formatTanggalArtikel(pilar.date, 'en') : '';
 const breadcrumb = {
   '@context': 'https://schema.org',
   '@type': 'BreadcrumbList',
@@ -28,52 +62,210 @@ const breadcrumb = {
     { '@type': 'ListItem', position: 2, name: 'Artikel', item: new URL('/artikel', Astro.site).toString() },
   ],
 };
-const daftarJsonLd = artikel.length
-  ? {
-      '@context': 'https://schema.org',
-      '@type': 'ItemList',
-      name: 'Artikel Wawasan PT Mesin Kasir Solo',
-      itemListElement: artikel.map((a, i) => ({
-        '@type': 'ListItem',
-        position: i + 1,
-        item: {
-          '@type': 'Article',
+const urlDaftar = new URL('/artikel', Astro.site).toString();
+const daftarJsonLd = {
+  '@context': 'https://schema.org',
+  '@type': 'Blog',
+  '@id': `${urlDaftar}#blog`,
+  name: 'Wawasan PT Mesin Kasir Solo',
+  description,
+  url: urlDaftar,
+  inLanguage: 'id-ID',
+  publisher: { '@type': 'Organization', name: site.legalName, url: `${Astro.site}` },
+  ...(artikel.length
+    ? {
+        blogPost: artikel.map((a) => ({
+          '@type': 'BlogPosting',
           headline: a.title,
-          url: new URL(`/artikel/${a.slug}`, Astro.site).toString(),
+          url: new URL(pathArtikel(a), Astro.site).toString(),
+          ...(a.excerpt ? { description: potongMeta(a.excerpt) } : {}),
+          ...(a.imageBesar ? { image: a.imageBesar } : {}),
           ...(a.date ? { datePublished: a.date } : {}),
-        },
-      })),
-    }
-  : null;
+          ...(a.dateModified ? { dateModified: a.dateModified } : {}),
+          ...(a.author ? { author: { '@type': 'Person', name: a.author } } : {}),
+          ...(a.category ? { articleSection: a.category } : {}),
+        })),
+      }
+    : {}),
+};
 ---
-<Base title={title} description={description}>
+<Base
+  title={title}
+  description={description}
+  keywords={[...new Set(['artikel UMKM', 'wawasan usaha', 'mesin kasir', ...kategori.map((k) => k.label)])].join(', ')}
+>
   <script type="application/ld+json" set:html={JSON.stringify(breadcrumb)} />
-  {daftarJsonLd && <script type="application/ld+json" set:html={JSON.stringify(daftarJsonLd)} />}
+  <script type="application/ld+json" set:html={JSON.stringify(daftarJsonLd)} />
 
-  {/* ============ HERO PADAT ============ */}
+  {/* ============ HERO KONSEP 1 EDITORIAL SPLIT ============ */}
   <section class="art-hero">
-    <div class="hero-bg" aria-hidden="true">
-      <div class="orb-1"></div>
-      <div class="grid-lines"></div>
-    </div>
-    <div class="container">
+    <div class="art-hero-grid">
       <div class="art-hero-copy">
-        <span class="hero-badge anim-fade" data-i18n="art.badge">{ed.heroBadge}</span>
-        <h1 class="anim-fade anim-d1" data-i18n="art.heroTitle">{ed.heroTitle}</h1>
+        <nav class="art-crumb anim-fade" aria-label="Breadcrumb">
+          <span class="art-crumb-dot" aria-hidden="true"></span>
+          <a href="/" data-i18n="art.crumbBeranda">Beranda</a>
+          <span aria-hidden="true">/</span>
+          <span aria-current="page" data-i18n="art.crumbArtikel">Artikel</span>
+        </nav>
+        <span class="art-badge anim-fade" data-i18n="art.badge">{badgeHeroArtikel(ed.heroBadge)}</span>
+        <h1 class="anim-fade anim-d1">
+          <span class="art-judul-baris" data-i18n="art.heroBaris1">{judulBaris1}</span>
+          {judulBaris2 && <span class="art-judul-baris" data-i18n="art.heroBaris2">{judulBaris2}</span>}
+          {judulBaris3 && (
+            <span class="art-judul-aksen">
+              <span data-i18n="art.heroBaris3">{judulBaris3}</span>
+              <svg class="art-judul-garis" viewBox="0 0 300 14" preserveAspectRatio="none" aria-hidden="true"><path d="M3 11 C 80 3, 210 2, 297 7" fill="none" stroke="currentColor" stroke-width="5" stroke-linecap="round"/></svg>
+            </span>
+          )}
+        </h1>
         <p class="art-hero-sub anim-fade anim-d2" data-i18n="art.heroSub">{ed.heroSub}</p>
+        <div class="art-hero-cta anim-fade anim-d2">
+          <a class="art-btn-utama" href="#daftar-artikel">
+            <span data-i18n="art.jelajahi">Jelajahi Semua Artikel</span>
+            <svg xmlns="http://www.w3.org/2000/svg" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
+          </a>
+          {terbaru && (
+            <a class="art-btn-outline" href={pathArtikel(terbaru)}>
+              <svg xmlns="http://www.w3.org/2000/svg" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="m10 8.5 5 3.5-5 3.5z" fill="currentColor" stroke="none"/></svg>
+              <span data-i18n="art.artikelTerbaru">Artikel Terbaru</span>
+            </a>
+          )}
+        </div>
         {artikel.length > 0 && (
-          <p class="art-hero-jumlah anim-fade anim-d3">
-            <b>{artikel.length}</b> <span data-i18n="art.jumlah">artikel tayang</span>
-            {kategori.length > 0 && <> · <b>{kategori.length}</b> <span data-i18n="art.jumlahKategori">kategori</span></>}
-          </p>
+          <div class="art-stat anim-fade anim-d3">
+            <span class="art-stat-item">
+              <svg xmlns="http://www.w3.org/2000/svg" width="27" height="27" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
+              <span class="art-stat-teks"><b>{artikel.length}</b><small data-i18n="art.statArtikel">Artikel tayang</small></span>
+            </span>
+            <span class="art-stat-item">
+              <svg xmlns="http://www.w3.org/2000/svg" width="27" height="27" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m12 2 9 4.9-9 4.9-9-4.9z"/><path d="m3 11.9 9 4.9 9-4.9"/><path d="m3 16.9 9 4.9 9-4.9"/></svg>
+              <span class="art-stat-teks"><b>{kategori.length}</b><small data-i18n="art.statKategori">Kategori bahasan</small></span>
+            </span>
+            <span class="art-stat-item">
+              <svg xmlns="http://www.w3.org/2000/svg" width="27" height="27" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3.5 2"/></svg>
+              <span class="art-stat-teks"><b>{totalMenit} <span data-i18n="art.menitKata">menit</span></b><small data-i18n="art.statMenit">Total bacaan</small></span>
+            </span>
+          </div>
         )}
       </div>
+
+      {pilar && (
+        <div class="art-hero-visual anim-fade anim-d2">
+          <span class="art-pilar-foto">
+            {(pilar.imageBesar ?? pilar.image) ? (
+              <img src={pilar.imageBesar ?? pilar.image} alt={pilar.imageAlt} width="1200" height="800" fetchpriority="high" data-fallback={dataFallback} />
+            ) : (
+              <span class="art-pilar-kosong" aria-hidden="true">
+                <svg xmlns="http://www.w3.org/2000/svg" width="44" height="44" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
+              </span>
+            )}
+          </span>
+          <a class="art-pilar-kartu" href={pathArtikel(pilar)}>
+            <span class="art-pilar-label" data-i18n="art.pilar">Artikel pilar</span>
+            <b class="art-pilar-judul">{pilar.title}</b>
+            {pilar.menitBaca > 0 && (
+              <span class="art-pilar-baca">
+                <span data-i18n="art.bacaKata">Baca</span> {pilar.menitBaca} <span data-i18n="art.menitKata">menit</span>
+                <svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
+              </span>
+            )}
+            {(pilar.category || pilarTanggalId) && (
+              <span class="art-pilar-meta">
+                <span class="art-pilar-dot" aria-hidden="true"></span>
+                {pilar.category && <span>{pilar.category}</span>}
+                {pilar.category && pilarTanggalId && <span aria-hidden="true">·</span>}
+                {pilarTanggalId && (
+                  <time datetime={pilar.date} data-tanggal-id={pilarTanggalId} data-tanggal-en={pilarTanggalEn}>{pilarTanggalId}</time>
+                )}
+              </span>
+            )}
+          </a>
+        </div>
+      )}
+
+      {kategori.length > 0 && (
+        <div class="art-kat-baris anim-fade anim-d3" role="group" aria-label="Filter kategori artikel" data-i18n-aria="art.filterAria">
+          <button type="button" class="art-kat-teks aktif" data-art-filter="" data-art-filter-scroll aria-pressed="true">
+            <span data-i18n="art.filterAll">Semua</span>
+          </button>
+          {kategori.map((k) => (
+            <>
+              <span class="art-kat-pemisah" aria-hidden="true">•</span>
+              <button type="button" class="art-kat-teks" data-art-filter={k.label} data-art-filter-scroll aria-pressed="false">
+                <span>{k.label}</span>
+              </button>
+            </>
+          ))}
+        </div>
+      )}
+
+      {kartuKecil.length > 0 && (
+        <div class="art-kecil-baris anim-fade anim-d3">
+          {kartuKecil.map((a) => {
+            const tglId = formatTanggalSingkat(a.date, 'id');
+            const tglEn = formatTanggalSingkat(a.date, 'en');
+            return (
+              <a class="art-kecil" href={pathArtikel(a)}>
+                <span class="art-kecil-thumb">
+                  {a.image ? (
+                    <img src={a.image} alt={a.imageAlt} loading="lazy" width="800" height="500" data-fallback={dataFallback} />
+                  ) : (
+                    <span class="art-kecil-kosong" aria-hidden="true">
+                      <svg xmlns="http://www.w3.org/2000/svg" width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
+                    </span>
+                  )}
+                </span>
+                {a.category && <span class="art-kecil-kat">{a.category}</span>}
+                <b class="art-kecil-judul">{a.title}</b>
+                {(tglId || a.menitBaca > 0) && (
+                  <span class="art-kecil-meta">
+                    {tglId && <time datetime={a.date} data-tanggal-id={tglId} data-tanggal-en={tglEn}>{tglId}</time>}
+                    {tglId && a.menitBaca > 0 && <span aria-hidden="true">•</span>}
+                    {a.menitBaca > 0 && <span>{a.menitBaca} <span data-i18n="art.menitSingkat">mnt</span></span>}
+                  </span>
+                )}
+              </a>
+            );
+          })}
+        </div>
+      )}
     </div>
   </section>
 
   {/* ============ DAFTAR ARTIKEL ============ */}
-  <section class="block dense art-section">
+  <section class="block dense art-section" id="daftar-artikel">
     <div class="container">
+    {artikel.length > 0 && (
+      <div class="art-strip anim-fade anim-d3">
+        <div class="art-toolbar">
+          {kategori.length > 1 ? (
+            <div class="art-filter" role="group" aria-label="Filter kategori artikel" data-i18n-aria="art.filterAria">
+              <button type="button" class="art-chip aktif" data-art-filter="" aria-pressed="true">
+                <span data-i18n="art.filterAll">Semua</span><b>{artikel.length}</b>
+              </button>
+              {kategori.map((k) => (
+                <button type="button" class="art-chip" data-art-filter={k.label} aria-pressed="false">
+                  <span>{k.label}</span><b>{k.jumlah}</b>
+                </button>
+              ))}
+            </div>
+          ) : <span></span>}
+          <label class="art-search">
+            <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg>
+            <input
+              type="search"
+              data-art-search
+              placeholder="Cari artikel…"
+              data-i18n-ph="art.cariPh"
+              data-i18n-aria="art.cariAria"
+              aria-label="Cari artikel"
+              autocomplete="off"
+            />
+          </label>
+        </div>
+      </div>
+    )}
+
       {artikel.length === 0 ? (
         <div class="art-kosong">
           <span class="art-kosong-ic" aria-hidden="true">
@@ -88,20 +280,22 @@ const daftarJsonLd = artikel.length
         </div>
       ) : (
         <>
-          {kategori.length > 1 && (
-            <div class="art-filter" role="group" aria-label="Filter kategori artikel" data-i18n-aria="art.filterAria">
-              <button type="button" class="art-chip aktif" data-art-filter="" aria-pressed="true">
-                <span data-i18n="art.filterAll">Semua</span><b>{artikel.length}</b>
-              </button>
-              {kategori.map((k) => (
-                <button type="button" class="art-chip" data-art-filter={k.label} aria-pressed="false">
-                  <span>{k.label}</span><b>{k.jumlah}</b>
-                </button>
-              ))}
-            </div>
-          )}
+          <p class="art-count" data-art-count aria-live="polite"></p>
           <div class="art-grid">
-            {artikel.map((a) => <KartuArtikel artikel={a} />)}
+            {artikel.map((a, i) => <KartuArtikel artikel={a} unggulan={i === 0 && artikel.length >= 3} />)}
+          </div>
+          <PaginasiArtikel total={artikel.length} />
+          <div class="art-kosong art-kosong-hasil" data-art-kosong-hasil hidden>
+            <span class="art-kosong-ic" aria-hidden="true">
+              <svg xmlns="http://www.w3.org/2000/svg" width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3M8.5 11h5"/></svg>
+            </span>
+            <h2 data-i18n="art.hasilKosongTitle">Tidak ada artikel yang cocok.</h2>
+            <p data-i18n="art.hasilKosongDesc">Coba kata lain, atau tampilkan semua artikel lagi.</p>
+            <div class="art-kosong-cta">
+              <button type="button" class="btn btn-primary art-btn" data-art-reset>
+                <span data-i18n="art.resetFilter">Tampilkan semua artikel</span><span class="shine"></span>
+              </button>
+            </div>
           </div>
         </>
       )}
@@ -116,7 +310,7 @@ const daftarJsonLd = artikel.length
           <h2 data-i18n="art.ctaTitle">{ed.ctaTitle}</h2>
           <p data-i18n="art.ctaSub">{ed.ctaSub}</p>
         </div>
-        <a href={`https://wa.me/${site.whatsapp}?text=${encodeURIComponent('Halo founder, saya mau tanya soal mesin kasir.')}`} target="_blank" rel="noopener" class="btn btn-primary art-btn art-cta-btn"><span data-i18n="art.ctaButton">{ed.ctaButton}</span><span class="shine"></span></a>
+        <a href={`https://wa.me/${site.whatsapp}?text=${encodeURIComponent('Halo founder, saya mau tanya soal mesin kasir.')}`} target="_blank" rel="noopener" class="btn art-btn art-cta-btn"><span data-i18n="art.ctaButton">{ed.ctaButton}</span></a>
       </div>
     </div>
   </section>
@@ -129,25 +323,255 @@ const daftarJsonLd = artikel.length
 </script>
 
 <style>
+  /* ===== Hero Konsep 1 Editorial Split (persis sampel) =====
+     Kiri copy di lebar container, kanan foto pilar besar sampai
+     tepi viewport bertepi kiri melengkung arch, kartu pilar putih
+     melayang menimpa sudut kiri-bawah foto, tiga kartu kecil di
+     bawah foto, baris kategori teks di bawah kiri. */
   .art-hero { position: relative; overflow: hidden; isolation: isolate; }
+  .art-hero::before {
+    content: ''; position: absolute; z-index: -1;
+    width: 560px; height: 560px; border-radius: 50%;
+    left: -190px; top: -160px;
+    background: radial-gradient(circle, rgba(255, 190, 140, .34), rgba(255, 190, 140, 0) 68%);
+  }
+  html[data-theme="dark"] .art-hero::before {
+    background: radial-gradient(circle, rgba(217, 74, 2, .16), rgba(217, 74, 2, 0) 68%);
+  }
+  .art-hero::after {
+    content: ''; position: absolute; z-index: -1;
+    width: 150px; height: 90px; left: 26px; bottom: 120px;
+    background-image: radial-gradient(rgba(194, 65, 12, .28) 1.6px, transparent 1.7px);
+    background-size: 15px 15px;
+  }
+  html[data-theme="dark"] .art-hero::after {
+    background-image: radial-gradient(rgba(217, 74, 2, .35) 1.6px, transparent 1.7px);
+  }
+  .art-hero-grid {
+    display: grid;
+    grid-template-columns: minmax(0, .92fr) minmax(0, 1.08fr);
+    grid-template-areas: 'copy visual' 'kat kecil';
+    column-gap: clamp(28px, 4vw, 64px);
+    row-gap: clamp(20px, 2.6vw, 34px);
+    padding-left: max(18px, calc((100vw - 1240px) / 2 + 18px));
+    padding-top: calc(var(--header-h) + clamp(18px, 2.4vw, 34px));
+    padding-bottom: clamp(22px, 3vw, 38px);
+  }
   .art-hero-copy {
+    grid-area: copy; align-self: center;
     display: flex; flex-direction: column; align-items: flex-start;
-    max-width: 760px; min-width: 0;
-    padding-top: calc(var(--header-h) + clamp(22px, 3.5vw, 40px));
+    min-width: 0; padding: 18px 0 8px;
   }
-  .art-hero-copy .hero-badge { margin-bottom: 16px; }
+  .art-crumb {
+    display: flex; align-items: center; gap: 8px;
+    font-size: 12.5px; font-weight: 600; line-height: 1.4; color: var(--text-3);
+    margin-bottom: 20px;
+  }
+  .art-crumb a { color: var(--text-3); text-decoration: none; }
+  .art-crumb a:hover { color: var(--orange); }
+  .art-crumb [aria-current] { color: var(--text-2); font-weight: 700; }
+  .art-crumb-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--orange); }
+  .art-badge {
+    display: inline-flex; align-items: center; gap: 9px;
+    padding: 8px 18px; border-radius: 999px;
+    border: 1.5px solid var(--orange); background: transparent;
+    color: var(--orange); font-size: 12.5px; font-weight: 800;
+    letter-spacing: .14em; text-transform: uppercase; line-height: 1.4;
+    margin-bottom: 26px; white-space: nowrap;
+  }
+  .art-badge::before {
+    content: ''; width: 8px; height: 8px; border-radius: 50%; background: var(--orange);
+  }
   .art-hero-copy h1 {
-    font-size: clamp(32px, 4.4vw, 50px); font-weight: 700; line-height: 1.12;
-    letter-spacing: -.02em; color: var(--heading);
+    font-size: clamp(46px, 6.1vw, 82px); font-weight: 800; line-height: 1.06;
+    letter-spacing: -.022em; color: var(--heading);
   }
-  .art-hero-sub { margin-top: 14px; color: var(--text-2); font-size: 15.5px; line-height: 1.55; }
-  .art-hero-jumlah { margin-top: 16px; color: var(--text-2); font-size: 13.5px; line-height: 1.5; }
-  .art-hero-jumlah b { color: var(--orange); font-weight: 800; }
+  .art-judul-baris { display: block; }
+  .art-judul-aksen {
+    display: block; position: relative; width: fit-content;
+    font-family: 'Playfair Display', Georgia, 'Times New Roman', serif;
+    font-style: italic; font-weight: 700; letter-spacing: -.01em;
+    color: var(--orange); padding-bottom: 14px;
+  }
+  .art-judul-garis {
+    position: absolute; left: 2px; bottom: 0; width: 100%; height: 12px;
+    color: var(--orange);
+  }
+  .art-hero-sub {
+    margin-top: 20px; max-width: 500px;
+    color: var(--text-2); font-size: 16px; line-height: 1.55;
+  }
+  .art-hero-cta { display: flex; flex-wrap: wrap; gap: 14px; margin-top: 30px; }
+  .art-btn-utama, .art-btn-outline {
+    display: inline-flex; align-items: center; gap: 10px;
+    height: 54px; padding: 0 28px; border-radius: 999px;
+    font-size: 15px; font-weight: 700; line-height: 1.3; text-decoration: none;
+    transition: transform .2s ease, background .2s ease, color .2s ease, box-shadow .2s ease;
+  }
+  .art-btn-utama {
+    background: var(--orange); color: #fff;
+    box-shadow: 0 14px 30px rgba(194, 65, 12, .32);
+  }
+  .art-btn-utama:hover { transform: translateY(-2px); box-shadow: 0 18px 36px rgba(194, 65, 12, .38); }
+  .art-btn-outline {
+    border: 1.5px solid var(--line-2); color: var(--heading); background: transparent;
+  }
+  .art-btn-outline svg { color: var(--orange); }
+  .art-btn-outline:hover { border-color: var(--orange); color: var(--orange); transform: translateY(-2px); }
+  .art-btn-utama:focus-visible, .art-btn-outline:focus-visible {
+    outline: 3px solid var(--orange); outline-offset: 3px;
+  }
+  .art-stat {
+    display: flex; align-items: stretch; margin-top: 40px; max-width: 100%;
+  }
+  .art-stat-item {
+    display: flex; align-items: center; gap: 12px; padding: 2px 22px;
+  }
+  .art-stat-item:first-child { padding-left: 0; }
+  .art-stat-item + .art-stat-item { border-left: 1px solid var(--line-2); }
+  .art-stat-item > svg { color: var(--orange); flex: 0 0 auto; }
+  .art-stat-teks { display: flex; flex-direction: column; gap: 1px; }
+  .art-stat-teks b {
+    font-size: 16px; font-weight: 800; line-height: 1.25; color: var(--heading);
+    white-space: nowrap;
+  }
+  .art-stat-teks small {
+    font-size: 12.5px; font-weight: 600; line-height: 1.35; color: var(--text-2);
+    white-space: nowrap;
+  }
+
+  .art-hero-visual { grid-area: visual; position: relative; min-width: 0; }
+  .art-pilar-foto {
+    display: block; overflow: hidden; background: var(--dim);
+    height: clamp(440px, 45vw, 610px);
+    border-top-left-radius: clamp(170px, 21vw, 300px) clamp(260px, 30vw, 430px);
+  }
+  .art-pilar-foto img {
+    width: 100%; height: 100%; object-fit: cover; display: block;
+  }
+  .art-pilar-kosong {
+    display: grid; place-items: center; width: 100%; height: 100%;
+    color: var(--orange);
+    background: linear-gradient(135deg, var(--dim), #fff3e4);
+  }
+  html[data-theme="dark"] .art-pilar-kosong {
+    background: linear-gradient(135deg, #2a1a0c, var(--dark)); color: #fdba74;
+  }
+  .art-pilar-kartu {
+    position: absolute; left: clamp(-84px, -5vw, -40px); bottom: 40px;
+    width: min(350px, calc(100% - 32px));
+    display: flex; flex-direction: column; align-items: flex-start; gap: 8px;
+    background: var(--card); border-radius: 16px; padding: 20px 22px;
+    text-decoration: none; color: inherit;
+    box-shadow: 0 24px 54px rgba(120, 53, 15, .24);
+    transition: transform .25s ease, box-shadow .25s ease;
+  }
+  html[data-theme="dark"] .art-pilar-kartu { box-shadow: 0 24px 54px rgba(0, 0, 0, .55); }
+  .art-pilar-kartu:hover { transform: translateY(-3px); }
+  .art-pilar-kartu:focus-visible { outline: 3px solid var(--orange); outline-offset: 3px; }
+  .art-pilar-label {
+    font-size: 11.5px; font-weight: 800; letter-spacing: .12em;
+    text-transform: uppercase; line-height: 1.4; color: var(--orange);
+    background: var(--dim); padding: 4px 12px; border-radius: 999px;
+  }
+  .art-pilar-judul {
+    font-size: 17.5px; font-weight: 800; line-height: 1.35; color: var(--heading);
+    display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden;
+  }
+  .art-pilar-baca {
+    display: inline-flex; align-items: center; gap: 7px;
+    color: var(--orange); font-size: 14px; font-weight: 800; line-height: 1.4;
+  }
+  .art-pilar-baca svg { transition: transform .25s ease; }
+  .art-pilar-kartu:hover .art-pilar-baca svg { transform: translateX(3px); }
+  .art-pilar-meta {
+    display: flex; align-items: center; flex-wrap: wrap; gap: 8px;
+    width: 100%; margin-top: 4px; padding-top: 13px;
+    border-top: 1px solid var(--line);
+    color: var(--text-2); font-size: 12.5px; font-weight: 600; line-height: 1.45;
+  }
+  .art-pilar-dot { width: 26px; height: 26px; border-radius: 50%; background: var(--dim); flex: 0 0 auto; }
+
+  .art-kat-baris {
+    grid-area: kat; align-self: end;
+    display: flex; align-items: center; flex-wrap: wrap; gap: 10px;
+    padding-bottom: 6px;
+  }
+  .art-kat-teks {
+    border: none; background: none; cursor: pointer; padding: 4px 2px;
+    font: inherit; font-size: 13.5px; font-weight: 600; line-height: 1.4;
+    color: var(--text-2);
+  }
+  .art-kat-teks:hover { color: var(--orange); }
+  .art-kat-teks.aktif { color: var(--orange); font-weight: 800; }
+  .art-kat-teks:focus-visible { outline: 3px solid var(--orange); outline-offset: 2px; border-radius: 6px; }
+  .art-kat-pemisah { color: var(--text-3); font-size: 12px; }
+
+  .art-kecil-baris {
+    grid-area: kecil;
+    display: grid; grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: clamp(14px, 1.8vw, 24px);
+    padding-right: max(18px, calc((100vw - 1240px) / 2 + 18px));
+  }
+  .art-kecil {
+    display: flex; flex-direction: column; align-items: flex-start; gap: 5px;
+    min-width: 0; text-decoration: none; color: inherit;
+  }
+  .art-kecil:focus-visible { outline: 3px solid var(--orange); outline-offset: 3px; border-radius: 12px; }
+  .art-kecil-thumb {
+    display: block; width: 100%; overflow: hidden; border-radius: 12px;
+    background: var(--dark); margin-bottom: 7px;
+  }
+  .art-kecil-thumb img {
+    width: 100%; height: auto; aspect-ratio: 16 / 10; object-fit: cover; display: block;
+    transition: transform .4s ease;
+  }
+  .art-kecil:hover .art-kecil-thumb img { transform: scale(1.04); }
+  .art-kecil-kosong {
+    display: grid; place-items: center; aspect-ratio: 16 / 10;
+    background: linear-gradient(135deg, var(--dim), #fff3e4); color: var(--orange);
+  }
+  html[data-theme="dark"] .art-kecil-kosong {
+    background: linear-gradient(135deg, #2a1a0c, var(--dark)); color: #fdba74;
+  }
+  .art-kecil-kat {
+    font-size: 12px; font-weight: 800; letter-spacing: .06em;
+    text-transform: uppercase; line-height: 1.4; color: var(--orange);
+  }
+  .art-kecil-judul {
+    font-size: 15px; font-weight: 700; line-height: 1.4; color: var(--heading);
+    display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+  }
+  .art-kecil-meta {
+    display: flex; align-items: center; gap: 7px;
+    color: var(--text-3); font-size: 12.5px; font-weight: 600; line-height: 1.45;
+  }
   .art-btn { height: 50px; padding: 0 26px; border-radius: 999px; text-transform: none; letter-spacing: 0; font-size: 14.5px; }
+
+  /* Strip cari + kategori di bawah split hero. */
+  .art-strip {
+    margin: 2px 0 20px;
+    background: var(--card); border-radius: 20px;
+    padding: 14px 16px;
+    box-shadow: 0 14px 38px rgba(154, 52, 18, .12);
+  }
+  html[data-theme="dark"] .art-strip { box-shadow: 0 14px 38px rgba(0, 0, 0, .42); }
+  .art-strip .art-toolbar { margin-bottom: 0; }
+  .art-strip .art-chip, .art-strip .art-search {
+    background: var(--dark); box-shadow: none;
+  }
+  .art-strip .art-chip b { background: var(--card); }
+  .art-strip .art-chip.aktif { background: linear-gradient(135deg, #c2410c, #9a3412); }
+  html[data-theme="dark"] .art-strip .art-chip.aktif { background: linear-gradient(135deg, #d94a02, #9a3412); }
+  .art-strip .art-chip.aktif b { background: rgba(255, 255, 255, .22); }
 
   .art-section { padding-bottom: clamp(24px, 3.2vw, 38px); }
   .art-last { padding-bottom: 0; }
-  .art-filter { display: flex; flex-wrap: wrap; gap: 9px; margin-bottom: 22px; }
+  .art-toolbar {
+    display: flex; align-items: center; justify-content: space-between;
+    gap: 14px; flex-wrap: wrap; margin-bottom: 10px;
+  }
+  .art-filter { display: flex; flex-wrap: wrap; gap: 9px; }
   .art-chip {
     display: inline-flex; align-items: center; gap: 8px;
     height: 40px; padding: 0 16px; border-radius: 999px; cursor: pointer;
@@ -163,9 +587,27 @@ const daftarJsonLd = artikel.length
     padding: 1px 8px; border-radius: 999px;
   }
   .art-chip:hover { transform: translateY(-1px); }
+  .art-chip:focus-visible { outline: 3px solid var(--orange); outline-offset: 2px; }
   .art-chip.aktif { background: linear-gradient(135deg, #c2410c, #9a3412); color: #fff; }
   html[data-theme="dark"] .art-chip.aktif { background: linear-gradient(135deg, #d94a02, #9a3412); }
   .art-chip.aktif b { background: rgba(255, 255, 255, .22); color: #fff; }
+
+  .art-search {
+    display: inline-flex; align-items: center; gap: 9px;
+    height: 44px; padding: 0 16px; border-radius: 999px;
+    background: var(--card); color: var(--text-2);
+    box-shadow: 0 8px 22px rgba(154, 52, 18, .1);
+    flex: 0 1 300px; min-width: 220px;
+  }
+  html[data-theme="dark"] .art-search { box-shadow: 0 8px 22px rgba(0, 0, 0, .35); }
+  .art-search:focus-within { outline: 3px solid var(--orange); outline-offset: 2px; }
+  .art-search input {
+    border: none; background: transparent; outline: none; width: 100%;
+    font: inherit; font-size: 14px; color: var(--text); line-height: 1.4;
+  }
+  .art-search input::placeholder { color: var(--text-3); }
+  .art-count { color: var(--text-2); font-size: 13px; font-weight: 600; line-height: 1.5; margin-bottom: 14px; }
+  .art-count:empty { margin-bottom: 0; }
 
   .art-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; }
 
@@ -176,6 +618,8 @@ const daftarJsonLd = artikel.length
     box-shadow: 0 12px 34px rgba(154, 52, 18, .12);
   }
   html[data-theme="dark"] .art-kosong { box-shadow: 0 14px 36px rgba(0, 0, 0, .4); }
+  .art-kosong[hidden] { display: none; }
+  .art-kosong-hasil { margin-top: 14px; }
   .art-kosong-ic {
     display: grid; place-items: center; width: 58px; height: 58px;
     border-radius: 16px; color: var(--orange);
@@ -192,26 +636,68 @@ const daftarJsonLd = artikel.length
 
   .art-cta {
     display: flex; align-items: center; justify-content: space-between;
-    gap: 20px; flex-wrap: wrap;
-    background: linear-gradient(120deg, var(--dim), var(--dark));
-    border: 1px solid var(--line); border-radius: 20px;
-    padding: clamp(22px, 3.5vw, 36px);
+    gap: 20px; flex-wrap: wrap; color: #fff;
+    background: linear-gradient(120deg, #c2410c, #7c2d12);
+    border-radius: 20px; padding: clamp(22px, 3.5vw, 36px);
+    box-shadow: 0 18px 44px rgba(154, 52, 18, .28);
   }
-  html[data-theme="dark"] .art-cta { background: linear-gradient(120deg, #2a1a0c, var(--card)); }
-  .art-cta h2 { font-size: clamp(24px, 3.4vw, 36px); line-height: 1.2; color: var(--heading); }
-  .art-cta p { margin-top: 9px; color: var(--text-2); font-size: 15px; line-height: 1.55; max-width: 560px; }
-  .art-cta-btn { flex: 0 0 auto; }
+  html[data-theme="dark"] .art-cta {
+    background: linear-gradient(120deg, #d94a02, #7c2d12);
+    box-shadow: 0 18px 44px rgba(0, 0, 0, .45);
+  }
+  .art-cta h2 { font-size: clamp(24px, 3.4vw, 36px); line-height: 1.2; color: #fff; }
+  .art-cta p { margin-top: 9px; color: #ffe3cc; font-size: 15px; line-height: 1.55; max-width: 560px; }
+  .art-cta-btn { flex: 0 0 auto; background: #fff; color: #9a3412; font-weight: 800; }
+  .art-cta-btn:hover { background: #fff3e4; }
 
   @media (max-width: 1023px) {
     .art-grid { grid-template-columns: repeat(2, 1fr); }
+    /* Tablet/HP: susun vertikal urutan sampel — copy, foto besar
+       melengkung + kartu pilar melayang, kartu kecil, kategori. */
+    .art-hero-grid {
+      grid-template-columns: minmax(0, 1fr);
+      grid-template-areas: 'copy' 'visual' 'kecil' 'kat';
+      padding-left: 0; row-gap: 26px;
+    }
+    .art-hero-copy, .art-kat-baris { padding-left: 18px; padding-right: 18px; }
+    .art-hero-copy { padding-top: 6px; }
+    .art-hero-copy h1 { font-size: clamp(44px, 11vw, 64px); }
+    .art-pilar-foto {
+      height: clamp(340px, 62vw, 480px);
+      border-top-left-radius: clamp(120px, 34vw, 220px) clamp(180px, 48vw, 320px);
+    }
+    .art-pilar-kartu { left: 18px; bottom: 22px; }
+    .art-kecil-baris {
+      display: flex; overflow-x: auto; padding: 2px 18px 8px;
+      scroll-snap-type: x mandatory; scrollbar-width: none;
+    }
+    .art-kecil-baris::-webkit-scrollbar { display: none; }
+    .art-kecil { flex: 0 0 min(72vw, 300px); scroll-snap-align: start; }
+    .art-hero::after { display: none; }
+  }
+  @media (max-width: 860px) {
+    /* HP: pencarian strip naik ke atas chip kategori. */
+    .art-strip .art-search { order: -1; flex: 1 1 100%; }
   }
   @media (max-width: 560px) {
     .art-grid { grid-template-columns: 1fr; }
+    .art-search { flex: 1 1 100%; }
     .art-kosong-cta .art-btn, .art-cta-btn { flex: 1 1 auto; }
+    .art-hero-cta { width: 100%; }
+    .art-btn-utama, .art-btn-outline { flex: 1 1 100%; justify-content: center; }
+    .art-stat { width: 100%; }
+    .art-stat-item { flex: 1 1 0; padding: 2px 12px; gap: 9px; }
+    .art-stat-item:first-child { padding-left: 0; }
+    .art-stat-item > svg { width: 23px; height: 23px; }
+    .art-stat-teks b { font-size: 14.5px; }
+    .art-stat-teks small { font-size: 11.5px; white-space: normal; }
+    .art-pilar-kartu { width: calc(100% - 36px); padding: 18px; }
   }
   @media (prefers-reduced-motion: reduce) {
     .art-hero .anim-fade { animation: none; opacity: 1; }
-    .art-chip { transition: none; }
-    .art-chip:hover { transform: none; }
+    .art-chip, .art-kecil-thumb img, .art-pilar-kartu,
+    .art-btn-utama, .art-btn-outline { transition: none; }
+    .art-chip:hover, .art-pilar-kartu:hover,
+    .art-btn-utama:hover, .art-btn-outline:hover { transform: none; }
   }
 </style>

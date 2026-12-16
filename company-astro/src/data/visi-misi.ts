@@ -1,11 +1,12 @@
 /**
- * visi-misi.ts — lapisan DATA halaman /visi-misi.
+ * visi-misi.ts — lapisan DATA seksi Visi & Misi di halaman Profil.
  *
  * Sumber kebenaran: Supabase `site_content` key `visiMisi` (dikelola
  * Control), dibaca + divalidasi di portfolio.ts. Isi di bawah ini hanya
  * cadangan editorial bila key itu belum ada / bentuknya tidak valid —
  * pola yang sama dengan about/services. Visual ada di
- * pages/visi-misi.astro; tidak ada logic klien di halaman ini.
+ * components/VisiMisi.astro (dirender /about#visi-misi); tidak ada
+ * logic klien di komponen itu.
  *
  * Bentuk yang diterima dari Supabase (semua field opsional, yang kosong
  * jatuh ke cadangan per field):

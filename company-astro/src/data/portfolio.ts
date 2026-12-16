@@ -60,6 +60,20 @@ const linksValue = settingMap.app_links ?? null;
 /** Foto owner dari Pengaturan Profil Control (settings.owner_photo / biz_info). */
 export const logoUrl: string | null =
   urlAman(settingMap.biz_logo?.url) || urlAman(settingMap.biz_info?.logoUrl) || urlAman(settingMap.biz_info?.logo) || null;
+/** Varian ukuran logo Kasol dari database (favicon/apple-touch/
+ *  manifest/OG): transformasi Cloudinary diganti lebarnya, URL
+ *  lain dipakai apa adanya. Logo kosong: null (fallback ikon
+ *  lokal hasil turunan logo yang sama di public/). */
+export const logoVarian = (lebar: number): string | null => {
+  if (!logoUrl) return null;
+  if (/^https:\/\/res\.cloudinary\.com\/khljyz4o\/image\/upload\//.test(logoUrl)) {
+    return logoUrl.replace(
+      /\/image\/upload\/(f_auto,q_auto,w_\d+\/)?/,
+      `/image/upload/f_auto,q_auto,w_${lebar}/`,
+    );
+  }
+  return logoUrl;
+};
 export const ownerPhoto: string | null =
   urlAman(settingMap.owner_photo?.url) || urlAman(settingMap.biz_info?.ownerPhotoUrl) || null;
 if (linksValue && typeof linksValue === 'object') for (const [k,v] of Object.entries(linksValue)) { const u = urlAman(v); if (u) appLinks[k] = u; }
@@ -387,15 +401,19 @@ export const artikel: Artikel[] = artMentah
     );
     const gambar = urlAman(a.image ?? a.cover ?? a.foto ?? a.thumbnail);
     const tanggalMentah = teksIsi(a.date ?? a.publishedAt ?? a.published_at ?? a.tanggal);
+    const diperbaruiMentah = teksIsi(a.updatedAt ?? a.updated_at ?? a.dateModified ?? a.diperbarui);
     return {
       slug,
       title,
       excerpt: teksIsi(a.excerpt ?? a.desc ?? a.description ?? a.ringkasan),
       category: teksIsi(a.category ?? a.kategori ?? a.tag),
       image: gambar ? varianFoto(gambar, 900) : null,
-      imageBesar: gambar ? varianFoto(gambar, 1200) : null,
+      imageBesar: gambar ? varianFoto(gambar, 1600) : null,
       author: teksIsi(a.author ?? a.penulis),
       date: /^\d{4}-\d{2}-\d{2}/.test(tanggalMentah) ? tanggalMentah.slice(0, 10) : '',
+      dateModified: /^\d{4}-\d{2}-\d{2}/.test(diperbaruiMentah) ? diperbaruiMentah.slice(0, 10) : '',
+      imageAlt: teksIsi(a.imageAlt ?? a.alt ?? a.fotoAlt) || title,
+      kata,
       tags: daftarTeks(a.tags),
       blok,
       menitBaca: kata ? Math.max(1, Math.round(kata / 180)) : 0,

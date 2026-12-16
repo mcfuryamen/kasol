@@ -171,11 +171,11 @@ import { PATH_OPTIMASI_SEO } from '../logic/layanan-jasa-digital';
         <a class="etalase-link" href="/artikel"><span data-i18n="art.homeSemua">Semua artikel</span> →</a>
       </div>
       {artikel.length > 0 ? (
-        <div class="grid grid-3 snap-wrap">
+        <div class="grid grid-3 snap-wrap wawasan-grid">
           {artikel.slice(0, 3).map((a) => <KartuArtikel artikel={a} />)}
         </div>
       ) : (
-      <div class="grid grid-3 snap-wrap">
+      <div class="grid grid-3 snap-wrap wawasan-grid">
         <article class="card dense-card jasa-card wawasan-card">
           {hardware[0] && <img class="wawasan-thumb" src={hardware[0].image} alt="Mesin kasir" loading="lazy" width="640" height="360" />}
           <span class="type">Panduan</span>
