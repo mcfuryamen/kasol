@@ -85,11 +85,11 @@ export const hardware: HardwareItem[] = [
     id: 1,
     name: 'MKS Fighter V1',
     price: 3500000,
-    image: 'https://images.unsplash.com/photo-1563013544-824ae1b704d3?auto=format&fit=crop&q=80&w=400',
+    image: 'https://res.cloudinary.com/khljyz4o/image/upload/f_auto,q_auto,w_400/company/portofolio/batik-solo-modern-surakarta.webp',
     gallery: [
-      'https://images.unsplash.com/photo-1563013544-824ae1b704d3?auto=format&fit=crop&q=80&w=800',
-      'https://images.unsplash.com/photo-1585792180666-f7347c490ee2?auto=format&fit=crop&q=80&w=800',
-      'https://images.unsplash.com/photo-1551288049-bebda4e38f71?auto=format&fit=crop&q=80&w=800',
+      'https://res.cloudinary.com/khljyz4o/image/upload/f_auto,q_auto,w_800/company/portofolio/batik-solo-modern-surakarta.webp',
+      'https://res.cloudinary.com/khljyz4o/image/upload/f_auto,q_auto,w_800/company/hardware/mks-fighter-v1-galeri-2.webp',
+      'https://res.cloudinary.com/khljyz4o/image/upload/f_auto,q_auto,w_800/company/hardware/mks-fighter-v1-galeri-3.webp',
     ],
     desc: 'Paket Kasir Android lengkap + Printer Thermal 58mm. Siap tempur untuk warung & cafe.',
     review:
@@ -105,10 +105,10 @@ export const hardware: HardwareItem[] = [
     id: 2,
     name: 'Thermal Savage 80mm',
     price: 1250000,
-    image: 'https://images.unsplash.com/photo-1612815154858-60aa4c59eaa6?auto=format&fit=crop&q=80&w=400',
+    image: 'https://res.cloudinary.com/khljyz4o/image/upload/f_auto,q_auto,w_400/company/hardware/thermal-savage-80mm.webp',
     gallery: [
-      'https://images.unsplash.com/photo-1612815154858-60aa4c59eaa6?auto=format&fit=crop&q=80&w=800',
-      'https://images.unsplash.com/photo-1529236183275-4fdcf2bc987e?auto=format&fit=crop&q=80&w=800',
+      'https://res.cloudinary.com/khljyz4o/image/upload/f_auto,q_auto,w_800/company/hardware/thermal-savage-80mm.webp',
+      'https://res.cloudinary.com/khljyz4o/image/upload/f_auto,q_auto,w_800/company/hardware/thermal-savage-80mm-galeri-2.webp',
     ],
     desc: 'Printer dapur heavy duty. Auto cutter. Koneksi LAN + USB. Anti macet saat rush hour.',
     review:
@@ -124,10 +124,10 @@ export const hardware: HardwareItem[] = [
     id: 3,
     name: 'Scanner Laser Gun',
     price: 450000,
-    image: 'https://images.unsplash.com/photo-1591488320449-011701bb6704?auto=format&fit=crop&q=80&w=400',
+    image: 'https://res.cloudinary.com/khljyz4o/image/upload/f_auto,q_auto,w_400/company/hardware/scanner-laser-gun.webp',
     gallery: [
-      'https://images.unsplash.com/photo-1591488320449-011701bb6704?auto=format&fit=crop&q=80&w=800',
-      'https://images.unsplash.com/photo-1586528116311-ad8dd3c8310d?auto=format&fit=crop&q=80&w=800',
+      'https://res.cloudinary.com/khljyz4o/image/upload/f_auto,q_auto,w_800/company/hardware/scanner-laser-gun.webp',
+      'https://res.cloudinary.com/khljyz4o/image/upload/f_auto,q_auto,w_800/company/portofolio/logistik-maju-bersama-semarang.webp',
     ],
     desc: 'Barcode scanner 1D/2D. Baca barcode lecek? Bisa. Respon milidetik.',
     review:
@@ -142,10 +142,10 @@ export const hardware: HardwareItem[] = [
     id: 4,
     name: 'MKS Pro Tablet',
     price: 2800000,
-    image: 'https://images.unsplash.com/photo-1544244015-0df4b3ffc6b0?auto=format&fit=crop&q=80&w=400',
+    image: 'https://res.cloudinary.com/khljyz4o/image/upload/f_auto,q_auto,w_400/company/hardware/mks-pro-tablet.webp',
     gallery: [
-      'https://images.unsplash.com/photo-1544244015-0df4b3ffc6b0?auto=format&fit=crop&q=80&w=800',
-      'https://images.unsplash.com/photo-1585790050230-5dd28404ccb9?auto=format&fit=crop&q=80&w=800',
+      'https://res.cloudinary.com/khljyz4o/image/upload/f_auto,q_auto,w_800/company/hardware/mks-pro-tablet.webp',
+      'https://res.cloudinary.com/khljyz4o/image/upload/f_auto,q_auto,w_800/company/hardware/mks-pro-tablet-galeri-2.webp',
     ],
     desc: 'Tablet khusus POS. Baterai badak 8000mAh. Layar IPS jernih. Sudah include stand metal.',
     review:
@@ -160,10 +160,10 @@ export const hardware: HardwareItem[] = [
     id: 5,
     name: 'PC All-in-One Commander',
     price: 8500000,
-    image: 'https://images.unsplash.com/photo-1527443224154-c4a3942d3acf?auto=format&fit=crop&q=80&w=400',
+    image: 'https://res.cloudinary.com/khljyz4o/image/upload/f_auto,q_auto,w_400/company/hardware/pc-all-in-one-commander.webp',
     gallery: [
-      'https://images.unsplash.com/photo-1527443224154-c4a3942d3acf?auto=format&fit=crop&q=80&w=800',
-      'https://images.unsplash.com/photo-1587831990711-23ca6441447b?auto=format&fit=crop&q=80&w=800',
+      'https://res.cloudinary.com/khljyz4o/image/upload/f_auto,q_auto,w_800/company/hardware/pc-all-in-one-commander.webp',
+      'https://res.cloudinary.com/khljyz4o/image/upload/f_auto,q_auto,w_800/company/hardware/pc-all-in-one-commander-galeri-2.webp',
     ],
     desc: 'PC Touchscreen Industrial Grade. Core i5, RAM 8GB, SSD 256GB. Tahan nyala 24 jam nonstop.',
     review:
@@ -179,9 +179,9 @@ export const hardware: HardwareItem[] = [
     id: 6,
     name: 'Cash Drawer Baja',
     price: 650000,
-    image: 'https://images.unsplash.com/photo-1556742111-a301076d9d18?auto=format&fit=crop&q=80&w=400',
+    image: 'https://res.cloudinary.com/khljyz4o/image/upload/f_auto,q_auto,w_400/company/hardware/cash-drawer-baja.webp',
     gallery: [
-      'https://images.unsplash.com/photo-1556742111-a301076d9d18?auto=format&fit=crop&q=80&w=800',
+      'https://res.cloudinary.com/khljyz4o/image/upload/f_auto,q_auto,w_800/company/hardware/cash-drawer-baja.webp',
     ],
     desc: 'Laci uang full metal. Koneksi RJ11 ke printer. Penjepit uang besi, bukan plastik murahan.',
     review:
@@ -288,7 +288,7 @@ const RAW_PROJECTS: Omit<Project, 'slug'>[] = [
     category: 'PHYSICAL',
     tag: 'Hardware & Instalasi',
     desc: 'Penyusunan struktur kategori produk yang sistematis dan optimalisasi manajemen database, plus training operasional kasir sampai tim toko mandiri.',
-    image: 'https://images.unsplash.com/photo-1556742044-3c52d6e88c62?q=80&w=800&auto=format&fit=crop',
+    image: 'https://res.cloudinary.com/khljyz4o/image/upload/f_auto,q_auto,w_800/company/portofolio/fauzan-net-sragen.webp',
     value: 'Rp 12.000.000',
     duration: '3 Hari',
   },
@@ -299,7 +299,7 @@ const RAW_PROJECTS: Omit<Project, 'slug'>[] = [
     category: 'PHYSICAL',
     tag: 'Hardware & Instalasi',
     desc: 'Tantangan: menghadirkan area kasir yang selaras estetika interior kedai. Solusinya mesin kasir touchscreen Android yang ramping dan senyap.',
-    image: 'https://images.unsplash.com/photo-1509042239860-f550ce710b93?q=80&w=800&auto=format&fit=crop',
+    image: 'https://res.cloudinary.com/khljyz4o/image/upload/f_auto,q_auto,w_800/company/portofolio/short-coffee-surakarta.webp',
   },
   {
     title: 'Instalasi & Training Mesin Kasir Komputer — Orinawa',
@@ -308,7 +308,7 @@ const RAW_PROJECTS: Omit<Project, 'slug'>[] = [
     category: 'PHYSICAL',
     tag: 'Hardware & Instalasi',
     desc: 'Volume transaksi harian tinggi menuntut mesin kasir komputer full-setup: scanner cepat, printer kasir, dan alur kasir yang dipangkas langkahnya.',
-    image: 'https://images.unsplash.com/photo-1441986300917-64674bd600d8?q=80&w=800&auto=format&fit=crop',
+    image: 'https://res.cloudinary.com/khljyz4o/image/upload/f_auto,q_auto,w_800/company/portofolio/orinawa-btc-solo.webp',
   },
   {
     title: 'Cafe POS System Dual Screen — Kopi Kenangan Mantan',
@@ -317,7 +317,7 @@ const RAW_PROJECTS: Omit<Project, 'slug'>[] = [
     category: 'PHYSICAL',
     tag: 'Hardware & Instalasi',
     desc: 'Instalasi sistem Point of Sales dual screen: kasir depan menerima pesanan, dapur menerima antrian real-time. Tidak ada nota yang tercecer.',
-    image: 'https://images.unsplash.com/photo-1554118811-1e0d58224f24?q=80&w=800&auto=format&fit=crop',
+    image: 'https://res.cloudinary.com/khljyz4o/image/upload/f_auto,q_auto,w_800/company/portofolio/kopi-kenangan-mantan-wonogiri.webp',
   },
   {
     title: 'Retail Management System — Toko Kelontong Berkah',
@@ -326,7 +326,7 @@ const RAW_PROJECTS: Omit<Project, 'slug'>[] = [
     category: 'PHYSICAL',
     tag: 'Hardware & Instalasi',
     desc: 'Implementasi barcode scanner omni-directional untuk percepatan transaksi di jam sibuk, lengkap dengan manajemen stok grosir-eceran.',
-    image: 'https://images.unsplash.com/photo-1441984904996-e0b6ba687e04?q=80&w=800&auto=format&fit=crop',
+    image: 'https://res.cloudinary.com/khljyz4o/image/upload/f_auto,q_auto,w_800/company/portofolio/toko-kelontong-berkah-solo-raya.webp',
   },
   {
     title: 'Restaurant Management — Steak House',
@@ -335,7 +335,7 @@ const RAW_PROJECTS: Omit<Project, 'slug'>[] = [
     category: 'PHYSICAL',
     tag: 'Hardware & Instalasi',
     desc: 'Setup full kitchen display system (KDS) menggantikan printer kertas — dapur jadi kering, rapi, dan efisien.',
-    image: 'https://images.unsplash.com/photo-1517248135467-4c7edcad34c4?q=80&w=800&auto=format&fit=crop',
+    image: 'https://res.cloudinary.com/khljyz4o/image/upload/f_auto,q_auto,w_800/company/portofolio/steak-house-surakarta.webp',
   },
   {
     title: 'Website Company Profile — Pasirmas Barkah',
@@ -344,7 +344,7 @@ const RAW_PROJECTS: Omit<Project, 'slug'>[] = [
     category: 'DIGITAL',
     tag: 'Solusi Bisnis',
     desc: 'Pengembangan website profil perusahaan komprehensif yang mengintegrasikan seluruh lini bisnis strategis untuk memvalidasi kredibilitas.',
-    image: 'https://images.unsplash.com/photo-1460925895917-afdab827c52f?q=80&w=800&auto=format&fit=crop',
+    image: 'https://res.cloudinary.com/khljyz4o/image/upload/f_auto,q_auto,w_800/company/portofolio/pasirmas-barkah-rembang.webp',
     value: 'Rp 15.000.000',
     duration: '21 Hari',
   },
@@ -355,7 +355,7 @@ const RAW_PROJECTS: Omit<Project, 'slug'>[] = [
     category: 'DIGITAL',
     tag: 'Solusi Bisnis',
     desc: 'Website company profile responsif dan teroptimasi SEO — mesin pencari jadi sumber lead, bukan cuma brosur digital.',
-    image: 'https://images.unsplash.com/photo-1522542550221-31fd19575a2d?q=80&w=800&auto=format&fit=crop',
+    image: 'https://res.cloudinary.com/khljyz4o/image/upload/f_auto,q_auto,w_800/company/portofolio/dinara-skincare-sukoharjo.webp',
     value: 'Rp 8.500.000',
     duration: '14 Hari',
   },
@@ -366,7 +366,7 @@ const RAW_PROJECTS: Omit<Project, 'slug'>[] = [
     category: 'DIGITAL',
     tag: 'Solusi Bisnis',
     desc: 'Strategi pemasaran digital: analisis mendalam perilaku pasar dan eksekusi kampanye terukur untuk broker komoditi emas.',
-    image: 'https://images.unsplash.com/photo-1432888498266-38ffec3eaf0a?q=80&w=800&auto=format&fit=crop',
+    image: 'https://res.cloudinary.com/khljyz4o/image/upload/f_auto,q_auto,w_800/company/portofolio/kpf-semarang-broker-trading-emas-semarang.webp',
   },
   {
     title: 'E-Commerce Integration — Batik Solo Modern',
@@ -375,7 +375,7 @@ const RAW_PROJECTS: Omit<Project, 'slug'>[] = [
     category: 'DIGITAL',
     tag: 'Solusi Bisnis',
     desc: 'Pembangunan platform e-commerce terintegrasi payment gateway dan perhitungan ongkir otomatis — batik jualan ke seluruh Indonesia.',
-    image: 'https://images.unsplash.com/photo-1563013544-824ae1b704d3?q=80&w=800&auto=format&fit=crop',
+    image: 'https://res.cloudinary.com/khljyz4o/image/upload/f_auto,q_auto,w_800/company/portofolio/batik-solo-modern-surakarta.webp',
   },
   {
     title: 'Company Profile — Konstruksi Jaya Abadi',
@@ -384,7 +384,7 @@ const RAW_PROJECTS: Omit<Project, 'slug'>[] = [
     category: 'DIGITAL',
     tag: 'Solusi Bisnis',
     desc: 'Desain website korporat dengan portofolio proyek interaktif dan sistem tender online.',
-    image: 'https://images.unsplash.com/photo-1486406146926-c627a92ad1ab?q=80&w=800&auto=format&fit=crop',
+    image: 'https://res.cloudinary.com/khljyz4o/image/upload/f_auto,q_auto,w_800/company/portofolio/konstruksi-jaya-abadi-solo-raya.webp',
   },
   {
     title: 'SEO Optimization — Klinik Kecantikan Glowing',
@@ -393,7 +393,7 @@ const RAW_PROJECTS: Omit<Project, 'slug'>[] = [
     category: 'DIGITAL',
     tag: 'Solusi Bisnis',
     desc: 'Optimasi SEO lokal untuk mendominasi kata kunci pencarian klinik kecantikan di area Solo Raya.',
-    image: 'https://images.unsplash.com/photo-1576091160550-2173dba999ef?q=80&w=800&auto=format&fit=crop',
+    image: 'https://res.cloudinary.com/khljyz4o/image/upload/f_auto,q_auto,w_800/company/portofolio/klinik-kecantikan-glowing-solo-raya.webp',
   },
   {
     title: 'Web Company Profile — Logistik Maju Bersama',
@@ -402,7 +402,7 @@ const RAW_PROJECTS: Omit<Project, 'slug'>[] = [
     category: 'DIGITAL',
     tag: 'Solusi Bisnis',
     desc: 'Transformasi digital perusahaan logistik dengan fitur tracking armada dan integrasi sistem inventaris real-time.',
-    image: 'https://images.unsplash.com/photo-1586528116311-ad8dd3c8310d?q=80&w=800&auto=format&fit=crop',
+    image: 'https://res.cloudinary.com/khljyz4o/image/upload/f_auto,q_auto,w_800/company/portofolio/logistik-maju-bersama-semarang.webp',
     value: 'Rp 18.500.000',
     duration: '25 Hari',
   },
@@ -413,7 +413,7 @@ const RAW_PROJECTS: Omit<Project, 'slug'>[] = [
     category: 'DIGITAL',
     tag: 'Solusi Bisnis',
     desc: 'Dashboard monitoring royalti dan supply chain terpusat untuk 50+ cabang di seluruh Indonesia.',
-    image: 'https://images.unsplash.com/photo-1552664730-d307ca884978?q=80&w=800&auto=format&fit=crop',
+    image: 'https://res.cloudinary.com/khljyz4o/image/upload/f_auto,q_auto,w_800/company/portofolio/ayam-geprek-juara-se-indonesia.webp',
   },
   {
     title: 'Smart School System — SMA Negeri 1 Solo',
@@ -422,7 +422,7 @@ const RAW_PROJECTS: Omit<Project, 'slug'>[] = [
     category: 'DIGITAL',
     tag: 'Solusi Bisnis',
     desc: 'Digitalisasi administrasi sekolah, pembayaran SPP online, dan sistem raport digital terintegrasi.',
-    image: 'https://images.unsplash.com/photo-1519494026892-80bbd2d6fd0d?q=80&w=800&auto=format&fit=crop',
+    image: 'https://res.cloudinary.com/khljyz4o/image/upload/f_auto,q_auto,w_800/company/portofolio/sma-negeri-1-solo-surakarta.webp',
   },
   {
     title: 'Sistem Informasi Desa (SID) — Desa Wisata',
@@ -431,7 +431,7 @@ const RAW_PROJECTS: Omit<Project, 'slug'>[] = [
     category: 'DIGITAL',
     tag: 'Solusi Bisnis',
     desc: 'Portal pelayanan publik desa mandiri untuk pengurusan surat menyurat dan transparansi dana desa.',
-    image: 'https://images.unsplash.com/photo-1500382017468-9049fed747ef?q=80&w=800&auto=format&fit=crop',
+    image: 'https://res.cloudinary.com/khljyz4o/image/upload/f_auto,q_auto,w_800/company/portofolio/desa-wisata-karanganyar.webp',
   },
   {
     title: 'Inventory Control System — Pabrik Tekstil',
@@ -440,7 +440,7 @@ const RAW_PROJECTS: Omit<Project, 'slug'>[] = [
     category: 'DIGITAL',
     tag: 'Solusi Bisnis',
     desc: 'Otomatisasi pencatatan bahan baku dan barang jadi menggunakan sistem barcode industrial.',
-    image: 'https://images.unsplash.com/photo-1581091226825-a6a2a5aee158?q=80&w=800&auto=format&fit=crop',
+    image: 'https://res.cloudinary.com/khljyz4o/image/upload/f_auto,q_auto,w_800/company/portofolio/pabrik-tekstil-surakarta.webp',
   },
 ];
 

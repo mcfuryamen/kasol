@@ -21,7 +21,10 @@ const { artikel: a, unggulan = false, judulTag = 'h2' } = Astro.props;
 const JudulKartu = judulTag;
 const tanggalId = formatTanggalArtikel(a.date, 'id');
 const tanggalEn = formatTanggalArtikel(a.date, 'en');
-const teksCari = [a.title, a.excerpt, a.category, a.author, ...a.tags]
+const teksCari = [
+  a.title, a.excerpt, a.category, a.author, ...a.tags,
+  ...(a.en ? [a.en.title, a.en.excerpt, a.en.category, ...a.en.tags] : []),
+]
   .join(' ')
   .toLowerCase();
 ---
@@ -33,14 +36,14 @@ const teksCari = [a.title, a.excerpt, a.category, a.author, ...a.tags]
 >
   <span class="ka-thumb">
     {a.image ? (
-      <img src={a.image} alt={a.imageAlt} loading="lazy" width="800" height="450" />
+      <img src={a.image} alt={a.imageAlt} loading="lazy" decoding="async" width="800" height="450" />
     ) : (
       <span class="ka-thumb-kosong" aria-hidden="true">
         <svg xmlns="http://www.w3.org/2000/svg" width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
       </span>
     )}
     <span class="ka-thumb-grad" aria-hidden="true"></span>
-    {a.category && <span class="ka-cat">{a.category}</span>}
+    {a.category && <span class="ka-cat" data-art-en={a.en?.category || undefined}>{a.category}</span>}
     {unggulan && <span class="ka-baru" data-i18n="art.terbaru">Terbaru</span>}
   </span>
   <span class="ka-body">
@@ -51,14 +54,14 @@ const teksCari = [a.title, a.excerpt, a.category, a.author, ...a.tags]
         )}
         {tanggalId && a.menitBaca > 0 && <span aria-hidden="true">·</span>}
         {a.menitBaca > 0 && (
-          <span>{a.menitBaca} <span data-i18n="art.menitBaca">menit baca</span></span>
+          <span><span data-art-en={a.en && a.en.menitBaca > 0 ? String(a.en.menitBaca) : undefined}>{a.menitBaca}</span> <span data-i18n="art.menitBaca">menit baca</span></span>
         )}
         {a.author && (tanggalId || a.menitBaca > 0) && <span aria-hidden="true">·</span>}
         {a.author && <span class="ka-author">{a.author}</span>}
       </span>
     )}
-    <JudulKartu class="ka-title">{a.title}</JudulKartu>
-    {a.excerpt && <span class="ka-desc">{a.excerpt}</span>}
+    <JudulKartu class="ka-title" data-art-en={a.en?.title}>{a.title}</JudulKartu>
+    {a.excerpt && <span class="ka-desc" data-art-en={a.en?.excerpt || undefined}>{a.excerpt}</span>}
     <span class="ka-more"><span data-i18n="art.baca">Baca artikel</span><svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></span>
   </span>
 </a>

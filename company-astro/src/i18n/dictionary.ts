@@ -463,6 +463,10 @@ export const EN: Record<string, string> = {
   'art.resetFilter': 'Show all articles',
   'art.daftarIsi': 'Contents',
   'art.daftarIsiAria': 'Article contents',
+  'art.daftarIsiTutup': 'Close contents',
+  'art.bagianAria': 'Article pages',
+  'art.bagianPrev': 'Previous page',
+  'art.bagianNext': 'Next page',
   'art.sebelahAria': 'Neighbouring articles',
   'art.lebihBaru': 'Newer article',
   'art.lebihLama': 'Older article',
@@ -484,6 +488,12 @@ export const EN: Record<string, string> = {
   'art.komentarIsiPh': 'Write your response or question about this article…',
   'art.komentarKirim': 'Send comment',
   'art.komentarCatatan': 'Comments appear after approval, so they stay pleasant for everyone to read.',
+  'art.blueprintAria': 'Ide Bisnis blueprint',
+  'art.blueprintKicker': 'Ide Bisnis Blueprint',
+  'art.blueprintAcak': 'Show another blueprint',
+  'art.blueprintModal': 'Estimated capital',
+  'art.blueprintBab': 'chapters',
+  'art.blueprintLihat': 'View blueprint',
 
   // ── Program Mitra ──
   // Halaman programnya pindah ke app terpisah `mitra/` (mitra.kasirsolo.com).

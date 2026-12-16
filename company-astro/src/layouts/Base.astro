@@ -125,6 +125,7 @@ const localBusiness = {
 
     <script type="application/ld+json" set:html={JSON.stringify(localBusiness)} />
 
+    <link rel="preconnect" href="https://res.cloudinary.com" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
@@ -347,7 +348,9 @@ const localBusiness = {
     </nav>
     <script>
       import { initI18n } from '../i18n/client';
+      import { pasangBahasaArtikel } from '../logic/artikel-bahasa';
       initI18n();
+      pasangBahasaArtikel();
 
       // Saklar tema: terang (konsep 1) / gelap (konsep 2), tersimpan
       const themeToggle = document.getElementById('themeToggle');

@@ -39,6 +39,7 @@ function applyLang(lang: Lang) {
     el.setAttribute('placeholder', lang === 'en' && key && EN[key] ? EN[key] : s.ph ?? '');
   });
   document.documentElement.lang = lang;
+  document.documentElement.setAttribute('data-lang', lang);
   document.querySelectorAll('meta[property="og:locale"]').forEach((m) =>
     m.setAttribute('content', lang === 'en' ? 'en_US' : 'id_ID'));
   try { localStorage.setItem(STORAGE_KEY, lang); } catch { /* privat mode */ }

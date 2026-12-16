@@ -1,7 +1,9 @@
 ---
 /**
  * FooterArtikel — komponen VISUAL kaki detail artikel: bagikan +
- * komentar bermoderasi. Logic: pasangBagikanArtikel +
+ * komentar bermoderasi (akordeon custom, default tertutup; lebar
+ * blok simetris area artikel lewat token --lebar-artikel).
+ * Logic: pasangBagikanArtikel +
  * pasangKomentarArtikel (logic/artikel.ts); data komentar:
  * lib/komentar.ts (Supabase artikel_komentar, tampil sesudah
  * disetujui). Padat high-density, tema terang konsep 1 / gelap
@@ -10,31 +12,35 @@
 interface Props {
   slug: string;
   title: string;
+  /** Judul versi Inggris; tautan bagikan ikut berganti saat bahasa Inggris. */
+  titleEn?: string;
   /** URL kanonis artikel untuk dibagikan. */
   url: string;
   /** Tautan WhatsApp founder (alternatif menanggapi). */
   waTanya: string;
+  waTanyaEn?: string;
 }
-const { slug, title, url, waTanya } = Astro.props;
+const { slug, title, titleEn, url, waTanya, waTanyaEn } = Astro.props;
 const teks = encodeURIComponent(title);
+const teksEn = titleEn ? encodeURIComponent(titleEn) : teks;
 const tautan = encodeURIComponent(url);
 const kanal = [
-  { label: 'WhatsApp', kelas: 'wa', href: `https://wa.me/?text=${teks}%0A${tautan}` },
-  { label: 'Facebook', kelas: 'fb', href: `https://www.facebook.com/sharer/sharer.php?u=${tautan}` },
-  { label: 'X', kelas: 'x', href: `https://twitter.com/intent/tweet?text=${teks}&url=${tautan}` },
-  { label: 'Telegram', kelas: 'tg', href: `https://t.me/share/url?url=${tautan}&text=${teks}` },
+  { label: 'WhatsApp', kelas: 'wa', href: `https://wa.me/?text=${teks}%0A${tautan}`, hrefEn: `https://wa.me/?text=${teksEn}%0A${tautan}` },
+  { label: 'Facebook', kelas: 'fb', href: `https://www.facebook.com/sharer/sharer.php?u=${tautan}`, hrefEn: `https://www.facebook.com/sharer/sharer.php?u=${tautan}` },
+  { label: 'X', kelas: 'x', href: `https://twitter.com/intent/tweet?text=${teks}&url=${tautan}`, hrefEn: `https://twitter.com/intent/tweet?text=${teksEn}&url=${tautan}` },
+  { label: 'Telegram', kelas: 'tg', href: `https://t.me/share/url?url=${tautan}&text=${teks}`, hrefEn: `https://t.me/share/url?url=${tautan}&text=${teksEn}` },
 ];
 ---
 <div class="ad-footer">
   {/* ============ BAGIKAN ============ */}
-  <section class="ad-bagikan" data-art-bagikan data-art-url={url} data-art-judul={title} aria-label="Bagikan artikel" data-i18n-aria="art.bagikanAria">
+  <section class="ad-bagikan" data-art-bagikan data-art-url={url} data-art-judul={title} data-art-judul-bagikan-en={titleEn} aria-label="Bagikan artikel" data-i18n-aria="art.bagikanAria">
     <div class="ad-bagikan-copy">
       <span class="ad-footer-kicker" data-i18n="art.bagikanKicker">Bagikan</span>
       <b data-i18n="art.bagikanTitle">Artikel ini ngebantu? Bagikan ke sesama pelaku usaha.</b>
     </div>
     <div class="ad-bagikan-aksi">
       {kanal.map((k) => (
-        <a class={`ad-share ad-share-${k.kelas}`} href={k.href} target="_blank" rel="noopener">
+        <a class={`ad-share ad-share-${k.kelas}`} href={k.href} data-art-en-href={titleEn ? k.hrefEn : undefined} target="_blank" rel="noopener">
           <span class="ad-share-dot" aria-hidden="true"></span>{k.label}
         </a>
       ))}
@@ -49,21 +55,35 @@ const kanal = [
     </div>
   </section>
 
-  {/* ============ KOMENTAR ============ */}
+  {/* ============ KOMENTAR (akordeon, default tertutup) ============ */}
   <section class="ad-komentar" data-art-komentar data-art-slug={slug} aria-label="Komentar artikel" data-i18n-aria="art.komentarAria">
-    <div class="ad-komentar-head">
-      <div>
-        <span class="ad-footer-kicker" data-i18n="art.komentarKicker">Komentar</span>
-        <h2>
-          <span data-i18n="art.komentarTitle">Kata pembaca</span>
-          <span class="ad-komentar-hitung" data-komen-hitung aria-live="polite">0</span>
-        </h2>
+    <h2 class="ad-komentar-judul">
+      <button
+        type="button"
+        class="ad-komentar-toggle"
+        data-komen-toggle
+        aria-expanded="false"
+        aria-controls="ad-komentar-panel"
+      >
+        <span class="ad-komentar-toggle-copy">
+          <span class="ad-footer-kicker" data-i18n="art.komentarKicker">Komentar</span>
+          <span class="ad-komentar-toggle-baris">
+            <span data-i18n="art.komentarTitle">Kata pembaca</span>
+            <span class="ad-komentar-hitung" data-komen-hitung aria-live="polite">0</span>
+          </span>
+        </span>
+        <span class="ad-komentar-chev" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>
+        </span>
+      </button>
+    </h2>
+    <div class="ad-komentar-panel" id="ad-komentar-panel" data-komen-panel hidden>
+      <div class="ad-komentar-wa-baris">
+        <a class="ad-komentar-wa" href={waTanya} data-art-en-href={waTanyaEn} target="_blank" rel="noopener">
+          <span data-i18n="art.komentarWa">Tanggapi via WhatsApp</span> <span aria-hidden="true">→</span>
+        </a>
       </div>
-      <a class="ad-komentar-wa" href={waTanya} target="_blank" rel="noopener">
-        <span data-i18n="art.komentarWa">Tanggapi via WhatsApp</span> <span aria-hidden="true">→</span>
-      </a>
-    </div>
-    <div class="ad-komentar-grid">
+      <div class="ad-komentar-grid">
       <form class="komen-form" data-komen-form novalidate>
         <label class="komen-field">
           <span data-i18n="art.komentarNama">Nama</span>
@@ -96,13 +116,20 @@ const kanal = [
           Komentar tayang sesudah disetujui, biar tetap nyaman dibaca semua orang.
         </small>
       </form>
-      <div class="komen-daftar" data-komen-daftar></div>
+        <div class="komen-daftar" data-komen-daftar></div>
+      </div>
     </div>
   </section>
 </div>
 
 <style>
-  .ad-footer { margin-top: clamp(30px, 4vw, 44px); display: flex; flex-direction: column; gap: 14px; }
+  /* Lebar simetris area artikel (.ad-isi): token yang sama dipakai
+     halaman detail, jadi tepi kiri-kanan bagikan + komentar sejajar
+     persis dengan kolom isi artikel. */
+  .ad-footer {
+    margin-top: clamp(30px, 4vw, 44px); display: flex; flex-direction: column; gap: 14px;
+    width: 100%; min-width: 0; max-width: var(--lebar-artikel, 760px);
+  }
   .ad-footer-kicker {
     color: var(--orange); font-size: 11.5px; font-weight: 800;
     letter-spacing: 0.04em; text-transform: uppercase; line-height: 1.4;
@@ -149,14 +176,38 @@ const kanal = [
     box-shadow: 0 14px 36px rgba(154, 52, 18, .12);
   }
   html[data-theme="dark"] .ad-komentar { box-shadow: 0 14px 36px rgba(0, 0, 0, .4); }
-  .ad-komentar-head {
-    display: flex; align-items: flex-end; justify-content: space-between;
-    gap: 14px; flex-wrap: wrap; margin-bottom: 18px;
+  /* Kepala akordeon: seluruh baris judul adalah tombol custom
+     (bukan details bawaan), panel tertutup secara default. */
+  .ad-komentar-judul { margin: 0; }
+  .ad-komentar-toggle {
+    display: flex; align-items: center; justify-content: space-between;
+    gap: 14px; width: 100%; padding: 0; border: none; background: none;
+    font: inherit; text-align: left; cursor: pointer; color: var(--heading);
   }
-  .ad-komentar-head h2 {
+  .ad-komentar-toggle:focus-visible { outline: 3px solid var(--orange); outline-offset: 4px; border-radius: 8px; }
+  .ad-komentar-toggle-copy { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+  .ad-komentar-toggle-baris {
     display: flex; align-items: center; gap: 10px;
-    margin-top: 4px; font-size: clamp(22px, 3vw, 30px); line-height: 1.2; color: var(--heading);
+    font-size: clamp(22px, 3vw, 30px); font-weight: 700; line-height: 1.2;
   }
+  .ad-komentar-chev {
+    flex: 0 0 auto; display: grid; place-items: center;
+    width: 42px; height: 42px; border-radius: 999px;
+    background: var(--dim); color: var(--orange);
+    transition: transform .25s ease, background .2s ease;
+  }
+  html[data-theme="dark"] .ad-komentar-chev { background: #2a1a0c; color: #fdba74; }
+  .ad-komentar-chev svg { width: 19px; height: 19px; }
+  .ad-komentar-toggle:hover .ad-komentar-chev { background: #ffe3cc; }
+  html[data-theme="dark"] .ad-komentar-toggle:hover .ad-komentar-chev { background: #3a2410; }
+  .ad-komentar-toggle[aria-expanded="true"] .ad-komentar-chev { transform: rotate(180deg); }
+  .ad-komentar-panel { margin-top: 16px; animation: ad-komentar-masuk .25s ease; }
+  .ad-komentar-panel[hidden] { display: none; }
+  @keyframes ad-komentar-masuk {
+    from { opacity: 0; transform: translateY(-6px); }
+    to { opacity: 1; transform: none; }
+  }
+  .ad-komentar-wa-baris { display: flex; justify-content: flex-end; margin-bottom: 14px; }
   .ad-komentar-hitung {
     background: var(--dim); color: var(--orange);
     font-size: 13px; font-weight: 800; line-height: 1.4;
@@ -243,7 +294,8 @@ const kanal = [
     .komen-kirim { align-self: stretch; }
   }
   @media (prefers-reduced-motion: reduce) {
-    .ad-share { transition: none; }
+    .ad-share, .ad-komentar-chev { transition: none; }
     .ad-share:hover { transform: none; }
+    .ad-komentar-panel { animation: none; }
   }
 </style>

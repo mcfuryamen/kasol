@@ -34,15 +34,6 @@ export const artikelPilar = (list: Artikel[]) =>
     undefined,
   );
 
-/**
- * Tiga artikel terbaru buat kartu kecil di bawah foto hero,
- * artikel pilar tidak diulang. Urutan daftar = terbaru dulu.
- */
-export const artikelTerbaruSelainPilar = (list: Artikel[], maks = 3) => {
-  const pilar = artikelPilar(list);
-  return list.filter((a) => a.slug !== pilar?.slug).slice(0, maks);
-};
-
 /** Total menit baca semua artikel tayang (statistik hero). */
 export const totalMenitBaca = (list: Artikel[]) =>
   list.reduce((n, a) => n + a.menitBaca, 0);
@@ -120,6 +111,45 @@ export const daftarIsiArtikel = (blok: BlokArtikel[]) => {
   return isi;
 };
 
+/**
+ * Ambang artikel panjang: mulai jumlah kata ini isi detail dipotong
+ * paginasi, dua subjudul per halaman. Artikel lebih pendek tampil
+ * utuh seperti biasa.
+ */
+export const AMBANG_KATA_ARTIKEL_PANJANG = 700;
+
+/** Subjudul yang tampil dalam satu halaman paginasi artikel panjang. */
+export const SUBJUDUL_PER_HALAMAN_ARTIKEL = 2;
+
+/**
+ * Kelompokkan blok jadi bagian-bagian artikel: blok ber-subjudul
+ * membuka bagian baru, blok tanpa subjudul menempel bagian
+ * sebelumnya. Pembuka sebelum subjudul pertama menyatu dengan
+ * bagian pertama, jadi halaman pertama tidak cuma berisi pembuka.
+ */
+export const bagianArtikel = (
+  blok: BlokArtikel[],
+  daftarIsi: ReturnType<typeof daftarIsiArtikel>,
+) => {
+  const idDariBlok = new Map(daftarIsi.map((d) => [d.indeksBlok, d.id]));
+  const bagian: { id: string | null; heading: string | null; indeksBlok: number[] }[] = [];
+  blok.forEach((b, i) => {
+    const kini = bagian[bagian.length - 1];
+    if (b.heading && kini?.heading) {
+      bagian.push({ id: idDariBlok.get(i) ?? null, heading: b.heading, indeksBlok: [i] });
+    } else if (b.heading && kini) {
+      kini.id = idDariBlok.get(i) ?? null;
+      kini.heading = b.heading;
+      kini.indeksBlok.push(i);
+    } else if (kini) {
+      kini.indeksBlok.push(i);
+    } else {
+      bagian.push({ id: null, heading: null, indeksBlok: [i] });
+    }
+  });
+  return bagian;
+};
+
 const BULAN_ID = [
   'Januari', 'Februari', 'Maret', 'April', 'Mei', 'Juni',
   'Juli', 'Agustus', 'September', 'Oktober', 'November', 'Desember',
@@ -152,6 +182,22 @@ export const segmenTautan = (
   return hasil.length ? hasil : [{ teks }];
 };
 
+/**
+ * Isi artikel jadi HTML aman (teks di-escape, tautan markdown jadi
+ * <a>) buat atribut data-art-en: versi Inggris ditukar per elemen
+ * oleh logic/artikel-bahasa.ts tanpa mengubah struktur halaman.
+ */
+export const htmlIsiArtikel = (teks: string): string =>
+  segmenTautan(teks)
+    .map((seg) => {
+      const aman = seg.teks
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;');
+      return seg.href ? `<a href="${seg.href}">${aman}</a>` : aman;
+    })
+    .join('');
+
 /** Meta description maks `maks` karakter, dipotong di batas kata. */
 export const potongMeta = (teks: string, maks = 160): string => {
   const bersih = teks.replace(/\s+/g, ' ').trim();
@@ -171,27 +217,6 @@ export const formatTanggalArtikel = (iso: string, lang: 'id' | 'en' = 'id') => {
   return lang === 'en'
     ? `${BULAN_EN[idx]} ${Number(tanggal)}, ${tahun}`
     : `${Number(tanggal)} ${BULAN_ID[idx]} ${tahun}`;
-};
-
-const BULAN_SINGKAT_ID = [
-  'Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun',
-  'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des',
-];
-const BULAN_SINGKAT_EN = [
-  'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
-  'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec',
-];
-
-/** "2024-11-05" -> "5 Nov 2024" / "Nov 5, 2024" (kartu kecil hero). */
-export const formatTanggalSingkat = (iso: string, lang: 'id' | 'en' = 'id') => {
-  const cocok = /^(\d{4})-(\d{2})-(\d{2})/.exec(iso);
-  if (!cocok) return '';
-  const [, tahun, bulan, tanggal] = cocok;
-  const idx = Number(bulan) - 1;
-  if (idx < 0 || idx > 11) return '';
-  return lang === 'en'
-    ? `${BULAN_SINGKAT_EN[idx]} ${Number(tanggal)}, ${tahun}`
-    : `${Number(tanggal)} ${BULAN_SINGKAT_ID[idx]} ${tahun}`;
 };
 
 /**
@@ -367,27 +392,186 @@ export function pasangFilterArtikel(): void {
 }
 
 /**
- * Detail artikel: garis progres baca di atas + penanda daftar isi
- * aktif mengikuti posisi subjudul. Dihitung dari kotak isi artikel
- * terhadap viewport, jadi tetap benar di kontainer scroll mana pun.
+ * Detail artikel: garis progres baca di atas + daftar isi sebagai
+ * tombol FAB di tepi atas (klik membuka panelnya; klik tautan,
+ * klik di luar, tombol tutup, atau Escape menutupnya) + penanda
+ * daftar isi aktif mengikuti posisi subjudul. Artikel panjang
+ * (paginasi dari markup) menampilkan dua subjudul per halaman:
+ * tombol sebelumnya/berikutnya + nomor halaman di bawah isi, klik
+ * daftar isi pindah ke halaman subjudul itu, tag/navigasi artikel
+ * sebelah baru tampil di halaman terakhir. Semua bagian tetap ada
+ * di DOM (disembunyikan), jadi tanpa JS isi tampil utuh.
+ * Dihitung dari kotak isi artikel terhadap viewport, jadi tetap
+ * benar di kontainer scroll mana pun.
  */
 export function pasangNavigasiBacaArtikel(): void {
   const garis = document.querySelector<HTMLElement>('[data-art-progres]');
   const isi = document.querySelector<HTMLElement>('[data-art-isi]');
   const tautanToc = [...document.querySelectorAll<HTMLAnchorElement>('[data-art-toc]')];
+
+  // ---- Paginasi artikel panjang: dua subjudul per halaman ----
+  const bagianEls = [...document.querySelectorAll<HTMLElement>('[data-art-bagian]')];
+  const navBagian = document.querySelector<HTMLElement>('[data-art-bagian-paginasi]');
+  const perHalaman = SUBJUDUL_PER_HALAMAN_ARTIKEL;
+  const totalHalaman = Math.ceil(bagianEls.length / perHalaman);
+  const paginasi = Boolean(navBagian && totalHalaman > 1);
+  let halamanKini = 0;
+
+  const tampilkanHalaman = (indeks: number, gulirKeBagian?: number) => {
+    halamanKini = Math.min(Math.max(0, indeks), totalHalaman - 1);
+    const bagianHalaman = bagianEls.filter(
+      (_, i) => Math.floor(i / perHalaman) === halamanKini,
+    );
+    bagianEls.forEach((el, i) => {
+      el.hidden = Math.floor(i / perHalaman) !== halamanKini;
+    });
+    if (!navBagian) return;
+    navBagian.hidden = false;
+    const en = document.documentElement.getAttribute('data-lang') === 'en';
+    const status = navBagian.querySelector<HTMLElement>('[data-art-bagian-status]');
+    if (status) {
+      const judul = bagianHalaman
+        .map((el) =>
+          en
+            ? el.dataset.artBagianJudulEn ?? el.dataset.artBagianJudul ?? ''
+            : el.dataset.artBagianJudul ?? '',
+        )
+        .filter(Boolean)
+        .join(' · ');
+      status.textContent =
+        `${en ? 'Page' : 'Halaman'} ${halamanKini + 1} ${en ? 'of' : 'dari'} ${totalHalaman}` +
+        (judul ? ` · ${judul}` : '');
+    }
+    navBagian
+      .querySelectorAll<HTMLButtonElement>('[data-art-bagian-ke]')
+      .forEach((tombol) => {
+        const aktif = Number(tombol.dataset.artBagianKe) === halamanKini;
+        tombol.classList.toggle('aktif', aktif);
+        if (aktif) tombol.setAttribute('aria-current', 'page');
+        else tombol.removeAttribute('aria-current');
+      });
+    const prev = navBagian.querySelector<HTMLButtonElement>('[data-art-bagian-prev]');
+    const next = navBagian.querySelector<HTMLButtonElement>('[data-art-bagian-next]');
+    if (prev) prev.disabled = halamanKini <= 0;
+    if (next) next.disabled = halamanKini >= totalHalaman - 1;
+    // Tag + artikel sebelah + kembali: penutup, tampil di halaman akhir.
+    const penutup = document.querySelector<HTMLElement>('[data-art-penutup]');
+    if (penutup) penutup.hidden = halamanKini < totalHalaman - 1;
+    // Penanda daftar isi mengikuti subjudul yang tampil di halaman ini.
+    const idHalaman = new Set(
+      bagianHalaman.map((el) => el.dataset.artBagianId ?? '').filter(Boolean),
+    );
+    tautanToc.forEach((tautan) =>
+      tautan.classList.toggle('aktif', idHalaman.has(tautan.dataset.artToc ?? '')),
+    );
+    // Deep-link subjudul pertama halaman ini di situs asli; di shell
+    // pratinjau alamat bukan /artikel/... jadi tidak disentuh.
+    const idKini = bagianHalaman[0]?.dataset.artBagianId ?? '';
+    if (idKini && location.pathname.startsWith('/artikel/')) {
+      history.replaceState(null, '', `#${idKini}`);
+    }
+    if (gulirKeBagian !== undefined) {
+      bagianEls[gulirKeBagian]?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+    // Garis progres membaca halaman kini dari event scroll.
+    window.dispatchEvent(new Event('scroll'));
+  };
+
+  if (paginasi && navBagian) {
+    navBagian
+      .querySelector('[data-art-bagian-prev]')
+      ?.addEventListener('click', () =>
+        tampilkanHalaman(halamanKini - 1, (halamanKini - 1) * perHalaman),
+      );
+    navBagian
+      .querySelector('[data-art-bagian-next]')
+      ?.addEventListener('click', () =>
+        tampilkanHalaman(halamanKini + 1, (halamanKini + 1) * perHalaman),
+      );
+    navBagian
+      .querySelectorAll<HTMLButtonElement>('[data-art-bagian-ke]')
+      .forEach((tombol) =>
+        tombol.addEventListener('click', () => {
+          const halaman = Number(tombol.dataset.artBagianKe) || 0;
+          tampilkanHalaman(halaman, halaman * perHalaman);
+        }),
+      );
+    // Buka langsung di halaman subjudul dari hash (#subjudul), bila ada.
+    const dariHash = bagianEls.findIndex(
+      (el) => el.dataset.artBagianId && `#${el.dataset.artBagianId}` === location.hash,
+    );
+    tampilkanHalaman(dariHash >= 0 ? Math.floor(dariHash / perHalaman) : 0);
+    window.addEventListener('mks:lang', () => tampilkanHalaman(halamanKini));
+  }
+
+  // ---- FAB daftar isi di tepi atas ----
+  const bungkusToc = document.querySelector<HTMLElement>('[data-art-toc-wrap]');
+  const fabToc = document.querySelector<HTMLButtonElement>('[data-art-toc-fab]');
+  const panelToc = document.getElementById('ad-toc-panel');
+  if (bungkusToc && fabToc && panelToc) {
+    const aturToc = (buka: boolean) => {
+      panelToc.hidden = !buka;
+      fabToc.setAttribute('aria-expanded', String(buka));
+      if (buka) {
+        // Bagian yang sedang dibaca langsung terlihat di panel.
+        panelToc
+          .querySelector('.aktif')
+          ?.scrollIntoView({ block: 'nearest' });
+      }
+    };
+    fabToc.addEventListener('click', () => aturToc(panelToc.hidden));
+    panelToc
+      .querySelector('[data-art-toc-tutup]')
+      ?.addEventListener('click', () => {
+        aturToc(false);
+        fabToc.focus();
+      });
+    tautanToc.forEach((tautan) =>
+      tautan.addEventListener('click', (e) => {
+        aturToc(false);
+        if (paginasi) {
+          // Bagian tujuan sedang disembunyikan: tampilkan dulu,
+          // baru gulir ke sana (jangkar biasa tidak akan sampai).
+          e.preventDefault();
+          const tujuan = bagianEls.findIndex(
+            (el) => el.dataset.artBagianId === tautan.dataset.artToc,
+          );
+          if (tujuan >= 0) {
+            tampilkanHalaman(Math.floor(tujuan / perHalaman), tujuan);
+          }
+        }
+      }),
+    );
+    document.addEventListener('click', (e) => {
+      if (!panelToc.hidden && !bungkusToc.contains(e.target as Node)) {
+        aturToc(false);
+      }
+    });
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && !panelToc.hidden) {
+        aturToc(false);
+        fabToc.focus();
+      }
+    });
+  }
+
   if (!isi || (!garis && !tautanToc.length)) return;
 
   const perbarui = () => {
     const kotak = isi.getBoundingClientRect();
     const jangkar = window.innerHeight * 0.45;
+    const dalamBagian =
+      kotak.height > 0
+        ? Math.min(1, Math.max(0, (jangkar - kotak.top) / kotak.height))
+        : 0;
     if (garis) {
-      const progres =
-        kotak.height > 0
-          ? Math.min(1, Math.max(0, (jangkar - kotak.top) / kotak.height))
-          : 0;
+      // Paginasi: progres = halaman selesai + kemajuan halaman kini.
+      const progres = paginasi
+        ? (halamanKini + dalamBagian) / totalHalaman
+        : dalamBagian;
       garis.style.transform = `scaleX(${progres})`;
     }
-    if (tautanToc.length) {
+    if (tautanToc.length && !paginasi) {
       let aktif: HTMLAnchorElement | undefined;
       tautanToc.forEach((tautan) => {
         const target = document.getElementById(tautan.dataset.artToc ?? '');
@@ -462,6 +646,18 @@ const teksKomentar = (_kunci: string, id: string, en: string) =>
 export function pasangKomentarArtikel(): void {
   const wrap = document.querySelector<HTMLElement>('[data-art-komentar]');
   if (!wrap) return;
+  // Akordeon komentar: default tertutup (hidden dari markup), tombol
+  // kepala membuka/menutup panel. Jumlah komentar tetap dimuat di
+  // bawah supaya badge hitungan akurat sebelum dibuka.
+  const toggle = wrap.querySelector<HTMLButtonElement>('[data-komen-toggle]');
+  const panel = wrap.querySelector<HTMLElement>('[data-komen-panel]');
+  if (toggle && panel) {
+    toggle.addEventListener('click', () => {
+      const buka = panel.hidden;
+      panel.hidden = !buka;
+      toggle.setAttribute('aria-expanded', String(buka));
+    });
+  }
   const slug = wrap.dataset.artSlug ?? '';
   const daftar = wrap.querySelector<HTMLElement>('[data-komen-daftar]');
   const status = wrap.querySelector<HTMLElement>('[data-komen-status]');

@@ -14,9 +14,13 @@ import {
   artikelEditorialCadangan,
   type Artikel,
   type ArtikelEditorial,
+  type ArtikelEn,
   type BlokArtikel,
 } from './artikel';
-export type { Artikel, ArtikelEditorial } from './artikel';
+import { artikelEnCadangan } from './artikel-en';
+import { daftarBlueprintTayang, type BlueprintSidebar } from './blueprint';
+export type { BlueprintSidebar } from './blueprint';
+export type { Artikel, ArtikelEditorial, ArtikelEn } from './artikel';
 export type { Project, ProjectCategory, HardwareItem, FotoProyek } from './local';
 
 declare const __MKS_SUPABASE_URL__: string;
@@ -39,11 +43,18 @@ async function ambil(path: string): Promise<any | null> {
   } catch (e: any) { console.warn('[company] gagal ambil data —', e?.message || e); return null; }
 }
 
-const [rows, productRows, settingRows] = await Promise.all([
+const [rows, productRows, settingRows, blueprintRows] = await Promise.all([
   ambil(`/rest/v1/site_content?select=key,value&key=in.(${KEYS.join(',')})`),
   ambil('/rest/v1/products?select=id,app_type,name,tagline,description,price_label,price_before_label,price_status_label,features,icon,color,order_index,store_url,vercel_url,status,kode_produk,image_url,card_template&visible=eq.true&active=eq.true&status=eq.live&order=order_index.asc'),
   ambil('/rest/v1/settings?select=key,value&key=in.(app_links,owner_photo,biz_info,biz_logo,company_contact)'),
+  ambil('/rest/v1/site_content?select=value&key=eq.ide_bisnis_catalog'),
 ]);
+
+/** Blueprint Ide Bisnis tayang (sidebar artikel); kosong jujur bila
+ *  katalog gagal dibaca — tidak ada daftar cadangan karangan. */
+export const blueprintTayang: BlueprintSidebar[] = daftarBlueprintTayang(
+  Array.isArray(blueprintRows) ? blueprintRows[0]?.value : null,
+);
 const remote: Record<string, any> = {};
 if (Array.isArray(rows)) for (const r of rows) remote[r.key] = r.value;
 console.log(`[company] site_content ${Object.keys(remote).length} koleksi, katalog ${Array.isArray(productRows) ? productRows.length : 0} produk tayang`);
@@ -122,12 +133,12 @@ const galeriProyek = (p: any): LOCAL.FotoProyek[] => {
     const alt =
       teks(typeof item === 'string' ? '' : item?.alt ?? item?.caption ?? item?.title) ||
       `${p.title} — foto ${foto.length + 1}`;
-    foto.push({ url: varianFoto(url, 900), besar: varianFoto(url, 1600), alt });
+    foto.push({ url: varianFoto(url, 800), besar: varianFoto(url, 1200), alt });
   }
   if (!foto.length && urlAman(p.image)) {
     foto.push({
-      url: varianFoto(p.image, 900),
-      besar: varianFoto(p.image, 1600),
+      url: varianFoto(p.image, 800),
+      besar: varianFoto(p.image, 1200),
       alt: p.title,
     });
   }
@@ -399,6 +410,28 @@ export const artikel: Artikel[] = artMentah
       (n, b) => n + [b.heading, ...b.paragraf, ...b.daftar].join(' ').split(/\s+/).filter(Boolean).length,
       0,
     );
+    // Versi Inggris: field `en` database menang; belum diisi di
+    // Control, cadangan src/data/artikel-en.ts per slug yang tampil.
+    const enMentah =
+      a.en && typeof a.en === 'object' && teksIsi(a.en.title)
+        ? a.en
+        : artikelEnCadangan[slug];
+    let en: ArtikelEn | null = null;
+    if (enMentah) {
+      const blokEn = blokArtikel(enMentah.content ?? enMentah.body ?? enMentah.isi);
+      const kataEn = blokEn.reduce(
+        (n, b) => n + [b.heading, ...b.paragraf, ...b.daftar].join(' ').split(/\s+/).filter(Boolean).length,
+        0,
+      );
+      en = {
+        title: teksIsi(enMentah.title),
+        excerpt: teksIsi(enMentah.excerpt ?? enMentah.desc ?? enMentah.description),
+        category: teksIsi(enMentah.category ?? enMentah.kategori),
+        tags: daftarTeks(enMentah.tags),
+        blok: blokEn,
+        menitBaca: kataEn ? Math.max(1, Math.round(kataEn / 180)) : 0,
+      };
+    }
     const gambar = urlAman(a.image ?? a.cover ?? a.foto ?? a.thumbnail);
     const tanggalMentah = teksIsi(a.date ?? a.publishedAt ?? a.published_at ?? a.tanggal);
     const diperbaruiMentah = teksIsi(a.updatedAt ?? a.updated_at ?? a.dateModified ?? a.diperbarui);
@@ -407,8 +440,10 @@ export const artikel: Artikel[] = artMentah
       title,
       excerpt: teksIsi(a.excerpt ?? a.desc ?? a.description ?? a.ringkasan),
       category: teksIsi(a.category ?? a.kategori ?? a.tag),
-      image: gambar ? varianFoto(gambar, 900) : null,
-      imageBesar: gambar ? varianFoto(gambar, 1600) : null,
+      // Ukuran pas tampilan: kartu ~400px (800 = retina 2x),
+      // hero/OG 1200. Dulu 900/1600 bikin foto artikel berat.
+      image: gambar ? varianFoto(gambar, 800) : null,
+      imageBesar: gambar ? varianFoto(gambar, 1200) : null,
       author: teksIsi(a.author ?? a.penulis),
       date: /^\d{4}-\d{2}-\d{2}/.test(tanggalMentah) ? tanggalMentah.slice(0, 10) : '',
       dateModified: /^\d{4}-\d{2}-\d{2}/.test(diperbaruiMentah) ? diperbaruiMentah.slice(0, 10) : '',
@@ -417,6 +452,7 @@ export const artikel: Artikel[] = artMentah
       tags: daftarTeks(a.tags),
       blok,
       menitBaca: kata ? Math.max(1, Math.round(kata / 180)) : 0,
+      en,
     };
   })
   .sort((x, y) => (y.date || '').localeCompare(x.date || ''));

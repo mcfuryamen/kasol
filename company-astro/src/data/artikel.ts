@@ -7,7 +7,10 @@
  *     (items juga boleh bernama articles/list).
  * Satu artikel: { slug?, title|judul, excerpt|desc|ringkasan,
  *   category|kategori|tag, image|cover|foto, author|penulis,
- *   date|publishedAt|tanggal, tags?, content|body|isi }.
+ *   date|publishedAt|tanggal, tags?, content|body|isi,
+ *   en?: { title, excerpt, category, tags, content } }.
+ * Versi Inggris belum diisi di database: cadangan
+ * src/data/artikel-en.ts per slug yang tampil.
  * Isi boleh string (paragraf dipisah baris kosong, baris "## "
  * jadi subjudul, baris "- " jadi daftar) atau array blok
  * { heading?, body|text } / string.
@@ -18,6 +21,18 @@ export interface BlokArtikel {
   heading: string;
   paragraf: string[];
   daftar: string[];
+}
+
+/** Versi bahasa Inggris satu artikel; tampil saat bahasa Inggris
+ *  dipilih. Urutan bloknya sejajar versi Indonesia. */
+export interface ArtikelEn {
+  title: string;
+  excerpt: string;
+  category: string;
+  tags: string[];
+  blok: BlokArtikel[];
+  /** Perkiraan menit baca versi Inggris (0 bila isi kosong). */
+  menitBaca: number;
 }
 
 export interface Artikel {
@@ -40,6 +55,9 @@ export interface Artikel {
   blok: BlokArtikel[];
   /** Perkiraan menit baca dari isi database (0 bila isi kosong). */
   menitBaca: number;
+  /** Versi Inggris dari field `en` database, atau cadangan
+   *  src/data/artikel-en.ts; null bila belum ada terjemahannya. */
+  en: ArtikelEn | null;
 }
 
 export interface ArtikelEditorial {
