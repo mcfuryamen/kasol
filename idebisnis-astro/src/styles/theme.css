@@ -4,7 +4,8 @@
    lapisan berikutnya sengaja menimpa lapisan sebelumnya pada
    spesifisitas sama (keputusan pemilik bertanggal ada di komentar
    tiap aturan). Jangan tukar urutan tanpa membuktikan hasil
-   render sama. Lapisan terakhir = optimasi mobile layar kecil. */
+   render sama. Lapisan 08 = optimasi mobile layar kecil,
+   lapisan 09 = pemilih tema + palet (menimpa token bawaan). */
 @import "./layers/01-foundations.css";
 @import "./layers/02-catalog-detail.css";
 @import "./layers/03-learn-template.css";
@@ -13,3 +14,4 @@
 @import "./layers/06-refinements.css";
 @import "./layers/07-density-overrides.css";
 @import "./layers/08-mobile.css";
+@import "./layers/09-theme-palettes.css";

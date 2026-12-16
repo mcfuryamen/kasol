@@ -137,7 +137,7 @@ const jsonLdText = jsonLd ? JSON.stringify(jsonLd).replace(/</g, "\\u003c") : nu
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <meta name="apple-mobile-web-app-title" content="Ide Bisnis" />
-    <meta name="theme-color" media="(prefers-color-scheme: light)" content="#f4f6ff" />
+    <meta name="theme-color" media="(prefers-color-scheme: light)" content="#f4f6f5" />
     <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#07071a" />
     <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png" />
     <link rel="icon" type="image/png" sizes="16x16" href="/favicon-16x16.png" />
@@ -205,27 +205,9 @@ const jsonLdText = jsonLd ? JSON.stringify(jsonLd).replace(/</g, "\\u003c") : nu
         } catch (e) {}
       })();
     </script>
-    {/* Toggle tema: kunci + nilai sama dengan React
-        ("idebisnis-theme" = "light" | "dark", terang default). */}
-    <script is:inline>
-      (function () {
-        var btn = document.getElementById("theme-toggle");
-        if (!btn) return;
-        function sync() {
-          var dark = document.documentElement.dataset.theme === "dark";
-          btn.setAttribute("aria-pressed", String(dark));
-          btn.setAttribute("aria-label", dark ? "Ganti ke tema terang" : "Ganti ke tema gelap");
-          btn.setAttribute("data-tooltip", dark ? "Tema terang" : "Tema gelap");
-        }
-        btn.addEventListener("click", function () {
-          var next = document.documentElement.dataset.theme === "dark" ? "light" : "dark";
-          if (next === "dark") document.documentElement.dataset.theme = "dark";
-          else delete document.documentElement.dataset.theme;
-          try { localStorage.setItem("idebisnis-theme", next); } catch (e) {}
-          sync();
-        });
-        sync();
-      })();
-    </script>
+    {/* Pemilih tema custom (palet + terang/gelap) ada di Header:
+        markup components/shell/Header.astro, logic
+        scripts/theme-picker.ts, kunci "idebisnis-theme" (mode,
+        sama dengan React) + "idebisnis-palette" (palet). */}
   </body>
 </html>
