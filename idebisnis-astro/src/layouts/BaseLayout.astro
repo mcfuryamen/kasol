@@ -131,7 +131,7 @@ const jsonLdText = jsonLd ? JSON.stringify(jsonLd).replace(/</g, "\\u003c") : nu
             : "/katalog/";
         } else if (head === "blueprint-saya" || head === "verifikasi") target = "/saya/";
         else if (head === "syarat" || head === "refund" || head === "privasi" || head === "faq") target = "/" + head + "/";
-        else if (head === "kalkulator") target = "/kalkulator/" + (slug ? "?blueprint=" + slug : "");
+        else if (head === "kalkulator") target = "/?kalkulator=1" + (slug ? "&blueprint=" + slug : "");
         if (target && target !== location.pathname + location.search) location.replace(target);
       })();
     </script>

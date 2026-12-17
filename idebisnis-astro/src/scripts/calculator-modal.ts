@@ -13,9 +13,61 @@
   };
   type Preset = { slug: string; title: string; calc: Calc };
 
-  const root = document.getElementById("kalkulator-untung");
-  const presetsEl = document.getElementById("calc-presets");
-  if (root && presetsEl) {
+  /* Satu handler global untuk instance modal yang sedang hidup.
+     DOM bisa diganti router ruang preview tanpa memuat ulang
+     script: MutationObserver menginisialisasi root modal baru,
+     handler global selalu menunjuk instance terakhir. */
+  type CalcInstance = {
+    backdrop: HTMLElement | null;
+    customBackdrop: HTMLElement | null;
+    openCalc: (slug?: string | null, trigger?: HTMLElement | null) => void;
+    closeCalc: () => void;
+    openCustom: () => void;
+    closeCustom: () => void;
+  };
+  let currentCalc: CalcInstance | null = null;
+
+  document.addEventListener(
+    "click",
+    (e) => {
+      const inst = currentCalc;
+      if (!inst) return;
+      const t = e.target as HTMLElement | null;
+      const trigger = t?.closest?.(
+        "[data-calc-open], .calc-fab, .detail-calc-btn, a[href*='/kalkulator']",
+      ) as HTMLElement | null;
+      if (trigger) {
+        e.preventDefault();
+        e.stopPropagation();
+        const href = trigger.getAttribute("href") ?? "";
+        const fromHref = href.includes("blueprint=")
+          ? new URLSearchParams(href.split("?")[1] ?? "").get("blueprint")
+          : null;
+        inst.openCalc(trigger.dataset.calcSlug ?? fromHref, trigger);
+        return;
+      }
+      if (t?.closest?.("[data-calc-custom-open]")) inst.openCustom();
+      else if (t?.closest?.("[data-calc-custom-close]")) inst.closeCustom();
+      else if (t?.closest?.("[data-calc-close]")) inst.closeCalc();
+      else if (t === inst.customBackdrop) inst.closeCustom();
+      else if (t === inst.backdrop) inst.closeCalc();
+      else if (t?.closest?.("[data-calc-upsell-link]")) inst.closeCalc();
+    },
+    true,
+  );
+  document.addEventListener("keydown", (e) => {
+    if (e.key !== "Escape" || !currentCalc) return;
+    if (currentCalc.customBackdrop && !currentCalc.customBackdrop.hidden)
+      currentCalc.closeCustom();
+    else if (currentCalc.backdrop && !currentCalc.backdrop.hidden)
+      currentCalc.closeCalc();
+  });
+
+  function initCalc() {
+    const root = document.getElementById("kalkulator-untung");
+    const presetsEl = document.getElementById("calc-presets");
+    if (!root || !presetsEl || root.dataset.calcInit) return;
+    root.dataset.calcInit = "1";
     const rootEl = root;
     let presets: Preset[] = JSON.parse(presetsEl.textContent ?? "[]");
     const rupiah = (n: number) => "Rp" + Math.round(n).toLocaleString("id-ID");
@@ -161,7 +213,7 @@
     }
 
     /* Custom select preset (paritas CustomSelect React). */
-    const selectRoot = rootEl.querySelector<HTMLElement>("[data-calc-select]");
+    const selectRoot = document.querySelector<HTMLElement>("[data-calc-select]");
     const selectBtn = selectRoot?.querySelector<HTMLButtonElement>(".custom-select-button");
     const menu = selectRoot?.querySelector<HTMLElement>(".custom-select-menu");
     const options = Array.from(
@@ -287,7 +339,7 @@
     document.querySelectorAll<HTMLButtonElement>("[data-number-step]").forEach((btn) => {
       btn.addEventListener("click", () => {
         const [key, dir] = (btn.dataset.numberStep ?? "").split(":");
-        const input = rootEl.querySelector<HTMLInputElement>(`[data-number="${key}"]`);
+        const input = document.querySelector<HTMLInputElement>(`[data-number="${key}"]`);
         const step = Number(input?.dataset.step ?? 1);
         const k = key as "targetHari" | "modal" | "penghasilan";
         if (k === "penghasilan") penghasilan = Math.max(0, penghasilan + Number(dir) * step);
@@ -327,6 +379,19 @@
       if (customBackdrop) customBackdrop.hidden = true;
       if (backdrop) backdrop.hidden = true;
       setBodyLock();
+      /* Dibuka lewat pengalihan /kalkulator/ (?kalkulator=1):
+         bersihkan parameternya supaya refresh tidak membuka
+         lagi; posisi scroll halaman asal tidak berubah. */
+      try {
+        const url = new URL(window.location.href);
+        if (url.searchParams.has("kalkulator")) {
+          url.searchParams.delete("kalkulator");
+          url.searchParams.delete("blueprint");
+          window.history.replaceState(null, "", url);
+        }
+      } catch {
+        /* abaikan */
+      }
       lastTrigger?.focus({ preventScroll: true });
     };
     const openCustom = () => {
@@ -341,46 +406,7 @@
         ?.querySelector<HTMLElement>("[data-calc-custom-open]")
         ?.focus({ preventScroll: true });
     };
-    document.addEventListener(
-      "click",
-      (e) => {
-        const t = e.target as HTMLElement | null;
-        const trigger = t?.closest?.(
-          "[data-calc-open], .calc-fab, .detail-calc-btn, a[href*='/kalkulator']",
-        ) as HTMLElement | null;
-        if (trigger) {
-          e.preventDefault();
-          e.stopPropagation();
-          const href = trigger.getAttribute("href") ?? "";
-          const fromHref = href.includes("blueprint=")
-            ? new URLSearchParams(href.split("?")[1] ?? "").get("blueprint")
-            : null;
-          openCalc(trigger.dataset.calcSlug ?? fromHref, trigger);
-          return;
-        }
-        if (t?.closest?.("[data-calc-custom-open]")) {
-          openCustom();
-          return;
-        }
-        if (t?.closest?.("[data-calc-custom-close]")) {
-          closeCustom();
-          return;
-        }
-        if (t?.closest?.("[data-calc-close]")) {
-          closeCalc();
-          return;
-        }
-        if (t === customBackdrop) closeCustom();
-        else if (t === backdrop) closeCalc();
-        else if (t?.closest?.("[data-calc-upsell-link]")) closeCalc();
-      },
-      true,
-    );
-    document.addEventListener("keydown", (e) => {
-      if (e.key !== "Escape") return;
-      if (customBackdrop && !customBackdrop.hidden) closeCustom();
-      else if (backdrop && !backdrop.hidden) closeCalc();
-    });
+    currentCalc = { backdrop, customBackdrop, openCalc, closeCalc, openCustom, closeCustom };
     document
       .querySelector("[data-calc-custom-form]")
       ?.addEventListener("submit", (e) => e.preventDefault());
@@ -389,12 +415,10 @@
     const wanted = params.get("blueprint") ?? params.get("slug");
     if (wanted && presets.some((p) => p.slug === wanted)) applyPreset(wanted);
     else render();
-    /* Halaman /kalkulator/ (tautan langsung/SEO): modal yang sama
-       langsung terbuka di atasnya. */
-    if (
-      document.querySelector("[data-calc-autopen]") ||
-      window.location.pathname.startsWith("/kalkulator")
-    ) {
+    /* Pengalihan /kalkulator/ mendarat di beranda dengan
+       ?kalkulator=1: modal langsung terbuka di atasnya.
+       Tidak ada halaman kalkulator. */
+    if (params.get("kalkulator") === "1") {
       openCalc(wanted);
     }
 
@@ -458,3 +482,9 @@
       })();
     }
   }
+
+  initCalc();
+  new MutationObserver(() => initCalc()).observe(document.documentElement, {
+    childList: true,
+    subtree: true,
+  });

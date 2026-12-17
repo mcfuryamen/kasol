@@ -64,7 +64,10 @@
 /* Gap vertikal semula di sekitar kartu katalog/unggulan. */
 .grid3 { row-gap: 22px; }
 .grid3 .card { padding: 14px; }
-.grid3 .card h3 { margin: 12px 4px 10px; }
+/* Judul kartu katalog/beranda dikecilkan satu langkah
+   (keputusan pemilik 2026-12-17: 20px terasa kegedean);
+   line-height, clamp 2 baris, dan gap judul->meta 8px tetap. */
+.grid3 .card h3 { margin: 12px 4px 10px; font-size: 18px; }
 .grid3 .card .card-block { margin-top: auto; padding-top: 12px; }
 #catalog-grid { margin-top: 26px; }
 .catalog-toolbar { margin-top: 20px; }
@@ -609,7 +612,9 @@ a.chapter.chapter-link .no { align-self: flex-start; }
    .card-block margin-top:auto menempel ke bawah kartu. */
 @media (max-width: 640px) {
   .grid3 .card h3 {
-    font-size: 15px; line-height: 1.28; min-height: 2.56em;
+    /* Proporsional dengan penurunan desktop 20->18px
+       (keputusan pemilik 2026-12-17). */
+    font-size: 13.5px; line-height: 1.28; min-height: 2.56em;
     margin: 8px 2px 4px;
   }
   .grid3 .card .card-block { padding-top: 4px; }
@@ -1136,7 +1141,11 @@ body:has(.login-center) .compare-toast { display: none !important; }
   border-radius: inherit;
 }
 .detail-media .detail-preview-badge {
-  position: absolute; right: 12px; bottom: 12px; z-index: 3;
+  /* Tengah cover persis kanan-kiri + atas-bawah (keputusan
+     pemilik 2026-12-17, menggantikan kanan bawah). */
+  position: absolute; left: 50%; top: 50%; right: auto; bottom: auto;
+  transform: translate(-50%, -50%); z-index: 3;
+  white-space: nowrap;
   width: auto; max-width: calc(100% - 24px); min-height: 44px;
   padding: 11px 18px; font-size: 14px; line-height: 1.25;
   text-align: center;
@@ -1148,6 +1157,9 @@ body:has(.login-center) .compare-toast { display: none !important; }
   background: linear-gradient(135deg, #15803d, #052e16);
   box-shadow: 0 12px 28px rgba(21, 128, 61, .46);
 }
+.detail-media .detail-preview-badge:active {
+  transform: translate(-50%, -50%) scale(.98);
+}
 .detail-media .detail-preview-badge:focus-visible {
   outline: 3px solid var(--surface); outline-offset: 2px;
 }
@@ -1158,7 +1170,7 @@ body:has(.login-center) .compare-toast { display: none !important; }
 .nav .theme-picker { margin-left: 0; }
 @media (max-width: 640px) {
   .detail-media .detail-preview-badge {
-    right: 10px; bottom: 10px; max-width: 66%;
+    max-width: calc(100% - 20px);
     padding: 10px 14px; font-size: 12.5px;
   }
   .detail-media-meta { max-width: 30%; }

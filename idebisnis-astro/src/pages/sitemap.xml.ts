@@ -51,7 +51,6 @@ export const GET: APIRoute = async () => {
           }
         : undefined,
     })),
-    { path: "/kalkulator/", priority: "0.7", changefreq: "monthly" },
     { path: "/faq/", priority: "0.6", changefreq: "monthly" },
     { path: "/syarat/", priority: "0.3", changefreq: "yearly" },
     { path: "/refund/", priority: "0.3", changefreq: "yearly" },

@@ -314,7 +314,13 @@ h1.sec, h2.sec, h3.sec { margin: 10px 0 8px; }
   .grid3 .card-badge, .grid3 .card-status-badge {
     font-size: 10px; padding: 3px 7px; letter-spacing: .03em;
   }
-  .grid3 .card-badge { left: 7px; top: 7px; }
+  .grid3 .card-badge {
+    left: 7px; top: 7px;
+    /* Kategori panjang tidak menabrak pill GRATIS di kartu
+       sempit: dipotong ellipsis, GRATIS tetap utuh sebaris. */
+    max-width: calc(100% - 78px);
+    overflow: hidden; text-overflow: ellipsis;
+  }
   .grid3 .card-status-badge { right: 7px; top: 7px; max-width: calc(100% - 14px); }
   /* Trio tombol foto mengecil visualnya supaya muat di kartu
      sempit; area sentuhnya tetap 44px lewat ::after. */

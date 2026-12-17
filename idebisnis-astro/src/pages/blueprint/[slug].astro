@@ -229,7 +229,7 @@ const tabs = [
               2026-12-16: sebelumnya detail tidak punya tombol
               ini sama sekali padahal CardActions sudah dimuat). */}
           <CardIconActions slug={e.slug} name={e.name} />
-          {/* Badge preview overlay kanan bawah cover (keputusan
+          {/* Badge preview overlay tengah cover persis (keputusan
               pemilik 2026-12-17): tetap tautan belajar/preview. */}
           <a
             class="btn btn-lime detail-preview-cta detail-preview-badge"
@@ -496,15 +496,15 @@ const tabs = [
                 <b>Kalkulator modal, HPP &amp; balik modal</b> — hitung
                 angka usahamu sendiri, gratis.
               </span>
-              <a
+              <button
+                type="button"
                 class="btn detail-calc-btn detail-contents-calc"
-                href={`/kalkulator/?blueprint=${e.slug}`}
                 data-calc-open
                 data-calc-slug={e.slug}
                 aria-label={`Buka Kalkulator HPP ${e.name}`}
               >
                 Kalkulator
-              </a>
+              </button>
             </li>
           </ul>
         </div>
@@ -650,9 +650,9 @@ const tabs = [
     </a>
   </div>
 
-  <a
+  <button
+    type="button"
     class="calc-fab"
-    href={`/kalkulator/?blueprint=${e.slug}`}
     data-calc-open
     data-calc-slug={e.slug}
     aria-label={`Buka Kalkulator HPP ${e.name}`}
@@ -665,7 +665,7 @@ const tabs = [
       </svg>
     </span>
     <span class="calc-fab-label">Kalkulator</span>
-  </a>
+  </button>
 
   <Compare entries={LIVE_ENTRIES} />
   <CardActions />

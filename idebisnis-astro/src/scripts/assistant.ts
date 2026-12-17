@@ -28,6 +28,33 @@
     return p;
   }
 
+  /* Indikator tunggu: animasi tiga titik, tanpa teks (keputusan
+     pemilik 2026-12-17); label aksesibel tetap dibacakan. */
+  function addWaiting() {
+    if (!messages) return;
+    const p = document.createElement("p");
+    p.className = "mentor-msg mentor mentor-typing";
+    p.setAttribute("role", "status");
+    p.setAttribute("aria-label", "Asisten sedang berpikir");
+    for (let i = 0; i < 3; i++) {
+      const dot = document.createElement("span");
+      dot.className = "mentor-typing-dot";
+      dot.setAttribute("aria-hidden", "true");
+      p.appendChild(dot);
+    }
+    messages.appendChild(p);
+    messages.scrollTop = messages.scrollHeight;
+    return p;
+  }
+
+  function finishWaiting(p: HTMLElement | undefined, text: string) {
+    if (!p) return;
+    p.classList.remove("mentor-typing");
+    p.removeAttribute("role");
+    p.removeAttribute("aria-label");
+    p.textContent = text;
+  }
+
   function sessionJwt(): string {
     try {
       const raw = localStorage.getItem("idebisnis-kasol-auth");
@@ -65,7 +92,7 @@
       return;
     }
     if (sendBtn) sendBtn.disabled = true;
-    const waiting = addMessage("Sebentar, aku pikirkan dulu…", false);
+    const waiting = addWaiting();
     try {
       const res = await fetch(
         `${supabaseUrl}/functions/v1/ai-gateway`,
@@ -104,18 +131,18 @@
       } else if (raw && typeof raw === "object") {
         answer = String((raw as { answer?: unknown }).answer ?? "");
       }
-      if (waiting) {
-        waiting.textContent =
-          answer ||
+      finishWaiting(
+        waiting,
+        answer ||
           (res.ok
             ? "Jawabanku lagi nggak rapi. Coba tanya lagi ya."
-            : "Asisten lagi nggak bisa dihubungi. Kuotamu tidak terpotong — coba lagi sebentar ya.");
-      }
+            : "Asisten lagi nggak bisa dihubungi. Kuotamu tidak terpotong — coba lagi sebentar ya."),
+      );
     } catch {
-      if (waiting) {
-        waiting.textContent =
-          "Asisten lagi nggak bisa dihubungi. Kuotamu tidak terpotong — coba lagi sebentar ya.";
-      }
+      finishWaiting(
+        waiting,
+        "Asisten lagi nggak bisa dihubungi. Kuotamu tidak terpotong — coba lagi sebentar ya.",
+      );
     } finally {
       if (sendBtn) sendBtn.disabled = false;
       input.focus();

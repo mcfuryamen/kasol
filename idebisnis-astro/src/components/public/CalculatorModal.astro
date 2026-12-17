@@ -4,9 +4,10 @@
    utama Ringkasan BEP + tombol Atur Custom BEP; sub-modal custom
    berisi preset blueprint, slider, target jual, modal awal, dan
    target penghasilan pemilik. Semua pemicu kalkulator (FAB,
-   tombol detail, CTA beranda, tautan /kalkulator/) membuka modal
-   ini, bukan pindah halaman. Halaman /kalkulator/ tetap ada untuk
-   tautan langsung/SEO dan membuka modal yang sama otomatis.
+   tombol detail, CTA beranda) adalah tombol yang membuka modal
+   ini di halaman aktif, bukan pindah halaman. TIDAK ADA halaman
+   kalkulator (keputusan pemilik 2026-12-17): rute /kalkulator/
+   hanya mengalihkan tautan lama ke beranda + modal terbuka.
    HTML statis awal = preset pertama terhitung penuh. */
 import { LIVE_ENTRIES, type LiveEntry } from "../../data/catalog-live";
 /* Halaman dinamis (ISR) meneruskan entri segar Supabase supaya
