@@ -2,8 +2,13 @@
 /**
  * /hardware/keranjang — keranjang + checkout ringkas toko hardware.
  * Pola Ide Bisnis: harga + kode unik + QRIS/transfer + bukti bayar
- * privat + verifikasi admin. Backend hardware_orders belum ada:
- * form + ringkasan siap sambung, tombol bayar MATI jujur. Jalur
+ * privat + verifikasi admin. Tombol bayar hidup hanya bila env
+ * server Company mengaktifkan checkout; tanpa itu MATI jujur.
+ * Sesudah pesanan dibuat: instruksi bayar resmi dari settings
+ * (QRIS/rekening) + unggah bukti privat. Ongkir belum termasuk
+ * payable (dikonfirmasi admin) — UI tidak menyuruh bayar final
+ * sebelum ongkir jelas. Referral/promo belum aktif: field
+ * nonaktif, server menolak promo_belum_aktif. Jalur
  * beli hanya toko online, tanpa checkout via WhatsApp. Ongkir:
  * tidak dikarang, dikonfirmasi admin sebelum bayar. Harga/stok
  * direkonsiliasi dari katalog segar (ISR) di client. Akun Kasol
@@ -136,12 +141,13 @@ const katalogJson = JSON.stringify(
             <div class="co-form-grid co-kode-grid">
               <label class="co-field">
                 <span data-i18n="toko.kodeReferral">Kode referral (opsional)</span>
-                <input id="coReferral" type="text" autocomplete="off" />
+                <input id="coReferral" type="text" autocomplete="off" disabled />
               </label>
               <label class="co-field">
                 <span data-i18n="toko.kodePromo">Kode promo (opsional)</span>
-                <input id="coPromo" type="text" autocomplete="off" />
+                <input id="coPromo" type="text" autocomplete="off" disabled />
               </label>
+              <p class="co-kode-note co-lebar" data-i18n="toko.kodeBelumAktif">Kode referral/promo belum aktif — belum bisa dipakai dan tidak dicatat, supaya tidak ada kode yang masuk tanpa diskon.</p>
             </div>
             <h2 class="co-metode-judul" data-i18n="toko.metode">Metode pembayaran</h2>
             <div class="co-metode" role="radiogroup" aria-label="Metode pembayaran">
@@ -156,10 +162,10 @@ const katalogJson = JSON.stringify(
             <div class="co-bukti">
               <div>
                 <b data-i18n="toko.bukti">Bukti bayar</b>
-                <p data-i18n="toko.buktiSub">Upload sesudah bayar — tersimpan privat, dicek admin.</p>
+                <p data-i18n="toko.buktiSub">Tombol unggah muncul sesudah pesanan dibuat dan pembayaran final dikonfirmasi admin — tersimpan privat, dicek admin.</p>
               </div>
               <button type="button" class="btn btn-outline co-bukti-btn" disabled>
-                <span data-i18n="toko.bukti">Bukti bayar</span>
+                <span data-i18n="toko.buktiSesudahPesanan">Sesudah pesanan dibuat</span>
               </button>
             </div>
           </form>
@@ -174,15 +180,17 @@ const katalogJson = JSON.stringify(
             <div class="co-total"><dt data-i18n="toko.totalSementara">Total sementara</dt><dd id="coTotal">Rp 0</dd></div>
           </dl>
           <button type="button" id="coBayar" class="btn btn-primary co-bayar" disabled={!CHECKOUT_ONLINE_AKTIF}>
-            <span data-i18n={CHECKOUT_ONLINE_AKTIF ? 'toko.bayarAktif' : 'toko.bayarMati'}>{CHECKOUT_ONLINE_AKTIF ? 'Buat pesanan & bayar' : 'Pembayaran online belum aktif'}</span>
+            <span data-i18n={CHECKOUT_ONLINE_AKTIF ? 'toko.bayarAktif' : 'toko.bayarMati'}>{CHECKOUT_ONLINE_AKTIF ? 'Buat pesanan' : 'Pembayaran online belum aktif'}</span>
           </button>
           {!CHECKOUT_ONLINE_AKTIF && (
             <p class="co-belum" data-i18n="toko.checkoutBelumAktif">Checkout online belum aktif. Keranjangmu tetap tersimpan — pembayaran dibuka menyusul.</p>
           )}
           <p id="coGalat" class="co-galat" role="alert" hidden></p>
-          <div id="coHasil" class="co-hasil" hidden></div>
         </aside>
       </div>
+      <!-- Hasil pesanan di luar grid keranjang: keranjang dikosongkan
+           sesudah pesanan dibuat, panel ini harus tetap tampil. -->
+      <div id="coHasil" class="co-hasil" hidden></div>
     </div>
   </section>
   <script type="application/json" id="coKatalog" set:html={katalogJson} />
@@ -191,7 +199,9 @@ const katalogJson = JSON.stringify(
       bacaKeranjang, ubahQtyKeranjang, hapusItemKeranjang,
       tulisKeranjang, kunciItem, perbaruiBadgeKeranjang,
     } from '../../logic/keranjang';
-    import { buatPesananHardware, sudahMasukAkun } from '../../logic/checkout-hardware';
+    import {
+      buatPesananHardware, sudahMasukAkun, unggahBuktiHardware,
+    } from '../../logic/checkout-hardware';
     import {
       accountReady, daftar, keluar, masuk, normWa, profil, sesiSekarang,
       type ProfilAkun,
@@ -494,16 +504,122 @@ const katalogJson = JSON.stringify(
       hasilEl.replaceChildren();
       const judul = document.createElement('b');
       judul.textContent = en() ? 'Order created' : 'Pesanan dibuat';
+      hasilEl.append(judul);
+      // Ongkir belum termasuk payable selama shipping_cost 0:
+      // tampilkan total barang + kode unik apa adanya, JANGAN
+      // menyuruh bayar tepat/final sebelum admin mengonfirmasi
+      // ongkir. Instruksi bayar tetap ditampilkan untuk total
+      // final nanti.
+      const ongkirTermasuk = Number(o.shipping_cost) > 0;
       const rincian = document.createElement('p');
-      rincian.textContent = `${en() ? 'Pay exactly' : 'Bayar tepat'} ${format(o.payable_amount)}` +
-        (o.unique_code ? ` (${en() ? 'unique code' : 'kode unik'} ${o.unique_code})` : '') +
-        ` · ${o.payment_method.toUpperCase()}`;
-      hasilEl.append(judul, rincian);
-      if (o.payment_instructions) {
-        const ins = document.createElement('p');
-        ins.textContent = o.payment_instructions;
-        hasilEl.append(ins);
+      rincian.textContent = ongkirTermasuk
+        ? `${en() ? 'Pay exactly' : 'Bayar tepat'} ${format(o.payable_amount)}` +
+          (o.unique_code ? ` (${en() ? 'unique code' : 'kode unik'} ${o.unique_code})` : '') +
+          ` · ${o.payment_method.toUpperCase()}`
+        : `${en() ? 'Items + unique code' : 'Total barang + kode unik'}: ${format(o.payable_amount)}` +
+          (o.unique_code ? ` (${en() ? 'unique code' : 'kode unik'} ${o.unique_code})` : '') +
+          ` · ${o.payment_method.toUpperCase()}`;
+      hasilEl.append(rincian);
+      if (!ongkirTermasuk) {
+        const ongkir = document.createElement('p');
+        ongkir.className = 'co-hasil-ongkir';
+        ongkir.textContent = en()
+          ? 'Shipping is not included yet and will be confirmed by admin. Do not pay yet — wait for the final total (items + shipping + unique code) from admin, then pay using the official instructions below.'
+          : 'Ongkir belum termasuk dan akan dikonfirmasi admin. Jangan bayar dulu — tunggu total final (barang + ongkir + kode unik) dari admin, lalu bayar memakai instruksi resmi di bawah ini.';
+        hasilEl.append(ongkir);
       }
+      // Instruksi bayar resmi dari settings server (payment_instruction).
+      const ins = o.payment_instruction;
+      const metodeDipilih = o.payment_method === 'transfer' ? 'transfer' : 'qris';
+      const renderQris = () => {
+        if (!ins?.qris?.tersedia || !ins.qris.image_url) return false;
+        const img = document.createElement('img');
+        img.src = ins.qris.image_url;
+        img.alt = en() ? 'Official QRIS payment code' : 'Kode QRIS pembayaran resmi';
+        img.className = 'co-hasil-qris';
+        img.loading = 'lazy';
+        hasilEl.append(img);
+        return true;
+      };
+      const renderBank = () => {
+        if (!ins?.bank?.tersedia) return false;
+        const bank = document.createElement('p');
+        bank.className = 'co-hasil-bank';
+        bank.textContent =
+          `${ins.bank.bank} · ${ins.bank.account_number} · ` +
+          `${en() ? 'a.n.' : 'a.n.'} ${ins.bank.account_name}`;
+        hasilEl.append(bank);
+        return true;
+      };
+      const tampilUtama = metodeDipilih === 'qris' ? renderQris() : renderBank();
+      if (!tampilUtama) {
+        const tampilCadangan = metodeDipilih === 'qris' ? renderBank() : renderQris();
+        const note = document.createElement('p');
+        note.textContent = tampilCadangan
+          ? (en()
+              ? 'Your chosen payment method is not available yet; the other official method above can be used for the final total.'
+              : 'Metode pembayaran pilihanmu belum tersedia; metode resmi lain di atas bisa dipakai untuk total final.')
+          : (en()
+              ? 'Official payment instructions are not available yet. Do not pay to any account other than the one admin confirms for this order.'
+              : 'Instruksi bayar resmi belum tersedia. Jangan bayar ke rekening mana pun selain yang dikonfirmasi admin untuk pesanan ini.');
+        hasilEl.append(note);
+      }
+      // Unggah bukti bayar privat (input file custom).
+      const buktiWrap = document.createElement('div');
+      buktiWrap.className = 'co-hasil-bukti';
+      const buktiJudul = document.createElement('b');
+      buktiJudul.textContent = en() ? 'Payment proof' : 'Bukti bayar';
+      const buktiSub = document.createElement('p');
+      buktiSub.textContent = en()
+        ? 'After paying the final total, upload your proof here (JPG/PNG/WebP, max 5 MB) — stored privately and checked by admin.'
+        : 'Sesudah membayar total final, unggah buktinya di sini (JPG/PNG/WebP, maks 5 MB) — tersimpan privat dan dicek admin.';
+      const fileInput = document.createElement('input');
+      fileInput.type = 'file';
+      fileInput.accept = 'image/jpeg,image/png,image/webp';
+      fileInput.hidden = true;
+      const pilihBtn = document.createElement('button');
+      pilihBtn.type = 'button';
+      pilihBtn.className = 'btn btn-outline co-bukti-pilih';
+      pilihBtn.textContent = en() ? 'Choose proof file' : 'Pilih file bukti';
+      const unggahBtn = document.createElement('button');
+      unggahBtn.type = 'button';
+      unggahBtn.className = 'btn btn-primary co-bukti-unggah';
+      unggahBtn.textContent = en() ? 'Upload proof' : 'Unggah bukti';
+      unggahBtn.disabled = true;
+      const buktiStatus = document.createElement('p');
+      buktiStatus.className = 'co-bukti-status';
+      buktiStatus.setAttribute('role', 'status');
+      pilihBtn.addEventListener('click', () => fileInput.click());
+      fileInput.addEventListener('change', () => {
+        const f = fileInput.files?.[0];
+        unggahBtn.disabled = !f;
+        buktiStatus.textContent = f
+          ? f.name
+          : '';
+      });
+      unggahBtn.addEventListener('click', async () => {
+        const f = fileInput.files?.[0];
+        if (!f) return;
+        unggahBtn.disabled = true;
+        pilihBtn.disabled = true;
+        buktiStatus.textContent = en() ? 'Uploading…' : 'Mengunggah…';
+        const hasilBukti = await unggahBuktiHardware(o.id, f);
+        if (hasilBukti.ok) {
+          buktiStatus.textContent = en()
+            ? 'Proof uploaded — waiting for admin verification.'
+            : 'Bukti terunggah — menunggu verifikasi admin.';
+          unggahBtn.textContent = en() ? 'Proof uploaded' : 'Bukti terunggah';
+        } else {
+          buktiStatus.textContent = hasilBukti.pesan;
+          unggahBtn.disabled = false;
+          pilihBtn.disabled = false;
+        }
+      });
+      const buktiAksi = document.createElement('div');
+      buktiAksi.className = 'co-bukti-aksi';
+      buktiAksi.append(pilihBtn, unggahBtn);
+      buktiWrap.append(buktiJudul, buktiSub, fileInput, buktiAksi, buktiStatus);
+      hasilEl.append(buktiWrap);
       const akun = document.createElement('a');
       akun.href = 'https://mitra.kasirsolo.com/akun?tab=pesanan';
       akun.target = '_blank'; akun.rel = 'noopener';
@@ -511,8 +627,10 @@ const katalogJson = JSON.stringify(
       hasilEl.append(akun);
       hasilEl.hidden = false;
       tulisKeranjang([]);
+      perbaruiBadgeKeranjang();
       render();
       hasilEl.hidden = false;
+      hasilEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
     });
     render();
   </script>
@@ -624,9 +742,20 @@ const katalogJson = JSON.stringify(
   .co-bayar[disabled] { opacity: .45; cursor: not-allowed; box-shadow: none; }
   .co-kode-grid { margin-top: 18px; }
   .co-galat { color: #b91c1c; font-size: 13px; font-weight: 700; margin: 12px 0 0; }
-  .co-hasil { border: 1px solid var(--line); background: var(--surface-soft); border-radius: 15px; padding: 14px 16px; margin-top: 14px; font-size: 13.5px; color: var(--text); }
+  .co-hasil { border: 1px solid var(--line); background: var(--surface-soft); border-radius: 15px; padding: 16px 18px; margin-top: 18px; font-size: 13.5px; color: var(--text); }
   .co-hasil p { margin: 6px 0; }
   .co-hasil a { color: var(--orange); font-weight: 800; }
+  .co-kode-note { font-size: 12.5px; font-weight: 600; color: var(--text-2); margin: 0; line-height: 1.5; }
+  .co-field input[disabled] { opacity: .55; cursor: not-allowed; }
+  :global(.co-hasil-ongkir) { font-weight: 700; color: var(--heading); }
+  :global(.co-hasil-qris) { display: block; width: min(260px, 100%); height: auto; border-radius: 14px; border: 1px solid var(--line); background: #fff; padding: 10px; box-sizing: border-box; margin: 10px 0; }
+  :global(.co-hasil-bank) { font-weight: 800; color: var(--heading); font-size: 15px; }
+  :global(.co-hasil-bukti) { border-top: 1px solid var(--line); margin-top: 14px; padding-top: 14px; }
+  :global(.co-hasil-bukti b) { color: var(--heading); }
+  :global(.co-bukti-aksi) { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 10px; }
+  :global(.co-bukti-pilih), :global(.co-bukti-unggah) { height: 42px; padding: 0 20px; border-radius: 999px; }
+  :global(.co-bukti-pilih[disabled]), :global(.co-bukti-unggah[disabled]) { opacity: .45; cursor: not-allowed; box-shadow: none; }
+  :global(.co-bukti-status) { font-size: 13px; font-weight: 700; color: var(--text-2); word-break: break-all; }
   .co-belum { font-size: 12.5px; font-weight: 600; color: var(--text-2); margin: 10px 0 0; text-align: center; }
   .co-kosong { text-align: center; background: var(--card); border: 1px solid var(--line); border-radius: 20px; padding: 54px 20px; box-shadow: var(--shadow-card); }
   .co-kosong h2 { color: var(--heading); margin: 0 0 8px; }

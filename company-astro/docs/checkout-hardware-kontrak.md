@@ -23,6 +23,9 @@ Env server Company (Vercel, bukan publik, tidak pernah ke klien):
   Control (fallback nama `MESIN_ARTIKEL_KEY`)
 - `HARDWARE_ORDER_ENDPOINT` — opsional, default
   `https://ctrl.kasirsolo.com/api/hardware-orders`
+- `SUPABASE_SERVICE_ROLE_KEY` / `SUPABASE_SECRET_KEY` — hanya
+  untuk upload bukti privat + cek kepemilikan pesanan di server
+  Company (sudah ada di Vercel Company; tidak pernah ke klien)
 
 Tanpa saklar/kunci: `POST /api/hardware-orders` menjawab
 `503 {ok:false,error:"checkout_belum_aktif"}` dan UI tombol mati.
@@ -94,10 +97,22 @@ Harga snapshot client tidak dikirim dan tidak dipercaya.
 Menambah `global_identity_id` + `buyer_wa` dari JWT terverifikasi,
 memaksa `shipping_cost: 0`, `discount_amount: 0` (ongkir server +
 validasi referral/promo penuh belum ada di Control; klien tidak
-boleh menentukan ongkir/diskon). Referral/promo code diteruskan
-untuk dicatat; diskon 5% pembelian pertama + fee tier
-(Bronze 8/Silver 10/Gold 15, cap Rp300rb/item, fee tidak tampil
-ke pembeli) menunggu validasi server Control.
+boleh menentukan ongkir/diskon). Kode referral/promo terisi
+DITOLAK `promo_belum_aktif` (field UI nonaktif + catatan jujur) —
+kode tidak dicatat diam-diam tanpa diskon; diskon 5% pembelian
+pertama + fee tier (Bronze 8/Silver 10/Gold 15, cap
+Rp300rb/item, fee tidak tampil ke pembeli) menunggu validasi
+server Control, baru field dihidupkan lagi.
+
+Sebelum diteruskan, proxy membaca katalog + stok segar
+server-side (tanpa fallback katalog build) dan menolak:
+stok efektif tidak diketahui (tidak ada `varian.stok` dan tidak
+ada baris stok publik) = `409 stok_belum_diketahui`; qty
+melebihi stok diketahui (item duplikat dijumlahkan per kolam
+stok) = `stok_habis`; varian tidak ditemukan di katalog segar
+= `varian_tidak_ditemukan`; produk tidak tayang =
+`tidak_tayang`. Ini mencegah oversell buta; reservasi atomik
+tetap celah Control.
 
 Control memvalidasi ulang dari `site_content.hardware`:
 `tayangToko`, harga katalog/varian, stok varian; kode unik 3
@@ -105,33 +120,68 @@ digit; `payable_amount = subtotal + ongkir - diskon + kode unik`;
 status awal `menunggu_bayar`; idempotency mengembalikan pesanan
 lama (`duplicate:true`).
 
-Respons diteruskan apa adanya: `{ok:true, order:{...}}` atau
-`{ok:false, error, message}`. Error dikenal: `wajib_akun_kasol`,
-`data_kurang`, `tidak_tayang`, `harga_belum`, `stok_habis`,
-`unauthorized`, `bad_json`, `aksi_tidak_dikenal`, `server`.
-Instruksi bayar resmi (QRIS/rekening) belum dikembalikan endpoint
-— UI hanya menampilkan total tepat + kode unik + metode, dan
-tautan pantau `mitra.kasirsolo.com/akun?tab=pesanan`.
+Respons: `{ok:true, order:{...}, payment_instruction:{...}}`
+atau `{ok:false, error, message}`. Error dikenal:
+`wajib_akun_kasol`, `data_kurang`, `tidak_tayang`,
+`harga_belum`, `stok_habis`, `stok_belum_diketahui`,
+`varian_tidak_ditemukan`, `promo_belum_aktif`, `unauthorized`,
+`bad_json`, `aksi_tidak_dikenal`, `server`.
+
+Sesudah create sukses server Company membaca settings
+`bank_info`/`qris_url` (policy payment read anon; bentuk sama
+checkout Ide Bisnis: `qris_url={url}`,
+`bank_info={bank,account_number,account_name}`) dan melampirkan
+`payment_instruction` terstruktur (di respons + di `order`).
+Nilai tidak di-hardcode; settings gagal/kosong/sebagian =
+`tersedia:false` dan UI menampilkan jujur instruksi belum
+tersedia. UI merender QRIS (gambar) atau bank/nama/nomor sesuai
+metode (cadangan metode lain bila pilihan belum tersedia).
+
+Ongkir: `payable_amount` saat ini = total barang + kode unik,
+ongkir 0 belum termasuk. UI karena itu TIDAK menyuruh "bayar
+tepat": teks hasil = total barang + kode unik, ongkir
+dikonfirmasi admin, jangan bayar dulu sampai total final dari
+admin; instruksi bayar resmi tetap ditampilkan untuk total
+final itu. Kontradiksi yang disadari: instruksi tampil sebelum
+nominal final diketahui — mitigasinya teks jangan-bayar-dulu;
+keputusan bisnis ongkir tidak diubah di sini.
 
 ## Bukti bayar (`action=proof`)
 
-Gate Control diperluas: `x-mesin-key` boleh `create` + `proof`.
-Namun action proof saat ini hanya mem-patch `proof_path` teks;
-jalur upload file ke storage privat belum ada. Proxy Company
-menjawab `501 proof_belum_aktif` dan tombol bukti di UI mati
-jujur sampai upload privat + kepemilikan pesanan (global_identity_id
-sama dengan JWT) divalidasi server.
+Browser mengirim `multipart/form-data` (`order_id` + `file`) ke
+proxy Company yang sama (gate checkoutAktif tetap wajib).
+Server Company: JWT Akun Kasol valid; query `hardware_orders`
+via service key server — pesanan harus milik
+`global_identity_id` JWT (bukan milik = 404 `tidak_ada`) dan
+status `menunggu_bayar`/`menunggu_verifikasi` (selain itu 409
+`status_tidak_bisa_bukti`); file ≤5MB, MIME + magic bytes
+jpg/png/webp harus cocok; upload ke bucket privat `bukti` path
+`hardware/<order-id>/<uuid>.<ext>` (ekstensi dari magic bytes);
+lalu Control `action=proof` dengan `x-mesin-key` +
+`proof_path`. Control gagal -> file terunggah dihapus lagi.
+Service key server kosong = `503 proof_belum_aktif`. UI: input
+file custom + tombol unggah di panel hasil sesudah pesanan
+dibuat, status hasil jujur. Unggah ulang sesudah meninggalkan
+halaman belum ada jalurnya di Company (pantau via Mitra).
 
 ## Celah diketahui sebelum aktif
 
 1. Reservasi stok belum atomik (`hardware_stock.stock_reserved`
-   belum dipegang saat create, belum lepas saat batal/kedaluwarsa).
-2. Validasi referral/promo + diskon belum server-side penuh.
-3. Ongkir belum dihitung server (UI: dikonfirmasi admin).
-4. Instruksi bayar resmi belum dari endpoint.
-5. Varian tidak ditemukan di Control jatuh ke harga produk —
-   proxy/UI mengandalkan katalog segar; perketat di Control.
-6. Upload bukti privat belum ada (di atas).
+   belum dipegang saat create, belum lepas saat batal/kedaluwarsa)
+   — guard stok proxy hanya membaca segar, dua checkout bersamaan
+   masih bisa sama-sama lolos.
+2. Validasi referral/promo + diskon belum server-side penuh —
+   sementara kode ditolak `promo_belum_aktif`, field UI nonaktif.
+3. Ongkir belum dihitung server (UI: dikonfirmasi admin, jangan
+   bayar dulu) — payable belum final sampai admin konfirmasi.
+4. Varian tidak ditemukan di Control jatuh ke harga produk —
+   proxy sekarang menolaknya dari katalog segar; perketat juga
+   di Control untuk jalur lain.
+5. Unggah bukti hanya dari panel hasil sesudah pesanan dibuat;
+   belum ada jalur unggah susulan di Company/Mitra.
+6. `hardware_stock` masih 0 baris: selama stok publik kosong dan
+   varian tanpa `stok`, guard menolak semua item
+   (`stok_belum_diketahui`) — isi stok dulu sebelum aktivasi.
 
 Aktifkan hanya sesudah: endpoint Control LIVE terverifikasi,
 env server Company terisi Amin, deploy Company atas perintah Amin.

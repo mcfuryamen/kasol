@@ -347,7 +347,9 @@ export const EN: Record<string, string> = {
   'toko.kodeUnikBelum': 'Created by the server with your order',
   'toko.totalSementara': 'Provisional total',
   'toko.bukti': 'Payment proof',
-  'toko.buktiSub': 'Upload after paying — stored privately, checked by admin.',
+  'toko.buktiSub': 'The upload button appears after your order is created and admin confirms the final payment — stored privately, checked by admin.',
+  'toko.buktiSesudahPesanan': 'After order is created',
+  'toko.kodeBelumAktif': 'Referral/promo codes are not active yet — they cannot be used or recorded, so no code goes in without a discount.',
   'toko.bayarMati': 'Online payment not active yet',
   'toko.hapus': 'Remove',
   'toko.stokSisa': 'left',
@@ -382,7 +384,7 @@ export const EN: Record<string, string> = {
   'toko.akunSesiNote': 'Sign in right here with the same WhatsApp + PIN — your session is saved in this browser on this site, so signing in on Mitra does not carry over to checkout here. No token is passed through the URL.',
   'toko.kodeReferral': 'Referral code (optional)',
   'toko.kodePromo': 'Promo code (optional)',
-  'toko.bayarAktif': 'Create order & pay',
+  'toko.bayarAktif': 'Create order',
 
   // ── /about ──
   'about.heroTitle': 'I Am Not a <span class="accent">Vendor.</span>',

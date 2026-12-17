@@ -1,16 +1,30 @@
 /**
  * POST /api/hardware-orders — jalur aman checkout toko hardware.
  *
- * Browser TIDAK PERNAH memegang x-mesin-key. Alur:
+ * Browser TIDAK PERNAH memegang x-mesin-key / service key. Alur:
  *   browser (JWT Akun Kasol) -> endpoint server Company ini
- *   -> POST ctrl/api/hardware-orders action=create
+ *   -> POST ctrl/api/hardware-orders action=create|proof
  *      dengan x-mesin-key dari env SERVER Company saja.
  *
- * Server Company: verifikasi JWT ke Supabase Auth, ambil
+ * Create (JSON): verifikasi JWT ke Supabase Auth, ambil
  * global_identity_id + buyer_wa dari akun (bukan ketikan bebas),
  * whitelist field, paksa shipping_cost/discount_amount = 0 dari
- * klien (ongkir + validasi referral/promo penuh belum ada di
- * server Control — klien tidak boleh menentukan diskon/ongkir).
+ * klien, tolak kode referral/promo terisi (promo_belum_aktif —
+ * diskon server belum ada, jangan catat kode tanpa diskon),
+ * guard stok segar (stok tidak diketahui / qty melebihi stok
+ * diketahui ditolak), lalu sesudah create sukses lampirkan
+ * payment_instruction terstruktur dari settings bank_info/
+ * qris_url (dibaca anon; gagal/kosong = tersedia:false jujur).
+ *
+ * Proof (multipart/form-data: order_id + file): upload privat ke
+ * bucket Supabase 'bukti' lewat server Company saja memakai env
+ * service key server (SUPABASE_SERVICE_ROLE_KEY /
+ * SUPABASE_SECRET_KEY). Wajib JWT valid, pesanan milik
+ * global_identity_id JWT dan status menunggu_bayar/
+ * menunggu_verifikasi, file <=5MB jpg/png/webp (MIME + magic
+ * bytes), path hardware/<order-id>/<uuid>.<ext>, lalu Control
+ * action=proof dengan x-mesin-key + proof_path. Control gagal
+ * -> file terunggah dihapus lagi.
  *
  * Aktif bersyarat: HARDWARE_CHECKOUT_AKTIF=1 DAN
  * HARDWARE_ORDER_MESIN_KEY (atau MESIN_ARTIKEL_KEY) terisi di env
@@ -19,6 +33,13 @@
  * perintah Amin.
  */
 import type { APIRoute } from 'astro';
+import { daftarProdukToko, petaStokHardware } from '../../data/toko-hardware';
+import {
+  guardStokPesanan,
+  instruksiBayarDariSettings,
+  validasiFileBukti,
+  type InstruksiBayar,
+} from '../../logic/checkout-hardware-server';
 
 export const prerender = false;
 
@@ -36,6 +57,9 @@ const SUPABASE_ANON =
   env('SUPABASE_ANON_KEY') ||
   env('SUPABASE_PUBLISHABLE_KEY') ||
   env('NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY');
+/** Service key server saja — tidak pernah ke klien/log. */
+const SUPABASE_SERVICE =
+  env('SUPABASE_SERVICE_ROLE_KEY') || env('SUPABASE_SECRET_KEY');
 
 export const checkoutAktifServer = (): boolean =>
   env('HARDWARE_CHECKOUT_AKTIF') === '1' && MESIN_KEY.length > 0;
@@ -48,6 +72,17 @@ const json = (status: number, body: unknown) =>
 
 const teks = (v: unknown, maks = 500): string =>
   typeof v === 'string' ? v.trim().slice(0, maks) : '';
+
+/**
+ * Header kunci Supabase. Kunci format baru (sb_secret_… /
+ * sb_publishable_…) hanya lewat apikey — bukan JWT, jangan
+ * dikirim sebagai Bearer. JWT lama (service_role/anon) lewat
+ * apikey + Authorization seperti pola Control.
+ */
+const headerKunci = (kunci: string): Record<string, string> =>
+  kunci.startsWith('sb_')
+    ? { apikey: kunci }
+    : { apikey: kunci, Authorization: `Bearer ${kunci}` };
 
 /**
  * ID item keranjang: hardware_id dari keranjang berupa ANGKA
@@ -128,6 +163,318 @@ async function akunDariJwt(
   }
 }
 
+/** GET/POST REST Supabase anon (katalog, stok publik, settings). */
+async function ambilAnon(
+  path: string,
+  init?: { method?: string; body?: string },
+): Promise<unknown> {
+  if (!SUPABASE_URL || !SUPABASE_ANON) return null;
+  try {
+    const res = await fetch(`${SUPABASE_URL}${path}`, {
+      method: init?.method || 'GET',
+      headers: {
+        ...headerKunci(SUPABASE_ANON),
+        ...(init?.body ? { 'Content-Type': 'application/json' } : {}),
+      },
+      body: init?.body,
+      signal: AbortSignal.timeout(10_000),
+      cache: 'no-store',
+    });
+    if (!res.ok) return null;
+    return await res.json();
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Katalog + stok segar untuk guard stok. Berbeda dari etalase
+ * (toko-hardware-live) TIDAK ada fallback katalog build: guard
+ * harus membaca keadaan segar, katalog gagal dibaca = null
+ * (pesanan ditolak stok_belum_diketahui, bukan lolos buta).
+ * Stok: RPC publik hardware_stock_publik() dulu, fallback tabel
+ * hardware_stock; keduanya gagal = peta kosong -> stok produk
+ * null -> item tanpa varian.stok ditolak guard.
+ */
+async function produkSegarUntukGuard() {
+  const [rowsKatalog, rpc] = await Promise.all([
+    ambilAnon('/rest/v1/site_content?select=value&key=eq.hardware'),
+    ambilAnon('/rest/v1/rpc/hardware_stock_publik', {
+      method: 'POST',
+      body: '{}',
+    }),
+  ]);
+  const nilai = Array.isArray(rowsKatalog)
+    ? (rowsKatalog[0] as { value?: unknown } | undefined)?.value
+    : null;
+  if (!Array.isArray(nilai) || !nilai.length) return null;
+  const rowsStok = Array.isArray(rpc)
+    ? rpc
+    : await ambilAnon(
+        '/rest/v1/hardware_stock?select=product_key,stock_on_hand,stock_reserved',
+      );
+  return daftarProdukToko(nilai as any[], petaStokHardware(rowsStok));
+}
+
+/**
+ * Instruksi bayar resmi dari settings bank_info/qris_url
+ * (policy payment read anon). Gagal/kosong = tersedia:false —
+ * UI menampilkan jujur belum tersedia, tidak mengarang.
+ */
+async function ambilInstruksiBayar(): Promise<InstruksiBayar> {
+  const rows = await ambilAnon(
+    '/rest/v1/settings?select=key,value&key=in.(bank_info,qris_url)',
+  );
+  return instruksiBayarDariSettings(rows);
+}
+
+/** Panggil endpoint Control dengan x-mesin-key server. */
+async function panggilControl(body: Record<string, unknown>) {
+  const res = await fetch(ENDPOINT_CONTROL, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', 'x-mesin-key': MESIN_KEY },
+    body: JSON.stringify(body),
+    signal: AbortSignal.timeout(20_000),
+  });
+  const data = (await res.json().catch(() => ({}))) as Record<string, any>;
+  return { status: res.status, data };
+}
+
+async function buatPesanan(request: Request, akun: { id: string; wa: string }) {
+  let body: Record<string, any>;
+  try {
+    body = (await request.json()) as Record<string, any>;
+  } catch {
+    return json(400, { ok: false, error: 'bad_json' });
+  }
+  if (body?.action === 'proof')
+    return json(400, {
+      ok: false,
+      error: 'bukti_harus_multipart',
+      message: 'Upload bukti bayar memakai form file (multipart), bukan JSON.',
+    });
+  if (body?.action && body.action !== 'create')
+    return json(400, { ok: false, error: 'aksi_tidak_dikenal' });
+
+  // Diskon server dipaksa 0 (validasi referral/promo belum ada
+  // di Control): kode terisi ditolak jelas, bukan dicatat diam-
+  // diam tanpa diskon. UI field-nya nonaktif dengan catatan.
+  if (teks(body.referral_code, 64) || teks(body.promo_code, 64))
+    return json(400, {
+      ok: false,
+      error: 'promo_belum_aktif',
+      message:
+        'Kode referral/promo belum aktif, jadi belum bisa dipakai dan tidak dicatat. Kosongkan kodenya untuk melanjutkan.',
+    });
+
+  const items = normalisasiItemsPesanan(body.items);
+  const buyerName = teks(body.buyer_name, 120);
+  if (!buyerName || !items.length)
+    return json(400, {
+      ok: false,
+      error: 'data_kurang',
+      message: 'Nama penerima dan item wajib.',
+    });
+
+  // Guard stok segar sebelum Control: stok tidak diketahui atau
+  // qty melebihi stok diketahui = tolak (anti oversell buta).
+  const produkSegar = await produkSegarUntukGuard();
+  if (!produkSegar)
+    return json(409, {
+      ok: false,
+      error: 'stok_belum_diketahui',
+      message:
+        'Katalog/stok segar belum terjangkau, stok belum diketahui. Coba lagi sebentar.',
+    });
+  const guard = guardStokPesanan(items, produkSegar);
+  if (!guard.ok)
+    return json(guard.status, {
+      ok: false,
+      error: guard.error,
+      message: guard.message,
+    });
+
+  try {
+    const { status, data } = await panggilControl({
+      action: 'create',
+      global_identity_id: akun.id,
+      buyer_wa: akun.wa,
+      buyer_name: buyerName,
+      buyer_address: teks(body.buyer_address, 500),
+      items,
+      payment_method: body.payment_method === 'transfer' ? 'transfer' : 'qris',
+      // Kode referral/promo terisi sudah ditolak di atas.
+      referral_code: null,
+      promo_code: null,
+      // Ongkir + diskon TIDAK dari klien: server Control belum
+      // menghitung ongkir/validasi referral penuh, jadi 0 jujur
+      // sampai perhitungan server ada. UI tidak menyuruh bayar
+      // final sebelum ongkir dikonfirmasi admin.
+      shipping_cost: 0,
+      discount_amount: 0,
+      note: teks(body.note, 500),
+      idempotency_key: teks(body.idempotency_key, 128) || null,
+    });
+    if (data?.ok && data?.order?.id) {
+      const payment_instruction = await ambilInstruksiBayar();
+      return json(status, {
+        ...data,
+        order: { ...data.order, payment_instruction },
+        payment_instruction,
+      });
+    }
+    return json(status, data);
+  } catch {
+    return json(502, {
+      ok: false,
+      error: 'server',
+      message: 'Server pesanan tidak terjangkau. Coba lagi sebentar.',
+    });
+  }
+}
+
+const STATUS_BISA_BUKTI = ['menunggu_bayar', 'menunggu_verifikasi'];
+const UUID_RE =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/**
+ * Upload bukti bayar privat: bucket 'bukti', path
+ * hardware/<order-id>/<uuid>.<ext>. Hanya server Company yang
+ * memegang service key; browser hanya mengirim file + JWT.
+ */
+async function unggahBukti(request: Request, akun: { id: string; wa: string }) {
+  if (!SUPABASE_URL || !SUPABASE_SERVICE)
+    return json(503, {
+      ok: false,
+      error: 'proof_belum_aktif',
+      message: 'Upload bukti bayar belum aktif di server.',
+    });
+
+  let form: FormData;
+  try {
+    form = await request.formData();
+  } catch {
+    return json(400, { ok: false, error: 'bad_form' });
+  }
+  const orderId = teks(form.get('order_id'), 64);
+  const file = form.get('file');
+  if (!UUID_RE.test(orderId) || !(file instanceof File))
+    return json(400, {
+      ok: false,
+      error: 'data_kurang',
+      message: 'Pesanan dan file bukti wajib.',
+    });
+  if (!file.size || file.size > 5 * 1024 * 1024)
+    return json(400, {
+      ok: false,
+      error: 'bukti_terlalu_besar',
+      message: 'File bukti bayar maksimal 5 MB.',
+    });
+  const bytes = new Uint8Array(await file.arrayBuffer());
+  const valid = validasiFileBukti({
+    ukuran: file.size,
+    mimeKlien: file.type,
+    bytes,
+  });
+  if (!valid.ok)
+    return json(valid.status, {
+      ok: false,
+      error: valid.error,
+      message: valid.message,
+    });
+
+  // Kepemilikan + status pesanan via service key server.
+  let pesanan: Record<string, any> | null = null;
+  try {
+    const res = await fetch(
+      `${SUPABASE_URL}/rest/v1/hardware_orders?id=eq.${encodeURIComponent(orderId)}&select=id,global_identity_id,status&limit=1`,
+      {
+        headers: headerKunci(SUPABASE_SERVICE),
+        signal: AbortSignal.timeout(10_000),
+        cache: 'no-store',
+      },
+    );
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    const rows = (await res.json()) as Record<string, any>[];
+    pesanan = Array.isArray(rows) ? (rows[0] ?? null) : null;
+  } catch {
+    return json(502, {
+      ok: false,
+      error: 'server',
+      message: 'Server pesanan tidak terjangkau. Coba lagi sebentar.',
+    });
+  }
+  // Bukan milik akun ini = perlakukan seperti tidak ada (tidak
+  // membocorkan keberadaan pesanan orang lain).
+  if (!pesanan || String(pesanan.global_identity_id) !== akun.id)
+    return json(404, {
+      ok: false,
+      error: 'tidak_ada',
+      message: 'Pesanan tidak ditemukan di akunmu.',
+    });
+  if (!STATUS_BISA_BUKTI.includes(String(pesanan.status)))
+    return json(409, {
+      ok: false,
+      error: 'status_tidak_bisa_bukti',
+      message: `Bukti bayar tidak bisa diunggah untuk pesanan berstatus ${String(pesanan.status)}.`,
+    });
+
+  const proofPath = `hardware/${orderId}/${crypto.randomUUID()}.${valid.jenis}`;
+  const urlObjek = `${SUPABASE_URL}/storage/v1/object/bukti/${proofPath}`;
+  try {
+    const res = await fetch(urlObjek, {
+      method: 'POST',
+      headers: {
+        ...headerKunci(SUPABASE_SERVICE),
+        'Content-Type': valid.mime,
+        'x-upsert': 'false',
+      },
+      body: bytes,
+      signal: AbortSignal.timeout(30_000),
+    });
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  } catch {
+    return json(502, {
+      ok: false,
+      error: 'bukti_gagal_unggah',
+      message: 'Bukti bayar gagal diunggah. Coba lagi sebentar.',
+    });
+  }
+
+  // Catat ke pesanan lewat Control; gagal = hapus file lagi
+  // supaya tidak ada bukti yatim di bucket privat.
+  try {
+    const { status, data } = await panggilControl({
+      action: 'proof',
+      id: orderId,
+      proof_path: proofPath,
+    });
+    if (!data?.ok) throw Object.assign(new Error('control'), { status, data });
+    return json(200, { ok: true, order: data.order ?? null, proof_path: proofPath });
+  } catch (e: any) {
+    await fetch(urlObjek, {
+      method: 'DELETE',
+      headers: headerKunci(SUPABASE_SERVICE),
+      signal: AbortSignal.timeout(10_000),
+    }).catch(() => {
+      console.error('[checkout-hardware] hapus bukti yatim gagal:', proofPath);
+    });
+    if (e?.data)
+      return json(e.status || 502, {
+        ok: false,
+        error: String(e.data.error || 'proof_gagal'),
+        message: String(
+          e.data.message || 'Bukti bayar gagal dicatat. Coba lagi sebentar.',
+        ),
+      });
+    return json(502, {
+      ok: false,
+      error: 'server',
+      message: 'Server pesanan tidak terjangkau. Coba lagi sebentar.',
+    });
+  }
+}
+
 export const POST: APIRoute = async ({ request }) => {
   if (!checkoutAktifServer())
     return json(503, {
@@ -155,67 +502,8 @@ export const POST: APIRoute = async ({ request }) => {
       message: 'Checkout wajib masuk Akun Kasol.',
     });
 
-  let body: Record<string, any>;
-  try {
-    body = (await request.json()) as Record<string, any>;
-  } catch {
-    return json(400, { ok: false, error: 'bad_json' });
-  }
-
-  // Bukti bayar: action proof di Control masih admin-only dan
-  // belum ada jalur upload privat — jangan pura-pura aktif.
-  if (body?.action === 'proof')
-    return json(501, {
-      ok: false,
-      error: 'proof_belum_aktif',
-      message: 'Upload bukti bayar belum aktif.',
-    });
-  if (body?.action && body.action !== 'create')
-    return json(400, { ok: false, error: 'aksi_tidak_dikenal' });
-
-  const items = normalisasiItemsPesanan(body.items);
-  const buyerName = teks(body.buyer_name, 120);
-  if (!buyerName || !items.length)
-    return json(400, {
-      ok: false,
-      error: 'data_kurang',
-      message: 'Nama penerima dan item wajib.',
-    });
-
-  try {
-    const res = await fetch(ENDPOINT_CONTROL, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'x-mesin-key': MESIN_KEY,
-      },
-      body: JSON.stringify({
-        action: 'create',
-        global_identity_id: akun.id,
-        buyer_wa: akun.wa,
-        buyer_name: buyerName,
-        buyer_address: teks(body.buyer_address, 500),
-        items,
-        payment_method: body.payment_method === 'transfer' ? 'transfer' : 'qris',
-        referral_code: teks(body.referral_code, 64) || null,
-        promo_code: teks(body.promo_code, 64) || null,
-        // Ongkir + diskon TIDAK dari klien: server Control belum
-        // menghitung ongkir/validasi referral penuh, jadi 0 jujur
-        // sampai perhitungan server ada.
-        shipping_cost: 0,
-        discount_amount: 0,
-        note: teks(body.note, 500),
-        idempotency_key: teks(body.idempotency_key, 128) || null,
-      }),
-      signal: AbortSignal.timeout(20_000),
-    });
-    const data = (await res.json().catch(() => ({}))) as Record<string, any>;
-    return json(res.status, data);
-  } catch {
-    return json(502, {
-      ok: false,
-      error: 'server',
-      message: 'Server pesanan tidak terjangkau. Coba lagi sebentar.',
-    });
-  }
+  const tipe = request.headers.get('content-type') || '';
+  return tipe.includes('multipart/form-data')
+    ? unggahBukti(request, akun)
+    : buatPesanan(request, akun);
 };

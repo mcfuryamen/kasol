@@ -5,7 +5,8 @@
  * harga/stok/varian/tayangToko/referral/promo/ongkir, kode unik,
  * reservasi stok, bukti privat. Client hanya mengirim
  * hardware_id+varian_id+qty (snapshot harga TIDAK dikirim),
- * data penerima, metode, kode referral/promo, idempotency_key,
+ * data penerima, metode, idempotency_key (kode referral/promo
+ * ditolak promo_belum_aktif sampai validasi diskon server ada),
  * dan access token Akun Kasol (server mengambil
  * global_identity_id + buyer_wa dari sesi, bukan ketikan bebas).
  * Tanpa PUBLIC_HARDWARE_ORDER_ENDPOINT tombol bayar mati jujur.
@@ -26,6 +27,17 @@ export interface DataPenerima {
   catatan: string;
 }
 
+export interface InstruksiBayar {
+  tersedia: boolean;
+  qris: { tersedia: boolean; image_url: string | null };
+  bank: {
+    tersedia: boolean;
+    bank: string | null;
+    account_number: string | null;
+    account_name: string | null;
+  };
+}
+
 export interface PesananHardware {
   id: string;
   status: string;
@@ -35,9 +47,7 @@ export interface PesananHardware {
   unique_code: number | null;
   payable_amount: number;
   payment_method: string;
-  payment_instructions?: string | null;
-  payment_qris_url?: string | null;
-  payment_account?: string | null;
+  payment_instruction?: InstruksiBayar | null;
   expires_at?: string | null;
 }
 
@@ -94,6 +104,13 @@ export async function buatPesananHardware(input: {
 }): Promise<HasilCheckout> {
   // Aktif/tidak diputuskan server Company (503 bila belum aktif).
   if (!input.items.length) return gagal('keranjang_kosong', 'Keranjang kosong.');
+  // Referral/promo belum aktif (diskon server 0): tolak jelas di
+  // klien juga, server menjawab promo_belum_aktif yang sama.
+  if (input.referralCode.trim() || input.promoCode.trim())
+    return gagal(
+      'promo_belum_aktif',
+      'Kode referral/promo belum aktif, jadi belum bisa dipakai dan tidak dicatat. Kosongkan kodenya untuk melanjutkan.',
+    );
   const salah = validasiPenerima(input.penerima);
   if (salah) return gagal('data_tidak_lengkap', salah);
   const token = await tokenAkun();
@@ -133,35 +150,63 @@ export async function buatPesananHardware(input: {
         String(data?.message || 'Pesanan gagal dibuat. Coba lagi sebentar.'),
       );
     resetIdempotenCheckout();
-    return { ok: true, pesanan: data.order as PesananHardware };
+    const pesanan = data.order as PesananHardware;
+    if (!pesanan.payment_instruction && data.payment_instruction)
+      pesanan.payment_instruction = data.payment_instruction as InstruksiBayar;
+    return { ok: true, pesanan };
   } catch {
     return gagal('jaringan', 'Gagal menghubungi server pesanan. Periksa koneksi.');
   }
 }
 
-/** Upload bukti bayar privat ke endpoint pesanan yang sama. */
+export type HasilBukti =
+  | { ok: true; status: string }
+  | { ok: false; kode: string; pesan: string };
+
+/**
+ * Upload bukti bayar privat (multipart) ke endpoint pesanan yang
+ * sama: server Company memvalidasi kepemilikan pesanan, status,
+ * ukuran/MIME/magic bytes, lalu menyimpan ke bucket privat.
+ * Klien hanya pra-validasi ukuran/format supaya gagal cepat.
+ */
 export async function unggahBuktiHardware(
   orderId: string,
   file: File,
-): Promise<HasilCheckout> {
-  // Aktif/tidak diputuskan server Company (503 bila belum aktif).
+): Promise<HasilBukti> {
+  const gagalBukti = (kode: string, pesan: string): HasilBukti => ({
+    ok: false,
+    kode,
+    pesan,
+  });
+  if (!file.size || file.size > 5 * 1024 * 1024)
+    return gagalBukti('bukti_terlalu_besar', 'File bukti bayar maksimal 5 MB.');
+  if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type))
+    return gagalBukti(
+      'bukti_format_salah',
+      'Bukti bayar harus gambar JPG, PNG, atau WebP.',
+    );
   const token = await tokenAkun();
-  if (!token) return gagal('belum_masuk', 'Masuk Akun Kasol dulu.');
-  void file;
+  if (!token) return gagalBukti('belum_masuk', 'Masuk Akun Kasol dulu.');
+  const form = new FormData();
+  form.set('order_id', orderId);
+  form.set('file', file);
   try {
     const res = await fetch(ENDPOINT_PESANAN_HARDWARE, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
-      body: JSON.stringify({ action: 'proof', id: orderId }),
+      headers: { Authorization: `Bearer ${token}` },
+      body: form,
     });
     const data = (await res.json().catch(() => ({}))) as Record<string, any>;
-    if (!res.ok || !data?.order?.id)
-      return gagal(
+    if (!res.ok || !data?.ok)
+      return gagalBukti(
         String(data?.error || data?.code || `http_${res.status}`),
         String(data?.message || 'Bukti bayar gagal diunggah. Coba lagi.'),
       );
-    return { ok: true, pesanan: data.order as PesananHardware };
+    return {
+      ok: true,
+      status: String(data?.order?.status || 'menunggu_verifikasi'),
+    };
   } catch {
-    return gagal('jaringan', 'Gagal menghubungi server pesanan. Periksa koneksi.');
+    return gagalBukti('jaringan', 'Gagal menghubungi server pesanan. Periksa koneksi.');
   }
 }
