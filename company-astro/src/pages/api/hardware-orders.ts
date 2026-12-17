@@ -8,8 +8,11 @@
  *
  * Create (JSON): verifikasi JWT ke Supabase Auth, ambil
  * global_identity_id + buyer_wa dari akun (bukan ketikan bebas),
- * whitelist field, paksa shipping_cost/discount_amount = 0 dari
- * klien, tolak kode referral/promo terisi (promo_belum_aktif —
+ * whitelist field, angka ongkir/diskon dari klien selalu diabaikan
+ * (body.shipping hanya pilihan destination_id+kurir+layanan;
+ * ongkir dihitung ulang server RajaOngkir, gagal = 0 fallback
+ * konfirmasi admin), tolak kode referral/promo terisi
+ * (promo_belum_aktif —
  * diskon server belum ada, jangan catat kode tanpa diskon),
  * guard stok segar (stok tidak diketahui / qty melebihi stok
  * diketahui ditolak), lalu sesudah create sukses lampirkan
@@ -40,6 +43,13 @@ import {
   validasiFileBukti,
   type InstruksiBayar,
 } from '../../logic/checkout-hardware-server';
+import {
+  buatKlienOngkir,
+  hitungBeratGram,
+  parseBeratKemasanGram,
+  pilihOpsiOngkir,
+} from '../../logic/ongkir-server';
+import type { ProdukToko } from '../../data/toko-hardware';
 
 export const prerender = false;
 
@@ -240,6 +250,86 @@ async function panggilControl(body: Record<string, unknown>) {
   return { status: res.status, data };
 }
 
+/** Hasil hitung ongkir server untuk satu pilihan klien. */
+interface HasilShippingServer {
+  cost: number;
+  /** "KURIR LAYANAN" bila cocok; null bila fallback. */
+  courierLabel: string | null;
+  /** Alasan fallback; null bila ongkir server terpasang. */
+  fallbackReason: string | null;
+  fallbackMessage: string | null;
+}
+
+const PESAN_FALLBACK_ONGKIR: Record<string, string> = {
+  ongkir_belum_aktif:
+    'Ongkir otomatis belum aktif, ongkir dikonfirmasi admin. Jangan bayar dulu sampai total final dari admin.',
+  ongkir_gagal:
+    'Ongkir otomatis gagal dihitung, ongkir dikonfirmasi admin. Jangan bayar dulu sampai total final dari admin.',
+  berat_belum_diketahui:
+    'Berat kirim salah satu produk belum tercatat, ongkir dikonfirmasi admin. Jangan bayar dulu sampai total final dari admin.',
+  pilihan_tidak_cocok:
+    'Pilihan kurir/layanan tidak tersedia untuk tujuan ini, ongkir dikonfirmasi admin. Jangan bayar dulu sampai total final dari admin.',
+  pilihan_tidak_valid:
+    'Pilihan ongkir tidak valid, ongkir dikonfirmasi admin. Jangan bayar dulu sampai total final dari admin.',
+};
+
+const shippingFallback = (reason: string): HasilShippingServer => ({
+  cost: 0,
+  courierLabel: null,
+  fallbackReason: reason,
+  fallbackMessage: PESAN_FALLBACK_ONGKIR[reason] ?? PESAN_FALLBACK_ONGKIR.ongkir_gagal,
+});
+
+/**
+ * Hitung ulang ongkir di server dari pilihan klien
+ * body.shipping {destination_id, kurir, layanan}. Angka ongkir
+ * dari klien TIDAK pernah dibaca. Katalog segar guard dipakai
+ * ulang untuk berat (+ env ONGKIR_BERAT_KEMASAN_GRAM opsional).
+ * Key kosong/gagal/tidak cocok/berat tidak diketahui -> cost 0
+ * fallback konfirmasi admin, pesanan tetap jalan. Tanpa
+ * shipping (null/tidak ada) -> null = perilaku lama persis.
+ */
+async function hitungShippingServer(
+  shippingMentah: unknown,
+  items: { hardware_id: number | string; varian_id: number | string | null; qty: number }[],
+  produkSegar: ProdukToko[],
+): Promise<HasilShippingServer | null> {
+  if (shippingMentah == null) return null;
+  if (typeof shippingMentah !== 'object' || Array.isArray(shippingMentah))
+    return shippingFallback('pilihan_tidak_valid');
+  const pilihan = shippingMentah as Record<string, unknown>;
+  const destinationId =
+    typeof pilihan.destination_id === 'number'
+      ? String(pilihan.destination_id)
+      : teks(pilihan.destination_id, 64);
+  const kurir = teks(pilihan.kurir, 32);
+  const layanan = teks(pilihan.layanan, 64);
+  if (!destinationId || /[\s\u0000-\u001f\u007f]/.test(destinationId) || !kurir || !layanan)
+    return shippingFallback('pilihan_tidak_valid');
+
+  const klien = buatKlienOngkir({
+    apiKey: env('RAJAONGKIR_API_KEY'),
+    originId: env('RAJAONGKIR_ORIGIN_ID'),
+  });
+  if (!klien.aktif) return shippingFallback('ongkir_belum_aktif');
+
+  const kemasan = parseBeratKemasanGram(env('ONGKIR_BERAT_KEMASAN_GRAM'));
+  const berat =
+    kemasan == null ? null : hitungBeratGram(items, produkSegar, kemasan);
+  if (berat == null) return shippingFallback('berat_belum_diketahui');
+
+  const hasil = await klien.hitungOngkir({ destinationId, beratGram: berat });
+  if (!hasil.ok) return shippingFallback(hasil.error);
+  const cocok = pilihOpsiOngkir(hasil.opsi, kurir, layanan);
+  if (!cocok) return shippingFallback('pilihan_tidak_cocok');
+  return {
+    cost: cocok.ongkir,
+    courierLabel: `${cocok.kurir.toUpperCase()} ${cocok.layanan}`,
+    fallbackReason: null,
+    fallbackMessage: null,
+  };
+}
+
 async function buatPesanan(request: Request, akun: { id: string; wa: string }) {
   let body: Record<string, any>;
   try {
@@ -294,6 +384,11 @@ async function buatPesanan(request: Request, akun: { id: string; wa: string }) {
       message: guard.message,
     });
 
+  // Ongkir dihitung ulang server (pilihan klien saja yang
+  // diterima; angka ongkir klien diabaikan). Gagal = 0 fallback
+  // konfirmasi admin, pesanan tetap dibuat seperti sekarang.
+  const shipping = await hitungShippingServer(body.shipping, items, produkSegar);
+
   try {
     const { status, data } = await panggilControl({
       action: 'create',
@@ -306,20 +401,31 @@ async function buatPesanan(request: Request, akun: { id: string; wa: string }) {
       // Kode referral/promo terisi sudah ditolak di atas.
       referral_code: null,
       promo_code: null,
-      // Ongkir + diskon TIDAK dari klien: server Control belum
-      // menghitung ongkir/validasi referral penuh, jadi 0 jujur
-      // sampai perhitungan server ada. UI tidak menyuruh bayar
-      // final sebelum ongkir dikonfirmasi admin.
-      shipping_cost: 0,
+      // Ongkir hasil hitung ulang server RajaOngkir (cocok
+      // kurir+layanan pilihan klien); tanpa shipping/gagal = 0
+      // jujur fallback konfirmasi admin. Diskon tetap 0 dari
+      // klien (validasi referral server belum ada).
+      shipping_cost: shipping?.cost ?? 0,
+      ...(shipping?.courierLabel
+        ? { shipping_courier: shipping.courierLabel }
+        : {}),
       discount_amount: 0,
       note: teks(body.note, 500),
       idempotency_key: teks(body.idempotency_key, 128) || null,
     });
     if (data?.ok && data?.order?.id) {
       const payment_instruction = await ambilInstruksiBayar();
+      const fallbackOngkir = shipping?.fallbackReason
+        ? {
+            shipping_fallback: true,
+            shipping_fallback_reason: shipping.fallbackReason,
+            shipping_fallback_message: shipping.fallbackMessage,
+          }
+        : {};
       return json(status, {
         ...data,
-        order: { ...data.order, payment_instruction },
+        ...fallbackOngkir,
+        order: { ...data.order, payment_instruction, ...fallbackOngkir },
         payment_instruction,
       });
     }

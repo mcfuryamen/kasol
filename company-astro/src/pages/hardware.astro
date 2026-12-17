@@ -182,13 +182,6 @@ const jsonLd = {
           </a>
         </div>
       </div>
-      <ol class="toko-cara" aria-label="Cara beli">
-        <li><b>1</b><span data-i18n="toko.cara1">Pilih mesin &amp; varian</span></li>
-        <li><b>2</b><span data-i18n="toko.cara2">Keranjang &amp; checkout</span></li>
-        <li><b>3</b><span data-i18n="toko.cara3">Bayar QRIS / transfer + kode unik</span></li>
-        <li><b>4</b><span data-i18n="toko.cara4">Admin verifikasi, lalu kirim</span></li>
-      </ol>
-      <p class="toko-belum-aktif" data-i18n="toko.checkoutBelumAktif">Checkout online belum aktif. Keranjangmu tetap tersimpan — pembayaran dibuka menyusul.</p>
       <p class="hw-count" id="hwCount" aria-live="polite"></p>
 
       <div class="hw-grid" id="hwGrid">
@@ -468,15 +461,10 @@ const jsonLd = {
   .dense-head h2 .hl { color: var(--orange); }
   html[data-theme="dark"] .dense-kicker { color: #fdba74; }
 
-  /* ---- Toko: keranjang, cara beli, stok/garansi ---- */
+  /* ---- Toko: keranjang, stok/garansi ---- */
   .hw-keranjang-btn { display: inline-flex; align-items: center; gap: 8px; height: 38px; padding: 0 16px; border-radius: 999px; background: var(--orange); color: #fff; font-size: 13px; font-weight: 800; text-decoration: none; box-shadow: var(--shadow-neon); }
   .hw-keranjang-btn b { background: rgba(255,255,255,.25); border-radius: 999px; padding: 1px 8px; font-size: 12px; }
   .hw-keranjang-btn b[hidden] { display: none; }
-  .toko-cara { display: flex; flex-wrap: wrap; gap: 8px 22px; list-style: none; margin: 14px 2px 0; padding: 0; }
-  .toko-cara li { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 700; color: var(--text-2); }
-  .toko-cara b { width: 22px; height: 22px; border-radius: 999px; background: var(--surface-soft); color: var(--orange); display: inline-flex; align-items: center; justify-content: center; font-size: 12px; }
-  html[data-theme="dark"] .toko-cara b { color: #fdba74; }
-  .toko-belum-aktif { margin: 8px 2px 0; font-size: 12.5px; font-weight: 600; color: var(--text-2); }
   .hw-mulai { font-size: 12px; font-weight: 700; color: var(--text-2); margin-right: 6px; font-family: var(--font-body); }
   .hw-toko-meta { display: flex; flex-wrap: wrap; gap: 6px 12px; font-size: 12px; font-weight: 700; color: var(--text-2); margin: 0 0 2px; }
   .hw-stok::before { content: ''; display: inline-block; width: 8px; height: 8px; border-radius: 999px; margin-right: 6px; background: #d97706; }

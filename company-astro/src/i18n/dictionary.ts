@@ -385,6 +385,13 @@ export const EN: Record<string, string> = {
   'toko.kodeReferral': 'Referral code (optional)',
   'toko.kodePromo': 'Promo code (optional)',
   'toko.bayarAktif': 'Create order',
+  'toko.ongkirJudul': 'Shipping',
+  'toko.ongkirSub': 'Search your subdistrict, city, or postal code, then pick a courier. Shipping is calculated by the server from your cart — never made up here.',
+  'toko.ongkirCariLabel': 'Shipping destination',
+  'toko.ongkirCariPh': 'Type at least 3 letters, e.g. Kartasura…',
+  'toko.ongkirGanti': 'Change destination',
+  'toko.ongkirOpsiLabel': 'Courier options',
+  'toko.ongkirFallback': 'Shipping cannot be calculated automatically yet, so admin will confirm it before payment. You can still create the order — do not pay until admin sends the final total.',
 
   // ── /about ──
   'about.heroTitle': 'I Am Not a <span class="accent">Vendor.</span>',

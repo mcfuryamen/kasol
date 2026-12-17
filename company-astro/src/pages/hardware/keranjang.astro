@@ -138,6 +138,28 @@ const katalogJson = JSON.stringify(
               </label>
             </div>
 
+            <h2 class="co-ongkir-judul" data-i18n="toko.ongkirJudul">Pengiriman</h2>
+            <p class="co-ongkir-sub" data-i18n="toko.ongkirSub">Cari kecamatan, kota, atau kode pos tujuan, lalu pilih kurir. Ongkir dihitung server dari isi keranjang — tidak dikarang di sini.</p>
+            <div class="co-ongkir" id="coOngkirWrap">
+              <div class="co-field" id="coOngkirCariWrap">
+                <span id="coOngkirLabel" data-i18n="toko.ongkirCariLabel">Tujuan pengiriman</span>
+                <div class="co-combobox">
+                  <input id="coOngkirCari" type="text" autocomplete="off" role="combobox"
+                    aria-expanded="false" aria-controls="coOngkirList" aria-autocomplete="list"
+                    aria-labelledby="coOngkirLabel" placeholder="Ketik minimal 3 huruf, mis. Kartasura…"
+                    data-i18n-ph="toko.ongkirCariPh" />
+                  <div id="coOngkirList" class="co-combobox-list" role="listbox" aria-labelledby="coOngkirLabel" hidden></div>
+                </div>
+              </div>
+              <div id="coOngkirTerpilih" class="co-ongkir-terpilih" hidden>
+                <b id="coOngkirTujuanLabel"></b>
+                <button type="button" id="coOngkirGanti" class="btn btn-outline co-ongkir-ganti" data-i18n="toko.ongkirGanti">Ganti tujuan</button>
+              </div>
+              <p id="coOngkirStatus" class="co-ongkir-status" role="status" aria-live="polite" hidden></p>
+              <div id="coOngkirOpsi" class="co-ongkir-opsi" role="radiogroup" aria-label="Pilihan kurir" data-i18n-aria="toko.ongkirOpsiLabel" hidden></div>
+              <p id="coOngkirFallback" class="co-ongkir-fallback" hidden data-i18n="toko.ongkirFallback">Ongkir belum bisa dihitung otomatis, jadi akan dikonfirmasi admin sebelum bayar. Pesanan tetap bisa dibuat — jangan bayar dulu sampai admin mengirim total final.</p>
+            </div>
+
             <div class="co-form-grid co-kode-grid">
               <label class="co-field">
                 <span data-i18n="toko.kodeReferral">Kode referral (opsional)</span>
@@ -175,7 +197,7 @@ const katalogJson = JSON.stringify(
           <h2 data-i18n="toko.ringkasan">Ringkasan pesanan</h2>
           <dl>
             <div><dt data-i18n="toko.subtotal">Subtotal</dt><dd id="coSubtotal">Rp 0</dd></div>
-            <div><dt data-i18n="toko.ongkir">Ongkir</dt><dd class="co-abu" data-i18n="toko.ongkirBelum">Dikonfirmasi admin sebelum bayar</dd></div>
+            <div><dt data-i18n="toko.ongkir">Ongkir</dt><dd id="coOngkir" class="co-abu">Dikonfirmasi admin sebelum bayar</dd></div>
             <div><dt data-i18n="toko.kodeUnik">Kode unik</dt><dd class="co-abu" data-i18n="toko.kodeUnikBelum">Dibuat server saat pesanan dibuat</dd></div>
             <div class="co-total"><dt data-i18n="toko.totalSementara">Total sementara</dt><dd id="coTotal">Rp 0</dd></div>
           </dl>
@@ -200,7 +222,9 @@ const katalogJson = JSON.stringify(
       tulisKeranjang, kunciItem, perbaruiBadgeKeranjang,
     } from '../../logic/keranjang';
     import {
-      buatPesananHardware, sudahMasukAkun, unggahBuktiHardware,
+      buatPesananHardware, cariTujuanOngkir, hitungOngkirCheckout,
+      sudahMasukAkun, unggahBuktiHardware,
+      type OpsiOngkir, type PilihanOngkir, type TujuanOngkir,
     } from '../../logic/checkout-hardware';
     import {
       accountReady, daftar, keluar, masuk, normWa, profil, sesiSekarang,
@@ -231,6 +255,261 @@ const katalogJson = JSON.stringify(
       }];
     });
     tulisKeranjang(items);
+
+    // ── Ongkir: combobox tujuan + radio kurir custom ───────────
+    // Semua angka dari POST /api/ongkir (server). Gagal/key kosong
+    // -> fallback jujur: ongkir dikonfirmasi admin, checkout tetap
+    // jalan dengan shipping null. Angka ongkir tidak dikirim balik.
+    let tujuanTerpilih: TujuanOngkir | null = null;
+    let opsiOngkir: OpsiOngkir[] = [];
+    let pilihanOngkir: PilihanOngkir | null = null;
+    let ongkirFallback = false;
+    let ongkirMemuat = false;
+    let beratGram = 0;
+    let hasilTujuan: TujuanOngkir[] = [];
+    let indeksAktif = -1;
+    let urutanCari = 0;
+    let urutanHitung = 0;
+    let timerCari: ReturnType<typeof setTimeout> | null = null;
+    let tandaKeranjang: string | null = null;
+
+    const ongkirCariEl = document.getElementById('coOngkirCari') as HTMLInputElement;
+    const ongkirListEl = document.getElementById('coOngkirList')!;
+    const ongkirCariWrapEl = document.getElementById('coOngkirCariWrap')!;
+    const ongkirTerpilihEl = document.getElementById('coOngkirTerpilih')!;
+    const ongkirTujuanLabelEl = document.getElementById('coOngkirTujuanLabel')!;
+    const ongkirStatusEl = document.getElementById('coOngkirStatus')!;
+    const ongkirOpsiEl = document.getElementById('coOngkirOpsi')!;
+    const ongkirFallbackEl = document.getElementById('coOngkirFallback')!;
+
+    const teksFallback = () => en()
+      ? 'Shipping cannot be calculated automatically yet, so admin will confirm it before payment. You can still create the order — do not pay until admin sends the final total.'
+      : 'Ongkir belum bisa dihitung otomatis, jadi akan dikonfirmasi admin sebelum bayar. Pesanan tetap bisa dibuat — jangan bayar dulu sampai admin mengirim total final.';
+
+    function perbaruiRingkasan() {
+      const subtotal = items.reduce((a, i) => a + i.harga * i.qty, 0);
+      document.getElementById('coSubtotal')!.textContent = format(subtotal);
+      const ongkirEl = document.getElementById('coOngkir')!;
+      if (pilihanOngkir && typeof pilihanOngkir.ongkir === 'number') {
+        ongkirEl.textContent = format(pilihanOngkir.ongkir);
+        ongkirEl.classList.remove('co-abu');
+        document.getElementById('coTotal')!.textContent = format(subtotal + pilihanOngkir.ongkir);
+      } else {
+        ongkirEl.textContent = en()
+          ? 'Confirmed by admin before payment'
+          : 'Dikonfirmasi admin sebelum bayar';
+        ongkirEl.classList.add('co-abu');
+        document.getElementById('coTotal')!.textContent = format(subtotal);
+      }
+    }
+
+    function tutupListTujuan() {
+      ongkirListEl.hidden = true;
+      ongkirCariEl.setAttribute('aria-expanded', 'false');
+      ongkirCariEl.removeAttribute('aria-activedescendant');
+      indeksAktif = -1;
+    }
+
+    function renderListTujuan() {
+      ongkirListEl.replaceChildren(...hasilTujuan.map((t, idx) => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.id = `coOngkirOpt-${idx}`;
+        btn.className = 'co-combobox-opt' + (idx === indeksAktif ? ' aktif' : '');
+        btn.setAttribute('role', 'option');
+        btn.setAttribute('aria-selected', idx === indeksAktif ? 'true' : 'false');
+        btn.textContent = t.zip_code ? `${t.label} · ${t.zip_code}` : t.label;
+        btn.addEventListener('click', () => pilihTujuan(t));
+        btn.addEventListener('mouseenter', () => {
+          if (indeksAktif === idx) return;
+          indeksAktif = idx;
+          renderListTujuan();
+        });
+        return btn;
+      }));
+      ongkirListEl.hidden = hasilTujuan.length === 0;
+      ongkirCariEl.setAttribute('aria-expanded', hasilTujuan.length ? 'true' : 'false');
+      if (indeksAktif >= 0)
+        ongkirCariEl.setAttribute('aria-activedescendant', `coOngkirOpt-${indeksAktif}`);
+      else ongkirCariEl.removeAttribute('aria-activedescendant');
+    }
+
+    function renderOngkir() {
+      ongkirCariWrapEl.hidden = Boolean(tujuanTerpilih);
+      ongkirTerpilihEl.hidden = !tujuanTerpilih;
+      if (tujuanTerpilih)
+        ongkirTujuanLabelEl.textContent = tujuanTerpilih.zip_code
+          ? `${tujuanTerpilih.label} · ${tujuanTerpilih.zip_code}`
+          : tujuanTerpilih.label;
+      ongkirFallbackEl.hidden = !ongkirFallback;
+      if (ongkirFallback) ongkirFallbackEl.textContent = teksFallback();
+      let status = '';
+      if (ongkirMemuat)
+        status = en() ? 'Calculating shipping…' : 'Menghitung ongkir…';
+      else if (tujuanTerpilih && opsiOngkir.length)
+        status = (beratGram > 0
+          ? `${en() ? 'Shipping weight' : 'Berat kirim'} ${new Intl.NumberFormat(en() ? 'en-US' : 'id-ID').format(beratGram)} gram · `
+          : '') + (en() ? 'Pick a courier:' : 'Pilih kurir:');
+      ongkirStatusEl.textContent = status;
+      ongkirStatusEl.hidden = !status;
+      ongkirOpsiEl.hidden = opsiOngkir.length === 0;
+      ongkirOpsiEl.replaceChildren(...opsiOngkir.map((o, idx) => {
+        const aktif = pilihanOngkir?.kurir === o.kurir && pilihanOngkir?.layanan === o.layanan;
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'co-ongkir-opsi-btn' + (aktif ? ' active' : '');
+        btn.setAttribute('role', 'radio');
+        btn.setAttribute('aria-checked', aktif ? 'true' : 'false');
+        btn.dataset.opsiIdx = String(idx);
+        const dot = document.createElement('span');
+        dot.className = 'co-radio-dot';
+        dot.setAttribute('aria-hidden', 'true');
+        const tengah = document.createElement('span');
+        tengah.className = 'co-ongkir-opsi-tengah';
+        const nama = document.createElement('b');
+        nama.textContent = `${o.kurir} · ${o.layanan}`;
+        const meta = document.createElement('small');
+        meta.textContent = [o.deskripsi, o.etd ? `${en() ? 'Est.' : 'Estimasi'} ${o.etd}` : '']
+          .filter(Boolean).join(' · ');
+        tengah.append(nama, meta);
+        const harga = document.createElement('b');
+        harga.className = 'co-ongkir-opsi-harga';
+        harga.textContent = format(o.ongkir);
+        btn.append(dot, tengah, harga);
+        btn.addEventListener('click', () => pilihOpsi(idx));
+        return btn;
+      }));
+      perbaruiRingkasan();
+    }
+
+    function pilihOpsi(idx: number) {
+      const o = opsiOngkir[idx];
+      if (!o || !tujuanTerpilih) return;
+      pilihanOngkir = {
+        destination_id: tujuanTerpilih.id,
+        kurir: o.kurir,
+        layanan: o.layanan,
+        ongkir: o.ongkir,
+        etd: o.etd,
+      };
+      renderOngkir();
+    }
+
+    async function hitungUlangOngkir() {
+      if (!tujuanTerpilih || !items.length) return;
+      const urutan = ++urutanHitung;
+      ongkirMemuat = true;
+      ongkirFallback = false;
+      opsiOngkir = [];
+      pilihanOngkir = null;
+      renderOngkir();
+      const hasil = await hitungOngkirCheckout(tujuanTerpilih.id, items);
+      if (urutan !== urutanHitung) return; // hasil basi, abaikan
+      ongkirMemuat = false;
+      if (!hasil.ok) {
+        ongkirFallback = true;
+        opsiOngkir = [];
+        pilihanOngkir = null;
+        renderOngkir();
+        return;
+      }
+      beratGram = hasil.berat_gram;
+      opsiOngkir = hasil.opsi;
+      renderOngkir();
+      pilihOpsi(0);
+    }
+
+    function pilihTujuan(t: TujuanOngkir) {
+      tujuanTerpilih = t;
+      ongkirFallback = false;
+      tutupListTujuan();
+      renderOngkir();
+      void hitungUlangOngkir();
+    }
+
+    ongkirCariEl.addEventListener('input', () => {
+      const q = ongkirCariEl.value.trim();
+      if (timerCari) clearTimeout(timerCari);
+      if (q.length < 3) {
+        urutanCari++;
+        hasilTujuan = [];
+        tutupListTujuan();
+        ongkirStatusEl.textContent = q.length
+          ? (en() ? 'Type at least 3 letters to search.' : 'Ketik minimal 3 huruf untuk mencari.')
+          : '';
+        ongkirStatusEl.hidden = !q.length;
+        return;
+      }
+      timerCari = setTimeout(async () => {
+        const urutan = ++urutanCari;
+        ongkirStatusEl.textContent = en() ? 'Searching destinations…' : 'Mencari tujuan…';
+        ongkirStatusEl.hidden = false;
+        const hasil = await cariTujuanOngkir(q);
+        if (urutan !== urutanCari) return;
+        if (!hasil.ok) {
+          hasilTujuan = [];
+          tutupListTujuan();
+          ongkirFallback = true;
+          renderOngkir();
+          return;
+        }
+        ongkirFallback = false;
+        hasilTujuan = hasil.tujuan;
+        indeksAktif = hasilTujuan.length ? 0 : -1;
+        ongkirStatusEl.textContent = hasilTujuan.length
+          ? ''
+          : (en() ? 'No destination found. Try another keyword.' : 'Tujuan tidak ditemukan. Coba kata kunci lain.');
+        ongkirStatusEl.hidden = hasilTujuan.length > 0;
+        ongkirFallbackEl.hidden = true;
+        renderListTujuan();
+      }, 400);
+    });
+    ongkirCariEl.addEventListener('keydown', (ev) => {
+      if (ev.key === 'ArrowDown' || ev.key === 'ArrowUp') {
+        ev.preventDefault();
+        if (!hasilTujuan.length) return;
+        const geser = ev.key === 'ArrowDown' ? 1 : -1;
+        indeksAktif = (indeksAktif + geser + hasilTujuan.length) % hasilTujuan.length;
+        renderListTujuan();
+      } else if (ev.key === 'Enter') {
+        ev.preventDefault();
+        if (indeksAktif >= 0 && hasilTujuan[indeksAktif])
+          pilihTujuan(hasilTujuan[indeksAktif]);
+      } else if (ev.key === 'Escape') {
+        tutupListTujuan();
+      }
+    });
+    ongkirCariEl.addEventListener('focus', () => {
+      if (hasilTujuan.length) renderListTujuan();
+    });
+    document.getElementById('coOngkirWrap')!.addEventListener('focusout', (ev) => {
+      const ke = (ev as FocusEvent).relatedTarget as Node | null;
+      if (!ke || !ongkirListEl.contains(ke)) tutupListTujuan();
+    });
+    document.getElementById('coOngkirGanti')!.addEventListener('click', () => {
+      urutanHitung++;
+      tujuanTerpilih = null;
+      opsiOngkir = [];
+      pilihanOngkir = null;
+      ongkirFallback = false;
+      ongkirMemuat = false;
+      hasilTujuan = [];
+      ongkirCariEl.value = '';
+      renderOngkir();
+      ongkirCariEl.focus();
+    });
+    ongkirOpsiEl.addEventListener('keydown', (ev) => {
+      if (!['ArrowDown', 'ArrowRight', 'ArrowUp', 'ArrowLeft'].includes(ev.key)) return;
+      ev.preventDefault();
+      if (!opsiOngkir.length) return;
+      const sekarang = opsiOngkir.findIndex(
+        (o) => pilihanOngkir?.kurir === o.kurir && pilihanOngkir?.layanan === o.layanan,
+      );
+      const geser = ev.key === 'ArrowDown' || ev.key === 'ArrowRight' ? 1 : -1;
+      const berikut = (Math.max(sekarang, 0) + geser + opsiOngkir.length) % opsiOngkir.length;
+      pilihOpsi(berikut);
+      ongkirOpsiEl.querySelector<HTMLButtonElement>(`[data-opsi-idx="${berikut}"]`)?.focus();
+    });
 
     const kosongEl = document.getElementById('coKosong')!;
     const isiEl = document.getElementById('coIsi')!;
@@ -281,9 +560,22 @@ const katalogJson = JSON.stringify(
         row.append(img, tengah, kanan);
         return row;
       }));
-      const subtotal = items.reduce((a, i) => a + i.harga * i.qty, 0);
-      document.getElementById('coSubtotal')!.textContent = format(subtotal);
-      document.getElementById('coTotal')!.textContent = format(subtotal);
+      // Isi keranjang berubah -> opsi ongkir basi dibatalkan;
+      // hitung ulang bila tujuan sudah dipilih.
+      const tanda = items.map((i) => `${i.hardwareId}:${i.varianId || ''}:${i.qty}`).join('|');
+      const berubah = tandaKeranjang !== null && tanda !== tandaKeranjang;
+      tandaKeranjang = tanda;
+      perbaruiRingkasan();
+      if (berubah && tujuanTerpilih) {
+        if (items.length) void hitungUlangOngkir();
+        else {
+          urutanHitung++;
+          opsiOngkir = [];
+          pilihanOngkir = null;
+          ongkirMemuat = false;
+          renderOngkir();
+        }
+      }
     }
 
     // ── Akun Kasol inline (origin Company) ─────────────────────
@@ -454,6 +746,7 @@ const katalogJson = JSON.stringify(
       labelAkunDinamis();
       renderSiapa();
       render();
+      renderOngkir();
     });
     void renderAkun();
 
@@ -491,6 +784,7 @@ const katalogJson = JSON.stringify(
           catatan: (document.getElementById('coCatatan') as HTMLInputElement).value,
         },
         metode: metode === 'transfer' ? 'transfer' : 'qris',
+        shipping: !ongkirFallback && pilihanOngkir ? pilihanOngkir : null,
         referralCode: (document.getElementById('coReferral') as HTMLInputElement).value,
         promoCode: (document.getElementById('coPromo') as HTMLInputElement).value,
       });
@@ -510,10 +804,11 @@ const katalogJson = JSON.stringify(
       // menyuruh bayar tepat/final sebelum admin mengonfirmasi
       // ongkir. Instruksi bayar tetap ditampilkan untuk total
       // final nanti.
-      const ongkirTermasuk = Number(o.shipping_cost) > 0;
+      const ongkirTermasuk = Number(o.shipping_cost) > 0 && !o.shipping_fallback;
       const rincian = document.createElement('p');
       rincian.textContent = ongkirTermasuk
         ? `${en() ? 'Pay exactly' : 'Bayar tepat'} ${format(o.payable_amount)}` +
+          ` (${en() ? 'incl. shipping' : 'termasuk ongkir'} ${format(Number(o.shipping_cost))})` +
           (o.unique_code ? ` (${en() ? 'unique code' : 'kode unik'} ${o.unique_code})` : '') +
           ` · ${o.payment_method.toUpperCase()}`
         : `${en() ? 'Items + unique code' : 'Total barang + kode unik'}: ${format(o.payable_amount)}` +
@@ -760,6 +1055,31 @@ const katalogJson = JSON.stringify(
   .co-kosong { text-align: center; background: var(--card); border: 1px solid var(--line); border-radius: 20px; padding: 54px 20px; box-shadow: var(--shadow-card); }
   .co-kosong h2 { color: var(--heading); margin: 0 0 8px; }
   .co-kosong p { color: var(--text-2); margin: 0 0 22px; }
+
+  .co-ongkir-judul { margin-top: 24px !important; margin-bottom: 6px !important; }
+  .co-ongkir-sub { color: var(--text-2); font-size: 13px; line-height: 1.55; margin: 0 0 14px; }
+  .co-combobox { position: relative; }
+  .co-combobox input { width: 100%; box-sizing: border-box; }
+  .co-combobox-list { position: absolute; z-index: 30; left: 0; right: 0; top: calc(100% + 6px); max-height: 280px; overflow: auto; background: var(--card); border: 1.5px solid var(--line-2); border-radius: 15px; box-shadow: var(--shadow-card); padding: 6px; }
+  :global(.co-combobox-opt) { display: block; width: 100%; box-sizing: border-box; text-align: left; border: none; background: none; border-radius: 10px; padding: 10px 12px; font-family: var(--font-body); font-size: 14px; font-weight: 700; color: var(--text); cursor: pointer; }
+  :global(.co-combobox-opt.aktif) { background: var(--surface-soft); color: var(--orange); }
+  html[data-theme="dark"] :global(.co-combobox-opt.aktif) { color: var(--glow); }
+  .co-ongkir-terpilih { display: flex; align-items: center; justify-content: space-between; gap: 14px; border: 1.5px solid var(--line-2); background: var(--surface-soft); border-radius: 15px; padding: 12px 14px; }
+  .co-ongkir-terpilih b { color: var(--heading); font-size: 14px; min-width: 0; }
+  .co-ongkir-ganti { flex: 0 0 auto; height: 38px; padding: 0 16px; border-radius: 999px; font-size: 13px; }
+  .co-ongkir-status { color: var(--text-2); font-size: 13px; font-weight: 700; margin: 12px 0 0; }
+  .co-ongkir-opsi { display: flex; flex-direction: column; gap: 10px; margin-top: 12px; }
+  :global(.co-ongkir-opsi-btn) { display: flex; align-items: center; gap: 12px; width: 100%; box-sizing: border-box; background: var(--card); border: 1.5px solid var(--line-2); border-radius: 15px; padding: 13px 15px; cursor: pointer; font-family: var(--font-body); color: var(--text); text-align: left; }
+  :global(.co-ongkir-opsi-btn.active) { border-color: var(--orange); background: var(--surface-soft); }
+  :global(.co-ongkir-opsi-btn:focus-visible), .co-ongkir-ganti:focus-visible { outline: 2px solid var(--orange); outline-offset: 2px; }
+  :global(.co-radio-dot) { flex: 0 0 auto; width: 18px; height: 18px; border-radius: 999px; border: 2px solid var(--line-2); background: var(--card); box-sizing: border-box; }
+  :global(.co-ongkir-opsi-btn.active .co-radio-dot) { border-color: var(--orange); background: var(--orange); box-shadow: inset 0 0 0 3px var(--card); }
+  :global(.co-ongkir-opsi-tengah) { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+  :global(.co-ongkir-opsi-tengah b) { font-size: 14.5px; color: var(--heading); }
+  :global(.co-ongkir-opsi-tengah small) { color: var(--text-2); font-weight: 600; line-height: 1.45; }
+  :global(.co-ongkir-opsi-harga) { flex: 0 0 auto; color: var(--orange); font-size: 15px; }
+  html[data-theme="dark"] :global(.co-ongkir-opsi-harga) { color: var(--glow); }
+  .co-ongkir-fallback { border: 1px solid var(--line); background: var(--surface-soft); border-radius: 13px; padding: 12px 14px; color: var(--heading); font-size: 13px; font-weight: 700; line-height: 1.55; margin: 12px 0 0; }
   @media (max-width: 900px) {
     .co-grid { grid-template-columns: 1fr; }
     .co-ringkasan { position: static; }
@@ -769,6 +1089,8 @@ const katalogJson = JSON.stringify(
     :global(.co-item img) { width: 84px; height: 68px; }
     :global(.co-item-kanan) { grid-column: 1 / -1; flex-direction: row; align-items: center; justify-content: space-between; }
     .co-form-grid, .co-metode { grid-template-columns: 1fr; }
+    .co-ongkir-terpilih { flex-direction: column; align-items: stretch; }
+    .co-ongkir-ganti { width: 100%; }
     .co-bukti { flex-direction: column; align-items: stretch; }
   }
 </style>
