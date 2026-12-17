@@ -1,0 +1,12 @@
+# Rahasia — jangan pernah deploy file env lokal (audit 2026-12-18).
+# Nilai env produksi datang dari Vercel Environment Variables, bukan file.
+.env
+.env*
+*.env
+.secure.env
+# Artefak build lokal
+node_modules
+dist
+.astro
+*.log
+.DS_Store
