@@ -1,5 +1,5 @@
 {
- "fetchedAt": "2026-12-16T10:12:38.971Z",
+ "fetchedAt": "2026-12-17T14:10:18.757Z",
  "source": "Supabase Control site_content.ide_bisnis_catalog + ide_bisnis_cms_* (tayang saja)",
  "entries": [
   {
@@ -46,7 +46,8 @@
     "blueprint": {
      "label": "Blueprint Saja",
      "price": 79000,
-     "priceBefore": null
+     "priceBefore": null,
+     "free": false
     },
     "blueprint_app": {
      "label": "Blueprint + Aplikasi",
@@ -325,7 +326,8 @@
     "blueprint": {
      "label": "Blueprint Saja",
      "price": 79000,
-     "priceBefore": null
+     "priceBefore": null,
+     "free": false
     },
     "blueprint_app": {
      "label": "Blueprint + Aplikasi",
@@ -620,7 +622,8 @@
     "blueprint": {
      "label": "Blueprint Saja",
      "price": 29000,
-     "priceBefore": 69000
+     "priceBefore": 69000,
+     "free": false
     },
     "blueprint_app": {
      "label": "Blueprint + Aplikasi",
@@ -871,7 +874,8 @@
     "blueprint": {
      "label": "Blueprint Saja",
      "price": 99000,
-     "priceBefore": null
+     "priceBefore": null,
+     "free": false
     },
     "blueprint_app": {
      "label": "Blueprint + Aplikasi",
@@ -1184,7 +1188,8 @@
     "blueprint": {
      "label": "Blueprint Saja",
      "price": 99000,
-     "priceBefore": null
+     "priceBefore": null,
+     "free": false
     },
     "blueprint_app": {
      "label": "Blueprint + Aplikasi",
@@ -1494,7 +1499,8 @@
     "blueprint": {
      "label": "Blueprint Saja",
      "price": 99000,
-     "priceBefore": null
+     "priceBefore": null,
+     "free": false
     },
     "blueprint_app": {
      "label": "Blueprint + Aplikasi",
@@ -1788,7 +1794,8 @@
     "blueprint": {
      "label": "Blueprint Saja",
      "price": 29000,
-     "priceBefore": 74000
+     "priceBefore": 74000,
+     "free": false
     },
     "blueprint_app": {
      "label": "Blueprint + Aplikasi",
@@ -2075,7 +2082,8 @@
     "blueprint": {
      "label": "Blueprint Saja",
      "price": 15000,
-     "priceBefore": 35000
+     "priceBefore": 35000,
+     "free": false
     },
     "blueprint_app": {
      "label": "Blueprint + Aplikasi",
@@ -2334,7 +2342,8 @@
     "blueprint": {
      "label": "Blueprint Saja",
      "price": 19000,
-     "priceBefore": 89000
+     "priceBefore": 89000,
+     "free": false
     },
     "blueprint_app": {
      "label": "Blueprint + Aplikasi",
@@ -2607,7 +2616,8 @@
     "blueprint": {
      "label": "Blueprint Saja",
      "price": 89000,
-     "priceBefore": null
+     "priceBefore": null,
+     "free": false
     },
     "blueprint_app": {
      "label": "Blueprint + Aplikasi",
@@ -2900,7 +2910,8 @@
     "blueprint": {
      "label": "Blueprint Saja",
      "price": 79000,
-     "priceBefore": null
+     "priceBefore": null,
+     "free": false
     },
     "blueprint_app": {
      "label": "Blueprint + Aplikasi",
@@ -3183,7 +3194,8 @@
     "blueprint": {
      "label": "Blueprint Saja",
      "price": 79000,
-     "priceBefore": null
+     "priceBefore": null,
+     "free": false
     },
     "blueprint_app": {
      "label": "Blueprint + Aplikasi",
@@ -3475,7 +3487,8 @@
     "blueprint": {
      "label": "Blueprint Saja",
      "price": 89000,
-     "priceBefore": null
+     "priceBefore": null,
+     "free": false
     },
     "blueprint_app": {
      "label": "Blueprint + Aplikasi",
@@ -3797,7 +3810,8 @@
     "blueprint": {
      "label": "Blueprint Saja",
      "price": 89000,
-     "priceBefore": null
+     "priceBefore": null,
+     "free": false
     },
     "blueprint_app": {
      "label": "Blueprint + Aplikasi",
@@ -4081,7 +4095,8 @@
     "blueprint": {
      "label": "Blueprint Saja",
      "price": 79000,
-     "priceBefore": null
+     "priceBefore": null,
+     "free": false
     },
     "blueprint_app": {
      "label": "Blueprint + Aplikasi",
@@ -4330,7 +4345,8 @@
     "blueprint": {
      "label": "Blueprint Saja",
      "price": 89000,
-     "priceBefore": null
+     "priceBefore": null,
+     "free": false
     },
     "blueprint_app": {
      "label": "Blueprint + Aplikasi",
@@ -4607,7 +4623,8 @@
     "blueprint": {
      "label": "Blueprint Saja",
      "price": 89000,
-     "priceBefore": null
+     "priceBefore": null,
+     "free": false
     },
     "blueprint_app": {
      "label": "Blueprint + Aplikasi",
@@ -4881,7 +4898,8 @@
     "blueprint": {
      "label": "Blueprint Saja",
      "price": 89000,
-     "priceBefore": null
+     "priceBefore": null,
+     "free": false
     },
     "blueprint_app": {
      "label": "Blueprint + Aplikasi",
@@ -5167,7 +5185,8 @@
     "blueprint": {
      "label": "Blueprint Saja",
      "price": 79000,
-     "priceBefore": null
+     "priceBefore": null,
+     "free": false
     },
     "blueprint_app": {
      "label": "Blueprint + Aplikasi",
@@ -5444,7 +5463,8 @@
     "blueprint": {
      "label": "Blueprint Saja",
      "price": 89000,
-     "priceBefore": null
+     "priceBefore": null,
+     "free": false
     },
     "blueprint_app": {
      "label": "Blueprint + Aplikasi",
@@ -5699,7 +5719,8 @@
     "blueprint": {
      "label": "Blueprint Saja",
      "price": 79000,
-     "priceBefore": null
+     "priceBefore": null,
+     "free": false
     },
     "blueprint_app": {
      "label": "Blueprint + Aplikasi",
@@ -5954,7 +5975,8 @@
     "blueprint": {
      "label": "Blueprint Saja",
      "price": 89000,
-     "priceBefore": null
+     "priceBefore": null,
+     "free": false
     },
     "blueprint_app": {
      "label": "Blueprint + Aplikasi",
@@ -6229,7 +6251,8 @@
     "blueprint": {
      "label": "Blueprint Saja",
      "price": 89000,
-     "priceBefore": null
+     "priceBefore": null,
+     "free": false
     },
     "blueprint_app": {
      "label": "Blueprint + Aplikasi",
@@ -6529,7 +6552,8 @@
     "blueprint": {
      "label": "Blueprint Saja",
      "price": 19000,
-     "priceBefore": null
+     "priceBefore": null,
+     "free": false
     },
     "blueprint_app": {
      "label": "Blueprint + Aplikasi",
@@ -6775,7 +6799,8 @@
     "blueprint": {
      "label": "Blueprint Saja",
      "price": null,
-     "priceBefore": null
+     "priceBefore": null,
+     "free": true
     },
     "blueprint_app": {
      "label": "Blueprint + Aplikasi",
@@ -7057,7 +7082,8 @@
     "blueprint": {
      "label": "Blueprint Saja",
      "price": null,
-     "priceBefore": null
+     "priceBefore": null,
+     "free": true
     },
     "blueprint_app": {
      "label": "Blueprint + Aplikasi",
@@ -7337,7 +7363,8 @@
     "blueprint": {
      "label": "Blueprint Saja",
      "price": 15000,
-     "priceBefore": null
+     "priceBefore": null,
+     "free": false
     },
     "blueprint_app": {
      "label": "Blueprint + Aplikasi",
@@ -7600,7 +7627,8 @@
     "blueprint": {
      "label": "Blueprint Saja",
      "price": 15000,
-     "priceBefore": null
+     "priceBefore": null,
+     "free": false
     },
     "blueprint_app": {
      "label": "Blueprint + Aplikasi",
@@ -7875,7 +7903,8 @@
     "blueprint": {
      "label": "Blueprint Saja",
      "price": 19000,
-     "priceBefore": null
+     "priceBefore": null,
+     "free": false
     },
     "blueprint_app": {
      "label": "Blueprint + Aplikasi",
@@ -8193,7 +8222,8 @@
     "blueprint": {
      "label": "Blueprint Saja",
      "price": 15000,
-     "priceBefore": null
+     "priceBefore": null,
+     "free": false
     },
     "blueprint_app": {
      "label": "Blueprint + Aplikasi",
@@ -8473,7 +8503,8 @@
     "blueprint": {
      "label": "Blueprint Saja",
      "price": 19000,
-     "priceBefore": null
+     "priceBefore": null,
+     "free": false
     },
     "blueprint_app_template": {
      "label": "Blueprint + Template SOP",
@@ -8740,7 +8771,8 @@
     "blueprint": {
      "label": "Blueprint Saja",
      "price": 15000,
-     "priceBefore": null
+     "priceBefore": null,
+     "free": false
     },
     "blueprint_app_template": {
      "label": "Blueprint + Template SOP",
@@ -9038,7 +9070,8 @@
     "blueprint": {
      "label": "Blueprint Saja",
      "price": 15000,
-     "priceBefore": null
+     "priceBefore": null,
+     "free": false
     },
     "blueprint_app": {
      "label": "Blueprint + Aplikasi",
@@ -9381,7 +9414,8 @@
     "blueprint": {
      "label": "Blueprint Saja",
      "price": 15000,
-     "priceBefore": null
+     "priceBefore": null,
+     "free": false
     },
     "blueprint_app": {
      "label": "Blueprint + Aplikasi",
@@ -9733,7 +9767,8 @@
     "blueprint": {
      "label": "Blueprint Saja",
      "price": 15000,
-     "priceBefore": null
+     "priceBefore": null,
+     "free": false
     },
     "blueprint_app": {
      "label": "Blueprint + Aplikasi",
@@ -10066,7 +10101,8 @@
     "blueprint": {
      "label": "Blueprint Saja",
      "price": 15000,
-     "priceBefore": null
+     "priceBefore": null,
+     "free": false
     },
     "blueprint_app": {
      "label": "Blueprint + Aplikasi",
@@ -10427,7 +10463,8 @@
     "blueprint": {
      "label": "Blueprint Saja",
      "price": 15000,
-     "priceBefore": null
+     "priceBefore": null,
+     "free": false
     },
     "blueprint_app": {
      "label": "Blueprint + Aplikasi",
@@ -12428,6 +12465,488 @@
      "id": "sop-kas-evaluasi-bulanan",
      "title": "SOP Kas dan Evaluasi Bulanan",
      "purpose": "Mengetahui margin nyata dan memutuskan perbaikan berdasarkan catatan.",
+     "category": "Keuangan"
+    }
+   ]
+  },
+  {
+   "key": "IB-AFFILIATE-SHOPEE-TIKTOK-TANPA-STOK",
+   "catalogSlug": "affiliate-shopee-tiktok-tanpa-stok",
+   "slug": "affiliate-shopee-tiktok-tanpa-stok",
+   "name": "Jadi Affiliate Shopee/TikTok Tanpa Stok",
+   "category": "Jasa Digital",
+   "place": "Dari rumah, cukup HP",
+   "description": "Penghasilan tambahan dari rumah tanpa stok barang: kamu membuat konten rekomendasi produk, pembeli checkout lewat tautanmu, dan kamu menerima komisi dari platform/seller. Modalnya nyaris nol — HP yang sudah ada dan kuota; ring light/tripod Rp100–300 ribu sifatnya opsional. Jujur dari awal: ini bukan uang cepat. Pemula yang konsisten posting umumnya melihat komisi pertama dalam beberapa minggu sampai 2–3 bulan, dengan perkiraan bulan 1–3 sekitar Rp50–500 ribu per bulan (perkiraan, bukan janji). Blueprint ini menyusun fondasinya: daftar yang benar, memilih niche sempit, menyaring produk berkomisi layak, jadwal konten yang sanggup dijalani, dan aturan anti-bekuan supaya akunmu awet. Untuk strategi musim Imlek–Ramadan–Lebaran, lanjutkan ke blueprint terkait 'Affiliate Shopee/TikTok Imlek–Lebaran'.",
+   "bundleApp": null,
+   "waktuMulai": "3–7 hari",
+   "chapterCount": 8,
+   "documentCount": 11,
+   "modalLabel": "Rp0–300rb",
+   "modalMin": 0,
+   "modalMax": 300000,
+   "margin": "Komisi per pesanan (perkiraan, cek dashboard)",
+   "bep": "±1–3 pesanan/hari dari tautanmu",
+   "bepLabel": "Perkiraan komisi menutup kuota + alat",
+   "balikModal": "1–3 bulan (perkiraan)",
+   "pelanggan": "Pengikut media sosialmu dan pencari rekomendasi produk",
+   "produkInti": "Konten rekomendasi produk Shopee/TikTok Shop lewat tautan affiliate",
+   "kanal": "TikTok, Shopee Video/Live, Instagram, Facebook, WhatsApp Status",
+   "risiko": "Aturan & skema komisi platform bisa berubah; akun bisa dibekukan bila melanggar; penghasilan awal kecil dan bergantung konsistensi konten",
+   "alat": [
+    "HP dengan kamera layak",
+    "Kuota internet",
+    "Opsional: ring light + tripod Rp100–300 ribu"
+   ],
+   "bahan": [],
+   "calc": {
+    "lain": 0,
+    "bahan": 0,
+    "harga": 15000,
+    "modal": 200000,
+    "satuan": "pesanan",
+    "kemasan": 0,
+    "targetHari": 2,
+    "tetapBulan": 100000
+   },
+   "imageUrl": "https://res.cloudinary.com/khljyz4o/image/upload/v1797504284/idebisnis/affiliate-shopee-tiktok-tanpa-stok-blueprint-usaha.webp",
+   "imageAlt": "Foto kreator affiliate merekam rekomendasi produk dari rumah — blueprint usaha digital Ide Bisnis KasirSolo",
+   "featured": false,
+   "featuredOrder": null,
+   "orderIndex": 47,
+   "packages": {
+    "blueprint": {
+     "label": "Blueprint Saja",
+     "price": 15000,
+     "priceBefore": null,
+     "free": false
+    },
+    "blueprint_template": {
+     "label": "Blueprint + Template SOP",
+     "price": 25000,
+     "priceBefore": null,
+     "free": false
+    },
+    "blueprint_app_template": {
+     "label": "Blueprint + Template SOP",
+     "price": 25000,
+     "priceBefore": null,
+     "free": false
+    }
+   },
+   "seo": null,
+   "chapters": [
+    {
+     "title": "Bab 1 — Peta Jalan: Affiliate Itu Apa, Bukan Apa",
+     "subtitle": "Cara uangnya mengalir, dan kenapa ini penghasilan tambahan, bukan pengganti gaji",
+     "summary": "Affiliate artinya kamu merekomendasikan produk orang lain lewat tautan khususmu. Pembeli checkout di Shopee/TikTok Shop, kamu menerima komisi. Kamu tidak stok, tidak packing, tidak kirim — tapi juga tidak mengendalikan aturan mainnya.",
+     "documents": [
+      "sop-pilih-niche-affiliate"
+     ],
+     "preview": [
+      {
+       "heading": "Alur uangnya",
+       "paragraphs": [
+        "Kamu posting konten berisi tautan affiliate. Orang klik, lalu membeli produk itu (atau produk lain dalam masa cookie platform). Setelah pesanan selesai dan tervalidasi, komisi masuk ke dashboard, lalu dicairkan ke ShopeePay/rekening sesuai jadwal platform. Komisi dipotong pajak sesuai ketentuan.",
+        "Dua lapis komisi di Shopee: komisi dasar dari Shopee yang kecil (perkiraan saat materi ini ditulis: 1,5% produk non-elektronik, maksimal Rp10 ribu per pesanan — cek dashboard, skema bisa berubah) dan Komisi XTRA dari seller yang jauh lebih besar. Di TikTok Shop, komisi ditentukan seller per produk. Kesimpulannya sama: yang menentukan penghasilanmu adalah memilih produk berkomisi layak, bukan sekadar rajin posting."
+       ]
+      },
+      {
+       "heading": "Ekspektasi yang jujur",
+       "paragraphs": [
+        "Modal nyaris nol bukan berarti hasil instan. Perkiraan realistis pemula yang konsisten 3–4 posting seminggu: bulan 1–3 sekitar Rp50–500 ribu per bulan, komisi pertama muncul dalam beberapa minggu sampai 2–3 bulan. Angka jutaan yang viral adalah pengecualian kreator beraudiens besar.",
+        "Posisikan affiliate sebagai penghasilan tambahan yang dibangun pelan-pelan dari rumah. Asetmu adalah audiens dan kepercayaan mereka — berhenti posting, berhenti pula penghasilannya."
+       ]
+      }
+     ]
+    },
+    {
+     "title": "Bab 2 — Daftar yang Benar: Shopee dan TikTok Affiliate",
+     "subtitle": "Akun pribadi bukan toko, media sosial terdaftar, pembayaran lengkap sejak awal",
+     "summary": "Pendaftaran gratis dan tanpa minimum followers, tapi detail kecil menentukan akunmu diterima dan komisinya bisa cair: jenis akun, media yang didaftarkan, dan data pembayaran yang sama nama.",
+     "documents": [
+      "sop-daftar-affiliate",
+      "ceklist-anti-bekuan"
+     ],
+     "preview": [
+      {
+       "heading": "Shopee Affiliate Program",
+       "paragraphs": [
+        "Gunakan akun Shopee pribadi, bukan akun toko/penjual. Daftar lewat menu Saya → Shopee Affiliate Program di aplikasi atau situs affiliate Shopee. Siapkan media sosial aktif yang publik dan berisi konten orisinal; untuk Facebook wajib fan page, bukan profil pribadi. Peninjauan umumnya sekitar 1 hari kerja (perkiraan, mengikuti kebijakan Shopee).",
+        "Lengkapi pembayaran sejak awal: KTP, NPWP bila ada, rekening bank atas nama yang sama, dan ShopeePay aktif. Satu KTP hanya untuk satu akun affiliate — data yang sama di akun lain adalah pelanggaran."
+       ]
+      },
+      {
+       "heading": "TikTok Shop Affiliate",
+       "paragraphs": [
+        "Daftar sebagai kreator affiliate di TikTok Shop lewat menu affiliate di aplikasi. Kamu bisa menautkan produk ke video dan live; komisi per produk ditentukan seller dan terlihat sebelum kamu mempromosikannya. Periksa syarat jumlah pengikut/usia akun yang berlaku saat mendaftar, karena ketentuan TikTok bisa berubah.",
+        "Daftarkan hanya media yang benar-benar kamu pakai. Promosi di media yang tidak terdaftar di dashboard termasuk pelanggaran di Shopee."
+       ]
+      }
+     ]
+    },
+    {
+     "title": "Bab 3 — Pilih Niche Sempit yang Sanggup Kamu Isi Setahun",
+     "subtitle": "Satu tema, satu audiens, sudut yang tidak ditabrak kreator besar",
+     "summary": "Niche umum seperti fashion dan skincare sudah penuh kreator besar. Pemula menang di sudut sempit: satu masalah, satu kelompok pembeli, produk yang bisa kamu tunjukkan manfaatnya dari rumah.",
+     "documents": [
+      "sop-pilih-niche-affiliate",
+      "bank-ide-konten-30-hari"
+     ],
+     "preview": null
+    },
+    {
+     "title": "Bab 4 — Saring Produk: Komisi XTRA dan Komisi Seller",
+     "subtitle": "Produk bagus tapi komisi receh tetap receh; saring sebelum membuat konten",
+     "summary": "Komisi dasar Shopee kecil dan dibatasi per pesanan, jadi kuncinya produk bertanda Komisi XTRA. Di TikTok, bandingkan persentase komisi seller antarproduk sejenis sebelum memilih.",
+     "documents": [
+      "sop-saring-produk-xtra",
+      "tabel-saring-produk"
+     ],
+     "preview": null
+    },
+    {
+     "title": "Bab 5 — Konten yang Menjual Tanpa Terasa Jualan",
+     "subtitle": "Tunjukkan masalah dan hasilnya; tautan mengikuti, bukan memimpin",
+     "summary": "Konten affiliate yang bekerja adalah demonstrasi jujur: masalah yang dikenal audiens, produk dipakai sungguhan, hasil terlihat, lalu tautan ditaruh sebagai jalan keluar. Bukan blast tautan.",
+     "documents": [
+      "sop-buat-konten-affiliate",
+      "bank-ide-konten-30-hari",
+      "script-caption-affiliate"
+     ],
+     "preview": null
+    },
+    {
+     "title": "Bab 6 — Jadwal Konten dan Ritme yang Sanggup Dijaga",
+     "subtitle": "3–4 posting seminggu yang konsisten mengalahkan 20 posting lalu hilang",
+     "summary": "Algoritma dan audiens sama-sama menghargai ritme. Susun jadwal mingguan yang cocok dengan hidupmu, produksi berkelompok, dan evaluasi dari data dashboard, bukan perasaan.",
+     "documents": [
+      "jadwal-konten-mingguan",
+      "catatan-kinerja-konten"
+     ],
+     "preview": null
+    },
+    {
+     "title": "Bab 7 — Aturan Anti-Bekuan: Akun Awet, Komisi Aman",
+     "subtitle": "Pelanggaran yang terlihat sepele adalah penyebab akun dibekukan",
+     "summary": "Akun affiliate bisa dibekukan dan komisi ditahan/ditarik bila melanggar aturan platform. Bab ini daftar larangan yang wajib dihafal sebelum posting pertama.",
+     "documents": [
+      "ceklist-anti-bekuan"
+     ],
+     "preview": null
+    },
+    {
+     "title": "Bab 8 — Angka, Pajak, dan Rencana 90 Hari",
+     "subtitle": "Perkiraan penghasilan yang jujur dan langkah tiga bulan pertama",
+     "summary": "Dengan modal nyaris nol, BEP affiliate sederhana: komisi menutup kuota dan alat. Bab ini memberi patokan angka perkiraan dan rencana 90 hari yang terukur.",
+     "documents": [
+      "catatan-kinerja-konten",
+      "rencana-90-hari-affiliate"
+     ],
+     "preview": null
+    }
+   ],
+   "templates": [
+    {
+     "id": "sop-daftar-affiliate",
+     "title": "SOP Daftar Shopee & TikTok Affiliate {{nama_usaha}}",
+     "purpose": "Pendaftaran benar sejak awal: akun pribadi, media terdaftar, pembayaran sama nama.",
+     "category": "Operasional"
+    },
+    {
+     "id": "sop-pilih-niche-affiliate",
+     "title": "SOP Pilih Niche Sempit Affiliate",
+     "purpose": "Satu tema satu audiens yang sanggup diisi setahun.",
+     "category": "Strategi"
+    },
+    {
+     "id": "sop-saring-produk-xtra",
+     "title": "SOP Saring Produk Komisi XTRA & Komisi Seller",
+     "purpose": "Hanya produk berkomisi layak dari toko tepercaya yang dipromosikan.",
+     "category": "Strategi"
+    },
+    {
+     "id": "tabel-saring-produk",
+     "title": "Tabel Saring Produk Affiliate",
+     "purpose": "Bandingkan komisi rupiah per pesanan, rating toko, dan terjual.",
+     "category": "Keuangan"
+    },
+    {
+     "id": "sop-buat-konten-affiliate",
+     "title": "SOP Buat Konten Rekomendasi Jujur",
+     "purpose": "Satu video satu produk satu manfaat, tanpa mengarang pengalaman.",
+     "category": "Konten"
+    },
+    {
+     "id": "bank-ide-konten-30-hari",
+     "title": "Bank Ide Konten Affiliate 30 Hari",
+     "purpose": "30 ide konten pertama dari niche pilihanmu.",
+     "category": "Konten"
+    },
+    {
+     "id": "script-caption-affiliate",
+     "title": "Script Caption & Hook Affiliate",
+     "purpose": "Caption seperti bicara ke teman, jujur soal kekurangan.",
+     "category": "Konten"
+    },
+    {
+     "id": "jadwal-konten-mingguan",
+     "title": "Jadwal Konten Mingguan Affiliate",
+     "purpose": "Ritme 3–4 posting yang sanggup dijaga.",
+     "category": "Operasional"
+    },
+    {
+     "id": "catatan-kinerja-konten",
+     "title": "Catatan Kinerja Konten & Komisi",
+     "purpose": "Klik, pesanan, komisi per konten untuk evaluasi.",
+     "category": "Keuangan"
+    },
+    {
+     "id": "ceklist-anti-bekuan",
+     "title": "Checklist Anti-Bekuan Akun Affiliate",
+     "purpose": "Larangan platform yang dicek sebelum posting.",
+     "category": "Keamanan"
+    },
+    {
+     "id": "rencana-90-hari-affiliate",
+     "title": "Rencana 90 Hari Affiliate Pemula",
+     "purpose": "Langkah tiga bulan pertama dengan titik evaluasi.",
+     "category": "Strategi"
+    }
+   ]
+  },
+  {
+   "key": "IB-AFFILIATE-SHOPEE-TIKTOK-IMLEK-LEBARAN",
+   "catalogSlug": "affiliate-shopee-tiktok-imlek-lebaran",
+   "slug": "affiliate-shopee-tiktok-imlek-lebaran",
+   "name": "Affiliate Shopee/TikTok Imlek–Lebaran",
+   "category": "Jasa Digital",
+   "place": "Dari rumah, cukup HP",
+   "description": "Strategi affiliate untuk lima minggu belanja terpadat awal 2027: Imlek 6 Februari, Ramadan perkiraan mulai 8 Februari, dan Lebaran 10–11 Maret 2027. Tiga musim bertumpuk artinya konten Imlek dan Ramadan disiapkan sejak Januari, konten Lebaran naik sejak pertengahan Ramadan. Blueprint ini menyusun kalender konten Januari–Maret, niche per momen beserta tingkat persaingannya — sarimbit dan skincare glowing sudah jenuh kreator besar, jadi diarahkan ke sudut sempit; celah pemula ada di dekorasi/angpao Imlek, perlengkapan anak puasa pertama, organizer tahun baru, dan dekorasi rumah sambut tamu. Modal tetap nyaris nol dan posisinya tetap jujur: penghasilan tambahan musiman, bukan uang cepat. Fondasi daftar, saringan komisi, dan aturan anti-bekuan ada di blueprint terkait 'Jadi Affiliate Shopee/TikTok Tanpa Stok' — blueprint ini fokus strategi musimnya.",
+   "bundleApp": null,
+   "waktuMulai": "Siapkan Januari, panen Feb–Mar",
+   "chapterCount": 8,
+   "documentCount": 10,
+   "modalLabel": "Rp0–300rb",
+   "modalMin": 0,
+   "modalMax": 300000,
+   "margin": "Komisi per pesanan musiman (perkiraan, cek dashboard)",
+   "bep": "±1–3 pesanan/hari di pekan puncak",
+   "bepLabel": "Perkiraan komisi menutup kuota + alat",
+   "balikModal": "Satu musim (perkiraan)",
+   "pelanggan": "Pembeli kebutuhan Imlek, Ramadan, dan Lebaran di media sosialmu",
+   "produkInti": "Konten rekomendasi produk musiman Shopee/TikTok Shop lewat tautan affiliate",
+   "kanal": "TikTok, Shopee Video/Live, Instagram, Facebook, WhatsApp Status",
+   "risiko": "Jendela musim sempit dan stok musiman tidak bisa disimpan tahun depan; kategori besar jenuh kreator; aturan platform bisa berubah",
+   "alat": [
+    "HP dengan kamera layak",
+    "Kuota internet",
+    "Opsional: ring light + tripod Rp100–300 ribu"
+   ],
+   "bahan": [],
+   "calc": {
+    "lain": 0,
+    "bahan": 0,
+    "harga": 15000,
+    "modal": 200000,
+    "satuan": "pesanan",
+    "kemasan": 0,
+    "targetHari": 3,
+    "tetapBulan": 100000
+   },
+   "imageUrl": "https://res.cloudinary.com/khljyz4o/image/upload/v1797504286/idebisnis/affiliate-shopee-tiktok-imlek-lebaran-blueprint-usaha.webp",
+   "imageAlt": "Foto kreator affiliate merekam produk Imlek dan Lebaran dari rumah — blueprint usaha digital Ide Bisnis KasirSolo",
+   "featured": false,
+   "featuredOrder": null,
+   "orderIndex": 48,
+   "packages": {
+    "blueprint": {
+     "label": "Blueprint Saja",
+     "price": 15000,
+     "priceBefore": null,
+     "free": false
+    },
+    "blueprint_template": {
+     "label": "Blueprint + Template SOP",
+     "price": 25000,
+     "priceBefore": null,
+     "free": false
+    },
+    "blueprint_app_template": {
+     "label": "Blueprint + Template SOP",
+     "price": 25000,
+     "priceBefore": null,
+     "free": false
+    }
+   },
+   "seo": null,
+   "chapters": [
+    {
+     "title": "Bab 1 — Peta Musim: Tiga Momen dalam Lima Minggu",
+     "subtitle": "Imlek 6 Feb, Ramadan ±8 Feb, Lebaran 10–11 Mar 2027 — dan kenapa Januari menentukan",
+     "summary": "Awal 2027 tidak biasa: Imlek dan awal Ramadan hanya berselang dua hari, lalu Lebaran lima minggu kemudian. Siapa yang kontennya siap di Januari memanen tiga musim; siapa yang mulai di Februari mengejar kereta yang sudah jalan.",
+     "documents": [
+      "kalender-konten-jan-mar"
+     ],
+     "preview": [
+      {
+       "heading": "Kalendernya",
+       "paragraphs": [
+        "Imlek jatuh Sabtu 6 Februari 2027 (cuti bersama 5 Februari, shio Kambing). Ramadan diperkirakan mulai Senin 8 Februari 2027 menurut perhitungan Muhammadiyah/Kemenag — resmi menunggu sidang isbat, jadi perlakukan sebagai perkiraan. Lebaran 10–11 Maret 2027.",
+        "Belanja Imlek memuncak H-14 sampai H-3, kebutuhan puasa dibeli sejak akhir Januari, dan belanja Lebaran memuncak dua minggu sebelum hari H. Artinya urutan kerja: konten Imlek + Ramadan disiapkan Januari, konten Lebaran disiapkan sejak pertengahan Ramadan."
+       ]
+      },
+      {
+       "heading": "Syarat masuknya",
+       "paragraphs": [
+        "Blueprint ini mengasumsikan fondasi affiliate sudah beres: akun terdaftar, paham saringan Komisi XTRA/komisi seller, dan aturan anti-bekuan. Belum? Kerjakan dulu blueprint terkait 'Jadi Affiliate Shopee/TikTok Tanpa Stok' — musim tidak menunggu pendaftaran yang berantakan."
+       ]
+      }
+     ]
+    },
+    {
+     "title": "Bab 2 — Januari: Pemanasan Tahun Baru dan Persiapan Dua Musim",
+     "subtitle": "Resolusi, organizer, dan stok konten Imlek–Ramadan dibuat sebelum ramai",
+     "summary": "Januari adalah bulan persiapan terakhir sekaligus momennya sendiri: resolusi sehat, rumah rapi, produktif. Konten pemanasan membangun audiens sambil kamu menyiapkan amunisi Februari.",
+     "documents": [
+      "kalender-konten-jan-mar",
+      "bank-ide-konten-musim"
+     ],
+     "preview": [
+      {
+       "heading": "Niche pemanasan",
+       "paragraphs": [
+        "Organizer dan kerapian rumah, planner, alat olahraga rumahan, skincare dasar. Persaingan relatif rendah–sedang dan produknya evergreen — konten Januari tetap menghasilkan sesudah musim lewat. Planner dan organizer khususnya celah pemula: harga kecil, visual memuaskan, cocok konten tanpa wajah.",
+        "Sambil posting pemanasan, produksi berkelompok konten Imlek dan Ramadan: rekam, edit, simpan sebagai stok. Februari kamu tinggal posting dan membalas komentar, bukan mengejar produksi."
+       ]
+      },
+      {
+       "heading": "Saring produk musim sejak Januari",
+       "paragraphs": [
+        "Daftar produk musiman berkomisi XTRA/komisi seller layak dibuat di Januari, sebelum harga dan stok bergerak. Periksa juga estimasi pengiriman: produk yang sampai sesudah hari H adalah komisi yang hilang dan kepercayaan yang rusak."
+       ]
+      }
+     ]
+    },
+    {
+     "title": "Bab 3 — Imlek: Dekorasi, Angpao, dan Hampers Merah-Emas",
+     "subtitle": "Jendela sempit H-14 s.d. H-3; celah pemula di dekorasi dan kebutuhan anak",
+     "summary": "Belanja Imlek terkonsentrasi dua minggu sebelum 6 Februari. Kategori besarnya ramai, tapi dekorasi/angpao dan baju merah anak adalah celah yang jarang disentuh kreator besar.",
+     "documents": [
+      "sop-konten-imlek",
+      "bank-ide-konten-musim"
+     ],
+     "preview": null
+    },
+    {
+     "title": "Bab 4 — Ramadan: Perlengkapan Ibadah, Kurma, dan Takjil Kit",
+     "subtitle": "Kebutuhan harian sebulan penuh; pembelian berulang adalah kuncinya",
+     "summary": "Ramadan perkiraan 8 Februari–9 Maret 2027. Produk yang dibeli berulang dan dipakai harian — kurma, sirup, perlengkapan ibadah — memberi komisi yang lebih stabil daripada produk sekali beli.",
+     "documents": [
+      "sop-konten-ramadan",
+      "kalender-konten-jan-mar"
+     ],
+     "preview": null
+    },
+    {
+     "title": "Bab 5 — Lebaran: Sarimbit dan Skincare Itu Jenuh, Masuk Lewat Sudut Sempit",
+     "subtitle": "Omzet terbesar musim ini, tapi kreator besar sudah menguasainya",
+     "summary": "Baju Lebaran adalah kategori omzet terbesar musim Raya — pencarian di Shopee pernah naik 3x lipat selama Big Ramadan Sale — dan justru karena itu persaingannya paling jenuh. Pemula tidak menabraknya dari depan.",
+     "documents": [
+      "sop-konten-lebaran",
+      "bank-ide-konten-musim"
+     ],
+     "preview": null
+    },
+    {
+     "title": "Bab 6 — Hampers Tiga Musim: Satu Niche, Tiga Panen",
+     "subtitle": "Imlek, Ramadan, Lebaran dalam satu alur konten yang sama",
+     "summary": "Hampers adalah satu-satunya niche yang memanen tiga musim beruntun tanpa ganti tema besar: kue kering, parcel sembako, hampers kurma, box hampers kosong plus kartu ucapan.",
+     "documents": [
+      "sop-konten-hampers-musim",
+      "tabel-rekomendasi-hampers"
+     ],
+     "preview": null
+    },
+    {
+     "title": "Bab 7 — Kalender Konten Januari–Maret dan Produksi Berkelompok",
+     "subtitle": "Jadwal per pekan supaya musim padat tidak menghabiskanmu",
+     "summary": "Lima minggu musim dengan tiga tema hanya sanggup dijalani dengan kalender tertulis dan produksi berkelompok. Bab ini menyusunnya pekan demi pekan.",
+     "documents": [
+      "kalender-konten-jan-mar",
+      "jadwal-produksi-musim"
+     ],
+     "preview": null
+    },
+    {
+     "title": "Bab 8 — Angka Musim, Evaluasi, dan Lanjut Sesudah Lebaran",
+     "subtitle": "Perkiraan hasil musim yang jujur dan apa yang dilakukan sesudahnya",
+     "summary": "Musim menaikkan peluang, bukan menjamin hasil. Bab penutup memberi patokan angka perkiraan, cara mengevaluasi, dan jembatan kembali ke penghasilan evergreen.",
+     "documents": [
+      "catatan-evaluasi-musim",
+      "kalender-konten-jan-mar"
+     ],
+     "preview": null
+    }
+   ],
+   "templates": [
+    {
+     "id": "kalender-konten-jan-mar",
+     "title": "Kalender Konten Affiliate Januari–Maret {{nama_usaha}}",
+     "purpose": "Peta pekan Imlek–Ramadan–Lebaran supaya tidak ada momen terlewat.",
+     "category": "Strategi"
+    },
+    {
+     "id": "bank-ide-konten-musim",
+     "title": "Bank Ide Konten Musim Imlek–Lebaran",
+     "purpose": "Ide konten per momen dan per niche.",
+     "category": "Konten"
+    },
+    {
+     "id": "sop-konten-imlek",
+     "title": "SOP Konten Imlek: Dekorasi, Angpao, Hampers",
+     "purpose": "Tayang H-14 s.d. H-3, berhenti tepat waktu.",
+     "category": "Konten"
+    },
+    {
+     "id": "sop-konten-ramadan",
+     "title": "SOP Konten Ramadan: Ibadah, Kurma, Takjil",
+     "purpose": "Jam posting sahur dan berbuka, produk berulang diprioritaskan.",
+     "category": "Konten"
+    },
+    {
+     "id": "sop-konten-lebaran",
+     "title": "SOP Konten Lebaran Lewat Sudut Sempit",
+     "purpose": "Sarimbit ibu–anak, gamis busui, dekorasi sambut tamu.",
+     "category": "Konten"
+    },
+    {
+     "id": "sop-konten-hampers-musim",
+     "title": "SOP Konten Hampers Tiga Musim",
+     "purpose": "Rekomendasi per anggaran dan penerima.",
+     "category": "Konten"
+    },
+    {
+     "id": "tabel-rekomendasi-hampers",
+     "title": "Tabel Rekomendasi Hampers per Anggaran",
+     "purpose": "Daftar hampers tersaring komisi dan pengiriman.",
+     "category": "Keuangan"
+    },
+    {
+     "id": "jadwal-produksi-musim",
+     "title": "Jadwal Produksi Berkelompok Musim Padat",
+     "purpose": "Satu sesi rekam per minggu, stok konten aman.",
+     "category": "Operasional"
+    },
+    {
+     "id": "ceklist-produk-musim",
+     "title": "Checklist Produk Musiman: Komisi, Stok, Pengiriman",
+     "purpose": "Tidak promosi produk yang sampai sesudah hari H.",
+     "category": "Operasional"
+    },
+    {
+     "id": "catatan-evaluasi-musim",
+     "title": "Catatan Evaluasi Musim Affiliate",
+     "purpose": "Klik, pesanan, komisi per niche untuk tahun depan.",
      "category": "Keuangan"
     }
    ]

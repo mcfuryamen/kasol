@@ -71,7 +71,7 @@
 import {
   catalogIsPublic,
   decideEntitlement,
-  isFreeBlueprint,
+  freePackages,
   isFullContent,
   KNOWN_BLUEPRINTS,
   normalizeContent,
@@ -91,6 +91,11 @@ const SB_SERVICE = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY") || "";
 
 const BASELINE_ORIGINS = [
   "https://idebisnis.kasirsolo.com",
+  // Ruang Muse Ide Bisnis Lokal (origin persis https://muse.ai,
+  // 2026-12-17): materi/progress dari Ruang selama ini 403
+  // origin_not_allowed. JWT sesi + entitlement tetap wajib;
+  // jangan lebarkan ke wildcard subdomain.
+  "https://muse.ai",
   "http://localhost:8082",
   "http://127.0.0.1:8082",
 ];
@@ -541,7 +546,8 @@ async function getState(
         : packages.includes("blueprint_template")
           ? "blueprint_template"
           : packages[0] ?? null,
-      free: isFreeBlueprint(entry),
+      free: freePackages(entry).length > 0,
+      free_packages: freePackages(entry),
       free_chapters: FREE_CHAPTERS,
       chapter_count: structure?.checklistCounts.length ??
         (typeof entry?.chapterCount === "number" ? entry.chapterCount : null),
@@ -665,6 +671,7 @@ async function getPaidContent(
     materi: decision.materi,
     sop_full: decision.sopFull,
     free: decision.free,
+    free_packages: decision.freePackages,
     owned_package: decision.ownedPackage,
   };
   if (!decision.materi) {

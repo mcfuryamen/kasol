@@ -2,8 +2,20 @@
 /* Kalkulator Untung adalah modal di atas halaman aktif (pola React,
    keputusan pemilik 2026-12-16). Rute /kalkulator/ dipertahankan
    untuk tautan langsung/SEO: halaman ini membuka modal yang sama
-   otomatis; menutupnya menyisakan ringkasan + tombol buka lagi. */
+   otomatis; menutupnya menyisakan ringkasan + tombol buka lagi.
+   Dinamis ISR ±30 detik (2026-12-17) hanya supaya preset
+   blueprint baru (?blueprint=<slug>) langsung dikenal tanpa
+   deploy; isi halamannya sendiri tetap. */
 import BaseLayout from "../layouts/BaseLayout.astro";
+import {
+  CACHE_KATALOG,
+  ambilKatalogSegar,
+  entriSnapshot,
+} from "../data/catalog-server";
+
+export const prerender = false;
+const { entries } = (await ambilKatalogSegar(true)) ?? entriSnapshot();
+Astro.response.headers.set("Cache-Control", CACHE_KATALOG);
 
 const jsonLd = {
   "@context": "https://schema.org",
@@ -21,6 +33,7 @@ const jsonLd = {
   description="Kalkulator Untung gratis tanpa login: hitung HPP, margin, titik impas (BEP), estimasi laba, dan perkiraan balik modal dari biaya dan harga jualmu."
   canonicalPath="/kalkulator/"
   jsonLd={jsonLd}
+  catalogEntries={entries}
 >
   <div class="section" data-calc-autopen>
     <a class="back-link" href="/">← Kembali</a>

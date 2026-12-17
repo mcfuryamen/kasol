@@ -177,8 +177,9 @@ button svg, a svg { flex: 0 0 auto; }
   position: sticky; top: 14px; z-index: 40;
   display: flex; align-items: center; gap: 14px;
   margin-top: 16px; padding: 10px 12px 10px 22px;
-  background: rgba(255, 255, 255, .88);
-  -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px);
+  /* Latar solid: teks hero di belakang header sticky tidak boleh
+     tembus terlihat saat scroll (layar pemilik 2026-12-17). */
+  background: var(--surface);
   border: 1px solid var(--border); border-radius: 20px;
   box-shadow: var(--shadow-sm);
 }
@@ -194,8 +195,14 @@ button svg, a svg { flex: 0 0 auto; }
    diubah di tema terang maupun gelap. */
 .logo-img {
   width: 40px; height: 40px; flex: 0 0 auto; display: block;
-  border-radius: 50%; object-fit: cover;
+  /* contain, bukan cover: logo Kasol (Supabase settings.biz_logo,
+     fallback lokal) tampil utuh proporsional, tidak terpotong di
+     tema terang/gelap maupun bila rasio file berubah di Control. */
+  border-radius: 50%; object-fit: contain; object-position: center;
 }
+/* Logo kecil di identitas footer, sejajar teksnya. */
+.foot-identity { display: inline-flex; align-items: center; gap: 8px; }
+.foot .foot-logo { width: 22px; height: 22px; }
 .logo-text { display: block; }
 /* Branding: kata Bisnis oranye tema logo KasirSolo, Ide tetap warna teks */
 .brand-bisnis { color: #d94f1e; }
@@ -389,7 +396,7 @@ h1.sec, h2.sec, h3.sec { font-weight: 800; font-size: clamp(24px, 2.76vw, 33px);
   /* Rasio asli gambar 3:1 dipertahankan supaya tiga elemennya
      (materi, aplikasi KasirSolo, dokumen SOP) utuh, tidak terpotong
      di desktop maupun HP. */
-  width: 100%; height: auto; aspect-ratio: 3 / 1; object-fit: cover;
+  width: 100%; height: auto; object-fit: cover;
   display: block; transition: transform .35s ease;
 }
 .mock:hover .mock-art img { transform: scale(1.03); }
@@ -419,8 +426,12 @@ h1.sec, h2.sec, h3.sec { font-weight: 800; font-size: clamp(24px, 2.76vw, 33px);
   box-shadow: var(--shadow-sm); transition: box-shadow .18s ease, transform .18s ease;
 }
 .card:hover { transform: translateY(-4px); box-shadow: var(--shadow); }
-.card-media { position: relative; }
-.card-img { width: 100%; aspect-ratio: 4/3; object-fit: cover; display: block; border-radius: 16px; background: var(--soft2); }
+/* Rasio cover 16/10 dikunci padding-top, BUKAN aspect-ratio:
+   pipeline hosting Ruang membalik aspect-ratio (1.6 -> 0.625,
+   cover jadi portrait di HP pemilik 2026-12-17). Teknik ini
+   sama di web dan Ruang, jadi kemas ulang tidak bisa regresi. */
+.card-media { position: relative; flex: 0 0 auto; padding-top: 62.5%; }
+.card-img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: block; border-radius: 16px; background: var(--soft2); }
 .card-badge {
   position: absolute; left: 12px; top: 12px;
   background: rgba(255,255,255,.92); color: var(--accent-ink);
@@ -871,8 +882,7 @@ h1.sec, h2.sec, h3.sec { font-weight: 800; font-size: clamp(24px, 2.76vw, 33px);
 }
 .catalog-head-login-link:hover { filter: brightness(1.18); }
 .catalog-head-img {
-  width: 100%; height: auto; aspect-ratio: 2688 / 864;
-  border-radius: 18px;
+  width: 100%; height: auto;   border-radius: 18px;
   /* Rasio kotak sama persis dengan rasio asli aset, jadi seluruh
      ilustrasi tampil utuh — anak memegang HP, rantai, buku
      blueprint terbuka, dan teks "Fee 8-15% per item" — tanpa
@@ -886,8 +896,7 @@ h1.sec, h2.sec, h3.sec { font-weight: 800; font-size: clamp(24px, 2.76vw, 33px);
   .catalog-head { grid-template-columns: minmax(0, 1fr); gap: 14px; }
   .catalog-head-copy { gap: 7px; padding-right: 0; }
   .catalog-head-img {
-    width: 100%; height: auto; aspect-ratio: 2688 / 864;
-    border-radius: 16px;
+    width: 100%; height: auto;     border-radius: 16px;
   }
 }
 @media (max-width: 640px) {
@@ -951,7 +960,8 @@ h1.sec, h2.sec, h3.sec { font-weight: 800; font-size: clamp(24px, 2.76vw, 33px);
 /* Pembungkus foto detail: jangkar tombol favorit hati 1:1 di pojok
    kanan bawah foto, sama seperti kartu katalog. */
 .detail-media { position: relative; margin-top: 26px; }
-.detail-img { width: 100%; aspect-ratio: 16/10; object-fit: cover; display: block; border-radius: 24px; background: var(--soft2); box-shadow: var(--shadow); }
+.detail-media:has(> .detail-img) { padding-top: 62.5%; }
+.detail-img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: block; border-radius: 24px; background: var(--soft2); box-shadow: var(--shadow); }
 .stat-grid { display: grid; grid-template-columns: repeat(4,minmax(0,1fr)); gap: 12px; margin-top: 26px; }
 .stat { background: #fff; border: 1px solid var(--line); border-radius: 18px; padding: 16px; box-shadow: var(--shadow-sm); }
 .stat b { font-weight: 800; font-size: 18.5px; display: block; color: var(--accent-ink); letter-spacing: -.01em; }

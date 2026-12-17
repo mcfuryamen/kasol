@@ -58,6 +58,15 @@
     };
     const templatePrice = (e: Entry): number | null =>
       price(e, "blueprint_app_template") ?? price(e, "blueprint_template");
+    const templateFree = (e: Entry): boolean =>
+      isFreePkg(e, "blueprint_template") ||
+      isFreePkg(e, "blueprint_app_template");
+    /* Gratis = free=true eksplisit + harga Blueprint kosong/0,
+       sama aturan server isFreeBlueprint. Harga kosong saja
+       berarti belum diatur, bukan gratis. */
+    const isFreePkg = (e: Entry, pkg: string): boolean =>
+      e.packages?.[pkg]?.free === true && !(price(e, pkg) ?? 0);
+    const isFree = (e: Entry): boolean => isFreePkg(e, "blueprint");
 
     /* Kartu katalog/beranda. */
     document
@@ -76,12 +85,12 @@
            unggulan) dibuka seperti biasa. */
         if (!card.closest("#catalog-grid")) card.hidden = false;
         delete card.dataset.liveHidden;
-        const free = !(price(e, "blueprint") ?? 0);
+        const free = isFree(e);
         card.dataset.free = free ? "1" : "";
         card.dataset.category = e.category ?? card.dataset.category ?? "";
         card.dataset.tempat = e.place ?? card.dataset.tempat ?? "";
         card.dataset.search =
-          `${e.name ?? ""} ${e.category ?? ""} ${e.bundleApp ?? ""}`.toLowerCase();
+          `${e.name ?? ""} ${e.category ?? ""} ${e.bundleApp ?? ""}${free ? " gratis materi gratis" : ""}`.toLowerCase();
         const img = card.querySelector<HTMLImageElement>(".card-img");
         const imageUrl = e.imageUrl ?? e.image_url;
         if (img && imageUrl) setImg(img, imageUrl, 640, [320, 480, 640, 800]);
@@ -106,10 +115,21 @@
         if (rows[1]) rows[1].textContent = e.bundleApp || "-";
         if (rows[2]) {
           rows[2].textContent =
-            (templatePrice(e) ?? 0) > 0 && docCount ? `${docCount} dokumen` : "-";
+            ((templatePrice(e) ?? 0) > 0 || templateFree(e)) && docCount
+              ? `${docCount} dokumen`
+              : "-";
         }
         if (rows[3]) rows[3].textContent = e.modalLabel ?? e.estimate?.modal ?? "-";
       });
+    /* Hitungan chip Materi gratis mengikuti data live, bukan
+       snapshot build saja. */
+    const freeChip = document.querySelector<HTMLElement>(
+      '[data-chip-materi="gratis"]',
+    );
+    if (freeChip) {
+      const n = entries.filter((e) => shown(e) && isFree(e)).length;
+      freeChip.textContent = `Materi gratis · ${n}`;
+    }
     document.dispatchEvent(new CustomEvent("idebisnis:catalog-live"));
 
     /* Detail blueprint. */
@@ -133,7 +153,7 @@
         }
         return;
       }
-      const free = !(price(e, "blueprint") ?? 0);
+      const free = isFree(e);
       const title = detail.querySelector(".detail-title");
       if (title && e.name) title.textContent = e.name;
       const img = detail.querySelector<HTMLImageElement>(".detail-img");
@@ -142,6 +162,26 @@
       if (img && e.name) { img.alt = e.imageAlt ?? e.name; img.title = e.name; }
       const lead = detail.querySelector(".detail-lead");
       if (lead && e.description) lead.textContent = e.description;
+      /* Badge Gratis foto detail ikut status live (sebelumnya
+         hanya snapshot statis, bisa basi dua arah). */
+      const meta = detail.querySelector(".detail-media-meta");
+      let detailBadge = meta?.querySelector(".card-status-badge.free");
+      if (free && meta && !detailBadge) {
+        detailBadge = document.createElement("span");
+        detailBadge.className = "card-status-badge free";
+        detailBadge.textContent = "Gratis";
+        meta.appendChild(detailBadge);
+      } else if (!free && detailBadge) {
+        detailBadge.remove();
+      }
+      const previewCta = detail.querySelector<HTMLAnchorElement>(
+        ".detail-preview-cta",
+      );
+      if (previewCta) {
+        previewCta.textContent = free
+          ? "Buka Materi Gratis →"
+          : "Baca Preview Gratis Bab 1–2 →";
+      }
       const stats = detail.querySelectorAll(".stat-grid .stat b");
       const est = e.estimate ?? {};
       const statValues = [
@@ -164,21 +204,32 @@
             (pkg === "blueprint_app_template"
               ? e.packages?.blueprint_template?.priceBefore
               : null);
-          if (p === null || (pkg !== "blueprint" && p === 0)) {
+          /* Paket gratis (saklar per paket) harganya kosong di
+             katalog, tapi tetap ditawarkan: jangan disembunyikan
+             seperti paket belum diatur. Inilah yang sebelumnya
+             menghapus label Gratis + jalur belajar gratis dari
+             panel paket sesudah refresh live, lalu pilihan pindah
+             ke paket Template berbayar. */
+          const pkgFree =
+            pkg === "blueprint_app_template"
+              ? templateFree(e)
+              : isFreePkg(e, pkg);
+          const offeredPrice = pkgFree ? 0 : p;
+          if (offeredPrice === null || (pkg !== "blueprint" && offeredPrice === 0)) {
             btn.hidden = true;
             return;
           }
           btn.hidden = false;
-          btn.dataset.pkgPrice = String(p);
+          btn.dataset.pkgPrice = String(offeredPrice);
+          btn.dataset.pkgFree = pkgFree ? "1" : "";
           const label = btn.querySelector("[data-pkg-price-label]");
           if (label) {
-            label.textContent =
-              free && pkg === "blueprint" ? "Gratis" : rupiah(p);
-            label.classList.toggle("free-label", free && pkg === "blueprint");
+            label.textContent = pkgFree ? "Gratis" : rupiah(offeredPrice);
+            label.classList.toggle("free-label", pkgFree);
           }
           const strike = btn.querySelector(".pkg-price-main s");
           if (strike) {
-            if (before && before > p) strike.textContent = rupiah(before);
+            if (before && before > offeredPrice) strike.textContent = rupiah(before);
             else strike.remove();
           }
         });

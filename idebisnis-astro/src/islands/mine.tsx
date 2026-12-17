@@ -606,6 +606,18 @@ export function Mine({
     queryFn: () => api.getReferralPayouts({}),
     enabled: Boolean(token),
   });
+  /* Logo Kasol gerbang login dari Supabase settings.biz_logo
+     (keputusan pemilik 2026-12-17); belum terbaca/gagal -> fallback
+     lokal utuh, URL Supabase gagal muat -> tukar ke lokal sekali. */
+  const bizLogo = useQuery({
+    queryKey: ["biz-logo"],
+    queryFn: () => api.getBizLogo({}),
+    staleTime: 5 * 60_000,
+  });
+  const [logoLokal, setLogoLokal] = useState(false);
+  const logoSrc =
+    !logoLokal && bizLogo.data?.url ? bizLogo.data.url : "/logo-kasirsolo.png";
+  const logoAlt = bizLogo.data?.alt ?? "Logo PT Mesin Kasir Solo";
   const [bankInfo, setBankInfo] = useState("");
   const [payoutNote, setPayoutNote] = useState("");
   const requestPayout = useMutation({
@@ -656,12 +668,20 @@ export function Mine({
         e.bundleApp === firstBundle,
     ) ?? catalogEntries.find((e) => !owned.has(e.websiteSlug));
   const rec = recEntry ? bySlug(recEntry.websiteSlug) : null;
+  const entryFree = (e: typeof recEntry) =>
+    Boolean(
+      e &&
+        e.status === "tampil" &&
+        e.packages.blueprint.free === true &&
+        !(e.packages.blueprint.price ?? 0),
+    );
   const recCard = rec ? (
     <article className="dash-card dash-rec">
       <div className="dash-head">
         <img className="thumb" src={rec.img} alt={rec.imgAlt} loading="lazy" draggable={false} />
         <h4>{rec.title}</h4>
         <span className="dash-chip wait">Ide pendamping</span>
+        {entryFree(recEntry) && <span className="dash-chip free">Gratis</span>}
         <DashIconActions
           slug={rec.slug}
           title={rec.title}
@@ -711,10 +731,11 @@ export function Mine({
         <a className="logo login-logo" href="/" aria-label="IdeBisnis — ke Beranda">
           <img
             className="logo-img"
-            src="/logo-kasirsolo.png"
-            alt="Logo PT Mesin Kasir Solo"
+            src={logoSrc}
+            alt={logoAlt}
             width="52"
             height="52"
+            onError={() => setLogoLokal(true)}
           />
           <span className="logo-text">
             Ide<span className="brand-bisnis">Bisnis</span>
@@ -1240,6 +1261,9 @@ export function Mine({
                           <img className="thumb" src={b.img} alt={b.imgAlt} loading="lazy" draggable={false} />
                           <h4>{b.title}</h4>
                           <span className="dash-chip wait">{b.category}</span>
+                          {entryFree(entry) && (
+                            <span className="dash-chip free">Gratis</span>
+                          )}
                           <DashIconActions
                             slug={slug}
                             title={b.title}
@@ -1258,7 +1282,11 @@ export function Mine({
                         </div>
                         <div className="dash-progress">
                           <div className="dash-progress-row">
-                            <span>Preview gratis Bab 1–2</span>
+                            <span>
+                              {entryFree(entry)
+                                ? "Materi gratis — semua bab terbuka"
+                                : "Preview gratis Bab 1–2"}
+                            </span>
                             <b>{bab} bab</b>
                           </div>
                           <div

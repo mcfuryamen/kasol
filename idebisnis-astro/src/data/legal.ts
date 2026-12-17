@@ -120,7 +120,7 @@ export const LEGAL_CONTENT: Record<LegalPageId, LegalContent> = {
       {
         heading: "1. Prinsip dasar",
         paragraphs: [
-          "Produk yang dijual adalah produk digital dengan pembayaran manual dan verifikasi admin. Sesudah pembayaran terverifikasi dan akses blueprint atau fitur paketmu terbuka, pembayaran pada dasarnya tidak dapat dikembalikan, karena materi dan dokumennya sudah dapat kamu baca dan gunakan.",
+          "Refund dan garansi mengikuti ketentuan produk terkait; halaman ini adalah ketentuan untuk produk Ide Bisnis by KasirSolo. Produk yang dijual adalah produk digital dengan pembayaran manual dan verifikasi admin. Sesudah pembayaran terverifikasi dan akses blueprint atau fitur paketmu terbuka, pembayaran pada dasarnya tidak dapat dikembalikan, karena materi dan dokumennya sudah dapat kamu baca dan gunakan.",
           "Karena itu, manfaatkan preview gratis bab awal dan baca isi paket di halaman detail sebelum membayar, supaya paket yang kamu pilih memang sesuai kebutuhan usahamu. Perubahan pikiran sesudah akses terbuka pada dasarnya bukan alasan pengembalian dana.",
         ],
       },

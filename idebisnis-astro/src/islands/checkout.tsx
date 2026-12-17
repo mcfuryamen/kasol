@@ -184,9 +184,12 @@ export function Checkout({
     staleTime: 60_000,
   });
   const payCfg = paymentMethods.data;
-  const { catalog, entry, priceFor } = useCatalogEntry(b.slug);
+  const { catalog, entry, priceFor, freeFor } = useCatalogEntry(b.slug);
   const selectedPrice = priceFor(pkg);
-  const canCheckout = selectedPrice !== null;
+  /* Paket gratis (saklar per paket): tidak ada pembayaran,
+     akses dibuka entitlement server, bukan pesanan. */
+  const selectedFree = freeFor(pkg);
+  const canCheckout = selectedPrice !== null && !selectedFree;
   const qrisAvailable = payCfg?.qris.available ?? false;
   const transferAvailable = payCfg?.bankTransfer.available ?? false;
   const anyPaymentAvailable = qrisAvailable || transferAvailable;
@@ -474,7 +477,7 @@ export function Checkout({
           ) : checkoutFinalPreview !== null ? (
             rupiah(checkoutFinalPreview)
           ) : (
-            catalogPriceLabel(catalog, entry, selectedPrice)
+            catalogPriceLabel(catalog, entry, selectedPrice, pkg)
           )}
         </b>
       </div>
@@ -499,6 +502,8 @@ export function Checkout({
             rupiah(uniqueReservation.payableAmount)
           ) : uniqueReservationError ? (
             "Belum bisa dimuat"
+          ) : selectedFree ? (
+            <span className="free-label">Gratis</span>
           ) : checkoutFinalPreview === 0 ? (
             rupiah(0)
           ) : (
@@ -845,7 +850,14 @@ export function Checkout({
               </p>
             </div>
           </div>
-          {!catalog.isPending && !canCheckout && (
+          {!catalog.isPending && selectedFree && (
+            <p className="alert" role="alert" style={{ margin: 0 }}>
+              Paket ini <b>Gratis</b> — tidak perlu pembayaran atau
+              pesanan. Materinya langsung bisa dibuka dengan Akun
+              Kasolmu.
+            </p>
+          )}
+          {!catalog.isPending && !canCheckout && !selectedFree && (
             <p className="alert" role="alert" style={{ margin: 0 }}>
               {!catalog.data?.reachable
                 ? "Harga lagi nggak bisa dibaca, jadi belum bisa dipastikan. Coba lagi sebentar ya."
@@ -989,6 +1001,24 @@ export function Checkout({
               ? "Paket ini tidak termasuk lisensi aplikasi. Total di atas adalah harga yang tercatat untuk pesananmu."
               : `Total di atas adalah harga yang tercatat untuk pesananmu. Lisensi ${b.appName} menempel pada Akun Kasolmu, tanpa batas jumlah perangkat.${pkg === "blueprint_app_template" ? ` Template SOP ${b.title} dibuka di web sesudah terverifikasi, termasuk fitur edit dokumennya — tambah/hapus poin, simpan versi sendiri di akunmu, unduh PDF versi editmu; data produk/menu di ${b.appName} tetap kamu isi sendiri di aplikasinya.` : ""}`}
           </p>
+          {selectedFree ? (
+            <button
+              type="button"
+              className="btn btn-free checkout-submit-stable"
+              style={{ width: "100%", marginTop: 12 }}
+              onClick={() =>
+                go(
+                  pkg === "blueprint_app_template"
+                    ? { name: "templates", slug: b.slug }
+                    : { name: "learn", slug: b.slug },
+                )
+              }
+            >
+              {pkg === "blueprint_app_template"
+                ? "Ambil paket gratis →"
+                : "Mulai belajar gratis →"}
+            </button>
+          ) : (
           <button
             type="submit"
             className="btn btn-lime checkout-submit-stable"
@@ -1014,6 +1044,7 @@ export function Checkout({
                     ? "Pembayaran belum tersedia"
                     : "Buat Pesanan & Bayar →"}
           </button>
+          )}
           <p className="checkout-legal">
             Dengan membuat pesanan, kamu menyetujui{" "}
             <button

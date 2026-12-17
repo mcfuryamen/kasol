@@ -112,8 +112,7 @@ const supabaseAnon = import.meta.env.PUBLIC_SUPABASE_ANON_KEY ?? "";
     </div>
     <h2 id="login-modal-title">Masuk dulu ya</h2>
     <p class="ws-modal-status" id="login-modal-desc">
-      Masuk dengan nomor WA + PIN Akun Kasolmu — akun yang sama dengan kaki5
-      dan mitra.
+      Masuk dengan nomor WA + PIN Akun Kasolmu.
     </p>
     <form class="panel auth-panel" id="login-modal-form" novalidate>
       <div class="auth-tabs" role="tablist" aria-label="Masuk atau daftar Akun Kasol">
@@ -209,6 +208,17 @@ const supabaseAnon = import.meta.env.PUBLIC_SUPABASE_ANON_KEY ?? "";
           </button>
         </div>
       </div>
+      {/* Klausul persetujuan legal tab Daftar (arahan pemilik
+          2026-12-17, tanpa kotak centang), sama persis island
+          auth.tsx. Ditampilkan card-actions.ts di tab Daftar. */}
+      <p class="legal-consent-text" id="login-modal-consent-wrap" hidden>
+        Dengan mendaftar, kamu menyetujui{" "}
+        <a href="/syarat/" target="_blank" rel="noopener noreferrer">Syarat &amp; Ketentuan</a>,{" "}
+        <a href="/privasi/" target="_blank" rel="noopener noreferrer">Kebijakan Privasi</a>, dan{" "}
+        <a href="/refund/" target="_blank" rel="noopener noreferrer">Kebijakan Refund</a>{" "}
+        Ide Bisnis by KasirSolo, termasuk pemakaian nama dan nomor WhatsApp kamu untuk
+        Akun Kasol serta dihubungi lewat WhatsApp terkait akun atau pesanan kamu.
+      </p>
       <p class="alert" role="alert" id="login-modal-error" hidden style="margin-bottom: 12px"></p>
       <button type="submit" class="btn btn-lime" id="login-modal-submit" style="width: 100%">
         Masuk →

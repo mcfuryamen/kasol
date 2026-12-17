@@ -373,7 +373,7 @@
 .skeleton-hero { display: grid; gap: 14px; padding: 34px 30px; border: 1px solid var(--line); border-radius: 26px; background: var(--soft2); }
 .skeleton-grid { display: grid; grid-template-columns: repeat(3, minmax(0,1fr)); gap: 18px; margin-top: 22px; }
 .skeleton-card { display: grid; gap: 12px; padding: 16px; border: 1px solid var(--line); border-radius: 20px; background: var(--surface); }
-.skeleton-media { display: block; aspect-ratio: 16/10; border-radius: 14px; }
+.skeleton-media { display: block; padding-top: 62.5%; border-radius: 14px; }
 .skeleton-line { display: block; height: 14px; border-radius: 999px; }
 .skeleton-line.tall { height: 30px; }
 .skeleton-line.w40 { width: 40%; } .skeleton-line.w55 { width: 55%; }
@@ -455,7 +455,7 @@ h1.sec, h2.sec, h3.sec { font-size: clamp(21px, 2.39vw, 28.5px); margin: 10px 0 
 .card { padding: 11px; border-radius: 19px; }
 .card:hover { transform: translateY(-3px); }
 .card-img, .card-detail-overlay { border-radius: 13px; }
-.card-img { aspect-ratio: 16 / 10; }
+/* Rasio cover dikunci padding-top .card-media di layer 01. */
 .card-badge, .card-status-badge { left: 10px; top: 10px; padding: 4px 10px; font-size: 11px; }
 .card-status-badge { left: auto; right: 10px; }
 .card-meta { padding: 12px 4px 0; }

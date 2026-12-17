@@ -13,9 +13,10 @@
    sebesar itu lewat transport ruang/webview sering gagal atau
    timeout, dan klik kartu bab/dokumen jatuh ke halaman kosong
    "belum terbaca" padahal datanya ada. Registri karena itu
-   digabung (merge), bukan diganti, dan slug yang sudah
-   dimuat dicatat satu-satu: slug termuat tanpa override
-   berarti memang tidak ada konten tayang untuknya. */
+   digabung (merge), bukan diganti, dan slug dicatat satu-satu
+   HANYA bila hasil akhirnya punya bab/SOP usable: respons
+   kosong (mis. leg JWT tanpa policy SELECT) tidak menandai
+   slug loaded, supaya fallback anon / coba lagi tetap jalan. */
 import type { Chapter } from "./blueprint-chapters";
 import type { TemplateDocument } from "./blueprint-templates";
 import type { WsGroup } from "./snack-box-worksheet";

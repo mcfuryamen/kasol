@@ -127,8 +127,8 @@ export function KasolLogin({ onAuth }: { onAuth: (token: string) => void }) {
       </div>
       <h2>{tab === "masuk" ? "Masuk dengan Akun Kasol" : "Daftar Akun Kasol"}</h2>
       <p className="sub">
-        Masuk dengan nomor WA + PIN Akun Kasolmu — akun yang sama dengan kaki5 dan
-        mitra. Blueprint dan progress belajarmu nempel ke akun ini.
+        Masuk dengan nomor WA + PIN Akun Kasolmu. Blueprint dan progress
+        belajarmu nempel ke akun ini.
       </p>
       {tab === "daftar" && (
         <>
@@ -184,6 +184,16 @@ export function KasolLogin({ onAuth }: { onAuth: (token: string) => void }) {
           autoComplete="new-password"
         />
       )}
+      {tab === "daftar" && (
+        <p className="legal-consent-text">
+            Dengan mendaftar, kamu menyetujui{" "}
+            <a href="/syarat/" target="_blank" rel="noopener noreferrer">Syarat &amp; Ketentuan</a>,{" "}
+            <a href="/privasi/" target="_blank" rel="noopener noreferrer">Kebijakan Privasi</a>, dan{" "}
+            <a href="/refund/" target="_blank" rel="noopener noreferrer">Kebijakan Refund</a>{" "}
+            Ide Bisnis by KasirSolo, termasuk pemakaian nama dan nomor WhatsApp kamu untuk
+            Akun Kasol serta dihubungi lewat WhatsApp terkait akun atau pesanan kamu.
+        </p>
+      )}
       {error && (
         <p className="alert" role="alert" style={{ marginBottom: 12 }}>
           {error}
@@ -195,7 +205,7 @@ export function KasolLogin({ onAuth }: { onAuth: (token: string) => void }) {
       <p style={{ color: "var(--muted)", fontSize: 13, lineHeight: 1.65, margin: "12px 0 0" }}>
         {tab === "masuk"
           ? "Belum punya akun? Pindah ke tab Daftar. Lupa PIN? Hubungi admin KasirSolo."
-          : "Sudah punya Akun Kasol dari kaki5 / mitra? Pindah ke tab Masuk."}
+          : "Sudah punya Akun Kasol? Pindah ke tab Masuk."}
       </p>
     </form>
   );

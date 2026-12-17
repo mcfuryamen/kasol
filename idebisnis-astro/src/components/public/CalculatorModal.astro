@@ -8,12 +8,19 @@
    ini, bukan pindah halaman. Halaman /kalkulator/ tetap ada untuk
    tautan langsung/SEO dan membuka modal yang sama otomatis.
    HTML statis awal = preset pertama terhitung penuh. */
-import { LIVE_ENTRIES } from "../../data/catalog-live";
+import { LIVE_ENTRIES, type LiveEntry } from "../../data/catalog-live";
+/* Halaman dinamis (ISR) meneruskan entri segar Supabase supaya
+   preset blueprint baru langsung ada tanpa deploy; halaman
+   statis memakai snapshot build. */
+interface Props {
+  entries?: LiveEntry[];
+}
+const entries = Astro.props.entries ?? LIVE_ENTRIES;
 const supabaseUrl = (import.meta.env.PUBLIC_SUPABASE_URL ?? "").replace(/\/+$/, "");
 const supabaseAnon = import.meta.env.PUBLIC_SUPABASE_ANON_KEY ?? "";
 const rupiah = (n: number) => "Rp" + n.toLocaleString("id-ID");
 
-const first = LIVE_ENTRIES[0]!;
+const first = entries[0] ?? LIVE_ENTRIES[0]!;
 /* Preset awal dari CMS Supabase (snapshot build); tanpa preset
    tampil nol jujur, bukan angka karangan. */
 const v = (first.calc ?? {
@@ -30,7 +37,7 @@ const balik = labaBulan > 0 ? v.modal / labaBulan : 0;
 
 /* Preset kalkulator hanya dari CMS Supabase
    (content.blueprint.calc tiap blueprint tampil). */
-const presets = LIVE_ENTRIES.filter((e) => e.calc).map((e) => ({
+const presets = entries.filter((e) => e.calc).map((e) => ({
   slug: e.slug,
   title: e.name,
   calc: e.calc,

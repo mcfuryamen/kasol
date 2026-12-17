@@ -317,6 +317,14 @@
     0 0 32px rgba(0, 0, 0, .55);
 }
 .detail-media-meta > span { display: block; }
+/* Badge Gratis detail: ikut alur meta kiri-bawah (kategori di
+   atas, badge di bawahnya), bukan absolut menimpa teks kategori
+   seperti sebelumnya. Hijau solid dari lapisan 05. */
+.detail-media-meta { height: auto; min-height: 44px; gap: 5px; }
+.detail-media-meta .card-status-badge {
+  position: static; align-self: flex-start; text-align: left;
+  text-shadow: none;
+}
 .detail-summary-head .detail-title { margin-top: 0; }
 /* Judul tab Template lebar penuh kolom konten (keputusan pemilik
    2026-12-14): lepas text-wrap: balance global h1–h6 yang membuat
@@ -650,16 +658,11 @@
    judul -> foto -> CTA -> deskripsi ringkas -> angka -> isi.
    Desktop urutan Astro tetap (foto -> judul -> CTA -> deskripsi),
    deskripsi tampil penuh. */
-.detail-preview-cta-wrap { margin-top: 14px; }
 .detail-preview-cta {
   min-height: 48px; padding: 13px 24px;
   font-size: 15.5px; font-weight: 800;
   display: inline-flex; align-items: center; justify-content: center;
   text-decoration: none;
-}
-.detail-preview-cta-note {
-  margin: 8px 2px 0; color: var(--muted);
-  font-size: 13.5px; line-height: 1.55;
 }
 .detail-lead { margin-top: 14px; }
 .detail-lead-toggle { display: none; }
@@ -667,7 +670,6 @@
   .detail-intro { display: flex; flex-direction: column; }
   .detail-intro > .detail-summary-head { order: 1; margin-top: 0; }
   .detail-intro > .detail-media { order: 2; margin-top: 14px; }
-  .detail-intro > .detail-preview-cta-wrap { order: 3; margin-top: 14px; }
   .detail-intro > .detail-lead { order: 4; margin-top: 14px; }
   .detail-intro > .detail-lead-toggle { order: 5; }
   .detail-intro > .stat-grid { order: 6; }
@@ -675,7 +677,6 @@
   .detail-intro > .detail-contents { order: 8; }
   .detail-intro > .detail-faq { order: 9; }
   .detail-preview-cta { width: 100%; padding-right: 72px; }
-  .detail-preview-cta-note { text-align: center; }
   .detail-lead:not(.open) {
     display: -webkit-box; -webkit-line-clamp: 4;
     -webkit-box-orient: vertical; overflow: hidden;
@@ -1097,3 +1098,11 @@
 .mine-dash .dash-chip.wait{background:#e0f2fe;border-color:#38bdf8;color:#075985}
 .mine-dash .dash-chip.need,.mine-dash .dash-chip.off{background:#fce7f3;border-color:#f472b6;color:#9d174d}
 
+
+/* Klausul persetujuan legal form Daftar Akun Kasol (arahan pemilik
+   2026-12-17, TANPA kotak centang): teks "Dengan mendaftar, kamu
+   menyetujui ..." + tautan Syarat/Privasi/Refund. Dipakai island
+   auth.tsx dan modal CardActions; token tema terang/gelap sama. */
+.legal-consent-text{font-size:13px;line-height:1.65;color:var(--muted);margin:2px 0 14px}
+.legal-consent-text a{color:var(--accent-ink);font-weight:700;text-decoration:underline;text-underline-offset:2px}
+.legal-consent-text a:focus-visible{outline:2px solid var(--accent);outline-offset:2px;border-radius:4px}

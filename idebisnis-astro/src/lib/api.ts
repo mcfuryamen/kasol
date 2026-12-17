@@ -189,6 +189,20 @@ export interface CatalogPackage {
   label: string;
   price: number | null;
   priceBefore: number | null;
+  /* Saklar Gratis per paket dari Control (free=true + harga
+     kosong = gratis; harga kosong saja = belum diatur). */
+  free?: boolean;
+}
+
+/* Aturan gratis per paket, sama server entitlement: katalog
+   tampil + free=true eksplisit + harga kosong/0. */
+export function isFreeCatalogPackage(
+  entry: CatalogEntry | null | undefined,
+  pkg: PackageKey,
+): boolean {
+  if (!entry || entry.status !== "tampil") return false;
+  const p = entry.packages[pkg];
+  return p?.free === true && !(p.price ?? 0);
 }
 
 export interface CatalogEntry {
@@ -425,6 +439,7 @@ function parseCatalogEntry(value: unknown): CatalogEntry | null {
       label: nullText(raw.label) ?? pkg,
       price: priceOrNull(raw.price),
       priceBefore: priceOrNull(raw.priceBefore),
+      ...(typeof raw.free === "boolean" ? { free: raw.free } : {}),
     };
   }
   /* Paket template blueprint tanpa aplikasi kadang hanya terisi di
@@ -433,11 +448,12 @@ function parseCatalogEntry(value: unknown): CatalogEntry | null {
   if (packages.blueprint_app_template.price === null) {
     const raw = asRecord(packagesRaw.blueprint_template);
     const price = priceOrNull(raw.price);
-    if (price !== null) {
+    if (price !== null || raw.free === true) {
       packages.blueprint_app_template = {
         label: nullText(raw.label) ?? "blueprint_app_template",
         price,
         priceBefore: priceOrNull(raw.priceBefore),
+        ...(typeof raw.free === "boolean" ? { free: raw.free } : {}),
       };
     }
   }
@@ -591,6 +607,29 @@ async function fetchPaymentConfig(): Promise<PaymentConfig> {
   };
 }
 
+/* Logo Kasol dari Supabase (keputusan pemilik 2026-12-17):
+   settings.biz_logo ({ url, alt }), cadangan biz_info.logoUrl/logo
+   — sumber brand yang sama dengan Company Kasol, dibaca anon
+   SELECT seperti katalog. Kosong/gagal -> null, pemanggil memakai
+   fallback lokal utuh /logo-kasirsolo.png. */
+async function fetchBizLogo(): Promise<{ url: string; alt: string } | null> {
+  const rows = await supabaseGetRows(
+    "/rest/v1/settings?select=key,value&key=in.(biz_logo,biz_info)",
+  );
+  if (!rows) return null;
+  const byKey = new Map<string, Record<string, unknown>>();
+  for (const row of rows) {
+    const record = asRecord(row);
+    if (typeof record.key === "string") byKey.set(record.key, settingValue(record.value));
+  }
+  const bizLogo = byKey.get("biz_logo") ?? {};
+  const bizInfo = byKey.get("biz_info") ?? {};
+  const url =
+    nullText(bizLogo.url) ?? nullText(bizInfo.logoUrl) ?? nullText(bizInfo.logo);
+  if (!url || !/^https:\/\//i.test(url)) return null;
+  return { url, alt: nullText(bizLogo.alt) ?? "Logo PT Mesin Kasir Solo" };
+}
+
 /**
  * Entri katalog + harga paket yang wajib bisa dibeli (status tampil,
  * harga terisi) — pra-cek yang sama untuk checkout dan cek kode
@@ -608,6 +647,11 @@ async function requireCatalogPrice(
   if (!entry || entry.status !== "tampil") {
     throw new Error(
       "Blueprint ini belum ditampilkan untuk dijual. Coba lagi nanti ya.",
+    );
+  }
+  if (isFreeCatalogPackage(entry, pkg)) {
+    throw new Error(
+      "Paket ini gratis, tidak perlu checkout pembayaran. Buka materinya langsung ya.",
     );
   }
   const amount = entry.packages[pkg].price;
@@ -1985,21 +2029,63 @@ async function fetchCmsContent(
       ? `key=eq.${keys[0]}`
       : `key=in.(${keys.join(",")})`
     : "key=like.ide_bisnis_cms_*";
-  const { data: sessionData } = await supabase.auth.getSession().catch(() => ({ data: { session: null } }));
-  const jwt = sessionData.session?.access_token;
-  let res: Response | null = null;
-  for (let attempt = 0; attempt < 2 && !res; attempt += 1) {
+  /* Preview Bab 1–2 terbuka tanpa login, jadi baca CMS tidak
+     boleh bergantung sesi: getSession dibatasi waktu (di webview
+     ruang origin buram localStorage melempar dan sesi bisa
+     menggantung). Leg JWT dicoba dulu supaya pembeli
+     terverifikasi menerima isi penuh, tetapi respons ok saja
+     TIDAK cukup: policy SELECT site_content saat ini hanya
+     untuk anon, sehingga JWT login bisa dibalas 200 dengan []
+     kosong. Leg yang gagal, tidak terparse, 0 baris, atau tidak
+     menghasilkan bab/SOP usable selalu lanjut ke salinan publik
+     anon (sudah dipangkas preview oleh server). Slug hanya
+     ditandai loaded bila hasil akhirnya benar-benar punya
+     bab/SOP; hasil kosong tidak boleh mengunci chaptersFor ke
+     "belum terbaca" permanen. */
+  const jwt = await Promise.race([
+    supabase.auth
+      .getSession()
+      .then(({ data }) => data.session?.access_token)
+      .catch(() => undefined),
+    new Promise<undefined>((resolve) => setTimeout(() => resolve(undefined), 3000)),
+  ]);
+  const legs: Array<{ leg: "jwt" | "anon"; bearer: string }> = jwt
+    ? [
+        { leg: "jwt", bearer: jwt },
+        { leg: "anon", bearer: SUPABASE_ANON_KEY },
+        { leg: "anon", bearer: SUPABASE_ANON_KEY },
+      ]
+    : [
+        { leg: "anon", bearer: SUPABASE_ANON_KEY },
+        { leg: "anon", bearer: SUPABASE_ANON_KEY },
+      ];
+  const next: Record<string, CmsOverride> = {};
+  const usableSlugs = new Set<string>();
+  const isUsable = (override: CmsOverride | undefined): boolean =>
+    Boolean(override?.chapters?.length || override?.sopDocuments?.length);
+  const allWantedUsable = (): boolean =>
+    wanted.length > 0 && wanted.every((slug) => usableSlugs.has(slug));
+
+  for (let attempt = 0; attempt < legs.length; attempt += 1) {
     if (attempt > 0) {
       await new Promise((resolve) => setTimeout(resolve, 600));
     }
+    const { leg, bearer } = legs[attempt];
+    let status = 0;
+    let rowCount = 0;
     try {
-      const attemptRes = await fetch(
+      const res = await fetch(
         `${SUPABASE_URL}/rest/v1/site_content?select=key,value&${filter}`,
         {
           headers: {
             apikey: SUPABASE_ANON_KEY,
-            Authorization: `Bearer ${jwt ?? SUPABASE_ANON_KEY}`,
+            Authorization: `Bearer ${bearer}`,
           },
+          /* Pola transport terbukti di ruang Muse, sama
+             supabasePost: mode cors + credentials omit + no-store. */
+          mode: "cors",
+          credentials: "omit",
+          cache: "no-store",
           signal:
             typeof AbortSignal !== "undefined" &&
             typeof AbortSignal.timeout === "function"
@@ -2007,63 +2093,87 @@ async function fetchCmsContent(
               : undefined,
         },
       );
-      if (attemptRes.ok) res = attemptRes;
+      status = res.status;
+      if (!res.ok) {
+        console.warn(`[cms] leg=${leg} status=${status} rows=0 usable=${usableSlugs.size}`);
+        continue;
+      }
+      const rows = (await res.json().catch(() => null)) as unknown;
+      if (!Array.isArray(rows)) {
+        console.warn(`[cms] leg=${leg} status=${status} rows=unparsed usable=${usableSlugs.size}`);
+        continue;
+      }
+      rowCount = rows.length;
+      for (const rawRow of rows) {
+        const row = asRecord(rawRow);
+        const key = nullText(row.key) ?? "";
+        let doc: unknown = row.value;
+        if (typeof doc === "string") {
+          try { doc = JSON.parse(doc) as unknown; } catch { continue; }
+        }
+        const docRec = asRecord(doc);
+        const docStatus = nullText(docRec.status);
+        if (docStatus !== "tayang" && docStatus !== "tampil") continue;
+        const content = asRecord(docRec.content);
+        const bp = asRecord(content.blueprint);
+        const catalogSlug =
+          nullText(docRec.slug) ??
+          nullText(bp.slug) ??
+          key.replace(/^ide_bisnis_cms_/, "").replace(/_/g, "-");
+        const slug = websiteSlugFor(catalogSlug);
+        /* Salinan anon preview tidak menimpa isi penuh leg JWT
+           yang sudah usable untuk slug yang sama. */
+        if (usableSlugs.has(slug)) continue;
+        const chapters = parseCmsChapters(content.chapters);
+        const worksheet = parseCmsWorksheet(content.worksheet);
+        const sop = parseCmsSop(content.sop ?? content.templates);
+        const override: CmsOverride = {
+          updatedAt: nullText(docRec.updatedAt),
+        };
+        const imageUrl = nullText(docRec.imageUrl) ?? nullText(docRec.image_url);
+        if (imageUrl) override.imageUrl = imageUrl;
+        /* Bab + worksheet diterapkan sepasang dan sejajar
+           jumlahnya, sama seperti React LIVE, supaya gerbang
+           checklist tidak menunjuk struktur yang tidak tampil. */
+        if (
+          chapters &&
+          worksheet &&
+          Object.keys(worksheet).length === chapters.length
+        ) {
+          override.chapters = chapters;
+          override.worksheet = worksheet;
+        } else if (chapters) {
+          override.chapters = chapters;
+        }
+        if (sop && new Set(sop.map((d) => d.id)).size === sop.length) {
+          override.sopDocuments = sop;
+        }
+        if (override.chapters || override.sopDocuments || override.imageUrl) {
+          next[slug] = override;
+          if (isUsable(override)) usableSlugs.add(slug);
+        }
+      }
+      if (rowCount === 0 || usableSlugs.size === 0 || (wanted.length > 0 && !allWantedUsable())) {
+        console.warn(`[cms] leg=${leg} status=${status} rows=${rowCount} usable=${usableSlugs.size}`);
+      }
     } catch {
-      /* coba lagi sekali di putaran berikutnya */
+      console.warn(`[cms] leg=${leg} status=${status} rows=${rowCount} usable=${usableSlugs.size}`);
+      continue;
     }
+    if (allWantedUsable() || (wanted.length === 0 && usableSlugs.size > 0)) break;
   }
-  if (!res) return { reachable: false, signature: "" };
-  const rows = (await res.json().catch(() => null)) as unknown;
-  if (!Array.isArray(rows)) return { reachable: false, signature: "" };
-  const next: Record<string, CmsOverride> = {};
-  for (const rawRow of rows) {
-    const row = asRecord(rawRow);
-    const key = nullText(row.key) ?? "";
-    let doc: unknown = row.value;
-    if (typeof doc === "string") {
-      try { doc = JSON.parse(doc) as unknown; } catch { continue; }
-    }
-    const docRec = asRecord(doc);
-    const status = nullText(docRec.status);
-    if (status !== "tayang" && status !== "tampil") continue;
-    const content = asRecord(docRec.content);
-    const bp = asRecord(content.blueprint);
-    const catalogSlug =
-      nullText(docRec.slug) ??
-      nullText(bp.slug) ??
-      key.replace(/^ide_bisnis_cms_/, "").replace(/_/g, "-");
-    const slug = websiteSlugFor(catalogSlug);
-    const chapters = parseCmsChapters(content.chapters);
-    const worksheet = parseCmsWorksheet(content.worksheet);
-    const sop = parseCmsSop(content.sop ?? content.templates);
-    const override: CmsOverride = {
-      updatedAt: nullText(docRec.updatedAt),
-    };
-    const imageUrl = nullText(docRec.imageUrl) ?? nullText(docRec.image_url);
-    if (imageUrl) override.imageUrl = imageUrl;
-    /* Bab + worksheet diterapkan sepasang dan sejajar jumlahnya,
-       sama seperti React LIVE, supaya gerbang checklist tidak
-       menunjuk struktur yang tidak tampil. */
-    if (
-      chapters &&
-      worksheet &&
-      Object.keys(worksheet).length === chapters.length
-    ) {
-      override.chapters = chapters;
-      override.worksheet = worksheet;
-    } else if (chapters) {
-      override.chapters = chapters;
-    }
-    if (sop && new Set(sop.map((d) => d.id)).size === sop.length) {
-      override.sopDocuments = sop;
-    }
-    if (override.chapters || override.sopDocuments || override.imageUrl) {
-      next[slug] = override;
-    }
+
+  if (usableSlugs.size === 0) {
+    /* Jangan merge/tandai loaded: slug tetap boleh dicoba lagi
+       dan fallback bundel lama tidak dimatikan oleh [] kosong. */
+    return { reachable: false, signature: "" };
   }
+  const loaded = wanted.length
+    ? wanted.filter((slug) => usableSlugs.has(slug))
+    : "all";
   return {
     reachable: true,
-    signature: mergeCmsOverrides(next, wanted.length ? wanted : "all"),
+    signature: mergeCmsOverrides(next, loaded),
   };
 }
 
@@ -2353,6 +2463,13 @@ export const api = {
   ): Promise<PaymentConfig> {
     void _args;
     return fetchPaymentConfig();
+  },
+
+  async getBizLogo(
+    _args: Record<string, never> = {},
+  ): Promise<{ url: string; alt: string } | null> {
+    void _args;
+    return fetchBizLogo();
   },
 
   async getCatalog(

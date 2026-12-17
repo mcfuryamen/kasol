@@ -41,6 +41,12 @@ const SB_SERVICE = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') || '';
 const BASELINE_ORIGINS = [
   // ide bisnis
   'https://idebisnis.kasirsolo.com',
+  // Ruang Muse Ide Bisnis Lokal (origin persis https://muse.ai,
+  // terbukti dari diagnostik login pemilik 2026-12-17). Tanpa ini
+  // Daftar dari Ruang kena 403 origin_not_allowed + preflight tanpa
+  // ACAO. Origin bersama: validasi WA/PIN/rate-limit tetap pagarnya;
+  // jangan lebarkan ke wildcard subdomain.
+  'https://muse.ai',
   'http://localhost:13133',
   'http://127.0.0.1:13133',
   // mitra (Akun Kasol)

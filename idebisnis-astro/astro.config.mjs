@@ -1,22 +1,28 @@
 // @ts-check
 import react from "@astrojs/react";
+import vercel from "@astrojs/vercel";
 import { defineConfig } from "astro/config";
 import { fileURLToPath } from "node:url";
 
-/* Ide Bisnis by KasirSolo — migrasi Astro (SEO) dari aplikasi React.
-   Output static murni: halaman publik dirender jadi HTML saat build,
-   bagian privat/interaktif hidup sebagai island React (tim D).
-   BELUM cutover: config ini tidak men-deploy apa pun; domain produksi
-   tetap dilayani aplikasi React sampai pemilik memerintahkan rilis.
+/* Ide Bisnis by KasirSolo — Astro (SEO) + island React privat.
+   Halaman umum tetap statis (prerender). Katalog/beranda/
+   detail blueprint/belajar/template/sitemap TIDAK statis:
+   prerender=false -> on-demand ISR Vercel, regenerasi maks
+   tiap 30 detik dari Supabase segar (src/data/catalog-server),
+   jadi materi/harga/status/kategori baru yang tayang di
+   Control tampil tanpa deploy (keputusan pemilik 2026-12-17:
+   "Buat dinamis, materi tayang tanpa deploy"; pola artikel
+   Company Kasol hari yang sama).
 
-   Env: hanya nama PUBLIC_SUPABASE_URL / PUBLIC_SUPABASE_ANON_KEY yang
-   dibaca Astro (prefiks PUBLIC_ = terekspos ke browser, anon key
-   memang kunci publik RLS). Pemetaan nama lama Vercel
-   SUPABASE_URL / SUPABASE_ANON_KEY SENGAJA belum dipasang di sini —
-   dilakukan saat cutover (lihat README, bagian Env). */
+   Env: hanya nama PUBLIC_SUPABASE_URL / PUBLIC_SUPABASE_ANON_KEY
+   yang dibaca Astro (prefiks PUBLIC_ = terekspos ke browser,
+   anon key memang kunci publik RLS). Loader server juga
+   menerima nama lama SUPABASE_URL / SUPABASE_ANON_KEY sebagai
+   cadangan runtime; service-role key tidak pernah ada di sini. */
 export default defineConfig({
   site: "https://idebisnis.kasirsolo.com",
   output: "static",
+  adapter: vercel({ isr: { expiration: 30 } }),
   // URL bersih konsisten: /katalog/, /blueprint/<slug>/, dst.
   // Semua tautan internal, canonical, dan sitemap memakai garis
   // miring di akhir; jangan campur tanpa garis miring.

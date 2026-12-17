@@ -168,13 +168,16 @@ export function mentorEntitlement(args: {
   const packages = (entry.packages && typeof entry.packages === "object")
     ? entry.packages as Record<string, unknown>
     : {};
-  const blueprintPkg = (packages.blueprint && typeof packages.blueprint === "object")
-    ? packages.blueprint as Record<string, unknown>
-    : {};
-  const price = blueprintPkg.price;
-  if (blueprintPkg.free === true &&
-      (price === null || price === undefined || (typeof price === "number" && price <= 0))) {
-    return { ok: true, basis: "gratis" };
+  /* Saklar Gratis per paket: paket mana pun free membuka materi. */
+  for (const key of ["blueprint", "blueprint_app", "blueprint_template", "blueprint_app_template"]) {
+    const pkg = (packages[key] && typeof packages[key] === "object")
+      ? packages[key] as Record<string, unknown>
+      : {};
+    const price = pkg.price;
+    if (pkg.free === true &&
+        (price === null || price === undefined || (typeof price === "number" && price <= 0))) {
+      return { ok: true, basis: "gratis" };
+    }
   }
   if (args.hasVerifiedOrder) return { ok: true, basis: "terverifikasi" };
   return { ok: false, code: "not_entitled" };

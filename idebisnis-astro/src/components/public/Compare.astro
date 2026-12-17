@@ -4,7 +4,14 @@
    Data dari katalog live snapshot. Modal TANPA foto (audit
    2026-12-16): kepala kolom cukup judul + kategori, baris
    harga paling atas dan terbaca jelas. */
-import { LIVE_ENTRIES } from "../../data/catalog-live";
+import { LIVE_ENTRIES, type LiveEntry } from "../../data/catalog-live";
+/* Halaman dinamis (ISR) meneruskan entri segar Supabase supaya
+   blueprint baru bisa dibandingkan tanpa deploy; halaman
+   statis memakai snapshot build. */
+interface Props {
+  entries?: LiveEntry[];
+}
+const entries = Astro.props.entries ?? LIVE_ENTRIES;
 
 /* Harga modal dibaca logic compare.ts langsung dari katalog
    Supabase (REST anon, pola CardActions) — tanpa mengimpor
@@ -13,7 +20,7 @@ import { LIVE_ENTRIES } from "../../data/catalog-live";
 const supabaseUrl = (import.meta.env.PUBLIC_SUPABASE_URL ?? "").replace(/\/+$/, "");
 const supabaseAnon = import.meta.env.PUBLIC_SUPABASE_ANON_KEY ?? "";
 
-const items = LIVE_ENTRIES.map((e) => ({
+const items = entries.map((e) => ({
   slug: e.slug,
   title: e.name,
   category: e.category,

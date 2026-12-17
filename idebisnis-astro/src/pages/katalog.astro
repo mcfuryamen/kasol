@@ -3,18 +3,30 @@
    "Bagikan blueprint, dapat fee" + ilustrasi fee pink, maks 4 kartu
    pilihan di bawahnya, cari/filter sticky (Modal/Kategori/Tempat/
    Materi), grid 4 kolom urutan gratis→termurah, paginasi maks 12/halaman.
-   Semua kartu tampil ada di HTML statis; JS menyaring + paginasi. */
+   Semua kartu tampil ada di HTML; JS menyaring + paginasi.
+   Dinamis ISR ±30 detik dari Supabase (2026-12-17): blueprint/
+   kategori/harga/status baru tayang tanpa deploy; snapshot
+   build hanya cadangan bila Supabase tidak terjangkau. */
 import BaseLayout from "../layouts/BaseLayout.astro";
 import BlueprintCard from "../components/public/BlueprintCard.astro";
 import CardActions from "../components/public/CardActions.astro";
 import Compare from "../components/public/Compare.astro";
 import SearchField from "../components/public/SearchField.astro";
+import { isFreeEntry } from "../data/catalog-live";
 import {
-  LIVE_ENTRIES,
-  catalogSorted,
-  isFreeEntry,
-  picks,
-} from "../data/catalog-live";
+  CACHE_KATALOG,
+  ambilKatalogSegar,
+  entriSnapshot,
+  picksDari,
+  urutKatalog,
+} from "../data/catalog-server";
+
+export const prerender = false;
+const { entries: LIVE_ENTRIES } =
+  (await ambilKatalogSegar(true)) ?? entriSnapshot();
+Astro.response.headers.set("Cache-Control", CACHE_KATALOG);
+const catalogSorted = urutKatalog(LIVE_ENTRIES);
+const picks = picksDari(LIVE_ENTRIES);
 
 const pickSlugs = new Set(picks.map((e) => e.slug));
 const gridEntries = catalogSorted.filter((e) => !pickSlugs.has(e.slug));
@@ -67,6 +79,7 @@ const jsonLd = [
   description="Semua blueprint ide bisnis siap jalan: bab materi, Template SOP, dan pilihan paket bundle aplikasi Kasol. Bab 1–2 gratis sebelum membeli."
   canonicalPath="/katalog/"
   jsonLd={jsonLd}
+  catalogEntries={LIVE_ENTRIES}
 >
   <div class="section" id="katalog-top">
     <div class="catalog-head">
@@ -287,7 +300,7 @@ const jsonLd = [
     </nav>
   </div>
 
-  <Compare />
+  <Compare entries={LIVE_ENTRIES} />
   <CardActions />
 
   <script>

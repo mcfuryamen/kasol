@@ -336,6 +336,11 @@ function setLoginError(message: string) {
   el.textContent = message;
   el.hidden = !message;
 }
+/* Klausul legal tab Daftar modal tampil hanya di tab Daftar. */
+function refreshLoginConsent() {
+  const wrap = document.getElementById("login-modal-consent-wrap");
+  if (wrap) wrap.hidden = state.loginTab !== "daftar";
+}
 function setLoginTab(tab: "masuk" | "daftar") {
   state.loginTab = tab;
   const backdrop = loginBackdrop();
@@ -368,9 +373,10 @@ function setLoginTab(tab: "masuk" | "daftar") {
     hint.textContent =
       tab === "masuk"
         ? "Belum punya akun? Pindah ke tab Daftar. Lupa PIN? Hubungi admin KasirSolo."
-        : "Sudah punya Akun Kasol dari kaki5 / mitra? Pindah ke tab Masuk.";
+        : "Sudah punya Akun Kasol? Pindah ke tab Masuk.";
   }
   setLoginError("");
+  refreshLoginConsent();
 }
 function openLoginModal(
   action: "share" | "favorite",

@@ -3,7 +3,8 @@
    palet punya pasangan terang + gelap (token di
    src/styles/layers/09-theme-palettes.css), kecuali Neon yang
    tokennya adalah tema bawaan lapisan 01/03. Default pengguna
-   baru: Tenang mode Terang; pilihan palet tersimpan di
+   baru: Hangat mode Terang (keputusan pemilik 2026-12-17);
+   pilihan palet tersimpan di
    localStorage "idebisnis-palette", mode terang/gelap tetap
    kunci lama "idebisnis-theme". Swatch hanya contoh warna untuk
    pemilih, bukan sumber token tampilan. */
@@ -26,13 +27,13 @@ export const THEME_OPTIONS: ThemeOption[] = [
   {
     id: "tenang",
     name: "Tenang",
-    desc: "Netral teduh, fokus ke isi (bawaan)",
+    desc: "Netral teduh, fokus ke isi",
     swatches: ["#f4f6f5", "#2f7d6d", "#0f5e5c"],
   },
   {
     id: "hangat",
     name: "Hangat",
-    desc: "Oranye Kasir Solo, ramah di mata",
+    desc: "Oranye Kasir Solo, ramah di mata (bawaan)",
     swatches: ["#faf3ea", "#d97706", "#c2410c"],
   },
   {

@@ -1134,3 +1134,83 @@ button.chapter:hover { border-color: var(--card-line-hover); }
   }
 }
 
+
+/* Modal pencarian header (keputusan pemilik 2026-12-17):
+   ikon cari membuka modal, bukan pindah katalog. */
+html.search-modal-open { overflow: hidden; }
+.search-modal-backdrop {
+  position: fixed; inset: 0; z-index: 95; display: grid;
+  place-items: start center; padding: 12dvh 16px 16px;
+  background: rgba(7, 7, 26, .62);
+  -webkit-backdrop-filter: blur(3px); backdrop-filter: blur(3px);
+}
+.search-modal-backdrop[hidden] { display: none; }
+.search-modal {
+  width: min(560px, 100%); max-height: calc(100dvh - 12dvh - 32px);
+  overflow-y: auto; background: var(--surface); color: var(--ink);
+  border: 1px solid var(--line); border-radius: 22px;
+  padding: 18px; box-shadow: var(--shadow); animation: rise .22s ease;
+  box-sizing: border-box;
+}
+.search-modal-head {
+  display: flex; align-items: center; justify-content: space-between;
+  gap: 12px; margin-bottom: 12px;
+}
+.search-modal-head h2 { margin: 0; font-size: 19px; font-weight: 800; }
+.search-modal-close {
+  flex: 0 0 auto; width: 40px; height: 40px; display: grid;
+  place-items: center; border-radius: 999px; cursor: pointer;
+  border: 1px solid var(--line); background: var(--surface);
+  color: var(--ink);
+}
+.search-modal-close:hover { border-color: var(--accent); }
+.search-modal-field {
+  display: flex; align-items: center; gap: 10px;
+  border: 1.5px solid var(--line); border-radius: 999px;
+  padding: 0 16px; min-height: 48px; color: var(--muted);
+  background: var(--surface);
+}
+.search-modal-field:focus-within { border-color: var(--accent); }
+.search-modal-field input {
+  flex: 1 1 auto; min-width: 0; border: 0; outline: 0;
+  background: transparent; color: var(--ink);
+  font: inherit; font-size: 15px; padding: 12px 0;
+}
+.search-modal-status {
+  margin: 12px 2px 8px; color: var(--muted);
+  font-size: 12.5px; font-weight: 700;
+}
+.search-modal-results { display: grid; gap: 6px; }
+.search-modal-item {
+  display: flex; align-items: center; gap: 12px;
+  padding: 8px; border-radius: 14px; text-decoration: none;
+  color: var(--ink); border: 1px solid transparent;
+}
+.search-modal-item:hover, .search-modal-item:focus-visible {
+  border-color: var(--line); background: var(--bg, var(--surface));
+  outline: 0;
+}
+.search-modal-item img, .search-modal-thumb {
+  flex: 0 0 auto; width: 72px; height: 48px; object-fit: cover;
+  border-radius: 10px; background: var(--line);
+}
+.search-modal-item-text { display: grid; gap: 2px; min-width: 0; }
+.search-modal-item-name {
+  font-weight: 800; font-size: 14px; line-height: 1.35;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.search-modal-item-meta { color: var(--muted); font-size: 12px; font-weight: 600; }
+.search-modal-free { color: #15803d; }
+[data-theme="dark"] .search-modal-free { color: #4ade80; }
+.search-modal-all {
+  display: inline-block; margin-top: 14px; font-weight: 800;
+  font-size: 13.5px; color: var(--accent-ink, var(--accent));
+}
+@media (max-width: 640px) {
+  .search-modal-backdrop { padding: 8dvh 12px 12px; }
+  .search-modal { padding: 14px; border-radius: 18px; }
+  .search-modal-item img, .search-modal-thumb { width: 60px; height: 42px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .search-modal { animation: none; }
+}

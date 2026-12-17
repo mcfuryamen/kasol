@@ -65,7 +65,7 @@ export function Learn({
   go,
   account,
   token,
-  active,
+  active: ownedActive,
   pending,
   progress,
   worksheet,
@@ -82,6 +82,14 @@ export function Learn({
   initialChapter?: number;
 }) {
   const queryClient = useQueryClient();
+  /* Paket gratis apa pun membuka materi penuh (entitlement
+     server sama); labelnya Gratis, bukan preview Bab 1-2. */
+  const { freeFor } = useCatalogEntry(b.slug);
+  const freeMateri =
+    freeFor("blueprint") ||
+    freeFor("blueprint_app") ||
+    freeFor("blueprint_app_template");
+  const active = ownedActive || freeMateri;
   const chapters = chaptersFor(b);
   const total = chapters.reduce((n, c) => n + c.checklist.length, 0);
   const gate = checklistGate(b, progress, worksheet);
@@ -334,7 +342,7 @@ export function Learn({
         <h2 style={{ marginTop: 10 }}>{b.title}</h2>
         <p className="sub">
           Mode belajar · {chapters.length} bab ·{" "}
-          {active ? "sesudah beli" : "preview gratis bab 1–2"}
+          {freeMateri && !ownedActive ? "materi gratis" : active ? "sesudah beli" : "preview gratis bab 1–2"}
         </p>
         <div
           className="bar"

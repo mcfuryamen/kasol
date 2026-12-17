@@ -2,6 +2,11 @@
 /* Footer sama React sekarang (keputusan pemilik 2026-12-14):
    identitas di tengah + satu baris FAQ · legal. Tidak sticky,
    di akhir halaman. */
+import { getLogoKasol, LOGO_KASOL_FALLBACK } from "../../data/logo-kasol";
+
+/* Logo Kasol dari Supabase settings.biz_logo, fallback lokal utuh
+   (keputusan pemilik 2026-12-17), sama seperti header. */
+const logoKasol = await getLogoKasol();
 const links = [
   { label: "FAQ", href: "/faq/" },
   { label: "Syarat & Ketentuan", href: "/syarat/" },
@@ -12,7 +17,8 @@ const links = [
 
 <footer class="foot">
   <span class="foot-identity">
-    <b>IdeBisnis by KasirSolo</b>, PT Mesin Kasir Solo, Solo–Sukoharjo
+    <img class="logo-img foot-logo" src={logoKasol.url} alt={logoKasol.alt} width="22" height="22" loading="lazy" decoding="async" data-logo-fallback={LOGO_KASOL_FALLBACK} onerror="this.onerror=null;if(this.src.indexOf(this.dataset.logoFallback)===-1)this.src=this.dataset.logoFallback" />
+    <span><b>IdeBisnis by KasirSolo</b>, <a class="foot-about-link" href="https://www.kasirsolo.com/about" target="_blank" rel="noopener noreferrer">PT Mesin Kasir Solo</a>, Solo–Sukoharjo</span>
   </span>
   <span class="foot-legal">
     {

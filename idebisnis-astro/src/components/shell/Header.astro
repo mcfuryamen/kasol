@@ -19,6 +19,12 @@ interface Props {
   accountHref?: string;
 }
 import { THEME_OPTIONS } from "../../data/themes";
+import { getLogoKasol, LOGO_KASOL_FALLBACK } from "../../data/logo-kasol";
+
+/* Logo Kasol dari Supabase settings.biz_logo (keputusan pemilik
+   2026-12-17); gagal baca -> fallback lokal utuh, dan onerror
+   menukar ke lokal bila URL Supabase tidak termuat. */
+const logoKasol = await getLogoKasol();
 
 const { accountLabel = "Daftar/Masuk", accountHref = "/saya/" } = Astro.props;
 const path = Astro.url.pathname;
@@ -46,7 +52,7 @@ const items = [
 
 <header class="nav">
   <a class="logo" href="/" aria-label="IdeBisnis — ke Beranda">
-    <img class="logo-img" src="/logo-kasirsolo.png" alt="Logo PT Mesin Kasir Solo" title="IdeBisnis by KasirSolo" width="40" height="40" loading="eager" decoding="async" />
+    <img class="logo-img" src={logoKasol.url} alt={logoKasol.alt} title="IdeBisnis by KasirSolo" width="40" height="40" loading="eager" decoding="async" data-logo-fallback={LOGO_KASOL_FALLBACK} onerror="this.onerror=null;if(this.src.indexOf(this.dataset.logoFallback)===-1)this.src=this.dataset.logoFallback" />
     <span class="logo-text">Ide<span class="brand-bisnis">Bisnis</span><small>by KasirSolo</small></span>
   </a>
   <nav aria-label="Navigasi utama" class="pb-safe">
@@ -70,6 +76,23 @@ const items = [
       Neon/Tenang/Hangat/Gelap Premium. Bukan select bawaan;
       logic di scripts/theme-picker.ts, data di data/themes.ts,
       token di styles/layers/09-theme-palettes.css. */}
+  {/* Pencarian ikon saja di header, sejajar tombol tema
+      (keputusan pemilik 2026-12-17): klik membuka MODAL
+      pencarian (SearchModal di BaseLayout), bukan pindah
+      ke halaman katalog. */}
+  <button
+    type="button"
+    class="theme-toggle header-search-btn tooltip-below"
+    aria-label="Cari blueprint"
+    aria-haspopup="dialog"
+    data-tooltip="Cari blueprint"
+    data-search-open
+  >
+    <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true">
+      <circle cx="11" cy="11" r="7" />
+      <path d="m20 20-3.5-3.5" />
+    </svg>
+  </button>
   <div class="theme-picker">
     <button
       type="button"
@@ -112,7 +135,7 @@ const items = [
               type="button"
               class="theme-option"
               role="radio"
-              aria-checked={t.id === "tenang" ? "true" : "false"}
+              aria-checked={t.id === "hangat" ? "true" : "false"}
               data-theme-option={t.id}
               data-theme-force-dark={t.forceDark ? "" : undefined}
             >

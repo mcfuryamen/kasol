@@ -232,7 +232,7 @@
   background-attachment: fixed;
 }
 :root[data-palette] .nav {
-  background: color-mix(in srgb, var(--surface) 90%, transparent);
+  background: var(--surface);
 }
 :root[data-palette] .hl {
   background: linear-gradient(92deg, var(--accent-ink), var(--cta-2));

@@ -35,7 +35,10 @@ type Pkg = "blueprint" | "blueprint_app" | "blueprint_app_template";
 type CatalogEntry = {
   websiteSlug: string;
   status: string;
-  packages: Record<Pkg, { price: number | null; priceBefore: number | null }>;
+  packages: Record<
+    Pkg,
+    { price: number | null; priceBefore: number | null; free?: boolean }
+  >;
 };
 type CompareState = {
   items: Item[];
@@ -221,6 +224,7 @@ function loadCatalog(): Promise<void> {
             packages[pkg] = {
               price: priceOrNull(p.price),
               priceBefore: priceOrNull(p.priceBefore),
+              ...(typeof p.free === "boolean" ? { free: p.free } : {}),
             };
           }
           if (packages.blueprint_app_template.price === null) {
@@ -229,10 +233,11 @@ function loadCatalog(): Promise<void> {
               any
             >;
             const price = priceOrNull(p.price);
-            if (price !== null) {
+            if (price !== null || p.free === true) {
               packages.blueprint_app_template = {
                 price,
                 priceBefore: priceOrNull(p.priceBefore),
+                ...(typeof p.free === "boolean" ? { free: p.free } : {}),
               };
             }
           }
@@ -272,9 +277,19 @@ function renderTable() {
     const entry = entryFor(b);
     return entry && entry.status === "tampil" ? entry.packages[pkg].price : null;
   };
+  const isFreePkg = (b: Item, pkg: Pkg) => {
+    const entry = entryFor(b);
+    const p = entry?.packages[pkg];
+    return Boolean(
+      entry && entry.status === "tampil" && p?.free === true && !(p.price ?? 0),
+    );
+  };
   const priceCell = (b: Item, pkg: Pkg) => {
     const entry = entryFor(b);
     const price = priceOf(b, pkg);
+    if (isFreePkg(b, pkg)) {
+      return `<span class="compare-price"><span class="price-after free-label">Gratis</span></span>`;
+    }
     if (price === null) {
       return `<span class="compare-price-empty"><b aria-hidden="true">—</b><small>${esc(priceLabel(entry, null))}</small></span>`;
     }
@@ -283,6 +298,7 @@ function renderTable() {
   };
   const normKey = (s: string) => s.trim().replace(/\s+/g, " ").toLowerCase();
   const priceKey = (b: Item, pkg: Pkg) => {
+    if (isFreePkg(b, pkg)) return "gratis";
     const price = priceOf(b, pkg);
     if (price === null) return `kosong:${normKey(priceLabel(entryFor(b), null))}`;
     const before = entryFor(b)?.packages[pkg].priceBefore ?? null;

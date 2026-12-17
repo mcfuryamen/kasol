@@ -248,17 +248,32 @@ export function useCatalogEntry(websiteSlug: string) {
     catalog.data?.entries.find((e) => e.websiteSlug === websiteSlug) ?? null;
   const priceFor = (pkg: PackageId): number | null =>
     entry && entry.status === "tampil" ? entry.packages[pkg].price : null;
-  return { catalog, entry, priceFor };
+  /* Saklar Gratis per paket: free=true + harga kosong. */
+  const freeFor = (pkg: PackageId): boolean =>
+    Boolean(
+      entry &&
+        entry.status === "tampil" &&
+        entry.packages[pkg].free === true &&
+        !(entry.packages[pkg].price ?? 0),
+    );
+  return { catalog, entry, priceFor, freeFor };
 }
 
 export function catalogPriceLabel(
   catalog: ReturnType<typeof useCatalogEntry>["catalog"],
   entry: CatalogEntry | null,
   price: number | null,
+  pkg?: PackageId,
 ): string {
   if (catalog.isPending) return "Memuat harga…";
   if (!catalog.data?.reachable) return "Harga belum terbaca";
   if (!entry || entry.status !== "tampil") return "Belum ditampilkan untuk dijual";
+  if (
+    pkg &&
+    entry.packages[pkg].free === true &&
+    !(entry.packages[pkg].price ?? 0)
+  )
+    return "Gratis";
   if (price === null) return "Harga belum diisi admin";
   return rupiah(price);
 }

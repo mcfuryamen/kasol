@@ -1,0 +1,80 @@
+---
+/* Modal pencarian blueprint (keputusan pemilik 2026-12-17):
+   ikon cari di header membuka modal ini, bukan pindah ke
+   katalog. Data sama dengan katalog (entri segar halaman
+   dinamis ISR, snapshot build untuk halaman statis); label
+   Gratis dari status free paket Blueprint Saja. Logic di
+   scripts/search-modal.ts. */
+import {
+  LIVE_ENTRIES,
+  isFreeEntry,
+  type LiveEntry,
+} from "../../data/catalog-live";
+
+interface Props {
+  entries?: LiveEntry[];
+}
+const entries = Astro.props.entries ?? LIVE_ENTRIES;
+const data = [...entries]
+  .sort((a, b) => Number(isFreeEntry(b)) - Number(isFreeEntry(a)))
+  .map((e) => ({
+    slug: e.slug,
+    name: e.name,
+    category: e.category,
+    bundleApp: e.bundleApp ?? "",
+    imageUrl: e.imageUrl ?? "",
+    imageAlt: e.imageAlt ?? e.name,
+    free: isFreeEntry(e),
+  }));
+---
+
+<script type="application/json" id="search-modal-data" set:html={JSON.stringify(data).replace(/</g, "\\u003c")} />
+<div class="search-modal-backdrop" data-search-modal hidden>
+  <div
+    class="search-modal"
+    role="dialog"
+    aria-modal="true"
+    aria-labelledby="search-modal-title"
+  >
+    <div class="search-modal-head">
+      <h2 id="search-modal-title">Cari blueprint</h2>
+      <button
+        type="button"
+        class="search-modal-close"
+        data-search-close
+        aria-label="Tutup pencarian"
+      >
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true">
+          <path d="M6 6l12 12M18 6L6 18" />
+        </svg>
+      </button>
+    </div>
+    <form class="search-modal-form" data-search-form role="search">
+      <span class="search-modal-field">
+        <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true">
+          <circle cx="11" cy="11" r="7" />
+          <path d="m20 20-3.5-3.5" />
+        </svg>
+        <input
+          type="text"
+          data-search-modal-input
+          placeholder="Cari ide: hampers, affiliate, kopi…"
+          autocomplete="off"
+          autocapitalize="off"
+          spellcheck="false"
+          enterkeyhint="search"
+          aria-label="Cari blueprint"
+        />
+      </span>
+    </form>
+    <p class="search-modal-status" data-search-status aria-live="polite"></p>
+    <div class="search-modal-results" data-search-results></div>
+    <a class="search-modal-all" data-search-all href="/katalog/">
+      Lihat semua di katalog →
+    </a>
+  </div>
+</div>
+
+<script>
+  import "../../scripts/search-modal";
+</script>

@@ -1,0 +1,120 @@
+/* Logic modal pencarian header (keputusan pemilik 2026-12-17):
+   ikon cari membuka modal, hasil blueprint langsung saat
+   mengetik dari data katalog yang sama, klik hasil ke detail.
+   Enter / "lihat semua" ke katalog dengan kata kunci (?q=).
+   Tutup: tombol X, klik overlay, Escape; fokus kembali ke ikon. */
+type Item = {
+  slug: string;
+  name: string;
+  category: string;
+  bundleApp: string;
+  imageUrl: string;
+  imageAlt: string;
+  free: boolean;
+};
+
+const backdrop = document.querySelector<HTMLElement>("[data-search-modal]");
+const input = document.querySelector<HTMLInputElement>(
+  "[data-search-modal-input]",
+);
+const results = document.querySelector<HTMLElement>("[data-search-results]");
+const status = document.querySelector<HTMLElement>("[data-search-status]");
+const allLink = document.querySelector<HTMLAnchorElement>("[data-search-all]");
+const form = document.querySelector<HTMLFormElement>("[data-search-form]");
+
+let items: Item[] = [];
+try {
+  items = JSON.parse(
+    document.getElementById("search-modal-data")?.textContent ?? "[]",
+  ) as Item[];
+} catch {
+  items = [];
+}
+
+let opener: HTMLElement | null = null;
+const MAX = 8;
+
+function esc(s: string): string {
+  return s.replace(/[&<>"']/g, (c) =>
+    ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]!,
+  );
+}
+
+function render() {
+  if (!input || !results || !status || !allLink) return;
+  const q = input.value.trim().toLowerCase();
+  const tokens = q.split(/\s+/).filter(Boolean);
+  const matched = tokens.length
+    ? items.filter((e) => {
+        const hay =
+          `${e.name} ${e.category} ${e.bundleApp}${e.free ? " gratis materi gratis" : ""}`.toLowerCase();
+        return tokens.every((t) => hay.includes(t));
+      })
+    : items;
+  const shown = matched.slice(0, MAX);
+  status.textContent = tokens.length
+    ? matched.length
+      ? `${matched.length} blueprint ketemu`
+      : `Tidak ketemu blueprint untuk “${input.value.trim()}”. Coba kata lain ya.`
+    : "Blueprint pilihan buat kamu";
+  results.innerHTML = shown
+    .map(
+      (e) => `
+      <a class="search-modal-item" href="/blueprint/${esc(e.slug)}/">
+        ${
+          e.imageUrl
+            ? `<img src="${esc(e.imageUrl)}" alt="${esc(e.imageAlt)}" width="72" height="48" loading="lazy" decoding="async" />`
+            : `<span class="search-modal-thumb" aria-hidden="true"></span>`
+        }
+        <span class="search-modal-item-text">
+          <span class="search-modal-item-name">${esc(e.name)}</span>
+          <span class="search-modal-item-meta">${esc(e.category)}${e.free ? ' · <b class="search-modal-free">Gratis</b>' : ""}</span>
+        </span>
+      </a>`,
+    )
+    .join("");
+  allLink.href = q ? `/katalog/?q=${encodeURIComponent(q)}` : "/katalog/";
+  allLink.textContent = q
+    ? `Lihat semua hasil “${input.value.trim()}” di katalog →`
+    : "Lihat semua di katalog →";
+}
+
+function open(from: HTMLElement) {
+  if (!backdrop || !input) return;
+  opener = from;
+  backdrop.hidden = false;
+  document.documentElement.classList.add("search-modal-open");
+  render();
+  input.focus({ preventScroll: true });
+  input.select();
+}
+
+function close() {
+  if (!backdrop) return;
+  backdrop.hidden = true;
+  document.documentElement.classList.remove("search-modal-open");
+  opener?.focus({ preventScroll: true });
+  opener = null;
+}
+
+document.querySelectorAll<HTMLElement>("[data-search-open]").forEach((btn) => {
+  btn.addEventListener("click", (e) => {
+    e.preventDefault();
+    open(btn);
+  });
+});
+backdrop?.addEventListener("click", (e) => {
+  if (e.target === backdrop) close();
+});
+document
+  .querySelector("[data-search-close]")
+  ?.addEventListener("click", close);
+document.addEventListener("keydown", (e) => {
+  if (e.key === "Escape" && backdrop && !backdrop.hidden) close();
+});
+input?.addEventListener("input", render);
+form?.addEventListener("submit", (e) => {
+  e.preventDefault();
+  const q = input?.value.trim() ?? "";
+  location.href = q ? `/katalog/?q=${encodeURIComponent(q)}` : "/katalog/";
+});

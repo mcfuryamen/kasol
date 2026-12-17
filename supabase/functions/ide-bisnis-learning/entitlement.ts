@@ -12,8 +12,9 @@
 //   free=true + harga Blueprint Saja kosong/0 + katalog
 //   tayang+tampil+aktif eksplisit).
 // - Set Template SOP lengkap: pesanan blueprint_template atau
-//   blueprint_app_template terverifikasi. Pemilik paket lain dan
-//   blueprint gratis hanya menerima 1 dokumen contoh + metadata.
+//   blueprint_app_template terverifikasi, ATAU paket template
+//   gratis (saklar per paket). Pemilik paket lain dan blueprint
+//   gratis non-template hanya 1 dokumen contoh + metadata.
 
 export type JsonRecord = Record<string, unknown>;
 
@@ -34,6 +35,7 @@ export interface EntitlementDecision {
   materi: boolean;
   sopFull: boolean;
   free: boolean;
+  freePackages: string[];
   ownedPackage: string | null;
   reason:
     | "ok_template"
@@ -102,15 +104,33 @@ function packagePrice(
    field belum ada) = harga belum diatur, bukan gratis; harga
    kosong draft/arsip juga BUKAN gratis. Fallback transisi free
    kosong dicabut sesudah backfill 2026-12-14. */
+export function isFreePackage(
+  entry: CatalogEntryLike | null | undefined,
+  packageKey: string,
+): boolean {
+  if (!catalogIsPublic(entry)) return false;
+  const price = packagePrice(entry, packageKey);
+  if (price !== null && price !== 0) return false;
+  const packages = entry?.packages as JsonRecord | undefined;
+  const pkg = packages?.[packageKey] as JsonRecord | undefined;
+  return pkg?.free === true;
+}
+
 export function isFreeBlueprint(
   entry: CatalogEntryLike | null | undefined,
 ): boolean {
-  if (!catalogIsPublic(entry)) return false;
-  const price = packagePrice(entry, "blueprint");
-  if (price !== null && price !== 0) return false;
-  const packages = entry?.packages as JsonRecord | undefined;
-  const pkg = packages?.blueprint as JsonRecord | undefined;
-  return pkg?.free === true;
+  return isFreePackage(entry, "blueprint");
+}
+
+/* Saklar Gratis per paket (pemilik 2026-12-17): paket mana pun
+   yang free membuka isi paket itu tanpa pesanan berbayar —
+   semua paket memuat materi; paket template juga SOP penuh.
+   Lisensi aplikasi bundle TIDAK ikut terbuka dari sini (itu
+   jalur lisensi/pesanan terverifikasi), lihat laporan. */
+export function freePackages(
+  entry: CatalogEntryLike | null | undefined,
+): string[] {
+  return Object.keys(PACKAGE_RANK).filter((k) => isFreePackage(entry, k));
 }
 
 export function decideEntitlement(input: {
@@ -119,12 +139,13 @@ export function decideEntitlement(input: {
   catalogEntry: CatalogEntryLike | null | undefined;
   verifiedPackages: string[];
 }): EntitlementDecision {
-  const free = isFreeBlueprint(input.catalogEntry);
+  const freePkgs = freePackages(input.catalogEntry);
+  const free = freePkgs.length > 0;
   const owned = [...input.verifiedPackages]
     .filter((pkg) => pkg in PACKAGE_RANK)
     .sort((a, b) => (PACKAGE_RANK[b] ?? 0) - (PACKAGE_RANK[a] ?? 0))[0] ??
     null;
-  const base = { free, ownedPackage: owned };
+  const base = { free, freePackages: freePkgs, ownedPackage: owned };
   if (!input.authenticated) {
     return { ...base, materi: false, sopFull: false, reason: "not_signed_in" };
   }
@@ -136,14 +157,15 @@ export function decideEntitlement(input: {
       reason: "content_not_published",
     };
   }
+  const sopFree = freePkgs.some((k) => isTemplatePackage(k));
   if (owned && isTemplatePackage(owned)) {
     return { ...base, materi: true, sopFull: true, reason: "ok_template" };
   }
   if (owned) {
-    return { ...base, materi: true, sopFull: false, reason: "ok_owned" };
+    return { ...base, materi: true, sopFull: sopFree, reason: "ok_owned" };
   }
   if (free) {
-    return { ...base, materi: true, sopFull: false, reason: "ok_free" };
+    return { ...base, materi: true, sopFull: sopFree, reason: "ok_free" };
   }
   return { ...base, materi: false, sopFull: false, reason: "not_owned" };
 }

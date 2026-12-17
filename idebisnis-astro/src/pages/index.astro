@@ -1,16 +1,64 @@
 ---
 /* Beranda sama React sekarang (2026-12-14): hero "Bingung mulai
    usaha apa? Ini jalannya." + pencarian, kartu Blueprint Saya
-   berilustrasi, unggulan 4 kartu pilihan Control (3 hampers Natal +
-   Jasa Foto Produk UMKM),
-   cara kerja, kenapa bukan ide mentah, FAQ 5 terpenting. */
+   berilustrasi, unggulan 4 kartu pilihan Control,
+   cara kerja, kenapa bukan ide mentah, FAQ 5 terpenting.
+   Dinamis ISR ±30 detik dari Supabase (2026-12-17): kartu
+   pilihan/featured + daftar katalog JSON-LD mengikuti Control
+   tanpa deploy; snapshot build hanya cadangan. */
 import BaseLayout from "../layouts/BaseLayout.astro";
 import BlueprintCard from "../components/public/BlueprintCard.astro";
 import CardActions from "../components/public/CardActions.astro";
 import Compare from "../components/public/Compare.astro";
 import Faq from "../components/public/Faq.astro";
 import SearchField from "../components/public/SearchField.astro";
-import { LIVE_ENTRIES, picks, picksAreHampers } from "../data/catalog-live";
+import {
+  CACHE_KATALOG,
+  ambilKatalogSegar,
+  entriSnapshot,
+  picksDari,
+} from "../data/catalog-server";
+import { getLogoKasol } from "../data/logo-kasol";
+import { rupiah } from "../lib/format";
+
+/* Logo organisasi JSON-LD = logo Kasol Supabase settings.biz_logo;
+   fallback lokal dibuat absolut untuk schema. */
+const logoKasol = await getLogoKasol();
+const logoOrganisasi = logoKasol.dariSupabase
+  ? logoKasol.url
+  : `https://idebisnis.kasirsolo.com${logoKasol.url}`;
+
+export const prerender = false;
+const { entries: LIVE_ENTRIES } =
+  (await ambilKatalogSegar(true)) ?? entriSnapshot();
+Astro.response.headers.set("Cache-Control", CACHE_KATALOG);
+const picks = picksDari(LIVE_ENTRIES);
+const picksAreHampers =
+  picks.length > 0 && picks.every((e) => e.slug.startsWith("hampers-"));
+
+/* Hero Natal → Tahun Baru (keputusan pemilik 2026-12-17): kartu
+   musiman diambil dari katalog asli — hampers Natal untuk musim
+   ini, affiliate Imlek–Lebaran untuk awal 2027, satu blueprint
+   gratis sebagai pintu masuk. Harga/label dari data paket,
+   tidak di-hardcode; slug yang hilang dari katalog diganti
+   pilihan unggulan supaya hero tidak pernah kosong. */
+const cariEntri = (slug: string) =>
+  LIVE_ENTRIES.find((e) => e.slug === slug);
+const heroNatal =
+  cariEntri("hampers-natal-rumahan-modal-kecil") ?? picks[0];
+const heroTahunBaru =
+  cariEntri("affiliate-shopee-tiktok-imlek-lebaran") ?? picks[1];
+const heroGratis =
+  LIVE_ENTRIES.find((e) => e.packages?.blueprint?.free === true) ??
+  picks[2];
+const hargaHero = (e: (typeof LIVE_ENTRIES)[number] | undefined) => {
+  const p = e?.packages?.blueprint;
+  if (!p) return "";
+  if (p.free === true) return "Gratis";
+  return typeof p.price === "number" && p.price > 0
+    ? rupiah(p.price)
+    : "";
+};
 
 
 const jsonLd = {
@@ -36,7 +84,7 @@ const jsonLd = {
       "@id": "https://idebisnis.kasirsolo.com/#organisasi",
       name: "PT Mesin Kasir Solo",
       url: "https://idebisnis.kasirsolo.com/",
-      logo: "https://idebisnis.kasirsolo.com/logo-kasirsolo.png",
+      logo: logoOrganisasi,
     },
     {
       "@type": "ItemList",
@@ -57,57 +105,74 @@ const jsonLd = {
   description="Blueprint bisnis siap jalan by KasirSolo: riset, hitungan modal, SOP, dan checklist eksekusi kuliner, jasa, dan toko — dipelajari langsung di web."
   canonicalPath="/"
   jsonLd={jsonLd}
+  catalogEntries={LIVE_ENTRIES}
 >
-  <div class="hero">
+  <div class="hero hero-fest">
+    <div class="fest-lights" aria-hidden="true"></div>
     <div class="hero-copy">
-      <span class="eyebrow">Blueprint bisnis siap jalan</span>
+      <span class="eyebrow fest-eyebrow">Natal ini mulai · 2027 punya usaha sendiri</span>
       <h1 class="big">
-        Bingung mulai usaha apa? <span class="hl">Ini jalannya.</span>
+        Hadiah terbaik akhir tahun? <span class="hl">Usaha pertamamu.</span>
       </h1>
       <p class="lead">
-        Bukan sekadar ide. Setiap blueprint berisi riset, hitungan modal,
-        SOP, sampai checklist eksekusi — jumlah babnya mengikuti konteks
-        usahanya, dipelajari langsung di web, nempel ke Akun Kasol kamu.
+        Musim Natal ini jualan hampers dari rumah, masuk tahun baru
+        lanjutkan jadi resolusi yang beneran jalan. Setiap blueprint
+        berisi riset, hitungan modal, SOP, sampai checklist eksekusi —
+        dipelajari langsung di web, nempel ke Akun Kasol kamu.
       </p>
       <form class="searchbar" action="/katalog/" method="get">
         <SearchField
           id="hero-search"
-          placeholder="Cari ide: snack box, laundry, kopi…"
+          placeholder="Cari ide: hampers, affiliate, kopi…"
           ariaLabel="Cari ide bisnis"
         />
-        <button type="submit" class="btn btn-lime">Cari Ide</button>
+        <button type="submit" class="btn fest-search-btn">Cari Ide</button>
       </form>
+      <div class="fest-cta">
+        <a class="btn fest-btn-natal" href="/katalog/?q=hampers">Blueprint Musim Natal</a>
+        <a class="btn fest-btn-gratis" href="/katalog/?q=gratis">Mulai dari yang Gratis</a>
+      </div>
     </div>
-    <a
-      class="mock"
-      href="/saya/"
-      aria-label="Masuk dengan Akun Kasol untuk membuka Blueprint Saya"
-    >
-      <span class="mock-head">
-        <b>Blueprint Saya</b>
-        <span>Masuk Akun Kasol dulu</span>
-      </span>
-      <span class="mock-art" aria-hidden="true">
-        <img src="/blueprint-package-3d.webp" alt="" width="1368" height="456" loading="eager" decoding="async" />
-      </span>
-      <span class="mock-grid">
-        <span class="mock-card mock-card--wide">
-          <b class="num">Kasirsolo App</b>
-          <span>
-            Aplikasi pendukung usaha dari KasirSolo di paket bundle · akses
-            belajar sesudah terverifikasi
+    <div class="fest-stack">
+      {heroNatal && (
+        <a class="fest-card fest-card--main" href={`/blueprint/${heroNatal.slug}/`}>
+          <span class="fest-cover">
+            <img src={heroNatal.imageUrl} alt={heroNatal.imageAlt ?? heroNatal.name} width="1200" height="750" loading="eager" decoding="async" />
+            <span class="fest-tag fest-tag--natal">Musim Natal</span>
           </span>
-        </span>
-        <span class="mock-card">
-          <b class="num">Materi Belajar</b>
-          <span>Bab per blueprint: riset, hitungan, sampai eksekusi usaha</span>
-        </span>
-        <span class="mock-card">
-          <b class="num">Template SOP</b>
-          <span>Dokumen SOP per blueprint, bisa diedit &amp; unduh PDF</span>
-        </span>
-      </span>
-    </a>
+          <span class="fest-meta">
+            <b>{heroNatal.name}</b>
+            <span>Modal {heroNatal.modalLabel} · {heroNatal.chapterCount} bab{hargaHero(heroNatal) && ` · ${hargaHero(heroNatal)}`}</span>
+          </span>
+        </a>
+      )}
+      <div class="fest-row">
+        {heroTahunBaru && (
+          <a class="fest-card fest-card--mini" href={`/blueprint/${heroTahunBaru.slug}/`}>
+            <span class="fest-cover">
+              <img src={heroTahunBaru.imageUrl} alt={heroTahunBaru.imageAlt ?? heroTahunBaru.name} width="1200" height="750" loading="lazy" decoding="async" />
+              <span class="fest-tag fest-tag--baru">Awal 2027</span>
+            </span>
+            <span class="fest-meta">
+              <b>{heroTahunBaru.name}</b>
+              <span>Modal {heroTahunBaru.modalLabel}{hargaHero(heroTahunBaru) && ` · ${hargaHero(heroTahunBaru)}`}</span>
+            </span>
+          </a>
+        )}
+        {heroGratis && (
+          <a class="fest-card fest-card--mini" href={`/blueprint/${heroGratis.slug}/`}>
+            <span class="fest-cover">
+              <img src={heroGratis.imageUrl} alt={heroGratis.imageAlt ?? heroGratis.name} width="1200" height="750" loading="lazy" decoding="async" />
+              <span class="fest-tag fest-tag--gratis">Gratis</span>
+            </span>
+            <span class="fest-meta">
+              <b>{heroGratis.name}</b>
+              <span>Semua bab terbuka, tanpa checkout</span>
+            </span>
+          </a>
+        )}
+      </div>
+    </div>
   </div>
 
   <div class="section">
@@ -210,6 +275,6 @@ const jsonLd = {
     </div>
   </div>
 
-  <Compare />
+  <Compare entries={LIVE_ENTRIES} />
   <CardActions />
 </BaseLayout>

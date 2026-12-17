@@ -1,17 +1,28 @@
 ---
+/* Template SOP dinamis ISR ±30 detik (2026-12-17): slug baru
+   yang tayang di Supabase langsung punya perpustakaan template
+   tanpa deploy; slug asing/draft/non-visible/non-active 404
+   jujur. Isi dokumen tetap dibaca island dari CMS (anon =
+   dokumen pertama contoh + metadata, sisanya terpangkas
+   server; paket +Template terverifikasi/gratis = isi penuh
+   lewat jalur server) — halaman ini tidak merender isi SOP
+   terkunci ke HTML publik. */
 import BaseLayout from "../../layouts/BaseLayout.astro";
 import PrivateApp from "../../islands/PrivateApp";
-import { LIVE_ENTRIES } from "../../data/catalog-live";
+import {
+  CACHE_KATALOG,
+  ambilDetailSegar,
+  detailSnapshot,
+  respons404,
+} from "../../data/catalog-server";
 
-export function getStaticPaths() {
-  return LIVE_ENTRIES.map((e) => ({
-    params: { slug: e.slug },
-    props: { title: e.name },
-  }));
-}
-const { slug } = Astro.params;
-const { title } = Astro.props;
+export const prerender = false;
+const slug = Astro.params.slug ?? "";
+const detail = (await ambilDetailSegar(slug)) ?? detailSnapshot(slug);
+if (!detail.entry) return respons404();
+Astro.response.headers.set("Cache-Control", CACHE_KATALOG);
+const title = detail.entry.name;
 ---
-<BaseLayout heading={`Template SOP ${title}`} title={`Template SOP ${title}`} description={`Perpustakaan template SOP dan dokumen operasional blueprint ${title}.`} noindex>
+<BaseLayout heading={`Template SOP ${title}`} title={`Template SOP ${title}`} description={`Perpustakaan template SOP dan dokumen operasional blueprint ${title}.`} noindex catalogEntries={detail.entries}>
   <PrivateApp client:only="react" page="template" slug={slug} title={title} />
 </BaseLayout>

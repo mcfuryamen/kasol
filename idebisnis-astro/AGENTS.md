@@ -36,7 +36,8 @@ Port dev tetap **13134** (React Ide Bisnis 13133, Mitra Astro
   terpasang di proyek React lama `idebisnis` (konektor tidak
   bisa melepasnya): deploy Production berikutnya wajib
   assign_alias ulang sampai domain dipindah manual di
-  dashboard. Default tema pengguna baru Tenang terang.
+  dashboard. Default tema pengguna baru Hangat terang
+  (keputusan pemilik 2026-12-17; pilihan tersimpan dihormati).
   Rencana Vercel satu proyek Preview branch (uji) + Production
   branch (LIVE) menunggu perintah eksplisit pemilik per tahap;
   `vercel.json` `git.deploymentEnabled: false` (auto-deploy mati,
@@ -106,3 +107,38 @@ Port dev tetap **13134** (React Ide Bisnis 13133, Mitra Astro
   `docs/sql/ide-bisnis-analytics.sql`. Jangan catat PIN/password/
   WA mentah; kata cari tersanitasi; event host non-produksi
   ditandai `is_test`.
+
+- Status Gratis per paket (keputusan pemilik 2026-12-17):
+  saklar Gratis di Control menulis `packages.<key>.free`
+  boolean eksplisit untuk tiap paket (blueprint/blueprint_app/
+  blueprint_template/blueprint_app_template); nyala =
+  `free:true` + harga kosong, mati = `free:false` + harga
+  manual. Harga kosong tanpa `free:true` = belum diatur,
+  paket tidak ditawarkan — BUKAN gratis. Status ini sumber
+  tunggal label Gratis + pemicu gembok di semua permukaan
+  (badge/filter katalog hanya Blueprint Saja gratis; opsi
+  paket free tetap tampil; paket mana pun free membuka
+  materi, paket template free membuka SOP penuh; preview
+  Bab 1–2 + dokumen pertama tetap aturan umum). Jangan
+  hardcode slug/harga kosong sebagai penentu kunci. Aturan
+  yang sama di server `ide-bisnis-learning/entitlement.ts`
+  (`isFreePackage`) + ai-gateway; lisensi aplikasi bundle
+  tetap jalur pesanan terverifikasi/admin, belum terbuka
+  otomatis dari paket +Aplikasi gratis.
+
+- Materi dinamis tanpa deploy (keputusan pemilik 2026-12-17:
+  "Buat dinamis, materi tayang tanpa deploy"): adapter
+  `@astrojs/vercel` ISR ±30 detik, `output: "static"` tetap;
+  beranda/katalog/detail blueprint/belajar/template(+dokumen)/
+  kalkulator/sitemap `prerender=false` membaca katalog + CMS
+  tayang segar dari Supabase lewat `src/data/catalog-server.ts`
+  (pola artikel Company). Blueprint/harga/status/kategori/
+  featured baru yang tayang di Control tampil tanpa deploy;
+  draft/non-visible/non-active tidak publik dan slug asing
+  404. Snapshot `catalog-live.json` hanya cadangan bila
+  Supabase tidak terjangkau — jangan kembalikan
+  `getStaticPaths` dari snapshot untuk rute-rute itu, dan
+  jangan render Bab 3+/SOP penuh ke respons publik (loader
+  hanya menyalin preview Bab 1–2 + metadata dokumen; isi
+  penuh jalur island/Edge sesudah verifikasi). Deploy hanya
+  untuk perubahan kode/adapter/env, bukan materi.

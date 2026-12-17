@@ -26,9 +26,12 @@ import Header from "../components/shell/Header.astro";
 import Footer from "../components/shell/Footer.astro";
 import Assistant from "../components/public/Assistant.astro";
 import CalculatorModal from "../components/public/CalculatorModal.astro";
+import SearchModal from "../components/public/SearchModal.astro";
 import LiveCatalog from "../components/public/LiveCatalog.astro";
 import Tracking from "../components/public/Tracking.astro";
 import { trimDescription } from "../lib/seo";
+import { getLogoKasol, logoKasolVarian } from "../data/logo-kasol";
+import type { LiveEntry } from "../data/catalog-live";
 import "../styles/theme.css";
 import "../styles/shell.css";
 
@@ -45,6 +48,9 @@ interface Props {
   shell?: boolean;
   /* Judul utama sr-only untuk halaman island tanpa h1 statis. */
   heading?: string;
+  /* Entri katalog segar halaman dinamis (ISR) untuk preset
+     kalkulator; kosong = snapshot build. */
+  catalogEntries?: LiveEntry[];
 }
 
 const SITE_NAME = "Ide Bisnis by KasirSolo";
@@ -60,7 +66,12 @@ const {
   keywords,
   shell = true,
   heading,
+  catalogEntries,
 } = Astro.props;
+
+/* Favicon/apple-touch dari logo Kasol Supabase settings.biz_logo
+   (keputusan pemilik 2026-12-17); kosong/gagal -> ikon lokal. */
+const logoKasol = await getLogoKasol();
 
 /* Judul kepanjangan (>65) tidak ditambah suffix brand; brand
    tetap tampil dari og:site_name/nama situs di hasil pencarian. */
@@ -138,11 +149,11 @@ const jsonLdText = jsonLd ? JSON.stringify(jsonLd).replace(/</g, "\\u003c") : nu
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
     <meta name="apple-mobile-web-app-title" content="Ide Bisnis" />
-    <meta name="theme-color" media="(prefers-color-scheme: light)" content="#f4f6f5" />
+    <meta name="theme-color" media="(prefers-color-scheme: light)" content="#faf3ea" />
     <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#07071a" />
-    <link rel="icon" type="image/png" sizes="32x32" href="/favicon-32x32.png" />
-    <link rel="icon" type="image/png" sizes="16x16" href="/favicon-16x16.png" />
-    <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
+    <link rel="icon" type="image/png" sizes="32x32" href={logoKasolVarian(logoKasol, 32) || "/favicon-32x32.png"} />
+    <link rel="icon" type="image/png" sizes="16x16" href={logoKasolVarian(logoKasol, 16) || "/favicon-16x16.png"} />
+    <link rel="apple-touch-icon" sizes="180x180" href={logoKasolVarian(logoKasol, 180) || "/apple-touch-icon.png"} />
     <link rel="manifest" href="/manifest.webmanifest" />
     <link rel="sitemap" type="application/xml" href="/sitemap.xml" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -186,7 +197,8 @@ const jsonLdText = jsonLd ? JSON.stringify(jsonLd).replace(/</g, "\\u003c") : nu
         </main>
         {shell && <Footer />}
         {shell && <Assistant />}
-        {shell && <CalculatorModal />}
+        {shell && <CalculatorModal entries={catalogEntries} />}
+        {shell && <SearchModal entries={catalogEntries} />}
         {shell && <LiveCatalog />}
         <Tracking />
       </div>

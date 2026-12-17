@@ -4,7 +4,7 @@ Migrasi website Ide Bisnis (`idebisnis.kasirsolo.com`) dari aplikasi
 React hash-routing ke **Astro static** supaya halaman publik punya
 HTML asli per URL (SEO), sementara bagian privat/interaktif tetap
 React sebagai island. Pemilih tema 4 palet (Neon/Tenang/Hangat/
-Gelap Premium), default pengguna baru Tenang terang, branding
+Gelap Premium), default pengguna baru Hangat terang, branding
 logo PT Mesin Kasir Solo.
 
 **Status 2026-12-16: LIVE. Folder `idebisnis-astro/` di repo
@@ -53,7 +53,8 @@ Supabase Auth browser + Edge Function `ide-bisnis-orders` /
   `manifest.webmanifest`, `robots.txt`, `theme-init.js`.
 - `src/pages/sitemap.xml.ts` — sitemap halaman publik saja.
 
-Tema: default pengguna baru Tenang terang; pilihan palet
+Tema: default pengguna baru Hangat terang (keputusan pemilik
+2026-12-17); pilihan palet
 tersimpan di localStorage `idebisnis-palette`, mode terang/gelap
 di kunci lama `idebisnis-theme`. `public/theme-init.js` dimuat
 sinkron di `<head>` sebelum paint.

@@ -82,6 +82,11 @@ const SB_SERVICE = Deno.env.get('SUPABASE_SERVICE_ROLE_KEY') || '';
 
 const BASELINE_ORIGINS = [
   'https://idebisnis.kasirsolo.com',
+  // Ruang Muse Ide Bisnis Lokal (origin persis https://muse.ai,
+  // 2026-12-17): checkout/pesanan dari Ruang selama ini 403
+  // origin_not_allowed. JWT sesi + entitlement tetap wajib;
+  // jangan lebarkan ke wildcard subdomain.
+  'https://muse.ai',
   'http://localhost:8082',
   'http://127.0.0.1:8082',
 ];

@@ -259,7 +259,7 @@ export function TemplateLibrary({
   go,
   account,
   token,
-  templateActive,
+  templateActive: ownedTemplateActive,
   pendingTemplate,
   initialDocId,
   templateEdits,
@@ -274,6 +274,11 @@ export function TemplateLibrary({
   templateEdits: State["templateEdits"];
 }) {
   const queryClient = useQueryClient();
+  /* Paket +Template gratis membuka SOP penuh (entitlement
+     server sama), tanpa pesanan berbayar. */
+  const { freeFor } = useCatalogEntry(b.slug);
+  const templateActive =
+    ownedTemplateActive || freeFor("blueprint_app_template");
   const templateSet = templatesFor(b.slug);
   /* Rujukan dokumen dari bab materi/detail membuka dokumen itu
      langsung (#template/<slug>/<docId>), bukan selalu dokumen

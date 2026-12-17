@@ -110,6 +110,9 @@ for (const e of Array.isArray(catalog) ? catalog : []) {
       label: text(v?.label) ?? k,
       price: num(v?.price),
       priceBefore: num(v?.priceBefore),
+      /* Status gratis eksplisit dari Control (aturan server
+         isFreeBlueprint): jangan dibuang, website membacanya. */
+      ...(typeof v?.free === "boolean" ? { free: v.free } : {}),
     };
   }
   entries.push({

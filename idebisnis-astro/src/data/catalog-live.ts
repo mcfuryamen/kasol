@@ -9,6 +9,8 @@ export interface LivePackage {
   label: string;
   price: number | null;
   priceBefore: number | null;
+  /* Status gratis eksplisit Control; hanya paket blueprint. */
+  free?: boolean;
 }
 export interface LiveChapter {
   title: string;
@@ -68,14 +70,28 @@ export const LIVE_ENTRIES = snapshot.entries as unknown as LiveEntry[];
 export const liveBySlug = (slug: string) =>
   LIVE_ENTRIES.find((e) => e.slug === slug);
 
-/* Gratis = harga paket Blueprint kosong/0 pada entri tampil
-   (aturan React isFreeBlueprint). */
-export const isFreeEntry = (e: LiveEntry) =>
-  !(e.packages.blueprint?.price ?? 0);
+/* Gratis = status eksplisit free=true DAN harga paket Blueprint
+   kosong/0, sama persis aturan server isFreeBlueprint
+   (supabase/functions/ide-bisnis-learning/entitlement.ts).
+   Harga kosong tanpa free=true = harga belum diatur, BUKAN
+   gratis — jangan dilabeli Gratis. Entri snapshot ini sudah
+   tersaring tampil+visible+active di fetch-catalog. */
+export const isFreePackage = (e: LiveEntry, key: string) =>
+  e.packages[key]?.free === true && !(e.packages[key]?.price ?? 0);
+export const isFreeEntry = (e: LiveEntry) => isFreePackage(e, "blueprint");
+/* Paket apa pun gratis (materi ikut terbuka); badge katalog
+   tetap hanya untuk Blueprint Saja gratis. */
+export const hasFreePackage = (e: LiveEntry) =>
+  Object.keys(e.packages).some((k) => isFreePackage(e, k));
 
 /* Urutan katalog React: gratis dulu, lalu termurah (harga paket
    termurah yang ditawarkan), seri mempertahankan urutan katalog. */
 export function sortPrice(e: LiveEntry): number {
+  /* Gratis selalu paling depan: harga paket +Template yang
+     berbayar tidak boleh menyeret blueprint gratis ke halaman
+     belakang (sebelumnya gratis Rp25rb template kalah dari
+     blueprint berbayar Rp15rb, badge-nya tidak terlihat). */
+  if (isFreeEntry(e)) return 0;
   const prices = Object.values(e.packages)
     .map((p) => p.price)
     .filter((p): p is number => typeof p === "number" && p > 0);
@@ -95,7 +111,9 @@ export const picksAreHampers =
 
 export const templateOffered = (e: LiveEntry) =>
   (e.packages.blueprint_template?.price ?? 0) > 0 ||
-  (e.packages.blueprint_app_template?.price ?? 0) > 0;
+  (e.packages.blueprint_app_template?.price ?? 0) > 0 ||
+  isFreePackage(e, "blueprint_template") ||
+  isFreePackage(e, "blueprint_app_template");
 
 export const rupiah = (n: number) =>
   "Rp" + n.toLocaleString("id-ID");

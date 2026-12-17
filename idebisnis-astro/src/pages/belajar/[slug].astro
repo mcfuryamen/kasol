@@ -1,17 +1,27 @@
 ---
+/* Belajar dinamis ISR ±30 detik (2026-12-17): slug baru yang
+   tayang di Supabase langsung punya halaman belajar preview
+   tanpa deploy; slug asing/draft/non-visible/non-active 404
+   jujur. Isi bab tetap dibaca island dari CMS (anon = preview
+   Bab 1–2 terpangkas server; pembeli terverifikasi = isi
+   penuh lewat jalur server) — halaman ini tidak merender isi
+   terkunci ke HTML publik. */
 import BaseLayout from "../../layouts/BaseLayout.astro";
 import PrivateApp from "../../islands/PrivateApp";
-import { LIVE_ENTRIES } from "../../data/catalog-live";
+import {
+  CACHE_KATALOG,
+  ambilDetailSegar,
+  detailSnapshot,
+  respons404,
+} from "../../data/catalog-server";
 
-export function getStaticPaths() {
-  return LIVE_ENTRIES.map((e) => ({
-    params: { slug: e.slug },
-    props: { title: e.name },
-  }));
-}
-const { slug } = Astro.params;
-const { title } = Astro.props;
+export const prerender = false;
+const slug = Astro.params.slug ?? "";
+const detail = (await ambilDetailSegar(slug)) ?? detailSnapshot(slug);
+if (!detail.entry) return respons404();
+Astro.response.headers.set("Cache-Control", CACHE_KATALOG);
+const title = detail.entry.name;
 ---
-<BaseLayout heading={`Belajar ${title}`} title={`Belajar ${title}`} description={slug === "snack-box-rumahan" ? `Mode belajar blueprint ${title}: materi bab, checklist, dan worksheet.` : `Mode belajar blueprint ${title}: materi bab dan checklist.`} noindex>
+<BaseLayout heading={`Belajar ${title}`} title={`Belajar ${title}`} description={slug === "snack-box-rumahan" ? `Mode belajar blueprint ${title}: materi bab, checklist, dan worksheet.` : `Mode belajar blueprint ${title}: materi bab dan checklist.`} noindex catalogEntries={detail.entries}>
   <PrivateApp client:only="react" page="belajar" slug={slug} title={title} />
 </BaseLayout>

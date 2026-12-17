@@ -1,6 +1,6 @@
 import assert from "node:assert";
 import {
-  decideEntitlement, isFreeBlueprint, catalogIsPublic,
+  decideEntitlement, isFreeBlueprint, isFreePackage, freePackages, catalogIsPublic,
   normalizeContent, isFullContent, pruneSopToSample, structureFromContent,
 } from "./entitlement.ts";
 
@@ -76,4 +76,22 @@ assert.equal(catalogIsPublic({ ...paid, active:undefined }), false);
 assert.equal(catalogIsPublic({ ...paid, visible:undefined }), false);
 assert.equal(catalogIsPublic({ ...paid, active:false }), false);
 assert.equal(isFreeBlueprint({ ...free, active:undefined }), false);
-console.log("ENTITLEMENT HARNESS: 28 assertions OK");
+// saklar Gratis per paket: template gratis membuka materi + SOP penuh
+const freeTemplate = { ...paid, packages:{ blueprint:{price:79000, free:false}, blueprint_template:{price:null, free:true} } };
+assert.equal(isFreeBlueprint(freeTemplate), false);
+assert.equal(isFreePackage(freeTemplate, "blueprint_template"), true);
+assert.deepEqual(freePackages(freeTemplate), ["blueprint_template"]);
+d = decideEntitlement({authenticated:true, contentPublished:true, catalogEntry:freeTemplate, verifiedPackages:[]});
+assert.equal(d.materi,true); assert.equal(d.sopFull,true); assert.equal(d.reason,"ok_free");
+// paket aplikasi gratis membuka materi, SOP tetap contoh
+const freeApp = { ...paid, packages:{ blueprint:{price:79000}, blueprint_app:{price:null, free:true} } };
+d = decideEntitlement({authenticated:true, contentPublished:true, catalogEntry:freeApp, verifiedPackages:[]});
+assert.equal(d.materi,true); assert.equal(d.sopFull,false);
+// harga kosong tanpa free di paket mana pun bukan gratis
+const unset = { ...paid, packages:{ blueprint:{price:null}, blueprint_app_template:{price:null} } };
+assert.deepEqual(freePackages(unset), []);
+d = decideEntitlement({authenticated:true, contentPublished:true, catalogEntry:unset, verifiedPackages:[]});
+assert.equal(d.materi,false);
+// free=true tapi harga masih terisi = belum gratis (saklar Control mengosongkan harga)
+assert.equal(isFreePackage({ ...paid, packages:{ blueprint:{price:15000, free:true} } }, "blueprint"), false);
+console.log("ENTITLEMENT HARNESS: 38 assertions OK");

@@ -28,7 +28,7 @@ const href = `/blueprint/${e.slug}/`;
   hidden={hidden || undefined}
   data-blueprint-card
   data-slug={e.slug}
-  data-search={`${e.name} ${e.category} ${e.bundleApp ?? ""}`.toLowerCase()}
+  data-search={`${e.name} ${e.category} ${e.bundleApp ?? ""}${free ? " gratis materi gratis" : ""}`.toLowerCase()}
   data-modal-min={e.modalMin ?? ""}
   data-category={e.category}
   data-tempat={e.place ?? ""}
@@ -95,7 +95,7 @@ const href = `/blueprint/${e.slug}/`;
         </small>
       </li>
       <li>
-        <span>Estimasi modal</span>
+        <span><span class="label-full">Estimasi modal</span><span class="label-short">Est. modal</span></span>
         <small>{e.modalLabel ?? "-"}</small>
       </li>
     </ul>
