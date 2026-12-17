@@ -1297,6 +1297,22 @@ async function prepareSeoWebp(
   }
 }
 
+/* Cermin foto owner ke about.founder.portrait (+en): sumber kebenaran
+   tetap settings.owner_photo; founder.portrait hanya cermin agar modul
+   Tentang Company membaca foto yang sama. Gagal cermin tidak membatalkan
+   simpan utama. */
+async function syncOwnerPortraitMirror(url: string): Promise<void> {
+  try {
+    const rows = await getRows("/rest/v1/site_content?select=key,value&key=eq.about&limit=1");
+    const current = (rows[0]?.value ?? null) as Row | null;
+    if (!current || typeof current !== "object") return;
+    const founder = { ...((current.founder as Row) ?? {}), portrait: url };
+    const en = { ...((current.en as Row) ?? {}) };
+    en.founder = { ...((en.founder as Row) ?? {}), portrait: url };
+    await saveSiteContentValue("about", { ...current, founder, en });
+  } catch { /* cermin gagal: sumber utama sudah tersimpan */ }
+}
+
 /**
  * Foto owner untuk halaman Tentang Company. URL publik + alt/judul +
  * public_id disimpan satu sumber di settings.owner_photo; Company
@@ -1337,12 +1353,14 @@ async function uploadOwnerPhoto(
     public_id: result.publicId,
   };
   await saveSettingValue("owner_photo", saved);
+  await syncOwnerPortraitMirror(saved.url);
   return { ok: true as const, ...saved };
 }
 
 /** Hapus foto owner dari pengaturan; Company kembali ke placeholder/fallback. */
 async function deleteOwnerPhoto(): Promise<{ ok: true }> {
   await saveSettingValue("owner_photo", { url: "" });
+  await syncOwnerPortraitMirror("");
   return { ok: true as const };
 }
 
