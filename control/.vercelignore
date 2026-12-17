@@ -10,3 +10,5 @@ docs/
 *.backup*
 # Generated — nilai dari Vercel env build, TIDAK boleh pakai file workspace
 js/env-loader.js
+*.env
+.secure.env
