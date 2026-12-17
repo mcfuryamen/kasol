@@ -17,3 +17,5 @@ PLAN-*.md
 SECURITY-AUDIT-*.md
 _qa-*         # P3a / 2026-09-05: artefak QA audit, bukan kode production
 *.log          # P3a / 2026-09-05: log tidak ikut deploy
+*.env
+.secure.env
