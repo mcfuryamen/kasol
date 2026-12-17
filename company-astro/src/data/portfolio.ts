@@ -60,7 +60,7 @@ async function ambilSemua(segar = false): Promise<DataMentah> {
   return Promise.all([
     ambil(`/rest/v1/site_content?select=key,value&key=in.(${KEYS.join(',')})`, segar),
     ambil('/rest/v1/products?select=id,app_type,name,tagline,description,price_label,price_before_label,price_status_label,features,icon,color,order_index,store_url,vercel_url,status,kode_produk,image_url,card_template&visible=eq.true&active=eq.true&status=eq.live&order=order_index.asc', segar),
-    ambil('/rest/v1/settings?select=key,value&key=in.(app_links,owner_photo,biz_info,biz_logo,company_contact)', segar),
+    ambil('/rest/v1/settings?select=key,value&key=in.(app_links,owner_photo,hero_photo,biz_info,biz_logo,company_contact)', segar),
     ambil('/rest/v1/site_content?select=value&key=eq.ide_bisnis_catalog', segar),
   ]) as Promise<DataMentah>;
 }
@@ -403,6 +403,9 @@ function bangunKonten([rows, productRows, settingRows, blueprintRows]: DataMenta
     }
     return logoUrl;
   };
+  // DIBEDAKAN (Amin 18 Des): hero_photo HANYA hero beranda;
+  // owner_photo foto model owner/founder (About/rekrutmen/visi-misi).
+  const heroPhoto: string | null = urlAman(settingMap.hero_photo?.url) || null;
   const ownerPhoto: string | null =
     urlAman(settingMap.owner_photo?.url) || urlAman(settingMap.biz_info?.ownerPhotoUrl) || null;
   if (linksValue && typeof linksValue === 'object') for (const [k,v] of Object.entries(linksValue)) { const u = urlAman(v); if (u) appLinks[k] = u; }
@@ -650,7 +653,7 @@ function bangunKonten([rows, productRows, settingRows, blueprintRows]: DataMenta
   const artikel = artikelBuild.artikel;
   const getArtikel = (slug: string) => artikel.find((a) => a.slug === slug);
   return {
-    blueprintTayang, logoUrl, logoVarian, ownerPhoto, katalogProduk,
+    blueprintTayang, logoUrl, logoVarian, heroPhoto, ownerPhoto, katalogProduk,
     projects, getProject, projectsForCity, site, hardware, portal,
     problems, solutions, cities, services, about, testimonials,
     cityInfo, visiMisiDariSupabase, visiMisi, rekrutmenDariSupabase,
@@ -668,6 +671,7 @@ console.log(`[company] konten awal dimuat (snapshot cold-start/build)`);
 export let blueprintTayang = kontenAwal.blueprintTayang;
 export let logoUrl = kontenAwal.logoUrl;
 export let logoVarian = kontenAwal.logoVarian;
+export let heroPhoto = kontenAwal.heroPhoto;
 export let ownerPhoto = kontenAwal.ownerPhoto;
 export let katalogProduk = kontenAwal.katalogProduk;
 export let projects = kontenAwal.projects;
@@ -724,6 +728,7 @@ export async function segarkanKonten(maxUmurMs = 10_000): Promise<boolean> {
       blueprintTayang = k.blueprintTayang;
       logoUrl = k.logoUrl;
       logoVarian = k.logoVarian;
+      heroPhoto = k.heroPhoto;
       ownerPhoto = k.ownerPhoto;
       katalogProduk = k.katalogProduk;
       projects = k.projects;

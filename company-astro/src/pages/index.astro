@@ -3,7 +3,7 @@ export const prerender = false;
 import Base from '../layouts/Base.astro';
 import KartuArtikel from '../components/KartuArtikel.astro';
 import {
-  site, katalogProduk, hardware, ownerPhoto, cities, cityInfo, projects, services, formatRupiah, artikel,
+  site, katalogProduk, hardware, heroPhoto, cities, cityInfo, projects, services, formatRupiah, artikel,
 } from '../data/portfolio';
 import { badgeProduk, badgeProdukEn, pathProduk } from '../logic/inovasi';
 import { formatLabelHarga, labelBadgePromo } from '../logic/harga';
@@ -48,8 +48,8 @@ const waKonsultasi = `https://wa.me/${site.whatsapp}?text=${encodeURIComponent(p
         </div>
       </div>
       <div class="hero-visual anim-fade anim-d2">
-        {ownerPhoto && (
-          <img class="hero-photo" src={ownerPhoto} alt="Owner PT Mesin Kasir Solo" width="800" height="600" fetchpriority="high" decoding="async" />
+        {heroPhoto && (
+          <img class="hero-photo" src={heroPhoto} alt="Owner PT Mesin Kasir Solo" width="800" height="600" fetchpriority="high" decoding="async" />
         )}
         {site.stats?.[0] && (
           <div class="hero-float hero-float-stat">
