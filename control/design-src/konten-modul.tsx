@@ -786,7 +786,7 @@ export function TentangCard({ rawValue }: { rawValue: unknown }) {
   ];
   return (
     <ObjectFormCard contentKey="about" title="Tentang KasirSolo"
-      sub="Isi halaman Tentang: pendiri, kantor, cerita, dan garis waktu."
+      sub="Isi halaman Tentang: pendiri, kantor, cerita, dan garis waktu. Foto pendiri adalah cermin kartu Foto owner — ganti fotonya dari sana."
       rawValue={rawValue}
       sections={[
         {
@@ -797,6 +797,7 @@ export function TentangCard({ rawValue }: { rawValue: unknown }) {
             T("founder.tagline", "Tagline"),
             TA("founder.quote", "Kutipan pendiri", { rows: 3 }),
             T("founder.battleTested", "Label bukti lapangan"),
+            T("founder.portrait", "Foto pendiri (cermin foto owner)", { type: "url", placeholder: "Diatur dari kartu Foto owner" }),
           ],
         },
         {
@@ -822,6 +823,7 @@ export function TentangCard({ rawValue }: { rawValue: unknown }) {
             T("en.founder.tagline", "Tagline"),
             TA("en.founder.quote", "Founder quote", { rows: 3 }),
             T("en.founder.battleTested", "Battle-tested label"),
+            T("en.founder.portrait", "Founder photo (owner photo mirror)", { type: "url", placeholder: "Set from the Owner photo card" }),
             T("en.office.title", "Office title"), TA("en.office.sub", "Office sub", { rows: 2 }),
             TA("en.story.body", "Story", { rows: 4 }),
             T("en.story.turnTitle", "Turning point title"),
