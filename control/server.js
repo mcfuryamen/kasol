@@ -7,6 +7,7 @@ import { makeSocialFbCore } from './api/_social-fb-core.js';
 import { makeSocialOauthCore, oauthCallbackHtml } from './api/_social-oauth-core.js';
 import { makeAiVariasiCore } from './api/_ai-variasi-core.js';
 import { makeAiArtikelCore } from './api/_ai-artikel-core.js';
+import { makeHardwareOrdersCore } from './api/_hardware-orders-core.js';
 import { mesinKeyOk } from './api/ai-artikel.js';
 import { askAssistant, loadAssistantConfig, ASSISTANT_CONFIGS } from './api/_ai-core.js';
 import { maskBankInfo, mergeBankInfo, mergeQrisInfo, validateQrisUpload } from './api/_payment-settings.js';
@@ -38,7 +39,7 @@ const adminKey = process.env.ADMIN_API_KEY || '';
 
 const allowedTables = new Set([
   'clients', 'products', 'settings', 'site_content', 'outreach_contacts',
-  'agent_tasks', 'agent_outputs', 'social_posts',
+  'agent_tasks', 'agent_outputs', 'social_posts', 'hardware_orders',
   // Bank materi konten (kalender manual) — seed dari marketing-kit.
   'content_materials',
   // HUB (Phase 0, 2026-10-20) — akun utama + lisensi berbasis akun.
@@ -860,6 +861,22 @@ const server = http.createServer(async (req, res) => {
         return json(res, 403, { error: 'admin_only' });
       }
       const core = makeAiArtikelCore({
+        supabaseUrl: process.env.SUPABASE_URL,
+        serviceKey: process.env.SUPABASE_SERVICE_ROLE_KEY,
+      });
+      const out = await core.handle(body || {});
+      return json(res, out.status, out.json);
+    }
+
+    // POST /api/hardware-orders — pesanan toko hardware (parity).
+    if (req.method === 'POST' && urlPath === '/api/hardware-orders') {
+      let body;
+      try { body = await readBody(req); } catch { return json(res, 400, { error: 'bad_json' }); }
+      const admin = checkAdminGate(req).ok;
+      if (!admin && !(mesinKeyOk(req) && ['create', 'proof'].includes(body?.action))) {
+        return json(res, 401, { error: 'unauthorized' });
+      }
+      const core = makeHardwareOrdersCore({
         supabaseUrl: process.env.SUPABASE_URL,
         serviceKey: process.env.SUPABASE_SERVICE_ROLE_KEY,
       });

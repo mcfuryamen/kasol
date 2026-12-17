@@ -9,6 +9,7 @@ CustomNumberInput,
 CustomPasswordInput,
 CustomSearchBox,
 CustomSelect,
+CustomSwitch,
 CustomTextArea,
 CustomTextInput,
 } from "./controls";
@@ -2636,7 +2637,7 @@ const isIdeProduct = (p?: Row | null): boolean =>
    belum dijual dan bukan gratis. Label harga non-kosong tampil apa
    adanya (termasuk "Gratis" bila memang ditulis begitu di
    Supabase). Ide Bisnis harganya per blueprint, dan aturan paket
-   blueprint kosong = gratis membuka materi tidak berubah. */
+   blueprint free:true membuka materi tidak berubah. */
 const isEmptyPriceLabel = (v: unknown): boolean => {
   if (v === null || v === undefined) return true;
   if (typeof v === "number") return v === 0;
@@ -3037,7 +3038,7 @@ const socialPostConfig = (): CrudConfig => ({
   entity: "socialPost", title: "Posting Grow Up", icon: "growup", tone: "green", idField: "id",
   defaults: { status: "draft", platform: "facebook" },
   fields: [
-    { key: "platform", label: "Platform", type: "select", options: opts(["facebook","Facebook"],["instagram","Instagram"],["threads","Threads"],["tiktok","TikTok"]) },
+    { key: "platform", label: "Platform", type: "select", options: opts(["facebook","Facebook"],["instagram","Instagram"],["threads","Threads"],["tiktok","TikTok"],["x","X"],["youtube","YouTube Shorts"]) },
     { key: "caption", label: "Caption", type: "textarea", rows: 6, required: true },
     { key: "status", label: "Status", type: "select", options: opts(["draft","Draf"],["scheduled","Terjadwal"],["posted","Terbit"],["failed","Gagal"]) },
   ],
@@ -6082,6 +6083,49 @@ function openHardwareDetail(ctx: Ctx, hardware: Row) {
               </section>
               <HardwareGalleryEditor hardware={h} saveField={saveField} />
               <section className="cd-card">
+                <h3>Toko online</h3>
+                <CustomSwitch label="Tayang di toko online" checked={h.tayangToko === true}
+                  onChange={(v) => void saveField("tayangToko", v, "Tayang toko online")
+                    .catch((error: unknown) => pushToast("error",
+                      error instanceof Error ? error.message : "Belum bisa disimpan."))} />
+                <div className="cd-info-rows">
+                  <div><span>Garansi (bulan)</span>{editText("garansiBulan", "Garansi hardware", { emptyLabel: "Belum diatur" })}</div>
+                  <div><span>Berat kirim (gram)</span>{editText("beratGram", "Berat kirim hardware", { emptyLabel: "Belum diatur" })}</div>
+                  <div><span>Kompatibel aplikasi</span>{editText("kompatibelApp", "Kompatibilitas aplikasi hardware", { emptyLabel: "cth. Kaki Lima, SIBOS" })}</div>
+                  <div><span>Driver terkait (ID Download Center)</span>{editText("driverDownloadId", "Driver terkait hardware", { emptyLabel: "Belum ditautkan" })}</div>
+                  <div><span>Manual terkait (ID Download Center)</span>{editText("manualDownloadId", "Manual terkait hardware", { emptyLabel: "Belum ditautkan" })}</div>
+                  <div><span>Stok gudang</span><span>Diatur di stok hardware; stok varian habis = tombol beli mati di toko</span></div>
+                  <div><span>Unit &amp; garansi</span><span>Nomor seri dicatat per unit terjual, masa garansi mengikuti garansi produk ini</span></div>
+                </div>
+                <div className="cd-info-rows">
+                  <div><span>Varian (label | harga | stok, satu per baris)</span>
+                    <InlineEditText
+                      key={`varian:${JSON.stringify(h.varian ?? [])}`}
+                      value={arr(h.varian).map((v) => {
+                        const row = (v && typeof v === "object" ? v : {}) as Row;
+                        return `${s(row.label)} | ${row.harga == null ? "" : s(row.harga)} | ${row.stok == null ? "" : s(row.stok)}`;
+                      }).join("\n")}
+                      emptyLabel="Belum ada varian — klik untuk mengisi"
+                      placeholder={"Standar |  | 10"}
+                      ariaLabel="Varian hardware"
+                      multiline
+                      collapseSpaces={false}
+                      onSave={(next) => saveField("varian",
+                        next.split("\n").map((line) => line.trim()).filter(Boolean).map((line) => {
+                          const [label, harga, stok] = line.split("|").map((x) => x.trim());
+                          return {
+                            id: label.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, ""),
+                            label,
+                            harga: harga ? n(harga) : null,
+                            stok: stok ? n(stok) : null,
+                          };
+                        }), "Varian hardware")}
+                    />
+                  </div>
+                </div>
+                <p className="cd-note">Prinsipnya seperti Ide Bisnis: pilih varian, checkout QRIS/transfer dengan kode unik, unggah bukti bayar, admin verifikasi, baru dikirim. Harga varian hanya diubah atas perintah Amin.</p>
+              </section>
+              <section className="cd-card">
                 <h3>Spesifikasi</h3>
                 {editLines("specs", "Spesifikasi hardware")}
               </section>
@@ -7992,14 +8036,14 @@ type BlueprintItem = {
 
 const PACKAGE_ORDER = ["blueprint", "blueprint_app", "blueprint_app_template"];
 /* Paket baku bila harga blueprint kosong (draft / baru tayang di luar
-   katalog): harga kosong berarti gratis, editor tetap menyediakan
-   tiga paket ini untuk diisi bila ingin berbayar. */
+   katalog): harga kosong = belum diatur, BUKAN gratis. Gratis hanya
+   saklar free:true per paket — pemicu tunggal gembok di website. */
 const DEFAULT_BLUEPRINT_PACKAGES: Record<string, Row> = {
-  blueprint: { label: "Blueprint Saja", price: null, priceBefore: null },
-  blueprint_app: { label: "Blueprint + Aplikasi", price: null, priceBefore: null },
+  blueprint: { label: "Blueprint Saja", price: null, priceBefore: null, free: false },
+  blueprint_app: { label: "Blueprint + Aplikasi", price: null, priceBefore: null, free: false },
   blueprint_app_template: {
     label: "Blueprint + Aplikasi + Template Siap Pakai",
-    price: null, priceBefore: null,
+    price: null, priceBefore: null, free: false,
   },
 };
 const packageEntries = (packages: Record<string, Row>): [string, Row][] => {
@@ -8164,10 +8208,10 @@ function buildBlueprintItems(d: Bootstrap): BlueprintItem[] {
         for (const [pkgKey, catalogPkg] of Object.entries(existing.packages)) {
           const metaPkg = (pricingPackages[pkgKey] ?? {}) as Row;
           const catalogPrice = (catalogPkg as Row)?.price;
-          /* Paket katalog yang sudah ada dengan harga kosong adalah
-             pilihan gratis yang disengaja; jangan hidupkan lagi harga
-             lama dari meta.pricing. Meta hanya mengisi paket yang
-             belum ada di katalog. */
+          /* Paket katalog yang sudah ada menang atas meta.pricing,
+             termasuk saklar free-nya; jangan hidupkan lagi harga
+             lama dari meta. Meta hanya mengisi paket yang belum
+             ada di katalog. */
           merged[pkgKey] = {
             ...metaPkg,
             ...(catalogPkg as Row),
@@ -8421,8 +8465,8 @@ function InlineEditText({
     harga coret (bila ada, atau label samar untuk menambahnya) dan
     harga jual sama-sama diklik lalu diedit langsung di baris itu,
     tanpa sub-modal form dan tanpa tombol Ubah harga di footer.
-    Enter / klik luar menyimpan per nilai; kosongkan harga untuk
-    gratis. Ikon hapus di ujung baris menghapus paketnya sekalian
+    Enter / klik luar menyimpan per nilai; gratis hanya lewat
+    saklar Gratis per paket, harga kosong = belum diatur. Ikon hapus di ujung baris menghapus paketnya sekalian
     (bukan cuma harganya), dengan konfirmasi sebaris. Simpan tetap
     lewat api.saveBlueprintPrices dengan daftar paket akhir supaya
     paket lain tidak hilang, termasuk blueprint draft yang belum
@@ -8460,8 +8504,9 @@ async function persistBlueprintPackages(
     tayang: item.status === "tayang",
     packages: Object.fromEntries(entries.map(([key, entry]) => [key, {
       label: s(entry.label) || key,
-      price: storedBlueprintPrice(entry.price),
+      price: entry.free === true ? null : storedBlueprintPrice(entry.price),
       priceBefore: storedBlueprintPrice(entry.priceBefore),
+      free: entry.free === true,
     }])),
     deletedPackages,
   });
@@ -8501,9 +8546,7 @@ function BlueprintPackagePriceInline({
       );
       const fieldLabel = field === "price" ? "Harga" : "Harga coret";
       pushToast("success", nextValue === null || nextValue === 0
-        ? field === "price"
-          ? `${label} ${item.name} sekarang gratis${packageKey === "blueprint" ? " — materi bisa dibuka" : ""}.`
-          : `${fieldLabel} ${label} ${item.name} dikosongkan.`
+        ? `${fieldLabel} ${label} ${item.name} dikosongkan${field === "price" ? " — belum diatur, bukan gratis. Nyalakan saklar Gratis bila memang gratis" : ""}.`
         : `${fieldLabel} ${label} ${item.name} tersimpan: ${rp(nextValue)}.`);
     } finally {
       onSavingFieldChange(null);
@@ -8552,14 +8595,34 @@ function BlueprintPackagePriceInline({
       <InlineEditText
         value={price === null || price === 0 ? "" : s(price)}
         display={price === null || price === 0 ? undefined : rp(price)}
-        emptyLabel={packageKey === "blueprint" ? "Gratis · materi bisa dibuka" : "Gratis"}
-        placeholder="Kosong = gratis"
+        emptyLabel={pkg.free === true ? (packageKey === "blueprint" ? "Gratis · materi bisa dibuka" : "Gratis") : "Belum diatur"}
+        placeholder="Isi harga rupiah"
         ariaLabel={`harga ${label} ${item.name}`}
         maxLength={20}
         inputMode="numeric"
         collapseSpaces={false}
         disabled={Boolean(savingField && savingField !== `${packageKey}:price`)}
         onSave={(next) => saveField("price", next)}
+      />
+      <CustomSwitch
+        label="Gratis"
+        checked={pkg.free === true}
+        disabled={Boolean(savingField)}
+        onChange={(checked) => {
+          onSavingFieldChange(`${packageKey}:free`);
+          void persistBlueprintPackages(
+            queryClient,
+            item,
+            entries.map(([key, entry]) => [key, key === packageKey
+              ? { ...entry, free: checked, price: checked ? null : entry.price }
+              : entry] as [string, Row]),
+            item.deletedPackages,
+          ).then(() => pushToast("success", checked
+            ? `${label} ${item.name} sekarang gratis${packageKey === "blueprint" ? " — materi bisa dibuka" : ""}.`
+            : `Saklar gratis ${label} ${item.name} dimatikan — isi harganya.`))
+            .catch((e) => pushToast("error", e instanceof Error ? e.message : "Saklar gratis belum bisa disimpan."))
+            .finally(() => onSavingFieldChange(null));
+        }}
       />
       {confirmingDelete ? (
         <span className="blueprint-package-delete-confirm" role="group"
@@ -8600,7 +8663,7 @@ function BlueprintPackagePriceInline({
 
 /** Paket yang belum ditawarkan (terhapus atau memang belum ada)
     bisa ditambah kembali dari baris senyap di bawah daftar harga;
-    harga awalnya kosong = gratis, lalu diedit langsung di barisnya. */
+    harga awalnya belum diatur (bukan gratis), lalu diedit langsung di barisnya atau nyalakan saklar Gratis. */
 function BlueprintAddPackageInline({
   item,
   entries,
@@ -8634,7 +8697,7 @@ function BlueprintAddPackageInline({
       await persistBlueprintPackages(
         queryClient,
         item,
-        [...entries, [key, { label, price: null, priceBefore: null }]],
+        [...entries, [key, { label, price: null, priceBefore: null, free: false }]],
         item.deletedPackages.filter((d) => d.key !== key),
       );
       pushToast("success", `Paket ${label} ${item.name} ditambah. Atur harganya di barisnya.`);
@@ -12851,6 +12914,360 @@ function JangkauanKotaCard({ citiesRaw, cityInfoRaw }: { citiesRaw: unknown; cit
   );
 }
 
+/* Download Center: koleksi site_content.downloadCenter, dibaca
+   Company /download (fallback katalog bila koleksi kosong).
+   Skema item: id,kategori,judul,deskripsi,en{judul,deskripsi},
+   url,versi,tanggal,urutan,tayang. */
+type DownloadDraft = {
+  originalId: string | null; id: string; kategori: string; judul: string;
+  deskripsi: string; enJudul: string; enDeskripsi: string; url: string;
+  versi: string; tanggal: string; urutan: string; tayang: boolean;
+};
+const emptyDownloadDraft = (): DownloadDraft => ({
+  originalId: null, id: "", kategori: "aplikasi", judul: "", deskripsi: "",
+  enJudul: "", enDeskripsi: "", url: "", versi: "", tanggal: "", urutan: "", tayang: true,
+});
+function DownloadCenterCard({ rawValue }: { rawValue: unknown }) {
+  const queryClient = useQueryClient();
+  const items = arr(rawValue)
+    .map((item) => (item && typeof item === "object" ? item : {}) as Row)
+    .sort((a, b) => (n(a.urutan) || 999) - (n(b.urutan) || 999));
+  const draftOf = (item: Row): DownloadDraft => {
+    const en = (item.en && typeof item.en === "object" ? item.en : {}) as Row;
+    return {
+      originalId: s(item.id) || null, id: s(item.id),
+      kategori: s(item.kategori) || "aplikasi", judul: s(item.judul),
+      deskripsi: s(item.deskripsi), enJudul: s(en.judul), enDeskripsi: s(en.deskripsi),
+      url: s(item.url), versi: s(item.versi), tanggal: s(item.tanggal),
+      urutan: item.urutan === null || item.urutan === undefined ? "" : s(item.urutan),
+      tayang: item.tayang !== false,
+    };
+  };
+  const [draft, setDraft] = useState<DownloadDraft>(() =>
+    items.length ? draftOf(items[0]) : emptyDownloadDraft());
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const patch = (next: Partial<DownloadDraft>) => {
+    setDraft((prev) => ({ ...prev, ...next })); setError(""); setConfirmDelete(false);
+  };
+  const refresh = async () => {
+    await queryClient.invalidateQueries({ queryKey: ["control-bootstrap"] }).catch(() => undefined);
+  };
+  const save = async () => {
+    if (!draft.judul.trim()) { setError("Judul wajib diisi."); return; }
+    if (draft.url.trim() && !/^https?:\/\//i.test(draft.url.trim())) {
+      setError("Tautan file harus diawali http:// atau https://, atau dikosongkan bila file belum ada."); return;
+    }
+    const id = draft.id.trim() || draft.judul.trim().toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+    if (items.some((item) => s(item.id) === id && id !== draft.originalId)) {
+      setError(`ID "${id}" sudah dipakai item lain.`); return;
+    }
+    setBusy(true); setError("");
+    try {
+      const row: Row = {
+        ...(draft.originalId ? items.find((item) => s(item.id) === draft.originalId) ?? {} : {}),
+        id, kategori: draft.kategori, judul: draft.judul.trim(),
+        deskripsi: draft.deskripsi.trim(),
+        en: { judul: draft.enJudul.trim(), deskripsi: draft.enDeskripsi.trim() },
+        url: draft.url.trim(), versi: draft.versi.trim(), tanggal: draft.tanggal.trim(),
+        urutan: draft.urutan.trim() === "" ? null : n(draft.urutan),
+        tayang: draft.tayang,
+      };
+      const next = draft.originalId
+        ? items.map((item) => (s(item.id) === draft.originalId ? row : item))
+        : [...items, row];
+      await api.saveSiteContentValue("downloadCenter", next);
+      await refresh();
+      setDraft(draftOf(row));
+      pushToast("success", `Item download "${draft.judul.trim()}" tersimpan.`);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Item download belum bisa disimpan.");
+    } finally { setBusy(false); }
+  };
+  const remove = async () => {
+    if (!draft.originalId) return;
+    if (!confirmDelete) { setConfirmDelete(true); return; }
+    setBusy(true); setError("");
+    try {
+      await api.saveSiteContentValue("downloadCenter",
+        items.filter((item) => s(item.id) !== draft.originalId));
+      await refresh();
+      setDraft(emptyDownloadDraft());
+      pushToast("success", "Item download dihapus.");
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Item download belum bisa dihapus.");
+    } finally { setBusy(false); setConfirmDelete(false); }
+  };
+  const field = (label: string, key: keyof DownloadDraft, placeholder = "") => (
+    <div className="crud-field">
+      <label className="crud-label" htmlFor={`download-${key}`}>{label}</label>
+      <CustomTextInput id={`download-${key}`} className="form-input" value={s(draft[key])}
+        placeholder={placeholder} disabled={busy}
+        onChange={(e) => patch({ [key]: e.target.value } as Partial<DownloadDraft>)} />
+    </div>
+  );
+  return (
+    <section className="card">
+      <div className="card-head">
+        <div>
+          <h2>Download Center ({items.length} item)</h2>
+          <div className="card-sub">Aplikasi, driver hardware, dan manual/panduan untuk halaman /download Company. File belum ada: kosongkan tautan, tombolnya mati di website.</div>
+        </div>
+        <div className="spacer">
+          <button type="button" className="btn ghost small" disabled={busy}
+            onClick={() => { setDraft(emptyDownloadDraft()); setError(""); }}>+ Item baru</button>
+        </div>
+      </div>
+      <div className="chip-row" style={{ flexWrap: "wrap", gap: 6, marginBottom: 12 }}>
+        {items.map((item) => (
+          <button key={s(item.id)} type="button"
+            className={`chip ${draft.originalId === s(item.id) ? "green" : "grey"}`}
+            onClick={() => { setDraft(draftOf(item)); setError(""); }}>
+            {s(item.judul) || s(item.id)}{item.tayang === false ? " · draf" : ""}
+          </button>
+        ))}
+        {items.length === 0 && <span className="card-sub">Belum ada item — website memakai fallback katalog.</span>}
+      </div>
+      <div className="crud-form dense mesin-grid">
+        <section className="mesin-box">
+          <h3 className="mesin-section-title">Item</h3>
+          <div className="crud-field">
+            <span className="crud-label">Kategori</span>
+            <CustomSelect ariaLabel="Kategori download" value={draft.kategori} disabled={busy}
+              options={opts(["aplikasi", "Aplikasi"], ["driver", "Driver hardware"], ["manual", "Manual/panduan"])}
+              onChange={(v) => patch({ kategori: v })} />
+          </div>
+          {field("Judul", "judul", "cth. Aplikasi Kasir Kaki Lima")}
+          {field("ID (kosong = dari judul)", "id")}
+          <div className="crud-field">
+            <label className="crud-label" htmlFor="download-deskripsi">Deskripsi</label>
+            <CustomTextArea id="download-deskripsi" className="form-input" rows={3}
+              value={draft.deskripsi} disabled={busy}
+              onChange={(e) => patch({ deskripsi: e.target.value })} />
+          </div>
+          {field("Judul (English)", "enJudul")}
+          <div className="crud-field">
+            <label className="crud-label" htmlFor="download-enDeskripsi">Deskripsi (English)</label>
+            <CustomTextArea id="download-enDeskripsi" className="form-input" rows={3}
+              value={draft.enDeskripsi} disabled={busy}
+              onChange={(e) => patch({ enDeskripsi: e.target.value })} />
+          </div>
+        </section>
+        <section className="mesin-box">
+          <h3 className="mesin-section-title">File &amp; tampil</h3>
+          {field("Tautan file/URL", "url", "https://… (kosong = file belum ada)")}
+          {field("Versi", "versi", "cth. 1.2.0")}
+          {field("Tanggal", "tanggal", "cth. 2026-12-17")}
+          {field("Urutan", "urutan", "angka kecil tampil duluan")}
+          <CustomSwitch label="Tayang di /download" checked={draft.tayang} disabled={busy}
+            onChange={(v) => patch({ tayang: v })} />
+        </section>
+      </div>
+      {error && <div className="inline-edit-error" role="alert">{error}</div>}
+      <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 12 }}>
+        <button type="button" className="btn primary" disabled={busy} onClick={() => void save()}>
+          {busy ? "Menyimpan…" : "Simpan item"}
+        </button>
+        {draft.originalId && (
+          <button type="button" className="btn ghost" disabled={busy} onClick={() => void remove()}>
+            {confirmDelete ? "Yakin hapus item ini?" : "Hapus item"}
+          </button>
+        )}
+      </div>
+    </section>
+  );
+}
+
+/* Toko online hardware: pengelolaan sisi Control. Produk dari
+   site_content.hardware (harga TIDAK diubah di sini — harga hanya
+   Amin), diperluas tayangToko/garansiBulan/beratGram/varian.
+   Pesanan: tabel hardware_orders (rancangan docs/hardware-orders-
+   schema.sql) pola Ide Bisnis QRIS/transfer verifikasi admin. */
+function TokoHardwareCard({ hardwareRaw }: { hardwareRaw: unknown }) {
+  const queryClient = useQueryClient();
+  const items = arr(hardwareRaw)
+    .map((item) => (item && typeof item === "object" ? item : {}) as Row);
+  const [selectedId, setSelectedId] = useState(s(items[0]?.id));
+  const selected = items.find((item) => s(item.id) === selectedId) ?? items[0];
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [tayangToko, setTayangToko] = useState(false);
+  const [garansiBulan, setGaransiBulan] = useState("");
+  const [beratGram, setBeratGram] = useState("");
+  const [varianText, setVarianText] = useState("");
+  useEffect(() => {
+    if (!selected) return;
+    setTayangToko(selected.tayangToko === true);
+    setGaransiBulan(selected.garansiBulan == null ? "" : s(selected.garansiBulan));
+    setBeratGram(selected.beratGram == null ? "" : s(selected.beratGram));
+    setVarianText(arr(selected.varian).map((v) => {
+      const row = (v && typeof v === "object" ? v : {}) as Row;
+      return `${s(row.label)} | ${row.harga == null ? "" : s(row.harga)} | ${row.stok == null ? "" : s(row.stok)}`;
+    }).join("\n"));
+    setError("");
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selectedId]);
+  const save = async () => {
+    if (!selected) return;
+    const varian = varianText.split("\n").map((line) => line.trim()).filter(Boolean)
+      .map((line) => {
+        const [label, harga, stok] = line.split("|").map((x) => x.trim());
+        return {
+          id: label.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, ""),
+          label,
+          harga: harga === "" || harga === undefined ? null : n(harga),
+          stok: stok === "" || stok === undefined ? null : n(stok),
+        };
+      });
+    setBusy(true); setError("");
+    try {
+      const next = items.map((item) => s(item.id) === s(selected.id)
+        ? {
+          ...item, tayangToko,
+          garansiBulan: garansiBulan.trim() === "" ? null : n(garansiBulan),
+          beratGram: beratGram.trim() === "" ? null : n(beratGram),
+          varian,
+        }
+        : item);
+      await api.saveSiteContentValue("hardware", next);
+      await queryClient.invalidateQueries({ queryKey: ["control-bootstrap"] }).catch(() => undefined);
+      pushToast("success", `Pengaturan toko ${s(selected.name)} tersimpan.`);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Pengaturan toko belum bisa disimpan.");
+    } finally { setBusy(false); }
+  };
+  return (
+    <section className="card">
+      <div className="card-head">
+        <div>
+          <h2>Toko Hardware ({items.length} produk)</h2>
+          <div className="card-sub">Produk hardware untuk toko online: tayang, varian, garansi, berat untuk ongkir. Harga produk tidak diubah di sini. Pesanan masuk ke tabel pesanan hardware, pembayaran QRIS/transfer diverifikasi admin seperti Ide Bisnis.</div>
+        </div>
+      </div>
+      <div className="chip-row" style={{ flexWrap: "wrap", gap: 6, marginBottom: 12 }}>
+        {items.map((item) => (
+          <button key={s(item.id)} type="button"
+            className={`chip ${s(selected?.id) === s(item.id) ? "green" : "grey"}`}
+            onClick={() => setSelectedId(s(item.id))}>
+            {s(item.name) || s(item.id)}{item.tayangToko === true ? " · tayang toko" : ""}
+          </button>
+        ))}
+        {items.length === 0 && <span className="card-sub">Belum ada produk hardware di katalog.</span>}
+      </div>
+      {selected && (
+        <>
+          <div className="crud-form dense mesin-grid">
+            <section className="mesin-box">
+              <h3 className="mesin-section-title">{s(selected.name)}</h3>
+              <span className="card-sub">Harga katalog: {s(selected.price) || "belum ditetapkan"} · kategori {s(selected.category) || "-"}</span>
+              <CustomSwitch label="Tayang di toko online" checked={tayangToko} disabled={busy}
+                onChange={setTayangToko} />
+              <div className="crud-field">
+                <label className="crud-label" htmlFor="toko-garansi">Garansi (bulan)</label>
+                <CustomTextInput id="toko-garansi" className="form-input" inputMode="numeric"
+                  value={garansiBulan} disabled={busy} placeholder="cth. 12"
+                  onChange={(e) => setGaransiBulan(e.target.value)} />
+              </div>
+              <div className="crud-field">
+                <label className="crud-label" htmlFor="toko-berat">Berat kirim (gram)</label>
+                <CustomTextInput id="toko-berat" className="form-input" inputMode="numeric"
+                  value={beratGram} disabled={busy} placeholder="cth. 1500"
+                  onChange={(e) => setBeratGram(e.target.value)} />
+              </div>
+            </section>
+            <section className="mesin-box">
+              <h3 className="mesin-section-title">Varian</h3>
+              <span className="card-sub">Satu baris per varian: label | harga | stok. Harga varian hanya diisi/diubah atas perintah Amin.</span>
+              <CustomTextArea className="form-input" rows={5} value={varianText} disabled={busy}
+                placeholder={"Standar |  | 10\nPro |  | 5"}
+                onChange={(e) => setVarianText(e.target.value)} />
+            </section>
+          </div>
+          {error && <div className="inline-edit-error" role="alert">{error}</div>}
+          <div style={{ display: "flex", gap: 8, marginTop: 12 }}>
+            <button type="button" className="btn primary" disabled={busy} onClick={() => void save()}>
+              {busy ? "Menyimpan…" : "Simpan pengaturan toko"}
+            </button>
+          </div>
+        </>
+      )}
+    </section>
+  );
+}
+
+/* Panel verifikasi pesanan toko hardware (prinsip Ide Bisnis). */
+function PesananHardwareCard() {
+  const [orders, setOrders] = useState<Row[]>([]);
+  const [busy, setBusy] = useState("");
+  const [error, setError] = useState("");
+  const [resi, setResi] = useState<Record<string, string>>({});
+  const load = async () => {
+    try {
+      const out = await api.hardwareOrders({ action: "list" });
+      setOrders(arr(out.orders) as Row[]);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Pesanan belum bisa dimuat.");
+    }
+  };
+  useEffect(() => { void load(); }, []);
+  const act = async (id: string, body: Row, label: string) => {
+    setBusy(id); setError("");
+    try {
+      await api.hardwareOrders({ ...body, id });
+      pushToast("success", label);
+      await load();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Aksi belum bisa disimpan.");
+    } finally { setBusy(""); }
+  };
+  return (
+    <section className="card">
+      <div className="card-head">
+        <div>
+          <h2>Pesanan Hardware ({orders.length})</h2>
+          <div className="card-sub">Verifikasi pembayaran QRIS/transfer, lalu kirim dengan resi. Prinsipnya seperti Ide Bisnis.</div>
+        </div>
+        <div className="spacer">
+          <button type="button" className="btn ghost small" onClick={() => void load()}>Muat ulang</button>
+        </div>
+      </div>
+      {error && <div className="inline-edit-error" role="alert">{error}</div>}
+      {orders.length === 0 && <Empty title="Belum ada pesanan hardware" text="Pesanan toko online akan tampil di sini untuk diverifikasi." />}
+      {orders.map((o) => (
+        <div key={s(o.id)} className="row-item" style={{ alignItems: "flex-start" }}>
+          <span className="row-main">
+            <b>{s(o.buyer_name)} · {rp(o.payable_amount)}</b>
+            <span>{s(o.buyer_wa)} · {s(o.status)} · {arr(o.items).map((i) => s((i as Row).label)).join(", ")}</span>
+            {s(o.shipping_resi) && <span>Resi {s(o.shipping_courier)} {s(o.shipping_resi)}</span>}
+          </span>
+          <span style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
+            {(s(o.status) === "menunggu_bayar" || s(o.status) === "menunggu_verifikasi") && (
+              <button type="button" className="mini-btn" disabled={busy === s(o.id)}
+                onClick={() => void act(s(o.id), { action: "verify" }, "Pembayaran terverifikasi.")}>
+                Verifikasi bayar
+              </button>
+            )}
+            {s(o.status) === "terverifikasi" && (
+              <>
+                <CustomTextInput className="form-input" placeholder="Nomor resi"
+                  value={resi[s(o.id)] ?? ""} disabled={busy === s(o.id)}
+                  onChange={(e) => setResi((cur) => ({ ...cur, [s(o.id)]: e.target.value }))} />
+                <button type="button" className="mini-btn" disabled={busy === s(o.id) || !resi[s(o.id)]?.trim()}
+                  onClick={() => void act(s(o.id),
+                    { action: "ship", shipping_resi: resi[s(o.id)] ?? "", shipping_courier: s(o.shipping_courier) },
+                    "Pesanan ditandai dikirim.")}>
+                  Kirim
+                </button>
+              </>
+            )}
+          </span>
+        </div>
+      ))}
+    </section>
+  );
+}
+
 function Konten({ ctx }: { ctx: Ctx }) {
   const d = ctx.data;
   // Konten Web khusus konten perusahaan; dokumen legal dikelola dari
@@ -12858,14 +13275,15 @@ function Konten({ ctx }: { ctx: Ctx }) {
   // Web akan terus bertambah, jadi area ini dibagi tab di atas:
   // Artikel, Jangkauan/Kota, dan Bagian Lain. Tab baru ditambah di
   // daftar KONTEN_TABS ini beserta panelnya di bawah.
-  const [tab, setTab] = useState<"artikel" | "mesin" | "jangkauan" | "bagian">("artikel");
+  const [tab, setTab] = useState<"artikel" | "mesin" | "jangkauan" | "download" | "pesanan" | "bagian">("artikel");
   const artikelRow = rows(d, "site_content").find((r) => s(r.key) === "artikel");
   const citiesRow = rows(d, "site_content").find((r) => s(r.key) === "cities");
   const cityInfoRow = rows(d, "site_content").find((r) => s(r.key) === "cityInfo");
+  const downloadRow = rows(d, "site_content").find((r) => s(r.key) === "downloadCenter");
   // cities + cityInfo punya pengelola khusus di tab Jangkauan/Kota,
   // jadi baris generiknya tidak diduplikasi di Bagian Lain.
   const content = rows(d, "site_content")
-    .filter((r) => !["legal_documents", "artikel", "cities", "cityInfo"].includes(s(r.key)));
+    .filter((r) => !["legal_documents", "artikel", "cities", "cityInfo", "downloadCenter"].includes(s(r.key)));
   const label = (key: string) => CONTENT_LABELS[key] ?? titleCase(key);
   const artikelValue = (artikelRow?.value && typeof artikelRow.value === "object"
     ? artikelRow.value : {}) as Row;
@@ -12873,6 +13291,8 @@ function Konten({ ctx }: { ctx: Ctx }) {
     { id: "artikel", title: "Artikel", count: arr(artikelValue.items).length },
     { id: "mesin", title: "Mesin Artikel", count: 0 },
     { id: "jangkauan", title: "Jangkauan/Kota", count: arr(citiesRow?.value).length },
+    { id: "download", title: "Download Center", count: arr(downloadRow?.value).length },
+    { id: "pesanan", title: "Pesanan Hardware", count: 0 },
     { id: "bagian", title: "Bagian Lain", count: content.length },
   ];
   return (
@@ -12908,6 +13328,12 @@ function Konten({ ctx }: { ctx: Ctx }) {
       </div>
       <div hidden={tab !== "jangkauan"}>
         <JangkauanKotaCard citiesRaw={citiesRow?.value} cityInfoRaw={cityInfoRow?.value} />
+      </div>
+      <div hidden={tab !== "download"}>
+        <DownloadCenterCard rawValue={downloadRow?.value} />
+      </div>
+      <div hidden={tab !== "pesanan"}>
+        <PesananHardwareCard />
       </div>
       <div hidden={tab !== "bagian"}>
         <section className="card">

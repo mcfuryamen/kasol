@@ -25,7 +25,7 @@
 
 const ALLOWED_REST_TABLES = new Set([
   'clients', 'products', 'settings', 'site_content', 'outreach_contacts',
-  'agent_tasks', 'agent_outputs', 'social_posts',
+  'agent_tasks', 'agent_outputs', 'social_posts', 'hardware_orders',
   // Bank materi konten (kalender manual) — seed dari marketing-kit.
   'content_materials',
   // HUB (Phase 0, 2026-10-20) — akun utama + lisensi berbasis akun.

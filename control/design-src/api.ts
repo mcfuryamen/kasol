@@ -1758,9 +1758,9 @@ async function saveBlueprintCms(args: {
      entri katalog) wajib MEMBUAT entri katalognya dari
      meta.pricing, kalau tidak blueprint tayang di Control tapi
      tidak pernah nongol di web. Entri yang sudah ada: status/
-     visible mengikuti editor. Harga kosong berarti gratis dan tidak
-     dihidupkan lagi dari meta.pricing; meta hanya mengisi paket yang
-     belum ada di katalog. */
+     visible mengikuti editor. Paket katalog menang atas meta.pricing
+     termasuk saklar free (gratis hanya free:true, harga kosong saja
+     bukan gratis); meta hanya mengisi paket yang belum ada. */
   const pricing = (oldMeta.pricing ?? {}) as Row;
   const pricingPackages = (pricing.packages ?? {}) as Record<string, Row>;
   const counts = (oldMeta.counts ?? {}) as Row;
@@ -1931,7 +1931,7 @@ async function saveBlueprintPrices(args: {
   chapterCount?: number;
   bundleApp?: string;
   tayang?: boolean;
-  packages: Record<string, { label?: string; price: number | null; priceBefore: number | null }>;
+  packages: Record<string, { label?: string; price: number | null; priceBefore: number | null; free?: boolean }>;
   /* Paket yang sengaja dihapus; daftar paket di atas adalah daftar
      akhir, paket yang tidak ada di dalamnya ikut terhapus dari
      katalog + meta.pricing dan ditandai di sini supaya tidak
@@ -1953,7 +1953,7 @@ async function saveBlueprintPrices(args: {
   const now = new Date().toISOString();
   const packages: Record<string, Row> = {};
   for (const [key, pkg] of Object.entries(args.packages)) {
-    packages[key] = { label: pkg.label ?? key, price: pkg.price, priceBefore: pkg.priceBefore };
+    packages[key] = { label: pkg.label ?? key, price: pkg.free ? null : pkg.price, priceBefore: pkg.priceBefore, free: pkg.free === true };
   }
   const catalogKey = args.key || `IB-${args.slug.toUpperCase()}`;
   const deletedPackages = normalizeDeletedBlueprintPackages(
@@ -1984,8 +1984,9 @@ async function saveBlueprintPrices(args: {
         merged[key] = {
           ...(oldPkgs[key] ?? {}),
           label: pkg.label ?? oldPkgs[key]?.label ?? key,
-          price: pkg.price,
+          price: pkg.free ? null : pkg.price,
           priceBefore: pkg.priceBefore,
+          free: pkg.free === true,
         };
       }
       const { duplicateOf: _duplicateOf, ...restEntry } = e;
@@ -2034,8 +2035,9 @@ async function saveBlueprintPrices(args: {
       pricingPackages[key] = {
         ...(oldPricingPackages[key] ?? {}),
         label: pkg.label ?? oldPricingPackages[key]?.label ?? key,
-        price: pkg.price,
+        price: pkg.free ? null : pkg.price,
         priceBefore: pkg.priceBefore,
+        free: pkg.free === true,
       };
     }
     const {
@@ -2736,9 +2738,9 @@ async function ideBisnisAnalyticsSummary(args: {
 
 /* Mesin otak AI artikel: config/status/generate/run lewat endpoint
    server /api/ai-artikel (Otak AI Global, key tidak ke browser). */
-async function mesinArtikel(body: Row): Promise<Row> {
+async function mesinArtikelCall(path: string, body: Row): Promise<Row> {
   await refreshToken();
-  const call = () => fetch("/api/ai-artikel", {
+  const call = () => fetch(path, {
     method: "POST",
     credentials: "same-origin",
     headers: { "Content-Type": "application/json", "x-session-key": token },
@@ -2806,7 +2808,8 @@ export const api = {
   saveBlueprintEstimate,
   saveBlueprintFeatured,
   saveLegalDocuments,
-  mesinArtikel,
+  mesinArtikel: (body: Row) => mesinArtikelCall('/api/ai-artikel', body),
+  hardwareOrders: (body: Row) => mesinArtikelCall('/api/hardware-orders', body),
   adminLogout,
 };
 

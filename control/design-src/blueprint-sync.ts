@@ -189,7 +189,9 @@ export function blueprintPackagePrice(pkg: unknown): number | null {
   return Number.isFinite(value) && value > 0 ? value : null;
 }
 export function blueprintPackageIsFree(pkg: unknown): boolean {
-  return blueprintPackagePrice(pkg) === null;
+  /* Gratis hanya bila saklar eksplisit free:true dan harga kosong.
+     Harga kosong tanpa free = belum diatur, bukan gratis. */
+  return row(pkg).free === true && blueprintPackagePrice(pkg) === null;
 }
 export type BlueprintMaterialAccess = "gratis" | "berbayar";
 export function blueprintMaterialAccess(packages: unknown): BlueprintMaterialAccess {
