@@ -15659,7 +15659,7 @@ function OwnerPhotoCard({ ownerPhoto, biz }: { ownerPhoto: Row; biz: Row }) {
       <div className="card-head">
         <div>
           <h2>Foto owner</h2>
-          <div className="card-sub">Tampil di halaman Tentang website perusahaan.</div>
+          <div className="card-sub">Foto tersimpan di Supabase dan dicerminkan ke data Tentang pendiri. Beranda Company menampilkannya sesudah Company dibuat dinamis/deploy berikutnya.</div>
         </div>
       </div>
       <div className="owner-photo-layout">
