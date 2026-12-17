@@ -41,11 +41,11 @@ const breadcrumb = {
 };
 
 const meta = [
-  { label: 'Klien', i18n: 'por.metaKlien', value: project.client },
-  { label: 'Lokasi', i18n: 'por.metaLokasi', value: project.city },
-  { label: 'Kategori', i18n: 'por.metaKategori', value: categoryLabel[project.category] ?? project.tag },
-  ...(project.value ? [{ label: 'Nilai Proyek', i18n: 'por.metaNilai', value: project.value }] : []),
-  ...(project.duration ? [{ label: 'Durasi', i18n: 'por.metaDurasi', value: project.duration }] : []),
+  { label: 'Klien', i18n: 'por.metaKlien', value: project.client, valueEn: project.en?.client },
+  { label: 'Lokasi', i18n: 'por.metaLokasi', value: project.city, valueEn: project.en?.city },
+  { label: 'Kategori', i18n: 'por.metaKategori', value: categoryLabel[project.category] ?? project.tag, valueEn: project.en?.categoryLabel || project.en?.tag },
+  ...(project.value ? [{ label: 'Nilai Proyek', i18n: 'por.metaNilai', value: project.value, valueEn: undefined }] : []),
+  ...(project.duration ? [{ label: 'Durasi', i18n: 'por.metaDurasi', value: project.duration, valueEn: project.en?.duration }] : []),
 ];
 
 const cerita = [
@@ -54,6 +54,7 @@ const cerita = [
     judul: 'Tantangan',
     i18nJudul: 'por.tantangan',
     isi: project.desc,
+    isiEn: project.en?.desc,
   },
   {
     icon: '<path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/>',
@@ -71,7 +72,7 @@ const cerita = [
   },
 ];
 ---
-<Base title={title} description={description} ogImage={project.image}>
+<Base title={title} description={description} ogImage={project.image} titleEn={project.en?.title ? `${project.en.title} | Portfolio PT Mesin Kasir Solo` : undefined} descriptionEn={project.en?.desc} ogImageAltEn={project.en?.title}>
   <script type="application/ld+json" set:html={JSON.stringify(breadcrumb)} />
 
   {/* ============ HERO DETAIL: copy + sampul 16:9 ============ */}
@@ -84,25 +85,25 @@ const cerita = [
       <nav class="pd-crumbs" aria-label="Breadcrumb">
         <a href="/" data-i18n="por.crumbBeranda">Beranda</a><span aria-hidden="true">/</span>
         <a href="/portfolio">Portfolio</a><span aria-hidden="true">/</span>
-        <em>{project.client}</em>
+        <em data-art-en={project.en?.client || undefined}>{project.client}</em>
       </nav>
 
       <div class="pd-hero-grid">
         <div class="pd-hero-copy">
           <div class="pd-tags anim-fade">
-            <span class="pd-tag">{project.tag}</span>
+            <span class="pd-tag" data-art-en={project.en?.tag || undefined}>{project.tag}</span>
             {kotaProyek
-              ? <a class="pd-tag pd-tag-city" href={`/kota/${kotaProyek.slug}`}>{project.city}</a>
-              : <span class="pd-tag pd-tag-city">{project.city}</span>}
+              ? <a class="pd-tag pd-tag-city" href={`/kota/${kotaProyek.slug}`} data-art-en={project.en?.city || undefined}>{project.city}</a>
+              : <span class="pd-tag pd-tag-city" data-art-en={project.en?.city || undefined}>{project.city}</span>}
           </div>
-          <h1 class="anim-fade anim-d1">{project.title}</h1>
-          {project.desc && <p class="pd-lead anim-fade anim-d2">{project.desc}</p>}
+          <h1 class="anim-fade anim-d1" data-art-en={project.en?.title || undefined}>{project.title}</h1>
+          {project.desc && <p class="pd-lead anim-fade anim-d2" data-art-en={project.en?.desc || undefined}>{project.desc}</p>}
 
           <dl class="pd-meta anim-fade anim-d3">
             {meta.map((m) => (
               <div>
                 <dt data-i18n={m.i18n}>{m.label}</dt>
-                <dd>{m.value}</dd>
+                <dd data-art-en={m.valueEn || undefined}>{m.value}</dd>
               </div>
             ))}
           </dl>
@@ -115,8 +116,8 @@ const cerita = [
         </div>
 
         <figure class="pd-cover anim-fade anim-d2">
-          <img src={project.image} alt={project.title} width="1200" height="675" />
-          <figcaption>{project.client} · {project.city}</figcaption>
+          <img src={project.image} alt={project.title} data-art-en-alt={project.en?.title || undefined} width="1200" height="675" />
+          <figcaption data-art-en={project.en ? `${project.en.client || project.client} · ${project.en.city || project.city}` : undefined}>{project.client} · {project.city}</figcaption>
         </figure>
       </div>
     </div>
@@ -132,7 +133,7 @@ const cerita = [
               <svg xmlns="http://www.w3.org/2000/svg" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" set:html={c.icon} />
             </span>
             <h2 data-i18n={c.i18nJudul}>{c.judul}</h2>
-            <p data-i18n={c.i18nIsi}>{c.isi}</p>
+            <p data-i18n={c.i18nIsi} data-art-en={c.isiEn || undefined}>{c.isi}</p>
           </article>
         ))}
       </div>

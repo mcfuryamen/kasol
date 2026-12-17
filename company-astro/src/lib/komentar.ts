@@ -8,14 +8,22 @@
  *    RLS + default kolom, klien tidak mengirim status);
  *  - persetujuan/penolakan dari Control (menyusul di menu Konten Web).
  * Tabel belum dibuat di produksi: baca/kirim gagal apa adanya dan
- * UI menampilkan keadaan jujur "komentar belum dibuka" — komentar
+ * UI menampilkan status jujur belum bisa dimuat — komentar
  * karangan tidak pernah ditampilkan seolah live.
+ * Alamat website pengomentar opsional: kolom `website` ada di SQL
+ * persiapan di atas (belum dijalankan); klien hanya mengirim field
+ * itu bila diisi, jadi kiriman tanpa website tetap jalan di skema
+ * lama, sedangkan kiriman ber-website butuh kolom itu ada dulu.
+ * Website tidak ditampilkan publik — hanya tersimpan untuk
+ * moderasi.
  */
 import { accountUrl, accountAnonKey } from './account';
 
 export interface KomentarArtikel {
   nama: string;
   komentar: string;
+  /** Alamat website pengomentar (opsional, untuk moderasi). */
+  website?: string;
   /** ISO timestamp dari database. */
   createdAt: string;
 }
@@ -63,12 +71,13 @@ export async function kirimKomentarArtikel(
   slug: string,
   nama: string,
   komentar: string,
+  website?: string,
 ): Promise<void> {
   if (!accountUrl || !accountAnonKey) throw new Error('komentar_belum_siap');
   const res = await fetch(`${accountUrl}/rest/v1/artikel_komentar`, {
     method: 'POST',
     headers: { ...headers(), 'Content-Type': 'application/json', Prefer: 'return=minimal' },
-    body: JSON.stringify({ slug, nama, komentar }),
+    body: JSON.stringify({ slug, nama, komentar, ...(website ? { website } : {}) }),
   });
   if (!res.ok) throw new Error('komentar_gagal_dikirim');
 }

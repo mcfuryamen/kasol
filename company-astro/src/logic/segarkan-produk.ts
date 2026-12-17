@@ -4,6 +4,7 @@
 // supaya ganti data di Control tampil tanpa rebuild. Visual di
 // src/pages/inovasi/[slug].astro hanya memanggil fungsi ini.
 import { ambilKatalog } from '../lib/katalog';
+import { pasangTeksEn } from './teks-en';
 
 const formatHarga = (label: string | null) =>
   label ? label.replace(/^Rp\s+/, 'Rp') : null;
@@ -15,19 +16,31 @@ export function segarkanProduk(appType: string) {
       const p = produk.find((x) => x.appType === appType);
       if (!p) return;
 
-      const nama = document.querySelector('[data-produk-nama]');
-      if (nama && p.name) nama.textContent = p.name;
-      const crumb = document.querySelector('[data-produk-crumb]');
-      if (crumb && p.name) crumb.textContent = p.name;
-      const desc = document.querySelector('[data-produk-desc]');
-      if (desc && p.description) desc.textContent = p.description;
+      if (p.name) {
+        pasangTeksEn(document.querySelector('[data-produk-nama]'), p.name, p.en?.name);
+        pasangTeksEn(document.querySelector('[data-produk-crumb]'), p.name, p.en?.name);
+      }
+      if (p.description)
+        pasangTeksEn(
+          document.querySelector('[data-produk-desc]'),
+          p.description,
+          p.en?.description,
+        );
 
-      const harga = document.querySelector('[data-produk-harga]');
       const label = formatHarga(p.priceLabel || p.priceStatusLabel);
-      if (harga && label) harga.textContent = label;
-      const coret = document.querySelector('[data-produk-harga-coret]');
+      if (label)
+        pasangTeksEn(
+          document.querySelector('[data-produk-harga]'),
+          label,
+          formatHarga(p.en?.priceLabel || p.en?.priceStatusLabel) ?? undefined,
+        );
       const labelCoret = formatHarga(p.priceBeforeLabel);
-      if (coret && labelCoret) coret.textContent = labelCoret;
+      if (labelCoret)
+        pasangTeksEn(
+          document.querySelector('[data-produk-harga-coret]'),
+          labelCoret,
+          formatHarga(p.en?.priceBeforeLabel) ?? undefined,
+        );
 
       const img = document.querySelector(
         '[data-produk-foto]',
@@ -48,11 +61,11 @@ export function segarkanProduk(appType: string) {
       const grid = document.querySelector('[data-produk-fitur]');
       if (grid && fitur.length) {
         grid.replaceChildren(
-          ...fitur.map((f) => {
+          ...fitur.map((f, i) => {
             const li = document.createElement('li');
             li.className = 'ip-fitur-item';
             const teks = document.createElement('span');
-            teks.textContent = f;
+            pasangTeksEn(teks, f, p.en?.features?.[i]);
             li.append(teks);
             return li;
           }),

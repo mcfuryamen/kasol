@@ -35,6 +35,7 @@ export interface KategoriMesinMenu {
   jumlah: number;
   /** Nama model asli kategori ini (maks 3) untuk panel. */
   model: string[];
+  modelEn: string[];
   /** Harga termurah kategori dari data hardware; 0 bila tak ada. */
   hargaMulai: number;
 }
@@ -42,10 +43,10 @@ export interface KategoriMesinMenu {
 /** Kategori mesin + jumlah model + contoh model + harga mulai,
  *  semua dari katalog hardware yang tayang. */
 export function kategoriMesinMenu(
-  hardware: { category?: string; name?: string; price?: number }[],
+  hardware: { category?: string; name?: string; price?: number; en?: { name?: string } }[],
   label: Record<string, string>,
 ): KategoriMesinMenu[] {
-  const grup = new Map<string, { name?: string; price?: number }[]>();
+  const grup = new Map<string, { name?: string; price?: number; en?: { name?: string } }[]>();
   for (const h of hardware ?? []) {
     if (!h?.category) continue;
     grup.set(h.category, [...(grup.get(h.category) ?? []), h]);
@@ -55,6 +56,10 @@ export function kategoriMesinMenu(
     label: label[key] ?? key,
     jumlah: items.length,
     model: items.map((i) => i.name).filter(Boolean).slice(0, 3) as string[],
+    modelEn: items
+      .map((i) => i.en?.name || i.name)
+      .filter(Boolean)
+      .slice(0, 3) as string[],
     hargaMulai: (() => { const h = items.map((i) => i.price ?? 0).filter((v) => v > 0); return h.length ? Math.min(...h) : 0; })(),
   }));
 }
@@ -64,12 +69,13 @@ export interface SorotanMesin {
   tag: string;
   desc: string;
   price: number;
+  en?: { name?: string; tag?: string; desc?: string };
 }
 
 /** Mesin unggulan panel: yang bertag BEST SELLER, selain itu
  *  item pertama katalog. Null bila katalog kosong. */
 export function sorotanMesin(
-  hardware: { name?: string; tag?: string; desc?: string; price?: number }[],
+  hardware: { name?: string; tag?: string; desc?: string; price?: number; en?: SorotanMesin['en'] }[],
 ): SorotanMesin | null {
   const daftar = (hardware ?? []).filter((h) => h?.name);
   const pilih = daftar.find((h) => /best/i.test(h.tag ?? '')) ?? daftar[0];
@@ -79,24 +85,31 @@ export function sorotanMesin(
     tag: pilih.tag ?? '',
     desc: pilih.desc ?? '',
     price: pilih.price ?? 0,
+    en: pilih.en,
   };
 }
 
 export interface SorotanPortofolio {
   total: number;
-  contoh: { client: string; city: string; slug: string } | null;
+  contoh: { client: string; city: string; slug: string; clientEn?: string; cityEn?: string } | null;
 }
 
 /** Sorotan panel Perusahaan: total proyek tercatat + satu contoh asli. */
 export function sorotanPortofolio(
-  projects: { client?: string; city?: string; slug?: string }[],
+  projects: { client?: string; city?: string; slug?: string; en?: { client?: string; city?: string } }[],
 ): SorotanPortofolio {
   const daftar = Array.isArray(projects) ? projects : [];
   const contoh = daftar.find((p) => p?.client && p?.slug);
   return {
     total: daftar.length,
     contoh: contoh
-      ? { client: contoh.client!, city: contoh.city ?? '', slug: contoh.slug! }
+      ? {
+          client: contoh.client!,
+          city: contoh.city ?? '',
+          slug: contoh.slug!,
+          clientEn: contoh.en?.client,
+          cityEn: contoh.en?.city,
+        }
       : null,
   };
 }

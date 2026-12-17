@@ -19,7 +19,9 @@ import { tautanCvWhatsApp, tautanCvEmail } from '../logic/rekrutmen';
 const founderName = about?.founder?.name || 'Amin Maghfuri';
 const founderTagline = about?.founder?.tagline || '';
 // Teks dari Supabase tidak ditimpa kamus EN; cadangan lokal tetap dwibahasa.
-const i18n = (key: string) => (rekrutmenDariSupabase ? undefined : key);
+const en = rekrutmen.en;
+const i18n = (key: string, enTeks?: string) =>
+  enTeks || rekrutmenDariSupabase ? undefined : key;
 
 const title = 'Rekrutmen — Gabung Barisan | PT Mesin Kasir Solo';
 const description =
@@ -42,7 +44,7 @@ const ICONS: Record<string, string> = {
   heart: '<path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/>',
 };
 ---
-<Base title={title} description={description}>
+<Base title={title} description={description} titleEn="Careers — Join the Ranks | PT Mesin Kasir Solo" descriptionEn="PT Mesin Kasir Solo is not looking for employees — we are looking for partners in the fight. See the team DNA, the entry bans, and the spontaneous application path on WhatsApp.">
   <script type="application/ld+json" set:html={JSON.stringify(breadcrumb)} />
 
   {/* ============ HERO PADAT: copy + panel DNA ============ */}
@@ -54,12 +56,12 @@ const ICONS: Record<string, string> = {
     <div class="container">
       <div class="rk-hero-grid">
         <div class="rk-hero-copy">
-          <span class="hero-badge anim-fade" data-i18n={i18n('rk.badge')}>{rekrutmen.heroBadge}</span>
-          <h1 class="anim-fade anim-d1" data-i18n={i18n('rk.heroTitle')} set:html={rekrutmen.heroTitle} />
-          <p class="rk-hero-sub anim-fade anim-d2" data-i18n={i18n('rk.heroSub')}>{rekrutmen.heroSub}</p>
+          <span class="hero-badge anim-fade" data-i18n={i18n('rk.badge', en?.heroBadge)} data-art-en={en?.heroBadge || undefined}>{rekrutmen.heroBadge}</span>
+          <h1 class="anim-fade anim-d1" data-i18n={i18n('rk.heroTitle', en?.heroTitle)} data-art-en={en?.heroTitle || undefined} set:html={rekrutmen.heroTitle} />
+          <p class="rk-hero-sub anim-fade anim-d2" data-i18n={i18n('rk.heroSub', en?.heroSub)} data-art-en={en?.heroSub || undefined}>{rekrutmen.heroSub}</p>
           <div class="rk-hero-cta anim-fade anim-d3">
-            <a class="btn btn-primary rk-btn" href="#dna"><span data-i18n={i18n('rk.ctaDna')}>{rekrutmen.heroPrimary}</span><svg xmlns="http://www.w3.org/2000/svg" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M6 13l6 6 6-6"/></svg><span class="shine"></span></a>
-            <a class="btn btn-outline rk-btn" href={waCv} target="_blank" rel="noopener"><span data-i18n={i18n('rk.ctaCv')}>{rekrutmen.heroSecondary}</span></a>
+            <a class="btn btn-primary rk-btn" href="#dna"><span data-i18n={i18n('rk.ctaDna', en?.heroPrimary)} data-art-en={en?.heroPrimary || undefined}>{rekrutmen.heroPrimary}</span><svg xmlns="http://www.w3.org/2000/svg" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M6 13l6 6 6-6"/></svg><span class="shine"></span></a>
+            <a class="btn btn-outline rk-btn" href={waCv} target="_blank" rel="noopener"><span data-i18n={i18n('rk.ctaCv', en?.heroSecondary)} data-art-en={en?.heroSecondary || undefined}>{rekrutmen.heroSecondary}</span></a>
           </div>
         </div>
 
@@ -68,22 +70,22 @@ const ICONS: Record<string, string> = {
             <span class="rk-panel-icon" aria-hidden="true">
               <svg xmlns="http://www.w3.org/2000/svg" width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/></svg>
             </span>
-            <span class="rk-panel-label" data-i18n={i18n('rk.panelLabel')}>{rekrutmen.panelLabel}</span>
+            <span class="rk-panel-label" data-i18n={i18n('rk.panelLabel', en?.panelLabel)} data-art-en={en?.panelLabel || undefined}>{rekrutmen.panelLabel}</span>
           </div>
-          <p class="rk-panel-title" data-i18n={i18n('rk.panelTitle')}>{rekrutmen.panelTitle}</p>
+          <p class="rk-panel-title" data-i18n={i18n('rk.panelTitle', en?.panelTitle)} data-art-en={en?.panelTitle || undefined}>{rekrutmen.panelTitle}</p>
           <ul class="rk-panel-list">
             {rekrutmen.dna.map((d, idx) => (
               <li>
                 <span class="rk-panel-check" aria-hidden="true">
                   <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>
                 </span>
-                <span data-i18n={i18n(`rk.d${idx + 1}T`)}>{d.title}</span>
+                <span data-i18n={i18n(`rk.d${idx + 1}T`, en?.dna?.[idx]?.title)} data-art-en={en?.dna?.[idx]?.title || undefined}>{d.title}</span>
               </li>
             ))}
           </ul>
           <div class="rk-panel-foot">
             <b>{founderName}</b>
-            {founderTagline && <span>{founderTagline}</span>}
+            {founderTagline && <span data-art-en={about.en?.founder?.tagline || undefined}>{founderTagline}</span>}
           </div>
         </article>
       </div>
@@ -96,10 +98,10 @@ const ICONS: Record<string, string> = {
     <div class="container">
       <div class="dense-head">
         <div>
-          <span class="dense-kicker" data-i18n={i18n('rk.dnaKicker')}>{rekrutmen.dnaKicker}</span>
-          <h2 data-i18n={i18n('rk.dnaTitle')} set:html={rekrutmen.dnaTitle} />
+          <span class="dense-kicker" data-i18n={i18n('rk.dnaKicker', en?.dnaKicker)} data-art-en={en?.dnaKicker || undefined}>{rekrutmen.dnaKicker}</span>
+          <h2 data-i18n={i18n('rk.dnaTitle', en?.dnaTitle)} data-art-en={en?.dnaTitle || undefined} set:html={rekrutmen.dnaTitle} />
         </div>
-        <p class="rk-head-sub" data-i18n={i18n('rk.dnaSub')}>{rekrutmen.dnaSub}</p>
+        <p class="rk-head-sub" data-i18n={i18n('rk.dnaSub', en?.dnaSub)} data-art-en={en?.dnaSub || undefined}>{rekrutmen.dnaSub}</p>
       </div>
       <div class="rk-dna-grid">
         {rekrutmen.dna.map((d, idx) => (
@@ -108,8 +110,8 @@ const ICONS: Record<string, string> = {
               <svg xmlns="http://www.w3.org/2000/svg" width="21" height="21" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" set:html={ICONS[d.icon] ?? ICONS.flame} />
             </span>
             <div class="rk-dna-body">
-              <h3 data-i18n={i18n(`rk.d${idx + 1}T`)}>{d.title}</h3>
-              <p data-i18n={i18n(`rk.d${idx + 1}D`)}>{d.desc}</p>
+              <h3 data-i18n={i18n(`rk.d${idx + 1}T`, en?.dna?.[idx]?.title)} data-art-en={en?.dna?.[idx]?.title || undefined}>{d.title}</h3>
+              <p data-i18n={i18n(`rk.d${idx + 1}D`, en?.dna?.[idx]?.desc)} data-art-en={en?.dna?.[idx]?.desc || undefined}>{d.desc}</p>
             </div>
           </article>
         ))}
@@ -126,8 +128,8 @@ const ICONS: Record<string, string> = {
             <svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
           </span>
           <div>
-            <span class="rk-warn-kicker" data-i18n={i18n('rk.warnKicker')}>{rekrutmen.warnKicker}</span>
-            <h2 data-i18n={i18n('rk.warn')}>{rekrutmen.warnTitle}</h2>
+            <span class="rk-warn-kicker" data-i18n={i18n('rk.warnKicker', en?.warnKicker)} data-art-en={en?.warnKicker || undefined}>{rekrutmen.warnKicker}</span>
+            <h2 data-i18n={i18n('rk.warn', en?.warnTitle)} data-art-en={en?.warnTitle || undefined}>{rekrutmen.warnTitle}</h2>
           </div>
         </div>
         <div class="rk-pills">
@@ -136,7 +138,7 @@ const ICONS: Record<string, string> = {
               <span class="rk-pill-x" aria-hidden="true">
                 <svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg>
               </span>
-              <span data-i18n={i18n(`rk.p${idx + 1}`)}>{l}</span>
+              <span data-i18n={i18n(`rk.p${idx + 1}`, en?.larangan?.[idx])} data-art-en={en?.larangan?.[idx] || undefined}>{l}</span>
             </span>
           ))}
         </div>
@@ -149,10 +151,10 @@ const ICONS: Record<string, string> = {
     <div class="container">
       <div class="dense-head">
         <div>
-          <span class="dense-kicker" data-i18n={i18n('rk.posisiKicker')}>{rekrutmen.posisiKicker}</span>
-          <h2 data-i18n={i18n('rk.posisiTitle')} set:html={rekrutmen.posisiTitle} />
+          <span class="dense-kicker" data-i18n={i18n('rk.posisiKicker', en?.posisiKicker)} data-art-en={en?.posisiKicker || undefined}>{rekrutmen.posisiKicker}</span>
+          <h2 data-i18n={i18n('rk.posisiTitle', en?.posisiTitle)} data-art-en={en?.posisiTitle || undefined} set:html={rekrutmen.posisiTitle} />
         </div>
-        <p class="rk-head-sub" data-i18n={i18n('rk.posisiSub')}>{rekrutmen.posisiSub}</p>
+        <p class="rk-head-sub" data-i18n={i18n('rk.posisiSub', en?.posisiSub)} data-art-en={en?.posisiSub || undefined}>{rekrutmen.posisiSub}</p>
       </div>
 
       <div class="rk-posisi">
@@ -160,12 +162,12 @@ const ICONS: Record<string, string> = {
           <span class="rk-shield" aria-hidden="true">
             <svg xmlns="http://www.w3.org/2000/svg" width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
           </span>
-          <h3 data-i18n={i18n('rk.emptyT')}>{rekrutmen.emptyTitle}</h3>
-          <p data-i18n={i18n('rk.emptyD')}>{rekrutmen.emptyDesc}</p>
+          <h3 data-i18n={i18n('rk.emptyT', en?.emptyTitle)} data-art-en={en?.emptyTitle || undefined}>{rekrutmen.emptyTitle}</h3>
+          <p data-i18n={i18n('rk.emptyD', en?.emptyDesc)} data-art-en={en?.emptyDesc || undefined}>{rekrutmen.emptyDesc}</p>
           <div class="rk-posisi-cta">
-            <a class="btn btn-primary rk-btn" href={waCv} target="_blank" rel="noopener"><span data-i18n={i18n('rk.emptyBtn')}>{rekrutmen.emptyButton}</span><span class="shine"></span></a>
+            <a class="btn btn-primary rk-btn" href={waCv} target="_blank" rel="noopener"><span data-i18n={i18n('rk.emptyBtn', en?.emptyButton)} data-art-en={en?.emptyButton || undefined}>{rekrutmen.emptyButton}</span><span class="shine"></span></a>
             {emailCv && (
-              <a class="btn btn-outline rk-btn" href={emailCv}><span data-i18n={i18n('rk.emailBtn')}>{rekrutmen.emailButton}</span></a>
+              <a class="btn btn-outline rk-btn" href={emailCv}><span data-i18n={i18n('rk.emailBtn', en?.emailButton)} data-art-en={en?.emailButton || undefined}>{rekrutmen.emailButton}</span></a>
             )}
           </div>
         </div>
@@ -173,7 +175,7 @@ const ICONS: Record<string, string> = {
           {ownerPhoto && <img class="rk-posisi-photo" src={ownerPhoto} alt={`${founderName} — Founder PT Mesin Kasir Solo`} width="800" height="600" loading="lazy" />}
           <div class="rk-posisi-by">
             <b>{founderName}</b>
-            {founderTagline && <span>{founderTagline}</span>}
+            {founderTagline && <span data-art-en={about.en?.founder?.tagline || undefined}>{founderTagline}</span>}
           </div>
         </div>
       </div>

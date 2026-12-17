@@ -9,18 +9,26 @@
  */
 
 export interface BlueprintSidebar {
+  /** Kunci katalog Control (mis. IB-KOPI-GEROBAKAN); ref blok manual. */
+  kunci: string;
   slug: string;
   nama: string;
   kategori: string;
   foto: string | null;
   fotoAlt: string;
   modalLabel: string;
+  /** Deskripsi katalog (materi relevansi sisipan artikel). */
+  deskripsi: string;
+  /** Jenis tempat usaha katalog, bila ada. */
+  tempat: string;
   bab: number | null;
   /** Harga paket Blueprint Saja; null bila kosong di database. */
   harga: number | null;
   gratis: boolean;
   /** Halaman detail blueprint di situs Ide Bisnis. */
   url: string;
+  /** Teks Inggris dari site_content.blueprintEn (kunci slug katalog). */
+  en?: { name?: string; category?: string; imageAlt?: string; modalLabel?: string; description?: string };
 }
 
 /* Slug katalog Control sebagian beda dari slug website Ide Bisnis. */
@@ -49,7 +57,10 @@ export function fotoBlueprint(url: string | null): string | null {
   return `${url.slice(0, at + penanda.length)}f_auto,q_auto,w_640/${sisa}`;
 }
 
-function normalisasiEntri(value: unknown): BlueprintSidebar | null {
+function normalisasiEntri(
+  value: unknown,
+  enMap?: Record<string, BlueprintSidebar['en']>,
+): BlueprintSidebar | null {
   const row = rekaman(value);
   if (row.status !== 'tampil' || row.visible === false || row.active === false) {
     return null;
@@ -66,21 +77,32 @@ function normalisasiEntri(value: unknown): BlueprintSidebar | null {
       ? Math.round(row.chapterCount)
       : null;
   return {
+    kunci: teks(row.key),
     slug,
     nama,
     kategori: teks(row.category),
     foto: fotoBlueprint(urlAman(row.imageUrl) ?? urlAman(row.image_url)),
     fotoAlt: teks(row.imageAlt) || nama,
     modalLabel: teks(row.modalLabel) || teks(rekaman(row.estimate).modal),
+    deskripsi: teks(row.description),
+    tempat: teks(row.place),
     bab,
     harga,
     gratis: paket.free === true,
     url: `https://idebisnis.kasirsolo.com/blueprint/${slug}/`,
+    en: enMap?.[slugMentah] ?? enMap?.[slug],
   };
 }
 
 /** Nilai `site_content.ide_bisnis_catalog` -> daftar blueprint tayang. */
-export function daftarBlueprintTayang(value: unknown): BlueprintSidebar[] {
+export function daftarBlueprintTayang(
+  value: unknown,
+  enValue?: unknown,
+): BlueprintSidebar[] {
+  const enMap =
+    enValue && typeof enValue === 'object' && !Array.isArray(enValue)
+      ? (enValue as Record<string, BlueprintSidebar['en']>)
+      : undefined;
   let isi: unknown = value;
   if (typeof isi === 'string') {
     try {
@@ -91,7 +113,7 @@ export function daftarBlueprintTayang(value: unknown): BlueprintSidebar[] {
   }
   if (!Array.isArray(isi)) return [];
   return isi
-    .map(normalisasiEntri)
+    .map((v) => normalisasiEntri(v, enMap))
     .filter((b): b is BlueprintSidebar => b !== null);
 }
 

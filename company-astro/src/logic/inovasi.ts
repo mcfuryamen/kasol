@@ -84,3 +84,24 @@ export function produkMenuLayanan(
 ): ProdukInovasi | undefined {
   return semua.find((p) => slugProduk(p) === SLUG_MENU_LAYANAN);
 }
+
+/** Badge etalase versi Inggris; pasangan badgeProduk. */
+export function badgeProdukEn(p: Pick<ProdukInovasi, 'appType' | 'name'>): string {
+  const slug = slugProduk(p as ProdukInovasi);
+  if (slug === 'kaki5' || slug.endsWith('-kaki5')) return 'Street vendors';
+  if (slug === 'rosok' || slug.endsWith('-rosok')) return 'Food stalls & shops';
+  if (slug === 'idebisnis' || slug.endsWith('-idebisnis')) return 'Business blueprints';
+  return 'Kasol product';
+}
+
+/** Label harga Inggris dari field en; fallback label Indonesia. */
+export function labelHargaEn(p: ProdukInovasi): string | null {
+  const label = p.en?.priceLabel || p.en?.priceStatusLabel || labelHarga(p);
+  return label ? label.replace(/^Rp\s+/, 'Rp') : null;
+}
+
+/** Harga coret Inggris dari field en; fallback label Indonesia. */
+export function labelHargaCoretEn(p: ProdukInovasi): string | null {
+  const label = p.en?.priceBeforeLabel || p.priceBeforeLabel;
+  return label ? label.replace(/^Rp\s+/, 'Rp') : null;
+}

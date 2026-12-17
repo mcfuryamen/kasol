@@ -1,22 +1,28 @@
 ---
 /**
- * /jangkauan — halaman khusus area layanan, padat.
- * Induk semua /kota/<slug>: angka dari data, kartu 12 kota,
- * dua mode layanan, alur, dan tautan lintas app.
- * Data: Supabase site_content.cities + cityInfo (fallback lokal),
- * proyek + katalog dari data/portfolio.ts. Tanpa harga karangan:
- * harga hanya label katalog Supabase bila ada.
+ * /jangkauan — halaman area layanan, padat & cakep.
+ * Hero satu layar: judul + strip angka data + peta skematis SVG
+ * (posisi relatif kota, titik bisa diklik). Toolbar cari + filter
+ * menempel; grid kartu kota padat; dua mode + alur ringkas;
+ * katalog lintas app. Data asli saja: cities + cityInfo + proyek
+ * + katalog Supabase. Tanpa jarak/waktu tempuh karangan.
  */
 import Base from '../layouts/Base.astro';
 import KartuKota from '../components/KartuKota.astro';
 import {
   site, cities, cityInfo, projects, projectsForCity, katalogProduk,
 } from '../data/portfolio';
-import { daftarKartuKota, ringkasanJangkauan, PATH_JANGKAUAN } from '../logic/jangkauan';
-import { pathProduk, labelHarga } from '../logic/inovasi';
+import {
+  daftarKartuKota, ringkasanJangkauan, PATH_JANGKAUAN, POSISI_PETA,
+} from '../logic/jangkauan';
+import { pathProduk, labelHarga, labelHargaEn } from '../logic/inovasi';
 
 const ringkas = ringkasanJangkauan(cities, projects.length);
 const kartuKota = daftarKartuKota(cities, cityInfo, (slug) => projectsForCity(slug).length);
+const titikPeta = kartuKota
+  .map((k) => ({ ...k, pos: POSISI_PETA[k.slug] }))
+  .filter((k) => k.pos);
+const pusat = titikPeta.find((k) => k.slug === 'solo');
 
 const title = 'Jangkauan Layanan Mesin Kasir — Solo Raya & Kota Ekspansi | KASIRSOLO';
 const description =
@@ -49,15 +55,15 @@ const daftarKotaSchema = {
 };
 ---
 
-<Base title={title} description={description}>
+<Base title={title} description={description} titleEn="POS Machine Service Coverage — Solo Raya & Expansion Cities | KASIRSOLO" descriptionEn={`PT Mesin Kasir Solo service area: ${ringkas.kandang} Kandang cities with full on-site installation & training, ${ringkas.ekspansi} Ekspansi cities with shipping + remote support and scheduled installation. Pick your city, see recorded projects, and get a free WhatsApp consultation.`}>
   <script type="application/ld+json" set:html={JSON.stringify(breadcrumb)} />
   <script type="application/ld+json" set:html={JSON.stringify(daftarKotaSchema)} />
 
-  {/* ============ KEPALA + ANGKA ============ */}
+  {/* ============ HERO: JUDUL + ANGKA + PETA ============ */}
   <section class="block dense jangkauan-hero" aria-labelledby="jangkauan-title">
     <div class="container">
-      <div class="jangkauan-head">
-        <div>
+      <div class="jangkauan-hero-grid">
+        <div class="jangkauan-hero-copy">
           <span class="dense-kicker" data-i18n="jangkauan.kicker">Jangkauan Layanan</span>
           <h1 id="jangkauan-title" data-i18n="jangkauan.title">
             Dari Solo Raya, <span class="hl">kami layani kotamu.</span>
@@ -67,39 +73,140 @@ const daftarKotaSchema = {
             kami kirim paketnya, dampingi remote, dan jadwalkan on-site untuk proyek besar.
             Pilih kotamu di bawah — tiap kota punya halaman dan bukti proyeknya sendiri.
           </p>
+          <div class="stats-strip jangkauan-stats" aria-label="Ringkasan jangkauan" data-i18n-aria="jang.statsAria">
+            <div class="stats-cell">
+              <b>{ringkas.totalKota}</b>
+              <span data-i18n="jangkauan.statKota">kota dilayani</span>
+            </div>
+            <div class="stats-cell">
+              <b>{ringkas.kandang}</b>
+              <span data-i18n="jangkauan.statKandang">Kandang · on-site penuh</span>
+            </div>
+            <div class="stats-cell">
+              <b>{ringkas.ekspansi}</b>
+              <span data-i18n="jangkauan.statEkspansi">Ekspansi · kirim + remote</span>
+            </div>
+            <div class="stats-cell">
+              <b>{ringkas.totalProyek}</b>
+              <span data-i18n="jangkauan.statProyek">proyek tercatat</span>
+            </div>
+          </div>
+          <div class="jangkauan-head-cta">
+            <a href="#daftar-kota" class="btn btn-primary">
+              <span data-i18n="jangkauan.ctaKota">Pilih Kota</span><span class="shine"></span>
+            </a>
+            <a href={waKonsultasi} target="_blank" rel="noopener" class="btn btn-outline" data-i18n="jangkauan.ctaWa">
+              Tanya Founder
+            </a>
+          </div>
         </div>
-        <div class="jangkauan-head-cta">
-          <a href="#daftar-kota" class="btn btn-primary">
-            <span data-i18n="jangkauan.ctaKota">Pilih Kota</span><span class="shine"></span>
-          </a>
-          <a href={waKonsultasi} target="_blank" rel="noopener" class="btn btn-outline" data-i18n="jangkauan.ctaWa">
-            Tanya Founder
-          </a>
-        </div>
-      </div>
 
-      <div class="stats-strip jangkauan-stats" aria-label="Ringkasan jangkauan">
-        <div class="stats-cell">
-          <b>{ringkas.totalKota}</b>
-          <span data-i18n="jangkauan.statKota">kota dilayani</span>
-        </div>
-        <div class="stats-cell">
-          <b>{ringkas.kandang}</b>
-          <span data-i18n="jangkauan.statKandang">Kandang · on-site penuh</span>
-        </div>
-        <div class="stats-cell">
-          <b>{ringkas.ekspansi}</b>
-          <span data-i18n="jangkauan.statEkspansi">Ekspansi · kirim + remote</span>
-        </div>
-        <div class="stats-cell">
-          <b>{ringkas.totalProyek}</b>
-          <span data-i18n="jangkauan.statProyek">proyek tercatat</span>
-        </div>
+        <figure class="jangkauan-peta" aria-labelledby="peta-title">
+          <figcaption class="jangkauan-peta-head">
+            <span id="peta-title" data-i18n="jangkauan.petaTitle">Peta area layanan</span>
+            <span class="jangkauan-legenda">
+              <span class="legenda-dot kandang" aria-hidden="true"></span>
+              <span data-i18n="jangkauan.legendaKandang">Kandang · on-site</span>
+              <span class="legenda-dot ekspansi" aria-hidden="true"></span>
+              <span data-i18n="jangkauan.legendaEkspansi">Ekspansi · kirim</span>
+            </span>
+          </figcaption>
+          <div class="peta-canvas">
+          <svg viewBox="0 0 160 86" preserveAspectRatio="xMidYMid meet" role="group" aria-label="Peta skematis kota layanan, klik titik kota untuk membuka halamannya" data-i18n-aria="jang.petaAria">
+            <g class="peta-dekor" aria-hidden="true">
+              <path class="peta-jalan" d="M4 68 C34 58 52 50 68 44 C92 35 118 30 156 18" />
+              <path class="peta-jalan" d="M12 8 C30 28 48 38 68 44 C88 50 104 62 126 80" />
+              <path class="peta-jalan tipis" d="M4 30 C38 34 54 40 68 44 C96 52 124 54 156 58" />
+              <ellipse class="peta-cincin" cx="68" cy="44" rx="24" ry="15" />
+              <ellipse class="peta-cincin" cx="68" cy="44" rx="46" ry="27" />
+              <ellipse class="peta-cincin luar" cx="68" cy="44" rx="70" ry="38" />
+            </g>
+            {pusat && titikPeta.filter((k) => k.slug !== 'solo').map((k) => (
+              <line
+                x1={pusat.pos.x} y1={pusat.pos.y} x2={k.pos.x} y2={k.pos.y}
+                class={`peta-garis ${k.kandang ? 'kandang' : 'ekspansi'}`}
+                data-peta-garis data-slug={k.slug}
+              />
+            ))}
+            {titikPeta.map((k) => (
+              <a
+                href={k.path}
+                class={`peta-titik ${k.kandang ? 'kandang' : 'ekspansi'}${k.slug === 'solo' ? ' pusat' : ''}`}
+                data-peta-titik data-slug={k.slug} data-type={k.type}
+                aria-label={k.name}
+              >
+                <circle cx={k.pos.x} cy={k.pos.y} r={k.slug === 'solo' ? 4.6 : 3} />
+                {k.slug === 'solo' && <circle cx={k.pos.x} cy={k.pos.y} r="8.5" class="peta-ring denyut" />}
+                <text
+                  x={k.slug === 'karanganyar' ? k.pos.x + 5 : k.slug === 'sukoharjo' ? k.pos.x - 5 : k.pos.x}
+                  y={k.slug === 'karanganyar' || k.slug === 'sukoharjo' ? k.pos.y + 1.7 : k.slug === 'jogja' ? k.pos.y + 9.5 : k.pos.y - 6.4}
+                  text-anchor={k.slug === 'surabaya' || k.slug === 'sukoharjo' ? 'end' : k.slug === 'karanganyar' ? 'start' : 'middle'}
+                  class="peta-label"
+                >{k.name.replace(' (Surakarta)', '')}</text>
+              </a>
+            ))}
+          </svg>
+          </div>
+          <p class="jangkauan-peta-note" data-i18n="jangkauan.petaNote">
+            Skema posisi relatif dari Solo — klik titik kota untuk halaman lengkapnya.
+          </p>
+        </figure>
       </div>
     </div>
   </section>
 
-  {/* ============ DUA MODE LAYANAN ============ */}
+  {/* ============ TOOLBAR CARI + FILTER (MENEMPEL) ============ */}
+  <div class="jangkauan-toolbar" id="daftar-kota">
+    <div class="container jangkauan-toolbar-in">
+      <label class="kota-cari">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7" fill="none" stroke="currentColor" stroke-width="2.4"/><path d="m20 20-3.8-3.8" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>
+        <input
+          type="search" id="kotaCari" autocomplete="off"
+          placeholder="Cari kota… mis. Klaten"
+          data-i18n-ph="jangkauan.cariPh"
+          aria-label="Cari kota layanan"
+          data-i18n-aria="jangkauan.cariAria"
+        />
+        <button type="button" id="kotaCariHapus" class="kota-cari-hapus" hidden aria-label="Hapus pencarian" data-i18n-aria="jangkauan.cariHapus">×</button>
+      </label>
+      <div class="kota-filter" role="group" aria-label="Saring kota berdasarkan mode layanan" data-i18n-aria="jang.filterAria">
+        <button type="button" class="kota-filter-btn active" data-filter="semua" aria-pressed="true">
+          <span data-i18n="jangkauan.filterSemua">Semua</span> · {ringkas.totalKota}
+        </button>
+        <button type="button" class="kota-filter-btn" data-filter="Kandang" aria-pressed="false">
+          Kandang · {ringkas.kandang}
+        </button>
+        <button type="button" class="kota-filter-btn" data-filter="Ekspansi" aria-pressed="false">
+          Ekspansi · {ringkas.ekspansi}
+        </button>
+      </div>
+      <p class="kota-hasil" id="kotaHasil" role="status">
+        <b id="kotaHasilAngka">{ringkas.totalKota}</b>{' '}
+        <span data-i18n="jangkauan.hasilKota">kota tampil</span>
+      </p>
+    </div>
+  </div>
+
+  {/* ============ DAFTAR KOTA ============ */}
+  <section class="block dense jangkauan-daftar" aria-labelledby="daftar-kota-title">
+    <div class="container">
+      <h2 id="daftar-kota-title" class="sr-only" data-i18n="jangkauan.daftarTitle">Pilih kotamu.</h2>
+      <div class="kota-grid" id="kotaGrid">
+        {kartuKota.map((k) => <KartuKota kota={k} whatsapp={site.whatsapp} />)}
+      </div>
+      <p class="kota-kosong" id="kotaKosong" hidden>
+        <span data-i18n="jangkauan.kosong">Kota itu belum ada di daftar layanan terjadwal.</span>{' '}
+        <a href={waKonsultasi} target="_blank" rel="noopener" data-i18n="jangkauan.luarKotaCta">Tanya jalur kirim ke kotamu →</a>
+      </p>
+      <p class="kota-luar">
+        <span data-i18n="jangkauan.luarKota">Kotamu belum ada di daftar?</span>{' '}
+        <span data-i18n="jangkauan.luarKotaSub">Paket mesin tetap bisa dikirim ke seluruh Indonesia dengan instalasi terpandu.</span>{' '}
+        <a href={waKonsultasi} target="_blank" rel="noopener" data-i18n="jangkauan.luarKotaCta">Tanya jalur kirim ke kotamu →</a>
+      </p>
+    </div>
+  </section>
+
+  {/* ============ DUA MODE + ALUR RINGKAS ============ */}
   <section class="block dense" aria-labelledby="mode-title">
     <div class="container">
       <div class="home-head">
@@ -138,50 +245,7 @@ const daftarKotaSchema = {
           </div>
         </article>
       </div>
-    </div>
-  </section>
-
-  {/* ============ DAFTAR KOTA ============ */}
-  <section class="block dense" id="daftar-kota" aria-labelledby="daftar-kota-title">
-    <div class="container">
-      <div class="home-head">
-        <div>
-          <h2 id="daftar-kota-title" data-i18n="jangkauan.daftarTitle">Pilih kotamu.</h2>
-          <p data-i18n="jangkauan.daftarSub">Klik kota untuk halaman lengkapnya — proyek tercatat, area yang dilayani, dan paket yang siap dipasang.</p>
-        </div>
-        <div class="kota-filter" role="group" aria-label="Saring kota berdasarkan mode layanan">
-          <button type="button" class="kota-filter-btn active" data-filter="semua" aria-pressed="true">
-            <span data-i18n="jangkauan.filterSemua">Semua</span> · {ringkas.totalKota}
-          </button>
-          <button type="button" class="kota-filter-btn" data-filter="Kandang" aria-pressed="false">
-            Kandang · {ringkas.kandang}
-          </button>
-          <button type="button" class="kota-filter-btn" data-filter="Ekspansi" aria-pressed="false">
-            Ekspansi · {ringkas.ekspansi}
-          </button>
-        </div>
-      </div>
-      <div class="kota-grid" id="kotaGrid">
-        {kartuKota.map((k) => <KartuKota kota={k} whatsapp={site.whatsapp} />)}
-      </div>
-      <p class="kota-luar">
-        <span data-i18n="jangkauan.luarKota">Kotamu belum ada di daftar?</span>{' '}
-        <span data-i18n="jangkauan.luarKotaSub">Paket mesin tetap bisa dikirim ke seluruh Indonesia dengan instalasi terpandu.</span>{' '}
-        <a href={waKonsultasi} target="_blank" rel="noopener" data-i18n="jangkauan.luarKotaCta">Tanya jalur kirim ke kotamu →</a>
-      </p>
-    </div>
-  </section>
-
-  {/* ============ ALUR ============ */}
-  <section class="block dense" aria-labelledby="alur-title">
-    <div class="container">
-      <div class="home-head">
-        <div>
-          <h2 id="alur-title" data-i18n="jangkauan.alurTitle">Dari tanya sampai kasir jalan.</h2>
-          <p data-i18n="jangkauan.alurSub">Sama di semua kota — yang menyesuaikan hanya cara pasangnya.</p>
-        </div>
-      </div>
-      <ol class="home-steps">
+      <ol class="home-steps jangkauan-alur" aria-label="Alur layanan" data-i18n-aria="jang.alurAria">
         <li>
           <span class="step-num" aria-hidden="true">1</span>
           <h3 data-i18n="jangkauan.alur1Title">Tanya dulu</h3>
@@ -215,9 +279,9 @@ const daftarKotaSchema = {
         <div class="grid grid-3">
           {katalogProduk.map((produk) => (
             <article class="card dense-card">
-              <span class="type">{labelHarga(produk) ?? produk.name}</span>
-              <h3>{produk.name}</h3>
-              <p>{produk.tagline}</p>
+              <span class="type" data-art-en={labelHargaEn(produk) ?? produk.en?.name ?? undefined}>{labelHarga(produk) ?? produk.name}</span>
+              <h3 data-art-en={produk.en?.name || undefined}>{produk.name}</h3>
+              <p data-art-en={produk.en?.tagline || undefined}>{produk.tagline}</p>
               <p class="kota-card-links">
                 <a class="kota-link" href={pathProduk(produk)}>
                   <span data-i18n="kota.lihatDetail">Lihat detail</span> →
@@ -232,7 +296,7 @@ const daftarKotaSchema = {
           ))}
         </div>
         <div class="cities jangkauan-apps">
-          <a class="city ekspansi" href="https://mitra.kasirsolo.com/" target="_blank" rel="noopener">Jadi Mitra ↗</a>
+          <a class="city ekspansi" href="https://mitra.kasirsolo.com/" target="_blank" rel="noopener" data-i18n="nav.jadiMitraArrow">Jadi Mitra ↗</a>
           <a class="city ekspansi" href="https://mitra.kasirsolo.com/akun" target="_blank" rel="noopener">Akun Kasol ↗</a>
           <a class="city ekspansi" href="/portfolio">Portfolio</a>
         </div>
@@ -261,21 +325,59 @@ const daftarKotaSchema = {
   </section>
 
   <script>
-    // Saring kartu kota per mode layanan (kontrol custom, tanpa select native).
+    // Cari + saring kartu kota dan titik peta (kontrol custom semua).
     const tombol = document.querySelectorAll<HTMLButtonElement>('.kota-filter-btn');
     const kartu = document.querySelectorAll<HTMLElement>('[data-kota-card]');
+    const titik = document.querySelectorAll<SVGAElement>('[data-peta-titik]');
+    const garis = document.querySelectorAll<SVGLineElement>('[data-peta-garis]');
+    const cari = document.getElementById('kotaCari') as HTMLInputElement | null;
+    const hapus = document.getElementById('kotaCariHapus') as HTMLButtonElement | null;
+    const kosong = document.getElementById('kotaKosong');
+    const hasilAngka = document.getElementById('kotaHasilAngka');
+    let filter = 'semua';
+
+    const terapkan = () => {
+      const q = (cari?.value ?? '').trim().toLowerCase();
+      let tampil = 0;
+      const slugTampil = new Set<string>();
+      kartu.forEach((k) => {
+        const cocokMode = filter === 'semua' || k.dataset.type === filter;
+        const cocokCari = !q || (k.dataset.nama ?? '').includes(q);
+        k.hidden = !(cocokMode && cocokCari);
+        if (!k.hidden) {
+          tampil += 1;
+          if (k.dataset.slug) slugTampil.add(k.dataset.slug);
+        }
+      });
+      titik.forEach((t) => {
+        t.classList.toggle('redup', !slugTampil.has(t.dataset.slug ?? ''));
+      });
+      garis.forEach((g) => {
+        g.classList.toggle('redup', !slugTampil.has(g.dataset.slug ?? ''));
+      });
+      if (kosong) kosong.hidden = tampil > 0;
+      if (hasilAngka) hasilAngka.textContent = String(tampil);
+      if (hapus) hapus.hidden = !q;
+    };
+
     tombol.forEach((btn) => {
       btn.addEventListener('click', () => {
-        const filter = btn.dataset.filter;
+        filter = btn.dataset.filter ?? 'semua';
         tombol.forEach((b) => {
           const aktif = b === btn;
           b.classList.toggle('active', aktif);
           b.setAttribute('aria-pressed', String(aktif));
         });
-        kartu.forEach((k) => {
-          k.hidden = filter !== 'semua' && k.dataset.type !== filter;
-        });
+        terapkan();
       });
+    });
+    cari?.addEventListener('input', terapkan);
+    hapus?.addEventListener('click', () => {
+      if (cari) {
+        cari.value = '';
+        cari.focus();
+      }
+      terapkan();
     });
   </script>
 </Base>

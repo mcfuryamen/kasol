@@ -1640,7 +1640,7 @@ textarea{resize:none}
 .model-picker-sheet .sheet-body{display:flex;flex-direction:column;gap:10px}
 .model-picker-status{margin:0;font-size:13px;color:var(--muted)}
 .model-picker-status.error{color:var(--red)}
-.model-list{border:1px solid var(--line);border-radius:13px;background:var(--surface2);overflow:hidden}
+.model-list{border:1px solid var(--line);border-radius:13px;background:var(--surface2);overflow:hidden;flex:0 0 auto}
 .model-row{display:flex;align-items:center;gap:8px;padding:8px 11px}
 .model-row+.model-row{border-top:1px solid var(--line)}
 .model-row.on{background:var(--accent-soft)}
@@ -1928,3 +1928,21 @@ input:-webkit-autofill,input:-webkit-autofill:hover,input:-webkit-autofill:focus
 /* Kursor teks dan aksen kontrol sisa ikut tema. */
 input,textarea{caret-color:var(--accent)}
 :root{accent-color:var(--accent)}
+
+/* Panel Mesin Artikel di Konten Web: dua kolom rapi, bukan
+   tumpukan vertikal penuh; bagian lebar tetap satu baris penuh. */
+.mesin-form{display:grid;grid-template-columns:1fr 1fr;gap:12px;align-items:start}
+.mesin-form>.crud-field.wide,.mesin-form>.mesin-wide{grid-column:1/-1}
+@media(max-width:760px){.mesin-form{grid-template-columns:1fr}}
+.mesin-form>.crud-field{grid-column:auto}
+.mesin-form>.crud-field.wide{grid-column:1/-1}
+.mesin-section-title{grid-column:1/-1;margin:14px 0 0;font-size:13px;font-weight:800;
+  letter-spacing:.04em;text-transform:uppercase;color:var(--accent-text);
+  border-bottom:1px solid var(--line);padding-bottom:7px}
+.mesin-section-title:first-child{margin-top:0}
+.mesin-grid{display:grid;grid-template-columns:1fr 1fr;gap:14px;align-items:start;margin-top:14px}
+.mesin-grid:first-of-type{margin-top:0}
+.mesin-box{border:1px solid var(--line);border-radius:16px;background:var(--surface2);
+  padding:16px;display:flex;flex-direction:column;gap:12px;min-width:0}
+.mesin-box .mesin-section-title{margin-top:0}
+@media(max-width:900px){.mesin-grid{grid-template-columns:1fr}}

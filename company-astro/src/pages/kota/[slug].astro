@@ -1,9 +1,20 @@
 ---
+/**
+ * /kota/[slug] — detail area jangkauan, padat & cakep.
+ * Bahasa visual sama dengan rombak /jangkauan: hero dua kolom +
+ * peta skematis mini, kartu padat hover terangkat, strip fakta data.
+ * Data asli saja: cities + cityInfo (+EN) + proyek kota + katalog
+ * produk/hardware + artikel terbaru dari Supabase. Kecamatan/jenis
+ * usaha/FAQ hanya tampil bila datanya ada. Tanpa jarak karangan.
+ */
 import Base from '../../layouts/Base.astro';
-import { site, cities, projects, projectsForCity, cityInfo, katalogProduk, hardware, artikel, formatRupiah } from '../../data/portfolio';
-import { kotaTetangga } from '../../logic/jangkauan';
-import { pathProduk, labelHarga } from '../../logic/inovasi';
-import { pathArtikel } from '../../logic/artikel';
+import KartuArtikel from '../../components/KartuArtikel.astro';
+import {
+  site, cities, projectsForCity, cityInfo, katalogProduk, hardware,
+  artikel, formatRupiah,
+} from '../../data/portfolio';
+import { kotaTetangga, POSISI_PETA, PATH_JANGKAUAN } from '../../logic/jangkauan';
+import { pathProduk, labelHarga, labelHargaEn } from '../../logic/inovasi';
 import { PATH_COMPANY_PROFILE } from '../../logic/layanan-webapp';
 import { PATH_OPTIMASI_SEO } from '../../logic/layanan-jasa-digital';
 
@@ -12,18 +23,28 @@ export function getStaticPaths() {
 }
 
 const { city } = Astro.props;
-const info = cityInfo[city.slug] ?? { intro: '', landmark: '', districts: [], businessTypes: [], faq: [], indexable: true };
+const info = cityInfo[city.slug] ?? {
+  intro: '', landmark: '',
+  en: { intro: '', landmark: '', districts: [], businessTypes: [], faq: [] },
+  districts: [], businessTypes: [], faq: [], indexable: true,
+};
 const local = projectsForCity(city.slug);
-// Anti tipis: kota tanpa proyek lokal tidak memajang kartu proyek
-// kota lain yang sama di semua halaman — tampil jujur apa adanya.
-const shown = local;
 const isKandang = city.type === 'Kandang';
 const isSolo = city.slug === 'solo';
 // Lima kecamatan Kota Solo (Surakarta) — area on-site penuh halaman Solo.
 const kecamatanSolo = ['Laweyan', 'Serengan', 'Pasar Kliwon', 'Jebres', 'Banjarsari'];
 const districts = info.districts.length > 0 ? info.districts : isSolo ? kecamatanSolo : [];
 const tetangga = kotaTetangga(cities, city.slug);
+const kotaLain = cities.filter((c) => c.slug !== city.slug);
 const artikelTerbaru = artikel.slice(0, 3);
+const hwMulai = hardware.length > 0 ? Math.min(...hardware.map((h) => h.price)) : null;
+
+// Peta mini: semua titik kota, kota ini + Solo disorot.
+const titikPeta = cities
+  .map((c) => ({ ...c, pos: POSISI_PETA[c.slug] }))
+  .filter((c) => c.pos);
+const pusat = titikPeta.find((c) => c.slug === 'solo');
+const titikIni = titikPeta.find((c) => c.slug === city.slug);
 
 const title = `Jual Mesin Kasir di ${city.name} — Gratis Instalasi & Training | KASIRSOLO`;
 const description = isKandang
@@ -37,22 +58,23 @@ const breadcrumb = {
   '@type': 'BreadcrumbList',
   itemListElement: [
     { '@type': 'ListItem', position: 1, name: 'Beranda', item: `${Astro.site}` },
-    { '@type': 'ListItem', position: 2, name: 'Area Layanan', item: new URL('/jangkauan', Astro.site).toString() },
+    { '@type': 'ListItem', position: 2, name: 'Jangkauan', item: new URL(PATH_JANGKAUAN, Astro.site).toString() },
     { '@type': 'ListItem', position: 3, name: city.name, item: new URL(`/kota/${city.slug}`, Astro.site).toString() },
   ],
 };
+const serviceSchema = {
+  '@context': 'https://schema.org',
+  '@type': 'Service',
+  name: `Mesin Kasir & Aplikasi Kasir di ${city.name}`,
+  description,
+  provider: { '@type': 'Store', name: site.legalName, url: `${Astro.site}` },
+  areaServed: { '@type': 'City', name: city.name },
+  url: new URL(`/kota/${city.slug}`, Astro.site).toString(),
+};
 ---
-<Base title={title} description={description} noindex={!info.indexable}>
+<Base title={title} description={description} noindex={!info.indexable} titleEn={`POS Machines for Sale in ${city.name} — Free Installation & Training | KASIRSOLO`} descriptionEn={isKandang ? `Android & Windows POS machine distributor in ${city.name}. Ready-to-use packages + offline-first POS software, free installation and training by our own team.` : `POS machine packages shipped to ${city.name} + priority remote support and scheduled installation. Offline-first POS software with a service warranty.`}>
   <script type="application/ld+json" set:html={JSON.stringify(breadcrumb)} />
-  <script type="application/ld+json" set:html={JSON.stringify({
-    '@context': 'https://schema.org',
-    '@type': 'Service',
-    name: `Mesin Kasir & Aplikasi Kasir di ${city.name}`,
-    description,
-    provider: { '@type': 'Store', name: site.legalName, url: `${Astro.site}` },
-    areaServed: { '@type': 'City', name: city.name },
-    url: new URL(`/kota/${city.slug}`, Astro.site).toString(),
-  })} />
+  <script type="application/ld+json" set:html={JSON.stringify(serviceSchema)} />
   {info.faq.length > 0 && (
     <script type="application/ld+json" set:html={JSON.stringify({
       '@context': 'https://schema.org',
@@ -65,120 +87,241 @@ const breadcrumb = {
     })} />
   )}
 
-  <section class="hero hero-compact">
-    <div class="hero-bg">
-      <div class="orb-1"></div>
-      <div class="grid-lines"></div>
-    </div>
-    <div class="hero-inner">
-      <span class="hero-badge anim-fade">{isKandang ? <span data-i18n="kota.badgeKandang">Area Kandang — On-Site Penuh</span> : <span data-i18n="kota.badgeEkspansi">Area Ekspansi — Kirim & Remote</span>}</span>
-      <h1 class="anim-fade anim-d1"><span data-i18n="kota.heroTitle">Mesin Kasir di<br /></span><span class="accent">{city.name}.</span></h1>
-      <p class="hero-sub anim-fade anim-d2">{info.intro}</p>
-      <div class="hero-cta anim-fade anim-d3">
-        <a href={`https://wa.me/${site.whatsapp}?text=${waText}`} target="_blank" rel="noopener" class="btn btn-primary btn-hero"><span data-i18n="kota.ctaKonsultasi">Konsultasi Gratis</span><span class="shine"></span></a>
-        <a href="/hardware" class="btn btn-outline btn-hero" data-i18n="kota.ctaPaket">Lihat Paket & Harga</a>
+  {/* ============ HERO: BREADCRUMB + FAKTA + PETA MINI ============ */}
+  <section class="block dense jangkauan-hero kota-hero" aria-labelledby="kota-title">
+    <div class="container">
+      <nav class="kota-crumb" aria-label="Breadcrumb">
+        <a href="/" data-i18n="kota.crumbHome">Beranda</a>
+        <span aria-hidden="true">›</span>
+        <a href={PATH_JANGKAUAN} data-i18n="nav.jangkauan">Jangkauan</a>
+        <span aria-hidden="true">›</span>
+        <em aria-current="page">{city.name}</em>
+      </nav>
+      <div class="jangkauan-hero-grid kota-hero-grid">
+        <div class="jangkauan-hero-copy">
+          <span class={`kota-mode-badge ${isKandang ? 'kandang' : 'ekspansi'}`}>
+            {isKandang
+              ? <span data-i18n="kota.badgeKandang">Area Kandang — On-Site Penuh</span>
+              : <span data-i18n="kota.badgeEkspansi">Area Ekspansi — Kirim &amp; Remote</span>}
+          </span>
+          <h1 id="kota-title"><span data-i18n="kota.heroTitle">Mesin Kasir di<br /></span><span class="hl">{city.name}.</span></h1>
+          {info.intro && <p data-art-en={info.en.intro || undefined}>{info.intro}</p>}
+          <div class="stats-strip kota-fakta" aria-label="Fakta layanan kota ini" data-i18n-aria="kota.faktaAria">
+            <div class="stats-cell">
+              <b>{city.type}</b>
+              <span>{isKandang
+                ? <span data-i18n="kota.faktaModeKandang">on-site penuh</span>
+                : <span data-i18n="kota.faktaModeEkspansi">kirim + remote</span>}</span>
+            </div>
+            <div class="stats-cell">
+              <b>{local.length}</b>
+              <span data-i18n="kota.faktaProyek">proyek tercatat di kota ini</span>
+            </div>
+            {info.landmark && (
+              <div class="stats-cell kota-fakta-landmark">
+                <b data-i18n="kota.faktaLandmark">Landmark</b>
+                <span data-art-en={info.en.landmark || undefined}>{info.landmark}</span>
+              </div>
+            )}
+          </div>
+          <div class="jangkauan-head-cta">
+            <a href={`https://wa.me/${site.whatsapp}?text=${waText}`} target="_blank" rel="noopener" class="btn btn-primary">
+              <span data-art-en={`Chat from ${city.name}`}>Chat dari {city.name}</span><span class="shine"></span>
+            </a>
+            <a href="/hardware" class="btn btn-outline" data-i18n="kota.ctaPaket">Lihat Paket &amp; Harga</a>
+          </div>
+        </div>
+
+        <figure class="jangkauan-peta kota-peta" aria-labelledby="kota-peta-title">
+          <figcaption class="jangkauan-peta-head">
+            <span id="kota-peta-title"><span data-i18n="kota.petaTitle">Posisi</span> {city.name}</span>
+            <span class="jangkauan-legenda">
+              <span class="legenda-dot kandang" aria-hidden="true"></span>
+              <span data-i18n="jangkauan.legendaKandang">Kandang · on-site</span>
+              <span class="legenda-dot ekspansi" aria-hidden="true"></span>
+              <span data-i18n="jangkauan.legendaEkspansi">Ekspansi · kirim</span>
+            </span>
+          </figcaption>
+          <div class="peta-canvas">
+          <svg viewBox="0 0 160 86" preserveAspectRatio="xMidYMid meet" role="group" aria-label="Peta skematis kota layanan, klik titik kota untuk membuka halamannya" data-i18n-aria="jang.petaAria">
+            <g class="peta-dekor" aria-hidden="true">
+              <path class="peta-jalan" d="M4 68 C34 58 52 50 68 44 C92 35 118 30 156 18" />
+              <path class="peta-jalan" d="M12 8 C30 28 48 38 68 44 C88 50 104 62 126 80" />
+              <path class="peta-jalan tipis" d="M4 30 C38 34 54 40 68 44 C96 52 124 54 156 58" />
+              <ellipse class="peta-cincin" cx="68" cy="44" rx="24" ry="15" />
+              <ellipse class="peta-cincin" cx="68" cy="44" rx="46" ry="27" />
+              <ellipse class="peta-cincin luar" cx="68" cy="44" rx="70" ry="38" />
+            </g>
+            {pusat && titikIni && !isSolo && (
+              <line
+                x1={pusat.pos.x} y1={pusat.pos.y} x2={titikIni.pos.x} y2={titikIni.pos.y}
+                class={`peta-garis kota-peta-garis ${isKandang ? 'kandang' : 'ekspansi'}`}
+              />
+            )}
+            {titikPeta.map((k) => (
+              <a
+                href={`/kota/${k.slug}`}
+                class={`peta-titik ${k.type === 'Kandang' ? 'kandang' : 'ekspansi'}${k.slug === 'solo' ? ' pusat' : ''}${k.slug === city.slug ? ' ini' : ' redup-lembut'}`}
+                aria-label={k.name}
+                aria-current={k.slug === city.slug ? 'page' : undefined}
+              >
+                <circle cx={k.pos.x} cy={k.pos.y} r={k.slug === city.slug ? 5 : k.slug === 'solo' ? 4.4 : 2.9} />
+                {(k.slug === city.slug || k.slug === 'solo') && (
+                  <circle cx={k.pos.x} cy={k.pos.y} r="8.5" class="peta-ring denyut" />
+                )}
+                <text
+                  x={k.slug === 'karanganyar' ? k.pos.x + 5 : k.slug === 'sukoharjo' ? k.pos.x - 5 : k.pos.x}
+                  y={k.slug === 'karanganyar' || k.slug === 'sukoharjo' ? k.pos.y + 1.7 : k.slug === 'jogja' ? k.pos.y + 9.5 : k.pos.y - 6.6}
+                  text-anchor={k.slug === 'surabaya' || k.slug === 'sukoharjo' ? 'end' : k.slug === 'karanganyar' ? 'start' : 'middle'}
+                  class="peta-label"
+                >{k.name.replace(' (Surakarta)', '')}</text>
+              </a>
+            ))}
+          </svg>
+          </div>
+          {tetangga.length > 0 && (
+            <div class="cities dense-cities kota-tetangga">
+              <span class="kota-tetangga-label" data-i18n="kota.tetangga">Kota tetangga</span>
+              {tetangga.map((t) => (
+                <a class={`city ${t.type.toLowerCase()}`} href={`/kota/${t.slug}`}>{t.name}</a>
+              ))}
+            </div>
+          )}
+        </figure>
       </div>
     </div>
   </section>
 
-  <section class="block" id="layanan-kota">
+  {/* ============ YANG DIDAPAT + AREA/FAKTA ============ */}
+  <section class="block dense" id="layanan-kota" aria-labelledby="layanan-kota-title">
     <div class="container">
-      <div class="city-promise">
-        <div class="promise-card">
+      <div class="home-head">
+        <div>
+          <h2 id="layanan-kota-title"><span data-i18n="kota.yangDidapatDi">Yang Kamu Dapat di</span> <span class="hl">{city.name}.</span></h2>
+          <p>{isKandang
+            ? <span data-i18n="kota.catatanKandang">Tim kami berbasis di Kartasura — respons on-site area ini paling cepat.</span>
+            : <span data-i18n="kota.catatanEkspansi">Instalasi on-site terjadwal per kloter untuk proyek di atas Rp 5 juta; di bawah itu full remote terpandu.</span>}</p>
+        </div>
+        <a class="dense-more" href={PATH_JANGKAUAN}><span data-i18n="nav.semuaJangkauan">Semua Jangkauan</span> →</a>
+      </div>
+      <div class="kota-dapat-grid">
+        <article class={`card dense-card mode-card ${isKandang ? 'kandang' : 'ekspansi'}`}>
           <span class="type" data-i18n="kota.yangDidapat">Yang Lo Dapat</span>
           <ul class="promise-list">
-            <li>{isKandang ? <span data-i18n="kota.janjiKandang1">Paket mesin kasir dipasang & diuji langsung di lokasi lo</span> : <span data-i18n="kota.janjiEkspansi1">Paket mesin kasir dikirim tersegel + panduan instalasi video terpandu</span>}</li>
+            <li>{isKandang ? <span data-i18n="kota.janjiKandang1">Paket mesin kasir dipasang &amp; diuji langsung di lokasi lo</span> : <span data-i18n="kota.janjiEkspansi1">Paket mesin kasir dikirim tersegel + panduan instalasi video terpandu</span>}</li>
             <li>{isKandang ? <span data-i18n="kota.janjiKandang2">Training tim kasir sampai mandiri (on-site, gratis)</span> : <span data-i18n="kota.janjiEkspansi2">Training tim kasir sampai mandiri (via video call, gratis)</span>}</li>
             <li>{isKandang ? <span data-i18n="kota.janjiKandang3">Software kasir sudah terisi contoh produk lo</span> : <span data-i18n="kota.janjiEkspansi3">Software kasir offline-first, jalan di HP / tablet lo</span>}</li>
             <li data-i18n="kota.janjiSupport">Support teknis 24/7 via WhatsApp founder</li>
           </ul>
-        </div>
-        <div class="promise-card">
-          <span class="type"><span data-i18n="kota.jangkauanDi">Jangkauan di</span> {city.name}</span>
-          <p class="promise-landmark">{info.landmark}</p>
-          <p class="promise-note">{isKandang
-            ? <span data-i18n="kota.catatanKandang">Tim kami berbasis di Kartasura — respons on-site area ini paling cepat.</span>
-            : <span data-i18n="kota.catatanEkspansi">Instalasi on-site terjadwal per kloter untuk proyek di atas Rp 5 juta; di bawah itu full remote terpandu.</span>}</p>
-          <a href="/jangkauan" class="proj-more" data-i18n="kota.semuaArea">Semua area layanan →</a>
-        </div>
+        </article>
+        {(districts.length > 0 || info.businessTypes.length > 0) && (
+          <article class="card dense-card kota-area-card">
+            {districts.length > 0 && (
+              <>
+                <span class="type"><span data-i18n="kota.areaKicker">Jangkauan</span> — {city.name}</span>
+                <h3>{isSolo
+                  ? <span data-i18n="kota.soloTitle">Lima kecamatan Solo, <span class="hl">kami layani on-site.</span></span>
+                  : <><span data-i18n="kota.areaTitle">Area yang Kami Layani di</span> {city.name}.</>}</h3>
+                <div class="cities dense-cities">
+                  {districts.map((k, i) => (
+                    <span class="city kandang" data-art-en={info.en.districts[i] || undefined}>{k}</span>
+                  ))}
+                </div>
+              </>
+            )}
+            {info.businessTypes.length > 0 && (
+              <>
+                <span class="type kota-usaha-type" data-i18n="kota.usahaKicker">Jenis Usaha</span>
+                <h3><span data-i18n="kota.usahaTitle">Usaha yang Kami Layani di</span> {city.name}.</h3>
+                <div class="cities dense-cities">
+                  {info.businessTypes.map((u, i) => (
+                    <span class="city ekspansi" data-art-en={info.en.businessTypes[i] || undefined}>{u}</span>
+                  ))}
+                </div>
+              </>
+            )}
+          </article>
+        )}
       </div>
+      <ol class="home-steps jangkauan-alur" aria-label="Alur layanan" data-i18n-aria="jang.alurAria">
+        <li>
+          <span class="step-num" aria-hidden="true">1</span>
+          <h3 data-i18n="jangkauan.alur1Title">Tanya dulu</h3>
+          <p data-i18n="jangkauan.alur1Sub">Ceritakan jenis usaha dan kotamu lewat WhatsApp. Konsultasi gratis, dijawab founder langsung.</p>
+        </li>
+        <li>
+          <span class="step-num" aria-hidden="true">2</span>
+          <h3 data-i18n="jangkauan.alur2Title">Pilih yang pas</h3>
+          <p data-i18n="jangkauan.alur2Sub">Aplikasi saja, paket mesin siap pakai, atau gabungan. Harga mengikuti katalog resmi, dibahas terbuka.</p>
+        </li>
+        <li>
+          <span class="step-num" aria-hidden="true">3</span>
+          <h3 data-i18n="jangkauan.alur3Title">Pasang &amp; training</h3>
+          <p>{isKandang
+            ? <span data-i18n="kota.alur3Kandang">Tim datang ke lokasimu, pasang dan training sampai tim kasirmu mandiri.</span>
+            : <span data-i18n="kota.alur3Ekspansi">Paket dikirim dan dipasang terpandu sampai tim kasirmu mandiri.</span>}</p>
+        </li>
+      </ol>
     </div>
   </section>
 
-  {districts.length > 0 && (
-    <section class="block" id="area-kota">
-      <div class="container">
-        <div class="section-head">
-          <span class="kicker-pill"><span data-i18n="kota.areaKicker">Jangkauan</span> — {city.name}</span>
-          {isSolo
-            ? <h2 data-i18n="kota.soloTitle">Lima kecamatan Solo, <span class="hl">kami layani on-site.</span></h2>
-            : <h2><span data-i18n="kota.areaTitle">Area yang Kami Layani di</span> <span class="hl">{city.name}.</span></h2>}
-          {isSolo && <p class="sub" data-i18n="kota.soloSub">Pasang, training, dan support langsung di lokasi usahamu — tanpa menunggu jadwal kunjungan.</p>}
-        </div>
-        <div class="cities">
-          {districts.map((k) => <span class="city kandang">{k}</span>)}
-        </div>
-      </div>
-    </section>
-  )}
-
-  <section class="block tint" id="proyek-kota">
+  {/* ============ PROYEK LOKAL ============ */}
+  <section class="block dense" id="proyek-kota" aria-labelledby="proyek-kota-title">
     <div class="container">
-      <div class="section-head">
-        <span class="kicker-pill">{local.length > 0 ? <>{local.length} <span data-i18n="kota.proyekSelesai">Proyek Selesai</span></> : <span data-i18n="kota.slotDibuka">Slot Dibuka</span>}</span>
-        {local.length > 0
-          ? <h2><span data-i18n="kota.sudahBerjalan">Sudah Berjalan di</span> <span class="hl">{city.name}.</span></h2>
-          : <h2><span data-i18n="kota.jadiPertama">Jadi yang Pertama di</span> <span class="hl">{city.name}.</span></h2>}
-        {local.length === 0 && <p class="sub">Belum ada proyek tercatat di {city.name}. Dokumentasi proyek kami di kota lain bisa dilihat di <a href="/portfolio">Portofolio</a> — slot layanan {city.name} bulan ini masih dibuka.</p>}
+      <div class="home-head">
+        <div>
+          <h2 id="proyek-kota-title">
+            {local.length > 0
+              ? <><span data-i18n="kota.sudahBerjalan">Sudah Berjalan di</span> <span class="hl">{city.name}.</span></>
+              : <><span data-i18n="kota.jadiPertama">Jadi yang Pertama di</span> <span class="hl">{city.name}.</span></>}
+          </h2>
+          <p>{local.length > 0
+            ? <>{local.length} <span data-i18n="kota.proyekTercatatSub">proyek tercatat di kota ini — klik kartunya untuk detailnya.</span></>
+            : <span data-art-en={`No recorded projects in ${city.name} yet. Documentation of our projects in other cities is in the Portfolio — service slots for ${city.name} are still open.`}>Belum ada proyek tercatat di {city.name}. Dokumentasi proyek kami di kota lain bisa dilihat di Portofolio — slot layanan {city.name} masih dibuka.</span>}</p>
+        </div>
+        <a class="dense-more" href="/portfolio">Portfolio →</a>
       </div>
-      <div class="grid grid-3 proj-grid">
-        {shown.map((p) => (
-          <a class="card proj-card" href={`/portfolio/${p.slug}`}>
-            <div class="proj-thumb"><img src={p.image} alt={p.title} loading="lazy" width="800" height="450" /></div>
-            <span class="type">{p.tag} — {p.city}</span>
-            <h3>{p.title}</h3>
-            <span class="proj-more" data-i18n="kota.lihatDetailArrow">Lihat Detail →</span>
+      {local.length > 0 ? (
+        <div class="kota-proyek-grid">
+          {local.map((p) => (
+            <a class="kota-proyek-card" href={`/portfolio/${p.slug}`}>
+              <span class="kota-proyek-thumb">
+                <img src={p.image} alt={p.title} data-art-en-alt={p.en?.title || undefined} loading="lazy" decoding="async" width="800" height="450" />
+              </span>
+              <span class="kota-proyek-body">
+                <span class="type" data-art-en={p.en ? `${p.en.tag || p.tag} — ${p.en.city || p.city}` : undefined}>{p.tag} — {p.city}</span>
+                <h3 data-art-en={p.en?.title || undefined}>{p.title}</h3>
+                <span class="kota-link" data-i18n="kota.lihatDetailArrow">Lihat Detail →</span>
+              </span>
+            </a>
+          ))}
+        </div>
+      ) : (
+        <div class="home-empty kota-kosong-proyek">
+          <h3><span data-i18n="kota.slotDibuka">Slot Dibuka</span> — {city.name}</h3>
+          <p data-i18n="kota.kosongSub">Usahamu bisa jadi proyek tercatat pertama di kota ini. Paket, training, dan support-nya sama seperti kota lain.</p>
+          <a class="etalase-link" href={`https://wa.me/${site.whatsapp}?text=${waText}`} target="_blank" rel="noopener">
+            <span data-art-en={`Claim the first slot in ${city.name}`}>Ambil slot pertama di {city.name}</span> →
           </a>
-        ))}
-      </div>
+        </div>
+      )}
     </div>
   </section>
 
-  {info.businessTypes.length > 0 && (
-    <section class="block" id="usaha-kota">
-      <div class="container">
-        <div class="section-head">
-          <span class="kicker-pill" data-i18n="kota.usahaKicker">Jenis Usaha</span>
-          <h2><span data-i18n="kota.usahaTitle">Usaha yang Kami Layani di</span> <span class="hl">{city.name}.</span></h2>
-        </div>
-        <div class="cities">
-          {info.businessTypes.map((u) => <span class="city ekspansi">{u}</span>)}
-        </div>
-      </div>
-    </section>
-  )}
-
-  <script type="application/ld+json" set:html={JSON.stringify({
-    '@context': 'https://schema.org',
-    '@type': 'Service',
-    name: `Mesin Kasir & Aplikasi Kasir di ${city.name}`,
-    description,
-    provider: { '@type': 'Store', name: site.legalName, url: `${Astro.site}` },
-    areaServed: { '@type': 'City', name: city.name },
-    url: new URL(`/kota/${city.slug}`, Astro.site).toString(),
-  })} />
+  {/* ============ FAQ (hanya bila data ada) ============ */}
   {info.faq.length > 0 && (
-    <section class="block tint" id="faq-kota">
+    <section class="block dense" id="faq-kota" aria-labelledby="faq-kota-title">
       <div class="container">
-        <div class="section-head">
-          <span class="kicker-pill" data-i18n="kota.faqKicker">Tanya Jawab</span>
-          <h2><span data-i18n="kota.faqTitle">Sering Ditanyakan dari</span> <span class="hl">{city.name}.</span></h2>
+        <div class="home-head">
+          <div>
+            <h2 id="faq-kota-title"><span data-i18n="kota.faqTitle">Sering Ditanyakan dari</span> <span class="hl">{city.name}.</span></h2>
+          </div>
         </div>
-        <div class="grid grid-3 proj-grid">
-          {info.faq.map((f) => (
-            <article class="card proj-card">
-              <h3>{f.q}</h3>
-              <p>{f.a}</p>
+        <div class="grid grid-3">
+          {info.faq.map((f, i) => (
+            <article class="card dense-card">
+              <h3 data-art-en={info.en.faq[i]?.q || undefined}>{f.q}</h3>
+              <p data-art-en={info.en.faq[i]?.a || undefined}>{f.a}</p>
             </article>
           ))}
         </div>
@@ -186,71 +329,105 @@ const breadcrumb = {
     </section>
   )}
 
-  <section class="block" id="paket-kota">
-    <div class="container">
-      <div class="section-head">
-        <span class="kicker-pill" data-i18n="kota.paketKicker">Paket &amp; Aplikasi</span>
-        <h2><span data-i18n="kota.paketTitle">Siap Dipasang di</span> <span class="hl">{city.name}.</span></h2>
-        <p class="sub" data-i18n="kota.paketSub">Harga mengikuti katalog resmi yang sama di semua kota — tidak ada harga khusus yang disembunyikan.</p>
+  {/* ============ KATALOG LINTAS APP + HARDWARE ============ */}
+  {katalogProduk.length > 0 && (
+    <section class="block dense" id="paket-kota" aria-labelledby="paket-kota-title">
+      <div class="container">
+        <div class="home-head">
+          <div>
+            <h2 id="paket-kota-title"><span data-i18n="kota.paketTitle">Siap Dipasang di</span> <span class="hl">{city.name}.</span></h2>
+            <p data-i18n="kota.paketSub">Harga mengikuti katalog resmi yang sama di semua kota — tidak ada harga khusus yang disembunyikan.</p>
+          </div>
+          <a class="dense-more" href="/hardware"><span data-i18n="nav.semuaMesinKasir">Semua Mesin Kasir</span> →</a>
+        </div>
+        <div class="grid grid-3">
+          {katalogProduk.map((produk) => (
+            <article class="card dense-card kota-produk-card">
+              {produk.imageUrl && (
+                <span class="kota-produk-thumb">
+                  <img src={produk.imageUrl} alt={produk.name} data-art-en-alt={produk.en?.name || undefined} loading="lazy" decoding="async" width="800" height="450" />
+                </span>
+              )}
+              <span class="type" data-art-en={labelHargaEn(produk) ?? produk.en?.name ?? undefined}>{labelHarga(produk) ?? produk.name}</span>
+              <h3 data-art-en={produk.en?.name || undefined}>{produk.name}</h3>
+              <p data-art-en={produk.en?.tagline || undefined}>{produk.tagline}</p>
+              <p class="kota-card-links">
+                <a class="kota-link" href={pathProduk(produk)}><span data-i18n="kota.lihatDetail">Lihat detail</span> →</a>
+                {produk.url && (
+                  <a class="kota-link" href={produk.url} target="_blank" rel="noopener"><span data-i18n="kota.bukaApp">Buka aplikasi</span> ↗</a>
+                )}
+              </p>
+            </article>
+          ))}
+        </div>
+        {hwMulai !== null && (
+          <p class="kota-hardware-strip">
+            <span data-i18n="kota.hardwareLabel">Mesin kasir siap pakai mulai</span>
+            {' '}<a href="/hardware"><b>{formatRupiah(hwMulai)}</b></a>
+            {' '}— <a href="/hardware" data-i18n="kota.lihatHardware">lihat semua mesin &amp; harga</a>.
+          </p>
+        )}
       </div>
-      <div class="grid grid-3 proj-grid">
-        {katalogProduk.map((produk) => (
-          <article class="card proj-card">
-            {produk.imageUrl && <div class="proj-thumb"><img src={produk.imageUrl} alt={produk.name} loading="lazy" width="800" height="450" /></div>}
-            <span class="type">{labelHarga(produk) ?? produk.name}</span>
-            <h3>{produk.name}</h3>
-            <p>{produk.tagline}</p>
-            <p>
-              <a class="proj-more" href={pathProduk(produk)}><span data-i18n="kota.lihatDetail">Lihat detail</span> →</a>
-              {produk.url && <> · <a class="proj-more" href={produk.url} target="_blank" rel="noopener"><span data-i18n="kota.bukaApp">Buka aplikasi</span> ↗</a></>}
-            </p>
-          </article>
+    </section>
+  )}
+
+  {/* ============ ARTIKEL TERBARU ============ */}
+  {artikelTerbaru.length > 0 && (
+    <section class="block dense" id="artikel-kota" aria-labelledby="artikel-kota-title">
+      <div class="container">
+        <div class="home-head">
+          <div>
+            <h2 id="artikel-kota-title" data-i18n="kota.artikelTitle">Wawasan buat usaha di kotamu.</h2>
+            <p data-i18n="kota.artikelSub">Artikel terbaru dari tim — SOP kasir, modal, dan cara memilih aplikasi.</p>
+          </div>
+          <a class="dense-more" href="/artikel"><span data-i18n="kota.semuaArtikel">Semua artikel</span> →</a>
+        </div>
+        <div class="grid grid-3">
+          {artikelTerbaru.map((a) => <KartuArtikel artikel={a} judulTag="h3" />)}
+        </div>
+      </div>
+    </section>
+  )}
+
+  {/* ============ KOTA LAIN + LAYANAN TERKAIT ============ */}
+  <section class="block dense" id="jelajahi-kota" aria-labelledby="jelajahi-kota-title">
+    <div class="container">
+      <div class="home-head">
+        <div>
+          <h2 id="jelajahi-kota-title" data-i18n="kota.jelajahiTitle">Kota &amp; Layanan Terkait.</h2>
+        </div>
+        <a class="dense-more" href={PATH_JANGKAUAN}><span data-i18n="nav.semuaJangkauan">Semua Jangkauan</span> →</a>
+      </div>
+      <div class="cities dense-cities">
+        {kotaLain.map((c) => (
+          <a class={`city ${c.type.toLowerCase()}`} href={`/kota/${c.slug}`}>{c.name}</a>
         ))}
       </div>
-      {hardware.length > 0 && (
-        <p class="sub">
-          <span data-i18n="kota.hardwareLabel">Mesin kasir siap pakai mulai</span>
-          {' '}<a href="/hardware">{formatRupiah(Math.min(...hardware.map((h) => h.price)))}</a>
-          {' '}— <a href="/hardware" data-i18n="kota.lihatHardware">lihat semua mesin &amp; harga</a>.
-        </p>
-      )}
-    </div>
-  </section>
-
-  <section class="block tint" id="jelajahi-kota">
-    <div class="container">
-      <div class="section-head">
-        <span class="kicker-pill" data-i18n="kota.jelajahiKicker">Jelajahi</span>
-        <h2 data-i18n="kota.jelajahiTitle">Kota &amp; Layanan Terkait.</h2>
-      </div>
-      {tetangga.length > 0 && (
-        <div class="cities">
-          {tetangga.map((t) => <a class={`city ${t.type.toLowerCase()}`} href={`/kota/${t.slug}`}>{t.name}</a>)}
-        </div>
-      )}
-      <div class="cities">
-        <a class="city ekspansi" href="/jangkauan" data-i18n="nav.semuaJangkauan">Semua Jangkauan</a>
+      <div class="cities dense-cities kota-layanan-links">
         <a class="city ekspansi" href="/hardware" data-i18n="nav.semuaMesinKasir">Semua Mesin Kasir</a>
         <a class="city ekspansi" href={PATH_COMPANY_PROFILE}>Company Profile</a>
         <a class="city ekspansi" href={PATH_OPTIMASI_SEO} data-i18n="nav.seoWebsite">Optimasi SEO Website</a>
         <a class="city ekspansi" href="/portfolio">Portfolio</a>
-        <a class="city ekspansi" href="https://mitra.kasirsolo.com/" target="_blank" rel="noopener">Jadi Mitra ↗</a>
-        <a class="city ekspansi" href="https://mitra.kasirsolo.com/akun" target="_blank" rel="noopener">Akun Kasol ↗</a>
+        <a class="city ekspansi" href="https://mitra.kasirsolo.com/" target="_blank" rel="noopener"><span data-i18n="kota.jadiMitra">Jadi Mitra</span> ↗</a>
+        <a class="city ekspansi" href="https://mitra.kasirsolo.com/akun" target="_blank" rel="noopener"><span data-i18n="kota.akunKasol">Akun Kasol</span> ↗</a>
       </div>
-      {artikelTerbaru.length > 0 && (
-        <div class="cities">
-          {artikelTerbaru.map((a) => <a class="city kandang" href={pathArtikel(a)}>{a.title}</a>)}
-        </div>
-      )}
     </div>
   </section>
 
-  <section class="block">
+  {/* ============ CTA PENUTUP PER KOTA ============ */}
+  <section class="block dense">
     <div class="container">
-      <div class="cta-final">
-        <h2>Buka Usaha di {city.name}? Siapin Kasirnya Dulu.</h2>
-        <p>Konsultasi gratis langsung dengan founder. Ceritain usahanya, kami rakitin solusinya.</p>
-        <a href={`https://wa.me/${site.whatsapp}?text=${waText}`} target="_blank" rel="noopener" class="btn btn-primary">Chat dari {city.name}<span class="shine"></span></a>
+      <div class="cta-banner">
+        <div>
+          <h2 data-art-en={`Opening a Business in ${city.name}? Get Your Register Ready First.`}>Buka Usaha di {city.name}? Siapin Kasirnya Dulu.</h2>
+          <p data-i18n="kota.ctaFinalSub">Konsultasi gratis langsung dengan founder. Ceritain usahanya, kami rakitin solusinya.</p>
+        </div>
+        <div class="cta-banner-actions">
+          <a href={`https://wa.me/${site.whatsapp}?text=${waText}`} target="_blank" rel="noopener" class="btn btn-primary cta-banner-btn">
+            <span data-art-en={`Chat from ${city.name}`}>Chat dari {city.name}</span><span class="shine"></span>
+          </a>
+          <a href="/hardware" class="btn btn-outline cta-banner-btn cta-banner-btn-alt" data-i18n="kota.ctaPaket">Lihat Paket &amp; Harga</a>
+        </div>
       </div>
     </div>
   </section>

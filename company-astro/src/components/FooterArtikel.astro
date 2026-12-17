@@ -2,7 +2,9 @@
 /**
  * FooterArtikel — komponen VISUAL kaki detail artikel: bagikan +
  * komentar bermoderasi (akordeon custom, default tertutup; lebar
- * blok simetris area artikel lewat token --lebar-artikel).
+ * blok simetris area artikel lewat token --lebar-artikel; isi
+ * kartu komentar melebar penuh — form nama/komentar/tombol full
+ * width, daftar komentar di bawahnya).
  * Logic: pasangBagikanArtikel +
  * pasangKomentarArtikel (logic/artikel.ts); data komentar:
  * lib/komentar.ts (Supabase artikel_komentar, tampil sesudah
@@ -16,11 +18,8 @@ interface Props {
   titleEn?: string;
   /** URL kanonis artikel untuk dibagikan. */
   url: string;
-  /** Tautan WhatsApp founder (alternatif menanggapi). */
-  waTanya: string;
-  waTanyaEn?: string;
 }
-const { slug, title, titleEn, url, waTanya, waTanyaEn } = Astro.props;
+const { slug, title, titleEn, url } = Astro.props;
 const teks = encodeURIComponent(title);
 const teksEn = titleEn ? encodeURIComponent(titleEn) : teks;
 const tautan = encodeURIComponent(url);
@@ -78,24 +77,35 @@ const kanal = [
       </button>
     </h2>
     <div class="ad-komentar-panel" id="ad-komentar-panel" data-komen-panel hidden>
-      <div class="ad-komentar-wa-baris">
-        <a class="ad-komentar-wa" href={waTanya} data-art-en-href={waTanyaEn} target="_blank" rel="noopener">
-          <span data-i18n="art.komentarWa">Tanggapi via WhatsApp</span> <span aria-hidden="true">→</span>
-        </a>
-      </div>
       <div class="ad-komentar-grid">
       <form class="komen-form" data-komen-form novalidate>
-        <label class="komen-field">
-          <span data-i18n="art.komentarNama">Nama</span>
-          <input
-            type="text"
-            data-komen-nama
-            maxlength="60"
-            autocomplete="name"
-            placeholder="Nama kamu"
-            data-i18n-ph="art.komentarNamaPh"
-          />
-        </label>
+        {/* Nama | Alamat website sejajar dua kolom; komentar full
+            width di bawahnya. Website opsional. */}
+        <div class="komen-baris">
+          <label class="komen-field">
+            <span data-i18n="art.komentarNama">Nama</span>
+            <input
+              type="text"
+              data-komen-nama
+              maxlength="60"
+              autocomplete="name"
+              placeholder="Nama kamu"
+              data-i18n-ph="art.komentarNamaPh"
+            />
+          </label>
+          <label class="komen-field">
+            <span><span data-i18n="art.komentarWebsite">Alamat website</span> <small class="komen-opsional" data-i18n="art.komentarOpsional">(opsional)</small></span>
+            <input
+              type="text"
+              inputmode="url"
+              data-komen-website
+              maxlength="200"
+              autocomplete="url"
+              placeholder="https://websitekamu.com"
+              data-i18n-ph="art.komentarWebsitePh"
+            />
+          </label>
+        </div>
         <label class="komen-field">
           <span data-i18n="art.komentarIsi">Komentar</span>
           <textarea
@@ -169,7 +179,7 @@ const kanal = [
   .ad-share-tg .ad-share-dot { background: #229ed9; }
   .ad-share-salin.tersalin { background: #dcfce7; color: #166534; }
 
-  /* Komentar: kartu putih, form kiri + daftar kanan. */
+  /* Komentar: kartu putih, isi melebar penuh area kartu. */
   .ad-komentar {
     background: var(--card); border-radius: 20px;
     padding: clamp(20px, 3.2vw, 30px);
@@ -207,22 +217,25 @@ const kanal = [
     from { opacity: 0; transform: translateY(-6px); }
     to { opacity: 1; transform: none; }
   }
-  .ad-komentar-wa-baris { display: flex; justify-content: flex-end; margin-bottom: 14px; }
   .ad-komentar-hitung {
     background: var(--dim); color: var(--orange);
     font-size: 13px; font-weight: 800; line-height: 1.4;
     padding: 2px 11px; border-radius: 999px;
   }
   html[data-theme="dark"] .ad-komentar-hitung { background: #2a1a0c; color: #fdba74; }
-  .ad-komentar-wa { color: var(--orange); font-weight: 800; font-size: 13.5px; text-decoration: none; white-space: nowrap; }
-  .ad-komentar-wa:hover { text-decoration: underline; }
+  /* Satu kolom penuh: form selebar kartu, daftar komentar di bawahnya. */
   .ad-komentar-grid {
-    display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr);
-    gap: clamp(18px, 3vw, 32px); align-items: start;
+    display: grid; grid-template-columns: minmax(0, 1fr);
+    gap: clamp(18px, 3vw, 26px); align-items: start;
   }
 
-  .komen-form { display: flex; flex-direction: column; gap: 13px; min-width: 0; }
-  .komen-field { display: flex; flex-direction: column; gap: 6px; }
+  .komen-form { display: flex; flex-direction: column; gap: 13px; min-width: 0; width: 100%; }
+  .komen-baris {
+    display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: 13px; align-items: start;
+  }
+  .komen-field { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+  .komen-opsional { color: var(--text-3); font-size: 12px; font-weight: 600; }
   .komen-field > span { font-size: 13px; font-weight: 800; line-height: 1.4; color: var(--heading); }
   .komen-field input,
   .komen-field textarea {
@@ -249,7 +262,7 @@ const kanal = [
   .komen-status-gagal { color: #b91c1c; }
   html[data-theme="dark"] .komen-status-gagal { color: #f87171; }
   .komen-kirim {
-    height: 48px; padding: 0 24px; border-radius: 999px; align-self: flex-start;
+    height: 48px; padding: 0 24px; border-radius: 999px; align-self: stretch;
     text-transform: none; letter-spacing: 0; font-size: 14.5px;
   }
   .komen-kirim:disabled { opacity: .55; cursor: not-allowed; }
@@ -292,6 +305,10 @@ const kanal = [
   @media (max-width: 860px) {
     .ad-komentar-grid { grid-template-columns: 1fr; }
     .komen-kirim { align-self: stretch; }
+  }
+  /* HP: Nama dan Alamat website bertumpuk satu kolom. */
+  @media (max-width: 560px) {
+    .komen-baris { grid-template-columns: minmax(0, 1fr); }
   }
   @media (prefers-reduced-motion: reduce) {
     .ad-share, .ad-komentar-chev { transition: none; }

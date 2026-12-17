@@ -10,6 +10,8 @@ create table if not exists public.artikel_komentar (
   id uuid primary key default gen_random_uuid(),
   slug text not null check (slug ~ '^[a-z0-9][a-z0-9-]{0,120}$'),
   nama text not null check (char_length(btrim(nama)) between 2 and 60),
+  -- Opsional; tidak ditampilkan publik, hanya untuk moderasi.
+  website text check (website is null or char_length(btrim(website)) between 4 and 200),
   komentar text not null check (char_length(btrim(komentar)) between 3 and 1000),
   status text not null default 'pending'
     check (status in ('pending', 'disetujui', 'ditolak')),

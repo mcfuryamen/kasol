@@ -6,25 +6,26 @@
  * satu aksen oranye. Data produk dari tabel `products` Supabase
  * lewat data/portfolio.ts; slug/harga dari logic/inovasi.ts.
  */
-import { pathProduk, labelHarga, type ProdukInovasi } from '../logic/inovasi';
+import { pathProduk, labelHarga, labelHargaEn, type ProdukInovasi } from '../logic/inovasi';
 
 interface Props {
   produk: ProdukInovasi;
 }
 const { produk: p } = Astro.props;
 const harga = labelHarga(p);
+const hargaEn = labelHargaEn(p);
 ---
 
 <a class="kpr-card" href={pathProduk(p)}>
   <span class="kpr-thumb">
-    {p.imageUrl && <img src={p.imageUrl} alt={p.name} loading="lazy" width="800" height="450" />}
-    <span class="kpr-badge">Inovasi Kasir Solo</span>
+    {p.imageUrl && <img src={p.imageUrl} alt={p.name} data-art-en-alt={p.en?.name || undefined} loading="lazy" width="800" height="450" />}
+    <span class="kpr-badge" data-i18n="inov.tag">Inovasi Kasir Solo</span>
   </span>
   <span class="kpr-body">
-    <b class="kpr-title">{p.name}</b>
-    {p.description && <span class="kpr-desc">{p.description}</span>}
+    <b class="kpr-title" data-art-en={p.en?.name || undefined}>{p.name}</b>
+    {p.description && <span class="kpr-desc" data-art-en={p.en?.description || undefined}>{p.description}</span>}
     <span class="kpr-foot">
-      {harga && <b class="kpr-price">{harga}</b>}
+      {harga && <b class="kpr-price" data-art-en={hargaEn || undefined}>{harga}</b>}
       <span class="kpr-more"><span data-i18n="kartu.lihatProduk">Lihat Produk</span><svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></span>
     </span>
   </span>

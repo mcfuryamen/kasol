@@ -50,7 +50,7 @@ const serviceLd = {
   url: new URL(PATH_OPTIMASI_SEO, Astro.site).toString(),
 };
 ---
-<Base title={title} description={description}>
+<Base title={title} description={description} titleEn={`Website SEO Optimization Service — Digital Services | ${site.legalName}`} descriptionEn="Website SEO optimization for small businesses: keyword audits, page titles and content that invite clicks, structure by service and city, light on phones. Google Business Profile available as a separate service, with a free consultation directly with the founder.">
   <script type="application/ld+json" set:html={JSON.stringify(breadcrumb)} />
   <script type="application/ld+json" set:html={JSON.stringify(serviceLd)} />
   <HalamanSeo

@@ -71,6 +71,8 @@ export interface CompanyProfile {
   ctaButton: string;
   ctaNote: string;
   waMessage: string;
+  /** Versi Inggris dari Supabase (field `en`); kosong = fallback ID. */
+  en?: Partial<Omit<CompanyProfile, 'en'>>;
 }
 
 export const companyProfileCadangan: CompanyProfile = {

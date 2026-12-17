@@ -13,6 +13,7 @@ import {
   labelHargaBlueprint,
   type BlueprintSidebar,
 } from '../data/blueprint';
+import { pasangTeksEn } from './teks-en';
 
 export function pasangBlueprintSidebar(): void {
   const wrap = document.querySelector<HTMLElement>('[data-blueprint-sidebar]');
@@ -27,21 +28,30 @@ export function pasangBlueprintSidebar(): void {
     const foto = wrap.querySelector<HTMLImageElement>('[data-blueprint-foto]');
     if (foto && b.foto) {
       foto.src = b.foto;
-      foto.alt = b.fotoAlt;
+      const enAlt = b.en?.imageAlt;
+      foto.dataset.artIdAlt = b.fotoAlt;
+      if (enAlt) foto.dataset.artEnAlt = enAlt;
+      else delete foto.dataset.artEnAlt;
+      foto.alt =
+        document.documentElement.getAttribute('data-lang') === 'en' && enAlt
+          ? enAlt
+          : b.fotoAlt;
     }
     const kat = wrap.querySelector<HTMLElement>('[data-blueprint-kat]');
     if (kat) {
-      kat.textContent = b.kategori;
+      pasangTeksEn(kat, b.kategori, b.en?.category);
       kat.hidden = !b.kategori;
     }
     const nama = wrap.querySelector<HTMLElement>('[data-blueprint-nama]');
-    if (nama) nama.textContent = b.nama;
+    if (nama) pasangTeksEn(nama, b.nama, b.en?.name);
     const meta = wrap.querySelector<HTMLElement>('[data-blueprint-meta]');
     if (meta) {
       const en = document.documentElement.getAttribute('data-lang') === 'en';
       const bagian: string[] = [];
       if (b.modalLabel) {
-        bagian.push(`${en ? 'Estimated capital' : 'Estimasi modal'} ${b.modalLabel}`);
+        bagian.push(
+          `${en ? 'Estimated capital' : 'Estimasi modal'} ${en && b.en?.modalLabel ? b.en.modalLabel : b.modalLabel}`,
+        );
       }
       if (b.bab) bagian.push(`${b.bab} ${en ? 'chapters' : 'bab materi'}`);
       meta.textContent = bagian.join(' · ');
@@ -63,7 +73,7 @@ export function pasangBlueprintSidebar(): void {
     ?.addEventListener('click', acak);
 
   fetch(
-    `${accountUrl}/rest/v1/site_content?select=value&key=eq.ide_bisnis_catalog`,
+    `${accountUrl}/rest/v1/site_content?select=key,value&key=in.(ide_bisnis_catalog,blueprintEn)`,
     {
       headers: {
         apikey: accountAnonKey,
@@ -73,10 +83,12 @@ export function pasangBlueprintSidebar(): void {
   )
     .then((res) => (res.ok ? res.json() : null))
     .then((rows: unknown) => {
-      const value = Array.isArray(rows)
-        ? (rows[0] as { value?: unknown } | undefined)?.value
-        : null;
-      daftar = daftarBlueprintTayang(value);
+      const list = Array.isArray(rows)
+        ? (rows as { key?: string; value?: unknown }[])
+        : [];
+      const value = list.find((r) => r.key === 'ide_bisnis_catalog')?.value;
+      const enValue = list.find((r) => r.key === 'blueprintEn')?.value;
+      daftar = daftarBlueprintTayang(value, enValue);
       acak();
     })
     .catch(() => {

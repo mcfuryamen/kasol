@@ -33,7 +33,7 @@ const buildUrl = typeof __MKS_SUPABASE_URL__ === 'undefined' ? '' : __MKS_SUPABA
 const buildAnon = typeof __MKS_SUPABASE_ANON_KEY__ === 'undefined' ? '' : __MKS_SUPABASE_ANON_KEY__;
 const url = (buildUrl || (import.meta.env.PUBLIC_SUPABASE_URL as string | undefined) || '').replace(/\/$/, '');
 const anon = buildAnon || (import.meta.env.PUBLIC_SUPABASE_ANON_KEY as string | undefined) || '';
-const KEYS = ['projects','services','about','site','hardware','portal','problems','solutions','cities','cityInfo','visiMisi','rekrutmen','layananWebapp','layananJasaDigital','artikel'];
+const KEYS = ['projects','services','about','site','hardware','portal','problems','solutions','cities','cityInfo','visiMisi','rekrutmen','layananWebapp','layananJasaDigital','artikel','testimonials','productsEn','blueprintEn'];
 
 async function ambil(path: string): Promise<any | null> {
   if (!url || !anon) { console.warn('[company] Supabase belum diset — katalog tampil kosong'); return null; }
@@ -58,6 +58,9 @@ const [rows, productRows, settingRows, blueprintRows] = await Promise.all([
  *  katalog gagal dibaca — tidak ada daftar cadangan karangan. */
 export const blueprintTayang: BlueprintSidebar[] = daftarBlueprintTayang(
   Array.isArray(blueprintRows) ? blueprintRows[0]?.value : null,
+  Array.isArray(rows)
+    ? rows.find((r: any) => r.key === 'blueprintEn')?.value
+    : null,
 );
 const remote: Record<string, any> = {};
 if (Array.isArray(rows)) for (const r of rows) remote[r.key] = r.value;
@@ -65,7 +68,14 @@ console.log(`[company] site_content ${Object.keys(remote).length} koleksi, katal
 const pick = <K extends keyof typeof LOCAL>(key: K) => remote[key] !== undefined ? remote[key] : LOCAL[key];
 const hanyaRemote = (key: string) => Array.isArray(remote[key]) ? remote[key] : [];
 
-export interface ProdukKatalog { id:string; appType:string; name:string; tagline:string; description:string; priceLabel:string|null; priceBeforeLabel:string|null; priceStatusLabel:string|null; features:string[]; icon:string|null; color:string|null; imageUrl:string|null; url:string|null; }
+/** Versi Inggris produk dari site_content.productsEn (tabel products
+ *  tidak punya kolom en); field kosong = fallback teks Indonesia. */
+export interface ProdukEn {
+  name?: string; tagline?: string; description?: string;
+  features?: string[]; priceLabel?: string | null;
+  priceBeforeLabel?: string | null; priceStatusLabel?: string | null;
+}
+export interface ProdukKatalog { id:string; appType:string; name:string; tagline:string; description:string; priceLabel:string|null; priceBeforeLabel:string|null; priceStatusLabel:string|null; features:string[]; icon:string|null; color:string|null; imageUrl:string|null; url:string|null; en?: ProdukEn; }
 const urlAman = (v: unknown): string | null => typeof v === 'string' && /^https?:\/\//.test(v) ? v : null;
 const teks = (v: unknown): string => typeof v === 'string' ? v.trim() : '';
 const appLinks: Record<string,string> = {};
@@ -93,6 +103,25 @@ export const ownerPhoto: string | null =
   urlAman(settingMap.owner_photo?.url) || urlAman(settingMap.biz_info?.ownerPhotoUrl) || null;
 if (linksValue && typeof linksValue === 'object') for (const [k,v] of Object.entries(linksValue)) { const u = urlAman(v); if (u) appLinks[k] = u; }
 
+const productsEn: Record<string, any> =
+  remote.productsEn && typeof remote.productsEn === 'object' ? remote.productsEn : {};
+const enProduk = (r: Record<string, unknown>): ProdukEn | undefined => {
+  const mentah =
+    productsEn[String(r.app_type || '')] ??
+    Object.values(productsEn).find(
+      (v: any) => v && (v.id === r.id || (r.kode_produk && v.kodeProduk === r.kode_produk)),
+    );
+  if (!mentah || typeof mentah !== 'object') return undefined;
+  return {
+    name: teks(mentah.name) || undefined,
+    tagline: teks(mentah.tagline) || undefined,
+    description: teks(mentah.description) || undefined,
+    features: Array.isArray(mentah.features) ? mentah.features.map(String) : undefined,
+    priceLabel: teks(mentah.priceLabel) || null,
+    priceBeforeLabel: teks(mentah.priceBeforeLabel) || null,
+    priceStatusLabel: teks(mentah.priceStatusLabel) || null,
+  };
+};
 export const katalogProduk: ProdukKatalog[] = (Array.isArray(productRows) ? productRows : []).map((r: Record<string,unknown>) => ({
   id: String(r.id || ''), appType: String(r.app_type || ''), name: String(r.name || ''),
   tagline: String(r.tagline || ''), description: String(r.description || ''),
@@ -102,6 +131,7 @@ export const katalogProduk: ProdukKatalog[] = (Array.isArray(productRows) ? prod
   icon: (r.icon as string) || null, color: (r.color as string) || null,
   imageUrl: urlAman(r.image_url),
   url: urlAman(r.store_url) || appLinks[String(r.app_type || '')] || urlAman(r.vercel_url),
+  en: enProduk(r),
 }));
 
 /**
@@ -137,13 +167,23 @@ const galeriProyek = (p: any): LOCAL.FotoProyek[] => {
     const alt =
       teks(typeof item === 'string' ? '' : item?.alt ?? item?.caption ?? item?.title) ||
       `${p.title} — foto ${foto.length + 1}`;
-    foto.push({ url: varianFoto(url, 800), besar: varianFoto(url, 1200), alt });
+    foto.push({
+      url: varianFoto(url, 800),
+      besar: varianFoto(url, 1200),
+      alt,
+      altEn: p.en?.title
+        ? alt === p.title
+          ? p.en.title
+          : `${p.en.title} — photo ${foto.length + 1}`
+        : undefined,
+    });
   }
   if (!foto.length && urlAman(p.image)) {
     foto.push({
       url: varianFoto(p.image, 800),
       besar: varianFoto(p.image, 1200),
       alt: p.title,
+      altEn: p.en?.title,
     });
   }
   return foto;
@@ -201,6 +241,7 @@ export const solutions = pick('solutions');
 export const cities = pick('cities');
 export const services = pick('services');
 export const about = pick('about');
+export const testimonials = pick('testimonials');
 /** cityInfo ternormalkan: intro/landmark + districts/businessTypes/faq/indexable. */
 export const cityInfo: Record<string, InfoKota> = petaInfoKota(pick('cityInfo'));
 export const formatRupiah = LOCAL.formatRupiah;
@@ -232,6 +273,7 @@ export const visiMisi: VisiMisi = {
   dna: daftarIsi(vmRemote.dna).length ? daftarIsi(vmRemote.dna) : visiMisiCadangan.dna,
   quoteBig: teksIsi(vmRemote.quoteBig) || visiMisiCadangan.quoteBig,
   quoteCard: teksIsi(vmRemote.quoteCard) || visiMisiCadangan.quoteCard,
+  en: vmRemote.en && typeof vmRemote.en === 'object' ? vmRemote.en : undefined,
 };
 
 /** Rekrutmen dari site_content.rekrutmen (Control); cadangan editorial
@@ -265,6 +307,7 @@ export const rekrutmen: Rekrutmen = {
   emailButton: teksIsi(rkRemote.emailButton) || rekrutmenCadangan.emailButton,
   waMessage: teksIsi(rkRemote.waMessage) || rekrutmenCadangan.waMessage,
   emailSubject: teksIsi(rkRemote.emailSubject) || rekrutmenCadangan.emailSubject,
+  en: rkRemote.en && typeof rkRemote.en === 'object' ? rkRemote.en : undefined,
 };
 
 /** Editorial halaman sub-layanan (bentuk CompanyProfile) dari
@@ -310,6 +353,7 @@ const gabungLayanan = (
   ctaButton: teksIsi(remoteLayanan.ctaButton) || cadangan.ctaButton,
   ctaNote: teksIsi(remoteLayanan.ctaNote) || cadangan.ctaNote,
   waMessage: teksIsi(remoteLayanan.waMessage) || cadangan.waMessage,
+  en: remoteLayanan.en && typeof remoteLayanan.en === 'object' ? remoteLayanan.en : undefined,
 });
 const subLayananRemote = (key: string, sub: string): Record<string, any> =>
   remote[key] && typeof remote[key] === 'object' &&
@@ -399,7 +443,7 @@ const blokDariTeks = (teksMentah: string): BlokArtikel[] => {
 const TIPE_BLOK: TipeBlokArtikel[] = [
   'paragraph', 'heading', 'bullet', 'numbered',
   'checklist', 'quote', 'callout', 'image', 'divider',
-  'product', 'portfolio',
+  'product', 'portfolio', 'blueprint',
 ];
 /** Satu blok v1 mentah dari editor Control -> ternormalisasi;
  *  null bila type tak dikenal / isinya kosong. */
@@ -436,6 +480,7 @@ const blokV1 = (item: any): BlokArtikel | null => {
     type === 'divider' ||
     type === 'product' ||
     type === 'portfolio' ||
+    type === 'blueprint' ||
     (type === 'image' ? Boolean(blok.src) : items.length > 0 || Boolean(text));
   return berisi ? blok : null;
 };

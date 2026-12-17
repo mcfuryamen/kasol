@@ -72,6 +72,11 @@ export interface HardwareItem {
   dimensions: string;
   tag?: string;
   category: 'ANDROID' | 'PC' | 'PERIPHERALS';
+  /** Versi Inggris dari Supabase (field `en`); kosong = fallback ID. */
+  en?: {
+    name?: string; desc?: string; review?: string;
+    specs?: string[]; inBox?: string[]; tag?: string;
+  };
 }
 
 export const hwCategoryLabel: Record<HardwareItem['category'], string> = {
@@ -260,6 +265,7 @@ export interface FotoProyek {
   url: string;
   besar: string;
   alt: string;
+  altEn?: string;
 }
 
 export interface Project {
@@ -275,6 +281,11 @@ export interface Project {
   gallery?: FotoProyek[];
   value?: string;
   duration?: string;
+  /** Versi Inggris dari Supabase (field `en`); kosong = fallback ID. */
+  en?: {
+    title?: string; desc?: string; tag?: string; categoryLabel?: string;
+    city?: string; client?: string; duration?: string;
+  };
 }
 
 export const slugify = (s: string) =>

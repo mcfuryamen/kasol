@@ -81,7 +81,7 @@ const jsonLd = {
   })),
 };
 ---
-<Base title={title} description={description}>
+<Base title={title} description={description} titleEn="All POS Machines — Android POS, Touchscreen PCs & Accessories | PT Mesin Kasir Solo" descriptionEn="Every POS machine from PT Mesin Kasir Solo: Android POS, touchscreen PCs, thermal printers, scanners, and cash drawers. Clear prices, shipping across Indonesia, free package consultation on WhatsApp.">
   {/* ============ HERO PADAT ============ */}
   <section class="mk-hero">
     <div class="hero-bg" aria-hidden="true">
@@ -136,7 +136,7 @@ const jsonLd = {
   <section class="block dense mk-katalog" id="katalog" data-wa-number={site.whatsapp}>
     <div class="container">
       <div class="hw-toolbar">
-        <div class="hw-filter" role="tablist" aria-label="Filter kategori mesin kasir">
+        <div class="hw-filter" role="tablist" aria-label="Filter kategori mesin kasir" data-i18n-aria="hw.filterAria">
           {FILTERS.map((f, i) => (
             <button
               type="button"
@@ -163,7 +163,7 @@ const jsonLd = {
               autocomplete="off"
             />
           </label>
-          <div class="hw-sort" role="group" aria-label="Urutkan harga">
+          <div class="hw-sort" role="group" aria-label="Urutkan harga" data-i18n-aria="hw.sortAria">
             <button type="button" data-hw-sort="murah" aria-pressed="false"><span data-i18n="hw.sortMurah">Termurah</span></button>
             <button type="button" data-hw-sort="mahal" aria-pressed="false"><span data-i18n="hw.sortMahal">Termahal</span></button>
           </div>
@@ -181,20 +181,20 @@ const jsonLd = {
             data-search={`${p.name} ${p.desc} ${p.specs.join(' ')}`.toLowerCase()}
             id={`p${p.id}`}
           >
-            <button type="button" class="hw-thumb" data-open={`hw-detail-${p.id}`} aria-label={`Detail ${p.name}`}>
-              <img data-hw-img src={p.image} alt={p.name} loading="lazy" width="800" height="450" />
-              <span class="hw-tag" data-hw-tag hidden={!p.tag}>{p.tag}</span>
+            <button type="button" class="hw-thumb" data-open={`hw-detail-${p.id}`} aria-label={`Detail ${p.name}`} data-art-en-aria={`Details for ${p.en?.name || p.name}`}>
+              <img data-hw-img src={p.image} alt={p.name} data-art-en-alt={p.en?.name || undefined} loading="lazy" width="800" height="450" />
+              <span class="hw-tag" data-hw-tag data-art-en={p.en?.tag || undefined} hidden={!p.tag}>{p.tag}</span>
             </button>
             <div class="hw-body">
               <span class="hw-cat" data-hw-cat data-i18n={`hw.filter.${p.category}`}>{hwCategoryLabel[p.category] || p.category}</span>
-              <h3 data-hw-name>{p.name}</h3>
+              <h3 data-hw-name data-art-en={p.en?.name || undefined}>{p.name}</h3>
               <p class="hw-price" data-hw-price>{formatRupiah(p.price)}</p>
-              <p class="hw-desc" data-hw-desc>{p.desc}</p>
+              <p class="hw-desc" data-hw-desc data-art-en={p.en?.desc || undefined}>{p.desc}</p>
               <ul class="hw-specs" data-hw-specs>
-                {p.specs.slice(0, 3).map((s) => <li class="hw-spec-chip">{s}</li>)}
+                {p.specs.slice(0, 3).map((s, si) => <li class="hw-spec-chip" data-art-en={p.en?.specs?.[si] || undefined}>{s}</li>)}
               </ul>
               <div class="hw-actions">
-                <button type="button" class="btn btn-outline hw-btn" data-open={`hw-detail-${p.id}`} aria-label={`Detail ${p.name}`}>
+                <button type="button" class="btn btn-outline hw-btn" data-open={`hw-detail-${p.id}`} aria-label={`Detail ${p.name}`} data-art-en-aria={`Details for ${p.en?.name || p.name}`}>
                   <span data-i18n="hw.more">Detail</span>
                 </button>
                 <a class="btn btn-primary hw-btn hw-btn-wa" data-hw-wa="order" href={waOrder(p.name)} target="_blank" rel="noopener">
@@ -274,16 +274,16 @@ const jsonLd = {
 
   {/* ============ MODAL DETAIL ============ */}
   {hardware.map((p) => (
-    <div class="hw-modal" id={`hw-detail-${p.id}`} hidden role="dialog" aria-modal="true" aria-label={p.name}>
+    <div class="hw-modal" id={`hw-detail-${p.id}`} hidden role="dialog" aria-modal="true" aria-label={p.name} data-art-en-aria={p.en?.name || undefined}>
       <div class="hw-modal-backdrop" data-close></div>
       <div class="hw-modal-panel">
         <button type="button" class="hw-modal-close" data-close data-i18n-aria="hw.close" aria-label="Tutup">&times;</button>
         <div class="hw-modal-gallery">
           <div class="hw-stage">
-            <img class="hw-stage-img" src={p.gallery[0] || p.image} alt={p.name} width="800" height="600" />
+            <img class="hw-stage-img" src={p.gallery[0] || p.image} alt={p.name} data-art-en-alt={p.en?.name || undefined} width="800" height="600" />
             {/* Nama produk overlay pojok kiri atas foto, harga
                 overlay pojok kiri bawah foto. */}
-            <h2 class="hw-stage-name" data-hw-name>{p.name}</h2>
+            <h2 class="hw-stage-name" data-hw-name data-art-en={p.en?.name || undefined}>{p.name}</h2>
             <p class="hw-stage-price"><span data-hw-price>{formatRupiah(p.price)}</span> <small data-i18n="hw.perUnit">per unit</small></p>
             <button type="button" class="hw-nav hw-nav-prev" data-dir="-1" hidden={p.gallery.length < 2} data-i18n-aria="hw.prev" aria-label="Foto sebelumnya">‹</button>
             <button type="button" class="hw-nav hw-nav-next" data-dir="1" hidden={p.gallery.length < 2} data-i18n-aria="hw.next" aria-label="Foto berikutnya">›</button>
@@ -292,11 +292,11 @@ const jsonLd = {
         <div class="hw-modal-info">
           <div class="hw-modal-badges">
             <span class="hw-cat" data-hw-cat data-i18n={`hw.filter.${p.category}`}>{hwCategoryLabel[p.category] || p.category}</span>
-            <span class="hw-modal-tag" data-hw-tag hidden={!p.tag}>{p.tag}</span>
+            <span class="hw-modal-tag" data-hw-tag data-art-en={p.en?.tag || undefined} hidden={!p.tag}>{p.tag}</span>
           </div>
           <div class="hw-modal-block">
             <h4 data-i18n="hw.worth">Kenapa cocok?</h4>
-            <p data-hw-review>{p.review}</p>
+            <p data-hw-review data-art-en={p.en?.review || undefined}>{p.review}</p>
           </div>
           <div class="hw-modal-phys">
             <div><h4 data-i18n="hw.weight">Berat</h4><p data-hw-weight>{p.weight}</p></div>
@@ -304,11 +304,11 @@ const jsonLd = {
           </div>
           <div class="hw-modal-block">
             <h4 data-i18n="hw.specs">Spesifikasi teknis</h4>
-            <ul data-hw-specs>{p.specs.map((s) => <li>{s}</li>)}</ul>
+            <ul data-hw-specs>{p.specs.map((s, si) => <li data-art-en={p.en?.specs?.[si] || undefined}>{s}</li>)}</ul>
           </div>
           <div class="hw-modal-block">
             <h4 data-i18n="hw.inbox">Isi paket</h4>
-            <ul data-hw-inbox>{p.inBox.map((s) => <li>{s}</li>)}</ul>
+            <ul data-hw-inbox>{p.inBox.map((s, si) => <li data-art-en={p.en?.inBox?.[si] || undefined}>{s}</li>)}</ul>
           </div>
         </div>
         {/* Baris bawah satu band: thumbnail kecil kiri, tombol aksi
@@ -317,7 +317,7 @@ const jsonLd = {
         <div class="hw-modal-bottom">
           <div class="hw-thumbs" hidden={p.gallery.length < 2}>
             {p.gallery.map((g, gi) => (
-              <button type="button" class={`hw-thumb-btn${gi === 0 ? ' active' : ''}`} data-src={g} aria-label={`Foto ${gi + 1}`}>
+              <button type="button" class={`hw-thumb-btn${gi === 0 ? ' active' : ''}`} data-src={g} aria-label={`Foto ${gi + 1}`} data-art-en-aria={`Photo ${gi + 1}`}>
                 <img src={g} alt="" loading="lazy" width="120" height="90" />
               </button>
             ))}

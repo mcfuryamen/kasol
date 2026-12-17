@@ -27,8 +27,14 @@ export function pasangGaleriPortofolio(): void {
     const thumb = thumbs[aktif];
     if (!thumb) return;
     gambar!.src = thumb.dataset.besar ?? '';
-    gambar!.alt = thumb.dataset.alt ?? '';
-    if (keterangan) keterangan.textContent = thumb.dataset.alt ?? '';
+    const en = document.documentElement.getAttribute('data-lang') === 'en';
+    const alt = en && thumb.dataset.altEn ? thumb.dataset.altEn : thumb.dataset.alt ?? '';
+    gambar!.alt = alt;
+    if (keterangan) {
+      keterangan.dataset.artId = thumb.dataset.alt ?? '';
+      if (thumb.dataset.altEn) keterangan.dataset.artEn = thumb.dataset.altEn;
+      keterangan.textContent = alt;
+    }
     if (hitungan) {
       hitungan.textContent =
         thumbs.length > 1 ? `${aktif + 1} / ${thumbs.length}` : '';

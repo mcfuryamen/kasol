@@ -18,6 +18,8 @@ import {
   slugProduk,
   labelHarga,
   labelHargaCoret,
+  labelHargaEn,
+  labelHargaCoretEn,
   fiturProduk,
   produkLainnya,
 } from '../../logic/inovasi';
@@ -61,7 +63,7 @@ const productLd = {
   ...(produk.url ? { url: produk.url } : {}),
 };
 ---
-<Base title={title} description={description} ogImage={produk.imageUrl}>
+<Base title={title} description={description} ogImage={produk.imageUrl} titleEn={`${produk.en?.name || produk.name} — Kasir Solo Innovation | ${site.legalName}`} descriptionEn={produk.en?.description || produk.en?.tagline} ogImageAltEn={produk.en?.name}>
   <script type="application/ld+json" set:html={JSON.stringify(breadcrumb)} />
   <script type="application/ld+json" set:html={JSON.stringify(productLd)} />
 
@@ -74,24 +76,24 @@ const productLd = {
     <div class="container">
       <nav class="ip-crumbs" aria-label="Breadcrumb">
         <a href="/" data-i18n="art.crumbBeranda">Beranda</a><span aria-hidden="true">/</span>
-        <a href="/#etalase">Inovasi</a><span aria-hidden="true">/</span>
-        <em data-produk-crumb>{produk.name}</em>
+        <a href="/#etalase" data-i18n="nav.inovasi">Inovasi</a><span aria-hidden="true">/</span>
+        <em data-produk-crumb data-art-en={produk.en?.name || undefined}>{produk.name}</em>
       </nav>
 
       <div class="ip-hero-grid">
         <div class="ip-hero-copy">
-          <span class="ip-tag anim-fade">Inovasi Kasir Solo</span>
-          <h1 class="anim-fade anim-d1" data-produk-nama>{produk.name}</h1>
+          <span class="ip-tag anim-fade" data-i18n="inov.tag">Inovasi Kasir Solo</span>
+          <h1 class="anim-fade anim-d1" data-produk-nama data-art-en={produk.en?.name || undefined}>{produk.name}</h1>
           {produk.description && (
-            <p class="ip-lead anim-fade anim-d2" data-produk-desc>{produk.description}</p>
+            <p class="ip-lead anim-fade anim-d2" data-produk-desc data-art-en={produk.en?.description || undefined}>{produk.description}</p>
           )}
 
           {(harga || hargaCoret) && (
             <div class="ip-price anim-fade anim-d3">
-              <small>Harga</small>
+              <small data-i18n="inov.harga">Harga</small>
               <span class="ip-price-row">
-                {harga && <b data-produk-harga>{harga}</b>}
-                {hargaCoret && <s data-produk-harga-coret>{hargaCoret}</s>}
+                {harga && <b data-produk-harga data-art-en={labelHargaEn(produk) || undefined}>{harga}</b>}
+                {hargaCoret && <s data-produk-harga-coret data-art-en={labelHargaCoretEn(produk) || undefined}>{hargaCoret}</s>}
               </span>
             </div>
           )}
@@ -110,8 +112,8 @@ const productLd = {
 
         {produk.imageUrl && (
           <figure class="ip-cover anim-fade anim-d2">
-            <img src={produk.imageUrl} alt={produk.name} width="1200" height="675" data-produk-foto />
-            <figcaption>{produk.name} · Kasir Solo</figcaption>
+            <img src={produk.imageUrl} alt={produk.name} data-art-en-alt={produk.en?.name || undefined} width="1200" height="675" data-produk-foto />
+            <figcaption data-art-en={produk.en?.name ? `${produk.en.name} · Kasir Solo` : undefined}>{produk.name} · Kasir Solo</figcaption>
           </figure>
         )}
       </div>
@@ -123,30 +125,30 @@ const productLd = {
     <div class="container">
       <div class="dense-head">
         <div>
-          <span class="dense-kicker">Fitur</span>
-          <h2>Yang kamu dapat di <span class="hl">{produk.name}.</span></h2>
+          <span class="dense-kicker" data-i18n="inov.fitur">Fitur</span>
+          <h2 data-art-en={`What you get with <span class="hl">${produk.en?.name || produk.name}.</span>`}>Yang kamu dapat di <span class="hl">{produk.name}.</span></h2>
         </div>
       </div>
 
       <ul class="ip-fitur-grid" data-produk-fitur hidden={fitur.length === 0}>
-        {fitur.map((f) => (
-          <li class="ip-fitur-item"><span>{f}</span></li>
+        {fitur.map((f, i) => (
+          <li class="ip-fitur-item"><span data-art-en={produk.en?.features?.[i] || undefined}>{f}</span></li>
         ))}
       </ul>
       {fitur.length === 0 && (
         <div class="ip-fitur-kosong" data-produk-fitur-kosong>
-          <p>
+          <p data-art-en={`The feature list for ${produk.en?.name || produk.name} has not been filled in the catalogue yet. Ask the founder directly and we will explain what fits your business best.`}>
             Daftar fitur {produk.name} belum diisi di katalog. Tanya langsung
             ke founder, nanti dibantu jelaskan yang paling pas buat usahamu.
           </p>
-          <a href={waTanya} target="_blank" rel="noopener">Tanya Fiturnya →</a>
+          <a href={waTanya} target="_blank" rel="noopener" data-i18n="inov.tanyaFitur">Tanya Fiturnya →</a>
         </div>
       )}
 
       <div class="ip-cta">
         <div>
-          <h2>Mau coba {produk.name}?</h2>
-          <p>Buka aplikasinya langsung, atau tanya dulu ke founder — tanpa maksa.</p>
+          <h2 data-art-en={`Want to try ${produk.en?.name || produk.name}?`}>Mau coba {produk.name}?</h2>
+          <p data-i18n="inov.ctaSub">Buka aplikasinya langsung, atau tanya dulu ke founder — tanpa maksa.</p>
         </div>
         {produk.url ? (
           <a href={produk.url} target="_blank" rel="noopener" class="btn btn-primary ip-btn ip-cta-btn" data-produk-cta>
@@ -154,7 +156,7 @@ const productLd = {
           </a>
         ) : (
           <a href={waTanya} target="_blank" rel="noopener" class="btn btn-primary ip-btn ip-cta-btn">
-            <span>Chat Founder</span><span class="shine"></span>
+            <span data-i18n="por.chatFounder">Chat Founder</span><span class="shine"></span>
           </a>
         )}
       </div>
@@ -168,7 +170,7 @@ const productLd = {
         <div class="dense-head">
           <div>
             <span class="dense-kicker" data-i18n="inov.lainnya">Inovasi Lainnya</span>
-            <h2>Produk lain buatan <span class="hl">Kasir Solo.</span></h2>
+            <h2 data-i18n="inov.lainnyaTitle">Produk lain buatan <span class="hl">Kasir Solo.</span></h2>
           </div>
           <a class="dense-more" href="/#etalase" data-i18n="inov.semuaProduk">Semua Produk →</a>
         </div>

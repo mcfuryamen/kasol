@@ -58,6 +58,7 @@ const kolom = besar
       data-kolom={kolom}
       role={geserMobile ? 'region' : undefined}
       aria-label={geserMobile ? 'Galeri capture proyek, geser untuk melihat lainnya' : undefined}
+      data-i18n-aria={geserMobile ? 'por.galeriGeserAria' : undefined}
       tabindex={geserMobile ? '0' : undefined}
     >
       {photos.map((foto, i) => (
@@ -66,9 +67,11 @@ const kolom = besar
           class="pd-galeri-item"
           data-besar={foto.besar}
           data-alt={foto.alt}
+          data-alt-en={foto.altEn || undefined}
           aria-label={`Perbesar foto ${i + 1}: ${foto.alt}`}
+          data-art-en-aria={`Enlarge photo ${i + 1}: ${foto.altEn || foto.alt}`}
         >
-          <img src={foto.url} alt={foto.alt} loading="lazy" width="800" height="450" />
+          <img src={foto.url} alt={foto.alt} data-art-en-alt={foto.altEn || undefined} loading="lazy" width="800" height="450" />
           <span class="pd-galeri-zoom" aria-hidden="true">
             <svg xmlns="http://www.w3.org/2000/svg" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3M11 8v6M8 11h6"/></svg>
           </span>
@@ -91,9 +94,9 @@ const kolom = besar
         <svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg>
       </button>
       <figure class="pd-modal-figure">
-        <img class="pd-modal-img" src={photos[0]?.besar} alt={photos[0]?.alt} width="1200" height="675" />
+        <img class="pd-modal-img" src={photos[0]?.besar} alt={photos[0]?.alt} data-art-en-alt={photos[0]?.altEn || undefined} width="1200" height="675" />
         <figcaption>
-          <span class="pd-modal-caption">{photos[0]?.alt}</span>
+          <span class="pd-modal-caption" data-art-en={photos[0]?.altEn || undefined}>{photos[0]?.alt}</span>
           <span class="pd-modal-count">{photos.length > 1 ? `1 / ${photos.length}` : ''}</span>
         </figcaption>
       </figure>

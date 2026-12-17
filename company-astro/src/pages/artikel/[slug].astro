@@ -49,7 +49,9 @@ import {
   potongMeta,
 } from '../../logic/artikel';
 import {
+  blueprintSisipanOtomatis,
   portofolioSisipanOtomatis,
+  posisiSisipanBlueprint,
   posisiSisipanOtomatis,
   produkSisipanOtomatis,
   selesaikanBlokSisipan,
@@ -145,6 +147,16 @@ const sisipanProduk =
   posisiSisipan >= 0 ? produkSisipanOtomatis(a, katalogProduk) : null;
 const sisipanPortofolio =
   posisiSisipan >= 0 ? portofolioSisipanOtomatis(a, projects) : null;
+// Blueprint Ide Bisnis relevan: sisipan otomatis tersendiri di
+// ~70% isi bila artikel belum punya blok blueprint eksplisit —
+// katalognya banyak, jadi blueprint jadi materi narasi di samping
+// produk/portofolio, bukan hanya artikel terkait. Maks satu.
+const adaBlokBlueprint = a.blok.some((b) => b.type === 'blueprint');
+const posisiBlueprint = adaBlokBlueprint ? -1 : posisiSisipanBlueprint(a.blok);
+const sisipanBlueprint =
+  posisiBlueprint >= 0 && posisiBlueprint !== posisiSisipan
+    ? blueprintSisipanOtomatis(a, blueprintTayang)
+    : null;
 let paragrafPertama = true;
 ---
 <Base
@@ -152,6 +164,9 @@ let paragrafPertama = true;
   description={description}
   ogImage={a.imageBesar}
   ogImageAlt={a.imageBesar ? a.imageAlt : undefined}
+  titleEn={en?.title ? `${en.title} | Insights PT Mesin Kasir Solo` : undefined}
+  descriptionEn={en?.excerpt ? potongMeta(en.excerpt) : undefined}
+  ogImageAltEn={en?.title}
   ogType="article"
   keywords={[...new Set([...a.tags, ...(a.category ? [a.category] : []), 'mesin kasir', 'UMKM'])].join(', ')}
   artikelMeta={{
@@ -205,7 +220,7 @@ let paragrafPertama = true;
   {/* ============ HERO: GAMBAR UTAMA ============ */}
   <section class={`ad-hero${a.imageBesar ? '' : ' ad-hero-tanpa-foto'}`}>
     {a.imageBesar && (
-      <img class="ad-hero-foto" src={a.imageBesar} alt={a.imageAlt} width="1200" height="675" fetchpriority="high" decoding="async" />
+      <img class="ad-hero-foto" src={a.imageBesar} alt={a.imageAlt} data-art-en-alt={en?.title || undefined} width="1200" height="675" fetchpriority="high" decoding="async" />
     )}
     <div class="ad-hero-grad" aria-hidden="true"></div>
     <div class="container ad-hero-isi">
@@ -256,8 +271,8 @@ let paragrafPertama = true;
                   const bEn = en?.blok[i];
                   const teksEn = bEn?.text ? htmlIsiArtikel(bEn.text) : undefined;
                   const sisipanBlok =
-                    b.type === 'product' || b.type === 'portfolio'
-                      ? selesaikanBlokSisipan(b, a, katalogProduk, projects)
+                    b.type === 'product' || b.type === 'portfolio' || b.type === 'blueprint'
+                      ? selesaikanBlokSisipan(b, a, katalogProduk, projects, blueprintTayang)
                       : null;
                   const kelasP =
                     b.type === 'paragraph' && paragrafPertama && /^[A-Za-z]/.test(b.text)
@@ -340,11 +355,17 @@ let paragrafPertama = true;
                 {sisipanBlok?.jenis === 'portfolio' && (
                   <KartuSisipanArtikel jenis="portfolio" terkait={sisipanBlok.terpilih.terkait} proyek={sisipanBlok.terpilih.item} />
                 )}
+                {sisipanBlok?.jenis === 'blueprint' && (
+                  <KartuSisipanArtikel jenis="blueprint" terkait={sisipanBlok.terpilih.terkait} blueprint={sisipanBlok.terpilih.item} />
+                )}
                 {i === posisiSisipan && sisipanProduk && (
                   <KartuSisipanArtikel jenis="product" terkait={sisipanProduk.terkait} produk={sisipanProduk.item} />
                 )}
                 {i === posisiSisipan && sisipanPortofolio && (
                   <KartuSisipanArtikel jenis="portfolio" terkait={sisipanPortofolio.terkait} proyek={sisipanPortofolio.item} />
+                )}
+                {i === posisiBlueprint && sisipanBlueprint && (
+                  <KartuSisipanArtikel jenis="blueprint" terkait={sisipanBlueprint.terkait} blueprint={sisipanBlueprint.item} />
                 )}
                     </>
                   );
@@ -398,13 +419,13 @@ let paragrafPertama = true;
               {sebelah.lebihBaru ? (
                 <a class="ad-sebelah-card" href={pathArtikel(sebelah.lebihBaru)}>
                   <small><span aria-hidden="true">←</span> <span data-i18n="art.lebihBaru">Artikel lebih baru</span></small>
-                  <b>{sebelah.lebihBaru.title}</b>
+                  <b data-art-en={sebelah.lebihBaru.en?.title || undefined}>{sebelah.lebihBaru.title}</b>
                 </a>
               ) : <span></span>}
               {sebelah.lebihLama && (
                 <a class="ad-sebelah-card ad-sebelah-kanan" href={pathArtikel(sebelah.lebihLama)}>
                   <small><span data-i18n="art.lebihLama">Artikel lebih lama</span> <span aria-hidden="true">→</span></small>
-                  <b>{sebelah.lebihLama.title}</b>
+                  <b data-art-en={sebelah.lebihLama.en?.title || undefined}>{sebelah.lebihLama.title}</b>
                 </a>
               )}
             </nav>
@@ -415,7 +436,12 @@ let paragrafPertama = true;
           </div>
         </article>
 
-        <aside class="ad-panel">
+        {/* Pembungkus membentang setinggi isi + bagikan/komentar
+            (lihat CSS): panel sticky di dalamnya berhenti tepat saat
+            tepi bawahnya sejajar tepi bawah kartu komentar, lalu
+            ikut bergeser ke atas bersama halaman. */}
+        <aside class="ad-panel-wrap">
+         <div class="ad-panel">
           <div class="ad-panel-card">
             <span class="ad-panel-kicker" data-i18n="art.panelKicker">Butuh yang pas buat usahamu?</span>
             <b data-i18n="art.panelTitle">Tanya dulu, baru putuskan.</b>
@@ -424,13 +450,14 @@ let paragrafPertama = true;
             <a class="ad-panel-link" href="/hardware"><span data-i18n="art.kosongMesin">Lihat Semua Mesin Kasir</span> <span aria-hidden="true">→</span></a>
           </div>
           {blueprintSidebar && <KartuBlueprintSidebar blueprint={blueprintSidebar} />}
+         </div>
         </aside>
       </div>
 
       {/* Bagikan + komentar di kolom yang sama persis dengan area
           artikel (grid + token lebar yang sama), bukan full container. */}
       <div class="ad-footer-grid">
-        <FooterArtikel slug={a.slug} title={a.title} titleEn={en?.title} url={urlArtikel} waTanya={waTanya} waTanyaEn={waTanyaEn} />
+        <FooterArtikel slug={a.slug} title={a.title} titleEn={en?.title} url={urlArtikel} />
       </div>
 
       {terkait.length > 0 && (
@@ -545,6 +572,39 @@ let paragrafPertama = true;
     display: grid; grid-template-columns: minmax(0, 1fr) 320px;
     gap: clamp(22px, 3.5vw, 44px); align-items: start;
   }
+  /* Kolom kanan (kartu Tanya + Blueprint) sticky mengikuti scroll
+     selama membaca, lalu mengunci bersama tepi bawah kartu
+     komentar: begitu tepi bawah panel sejajar tepi bawah komentar,
+     panel berhenti sticky dan ikut bergeser ke atas bersama
+     halaman — tidak memudar, tidak menimpa artikel lainnya;
+     scroll balik ke atas, panel sticky lagi. Caranya murni CSS:
+     container jadi grid dua kolom, .ad-grid diluruhkan
+     (display:contents), dan PEMBUNGKUS panel membentang dua baris
+     (isi artikel + bagikan/komentar) dengan align-self:stretch,
+     jadi tepi bawah pembungkus persis tepi bawah kartu komentar
+     (anak terakhir footer). Panel sticky di dalam pembungkus itu
+     terkurung rentangnya. Panel sticky yang langsung jadi item
+     grid TIDAK terkurung area grid-nya di browser (terukur:
+     terus menempel melewati artikel lainnya), makanya perlu
+     pembungkus yang membentang ini. Artikel terkait tetap
+     full-width di baris bawahnya. */
+  @media (min-width: 861px) {
+    .ad-section .container {
+      display: grid; grid-template-columns: minmax(0, 1fr) 320px;
+      column-gap: clamp(22px, 3.5vw, 44px); align-items: start;
+    }
+    .ad-grid { display: contents; }
+    .ad-isi { grid-column: 1; grid-row: 1; }
+    .ad-panel-wrap {
+      grid-column: 2; grid-row: 1 / span 2;
+      align-self: stretch; min-width: 0;
+    }
+    .ad-footer-grid { grid-column: 1; grid-row: 2; grid-template-columns: minmax(0, 1fr); }
+    .ad-terkait { grid-column: 1 / -1; grid-row: 3; }
+  }
+  /* overflow-x:hidden di body bisa mematikan sticky di sebagian
+     browser; clip menjaga sticky tetap hidup tanpa scroll samping. */
+  :global(body) { overflow-x: clip; }
   .ad-isi { min-width: 0; max-width: var(--lebar-artikel); }
   .ad-isi h2 {
     /* Ruang kanan buat FAB daftar isi yang melayang di tepi atas. */
@@ -802,10 +862,32 @@ let paragrafPertama = true;
   .ad-kembali a { color: var(--orange); font-weight: 800; font-size: 14px; text-decoration: none; }
   .ad-kembali a:hover { text-decoration: underline; }
 
+  .ad-panel-wrap { min-width: 0; }
   .ad-panel {
     position: sticky; top: calc(var(--header-h) + 16px); min-width: 0;
     display: flex; flex-direction: column; gap: 14px;
+    /* Kontainer luar transparan total: tanpa latar, border, dan
+       bayangan — yang terlihat hanya kartu di dalamnya. Padding
+       samping/bawah memberi ruang bayangan kartu agar tidak
+       terpotong overflow jadi garis lurus jelek; margin negatif
+       mengembalikan posisi kartu persis di kolomnya. Margin bawah
+       -24px menyamai padding bawah: kotak margin panel berakhir
+       persis di tepi bawah kartu terakhir, jadi saat mengunci,
+       tepi bawah kartu itu sejajar persis tepi bawah kartu
+       komentar (bukan 24px di atasnya). */
+    background: transparent; border: none; box-shadow: none;
+    padding: 4px 14px 24px; margin: -4px -14px -24px;
+    /* Layar pendek: panel tidak boleh kepotong di bawah viewport,
+       sisanya bisa digeser di dalam panel sendiri. */
+    max-height: calc(100dvh - var(--header-h) - 32px);
+    overflow-y: auto; overscroll-behavior: contain;
+    scrollbar-width: thin; scrollbar-color: transparent transparent;
   }
+  .ad-panel:hover { scrollbar-color: var(--line) transparent; }
+  .ad-panel::-webkit-scrollbar { width: 5px; }
+  .ad-panel::-webkit-scrollbar-thumb { background: transparent; border-radius: 999px; }
+  .ad-panel:hover::-webkit-scrollbar-thumb { background: var(--line); }
+  .ad-panel::-webkit-scrollbar-track { background: transparent; }
   /* Daftar isi: FAB melayang di tepi atas kanan, tepat di bawah
      header, selalu terjangkau selama membaca. Panelnya membuka ke
      bawah tombol; tautan aktif mengikuti posisi baca. */
@@ -923,7 +1005,10 @@ let paragrafPertama = true;
   }
   @media (max-width: 860px) {
     .ad-grid, .ad-footer-grid { grid-template-columns: 1fr; }
-    .ad-panel { position: static; }
+    .ad-panel {
+      position: static; max-height: none; overflow: visible;
+      padding: 0; margin: 0;
+    }
     .ad-hero { min-height: clamp(400px, 68vh, 520px); }
     .ad-hero-tanpa-foto { min-height: 0; }
   }

@@ -15,9 +15,19 @@ export interface FaqKota {
   a: string;
 }
 
+export interface InfoKotaEn {
+  intro: string;
+  landmark: string;
+  districts: string[];
+  businessTypes: string[];
+  faq: FaqKota[];
+}
+
 export interface InfoKota {
   intro: string;
   landmark: string;
+  /** Versi Inggris dari field `en` cityInfo; kosong = fallback ID. */
+  en: InfoKotaEn;
   /** Kecamatan/area yang dilayani di kota ini. */
   districts: string[];
   /** Jenis usaha yang cocok dilayani di kota ini. */
@@ -42,9 +52,18 @@ const daftarFaq = (v: unknown): FaqKota[] =>
 export function infoKota(raw: unknown): InfoKota {
   const r: Record<string, any> =
     raw && typeof raw === 'object' ? (raw as Record<string, any>) : {};
+  const enRaw: Record<string, any> =
+    r.en && typeof r.en === 'object' ? r.en : {};
   return {
     intro: teks(r.intro),
     landmark: teks(r.landmark),
+    en: {
+      intro: teks(enRaw.intro),
+      landmark: teks(enRaw.landmark),
+      districts: daftarTeks(enRaw.districts),
+      businessTypes: daftarTeks(enRaw.businessTypes),
+      faq: daftarFaq(enRaw.faq),
+    },
     districts: daftarTeks(r.districts),
     businessTypes: daftarTeks(r.businessTypes),
     faq: daftarFaq(r.faq),
@@ -140,6 +159,8 @@ export interface KartuKotaData {
   kandang: boolean;
   jumlahProyek: number;
   ringkas: string;
+  /** Ringkas Inggris (landmark EN, cadangan intro EN); kosong = ID. */
+  ringkasEn: string;
   path: string;
 }
 
@@ -161,7 +182,28 @@ export function daftarKartuKota(
       kandang: c.type === 'Kandang',
       jumlahProyek: jumlahProyekKota(c.slug),
       ringkas: i?.landmark || i?.intro || '',
+      ringkasEn: i?.en.landmark || i?.en.intro || '',
       path: `/kota/${c.slug}`,
     };
   });
 }
+
+/**
+ * Posisi skematis kota di peta /jangkauan (koordinat relatif 0–100,
+ * bukan jarak/waktu tempuh). Solo pusat Kandang; kota lain mengikuti
+ * arah mata angin kasar dari Solo supaya mudah dibaca sekilas.
+ */
+export const POSISI_PETA: Record<string, { x: number; y: number }> = {
+  semarang: { x: 18, y: 21 },
+  jogja: { x: 28, y: 59 },
+  boyolali: { x: 50, y: 36 },
+  klaten: { x: 43, y: 53 },
+  solo: { x: 68, y: 44 },
+  sukoharjo: { x: 70, y: 59 },
+  karanganyar: { x: 86, y: 49 },
+  sragen: { x: 90, y: 31 },
+  wonogiri: { x: 85, y: 70 },
+  ngawi: { x: 116, y: 33 },
+  madiun: { x: 130, y: 47 },
+  surabaya: { x: 142, y: 26 },
+};

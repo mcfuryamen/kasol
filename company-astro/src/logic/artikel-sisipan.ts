@@ -17,12 +17,17 @@
  * tanggal hari ini (WIB): build pada hari yang sama konsisten,
  * artikel yang sama berotasi kartu dari hari ke hari.
  * Skor nol semua: produk jatuh ke produk pertama katalog dengan
- * label jujur "Produk Kasol" (bukan "terkait"); portofolio
- * dilewati — tidak ada kartu karangan.
+ * label jujur "Produk Kasol" (bukan "terkait"); portofolio dan
+ * blueprint dilewati — tidak ada kartu karangan. Blueprint Ide
+ * Bisnis (43+ tayang) dinilai dari nama, kategori, tempat, dan
+ * deskripsi katalognya: katalognya banyak, jadi hampir tiap
+ * topik usaha punya blueprint yang benar-benar relevan sebagai
+ * materi narasi, bukan sekadar tautan artikel terkait.
  */
 import type { Artikel, BlokArtikel } from '../data/artikel';
 import type { ProdukKatalog } from '../data/portfolio';
 import type { Project } from '../data/local';
+import type { BlueprintSidebar } from '../data/blueprint';
 import { slugProduk } from './inovasi';
 
 const KATA_BUANG = new Set([
@@ -222,6 +227,61 @@ export const portofolioSisipanOtomatis = (
   return terpilih ? { ...terpilih, terkait: true } : null;
 };
 
+/** Semua blueprint tayang dinilai relevansinya (skor > 0 saja). */
+const SINONIM_BLUEPRINT: Record<string, string[]> = {
+  kaki: ['gerobakan', 'gerobak'],
+  lima: ['gerobakan', 'gerobak'],
+  gerobak: ['gerobakan'],
+  kasir: ['kelontong'],
+  toko: ['kelontong'],
+  warung: ['kelontong'],
+  menu: ['kuliner'],
+  makanan: ['kuliner'],
+  minuman: ['kuliner'],
+  karyawan: ['kelontong'],
+  stok: ['kelontong', 'kemasan'],
+  loyalitas: ['kelontong'],
+  pelanggan: ['kelontong'],
+};
+
+export const kandidatBlueprintArtikel = (
+  a: Pick<Artikel, 'title' | 'excerpt' | 'tags' | 'category'>,
+  daftar: BlueprintSidebar[],
+): KandidatSisipan<BlueprintSidebar>[] => {
+  const kata = kataArtikel(a);
+  for (const [k, bobot] of [...kata]) {
+    for (const sinonim of SINONIM_BLUEPRINT[k] ?? []) {
+      kata.set(sinonim, Math.max(kata.get(sinonim) ?? 0, bobot));
+    }
+  }
+  return daftar
+    .map((b) =>
+      nilaiKandidat(kata, b, [
+        [b.nama, 4],
+        [b.kategori, 3],
+        [b.tempat, 2],
+        [b.deskripsi, 1],
+        [b.en?.name ?? '', 1],
+        [b.en?.description ?? '', 1],
+      ]),
+    )
+    .filter((k) => k.skor > 0)
+    .sort((x, y) => y.skor - x.skor);
+};
+
+/** Blueprint sisipan otomatis; tanpa kandidat relevan: null. */
+export const blueprintSisipanOtomatis = (
+  a: Pick<Artikel, 'slug' | 'title' | 'excerpt' | 'tags' | 'category'>,
+  daftar: BlueprintSidebar[],
+  tanggal = tanggalSeedHariIni(),
+): SisipanTerpilih<BlueprintSidebar> | null => {
+  const terpilih = pilihAcakBerbobot(
+    kandidatBlueprintArtikel(a, daftar),
+    `${a.slug}|${tanggal}|blueprint`,
+  );
+  return terpilih ? { ...terpilih, terkait: true } : null;
+};
+
 const slugify = (s: string) =>
   s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
 
@@ -256,8 +316,33 @@ export const portofolioDariRef = (
   );
 };
 
+/** Blueprint manual dari ref blok: cocok slug website maupun
+ *  slug katalog Control (alias kopi-gerobakan dsb. dinormalisasi
+ *  loader; ref nama juga diterima). */
+export const blueprintDariRef = (
+  ref: string,
+  daftar: BlueprintSidebar[],
+): BlueprintSidebar | null => {
+  const kunci = slugify(ref);
+  if (!kunci) return null;
+  const alias: Record<string, string> = {
+    'kopi-gerobakan': 'kopi-gerobak',
+    'toko-kelontong-modern': 'toko-kelontong',
+    'agen-rosok': 'rosok-lapak',
+  };
+  const target = alias[kunci] ?? kunci;
+  return (
+    daftar.find(
+      (b) =>
+        b.slug === target ||
+        slugify(b.kunci) === kunci ||
+        slugify(b.nama) === kunci,
+    ) ?? null
+  );
+};
+
 /**
- * Selesaikan satu blok product/portfolio jadi kartu terpilih.
+ * Selesaikan satu blok product/portfolio/blueprint jadi kartu.
  * Manual: item ref (tidak ketemu = null, kartu dilewati).
  * Auto: acak berbobot relevan seperti sisipan otomatis.
  */
@@ -266,10 +351,12 @@ export const selesaikanBlokSisipan = (
   a: Pick<Artikel, 'slug' | 'title' | 'excerpt' | 'tags' | 'category'>,
   katalog: ProdukKatalog[],
   proyek: Project[],
+  daftarBlueprint: BlueprintSidebar[] = [],
   tanggal = tanggalSeedHariIni(),
 ):
   | { jenis: 'product'; terpilih: SisipanTerpilih<ProdukKatalog> }
   | { jenis: 'portfolio'; terpilih: SisipanTerpilih<Project> }
+  | { jenis: 'blueprint'; terpilih: SisipanTerpilih<BlueprintSidebar> }
   | null => {
   if (blok.type === 'product') {
     if (blok.mode === 'manual') {
@@ -290,6 +377,16 @@ export const selesaikanBlokSisipan = (
     }
     const terpilih = portofolioSisipanOtomatis(a, proyek, tanggal);
     return terpilih ? { jenis: 'portfolio', terpilih } : null;
+  }
+  if (blok.type === 'blueprint') {
+    if (blok.mode === 'manual') {
+      const item = blueprintDariRef(blok.ref, daftarBlueprint);
+      return item
+        ? { jenis: 'blueprint', terpilih: { item, skor: 0, kataCocok: [], terkait: true } }
+        : null;
+    }
+    const terpilih = blueprintSisipanOtomatis(a, daftarBlueprint, tanggal);
+    return terpilih ? { jenis: 'blueprint', terpilih } : null;
   }
   return null;
 };
@@ -315,4 +412,30 @@ export const posisiSisipanOtomatis = (blok: BlokArtikel[]): number => {
     }
   });
   return terbaik >= 0 ? terbaik : Math.min(Math.max(tengah - 1, 1), blok.length - 2);
+};
+
+/**
+ * Posisi sisipan blueprint otomatis: lebih ke belakang (~70%
+ * isi, sebelum heading level 2 terdekat) supaya tersebar dari
+ * sisipan produk/portofolio di ~45% dan tidak menumpuk. Artikel
+ * < 6 blok tidak disisipi blueprint otomatis (-1) — cukup satu
+ * sisipan saja, artikel tidak dipenuhi kartu.
+ */
+export const posisiSisipanBlueprint = (blok: BlokArtikel[]): number => {
+  if (blok.length < 6) return -1;
+  const target = Math.floor(blok.length * 0.7);
+  let terbaik = -1;
+  let jarakTerbaik = Infinity;
+  blok.forEach((b, i) => {
+    if (b.type === 'heading' && b.level === 2 && i >= 3 && i < blok.length) {
+      const jarak = Math.abs(i - target);
+      if (jarak < jarakTerbaik) {
+        jarakTerbaik = jarak;
+        terbaik = i - 1;
+      }
+    }
+  });
+  const posisi =
+    terbaik >= 0 ? terbaik : Math.min(Math.max(target - 1, 2), blok.length - 2);
+  return posisi;
 };

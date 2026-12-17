@@ -682,8 +682,8 @@ const teksKomentar = (_kunci: string, id: string, en: string) =>
 /**
  * Footer detail artikel — komentar bermoderasi. Daftar komentar
  * disetujui dimuat dari Supabase (lib/komentar); kiriman masuk
- * antrean moderasi. Tabel belum dibuat / jaringan gagal: keadaan
- * jujur "belum dibuka" + form nonaktif, bukan daftar karangan.
+ * antrean moderasi. Tabel belum dibuat / jaringan gagal: status
+ * jujur belum bisa dimuat + form nonaktif, bukan daftar karangan.
  * Isi komentar dirender lewat textContent (aman dari HTML suntikan).
  */
 export function pasangKomentarArtikel(): void {
@@ -706,6 +706,7 @@ export function pasangKomentarArtikel(): void {
   const status = wrap.querySelector<HTMLElement>('[data-komen-status]');
   const form = wrap.querySelector<HTMLFormElement>('[data-komen-form]');
   const inputNama = wrap.querySelector<HTMLInputElement>('[data-komen-nama]');
+  const inputWebsite = wrap.querySelector<HTMLInputElement>('[data-komen-website]');
   const inputIsi = wrap.querySelector<HTMLTextAreaElement>('[data-komen-isi]');
   const jebakan = wrap.querySelector<HTMLInputElement>('[data-komen-jebakan]');
   const tombol = wrap.querySelector<HTMLButtonElement>('[data-komen-kirim]');
@@ -720,6 +721,7 @@ export function pasangKomentarArtikel(): void {
   };
   const nonaktifkanForm = () => {
     inputNama.disabled = true;
+    if (inputWebsite) inputWebsite.disabled = true;
     inputIsi.disabled = true;
     tombol.disabled = true;
   };
@@ -778,15 +780,15 @@ export function pasangKomentarArtikel(): void {
     })
     .catch(() => {
       if (hitung) hitung.textContent = '0';
-      const p = document.createElement('p');
-      p.className = 'komen-kosong';
-      p.textContent = teksKomentar(
-        'belum',
-        'Komentar belum dibuka untuk artikel ini. Mau menanggapi? Chat founder lewat WhatsApp.',
-        'Comments are not open for this article yet. Want to respond? Chat the founder on WhatsApp.',
+      daftar.replaceChildren();
+      setStatus(
+        teksKomentar(
+          'belum',
+          'Komentar belum bisa dimuat. Coba lagi nanti.',
+          'Comments could not be loaded yet. Please try again later.',
+        ),
+        'gagal',
       );
-      daftar.replaceChildren(p);
-      setStatus('');
       nonaktifkanForm();
     });
 
@@ -803,9 +805,34 @@ export function pasangKomentarArtikel(): void {
       (nama.length < 2 ? inputNama : inputIsi).focus();
       return;
     }
+    // Alamat website opsional: kosong boleh; bila diisi, validasi
+    // ringan — skema http/https (tanpa skema dianggap https) dan
+    // host bertitik. Yang disimpan bentuk ternormalisasi.
+    let website = '';
+    const websiteMentah = inputWebsite?.value.trim() ?? '';
+    if (websiteMentah) {
+      try {
+        const url = new URL(
+          /^https?:\/\//i.test(websiteMentah) ? websiteMentah : `https://${websiteMentah}`,
+        );
+        if (!url.hostname.includes('.') || url.href.length > 200) throw new Error('website');
+        website = url.href;
+      } catch {
+        setStatus(
+          teksKomentar(
+            'website',
+            'Alamat websitenya belum valid. Contoh: https://websitekamu.com',
+            'That website address is not valid yet. Example: https://yourwebsite.com',
+          ),
+          'gagal',
+        );
+        inputWebsite?.focus();
+        return;
+      }
+    }
     tombol.disabled = true;
     setStatus(teksKomentar('kirim', 'Mengirim komentar…', 'Sending your comment…'));
-    kirimKomentarArtikel(slug, nama, isi)
+    kirimKomentarArtikel(slug, nama, isi, website || undefined)
       .then(() => {
         form.reset();
         setStatus(
@@ -821,8 +848,8 @@ export function pasangKomentarArtikel(): void {
         setStatus(
           teksKomentar(
             'gagal',
-            'Komentar belum bisa dikirim. Coba lagi nanti, atau chat founder lewat WhatsApp.',
-            'Your comment could not be sent yet. Try again later, or chat the founder on WhatsApp.',
+            'Komentar belum bisa dikirim. Coba lagi nanti.',
+            'Your comment could not be sent yet. Please try again later.',
           ),
           'gagal',
         );

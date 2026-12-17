@@ -25,21 +25,28 @@ interface Props {
   kunciSub?: string;
   kunciNote?: string;
   kunciButton?: string;
+  /** Teks Inggris dari field `en` editorial; menang atas kunci kamus. */
+  slotChipEn?: string;
+  titleEn?: string;
+  subEn?: string;
+  noteEn?: string;
+  buttonEn?: string;
 }
 const {
   slotChip, title, sub, note, button, href,
   kunciSlot, kunciTitle, kunciSub, kunciNote, kunciButton,
+  slotChipEn, titleEn, subEn, noteEn, buttonEn,
 } = Astro.props;
 ---
 <div class="cta-banner kartu-cta">
   <div>
-    <p class="kartu-cta-slot"><span class="kartu-cta-dot" aria-hidden="true"></span><span data-i18n={kunciSlot}>{slotChip}</span></p>
-    <h2 data-i18n={kunciTitle}>{title}</h2>
-    <p data-i18n={kunciSub}>{sub}</p>
-    <p class="kartu-cta-note" data-i18n={kunciNote}>{note}</p>
+    <p class="kartu-cta-slot"><span class="kartu-cta-dot" aria-hidden="true"></span><span data-i18n={slotChipEn ? undefined : kunciSlot} data-art-en={slotChipEn || undefined}>{slotChip}</span></p>
+    <h2 data-i18n={titleEn ? undefined : kunciTitle} data-art-en={titleEn || undefined}>{title}</h2>
+    <p data-i18n={subEn ? undefined : kunciSub} data-art-en={subEn || undefined}>{sub}</p>
+    <p class="kartu-cta-note" data-i18n={noteEn ? undefined : kunciNote} data-art-en={noteEn || undefined}>{note}</p>
   </div>
   <a href={href} target="_blank" rel="noopener" class="btn btn-primary cta-banner-btn kartu-cta-btn">
-    <span data-i18n={kunciButton}>{button}</span><span class="shine"></span>
+    <span data-i18n={buttonEn ? undefined : kunciButton} data-art-en={buttonEn || undefined}>{button}</span><span class="shine"></span>
   </a>
 </div>
 

@@ -14,6 +14,18 @@
  */
 import { accountUrl, accountAnonKey } from './account';
 
+/** Versi Inggris produk dari site_content.productsEn (tabel products
+ *  tidak punya kolom en); field kosong = fallback teks Indonesia. */
+export interface ProdukEn {
+  name?: string;
+  tagline?: string;
+  description?: string;
+  features?: string[];
+  priceLabel?: string | null;
+  priceBeforeLabel?: string | null;
+  priceStatusLabel?: string | null;
+}
+
 export interface ProdukKatalog {
   id: string;
   appType: string;
@@ -35,6 +47,7 @@ export interface ProdukKatalog {
   imageUrl: string | null;
   /** URL akhir tombol "Lihat & beli" / "Buka aplikasi". */
   url: string | null;
+  en?: ProdukEn;
 }
 
 const KOLOM_AMAN =
@@ -65,12 +78,41 @@ export async function ambilKatalog(
   hanyaLive: boolean
 ): Promise<{ produk: ProdukKatalog[]; appLinks: Record<string, string> }> {
   const filterStatus = hanyaLive ? '&status=eq.live' : '';
-  const [rows, settings] = await Promise.all([
+  const [rows, settings, enRows] = await Promise.all([
     ambilJson(
       `/rest/v1/products?select=${KOLOM_AMAN}&visible=eq.true&active=eq.true${filterStatus}&order=order_index.asc`
     ),
     ambilJson('/rest/v1/settings?select=key,value&key=eq.app_links').catch(() => []),
+    ambilJson('/rest/v1/site_content?select=value&key=eq.productsEn').catch(() => []),
   ]);
+  const productsEn: Record<string, any> =
+    Array.isArray(enRows) &&
+    (enRows[0] as { value?: unknown } | undefined)?.value &&
+    typeof (enRows[0] as { value?: unknown }).value === 'object'
+      ? ((enRows[0] as { value: Record<string, any> }).value)
+      : {};
+  const enUntuk = (r: Record<string, unknown>): ProdukEn | undefined => {
+    const mentah =
+      productsEn[String(r.app_type || '')] ??
+      Object.values(productsEn).find(
+        (v: any) =>
+          v && (v.id === r.id || (r.kode_produk && v.kodeProduk === r.kode_produk)),
+      );
+    if (!mentah || typeof mentah !== 'object') return undefined;
+    const teksEn = (v: unknown) =>
+      typeof v === 'string' && v.trim() ? v.trim() : undefined;
+    return {
+      name: teksEn(mentah.name),
+      tagline: teksEn(mentah.tagline),
+      description: teksEn(mentah.description),
+      features: Array.isArray(mentah.features)
+        ? mentah.features.map(String)
+        : undefined,
+      priceLabel: teksEn(mentah.priceLabel) ?? null,
+      priceBeforeLabel: teksEn(mentah.priceBeforeLabel) ?? null,
+      priceStatusLabel: teksEn(mentah.priceStatusLabel) ?? null,
+    };
+  };
 
   const appLinks: Record<string, string> = {};
   if (Array.isArray(settings)) {
@@ -108,6 +150,7 @@ export async function ambilKatalog(
         kodeProduk: (r.kode_produk as string) || null,
         imageUrl: urlAman(r.image_url),
         url: storeUrl || appLinks[appType] || vercelUrl || null,
+        en: enUntuk(r),
       };
     }
   );

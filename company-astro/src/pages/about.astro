@@ -50,7 +50,7 @@ const mapsEmbed = (address: typeof site.address.legal): string => {
   return `https://www.google.com/maps?q=${encodeURIComponent(raw)}&output=embed`;
 };
 ---
-<Base title={title} description={description}>
+<Base title={title} description={description} titleEn="Profile & Vision Mission — The History of PT Mesin Kasir Solo | KASIRSOLO" descriptionEn="Not an ordinary vendor. Amin Maghfuri's story: street sales in 2015, 500+ outlets in 2019, the digital apocalypse of 2022, the comeback of 2025 — and the birth of the Kasir Solo Ecosystem, complete with its vision, daily mission, and team DNA.">
   <script type="application/ld+json" set:html={JSON.stringify(breadcrumb)} />
 
   {/* ============ HERO ============ */}
@@ -84,21 +84,21 @@ const mapsEmbed = (address: typeof site.address.legal): string => {
             )}
         </div>
         <div class="officer-body">
-          <span class="kicker-pill">{about.founder.kicker}</span>
+          <span class="kicker-pill" data-art-en={about.en?.founder?.kicker || undefined}>{about.founder.kicker}</span>
           <h2 class="officer-name">{about.founder.name}</h2>
-          <p class="officer-tagline">{about.founder.tagline}</p>
+          <p class="officer-tagline" data-art-en={about.en?.founder?.tagline || undefined}>{about.founder.tagline}</p>
           <div class="officer-quote-wrap">
             <span class="quote-bg" aria-hidden="true">"</span>
-            <h3 class="officer-quote">{about.story.quoteHeading}</h3>
+            <h3 class="officer-quote" data-art-en={about.en?.story?.quoteHeading || undefined}>{about.story.quoteHeading}</h3>
           </div>
-          <p class="officer-text">{about.story.body}</p>
-          {about.story.turn?.[0] && <p class="officer-text" set:html={about.story.turn[0]} />}
+          <p class="officer-text" data-art-en={about.en?.story?.body || undefined}>{about.story.body}</p>
+          {about.story.turn?.[0] && <p class="officer-text" data-art-en={about.en?.story?.turn?.[0] || undefined} set:html={about.story.turn[0]} />}
           <div class="lesson-box">
-            <p>{about.story.lesson}</p>
+            <p data-art-en={about.en?.story?.lesson || undefined}>{about.story.lesson}</p>
           </div>
           <div class="battle-line">
             <span class="battle-rule" aria-hidden="true"></span>
-            <span class="battle-text">{about.founder.battleTested}</span>
+            <span class="battle-text" data-art-en={about.en?.founder?.battleTested || undefined}>{about.founder.battleTested}</span>
           </div>
         </div>
       </div>
@@ -121,10 +121,10 @@ const mapsEmbed = (address: typeof site.address.legal): string => {
               <svg xmlns="http://www.w3.org/2000/svg" width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" set:html={icons[c.icon]} />
             </div>
             <div class="ch-body">
-              <span class="ch-kicker">{c.chapter}</span>
-              <h3 class="ch-title">{c.year}: {c.title}</h3>
-              {c.quote && <blockquote class="ch-quote">{c.quote}</blockquote>}
-              <p class="ch-text" set:html={c.text} />
+              <span class="ch-kicker" data-art-en={about.en?.timeline?.[i]?.chapter || undefined}>{c.chapter}</span>
+              <h3 class="ch-title" data-art-en={about.en?.timeline?.[i]?.title ? `${c.year}: ${about.en.timeline[i].title}` : undefined}>{c.year}: {c.title}</h3>
+              {c.quote && <blockquote class="ch-quote" data-art-en={about.en?.timeline?.[i]?.quote || undefined}>{c.quote}</blockquote>}
+              <p class="ch-text" data-art-en={about.en?.timeline?.[i]?.text || undefined} set:html={c.text} />
             </div>
           </div>
         ))}
@@ -139,7 +139,7 @@ const mapsEmbed = (address: typeof site.address.legal): string => {
   <section class="office-merge" id="markas">
     <div class="office-band">
       {about.office.image
-        ? <img src={about.office.image} alt="Kantor PT Mesin Kasir Solo" />
+        ? <img src={about.office.image} alt="Kantor PT Mesin Kasir Solo" data-art-en-alt="PT Mesin Kasir Solo office" />
         : (
           <div class="office-placeholder">
             <svg xmlns="http://www.w3.org/2000/svg" width="44" height="44" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="2" width="16" height="20" rx="2"/><path d="M9 22v-4h6v4"/><path d="M8 6h.01"/><path d="M16 6h.01"/><path d="M12 6h.01"/><path d="M12 10h.01"/><path d="M16 10h.01"/><path d="M8 10h.01"/><path d="M8 14h.01"/><path d="M12 14h.01"/><path d="M16 14h.01"/></svg>
@@ -148,8 +148,8 @@ const mapsEmbed = (address: typeof site.address.legal): string => {
         )}
       <div class="office-caption">
         <span class="office-kicker" data-i18n="about.hubungiMarkas">HUBUNGI MARKAS</span>
-        <h3>{about.office.title}</h3>
-        <p>{about.office.sub}</p>
+        <h3 data-art-en={about.en?.office?.title || undefined}>{about.office.title}</h3>
+        <p data-art-en={about.en?.office?.sub || undefined}>{about.office.sub}</p>
       </div>
     </div>
 
@@ -158,11 +158,11 @@ const mapsEmbed = (address: typeof site.address.legal): string => {
         <div class="maps-grid">
           <figure class="map-card">
             <figcaption><strong data-i18n="about.markasLegal">Markas Legal</strong><span>{site.address.legal.street}, {site.address.legal.city}</span></figcaption>
-            <iframe title="Peta Markas Legal" loading="lazy" src={mapsEmbed(site.address.legal)}></iframe>
+            <iframe title="Peta Markas Legal" data-i18n-title="about.petaLegal" loading="lazy" src={mapsEmbed(site.address.legal)}></iframe>
           </figure>
           <figure class="map-card">
             <figcaption><strong data-i18n="about.markasOperasional">Markas Operasional</strong><span>{site.address.operational.street}, {site.address.operational.city}</span></figcaption>
-            <iframe title="Peta Markas Operasional" loading="lazy" src={mapsEmbed(site.address.operational)}></iframe>
+            <iframe title="Peta Markas Operasional" data-i18n-title="about.petaOps" loading="lazy" src={mapsEmbed(site.address.operational)}></iframe>
           </figure>
         </div>
       </div>

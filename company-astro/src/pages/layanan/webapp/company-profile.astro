@@ -15,8 +15,13 @@ import { buktiCompanyProfile, galeriCapture, tautanKonsultasi, PATH_COMPANY_PROF
 
 const bukti = buktiCompanyProfile(projects, 6);
 const capture = galeriCapture(bukti, 6);
-const statistik: { value: string; label: string }[] = Array.isArray(site.stats)
-  ? site.stats.slice(0, 4)
+const statistik = Array.isArray(site.stats)
+  ? site.stats.slice(0, 4).map((st: any, i: number) => ({
+      value: st.value,
+      label: st.label,
+      valueEn: site.en?.stats?.[i]?.value,
+      labelEn: site.en?.stats?.[i]?.label,
+    }))
   : [];
 const waKonsultasi = tautanKonsultasi(site.whatsapp, cp.waMessage);
 
@@ -44,14 +49,14 @@ const serviceLd = {
   url: new URL(PATH_COMPANY_PROFILE, Astro.site).toString(),
 };
 ---
-<Base title={title} description={description}>
+<Base title={title} description={description} titleEn={`Company Profile Website Service — Webapp Services | ${site.legalName}`} descriptionEn="Company profile websites for your business: a clear profile, tidy services, proof galleries, one-tap WhatsApp and maps, ready to be found on Google. Free consultation directly with the founder.">
   <script type="application/ld+json" set:html={JSON.stringify(breadcrumb)} />
   <script type="application/ld+json" set:html={JSON.stringify(serviceLd)} />
   <HalamanLayanan
     data={cp}
     crumbs={[
-      { label: 'Beranda', href: '/' },
-      { label: 'Layanan', href: '/#jasa' },
+      { label: 'Beranda', href: '/', labelEn: 'Home' },
+      { label: 'Layanan', href: '/#jasa', labelEn: 'Services' },
       { label: 'Webapp' },
       { label: 'Company Profile' },
     ]}
@@ -60,8 +65,13 @@ const serviceLd = {
     capture={capture}
     statistik={statistik}
     mockLabel="company profile usaha"
+    mockLabelEn="business company profile"
     floatLabel="WhatsApp sekali klik"
+    floatLabelEn="WhatsApp in one tap"
+    vsBadgeEn="The choice of businesses that show up"
     buktiKosong="Portofolio digital belum tampil saat ini. Tanya langsung ke founder, nanti dikirimkan contoh yang paling mirip usahamu."
+    buktiKosongEn="The digital portfolio is not showing right now. Ask the founder directly and we will send the example closest to your business."
     stickySub="Slot terbatas, dibalas founder"
+    stickySubEn="Limited slots, answered by the founder"
   />
 </Base>

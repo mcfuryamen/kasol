@@ -55,7 +55,7 @@ const filter = [
   })),
 ];
 ---
-<Base title={title} description={description}>
+<Base title={title} description={description} titleEn="Battle Trail — Project Portfolio | PT Mesin Kasir Solo" descriptionEn="Authentic proof of POS machine and digital system installations: cafés, retail stores, schools, and franchises with 50+ branches. Real field photos, never borrowed.">
   <script type="application/ld+json" set:html={JSON.stringify(breadcrumb)} />
 
   {/* ============ HERO PADAT: copy + foto unggulan 16:9 ============ */}
@@ -81,11 +81,11 @@ const filter = [
 
         {unggulan && (
           <a class="pf-unggulan anim-fade anim-d2" href={`/portfolio/${unggulan.slug}`}>
-            <img src={unggulan.image} alt={unggulan.title} width="1200" height="675" />
+            <img src={unggulan.image} alt={unggulan.title} data-art-en-alt={unggulan.en?.title || undefined} width="1200" height="675" />
             <span class="pf-unggulan-shade" aria-hidden="true"></span>
             <span class="pf-unggulan-meta">
-              <span class="pf-unggulan-tag">{unggulan.tag} · {unggulan.city}</span>
-              <b>{unggulan.title}</b>
+              <span class="pf-unggulan-tag" data-art-en={unggulan.en ? `${unggulan.en.tag || unggulan.tag} · ${unggulan.en.city || unggulan.city}` : undefined}>{unggulan.tag} · {unggulan.city}</span>
+              <b data-art-en={unggulan.en?.title || undefined}>{unggulan.title}</b>
             </span>
           </a>
         )}
@@ -102,7 +102,7 @@ const filter = [
         </p>
       ) : (
         <>
-          <div class="pf-filter" role="group" aria-label="Filter kategori proyek">
+          <div class="pf-filter" role="group" aria-label="Filter kategori proyek" data-i18n-aria="por.filterAria">
             {filter.map((f, idx) => (
               <button
                 type="button"
@@ -124,8 +124,8 @@ const filter = [
             >
               <div class="dense-head">
                 <div>
-                  <span class="dense-kicker">{categoryLabel[g.key]}</span>
-                  <h2>{g.list.length} Proyek <span class="hl" data-i18n={g.i18nVerb}>{g.verb}</span></h2>
+                  <span class="dense-kicker" data-i18n={g.key === 'PHYSICAL' ? 'por.filterPhysical' : 'por.filterDigital'}>{categoryLabel[g.key]}</span>
+                  <h2>{g.list.length} <span data-i18n="por.proyek">Proyek</span> <span class="hl" data-i18n={g.i18nVerb}>{g.verb}</span></h2>
                 </div>
                 <p class="pf-head-sub" data-i18n={g.i18nNote}>{g.note}</p>
               </div>

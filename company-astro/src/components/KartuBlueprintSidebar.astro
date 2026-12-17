@@ -30,18 +30,18 @@ const harga = labelHargaBlueprint(b);
   </div>
   <a class="ad-blueprint-foto" data-blueprint-tautan href={b.url} target="_blank" rel="noopener">
     {b.foto && (
-      <img data-blueprint-foto src={b.foto} alt={b.fotoAlt} width="640" height="360" loading="lazy" decoding="async" />
+      <img data-blueprint-foto src={b.foto} alt={b.fotoAlt} data-art-en-alt={b.en?.imageAlt || undefined} width="640" height="360" loading="lazy" decoding="async" />
     )}
-    {b.kategori && <span class="ad-blueprint-kat" data-blueprint-kat>{b.kategori}</span>}
+    {b.kategori && <span class="ad-blueprint-kat" data-blueprint-kat data-art-en={b.en?.category || undefined}>{b.kategori}</span>}
   </a>
-  <b class="ad-blueprint-nama" data-blueprint-nama>{b.nama}</b>
+  <b class="ad-blueprint-nama" data-blueprint-nama data-art-en={b.en?.name || undefined}>{b.nama}</b>
   <p class="ad-blueprint-meta" data-blueprint-meta>
-    {b.modalLabel && <span><span data-i18n="art.blueprintModal">Estimasi modal</span> {b.modalLabel}</span>}
+    {b.modalLabel && <span><span data-i18n="art.blueprintModal">Estimasi modal</span> <span data-art-en={b.en?.modalLabel || undefined}>{b.modalLabel}</span></span>}
     {b.modalLabel && b.bab && <span aria-hidden="true">·</span>}
     {b.bab && <span>{b.bab} <span data-i18n="art.blueprintBab">bab materi</span></span>}
   </p>
   <div class="ad-blueprint-bawah">
-    <span class="ad-blueprint-harga" data-blueprint-harga>{harga}</span>
+    <span class="ad-blueprint-harga" data-blueprint-harga data-art-en={b.gratis ? 'Free' : undefined}>{harga}</span>
     <a class="ad-blueprint-cta" data-blueprint-cta href={b.url} target="_blank" rel="noopener">
       <span data-i18n="art.blueprintLihat">Lihat blueprint</span> <span aria-hidden="true">→</span>
     </a>

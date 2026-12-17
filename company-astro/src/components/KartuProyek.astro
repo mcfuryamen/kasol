@@ -16,17 +16,17 @@ const { project: p, sembunyi = false } = Astro.props;
 ---
 <a class="kp-card" href={`/portfolio/${p.slug}`} data-category={p.category} hidden={sembunyi}>
   <span class="kp-thumb">
-    <img src={p.image} alt={p.title} loading="lazy" width="800" height="450" />
-    <span class="kp-city">{p.city}</span>
+    <img src={p.image} alt={p.title} data-art-en-alt={p.en?.title || undefined} loading="lazy" width="800" height="450" />
+    <span class="kp-city" data-art-en={p.en?.city || undefined}>{p.city}</span>
   </span>
   <span class="kp-body">
-    <span class="kp-tag">{p.tag}</span>
-    <b class="kp-title">{p.title}</b>
-    {p.desc && <span class="kp-desc">{p.desc}</span>}
+    <span class="kp-tag" data-art-en={p.en?.tag || undefined}>{p.tag}</span>
+    <b class="kp-title" data-art-en={p.en?.title || undefined}>{p.title}</b>
+    {p.desc && <span class="kp-desc" data-art-en={p.en?.desc || undefined}>{p.desc}</span>}
     {(p.value || p.duration) && (
       <span class="kp-meta">
         {p.value && <b>{p.value}</b>}
-        {p.duration && <span>{p.duration}</span>}
+        {p.duration && <span data-art-en={p.en?.duration || undefined}>{p.duration}</span>}
       </span>
     )}
     <span class="kp-more"><span data-i18n="por.more">Lihat Detail</span><svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></span>

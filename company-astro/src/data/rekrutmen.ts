@@ -51,6 +51,8 @@ export interface Rekrutmen {
   emailButton: string;
   waMessage: string;
   emailSubject: string;
+  /** Versi Inggris dari Supabase (field `en`); kosong = fallback ID/kamus. */
+  en?: Partial<Omit<Rekrutmen, 'en'>>;
 }
 
 export const rekrutmenCadangan: Rekrutmen = {

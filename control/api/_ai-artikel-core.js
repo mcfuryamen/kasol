@@ -44,7 +44,7 @@ export const MESIN_ARTIKEL_SETTING_KEY = 'mesin_artikel';
 
 const BLOCK_TYPES = new Set([
   'paragraph', 'heading', 'bullet', 'numbered', 'checklist',
-  'quote', 'callout', 'image', 'divider', 'product', 'portfolio',
+  'quote', 'callout', 'image', 'divider', 'product', 'portfolio', 'blueprint',
 ]);
 
 const text = (v) => (v === null || v === undefined ? '' : String(v));
@@ -406,7 +406,7 @@ export function normalizeArtikelBlocks(raw) {
       if (!/^https?:\/\//.test(block.src)) continue;
       block.alt = text(row.alt).trim().slice(0, 240);
       block.caption = text(row.caption).trim().slice(0, 300);
-    } else if (type === 'product' || type === 'portfolio') {
+    } else if (type === 'product' || type === 'portfolio' || type === 'blueprint') {
       block.ref = text(row.ref).trim();
       block.mode = text(row.mode).toLowerCase() === 'manual' && block.ref ? 'manual' : 'auto';
       if (block.mode === 'auto') block.ref = '';
@@ -425,6 +425,7 @@ export function normalizeArtikelBlocks(raw) {
     blocks.splice(at, 0, { id: blockId(), type, mode: 'auto', ref: '' });
   };
   ensureCard('portfolio', 0.5);
+  ensureCard('blueprint', 0.65);
   ensureCard('product', 0.8);
   return blocks;
 }
@@ -441,6 +442,7 @@ export function blocksToContentText(blocks) {
       case 'divider': return '---';
       case 'product':
       case 'portfolio': return '';
+      case 'blueprint': return '';
       default: return b.text || '';
     }
   }).filter((part) => part.trim()).join('\n\n');
@@ -478,7 +480,7 @@ export function artikelPrompt({ topic, category, existingTitles = [], extraPromp
     '',
     'Skema keluaran JSON:',
     '{"title":"Topik: Manfaat/Masalah yang Ditutup","excerpt":"2-3 kalimat ringkasan janji artikel","category":"satu label","tags":["±5 tag"],"blocks":[{"type":"paragraph","text":"..."},{"type":"heading","level":2,"text":"..."},{"type":"bullet","items":["..."]},{"type":"numbered","items":["..."]},{"type":"checklist","items":[{"text":"...","checked":false}]},{"type":"callout","text":"..."},{"type":"quote","text":"..."}]}',
-    'Aturan blok: hanya type paragraph/heading/bullet/numbered/checklist/quote/callout/divider. Jangan membuat blok image/product/portfolio — kartu terkait disisipkan sistem. Inline boleh **tebal**, *miring*, dan tautan internal [teks](/artikel/slug) hanya ke artikel yang sudah ada di daftar judul. Panjang total sekitar 900-1400 kata.',
+    'Aturan blok: hanya type paragraph/heading/bullet/numbered/checklist/quote/callout/divider. Jangan membuat blok image/product/portfolio/blueprint — kartu terkait disisipkan sistem. Inline boleh **tebal**, *miring*, dan tautan internal [teks](/artikel/slug) hanya ke artikel yang sudah ada di daftar judul. Panjang total sekitar 900-1400 kata.',
   ].filter(Boolean).join('\n');
   return { system, prompt };
 }
@@ -544,14 +546,14 @@ export function alignEnBlocks(idBlocks, enRaw) {
   // Inggris boleh menyertakannya atau tidak — blok non-kartu
   // dipasangkan berurutan, kartu selalu sejajar otomatis.
   const enNonCard = (Array.isArray(enRaw) ? enRaw : [])
-    .filter((b) => !['product', 'portfolio'].includes(text(asRow(b).type)));
+    .filter((b) => !['product', 'portfolio', 'blueprint'].includes(text(asRow(b).type)));
   let cursor = 0;
   return (idBlocks || []).map((block) => {
-    const en = ['product', 'portfolio'].includes(block.type)
+    const en = ['product', 'portfolio', 'blueprint'].includes(block.type)
       ? {} : asRow(enNonCard[cursor++]);
     const aligned = { id: block.id, type: block.type };
     if (block.type === 'heading') aligned.level = block.level || 2;
-    if (block.type === 'product' || block.type === 'portfolio') {
+    if (block.type === 'product' || block.type === 'portfolio' || block.type === 'blueprint') {
       aligned.mode = block.mode || 'auto';
       aligned.ref = block.ref || '';
       return aligned;
@@ -642,6 +644,38 @@ export function makeAiArtikelCore({ supabaseUrl, serviceKey }) {
     return { content: { ...raw, items }, items };
   };
 
+  /** Katalog blueprint Ide Bisnis relevan sebagai materi narasi. */
+  const loadBlueprintContext = async (keywordText = '') => {
+    const rows = await rest('/site_content?key=eq.ide_bisnis_catalog&select=value&limit=1').catch(() => []);
+    const list = (Array.isArray(rows?.[0]?.value) ? rows[0].value : [])
+      .filter((x) => x && typeof x === 'object' && x.visible !== false && x.active !== false);
+    const words = new Set(text(keywordText).toLowerCase().split(/[^a-z0-9]+/).filter((w) => w.length > 3));
+    const scored = list.map((b) => {
+      const hay = `${text(b.name)} ${text(b.category)} ${text(b.description)}`.toLowerCase();
+      let score = 0;
+      for (const w of words) if (hay.includes(w)) score += 1;
+      return { b, score };
+    }).sort((a, b2) => b2.score - a.score);
+    return scored.slice(0, 8).map(({ b }) =>
+      `${text(b.name)} (${text(b.category)}${text(b.modalLabel) ? `, modal ${text(b.modalLabel)}` : ''}${b.chapterCount ? `, ${b.chapterCount} bab` : ''})`).join(' | ');
+  };
+
+  /** Katalog produk Kasol terbaru tiap run — tanpa cache/dokumen. */
+  const loadProductContext = async (keywordText = '') => {
+    const rows = await rest('/products?select=name,app_type,tagline,description,price_label,status,visible,active&status=eq.live&visible=eq.true&active=eq.true&limit=100').catch(() => []);
+    const list = (Array.isArray(rows) ? rows : [])
+      .filter((x) => x && typeof x === 'object' && text(x.status).toLowerCase() === 'live' && x.visible === true && x.active === true);
+    const words = new Set(text(keywordText).toLowerCase().split(/[^a-z0-9]+/).filter((w) => w.length > 3));
+    const scored = list.map((prod) => {
+      const hay = `${text(prod.name)} ${text(prod.tagline)} ${text(prod.description)}`.toLowerCase();
+      let score = 0;
+      for (const w of words) if (hay.includes(w)) score += 1;
+      return { prod, score };
+    }).sort((a, b) => b.score - a.score);
+    return scored.slice(0, 10).map(({ prod }) =>
+      `${text(prod.name)}${text(prod.price_label) ? ` (${text(prod.price_label)})` : ''}${text(prod.tagline) ? ` — ${text(prod.tagline)}` : ''}`).join(' | ');
+  };
+
   const loadProviderChoices = async () => {
     const rows = await rest('/settings?key=eq.ai_providers&select=value&limit=1').catch(() => []);
     const list = Array.isArray(rows?.[0]?.value) ? rows[0].value : [];
@@ -710,7 +744,7 @@ export function makeAiArtikelCore({ supabaseUrl, serviceKey }) {
         (config.history || []).length
           ? `Riwayat artikel mesin (umpan balik: dahulukan sudut yang terbukti, hindari pengulangan): ${config.history.slice(0, 15).map((h) => `${h.title} [${h.role}, QA ${h.qaTotal}${h.kinerja.views !== null ? `, ${h.kinerja.views} tayangan` : ''}]`).join(' | ')}`
           : '',
-        'Usulkan 5 kata kunci potensial: prioritas volume pencarian terbesar dengan persaingan rendah/medium, termasuk topik trending pemilik usaha. Utamakan cluster rutin (turunan spesifik menaut pilar yang sudah ada), pilar baru hanya bila topik besarnya belum ada — kira-kira 4 cluster : 1 pilar.',
+        'Usulkan 5 kata kunci potensial: prioritas volume pencarian terbesar dengan persaingan rendah/medium, termasuk topik trending pemilik usaha dan topik membuka usaha dari katalog blueprint Ide Bisnis (46 blueprint: kuliner, jasa, ritel, dll) sebagai materi improvisasi konten. Utamakan cluster rutin (turunan spesifik menaut pilar yang sudah ada), pilar baru hanya bila topik besarnya belum ada — kira-kira 4 cluster : 1 pilar.',
         'Skor transparan 0-100 per komponen: volume (besar pencarian), persaingan (100 = persaingan paling rendah/mudah menang), tren (sedang naik), jembatanProduk (seberapa alami topik dijembatani ke produk Kasol sebagai alat). Skor volume/tren adalah ESTIMASI AI beralasan — dilarang mengarang angka volume pencarian; tulis alasannya.',
         'Skema: {"keywords":[{"keyword":"...","role":"pilar|cluster","parentSlug":"slug artikel induk atau kosong","brief":"sudut bahasan + maksud pencarian pembaca, 1-2 kalimat","score":{"volume":0,"persaingan":0,"tren":0,"jembatanProduk":0,"alasan":"..."}}]}',
       ].filter(Boolean).join('\n'),
@@ -784,6 +818,12 @@ export function makeAiArtikelCore({ supabaseUrl, serviceKey }) {
           : '',
         existing.length ? `Artikel yang sudah ada (slug — judul): ${existing.slice(0, 40).map((x) => `${x.slug} — ${x.title}`).join(' | ')}` : 'Belum ada artikel lain; artikel ini menjadi pilar.',
         text(body.prompt).trim(),
+        await loadProductContext(keyword.keyword).then((ctx) => ctx
+          ? `Katalog produk Kasol TERBARU dari Supabase run ini (hanya live+visible+active; harga/status dari data ini saja, jangan pakai ingatan/dokumen lama): ${ctx}`
+          : ''),
+        await loadBlueprintContext(keyword.keyword).then((ctx) => ctx
+          ? `Blueprint Ide Bisnis relevan (materi narasi, pakai modal/bab dari data ini saja, jangan mengarang): ${ctx}. Masukkan blueprint yang paling nyambung ke narasi sebagai jembatan alami — pembaca yang mau membuka usaha itu diarahkan ke blueprint-nya, bukan iklan paksa. Kartu blueprint disisipkan sistem.`
+          : ''),
       ].filter(Boolean).join('\n'),
     });
     const revisionPrompt = revision
@@ -803,7 +843,7 @@ export function makeAiArtikelCore({ supabaseUrl, serviceKey }) {
       system: `${system} Kamu tahap Copywriting & Editorial dalam tim Mesin Artikel. Bahasa street smart ala pemilik usaha berpengalaman di lapangan: profesional, lugas, paham realita warung/toko/kafe, tidak menggurui.`,
       prompt: `${prompt}
 Nada artikel TIDAK diacak — pilih dari konteksnya (topik, maksud pencarian pembaca, berat masalah, pilar/cluster): santai | serius | tegas lapangan | bercerita | to-the-point. Pemetaan contoh: risiko uang/karyawan → tegas lapangan; pemula → santai; hitungan/modal/pajak → serius atau to-the-point; kisah usaha → bercerita; cluster spesifik → to-the-point. Saran awal sistem: ${suggested.tone} (${suggested.toneReason}) — pakai itu kecuali konteksnya jelas menuntut lain. Nada terpilih konsisten dari awal sampai akhir, dan kembalikan alasannya. Tambahkan field "tone" dan "toneReason" di JSON keluaran.
-DUAL BAHASA PENUH wajib: field "en" berisi {title,excerpt,category,tags,blocks} — en.blocks sejajar persis blocks Indonesia: jumlah, urutan, dan type sama, teks/item diterjemahkan alami ke Bahasa Inggris (bukan terjemahan kaku kata per kata), blok kartu product/portfolio ikut di posisi yang sama.
+DUAL BAHASA PENUH wajib: field "en" berisi {title,excerpt,category,tags,blocks} — en.blocks sejajar persis blocks Indonesia: jumlah, urutan, dan type sama, teks/item diterjemahkan alami ke Bahasa Inggris (bukan terjemahan kaku kata per kata), blok kartu product/portfolio/blueprint ikut di posisi yang sama.
 Jembatan produk wajib alami: jawab topiknya dulu sampai pembaca dapat manfaat, baru produk Kasol masuk sebagai alat menyelesaikan masalah di bagian peran aplikasi + kartu terkait + internal link. Bukan iklan paksa, jangan memaksa produk di topik yang tidak nyambung, jangan mengarang fitur/harga.
 Tulis seperti manusia berpengalaman, bukan pola khas AI. DILARANG: pembuka generik ("Di era digital ini", "Penting untuk diketahui"), frasa klise ("tidak dapat dipungkiri", "solusi terbaik", "dalam dunia bisnis yang kompetitif"), daftar yang terlalu simetris, paragraf seragam panjangnya, kesimpulan yang sekadar mengulang isi. WAJIB: kalimat bervariasi panjangnya, contoh lapangan konkret (angka/situasi warung-toko yang masuk akal sebagai ilustrasi, bukan klaim data), opini pengalaman yang jelas sikapnya, transisi alami antar-bagian.
 Tambahkan field di JSON keluaran: "role":"pilar|cluster","parentSlug":"slug induk bila cluster, kosong bila pilar","en":{"title":"judul Inggris","excerpt":"ringkasan Inggris","category":"kategori Inggris","tags":["..."],"blocks":[blok Inggris sejajar]}.${revisionPrompt}`,
@@ -863,6 +903,9 @@ Tambahkan field di JSON keluaran: "role":"pilar|cluster","parentSlug":"slug indu
 
   /** Tahap 3 — Agent QA: verdict terstruktur per aspek. */
   const qaReview = async (config, body, keyword, generated) => {
+    const [productCtx, blueprintCtx] = await Promise.all([
+      loadProductContext(keyword.keyword), loadBlueprintContext(keyword.keyword),
+    ]);
     const out = await callAi(config, body, {
       role: 'qa',
       temperature: 0.2,
@@ -874,7 +917,9 @@ Tambahkan field di JSON keluaran: "role":"pilar|cluster","parentSlug":"slug indu
         '- visual: struktur blok enak dibaca, heading berurutan, paragraf tidak kepanjangan, kartu produk/portofolio ada di tengah, tidak ada blok kosong/placeholder kurung siku.',
         '- tipografi: judul pola "Topik: Manfaat/Masalah", ejaan dan tanda baca rapi, istilah konsisten, tidak ada markdown mentah yang rusak.',
         '- narasi: alur kerangka SOP 10 bagian utuh, konkret, tidak bertele-tele, CTA halus di akhir. Nilai juga kealamian tulisan manusia, kesesuaian nada dengan konteks artikel (risiko uang/karyawan tegas lapangan, pemula santai, hitungan/modal/pajak serius/to-the-point, kisah bercerita), dan konsistensi nada itu: pembuka generik, frasa klise khas AI, daftar terlalu simetris, paragraf seragam, kesimpulan pengulangan = terasa generik, skor narasi rendah dan wajib revisi. Jembatan produk harus alami sebagai alat, bukan iklan paksa.',
-        '- fakta: tidak ada nama produk/harga/diskon/testimoni/klien/statistik/janji penghasilan karangan; opini dibedakan dari fakta.',
+        '- fakta: tidak ada nama produk/harga/diskon/testimoni/klien/statistik/janji penghasilan karangan; opini dibedakan dari fakta. Nama/harga produk dan blueprint di artikel WAJIB cocok katalog terbaru di bawah; produk tidak live/tidak ada di katalog = fakta karangan.',
+        productCtx ? `Katalog produk Kasol terbaru run ini (live+visible+active): ${productCtx}` : '',
+        blueprintCtx ? `Blueprint Ide Bisnis relevan terbaru run ini: ${blueprintCtx}` : '',
         '- seo: kata kunci muncul wajar di judul/ringkasan/isi, excerpt 2-3 kalimat, tags relevan, cluster menaut ke pilar induknya.',
         '- teknis: blok sesuai skema v1, tautan internal hanya ke slug yang disebut, dual bahasa penuh: en{title,excerpt,category,tags,blocks,content} dengan en.blocks id/type/urutan sama persis blocks Indonesia dan teks Inggris alami; EN tidak sejajar = teknis gagal.',
         '',
@@ -1171,7 +1216,7 @@ Tambahkan field di JSON keluaran: "role":"pilar|cluster","parentSlug":"slug indu
     };
     let generated = await editorialGenerate(config, { ...body, __role: 'update' }, keyword, items, {
       catatan: [
-        'Perbaiki semua temuan audit SEO di brief: perdalam isi, tambah contoh lapangan/checklist/FAQ bila kurang, rapikan heading/meta/internal link, segarkan fakta, jembatan produk alami, nada sesuai konteks, tanpa pola khas AI.',
+        'Perbaiki semua temuan audit SEO di brief: perdalam isi, tambah contoh lapangan/checklist/FAQ bila kurang, rapikan heading/meta/internal link, segarkan fakta, jembatan produk dan blueprint Ide Bisnis alami, nada sesuai konteks, tanpa pola khas AI.',
         ...audit.findings,
       ],
       aspects: Object.fromEntries(QA_ASPECTS.map((a) => [a, { lolos: true, catatan: '' }])),

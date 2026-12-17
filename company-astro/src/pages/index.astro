@@ -2,14 +2,12 @@
 import Base from '../layouts/Base.astro';
 import KartuArtikel from '../components/KartuArtikel.astro';
 import {
-  site, katalogProduk, hardware, ownerPhoto, cities, projects, services, formatRupiah, artikel,
+  site, katalogProduk, hardware, ownerPhoto, cities, cityInfo, projects, services, formatRupiah, artikel,
 } from '../data/portfolio';
-import { badgeProduk, pathProduk } from '../logic/inovasi';
+import { badgeProduk, badgeProdukEn, pathProduk } from '../logic/inovasi';
 import { formatLabelHarga, labelBadgePromo } from '../logic/harga';
 import { PATH_OPTIMASI_SEO } from '../logic/layanan-jasa-digital';
 
-const produkHero = katalogProduk[0];
-const labelHargaHero = produkHero?.priceLabel || produkHero?.priceStatusLabel || null;
 const pesanKonsultasi =
   'Halo founder, saya mau konsultasi mesin kasir. Jenis usaha saya: ..., kota: ..., kendala kasir sekarang: ...';
 const waKonsultasi = `https://wa.me/${site.whatsapp}?text=${encodeURIComponent(pesanKonsultasi)}`;
@@ -53,16 +51,13 @@ const waKonsultasi = `https://wa.me/${site.whatsapp}?text=${encodeURIComponent(p
         {site.stats?.[0] && (
           <div class="hero-float hero-float-stat">
             <span class="hf-ic"><svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87M16 3.13a4 4 0 0 1 0 7.75"/></svg></span>
-            <span><b>{site.stats[0].value}</b><small>{site.stats[0].label}</small><small class="hf-stars" aria-hidden="true">★★★★★</small></span>
+            <span><b>{site.stats[0].value}</b><small data-art-en={site.en?.stats?.[0]?.label || undefined}>{site.stats[0].label}</small><small class="hf-stars" aria-hidden="true">★★★★★</small></span>
           </div>
         )}
-        {produkHero && (
-          <a class="hero-float hero-float-price" href={pathProduk(produkHero)} data-hero-product hidden={!labelHargaHero}>
-            <img class="hf-thumb" src={produkHero.imageUrl || undefined} alt={produkHero.name} width="88" height="60" decoding="async" data-hero-product-img hidden={!produkHero.imageUrl} />
-            <span><small data-hero-product-name>{produkHero.name}</small><b data-hero-product-price>{labelHargaHero?.replace(/^Rp\s+/, 'Rp')}</b></span>
-            <span class="hf-arrow"><svg xmlns="http://www.w3.org/2000/svg" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></span>
-          </a>
-        )}
+        <a class="hero-float hero-float-price" href="#etalase" aria-label="Lihat etalase Kasir Solo Ecosystem" data-i18n-aria="home.heroEcosystemAria">
+          <span><small data-i18n="home.heroEcosystemKicker">Ekosistem Kasol</small><b>Kasir Solo Ecosystem</b></span>
+          <span class="hf-arrow"><svg xmlns="http://www.w3.org/2000/svg" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></span>
+        </a>
       </div>
     </div>
   </section>
@@ -82,31 +77,31 @@ const waKonsultasi = `https://wa.me/${site.whatsapp}?text=${encodeURIComponent(p
         {katalogProduk.slice(0, 3).map((a, i) => (
           <article class="etalase-card" data-app-card={i}>
             <div class="etalase-thumb">
-              <span class="etalase-badge" data-etalase-badge>{badgeProduk(a)}</span>
+              <span class="etalase-badge" data-etalase-badge data-art-en={badgeProdukEn(a)}>{badgeProduk(a)}</span>
               {/* Badge promo pojok kanan atas ("PROMO -70%"), persen
                   dihitung dari harga + harga coret database; sembunyi
                   bila tidak ada harga coret. Selalu dirender supaya
                   penyegaran database saat halaman dibuka bisa
                   menampilkannya. */}
               <span class="etalase-discount" data-etalase-discount hidden={labelBadgePromo(a.priceLabel, a.priceBeforeLabel) === null}>{labelBadgePromo(a.priceLabel, a.priceBeforeLabel) ?? ''}</span>
-              <img src={a.imageUrl || undefined} alt={a.name} loading="lazy" decoding="async" width="640" height="360" data-etalase-img hidden={!a.imageUrl} />
+              <img src={a.imageUrl || undefined} alt={a.name} data-art-en-alt={a.en?.name || undefined} loading="lazy" decoding="async" width="640" height="360" data-etalase-img hidden={!a.imageUrl} />
             </div>
-            <div class="etalase-title"><h3>{a.name}</h3><a class="etalase-link" href={pathProduk(a)} data-etalase-link aria-label={`Lihat dan beli ${a.name}`} data-i18n="home.lihatBeli">Lihat &amp; beli →</a></div>
-            <p data-etalase-desc>{a.description}</p>
+            <div class="etalase-title"><h3 data-art-en={a.en?.name || undefined}>{a.name}</h3><a class="etalase-link" href={pathProduk(a)} data-etalase-link aria-label={`Lihat dan beli ${a.name}`} data-art-en-aria={`View and buy ${a.en?.name || a.name}`}><span data-i18n="home.lihatBeli">Lihat &amp; beli →</span></a></div>
+            <p data-etalase-desc data-art-en={a.en?.description || undefined}>{a.description}</p>
             <p class="etalase-price" data-etalase-price-wrap hidden={!(a.priceLabel || a.priceStatusLabel || a.priceBeforeLabel)}>
-              <span data-etalase-price>{formatLabelHarga(a.priceLabel || a.priceStatusLabel)}</span>
-              <s data-etalase-price-before hidden={!a.priceBeforeLabel}>{formatLabelHarga(a.priceBeforeLabel)}</s>
+              <span data-etalase-price data-art-en={formatLabelHarga(a.en?.priceLabel || a.en?.priceStatusLabel) || undefined}>{formatLabelHarga(a.priceLabel || a.priceStatusLabel)}</span>
+              <s data-etalase-price-before data-art-en={formatLabelHarga(a.en?.priceBeforeLabel) || undefined} hidden={!a.priceBeforeLabel}>{formatLabelHarga(a.priceBeforeLabel)}</s>
             </p>
           </article>
         ))}
         {hardware[0] && (
           <article class="etalase-card">
             <div class="etalase-thumb">
-              <span class="etalase-badge">Siap pakai</span>
-              <img src={hardware[0].image} alt={hardware[0].name} loading="lazy" decoding="async" width="640" height="360" />
+              <span class="etalase-badge" data-i18n="home.siapPakai">Siap pakai</span>
+              <img src={hardware[0].image} alt={hardware[0].name} data-art-en-alt={hardware[0].en?.name || undefined} loading="lazy" decoding="async" width="640" height="360" />
             </div>
-            <div class="etalase-title"><h3>{hardware[0].name}</h3><a class="etalase-link" href={`/hardware#p${hardware[0].id}`} aria-label={`Lihat dan beli ${hardware[0].name}`} data-i18n="home.lihatBeli">Lihat &amp; beli →</a></div>
-            <p>{hardware[0].desc}</p>
+            <div class="etalase-title"><h3 data-art-en={hardware[0].en?.name || undefined}>{hardware[0].name}</h3><a class="etalase-link" href={`/hardware#p${hardware[0].id}`} aria-label={`Lihat dan beli ${hardware[0].name}`} data-art-en-aria={`View and buy ${hardware[0].en?.name || hardware[0].name}`}><span data-i18n="home.lihatBeli">Lihat &amp; beli →</span></a></div>
+            <p data-art-en={hardware[0].en?.desc || undefined}>{hardware[0].desc}</p>
             <p class="etalase-price">{formatRupiah(hardware[0].price)}</p>
           </article>
         )}
@@ -170,9 +165,9 @@ const waKonsultasi = `https://wa.me/${site.whatsapp}?text=${encodeURIComponent(p
         <div class="porto-grid">
           {projects.slice(0, 4).map((p) => (
             <a class="porto-card" href={`/portfolio/${p.slug}`}>
-              <img src={p.image} alt={p.title} loading="lazy" decoding="async" width="640" height="360" />
-              <b>{p.title}</b>
-              <span>{p.city} — {p.tag}</span>
+              <img src={p.image} alt={p.title} data-art-en-alt={p.en?.title || undefined} loading="lazy" decoding="async" width="640" height="360" />
+              <b data-art-en={p.en?.title || undefined}>{p.title}</b>
+              <span data-art-en={p.en ? `${p.en.city || p.city} — ${p.en.tag || p.tag}` : undefined}>{p.city} — {p.tag}</span>
             </a>
           ))}
         </div>
@@ -184,7 +179,7 @@ const waKonsultasi = `https://wa.me/${site.whatsapp}?text=${encodeURIComponent(p
         </div>
       )}
       <div class="cities dense-cities" id="jangkauan">
-        {cities.map((c) => <a class={`city ${c.type.toLowerCase()}`} href={`/kota/${c.slug}`} aria-label={`Mesin kasir di ${c.name}`}>{c.name}</a>)}
+        {cities.map((c) => <a class={`city ${c.type.toLowerCase()}`} href={`/kota/${c.slug}`} aria-label={`Mesin kasir di ${c.name}${cityInfo[c.slug]?.landmark ? ` — ${cityInfo[c.slug].landmark}` : ''}`} data-art-en-aria={`POS machines in ${c.name}${cityInfo[c.slug]?.en.landmark ? ` — ${cityInfo[c.slug].en.landmark}` : ''}`}>{c.name}</a>)}
         <a class="city" href="/jangkauan"><span data-i18n="nav.semuaJangkauan">Semua Jangkauan</span> →</a>
       </div>
     </div>
@@ -204,13 +199,13 @@ const waKonsultasi = `https://wa.me/${site.whatsapp}?text=${encodeURIComponent(p
         {services.map((s, i) => (
           <article class="card dense-card jasa-card">
             <span class="jasa-num">0{i + 1}</span>
-            <span class="type">{s.subtitle}</span>
-            <h3>{s.title}</h3>
-            <p>{s.desc}</p>
+            <span class="type" data-art-en={s.en?.subtitle || undefined}>{s.subtitle}</span>
+            <h3 data-art-en={s.en?.title || undefined}>{s.title}</h3>
+            <p data-art-en={s.en?.desc || undefined}>{s.desc}</p>
             {s.id === 'seo' ? (
-              <a class="etalase-link" href={PATH_OPTIMASI_SEO} aria-label={`Pelajari jasa ${s.title}`}><span data-i18n="home.jasaPelajari">Pelajari</span> →</a>
+              <a class="etalase-link" href={PATH_OPTIMASI_SEO} aria-label={`Pelajari jasa ${s.title}`} data-art-en-aria={`Learn about our ${s.en?.title || s.title} service`}><span data-i18n="home.jasaPelajari">Pelajari</span> →</a>
             ) : (
-              <a class="etalase-link" href={`https://wa.me/${site.whatsapp}?text=${encodeURIComponent(`Halo, saya mau tanya jasa ${s.title}.`)}`} target="_blank" rel="noopener" aria-label={`Tanya jasa ${s.title} lewat WhatsApp`}><span data-i18n="home.jasaTanya">Tanya jasa ini</span> →</a>
+              <a class="etalase-link" href={`https://wa.me/${site.whatsapp}?text=${encodeURIComponent(`Halo, saya mau tanya jasa ${s.title}.`)}`} target="_blank" rel="noopener" aria-label={`Tanya jasa ${s.title} lewat WhatsApp`} data-art-en-aria={`Ask about our ${s.en?.title || s.title} service on WhatsApp`}><span data-i18n="home.jasaTanya">Tanya jasa ini</span> →</a>
             )}
           </article>
         ))}
@@ -235,21 +230,21 @@ const waKonsultasi = `https://wa.me/${site.whatsapp}?text=${encodeURIComponent(p
       ) : (
       <div class="grid grid-3 snap-wrap wawasan-grid">
         <article class="card dense-card jasa-card wawasan-card">
-          {hardware[0] && <img class="wawasan-thumb" src={hardware[0].image} alt="Mesin kasir" loading="lazy" decoding="async" width="640" height="360" />}
+          {hardware[0] && <img class="wawasan-thumb" src={hardware[0].image} alt="Mesin kasir" data-art-en-alt="POS machine" loading="lazy" decoding="async" width="640" height="360" />}
           <span class="type">Panduan</span>
           <h3>Cara memilih mesin kasir</h3>
           <p>Bedakan kebutuhan warung, kafe, dan toko retail sebelum keluar modal, biar alatnya kepakai bertahun-tahun.</p>
           <a class="etalase-link" href="/hardware">Baca →</a>
         </article>
         <article class="card dense-card jasa-card wawasan-card">
-          {projects[0] && <img class="wawasan-thumb" src={projects[0].image} alt={projects[0].title} loading="lazy" width="640" height="360" />}
+          {projects[0] && <img class="wawasan-thumb" src={projects[0].image} alt={projects[0].title} data-art-en-alt={projects[0].en?.title || undefined} loading="lazy" width="640" height="360" />}
           <span class="type">Cerita usaha</span>
           <h3>Belajar dari portofolio</h3>
           <p>Lihat usaha-usaha di Solo dan sekitarnya yang sudah beres kasirnya, lalu tiru pola yang cocok buat usahamu.</p>
           <a class="etalase-link" href="/portfolio">Baca →</a>
         </article>
         <article class="card dense-card jasa-card wawasan-card">
-          {projects[1] && <img class="wawasan-thumb" src={projects[1].image} alt={projects[1].title} loading="lazy" width="640" height="360" />}
+          {projects[1] && <img class="wawasan-thumb" src={projects[1].image} alt={projects[1].title} data-art-en-alt={projects[1].en?.title || undefined} loading="lazy" width="640" height="360" />}
           <span class="type">Jangkauan</span>
           <h3>Kasir buat kotamu</h3>
           <p>Cek jangkauan layanan dan kirim-kirim kami, dari Solo Raya sampai se-Indonesia.</p>

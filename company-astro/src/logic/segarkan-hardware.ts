@@ -12,6 +12,7 @@
  */
 import { accountUrl, accountAnonKey } from '../lib/account';
 import { EN } from '../i18n/dictionary';
+import { pasangTeksEn, pasangAriaEn } from './teks-en';
 
 interface MesinDb {
   id: number;
@@ -27,6 +28,10 @@ interface MesinDb {
   dimensions: string;
   tag?: string;
   category: string;
+  en?: {
+    name?: string; desc?: string; review?: string;
+    specs?: string[]; inBox?: string[]; tag?: string;
+  };
 }
 
 const LABEL_KATEGORI: Record<string, string> = {
@@ -72,15 +77,20 @@ function cidDari(acuan: HTMLElement | null): string | null {
   return null;
 }
 
-function isiDaftar(ul: HTMLElement | null, items: string[], chip = false) {
+function isiDaftar(
+  ul: HTMLElement | null,
+  items: string[],
+  chip = false,
+  itemsEn?: string[],
+) {
   if (!ul) return;
   const cid = cidDari(ul);
   ul.replaceChildren(
-    ...items.map((item) => {
+    ...items.map((item, i) => {
       const li = document.createElement('li');
-      li.textContent = item;
       if (chip) li.className = 'hw-spec-chip';
       if (cid) li.setAttribute(cid, '');
+      pasangTeksEn(li, item, itemsEn?.[i]);
       return li;
     }),
   );
@@ -102,7 +112,7 @@ function segarkanKartu(mesin: MesinDb, nomorWa: string) {
     : LABEL_KATEGORI[mesin.category] || mesin.category;
 
   card.querySelectorAll<HTMLElement>('[data-hw-name]').forEach((el) => {
-    el.textContent = mesin.name;
+    pasangTeksEn(el, mesin.name, mesin.en?.name);
   });
   card.querySelectorAll<HTMLElement>('[data-hw-cat]').forEach((el) => {
     el.textContent = labelKategori;
@@ -110,11 +120,14 @@ function segarkanKartu(mesin: MesinDb, nomorWa: string) {
   });
   const harga = card.querySelector<HTMLElement>('[data-hw-price]');
   if (harga) harga.textContent = formatRupiah(mesin.price);
-  const desc = card.querySelector<HTMLElement>('[data-hw-desc]');
-  if (desc) desc.textContent = mesin.desc;
+  pasangTeksEn(
+    card.querySelector<HTMLElement>('[data-hw-desc]'),
+    mesin.desc,
+    mesin.en?.desc,
+  );
   const tag = card.querySelector<HTMLElement>('[data-hw-tag]');
   if (tag) {
-    tag.textContent = mesin.tag || '';
+    pasangTeksEn(tag, mesin.tag || '', mesin.en?.tag);
     tag.hidden = !mesin.tag;
   }
   const img = card.querySelector<HTMLImageElement>('[data-hw-img]');
@@ -124,17 +137,24 @@ function segarkanKartu(mesin: MesinDb, nomorWa: string) {
   }
   card
     .querySelectorAll<HTMLElement>('[data-open]')
-    .forEach((btn) => btn.setAttribute('aria-label', `Detail ${mesin.name}`));
+    .forEach((btn) =>
+      pasangAriaEn(
+        btn,
+        `Detail ${mesin.name}`,
+        `Details for ${mesin.en?.name || mesin.name}`,
+      ),
+    );
   isiDaftar(
     card.querySelector<HTMLElement>('[data-hw-specs]'),
     mesin.specs.slice(0, 3),
     true,
+    mesin.en?.specs?.slice(0, 3),
   );
 
   if (modal) {
-    modal.setAttribute('aria-label', mesin.name);
+    pasangAriaEn(modal, mesin.name, mesin.en?.name);
     modal.querySelectorAll<HTMLElement>('[data-hw-name]').forEach((el) => {
-      el.textContent = mesin.name;
+      pasangTeksEn(el, mesin.name, mesin.en?.name);
     });
     modal.querySelectorAll<HTMLElement>('[data-hw-cat]').forEach((el) => {
       el.textContent = labelKategori;
@@ -142,19 +162,32 @@ function segarkanKartu(mesin: MesinDb, nomorWa: string) {
     });
     const mTag = modal.querySelector<HTMLElement>('[data-hw-tag]');
     if (mTag) {
-      mTag.textContent = mesin.tag || '';
+      pasangTeksEn(mTag, mesin.tag || '', mesin.en?.tag);
       mTag.hidden = !mesin.tag;
     }
     const mHarga = modal.querySelector<HTMLElement>('[data-hw-price]');
     if (mHarga) mHarga.textContent = formatRupiah(mesin.price);
-    const review = modal.querySelector<HTMLElement>('[data-hw-review]');
-    if (review) review.textContent = mesin.review;
+    pasangTeksEn(
+      modal.querySelector<HTMLElement>('[data-hw-review]'),
+      mesin.review,
+      mesin.en?.review,
+    );
     const berat = modal.querySelector<HTMLElement>('[data-hw-weight]');
     if (berat) berat.textContent = mesin.weight;
     const dimensi = modal.querySelector<HTMLElement>('[data-hw-dim]');
     if (dimensi) dimensi.textContent = mesin.dimensions;
-    isiDaftar(modal.querySelector<HTMLElement>('[data-hw-specs]'), mesin.specs);
-    isiDaftar(modal.querySelector<HTMLElement>('[data-hw-inbox]'), mesin.inBox);
+    isiDaftar(
+      modal.querySelector<HTMLElement>('[data-hw-specs]'),
+      mesin.specs,
+      false,
+      mesin.en?.specs,
+    );
+    isiDaftar(
+      modal.querySelector<HTMLElement>('[data-hw-inbox]'),
+      mesin.inBox,
+      false,
+      mesin.en?.inBox,
+    );
 
     const galeri = (mesin.gallery?.length ? mesin.gallery : [mesin.image])
       .filter(Boolean)
@@ -175,10 +208,7 @@ function segarkanKartu(mesin: MesinDb, nomorWa: string) {
           btn.type = 'button';
           btn.className = `hw-thumb-btn${i === 0 ? ' active' : ''}`;
           btn.dataset.src = g;
-          btn.setAttribute(
-            'aria-label',
-            en ? `Photo ${i + 1}` : `Foto ${i + 1}`,
-          );
+          pasangAriaEn(btn, `Foto ${i + 1}`, `Photo ${i + 1}`);
           const tImg = document.createElement('img');
           if (cid) tImg.setAttribute(cid, '');
           tImg.src = g;

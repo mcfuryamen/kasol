@@ -595,7 +595,7 @@ function AddIconButton({
       className={`icon-btn search-add-btn add-icon-btn${ghost ? "" : " add"}`}
       style={{ width: size, height: size, flexBasis: size, ...style }}
       aria-label={label}
-      title={label}
+      data-tip={label}
       disabled={disabled}
       onClick={onClick}
     >
@@ -7477,7 +7477,7 @@ function openProduct(ctx: Ctx, product: Row) {
           target="_blank"
           rel="noreferrer"
           aria-label={`Buka ${label}`}
-          title={`Buka ${label}`}
+          data-tip={`Buka ${label}`}
         >
           <Icon name="external" size={15} />
         </a>
@@ -8587,7 +8587,7 @@ function BlueprintPackagePriceInline({
           type="button"
           className="blueprint-package-delete"
           aria-label={`Hapus paket ${label} ${item.name}`}
-          title="Hapus paket harga ini"
+          data-tip="Hapus paket harga ini"
           disabled={Boolean(savingField)}
           onClick={() => setConfirmingDelete(true)}
         >
@@ -9088,7 +9088,7 @@ function BlueprintSyncButton({ item }: { item: BlueprintItem }) {
       type="button"
       className={`blueprint-sync-btn${result ? ` ${result}` : ""}`}
       aria-label={`Sinkronkan katalog & web ${item.name}${needsSync ? " (perlu sinkron)" : ""}`}
-      title={!item.cms
+      data-tip={!item.cms
         ? "Buat dokumennya dulu di editor konten, baru bisa disinkronkan."
         : "Sinkronkan katalog & terbitan web"}
       disabled={!item.cms || sync.isPending}
@@ -9136,7 +9136,7 @@ function BlueprintStatusButtons({ item }: { item: BlueprintItem }) {
         type="button"
         className="btn ghost"
         disabled={noDoc || item.status === "draf" || change.isPending}
-        title={noDoc
+        data-tip={noDoc
           ? "Buat dokumennya dulu di editor konten."
           : item.status === "draf"
             ? "Blueprint ini sudah draft."
@@ -9149,7 +9149,7 @@ function BlueprintStatusButtons({ item }: { item: BlueprintItem }) {
         type="button"
         className="btn"
         disabled={noDoc || item.status === "tayang" || change.isPending}
-        title={noDoc
+        data-tip={noDoc
           ? "Buat dokumennya dulu di editor konten."
           : item.status === "tayang"
             ? "Blueprint ini sudah tayang."
@@ -10063,7 +10063,7 @@ function ContactForm({
             </p>
           </div>
           <button type="button" className="icon-btn km-add-icon"
-            aria-label="Tambah kontak tambahan" title="Tambah kontak tambahan"
+            aria-label="Tambah kontak tambahan" data-tip="Tambah kontak tambahan"
             disabled={extras.length >= 10}
             onClick={() =>
               setExtras((prev) => [...prev, { nama: "", wa: "", status: "" }])}>
@@ -12189,12 +12189,14 @@ function ArtikelCompanyCard({
   updatedAt,
   products,
   projects,
+  blueprints = [],
 }: {
   ctx: Ctx;
   rawValue: unknown;
   updatedAt: unknown;
   products: Row[];
   projects: Row[];
+  blueprints?: Row[];
 }) {
   const queryClient = useQueryClient();
   const [query, setQuery] = useState("");
@@ -12226,7 +12228,7 @@ function ArtikelCompanyCard({
       tone: "green",
       xl: true,
       footerSlot: true,
-      body: <ArtikelNotionEditor initialContent={nextContent} initialIndex={index} onClose={ctx.close} products={products} projects={projects} />,
+      body: <ArtikelNotionEditor initialContent={nextContent} initialIndex={index} onClose={ctx.close} products={products} projects={projects} blueprints={blueprints} />,
     });
   };
 
@@ -12253,7 +12255,7 @@ function ArtikelCompanyCard({
       body: (
         <ArtikelNotionEditor
           initialContent={next} initialIndex={next.items.length - 1}
-          onClose={ctx.close} products={products} projects={projects} isNew
+          onClose={ctx.close} products={products} projects={projects} blueprints={blueprints} isNew
         />
       ),
     });
@@ -12854,7 +12856,7 @@ function Konten({ ctx }: { ctx: Ctx }) {
   // Web akan terus bertambah, jadi area ini dibagi tab di atas:
   // Artikel, Jangkauan/Kota, dan Bagian Lain. Tab baru ditambah di
   // daftar KONTEN_TABS ini beserta panelnya di bawah.
-  const [tab, setTab] = useState<"artikel" | "jangkauan" | "bagian">("artikel");
+  const [tab, setTab] = useState<"artikel" | "mesin" | "jangkauan" | "bagian">("artikel");
   const artikelRow = rows(d, "site_content").find((r) => s(r.key) === "artikel");
   const citiesRow = rows(d, "site_content").find((r) => s(r.key) === "cities");
   const cityInfoRow = rows(d, "site_content").find((r) => s(r.key) === "cityInfo");
@@ -12867,6 +12869,7 @@ function Konten({ ctx }: { ctx: Ctx }) {
     ? artikelRow.value : {}) as Row;
   const KONTEN_TABS: { id: typeof tab; title: string; count: number }[] = [
     { id: "artikel", title: "Artikel", count: arr(artikelValue.items).length },
+    { id: "mesin", title: "Mesin Artikel", count: 0 },
     { id: "jangkauan", title: "Jangkauan/Kota", count: arr(citiesRow?.value).length },
     { id: "bagian", title: "Bagian Lain", count: content.length },
   ];
@@ -12890,9 +12893,14 @@ function Konten({ ctx }: { ctx: Ctx }) {
         <ArtikelCompanyCard
           ctx={ctx} rawValue={artikelRow?.value} updatedAt={artikelRow?.updated_at}
           products={rows(d, "products")}
+          blueprints={arr(rows(d, "site_content").find((r) => s(r.key) === "ide_bisnis_catalog")?.value)
+            .filter((x) => x && typeof x === "object") as Row[]}
           projects={arr(rows(d, "site_content").find((r) => s(r.key) === "projects")?.value)
             .filter((x) => x && typeof x === "object") as Row[]}
         />
+      </div>
+      <div hidden={tab !== "mesin"}>
+        <MesinArtikelCard providers={arr(settingValue(d, "ai_providers")) as Row[]} />
       </div>
       <div hidden={tab !== "jangkauan"}>
         <JangkauanKotaCard citiesRaw={citiesRow?.value} cityInfoRaw={cityInfoRow?.value} />
@@ -13160,6 +13168,7 @@ function ModelPickerField({
   const [testingAll, setTestingAll] = useState(false);
   const [status, setStatus] = useState("");
   const [statusError, setStatusError] = useState(false);
+  const [testResults, setTestResults] = useState<Record<string, { ok: boolean; ms?: number; detail?: string }>>({});
   const options = [...new Set([...fetched, ...draft, ...selected])];
   const filtered = options.filter((model) =>
     model.toLowerCase().includes(query.trim().toLowerCase()));
@@ -13211,14 +13220,17 @@ function ModelPickerField({
       const out = await callProvider(model);
       if (out.models.length) setFetched(out.models);
       const rotated = out.attempts.length > 1 ? ` Rotasi ${out.attempts.length} key.` : "";
+      setTestResults((prev) => ({ ...prev, [model]: { ok: out.ok, ms: out.ms, detail: out.detail } }));
       if (out.ok) {
-        setStatus(`Model ${model} menjawab (${out.ms} ms${out.reply ? ` · "${out.reply}"` : ""}).${rotated}`);
+        setStatus(`✓ Model ${model} berhasil menjawab (${out.ms} ms${out.reply ? ` · "${out.reply}"` : ""}).${rotated}`);
       } else {
-        setStatus(`Tes model ${model} gagal${out.detail ? `: ${out.detail}` : ""}.${rotated}`);
+        setStatus(`✗ Tes model ${model} gagal${out.detail ? `: ${out.detail}` : ""}.${rotated}`);
         setStatusError(true);
       }
     } catch (err) {
-      setStatus(err instanceof Error ? err.message : "Tes model belum bisa dijalankan.");
+      const message = err instanceof Error ? err.message : "Tes model belum bisa dijalankan.";
+      setTestResults((prev) => ({ ...prev, [model]: { ok: false, detail: message } }));
+      setStatus(`✗ Tes model ${model} gagal: ${message}`);
       setStatusError(true);
     } finally {
       setTesting("");
@@ -13239,9 +13251,11 @@ function ModelPickerField({
         try {
           const out = await callProvider(model);
           if (out.models.length) setFetched(out.models);
+          setTestResults((prev) => ({ ...prev, [model]: { ok: out.ok, ms: out.ms, detail: out.detail } }));
           if (out.ok) succeeded += 1;
           else failed.push(model);
-        } catch {
+        } catch (err) {
+          setTestResults((prev) => ({ ...prev, [model]: { ok: false, detail: err instanceof Error ? err.message : "" } }));
           failed.push(model);
         }
       }
@@ -13400,13 +13414,25 @@ function ModelPickerField({
                           <span className="cms-check-box">{on ? "✓" : ""}</span>
                           <span className="model-row-name mono">{model}</span>
                         </button>
+                        {testResults[model] && (
+                          <span
+                            className={`chip ${testResults[model].ok ? "green" : "red"}`}
+                            data-tip={testResults[model].ok
+                              ? `Berhasil menjawab${testResults[model].ms ? ` dalam ${testResults[model].ms} ms` : ""}`
+                              : `Gagal${testResults[model].detail ? `: ${testResults[model].detail}` : ""}`}
+                          >
+                            {testResults[model].ok
+                              ? `✓ Berhasil${testResults[model].ms ? ` · ${testResults[model].ms} ms` : ""}`
+                              : "✗ Gagal"}
+                          </span>
+                        )}
                         <button
                           type="button"
                           className="btn ghost small model-row-test"
                           disabled={testing !== "" || testingAll || busy === "fetch"}
                           onClick={() => void testModel(model)}
                         >
-                          {testing === model ? "Mengetes…" : "Tes"}
+                          {testing === model ? "Mengetes…" : testResults[model] ? "Tes ulang" : "Tes"}
                         </button>
                       </div>
                     );
@@ -16295,22 +16321,21 @@ function MesinArtikelCard({ providers }: { providers: Row[] }) {
   };
 
   return (
-    <section className="card">
+    <section className="card mesin-artikel-card">
       <div className="card-head">
         <div>
           <h2>Mesin Artikel AI</h2>
           <div className="card-sub">
-            Menulis artikel Wawasan dari kerangka template SOP memakai Otak AI Global di atas,
-            lalu langsung tayang, dual bahasa Indonesia–Inggris sejajar penuh. Provider gagal
-            jatuh ke key/provider berikutnya; semua gagal berarti tidak tayang dan errornya
-            tercatat di sini. Bila konfigurasi Otak AI Global kosong, tim agent Muse lokal
-            yang menjalankan flow ini dan menulis langsung ke Supabase.
+            Riset kata kunci → editorial dual bahasa → QA berskor → langsung tayang.
+            Otak AI dari Pengaturan; gagal semua provider berarti tidak tayang.
           </div>
         </div>
         <span className={`chip ${enabled ? "green" : "grey"}`}>{enabled ? "Aktif" : "Nonaktif"}</span>
       </div>
 
-      <div className="crud-form dense">
+      <div className="crud-form dense mesin-grid">
+        <section className="mesin-box">
+        <h3 className="mesin-section-title">Jadwal jalan</h3>
         <div className="crud-field">
           <span className="crud-label">Status mesin</span>
           <div className="crud-checks" role="group" aria-label="Status Mesin Artikel">
@@ -16363,8 +16388,11 @@ function MesinArtikelCard({ providers }: { providers: Row[] }) {
           />
           <span className="crud-hint">Format 24 jam, contoh 07:00.</span>
         </div>
+        </section>
+        <section className="mesin-box">
+        <h3 className="mesin-section-title">Model AI per tupoksi</h3>
         <div className="crud-field">
-          <span className="crud-label">Layanan AI</span>
+          <span className="crud-label">Layanan AI (bawaan umum)</span>
           <CustomSelect
             ariaLabel="Layanan AI Mesin Artikel"
             value={providerId}
@@ -16389,10 +16417,10 @@ function MesinArtikelCard({ providers }: { providers: Row[] }) {
           />
         </div>
         {([
-          { role: "riset", label: "Model Riset Kata Kunci", hint: "Otomatis: cepat + analitis" },
-          { role: "editorial", label: "Model Copywriting & Editorial", hint: "Otomatis: kualitas bahasa terbaik; terjemahan dual bahasa ikut model ini" },
-          { role: "qa", label: "Model QA", hint: "Otomatis: penalaran ketat/konsisten" },
-          { role: "update", label: "Model Tim Update Artikel", hint: "Otomatis: seimbang" },
+          { role: "riset", label: "Model Riset Kata Kunci", hint: "Otomatis — cepat + analitis" },
+          { role: "editorial", label: "Model Copywriting & Editorial", hint: "Otomatis — bahasa terbaik + terjemahan" },
+          { role: "qa", label: "Model QA", hint: "Otomatis — penalaran ketat" },
+          { role: "update", label: "Model Tim Update Artikel", hint: "Otomatis — seimbang" },
         ] as const).map(({ role, label, hint }) => {
           const roleModels = (config.roleModels ?? {}) as Row;
           const choice = (roleModels[role] ?? {}) as Row;
@@ -16420,7 +16448,7 @@ function MesinArtikelCard({ providers }: { providers: Row[] }) {
               <CustomSelect
                 ariaLabel={`${label} model`}
                 value={s(choice.model)}
-                placeholder="Model otomatis sesuai tupoksi"
+                placeholder="Model otomatis"
                 options={roleModelOptions.map((m) => ({ value: m, label: m }))}
                 disabled={busy || roleModelOptions.length === 0}
                 onChange={(v) => setRole({ model: v })}
@@ -16428,6 +16456,9 @@ function MesinArtikelCard({ providers }: { providers: Row[] }) {
             </div>
           );
         })}
+        </section>
+        <section className="mesin-box">
+        <h3 className="mesin-section-title">Isi &amp; penulis</h3>
         <div className="crud-field">
           <label className="crud-label" htmlFor="mesin-artikel-penulis">Penulis artikel</label>
           <CustomTextInput
@@ -16455,9 +16486,13 @@ function MesinArtikelCard({ providers }: { providers: Row[] }) {
             onChange={(e) => setTopics(e.target.value)}
           />
         </div>
+        </section>
       </div>
 
-      <div className="crud-field wide" style={{ marginTop: 14 }}>
+      <div className="mesin-grid">
+      <section className="mesin-box">
+      <h3 className="mesin-section-title">Antrean kata kunci</h3>
+      <div className="crud-field wide">
         <label className="crud-label" htmlFor="mesin-artikel-keyword">Kata kunci manual</label>
         <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
           <CustomTextInput
@@ -16528,13 +16563,14 @@ function MesinArtikelCard({ providers }: { providers: Row[] }) {
         </div>
       )}
 
-      <div style={{ marginTop: 16 }}>
-        <span className="crud-label">Tim Update Artikel</span>
+      </section>
+      <section className="mesin-box">
+        <h3 className="mesin-section-title">Tim Update Artikel</h3>
         <p className="card-sub">
           Menilai skor SEO artikel tayang, mengimprovisasi isinya, lalu menerbitkan ulang
           sebagai update di alamat yang sama — bukan artikel baru. Gagal QA berarti versi lama tetap tayang.
         </p>
-        <div className="crud-form dense">
+        <div className="crud-form dense mesin-form">
           <div className="crud-field">
             <span className="crud-label">Jadwal update berkala</span>
             <div className="crud-checks" role="group" aria-label="Jadwal update artikel">
@@ -16620,8 +16656,11 @@ function MesinArtikelCard({ providers }: { providers: Row[] }) {
               </button>
             </div>
           ))}
+      </section>
       </div>
 
+      <section className="mesin-box" style={{ marginTop: 14 }}>
+      <h3 className="mesin-section-title">Ringkasan &amp; aksi</h3>
       {(() => {
         const since = Date.now() - 7 * 24 * 60 * 60 * 1000;
         const history = (arr(config.history) as Row[])
@@ -16676,6 +16715,7 @@ function MesinArtikelCard({ providers }: { providers: Row[] }) {
           </button>
         </div>
       )}
+      </section>
     </section>
   );
 }
@@ -16884,16 +16924,6 @@ function Pengaturan({ ctx }: { ctx: Ctx }) {
                 </div>
                 )}
               </Paged>}
-          <section className="card ai-usage-card">
-            <div className="card-head"><div><h2>Pemakaian Agent AI</h2><div className="card-sub">Aktivitas tugas, draft, dan penggunaan layanan AI.</div></div></div>
-            <dl className="kv ai-kv">
-              <dt>Model agent</dt><dd className="mono">{s(config.model) || "—"}</dd>
-              <dt>Tugas tercatat</dt><dd>{rows(d, "agent_tasks").length} ({rows(d, "agent_tasks").filter((t) => s(t.status) === "done").length} selesai, {rows(d, "agent_tasks").filter((t) => s(t.status) === "error").length} gagal)</dd>
-              <dt>Draft dihasilkan</dt><dd>{rows(d, "agent_outputs").length}</dd>
-              <dt>Kuota layanan AI</dt><dd>Belum ada catatan kuota.</dd>
-            </dl>
-          </section>
-          <MesinArtikelCard providers={providers} />
           <AiAssistantCard />
         </>
       )}

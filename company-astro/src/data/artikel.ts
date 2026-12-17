@@ -18,7 +18,7 @@
  *     id: string,          // unik per artikel, stabil saat diedit
  *     type: 'paragraph' | 'heading' | 'bullet' | 'numbered'
  *         | 'checklist' | 'quote' | 'callout' | 'image' | 'divider'
- *         | 'product' | 'portfolio',
+ *         | 'product' | 'portfolio' | 'blueprint',
  *     text?: string,       // paragraph/heading/quote/callout
  *     level?: 2 | 3,       // heading saja (default 2)
  *     items?: (string | { text: string, checked?: boolean })[],
@@ -27,9 +27,9 @@
  *     src?: string,        // image: URL https gambar
  *     alt?: string,        // image: teks alternatif
  *     caption?: string,    // image: keterangan di bawah gambar
- *     ref?: string,        // product/portfolio manual: slug/id item
+ *     ref?: string,        // product/portfolio/blueprint manual: slug/id item
  *     mode?: 'auto' | 'manual',
- *                          // product/portfolio (default: manual
+ *                          // product/portfolio/blueprint (default: manual
  *                          // bila ref terisi, selain itu auto).
  *                          // auto = acak berbobot dari kandidat
  *                          // relevan, seed slug artikel + tanggal
@@ -37,7 +37,10 @@
  *   }
  * Tanpa blok product/portfolio sama sekali, template menyisipkan
  * otomatis di tengah artikel (>= 4 blok) satu kartu produk dan/
- * atau portofolio relevan mode auto yang sama.
+ * atau portofolio relevan mode auto yang sama. Tanpa blok
+ * blueprint eksplisit, satu blueprint Ide Bisnis relevan
+ * disisipkan otomatis lebih ke belakang (~70% isi) — blueprint
+ * adalah materi narasi, bukan hanya tautan artikel terkait.
  * Versi Inggris sejajar: en.blocks dengan id/type/urutan yang sama,
  * text/items/alt/caption diterjemahkan. Bila `blocks` ada dan
  * berisi blok valid, ia menang atas content/body/isi lama.
@@ -63,7 +66,8 @@ export type TipeBlokArtikel =
   | 'image'
   | 'divider'
   | 'product'
-  | 'portfolio';
+  | 'portfolio'
+  | 'blueprint';
 
 export interface ItemBlokArtikel {
   text: string;
@@ -81,9 +85,9 @@ export interface BlokArtikel {
   src: string;
   alt: string;
   caption: string;
-  /** product/portfolio manual: slug/id item yang ditampilkan. */
+  /** product/portfolio/blueprint manual: slug/id item yang ditampilkan. */
   ref: string;
-  /** product/portfolio: auto (relevan acak berbobot) / manual. */
+  /** product/portfolio/blueprint: auto (relevan acak berbobot) / manual. */
   mode: 'auto' | 'manual';
 }
 
@@ -167,7 +171,7 @@ export const TEMPLATE_ISI_ARTIKEL: BagianTemplateArtikel[] = [
     contohHeading: 'Peran Aplikasi Kasir dalam Menutup Celah',
     blok: 'heading level 2 + 2× paragraph (+ blok product auto/manual di sekitar sini)',
     panduan:
-      'Fitur yang perlu dipastikan ada, lalu kaitannya dengan ekosistem Kasir Solo — jujur, tanpa klaim karangan; alat saja tidak cukup tanpa kebiasaan.',
+      'Fitur yang perlu dipastikan ada, lalu kaitannya dengan ekosistem Kasir Solo — jujur, tanpa klaim karangan; alat saja tidak cukup tanpa kebiasaan. Bila topiknya menyentuh jenis usaha tertentu, jadikan blueprint Ide Bisnis yang relevan sebagai contoh konkret di narasi (modal/bab dari data katalog, bukan karangan) dan taruh blok blueprint auto/manual di sekitar sini atau kesimpulan — jembatan alami, bukan iklan tempelan.',
   },
   {
     peran: 'Budaya / sisi manusia',

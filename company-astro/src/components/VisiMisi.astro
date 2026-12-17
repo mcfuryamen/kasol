@@ -24,8 +24,11 @@ const founderInitials = founderName
   .map((w: string) => w[0] ?? '')
   .join('')
   .toUpperCase();
-// Teks dari Supabase tidak ditimpa kamus EN; cadangan lokal tetap dwibahasa.
-const i18n = (key: string) => (visiMisiDariSupabase ? undefined : key);
+// EN dari field `en` Supabase menang; tanpa en, kamus hanya untuk
+// cadangan lokal (teks Supabase tidak ditimpa terjemahan basi).
+const en = visiMisi.en;
+const i18n = (key: string, enTeks?: string) =>
+  enTeks || visiMisiDariSupabase ? undefined : key;
 
 const ICONS: Record<string, string> = {
   shield: '<path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="m9 12 2 2 4-4"/>',
@@ -42,9 +45,9 @@ const ICONS: Record<string, string> = {
     <div class="dense-head">
       <div>
         <span class="dense-kicker" data-i18n="visi.kicker">Visi &amp; Misi</span>
-        <h2 data-i18n={i18n('visi.heroTitle')} set:html={visiMisi.heroTitle} />
+        <h2 data-i18n={i18n('visi.heroTitle', en?.heroTitle)} data-art-en={en?.heroTitle || undefined} set:html={visiMisi.heroTitle} />
       </div>
-      <p class="vm-head-sub" data-i18n={i18n('visi.heroSub')}>{visiMisi.heroSub}</p>
+      <p class="vm-head-sub" data-i18n={i18n('visi.heroSub', en?.heroSub)} data-art-en={en?.heroSub || undefined}>{visiMisi.heroSub}</p>
     </div>
 
     <div class="vm-grid">
@@ -55,27 +58,27 @@ const ICONS: Record<string, string> = {
           <span class="vm-visi-icon" aria-hidden="true">
             <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"></circle><circle cx="12" cy="12" r="6"></circle><circle cx="12" cy="12" r="2"></circle></svg>
           </span>
-          <span class="vm-visi-label" data-i18n={i18n('visi.label')}>{visiMisi.visiLabel}</span>
+          <span class="vm-visi-label" data-i18n={i18n('visi.label', en?.visiLabel)} data-art-en={en?.visiLabel || undefined}>{visiMisi.visiLabel}</span>
         </div>
-        <p class="vm-visi-quote" data-i18n={i18n('visi.quote')}>{visiMisi.visiQuote}</p>
+        <p class="vm-visi-quote" data-i18n={i18n('visi.quote', en?.visiQuote)} data-art-en={en?.visiQuote || undefined}>{visiMisi.visiQuote}</p>
         <div class="vm-visi-foot">
           {founderPhoto
             ? <img class="vm-visi-photo" src={founderPhoto} alt={founderName} width="96" height="96" loading="lazy" />
             : <span class="vm-visi-photo vm-visi-initials" aria-hidden="true">{founderInitials}</span>}
           <span class="vm-visi-who">
             <b>{founderName}</b>
-            {founderTagline && <span>{founderTagline}</span>}
+            {founderTagline && <span data-art-en={about.en?.founder?.tagline || undefined}>{founderTagline}</span>}
           </span>
         </div>
 
         {/* DNA: chip kaca di dalam kartu visi */}
         <div class="vm-dna" id="dna">
-          <span class="vm-dna-label" data-i18n={i18n('visi.dnaKicker')}>{visiMisi.dnaKicker}</span>
+          <span class="vm-dna-label" data-i18n={i18n('visi.dnaKicker', en?.dnaKicker)} data-art-en={en?.dnaKicker || undefined}>{visiMisi.dnaKicker}</span>
           <ul class="vm-dna-chips">
             {visiMisi.dna.map((d, idx) => (
               <li class="vm-dna-chip">
                 <svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" set:html={ICONS[d.icon] ?? ICONS.shield} />
-                <span data-i18n={i18n(`visi.d${idx + 1}T`)}>{d.title}</span>
+                <span data-i18n={i18n(`visi.d${idx + 1}T`, en?.dna?.[idx]?.title)} data-art-en={en?.dna?.[idx]?.title || undefined}>{d.title}</span>
               </li>
             ))}
           </ul>
@@ -84,14 +87,14 @@ const ICONS: Record<string, string> = {
 
       {/* Misi: empat poin sebagai grid kartu 2x2 */}
       <div class="vm-misi" id="misi">
-        <span class="vm-misi-label" data-i18n={i18n('visi.misiKicker')}>{visiMisi.misiKicker}</span>
+        <span class="vm-misi-label" data-i18n={i18n('visi.misiKicker', en?.misiKicker)} data-art-en={en?.misiKicker || undefined}>{visiMisi.misiKicker}</span>
         <ol class="vm-misi-grid">
           {visiMisi.misi.map((m, idx) => (
             <li class="vm-misi-card">
               <span class="vm-misi-ghost" aria-hidden="true">{String(idx + 1).padStart(2, '0')}</span>
               <span class="vm-misi-no" aria-hidden="true">{String(idx + 1).padStart(2, '0')}</span>
-              <h3 data-i18n={i18n(`visi.m${idx + 1}T`)}>{m.title}</h3>
-              <p data-i18n={i18n(`visi.m${idx + 1}D`)}>{m.desc}</p>
+              <h3 data-i18n={i18n(`visi.m${idx + 1}T`, en?.misi?.[idx]?.title)} data-art-en={en?.misi?.[idx]?.title || undefined}>{m.title}</h3>
+              <p data-i18n={i18n(`visi.m${idx + 1}D`, en?.misi?.[idx]?.desc)} data-art-en={en?.misi?.[idx]?.desc || undefined}>{m.desc}</p>
             </li>
           ))}
         </ol>

@@ -43,6 +43,8 @@ export interface VisiMisi {
   dna: VisiMisiDna[];
   quoteBig: string;
   quoteCard: string;
+  /** Versi Inggris dari Supabase (field `en`); kosong = fallback ID/kamus. */
+  en?: Partial<Omit<VisiMisi, 'en'>>;
 }
 
 export const visiMisiCadangan: VisiMisi = {

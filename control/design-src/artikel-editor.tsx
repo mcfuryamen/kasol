@@ -139,6 +139,19 @@ export const portfolioCardOptions = (projects: Row[]): ArtikelCardOption[] =>
     meta: [s(p.client).trim(), s(p.city).trim(), s(p.category).trim()].filter(Boolean).join(" · "),
   })).filter((o) => o.ref && o.name);
 
+/** Blueprint Ide Bisnis tayang dari site_content.ide_bisnis_catalog. */
+export const blueprintCardOptions = (blueprints: Row[]): ArtikelCardOption[] =>
+  blueprints
+    .filter((b) => b.visible !== false && b.active !== false && s(b.status).toLowerCase() !== "draft")
+    .map((b) => ({
+      ref: s(b.slug).trim() || s(b.key).trim(),
+      name: s(b.name).trim(),
+      desc: s(b.description).trim(),
+      image: s(b.imageUrl ?? b.image_url).trim(),
+      meta: [s(b.category).trim(), s(b.modalLabel).trim(), s(b.estimate).trim()].filter(Boolean).join(" · "),
+    }))
+    .filter((o) => o.ref && o.name);
+
 /**
  * Kandidat relevan (skor > 0), lalu dipilih ACAK berbobot skor —
  * bukan selalu teratas. Seed slug artikel + tanggal hari ini
@@ -231,7 +244,7 @@ const BLOCK_PLACEHOLDER: Record<string, string> = {
 };
 
 export function ArtikelNotionEditor({
-  initialContent, initialIndex, onClose, products = [], projects = [], isNew = false,
+  initialContent, initialIndex, onClose, products = [], projects = [], blueprints = [], isNew = false,
 }: {
   initialContent: ArtikelContent;
   initialIndex: number;
@@ -242,6 +255,8 @@ export function ArtikelNotionEditor({
   products?: Row[];
   /** site_content.projects apa adanya. */
   projects?: Row[];
+  /** site_content.ide_bisnis_catalog apa adanya. */
+  blueprints?: Row[];
 }) {
   const queryClient = useQueryClient();
   const [content, setContent] = useState(initialContent);
@@ -650,11 +665,11 @@ export function ArtikelNotionEditor({
   };
 
   /* ---------- kartu terkait ---------- */
-  const cardOptions = (type: "product" | "portfolio"): ArtikelCardOption[] =>
-    type === "product" ? productCardOptions(products) : portfolioCardOptions(projects);
+  const cardOptions = (type: "product" | "portfolio" | "blueprint"): ArtikelCardOption[] =>
+    type === "product" ? productCardOptions(products) : type === "blueprint" ? blueprintCardOptions(blueprints) : portfolioCardOptions(projects);
   const articleText = [draft.title, draft.excerpt, draft.category, draft.tags].join(" ");
   const resolveCard = (block: ArtikelBlock): ArtikelCardOption | null => {
-    const options = cardOptions(block.type as "product" | "portfolio");
+    const options = cardOptions(block.type as "product" | "portfolio" | "blueprint");
     if (block.mode === "manual" && block.ref) {
       return options.find((o) => o.ref === block.ref) ?? null;
     }
@@ -663,9 +678,9 @@ export function ArtikelNotionEditor({
       `${draft.slug || draft.title}:${today}:${block.type}`);
   };
   const renderCard = (block: ArtikelBlock, inPreview: boolean): ReactNode => {
-    const type = block.type as "product" | "portfolio";
+    const type = block.type as "product" | "portfolio" | "blueprint";
     const option = resolveCard(block);
-    const label = type === "product" ? "Produk terkait" : "Portofolio terkait";
+    const label = type === "product" ? "Produk terkait" : type === "blueprint" ? "Blueprint terkait" : "Portofolio terkait";
     const options = cardOptions(type);
     const needle = pickerQuery.trim().toLowerCase();
     const pickerOptions = options.filter((o) =>
@@ -752,7 +767,7 @@ export function ArtikelNotionEditor({
 
   /* ---------- render blok ---------- */
   const renderBlockBody = (block: ArtikelBlock): ReactNode => {
-    if (block.type === "product" || block.type === "portfolio") {
+    if (block.type === "product" || block.type === "portfolio" || block.type === "blueprint") {
       return renderCard(block, false);
     }
     if (block.type === "divider") return <hr className="notion-divider" />;
@@ -975,6 +990,7 @@ export function ArtikelNotionEditor({
         return <hr key={key} className="notion-preview-divider" />;
       case "product":
       case "portfolio":
+      case "blueprint":
         return <div key={key} className="notion-preview-card">{renderCard(block, true)}</div>;
       default:
         return block.text?.trim()
@@ -998,7 +1014,7 @@ export function ArtikelNotionEditor({
           <button type="button" role="tab" aria-selected={lang === "en"}
             className={lang === "en" ? "on" : ""}
             disabled={!draft.en}
-            title={draft.en ? "Versi Inggris" : "Belum ada versi Inggris"}
+            data-tip={draft.en ? "Versi Inggris" : "Belum ada versi Inggris"}
             onClick={() => setLang("en")}>
             English
           </button>
@@ -1073,7 +1089,7 @@ export function ArtikelNotionEditor({
               const rendered = clean.map((b) => renderPreviewBlock(b, b.id));
               if (draft.autoCards) {
                 const mid = Math.max(1, Math.floor(clean.length / 2));
-                const autoBlocks = (["product", "portfolio"] as const)
+                const autoBlocks = (["product", "portfolio", "blueprint"] as const)
                   .filter((type) => !clean.some((b) => b.type === type))
                   .map((type) => ({ id: `auto-${type}`, type, mode: "auto" as const, ref: "" }));
                 if (autoBlocks.length) {
@@ -1353,7 +1369,7 @@ export function ArtikelNotionEditor({
                 <span className="notion-gutter">
                   <button
                     type="button" className="notion-gutter-btn" aria-label="Tambah blok di bawah"
-                    title="Tambah blok di bawah"
+                    data-tip="Tambah blok di bawah"
                     onClick={() => {
                       const added = insertBlockAfter(block.id, { ...emptyBlock("paragraph"), text: "/" });
                       setSlashFor({ blockId: added.id, query: "", active: 0 });
@@ -1364,7 +1380,7 @@ export function ArtikelNotionEditor({
                   <button
                     type="button" className="notion-gutter-btn notion-handle"
                     aria-label="Menu blok — seret untuk urut ulang"
-                    title="Seret untuk urut ulang · klik untuk menu blok"
+                    data-tip="Seret untuk urut ulang · klik untuk menu blok"
                     draggable
                     onDragStart={(e) => {
                       setDragId(block.id);

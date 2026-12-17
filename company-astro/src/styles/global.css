@@ -411,7 +411,7 @@ section.block.tint { background: var(--dark); border-top: 1px solid var(--line);
 }
 .proj-card:hover .proj-thumb img { transform: scale(1.05); filter: saturate(1); }
 .proj-card h3 { font-size: 17px; line-height: 1.35; }
-.proj-desc { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.proj-desc { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .proj-meta {
   display: flex; gap: 14px; margin-top: 14px; font-size: 12.5px; color: var(--text-3);
 }
@@ -1941,6 +1941,142 @@ html[data-theme="dark"] .porto-card:focus-visible {
 }
 
 /* ---------- Halaman /jangkauan: padat, cakep, dua tema ---------- */
+/* ---------- /jangkauan rombak: hero + peta + toolbar ---------- */
+.jangkauan-hero-grid {
+  display: grid; grid-template-columns: minmax(0, .92fr) minmax(0, 1.08fr);
+  gap: 22px; align-items: stretch;
+}
+.jangkauan-hero-copy h1 {
+  font-size: clamp(30px, 4.2vw, 48px); line-height: 1.12;
+  color: var(--heading); margin-top: 8px;
+}
+.jangkauan-hero-copy h1 .hl { color: var(--orange); }
+.jangkauan-hero-copy > p {
+  margin-top: 10px; color: var(--text-2); font-size: 15px; line-height: 1.6;
+}
+.jangkauan-hero-copy .jangkauan-stats { margin-top: 18px; }
+.jangkauan-hero-copy .jangkauan-head-cta { margin-top: 16px; }
+.jangkauan-peta {
+  margin: 0; height: 100%; min-height: 0;
+  background:
+    radial-gradient(120% 90% at 18% 0%, rgba(255, 95, 31, .09), transparent 55%),
+    radial-gradient(90% 80% at 100% 100%, rgba(59, 130, 246, .08), transparent 55%),
+    var(--card);
+  border: 1px solid var(--line);
+  border-radius: 20px; box-shadow: var(--shadow-card); padding: 14px 16px 12px;
+  display: flex; flex-direction: column;
+}
+.peta-canvas {
+  position: relative; flex: 1 1 auto; min-height: 0; overflow: hidden;
+  border: 1px solid var(--line); border-radius: 16px;
+  background:
+    linear-gradient(rgba(120, 90, 60, .07) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(120, 90, 60, .07) 1px, transparent 1px),
+    radial-gradient(70% 90% at 42% 52%, rgba(255, 95, 31, .10), transparent 62%),
+    linear-gradient(145deg, rgba(255, 214, 178, .20), rgba(191, 219, 254, .14));
+  background-size: 26px 26px, 26px 26px, auto, auto;
+}
+html[data-theme="dark"] .peta-canvas {
+  background:
+    linear-gradient(rgba(255, 255, 255, .05) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(255, 255, 255, .05) 1px, transparent 1px),
+    radial-gradient(70% 90% at 42% 52%, rgba(255, 95, 31, .16), transparent 62%),
+    linear-gradient(145deg, rgba(255, 95, 31, .06), rgba(59, 130, 246, .08));
+  background-size: 26px 26px, 26px 26px, auto, auto;
+}
+.jangkauan-peta-head {
+  display: flex; justify-content: space-between; align-items: center;
+  gap: 10px; flex-wrap: wrap; font-weight: 800; color: var(--heading);
+  font-size: 14px; margin-bottom: 6px;
+}
+.jangkauan-legenda {
+  display: inline-flex; align-items: center; gap: 6px;
+  font-size: 11.5px; font-weight: 700; color: var(--text-2);
+}
+.legenda-dot { width: 9px; height: 9px; border-radius: 999px; display: inline-block; }
+.legenda-dot.kandang { background: var(--orange); }
+.legenda-dot.ekspansi { background: #3b82f6; margin-left: 8px; }
+.jangkauan-peta svg { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.peta-jalan { fill: none; stroke: rgba(120, 90, 60, .20); stroke-width: 1.1; stroke-linecap: round; }
+.peta-jalan.tipis { stroke-width: .7; opacity: .65; }
+html[data-theme="dark"] .peta-jalan { stroke: rgba(255, 255, 255, .14); }
+.peta-cincin { fill: none; stroke: rgba(255, 95, 31, .22); stroke-width: .55; stroke-dasharray: 2.2 2; }
+.peta-cincin.luar { stroke: rgba(59, 130, 246, .18); }
+.peta-garis { stroke-width: .55; opacity: .5; transition: opacity .2s ease; }
+.peta-garis.kandang { stroke: var(--orange); }
+.peta-garis.ekspansi { stroke: #3b82f6; stroke-dasharray: 1.6 1.4; }
+.peta-garis.redup { opacity: .07; }
+.peta-titik { cursor: pointer; transition: opacity .2s ease; }
+.peta-titik circle { transition: r .15s ease; }
+.peta-titik.kandang circle { fill: var(--orange); }
+.peta-titik.ekspansi circle { fill: #3b82f6; }
+.peta-titik .peta-ring { fill: none; stroke: var(--orange); stroke-width: .7; opacity: .55; }
+.peta-titik.ekspansi .peta-ring { stroke: #3b82f6; }
+.peta-ring.denyut { transform-box: fill-box; transform-origin: center; animation: peta-denyut 2.6s ease-out infinite; }
+@keyframes peta-denyut { 0% { transform: scale(.72); opacity: .75; } 70% { transform: scale(1.18); opacity: .12; } 100% { transform: scale(1.18); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .peta-ring.denyut { animation: none; } }
+.peta-titik:hover circle, .peta-titik:focus-visible circle { stroke: var(--heading); stroke-width: .5; }
+.peta-titik.redup { opacity: .18; }
+.peta-label {
+  font-size: 5.1px; font-weight: 800; fill: var(--heading);
+  paint-order: stroke; stroke: var(--card); stroke-width: 1.3px;
+}
+.peta-titik.pusat .peta-label { font-size: 6px; fill: var(--orange); }
+.jangkauan-peta-note { font-size: 12px; color: var(--text-2); margin-top: 4px; }
+
+.jangkauan-toolbar {
+  position: sticky; top: var(--header-h); z-index: 40;
+  background: color-mix(in srgb, var(--bg) 88%, transparent);
+  backdrop-filter: blur(10px); border-block: 1px solid var(--line);
+}
+.jangkauan-toolbar-in {
+  display: flex; align-items: center; gap: 12px; flex-wrap: wrap;
+  padding-block: 10px;
+}
+.kota-cari {
+  display: inline-flex; align-items: center; gap: 8px; flex: 1 1 220px;
+  max-width: 340px; background: var(--card); border: 1px solid var(--line);
+  border-radius: 999px; padding: 0 8px 0 14px; height: 44px; color: var(--text-2);
+}
+.kota-cari:focus-within { border-color: rgba(255, 95, 31, .55); }
+.kota-cari svg { width: 17px; height: 17px; flex: 0 0 auto; }
+.kota-cari input {
+  border: 0; background: none; outline: none; flex: 1; min-width: 0;
+  font: inherit; font-size: 14px; color: var(--heading);
+}
+.kota-cari input::-webkit-search-cancel-button { display: none; }
+.kota-cari-hapus {
+  border: 0; background: var(--surface-soft); color: var(--text-2);
+  width: 28px; height: 28px; border-radius: 999px; cursor: pointer;
+  font-size: 16px; line-height: 1; flex: 0 0 auto;
+}
+.kota-cari-hapus:hover { color: var(--orange); }
+.kota-hasil { margin-left: auto; font-size: 13px; color: var(--text-2); }
+.kota-hasil b { color: var(--orange); font-size: 15px; }
+.jangkauan-daftar { padding-top: 22px; }
+.kota-kosong {
+  margin-top: 6px; padding: 18px; text-align: center; color: var(--text-2);
+  border: 1px dashed var(--line); border-radius: 16px; font-size: 14.5px;
+}
+.kota-kosong a { color: var(--orange); font-weight: 800; text-decoration: none; }
+.jangkauan-alur { margin-top: 14px; }
+.sr-only {
+  position: absolute; width: 1px; height: 1px; overflow: hidden;
+  clip: rect(0 0 0 0); white-space: nowrap;
+}
+@media (max-width: 920px) {
+  .jangkauan-hero-grid { grid-template-columns: 1fr; }
+  .jangkauan-peta { order: 2; height: auto; }
+  .peta-canvas { flex: none; aspect-ratio: 16 / 9.5; }
+}
+@media (max-width: 640px) {
+  .kota-cari { max-width: none; flex-basis: 100%; }
+  .kota-hasil { margin-left: 0; }
+  .peta-label { font-size: 6.4px; }
+  .peta-titik.pusat .peta-label { font-size: 7.4px; }
+  .kota-peta .peta-titik.ini .peta-label { font-size: 7.6px; }
+}
+
 section.block.dense.jangkauan-hero { padding-top: calc(var(--header-h) + clamp(24px, 3.5vw, 40px)); }
 .jangkauan-head {
   display: flex; align-items: end; justify-content: space-between;
@@ -1990,10 +2126,10 @@ section.block.dense.jangkauan-hero { padding-top: calc(var(--header-h) + clamp(2
 .kota-filter-btn:hover { color: var(--orange); }
 .kota-filter-btn.active { background: var(--grad); color: #fff; box-shadow: var(--shadow-neon); }
 
-.kota-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; }
+.kota-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; }
 .kota-card {
   background: var(--card); border: 1px solid var(--line); border-radius: 18px;
-  box-shadow: var(--shadow-card); padding: 18px;
+  box-shadow: var(--shadow-card); padding: 15px;
   display: flex; flex-direction: column;
   transition: border-color .2s ease, transform .2s ease, box-shadow .2s ease;
 }
@@ -2023,7 +2159,7 @@ html[data-theme="dark"] .kota-card.ekspansi .kota-badge { color: #93c5fd; }
 .kota-meta b { color: var(--orange); font-size: 15px; }
 .kota-ringkas {
   margin-top: 8px; color: var(--text-2); font-size: 13.5px; line-height: 1.55;
-  display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden;
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
 }
 .kota-card-links {
   margin-top: auto; padding-top: 14px;
@@ -2041,7 +2177,10 @@ html[data-theme="dark"] .kota-card.ekspansi .kota-badge { color: #93c5fd; }
 .jangkauan-apps { margin-top: 16px; }
 .jangkauan-apps .city { text-decoration: none; padding: 8px 15px; font-size: 13.5px; }
 
-@media (max-width: 980px) {
+@media (max-width: 1100px) {
+  .kota-grid { grid-template-columns: repeat(3, 1fr); }
+}
+@media (max-width: 860px) {
   .kota-grid { grid-template-columns: repeat(2, 1fr); }
 }
 @media (max-width: 760px) {
@@ -2058,4 +2197,119 @@ html[data-theme="dark"] .kota-card.ekspansi .kota-badge { color: #93c5fd; }
 @media (max-width: 560px) {
   .kota-grid { grid-template-columns: 1fr; gap: 10px; }
   .kota-card { padding: 16px; }
+}
+
+/* ---------- Detail kota /kota/[slug]: rombak padat ---------- */
+.kota-crumb {
+  display: flex; align-items: center; gap: 8px; flex-wrap: wrap;
+  font-size: 13px; font-weight: 700; color: var(--text-2);
+  margin-bottom: 16px;
+}
+.kota-crumb a { color: var(--text-2); text-decoration: none; padding: 4px 0; }
+.kota-crumb a:hover { color: var(--orange); }
+.kota-crumb em { font-style: normal; color: var(--orange); }
+.kota-mode-badge {
+  display: inline-flex; align-items: center; gap: 7px;
+  font-size: 11.5px; font-weight: 800; text-transform: uppercase;
+  letter-spacing: 0.04em; padding: 6px 12px; border-radius: 999px;
+}
+.kota-mode-badge.kandang {
+  color: var(--orange); background: rgba(255, 95, 31, .1);
+  border: 1px solid rgba(255, 95, 31, .3);
+}
+.kota-mode-badge.ekspansi {
+  color: #2563eb; background: rgba(96, 165, 250, .12);
+  border: 1px solid rgba(96, 165, 250, .35);
+}
+html[data-theme="dark"] .kota-mode-badge.ekspansi { color: #93c5fd; }
+.kota-fakta { margin-top: 18px; }
+.kota-fakta .stats-cell { text-align: left; }
+.kota-fakta .stats-cell b { font-size: clamp(17px, 2vw, 22px); }
+.kota-fakta-landmark span {
+  display: -webkit-box; -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical; overflow: hidden;
+}
+.kota-peta .peta-titik.redup-lembut { opacity: .45; }
+.kota-peta .peta-titik.ini .peta-label { font-size: 6.2px; fill: var(--orange); }
+.kota-peta .peta-titik.ini.ekspansi .peta-label { fill: #2563eb; }
+html[data-theme="dark"] .kota-peta .peta-titik.ini.ekspansi .peta-label { fill: #93c5fd; }
+.kota-peta-garis { stroke-width: .85; opacity: .85; }
+.kota-tetangga { margin-top: 10px; gap: 7px; align-items: center; }
+.kota-tetangga .city { padding: 6px 12px; font-size: 12.5px; min-height: 34px; }
+.kota-tetangga-label {
+  font-size: 11.5px; font-weight: 800; text-transform: uppercase;
+  letter-spacing: 0.04em; color: var(--text-2);
+}
+.kota-dapat-grid {
+  display: grid; grid-template-columns: 1.15fr .85fr; gap: 14px;
+  align-items: stretch;
+}
+.kota-dapat-grid:has(> :only-child) { grid-template-columns: 1fr; }
+.kota-area-card h3 { font-size: 17px; margin-top: 6px; }
+.kota-area-card .dense-cities { margin-top: 12px; }
+.kota-usaha-type { display: block; margin-top: 18px; }
+.kota-proyek-grid {
+  display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px;
+}
+.kota-proyek-card {
+  display: flex; flex-direction: column; min-width: 0;
+  background: var(--card); border: 1px solid var(--line);
+  border-radius: 18px; overflow: hidden; text-decoration: none;
+  box-shadow: var(--shadow-card);
+  transition: border-color .2s ease, transform .2s ease, box-shadow .2s ease;
+}
+.kota-proyek-card:hover, .kota-proyek-card:focus-visible {
+  border-color: rgba(255, 95, 31, .4); transform: translateY(-3px);
+}
+.kota-proyek-thumb { display: block; overflow: hidden; background: var(--dark); }
+.kota-proyek-thumb img {
+  width: 100%; height: auto; aspect-ratio: 16/9; object-fit: cover;
+  display: block; color: transparent; font-size: 11.5px;
+  transition: transform .4s ease;
+}
+.kota-proyek-card:hover .kota-proyek-thumb img { transform: scale(1.04); }
+.kota-proyek-body {
+  display: flex; flex-direction: column; gap: 4px;
+  padding: 13px 15px 15px; flex: 1; min-width: 0;
+}
+.kota-proyek-body h3 {
+  font-size: 16px; line-height: 1.35; color: var(--heading);
+  display: -webkit-box; -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical; overflow: hidden;
+}
+.kota-proyek-body .kota-link { margin-top: auto; padding-top: 8px; }
+.kota-kosong-proyek .etalase-link {
+  color: var(--orange); font-weight: 800; text-decoration: none;
+}
+.kota-produk-card { transition: border-color .2s ease, transform .2s ease; }
+.kota-produk-card:hover {
+  border-color: rgba(255, 95, 31, .4); transform: translateY(-3px);
+}
+.kota-produk-thumb {
+  display: block; overflow: hidden; border-radius: 12px;
+  margin-bottom: 12px; background: var(--dark);
+}
+.kota-produk-thumb img {
+  width: 100%; height: auto; aspect-ratio: 16/9; object-fit: cover;
+  display: block; color: transparent; font-size: 11.5px;
+}
+.kota-hardware-strip {
+  margin-top: 16px; color: var(--text-2); font-size: 14.5px; line-height: 1.6;
+}
+.kota-hardware-strip a { color: var(--orange); font-weight: 700; text-decoration: none; }
+.kota-hardware-strip a:hover { text-decoration: underline; }
+.kota-layanan-links { margin-top: 12px; }
+@media (max-width: 920px) {
+  .kota-dapat-grid { grid-template-columns: 1fr; }
+  .kota-proyek-grid { grid-template-columns: repeat(2, 1fr); }
+}
+@media (max-width: 640px) {
+  .kota-fakta .stats-cell { padding: 2px 8px; }
+  .kota-proyek-grid { grid-template-columns: 1fr; }
+  .kota-tetangga .city { flex: 0 1 auto; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .kota-proyek-card, .kota-produk-card, .kota-proyek-thumb img { transition: none; }
+  .kota-proyek-card:hover, .kota-produk-card:hover,
+  .kota-proyek-card:hover .kota-proyek-thumb img { transform: none; }
 }

@@ -21,6 +21,7 @@ import type { FotoProyek, Project } from '../data/local';
 interface Crumb {
   label: string;
   href?: string;
+  labelEn?: string;
 }
 interface Terpisah {
   label: string;
@@ -37,23 +38,30 @@ interface Props {
   waKonsultasi: string;
   bukti: Project[];
   capture: FotoProyek[];
-  statistik: { value: string; label: string }[];
+  statistik: { value: string; label: string; labelEn?: string; valueEn?: string }[];
   /** Teks bilah alamat mock browser di hero. */
   mockLabel: string;
+  mockLabelEn?: string;
   /** Pill hijau melayang di mock hero. */
   floatLabel: string;
+  floatLabelEn?: string;
   vsBadge?: string;
+  vsBadgeEn?: string;
   /** Teks jujur bila portofolio database kosong. */
   buktiKosong: string;
+  buktiKosongEn?: string;
   stickySub: string;
+  stickySubEn?: string;
   /** Panel layanan dijual terpisah; kosong = tidak tampil. */
   terpisah?: Terpisah;
 }
 const {
   data, crumbs, waKonsultasi, bukti, capture, statistik,
-  mockLabel, floatLabel, vsBadge = 'Pilihan usaha yang tampil',
-  buktiKosong, stickySub, terpisah,
+  mockLabel, mockLabelEn, floatLabel, floatLabelEn,
+  vsBadge = 'Pilihan usaha yang tampil', vsBadgeEn,
+  buktiKosong, buktiKosongEn, stickySub, stickySubEn, terpisah,
 } = Astro.props;
+const en = data.en;
 const buktiUtama = bukti[0] ?? null;
 const fotoUtama = buktiUtama?.gallery?.[0]?.url || buktiUtama?.image || null;
 ---
@@ -69,11 +77,11 @@ const fotoUtama = buktiUtama?.gallery?.[0]?.url || buktiUtama?.image || null;
         <>
           {i > 0 && <span aria-hidden="true">/</span>}
           {i === crumbs.length - 1 ? (
-            <em aria-current="page">{c.label}</em>
+            <em aria-current="page" data-art-en={c.labelEn || undefined}>{c.label}</em>
           ) : c.href ? (
-            <a href={c.href}>{c.label}</a>
+            <a href={c.href} data-art-en={c.labelEn || undefined}>{c.label}</a>
           ) : (
-            <span>{c.label}</span>
+            <span data-art-en={c.labelEn || undefined}>{c.label}</span>
           )}
         </>
       ))}
@@ -81,20 +89,20 @@ const fotoUtama = buktiUtama?.gallery?.[0]?.url || buktiUtama?.image || null;
 
     <div class="lw-hero-grid">
       <div class="lw-hero-copy">
-        <span class="lw-tag anim-fade">{data.heroBadge}</span>
-        <h1 class="anim-fade anim-d1" set:html={data.heroTitle} />
-        <p class="lw-lead anim-fade anim-d2">{data.heroSub}</p>
+        <span class="lw-tag anim-fade" data-art-en={en?.heroBadge || undefined}>{data.heroBadge}</span>
+        <h1 class="anim-fade anim-d1" data-art-en={en?.heroTitle || undefined} set:html={data.heroTitle} />
+        <p class="lw-lead anim-fade anim-d2" data-art-en={en?.heroSub || undefined}>{data.heroSub}</p>
         <div class="lw-hero-cta anim-fade anim-d3">
           <a class="btn btn-primary lw-btn lw-btn-utama" href={waKonsultasi} target="_blank" rel="noopener">
-            <span>{data.heroPrimary}</span><span class="shine"></span>
+            <span data-art-en={en?.heroPrimary || undefined}>{data.heroPrimary}</span><span class="shine"></span>
           </a>
           <a class="btn btn-outline lw-btn" href="#bukti">
-            <span>{data.heroSecondary}</span>
+            <span data-art-en={en?.heroSecondary || undefined}>{data.heroSecondary}</span>
           </a>
         </div>
-        <p class="lw-slot anim-fade anim-d3"><span class="lw-dot" aria-hidden="true"></span>{data.slotChip}</p>
+        <p class="lw-slot anim-fade anim-d3"><span class="lw-dot" aria-hidden="true"></span><span data-art-en={en?.slotChip || undefined}>{data.slotChip}</span></p>
         <ul class="lw-proof anim-fade anim-d3">
-          {data.heroProof.map((item) => <li>{item}</li>)}
+          {data.heroProof.map((item, i) => <li data-art-en={en?.heroProof?.[i] || undefined}>{item}</li>)}
         </ul>
       </div>
 
@@ -103,29 +111,29 @@ const fotoUtama = buktiUtama?.gallery?.[0]?.url || buktiUtama?.image || null;
           <figure class="lw-mock">
             <div class="lw-mock-bar" aria-hidden="true">
               <span></span><span></span><span></span>
-              <em>{mockLabel}</em>
+              <em data-art-en={mockLabelEn || undefined}>{mockLabel}</em>
             </div>
             <div class="lw-mock-foto">
-              <img src={fotoUtama} alt={buktiUtama.title} width="900" height="506" loading="eager" />
+              <img src={fotoUtama} alt={buktiUtama.title} data-art-en-alt={buktiUtama.en?.title || undefined} width="900" height="506" loading="eager" />
               <figcaption>
-                <strong>{buktiUtama.title}</strong>
-                <small>{buktiUtama.city}{buktiUtama.duration ? ` · selesai ${buktiUtama.duration}` : ''}</small>
+                <strong data-art-en={buktiUtama.en?.title || undefined}>{buktiUtama.title}</strong>
+                <small data-art-en={buktiUtama.en ? `${buktiUtama.en.city || buktiUtama.city}${buktiUtama.duration ? ` · done in ${buktiUtama.en.duration || buktiUtama.duration}` : ''}` : undefined}>{buktiUtama.city}{buktiUtama.duration ? ` · selesai ${buktiUtama.duration}` : ''}</small>
               </figcaption>
             </div>
             {statistik[0] && (
               <div class="lw-float-stat">
                 <strong>{statistik[0].value}</strong>
-                <small>{statistik[0].label}</small>
+                <small data-art-en={statistik[0].labelEn || undefined}>{statistik[0].label}</small>
               </div>
             )}
-            <div class="lw-float-wa" aria-hidden="true">{floatLabel}</div>
+            <div class="lw-float-wa" aria-hidden="true" data-art-en={floatLabelEn || undefined}>{floatLabel}</div>
           </figure>
         )}
         <aside class="lw-panel">
-          <small>{data.panelLabel}</small>
-          <h2>{data.panelTitle}</h2>
+          <small data-art-en={en?.panelLabel || undefined}>{data.panelLabel}</small>
+          <h2 data-art-en={en?.panelTitle || undefined}>{data.panelTitle}</h2>
           <ul>
-            {data.panelItems.map((item) => <li>{item}</li>)}
+            {data.panelItems.map((item, i) => <li data-art-en={en?.panelItems?.[i] || undefined}>{item}</li>)}
           </ul>
         </aside>
       </div>
@@ -139,29 +147,29 @@ const fotoUtama = buktiUtama?.gallery?.[0]?.url || buktiUtama?.image || null;
     {statistik.length > 0 && (
       <div class="lw-stats">
         {statistik.map((st) => (
-          <div class="lw-stat"><strong>{st.value}</strong><small>{st.label}</small></div>
+          <div class="lw-stat"><strong data-art-en={st.valueEn || undefined}>{st.value}</strong><small data-art-en={st.labelEn || undefined}>{st.label}</small></div>
         ))}
       </div>
     )}
     <div class="dense-head">
       <div>
-        <span class="dense-kicker">{data.bandingKicker}</span>
-        <h2 set:html={data.bandingTitle} />
-        <p class="lw-sub">{data.bandingSub}</p>
+        <span class="dense-kicker" data-art-en={en?.bandingKicker || undefined}>{data.bandingKicker}</span>
+        <h2 data-art-en={en?.bandingTitle || undefined} set:html={data.bandingTitle} />
+        <p class="lw-sub" data-art-en={en?.bandingSub || undefined}>{data.bandingSub}</p>
       </div>
     </div>
     <div class="lw-banding">
       <article class="lw-vs lw-vs-tanpa">
-        <h3>{data.tanpaTitle}</h3>
-        <ul>{data.tanpaItems.map((item) => <li>{item}</li>)}</ul>
+        <h3 data-art-en={en?.tanpaTitle || undefined}>{data.tanpaTitle}</h3>
+        <ul>{data.tanpaItems.map((item, i) => <li data-art-en={en?.tanpaItems?.[i] || undefined}>{item}</li>)}</ul>
       </article>
       <div class="lw-vs-tengah" aria-hidden="true">VS</div>
       <article class="lw-vs lw-vs-dengan">
-        <span class="lw-vs-badge">{vsBadge}</span>
-        <h3>{data.denganTitle}</h3>
-        <ul>{data.denganItems.map((item) => <li>{item}</li>)}</ul>
+        <span class="lw-vs-badge" data-art-en={vsBadgeEn || undefined}>{vsBadge}</span>
+        <h3 data-art-en={en?.denganTitle || undefined}>{data.denganTitle}</h3>
+        <ul>{data.denganItems.map((item, i) => <li data-art-en={en?.denganItems?.[i] || undefined}>{item}</li>)}</ul>
         <a class="btn btn-primary lw-btn lw-btn-utama" href={waKonsultasi} target="_blank" rel="noopener">
-          <span>{data.heroPrimary}</span><span class="shine"></span>
+          <span data-art-en={en?.heroPrimary || undefined}>{data.heroPrimary}</span><span class="shine"></span>
         </a>
       </article>
     </div>
@@ -173,17 +181,17 @@ const fotoUtama = buktiUtama?.gallery?.[0]?.url || buktiUtama?.image || null;
   <div class="container">
     <div class="dense-head">
       <div>
-        <span class="dense-kicker">{data.dapatKicker}</span>
-        <h2 set:html={data.dapatTitle} />
-        <p class="lw-sub">{data.dapatSub}</p>
+        <span class="dense-kicker" data-art-en={en?.dapatKicker || undefined}>{data.dapatKicker}</span>
+        <h2 data-art-en={en?.dapatTitle || undefined} set:html={data.dapatTitle} />
+        <p class="lw-sub" data-art-en={en?.dapatSub || undefined}>{data.dapatSub}</p>
       </div>
     </div>
     <div class="lw-grid lw-grid-3">
       {data.dapat.map((item, i) => (
         <article class="card dense-card jasa-card lw-card">
           <span class="jasa-num" aria-hidden="true">{String(i + 1).padStart(2, '0')}</span>
-          <h3>{item.title}</h3>
-          <p>{item.desc}</p>
+          <h3 data-art-en={en?.dapat?.[i]?.title || undefined}>{item.title}</h3>
+          <p data-art-en={en?.dapat?.[i]?.desc || undefined}>{item.desc}</p>
         </article>
       ))}
     </div>
@@ -216,31 +224,31 @@ const fotoUtama = buktiUtama?.gallery?.[0]?.url || buktiUtama?.image || null;
   <div class="container">
     <div class="dense-head">
       <div>
-        <span class="dense-kicker">{data.buktiKicker}</span>
-        <h2 set:html={data.buktiTitle} />
-        <p class="lw-sub">{data.buktiSub}</p>
+        <span class="dense-kicker" data-art-en={en?.buktiKicker || undefined}>{data.buktiKicker}</span>
+        <h2 data-art-en={en?.buktiTitle || undefined} set:html={data.buktiTitle} />
+        <p class="lw-sub" data-art-en={en?.buktiSub || undefined}>{data.buktiSub}</p>
       </div>
-      <a class="dense-more" href="/portfolio">Semua Proyek →</a>
+      <a class="dense-more" href="/portfolio" data-i18n="por.kembaliArrow">Semua Proyek →</a>
     </div>
     {bukti.length > 0 ? (
       <div class:list={['lw-dua-grid', { 'lw-dua-satu': capture.length === 0 }]}>
         {capture.length > 0 && (
           <div class="lw-dua-kiri">
-            <h3 class="lw-dua-judul">Capture proyek <span>klik buat membesar</span></h3>
+            <h3 class="lw-dua-judul"><span data-i18n="lw.capture">Capture proyek</span> <span data-i18n="lw.captureHint">klik buat membesar</span></h3>
             <GaleriProyek photos={capture} tanpaJudul geserMobile besar />
           </div>
         )}
         <div class="lw-dua-kanan">
-          <h3 class="lw-dua-judul">Proyek selesai</h3>
-          <div class="lw-kartu-landscape" role="region" aria-label="Kartu proyek selesai, geser untuk melihat lainnya" tabindex="0">
+          <h3 class="lw-dua-judul" data-i18n="lw.proyekSelesai">Proyek selesai</h3>
+          <div class="lw-kartu-landscape" role="region" aria-label="Kartu proyek selesai, geser untuk melihat lainnya" data-i18n-aria="lw.proyekAria" tabindex="0">
             {bukti.map((p) => <KartuProyek project={p} />)}
           </div>
         </div>
       </div>
     ) : (
       <div class="lw-kosong">
-        <p>{buktiKosong}</p>
-        <a href={waKonsultasi} target="_blank" rel="noopener">Minta Contohnya →</a>
+        <p data-art-en={buktiKosongEn || undefined}>{buktiKosong}</p>
+        <a href={waKonsultasi} target="_blank" rel="noopener" data-i18n="lw.mintaContoh">Minta Contohnya →</a>
       </div>
     )}
   </div>
@@ -251,17 +259,17 @@ const fotoUtama = buktiUtama?.gallery?.[0]?.url || buktiUtama?.image || null;
   <div class="container">
     <div class="dense-head">
       <div>
-        <span class="dense-kicker">{data.caraKicker}</span>
-        <h2 set:html={data.caraTitle} />
-        <p class="lw-sub">{data.caraSub}</p>
+        <span class="dense-kicker" data-art-en={en?.caraKicker || undefined}>{data.caraKicker}</span>
+        <h2 data-art-en={en?.caraTitle || undefined} set:html={data.caraTitle} />
+        <p class="lw-sub" data-art-en={en?.caraSub || undefined}>{data.caraSub}</p>
       </div>
     </div>
     <ol class="lw-grid lw-grid-4 lw-langkah">
       {data.cara.map((item, i) => (
         <li class="lw-step">
           <span class="lw-step-num" aria-hidden="true">{i + 1}</span>
-          <h3>{item.title}</h3>
-          <p>{item.desc}</p>
+          <h3 data-art-en={en?.cara?.[i]?.title || undefined}>{item.title}</h3>
+          <p data-art-en={en?.cara?.[i]?.desc || undefined}>{item.desc}</p>
         </li>
       ))}
     </ol>
@@ -273,15 +281,15 @@ const fotoUtama = buktiUtama?.gallery?.[0]?.url || buktiUtama?.image || null;
   <div class="container">
     <div class="dense-head">
       <div>
-        <span class="dense-kicker">{data.kenapaKicker}</span>
-        <h2 set:html={data.kenapaTitle} />
+        <span class="dense-kicker" data-art-en={en?.kenapaKicker || undefined}>{data.kenapaKicker}</span>
+        <h2 data-art-en={en?.kenapaTitle || undefined} set:html={data.kenapaTitle} />
       </div>
     </div>
     <div class="lw-grid lw-grid-3">
-      {data.kenapa.map((item) => (
+      {data.kenapa.map((item, i) => (
         <article class="card dense-card lw-card lw-kenapa">
-          <h3>{item.title}</h3>
-          <p>{item.desc}</p>
+          <h3 data-art-en={en?.kenapa?.[i]?.title || undefined}>{item.title}</h3>
+          <p data-art-en={en?.kenapa?.[i]?.desc || undefined}>{item.desc}</p>
         </article>
       ))}
     </div>
@@ -293,16 +301,21 @@ const fotoUtama = buktiUtama?.gallery?.[0]?.url || buktiUtama?.image || null;
       note={data.ctaNote}
       button={data.ctaButton}
       href={waKonsultasi}
+      slotChipEn={en?.slotChip}
+      titleEn={en?.ctaTitle}
+      subEn={en?.ctaSub}
+      noteEn={en?.ctaNote}
+      buttonEn={en?.ctaButton}
     />
   </div>
 </section>
 <div class="lw-sticky">
   <div>
-    <strong>Konsultasi gratis</strong>
-    <small>{stickySub}</small>
+    <strong data-i18n="lw.konsultasiGratis">Konsultasi gratis</strong>
+    <small data-art-en={stickySubEn || undefined}>{stickySub}</small>
   </div>
   <a href={waKonsultasi} target="_blank" rel="noopener" class="btn btn-primary lw-sticky-btn">
-    <span>{data.ctaButton}</span><span class="shine"></span>
+    <span data-art-en={en?.ctaButton || undefined}>{data.ctaButton}</span><span class="shine"></span>
   </a>
 </div>
 
