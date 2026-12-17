@@ -37,7 +37,7 @@ const SERVICE_KEY = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.SERVICE
 // Provider legacy — dipakai bila registry cloud kosong/tak terbaca, supaya
 // runner tidak pernah mati total hanya karena settings belum diisi.
 const OMNI_BASE = (process.env.OMNI_BASE || 'http://127.0.0.1:20128').replace(/\/$/, '');
-const OMNI_KEY = process.env.OMNI_KEY || 'omniroute'; // Omniroute tak validasi, header tetap dikirim
+const OMNI_KEY = process.env.OMNI_KEY || ''; // tanpa default hardcoded (audit 2026-12-18); kosong = error jelas saat provider legacy dipakai
 const OMNI_FALLBACK_MODEL = process.env.OMNI_FALLBACK_MODEL || 'no-think/kr/claude-haiku-4.5';
 const LEGACY_PROVIDER = {
   id: 'omniroute',
@@ -149,6 +149,9 @@ export async function callAI({ model, messages, temperature = 0.7, maxTokens = 1
   const resolved = await resolveProvider(model);
   if (!resolved) throw new Error(`provider_tak_dikenal: ${model}`);
   const { prov, model: mid } = resolved;
+  if (prov.id === 'omniroute' && !prov.apiKey) {
+    throw new Error('omni_key_belum_diset: env OMNI_KEY kosong — set OMNI_KEY atau isi provider di Control → Agent AI');
+  }
   const t0 = Date.now();
 
   // 1) provider utama; bila model utama kosong → fallbackModel/models[0]
