@@ -119,6 +119,25 @@ const harga = labelHargaBlueprint(b);
   }
   .ad-blueprint-cta:hover { transform: translateY(-1px); }
   .ad-blueprint-cta:focus-visible { outline: 3px solid var(--orange); outline-offset: 2px; }
+  /* Isi kartu tidak boleh menyusut di panel sticky: panel yang
+     menggulir, kartu tampil utuh termasuk harga/CTA. */
+  .ad-blueprint > * { flex: 0 0 auto; }
+  /* Layar desktop pendek: kartu memadat (foto lebih landai) supaya
+     muat utuh di panel sticky tanpa kepotong bawahnya. */
+  @media (min-width: 861px) and (max-height: 840px) {
+    .ad-blueprint { padding: 14px; gap: 8px; }
+    .ad-blueprint-foto { aspect-ratio: 21 / 10; }
+    .ad-blueprint-nama { font-size: 17px; }
+    .ad-blueprint-cta { height: 40px; padding: 0 16px; }
+  }
+  @media (min-width: 861px) and (max-height: 720px) {
+    .ad-blueprint-foto { aspect-ratio: 21 / 8; }
+    .ad-blueprint-meta { font-size: 13px; }
+    .ad-blueprint-harga { font-size: 18px; }
+  }
+  @media (min-width: 861px) and (max-height: 640px) {
+    .ad-blueprint-foto { aspect-ratio: 21 / 7; }
+  }
   @media (prefers-reduced-motion: reduce) {
     .ad-blueprint-acak, .ad-blueprint-foto img, .ad-blueprint-cta { transition: none; }
     .ad-blueprint-acak:hover, .ad-blueprint-foto:hover img, .ad-blueprint-cta:hover { transform: none; }

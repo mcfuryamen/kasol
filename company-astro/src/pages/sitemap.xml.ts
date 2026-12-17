@@ -1,5 +1,6 @@
 import type { APIRoute } from 'astro';
-import { projects, cities, cityInfo, katalogProduk, artikel as artikelBuild } from '../data/portfolio';
+import { projects, cities, cityInfo, katalogProduk, hardware, artikel as artikelBuild } from '../data/portfolio';
+import { daftarProdukToko, pathHardware } from '../data/toko-hardware';
 import { ambilArtikelSegar, CACHE_ARTIKEL } from '../data/artikel-live';
 
 // Sitemap dinamis (ISR 30 detik): URL artikel baru masuk
@@ -9,6 +10,7 @@ import { PATH_ARTIKEL, pathArtikel } from '../logic/artikel';
 import { pathProduk } from '../logic/inovasi';
 import { PATH_COMPANY_PROFILE } from '../logic/layanan-webapp';
 import { PATH_OPTIMASI_SEO } from '../logic/layanan-jasa-digital';
+import { PATH_LEGAL, HALAMAN_LEGAL, pathLegal } from '../data/legal';
 
 export const GET: APIRoute = async ({ site }) => {
   const artikel = (await ambilArtikelSegar())?.artikel ?? artikelBuild;
@@ -18,12 +20,16 @@ export const GET: APIRoute = async ({ site }) => {
     { path: '/about', priority: '0.8', freq: 'monthly' },
     { path: '/rekrutmen', priority: '0.7', freq: 'monthly' },
     { path: '/hardware', priority: '0.9', freq: 'weekly' },
+    ...daftarProdukToko(hardware as any[]).map((p) => ({ path: pathHardware(p), priority: '0.8', freq: 'weekly' as const })),
+    { path: '/download', priority: '0.8', freq: 'monthly' },
     { path: '/portfolio', priority: '0.9', freq: 'weekly' },
     { path: '/jangkauan', priority: '0.9', freq: 'weekly' },
     { path: PATH_ARTIKEL, priority: '0.8', freq: 'weekly' },
     ...artikel.map((a) => ({ path: pathArtikel(a), priority: '0.7', freq: 'monthly' as const, lastmod: a.dateModified || a.date })),
     { path: PATH_COMPANY_PROFILE, priority: '0.9', freq: 'weekly' },
     { path: PATH_OPTIMASI_SEO, priority: '0.9', freq: 'weekly' },
+    { path: PATH_LEGAL, priority: '0.6', freq: 'monthly' },
+    ...HALAMAN_LEGAL.map((h) => ({ path: pathLegal(h.slug), priority: '0.6', freq: 'monthly' as const })),
     // Kota indexable:false (ditahan di Control) tidak masuk sitemap.
     ...cities
       .filter((c) => cityInfo[c.slug]?.indexable !== false)

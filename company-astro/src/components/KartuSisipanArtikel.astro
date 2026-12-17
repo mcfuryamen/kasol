@@ -8,13 +8,14 @@
  * portofolio, katalog produk Supabase; pemilihan + ambang
  * relevansi: logic/artikel-sisipan.ts. Hardware: gambar, nama,
  * kategori + deskripsi, harga mulai dari data katalog, CTA ke
- * /hardware?kategori=<kategori>#p<id> (filter + kartu mesinnya).
+ * langsung halaman detail produk /hardware/<slug>.
  * Dual bahasa (data-i18n label/CTA, data-art-en isi) dan tema
  * gelap lewat token yang sama dengan kartu sisipan lain.
  */
 import { formatRupiah, hwCategoryLabel, type HardwareItem, type ProdukKatalog } from '../data/portfolio';
 import type { Project } from '../data/local';
 import { labelHarga, labelHargaEn, pathProduk } from '../logic/inovasi';
+import { slugHardware } from '../data/toko-hardware';
 
 interface Props {
   jenis: 'product' | 'portfolio' | 'hardware';
@@ -50,21 +51,38 @@ const kategoriHardwareEn =
         ? 'Accessories'
         : '';
 const sub = produk
-  ? produk.tagline || produk.description
+  ? produk.tagline
   : proyek
     ? `${proyek.category} · ${proyek.city}`
     : hardware
-      ? [kategoriHardware, hardware.desc].filter(Boolean).join(' · ')
+      ? kategoriHardware
       : '';
 const judulEn = produk?.en?.name ?? proyek?.en?.client ?? hardware?.en?.name;
 const subEn = produk
-  ? produk.en?.tagline || produk.en?.description
+  ? produk.en?.tagline
   : proyek
     ? `${proyek.en?.category || proyek.category} · ${proyek.en?.city || proyek.city}`
     : hardware
-      ? [kategoriHardwareEn, hardware.en?.desc || hardware.desc]
-          .filter(Boolean)
-          .join(' · ')
+      ? kategoriHardwareEn
+      : undefined;
+// Deskripsi 1-2 kalimat dari data nyata produk/hardware/portofolio.
+const deskripsi = produk
+  ? produk.description && produk.description !== produk.tagline
+    ? produk.description
+    : produk.features?.slice(0, 3).join(' · ')
+  : proyek
+    ? proyek.desc
+    : hardware
+      ? hardware.desc
+      : '';
+const deskripsiEn = produk
+  ? produk.en?.description && produk.en.description !== produk.en?.tagline
+    ? produk.en.description
+    : undefined
+  : proyek
+    ? proyek.en?.desc
+    : hardware
+      ? hardware.en?.desc
       : undefined;
 const labelId =
   jenis === 'portfolio'
@@ -83,7 +101,7 @@ const hrefDetail = produk
   : proyek
     ? `/portfolio/${proyek.slug}`
     : hardware
-      ? `/hardware?kategori=${encodeURIComponent(hardware.category)}#p${hardware.id}`
+      ? `/hardware/${slugHardware(hardware.name, hardware.id)}`
       : '#';
 const ctaKey =
   jenis === 'portfolio'
@@ -108,6 +126,7 @@ const ctaId =
     <span class="ad-sisipan-label" data-i18n={labelKey}>{labelId}</span>
     <b class="ad-sisipan-judul" data-art-en={judulEn || undefined}>{judul}</b>
     {sub && <p class="ad-sisipan-sub" data-art-en={subEn || undefined}>{sub}</p>}
+    {deskripsi && <p class="ad-sisipan-deskripsi" data-art-en={deskripsiEn || undefined}>{deskripsi}</p>}
     {harga && <p class="ad-sisipan-harga" data-art-en={hargaEn || undefined}>{harga}</p>}
     <p class="ad-sisipan-aksi">
       <a class="ad-sisipan-cta" href={hrefDetail}>
@@ -145,7 +164,7 @@ const ctaId =
   }
   .ad-sisipan-isi {
     display: flex; flex-direction: column; align-items: flex-start;
-    gap: 5px; min-width: 0;
+    gap: 5px; min-width: 0; flex: 1;
   }
   .ad-sisipan-label {
     color: var(--orange); font-size: 11.5px; font-weight: 800;
@@ -161,17 +180,30 @@ const ctaId =
     color: var(--orange); font-size: 15px; font-weight: 800; line-height: 1.4; margin: 0;
   }
   html[data-theme="dark"] .ad-sisipan-harga { color: #fdba74; }
+  .ad-sisipan-deskripsi {
+    color: var(--text-2); font-size: 13.5px; line-height: 1.55; margin: 0;
+    display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden;
+  }
+  /* Tombol aksi di kanan kartu, format tombol kedua (secondary):
+     biar sisi kanan kartu tidak kosong. */
   .ad-sisipan-aksi {
-    display: flex; flex-wrap: wrap; gap: 8px 16px; margin: 6px 0 0;
+    display: flex; flex-wrap: wrap; gap: 8px; margin: auto 0 0;
+    padding-top: 10px; align-self: flex-end; justify-content: flex-end;
   }
   .ad-sisipan-cta {
-    color: var(--orange); font-weight: 800; font-size: 13.5px;
+    color: var(--orange); font-weight: 800; font-size: 13px;
     text-decoration: none; display: inline-flex; gap: 5px; align-items: center;
+    border: 1.5px solid var(--orange); border-radius: 999px;
+    padding: 8px 14px; background: transparent; line-height: 1.2;
+    transition: background .15s ease, color .15s ease;
   }
-  .ad-sisipan-cta:hover { text-decoration: underline; }
-  html[data-theme="dark"] .ad-sisipan-cta { color: #fdba74; }
+  .ad-sisipan-cta:hover { background: var(--orange); color: #fff; }
+  html[data-theme="dark"] .ad-sisipan-cta { color: #fdba74; border-color: #fdba74; }
+  html[data-theme="dark"] .ad-sisipan-cta:hover { background: #fdba74; color: #2b1608; }
   @media (max-width: 560px) {
     .ad-sisipan { flex-direction: column; }
     .ad-sisipan-gambar { flex-basis: auto; height: 150px; }
+    .ad-sisipan-aksi { align-self: stretch; }
+    .ad-sisipan-cta { flex: 1 1 auto; justify-content: center; }
   }
 </style>

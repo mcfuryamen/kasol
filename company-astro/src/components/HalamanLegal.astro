@@ -1,0 +1,292 @@
+---
+/**
+ * HalamanLegal — detail satu topik legal.
+ * Hero ringkas + sorotan "Intinya" + daftar isi sticky kiri
+ * (HP: chip gulir) + blok kartu per bab / accordion FAQ +
+ * tautan antar legal + CTA WhatsApp founder.
+ * Teks ID kanonik; EN lewat data-art-en dari data/legal.ts,
+ * label chrome lewat kamus i18n (legal.*).
+ */
+import Base from '../layouts/Base.astro';
+import { site } from '../data/portfolio';
+import { HALAMAN_LEGAL, LEGAL_BERLAKU, PATH_LEGAL, pathLegal, type HalamanLegal as DataLegal } from '../data/legal';
+
+interface Props { halaman: DataLegal }
+const { halaman: h } = Astro.props;
+const lain = HALAMAN_LEGAL.filter((x) => x.slug !== h.slug);
+const daftarIsi = h.faq
+  ? h.faq.map((g) => ({ id: g.id, judul: g.judul }))
+  : h.bab.map((b) => ({ id: b.id, judul: b.judul }));
+
+const waText = encodeURIComponent(`Halo founder, saya mau tanya soal ${h.nama.id} Kasol.`);
+const waTextEn = encodeURIComponent(`Hello founder, I have a question about Kasol ${h.nama.en}.`);
+const waHref = `https://wa.me/${site.whatsapp}?text=${waText}`;
+const waHrefEn = `https://wa.me/${site.whatsapp}?text=${waTextEn}`;
+
+const breadcrumb = {
+  '@context': 'https://schema.org',
+  '@type': 'BreadcrumbList',
+  itemListElement: [
+    { '@type': 'ListItem', position: 1, name: 'Beranda', item: `${Astro.site}` },
+    { '@type': 'ListItem', position: 2, name: 'Legal', item: new URL(PATH_LEGAL, Astro.site).toString() },
+    { '@type': 'ListItem', position: 3, name: h.nama.id, item: new URL(pathLegal(h.slug), Astro.site).toString() },
+  ],
+};
+const faqSchema = h.faq ? {
+  '@context': 'https://schema.org',
+  '@type': 'FAQPage',
+  mainEntity: h.faq.flatMap((g) => g.items.map((i) => ({
+    '@type': 'Question', name: i.q.id,
+    acceptedAnswer: { '@type': 'Answer', text: i.a.id },
+  }))),
+} : null;
+
+const ikonPath: Record<DataLegal['ikon'], string> = {
+  perisai: '<path d="M12 22s8-3.6 8-10V5l-8-3-8 3v7c0 6.4 8 10 8 10z"/><path d="m9 11.5 2 2 4-4.5"/>',
+  dokumen: '<path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/><path d="M9 13h6M9 17h6"/>',
+  layanan: '<path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/>',
+  tanya: '<circle cx="12" cy="12" r="10"/><path d="M9.1 9a3 3 0 0 1 5.8 1c0 2-3 3-3 3"/><path d="M12 17h.01"/>',
+  refund: '<path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l3 3"/>',
+};
+---
+<Base title={h.metaJudul.id} description={h.metaDeskripsi.id} titleEn={h.metaJudul.en} descriptionEn={h.metaDeskripsi.en}>
+  <script type="application/ld+json" set:html={JSON.stringify(breadcrumb)} />
+  {faqSchema && <script type="application/ld+json" set:html={JSON.stringify(faqSchema)} />}
+
+  <section class="block dense legal-hero" aria-labelledby="legal-title">
+    <div class="container">
+      <nav class="kota-crumb" aria-label="Breadcrumb">
+        <a href="/" data-i18n="kota.crumbHome">Beranda</a>
+        <span aria-hidden="true">›</span>
+        <a href={PATH_LEGAL}>Legal</a>
+        <span aria-hidden="true">›</span>
+        <em aria-current="page" data-art-en={h.nama.en}>{h.nama.id}</em>
+      </nav>
+      <div class="legal-hero-grid">
+        <div class="legal-hero-copy">
+          <span class="dense-kicker" data-art-en={`Legal — ${h.nama.en}`}>Legal — {h.nama.id}</span>
+          <h1 id="legal-title" data-art-en={h.judul.en} set:html={h.judul.id} />
+          <p data-art-en={h.sub.en}>{h.sub.id}</p>
+          <div class="legal-hero-meta">
+            <span class="legal-berlaku">
+              <svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2"/><path d="M16 2v4M8 2v4M3 10h18"/></svg>
+              <span data-art-en={LEGAL_BERLAKU.en}>{LEGAL_BERLAKU.id}</span>
+            </span>
+            <span class="legal-berlaku legal-berlaku-soft">PT Mesin Kasir Solo</span>
+          </div>
+        </div>
+        <aside class={`legal-intinya aksen-${h.aksen}`} aria-labelledby="legal-intinya-title">
+          <p class="legal-intinya-head">
+            <span class="legal-ikon" aria-hidden="true">
+              <svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" set:html={ikonPath[h.ikon]} />
+            </span>
+            <strong id="legal-intinya-title" data-i18n="legal.intinya">Intinya</strong>
+          </p>
+          <ul>
+            {h.intinya.map((p) => <li data-art-en={p.en}>{p.id}</li>)}
+          </ul>
+        </aside>
+      </div>
+    </div>
+  </section>
+
+  <section class="legal-isi" aria-label={h.nama.id} data-art-en-aria={h.nama.en}>
+    <div class="container legal-layout">
+      <nav class="legal-toc" aria-label="Daftar isi" data-i18n-aria="legal.daftarIsi">
+        <p class="legal-toc-head" data-i18n="legal.daftarIsi">Daftar isi</p>
+        <div class="legal-toc-list">
+          {daftarIsi.map((d, i) => (
+            <a href={`#${d.id}`} class="legal-toc-link">
+              <span class="legal-toc-num">{String(i + 1).padStart(2, '0')}</span>
+              <span data-art-en={d.judul.en}>{d.judul.id}</span>
+            </a>
+          ))}
+        </div>
+        <a class="legal-toc-hub" href={PATH_LEGAL}>
+          <span data-i18n="legal.semuaTopik">Semua topik legal</span> →
+        </a>
+      </nav>
+
+      <div class="legal-bab-list">
+        {h.faq && (
+          <div class="legal-faq-cari-wrap">
+            <label class="legal-faq-cari">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7" fill="none" stroke="currentColor" stroke-width="2.4"/><path d="m20 20-3.8-3.8" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>
+              <input
+                type="search" id="faqCari" autocomplete="off"
+                placeholder="Cari pertanyaan… mis. refund"
+                data-i18n-ph="legal.cariFaq"
+                aria-label="Cari pertanyaan yang sering diajukan"
+                data-i18n-aria="legal.cariFaqAria"
+              />
+              <button type="button" id="faqCariHapus" class="legal-faq-cari-hapus" hidden aria-label="Hapus pencarian" data-i18n-aria="legal.hapusCari">×</button>
+            </label>
+            <p class="legal-faq-hasil" role="status">
+              <b id="faqHasilAngka">{h.faq.reduce((n, g) => n + g.items.length, 0)}</b>{' '}
+              <span data-i18n="legal.faqTampil">pertanyaan tampil</span>
+            </p>
+            <p class="legal-faq-kosong" id="faqKosong" hidden data-i18n="legal.faqKosong">
+              Tidak ada pertanyaan yang cocok dengan pencarianmu. Coba kata kunci lain, atau tanya founder lewat WhatsApp.
+            </p>
+          </div>
+        )}
+        {h.faq ? h.faq.map((g, gi) => (
+          <article class="legal-bab" id={g.id}>
+            <h2>
+              <span class="legal-bab-num">{String(gi + 1).padStart(2, '0')}</span>
+              <span data-art-en={g.judul.en}>{g.judul.id}</span>
+            </h2>
+            <div class="legal-faq-list">
+              {g.items.map((item, ii) => (
+                <div class={`legal-faq${gi === 0 && ii === 0 ? ' open' : ''}`} data-cari={`${g.judul.id} ${g.judul.en} ${item.q.id} ${item.q.en} ${item.a.id} ${item.a.en}`.toLowerCase()}>
+                  <button type="button" class="legal-faq-q" aria-expanded={gi === 0 && ii === 0 ? 'true' : 'false'}>
+                    <span data-art-en={item.q.en}>{item.q.id}</span>
+                    <svg class="legal-faq-chev" xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+                  </button>
+                  <div class="legal-faq-a" hidden={!(gi === 0 && ii === 0)}>
+                    <p data-art-en={item.a.en}>{item.a.id}</p>
+                  </div>
+                </div>
+              ))}
+            </div>
+          </article>
+        )) : h.bab.map((b, bi) => (
+          <article class="legal-bab" id={b.id}>
+            <h2>
+              <span class="legal-bab-num">{String(bi + 1).padStart(2, '0')}</span>
+              <span data-art-en={b.judul.en}>{b.judul.id}</span>
+            </h2>
+            {b.isi.map((p) => <p data-art-en={p.en}>{p.id}</p>)}
+            {b.poin && (
+              <ul class="legal-poin">
+                {b.poin.map((p) => <li data-art-en={p.en}>{p.id}</li>)}
+              </ul>
+            )}
+          </article>
+        ))}
+
+        {/* Tautan antar legal + CTA founder */}
+        <div class="legal-lanjut">
+          <h2 data-i18n="legal.lanjutTitle">Topik legal lainnya</h2>
+          <div class="legal-lanjut-grid">
+            {lain.map((x) => (
+              <a class={`legal-mini aksen-${x.aksen}`} href={pathLegal(x.slug)}>
+                <span class="legal-ikon" aria-hidden="true">
+                  <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" set:html={ikonPath[x.ikon]} />
+                </span>
+                <span class="legal-mini-isi">
+                  <strong data-art-en={x.nama.en}>{x.nama.id}</strong>
+                  <small data-art-en={x.ringkas.en}>{x.ringkas.id}</small>
+                </span>
+                <svg class="legal-mini-chev" xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>
+              </a>
+            ))}
+          </div>
+          <div class="legal-cta">
+            <div>
+              <strong data-i18n="legal.ctaTitle">Masih ada yang mengganjal?</strong>
+              <p data-i18n="legal.ctaSub">Tanya langsung ke founder lewat WhatsApp — dijawab manusia, bukan robot.</p>
+            </div>
+            <a class="btn btn-primary" href={waHref} data-art-en-href={waHrefEn} target="_blank" rel="noopener">
+              <span data-i18n="nav.tanyaFounder">Tanya Founder</span><span class="shine"></span>
+            </a>
+          </div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <script>
+    // Accordion FAQ custom: satu terbuka per klik, aria ikut berubah.
+    document.querySelectorAll('.legal-faq-q').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const item = btn.closest('.legal-faq');
+        const panel = item?.querySelector('.legal-faq-a');
+        if (!item || !panel) return;
+        const open = item.classList.toggle('open');
+        btn.setAttribute('aria-expanded', String(open));
+        panel.hidden = !open;
+      });
+    });
+    // Pencarian FAQ: saring item + grup, hitungan hidup, keadaan kosong jujur.
+    const faqCari = document.getElementById('faqCari');
+    if (faqCari) {
+      const hapus = document.getElementById('faqCariHapus');
+      const angka = document.getElementById('faqHasilAngka');
+      const kosong = document.getElementById('faqKosong');
+      const grup = [...document.querySelectorAll('.legal-bab')];
+      faqCari.addEventListener('input', () => {
+        const kata = faqCari.value.trim().toLowerCase().split(/\s+/).filter(Boolean);
+        let tampil = 0;
+        for (const g of grup) {
+          let grupTampil = 0;
+          g.querySelectorAll('.legal-faq').forEach((item) => {
+            const cocok = kata.every((k) => (item.dataset.cari || '').includes(k));
+            item.hidden = !cocok;
+            if (cocok) { tampil++; grupTampil++; }
+          });
+          g.hidden = grupTampil === 0;
+        }
+        if (angka) angka.textContent = String(tampil);
+        if (kosong) kosong.hidden = tampil !== 0;
+        if (hapus) hapus.hidden = faqCari.value.length === 0;
+      });
+      hapus?.addEventListener('click', () => {
+        faqCari.value = '';
+        faqCari.dispatchEvent(new Event('input'));
+        faqCari.focus();
+      });
+    }
+    // Daftar isi sticky: tandai bab yang sedang dibaca mengikuti guliran.
+    const tocLinks = [...document.querySelectorAll('.legal-toc-link')];
+    const tocList = document.querySelector('.legal-toc-list');
+    const toc = document.querySelector('.legal-toc');
+    const babLegal = [...document.querySelectorAll('.legal-bab[id]')];
+    if (tocLinks.length && babLegal.length) {
+      const byId = new Map(tocLinks.map((a) => [a.getAttribute('href')?.slice(1), a]));
+      let aktifId = '';
+      const tandai = (id) => {
+        if (!id || id === aktifId) return;
+        aktifId = id;
+        for (const a of tocLinks) {
+          const aktif = a === byId.get(id);
+          a.classList.toggle('active', aktif);
+          if (aktif) a.setAttribute('aria-current', 'true');
+          else a.removeAttribute('aria-current');
+        }
+        // HP: geser deretan chip supaya bab aktif selalu terlihat.
+        const linkAktif = byId.get(id);
+        if (linkAktif && tocList && window.innerWidth <= 860) {
+          tocList.scrollTo({
+            left: linkAktif.offsetLeft - (tocList.clientWidth - linkAktif.clientWidth) / 2,
+            behavior: 'smooth',
+          });
+        }
+      };
+      const perbarui = () => {
+        const terlihat = babLegal.filter((s) => !s.hidden);
+        if (!terlihat.length) return;
+        const headerH = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--header-h')) || 72;
+        const tocH = window.innerWidth <= 860 && toc ? toc.getBoundingClientRect().height + 8 : 0;
+        const ambang = headerH + tocH + 28;
+        let terpilih = terlihat[0];
+        for (const s of terlihat) {
+          if (s.getBoundingClientRect().top <= ambang) terpilih = s;
+          else break;
+        }
+        tandai(terpilih.id);
+      };
+      let terjadwal = false;
+      const jadwalkan = () => {
+        if (terjadwal) return;
+        terjadwal = true;
+        requestAnimationFrame(() => { terjadwal = false; perbarui(); });
+      };
+      window.addEventListener('scroll', jadwalkan, { passive: true });
+      window.addEventListener('resize', jadwalkan);
+      document.addEventListener('input', () => setTimeout(jadwalkan, 0));
+      tocLinks.forEach((a) => a.addEventListener('click', () => tandai(a.getAttribute('href')?.slice(1))));
+      perbarui();
+    }
+  </script>
+</Base>

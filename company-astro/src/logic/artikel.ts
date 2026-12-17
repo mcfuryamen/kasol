@@ -651,6 +651,9 @@ export function pasangNavigasiBacaArtikel(): void {
 
   perbarui();
   window.addEventListener('scroll', perbarui, { passive: true });
+  // Kontainer gulir selain window (mis. shell pratinjau/Ruang) tidak
+  // memicu scroll window; tangkap fase capture dari dokumen juga.
+  document.addEventListener('scroll', perbarui, { passive: true, capture: true });
   window.addEventListener('resize', perbarui);
 }
 

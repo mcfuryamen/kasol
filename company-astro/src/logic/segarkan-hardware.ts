@@ -4,8 +4,8 @@
  * koleksi `hardware` (diatur dari Control) — ganti nama, harga,
  * foto, deskripsi, spesifikasi di database langsung tampil tanpa
  * rebuild, sama seperti etalase beranda. Render awal tetap dari
- * build (SEO + tampil seketika); fungsi ini memperbarui kartu &
- * modal yang sudah ada berdasarkan id. Mesin yang dihapus dari
+ * build (SEO + tampil seketika); fungsi ini memperbarui kartu yang
+ * sudah ada berdasarkan id (klik kartu langsung detail). Mesin yang dihapus dari
  * database disembunyikan; mesin yang benar-benar baru tampil
  * sesudah build berikutnya. Gagal ambil = tampilan build apa
  * adanya, tidak jatuh ke daftar lama.
@@ -13,6 +13,10 @@
 import { accountUrl, accountAnonKey } from '../lib/account';
 import { EN } from '../i18n/dictionary';
 import { pasangTeksEn, pasangAriaEn } from './teks-en';
+import {
+  normalisasiProdukToko, hargaTampil, labelGaransi, LABEL_STOK,
+  pathHardware, bisaMasukKeranjang,
+} from '../data/toko-hardware';
 
 interface MesinDb {
   id: number;
@@ -59,14 +63,6 @@ const varianFoto = (url: string, lebar: number): string => {
   return url;
 };
 
-const teksWa = (jenis: string, nama: string): string => {
-  if (jenis === 'buy')
-    return `Halo, saya mau pesan *${nama}*. Info total harga + ongkir ke lokasi saya.`;
-  if (jenis === 'nego')
-    return `Halo, saya minat *${nama}*. Harga terbaiknya berapa?`;
-  return `Halo, saya mau tanya *${nama}*. Info stok dan ongkir ke lokasi saya.`;
-};
-
 /** Atribut scoped-style Astro (data-astro-cid-*) dari elemen acuan,
  *  supaya elemen hasil refresh tetap kena gaya halaman. */
 function cidDari(acuan: HTMLElement | null): string | null {
@@ -96,9 +92,8 @@ function isiDaftar(
   );
 }
 
-function segarkanKartu(mesin: MesinDb, nomorWa: string) {
+function segarkanKartu(mesin: MesinDb) {
   const card = document.getElementById(`p${mesin.id}`);
-  const modal = document.getElementById(`hw-detail-${mesin.id}`);
   if (!card) return;
   card.dataset.removed = '';
   card.dataset.cat = mesin.category;
@@ -118,8 +113,29 @@ function segarkanKartu(mesin: MesinDb, nomorWa: string) {
     el.textContent = labelKategori;
     el.setAttribute('data-i18n', `hw.filter.${mesin.category}`);
   });
+  const produk = normalisasiProdukToko(mesin as any);
   const harga = card.querySelector<HTMLElement>('[data-hw-price]');
-  if (harga) harga.textContent = formatRupiah(mesin.price);
+  if (harga) harga.textContent = formatRupiah(hargaTampil(produk).harga);
+  const stokEl = card.querySelector<HTMLElement>('[data-toko-stok]');
+  if (stokEl) {
+    stokEl.className = `hw-stok hw-stok-${produk.statusStok}`;
+    stokEl.setAttribute('data-i18n', `toko.status.${produk.statusStok}`);
+    stokEl.textContent = en ? LABEL_STOK[produk.statusStok].en : LABEL_STOK[produk.statusStok].id;
+  }
+  pasangTeksEn(card.querySelector<HTMLElement>('[data-toko-garansi]'),
+    labelGaransi(produk).id, labelGaransi(produk).en);
+  card.querySelectorAll<HTMLAnchorElement>('[data-toko-detail]').forEach((a) => {
+    a.href = pathHardware(produk);
+    pasangAriaEn(a, `Detail ${mesin.name}`, `Details for ${mesin.en?.name || mesin.name}`);
+  });
+  const tombolKeranjang = card.querySelector<HTMLButtonElement>('[data-keranjang-tambah]');
+  if (tombolKeranjang) {
+    tombolKeranjang.dataset.slug = produk.slug;
+    tombolKeranjang.dataset.nama = mesin.name;
+    tombolKeranjang.dataset.harga = String(hargaTampil(produk).harga);
+    tombolKeranjang.dataset.gambar = mesin.image || '';
+    tombolKeranjang.disabled = !bisaMasukKeranjang(produk);
+  }
   pasangTeksEn(
     card.querySelector<HTMLElement>('[data-hw-desc]'),
     mesin.desc,
@@ -135,15 +151,6 @@ function segarkanKartu(mesin: MesinDb, nomorWa: string) {
     img.src = varianFoto(mesin.image, 800);
     img.alt = mesin.name;
   }
-  card
-    .querySelectorAll<HTMLElement>('[data-open]')
-    .forEach((btn) =>
-      pasangAriaEn(
-        btn,
-        `Detail ${mesin.name}`,
-        `Details for ${mesin.en?.name || mesin.name}`,
-      ),
-    );
   isiDaftar(
     card.querySelector<HTMLElement>('[data-hw-specs]'),
     mesin.specs.slice(0, 3),
@@ -151,99 +158,10 @@ function segarkanKartu(mesin: MesinDb, nomorWa: string) {
     mesin.en?.specs?.slice(0, 3),
   );
 
-  if (modal) {
-    pasangAriaEn(modal, mesin.name, mesin.en?.name);
-    modal.querySelectorAll<HTMLElement>('[data-hw-name]').forEach((el) => {
-      pasangTeksEn(el, mesin.name, mesin.en?.name);
-    });
-    modal.querySelectorAll<HTMLElement>('[data-hw-cat]').forEach((el) => {
-      el.textContent = labelKategori;
-      el.setAttribute('data-i18n', `hw.filter.${mesin.category}`);
-    });
-    const mTag = modal.querySelector<HTMLElement>('[data-hw-tag]');
-    if (mTag) {
-      pasangTeksEn(mTag, mesin.tag || '', mesin.en?.tag);
-      mTag.hidden = !mesin.tag;
-    }
-    const mHarga = modal.querySelector<HTMLElement>('[data-hw-price]');
-    if (mHarga) mHarga.textContent = formatRupiah(mesin.price);
-    pasangTeksEn(
-      modal.querySelector<HTMLElement>('[data-hw-review]'),
-      mesin.review,
-      mesin.en?.review,
-    );
-    const berat = modal.querySelector<HTMLElement>('[data-hw-weight]');
-    if (berat) berat.textContent = mesin.weight;
-    const dimensi = modal.querySelector<HTMLElement>('[data-hw-dim]');
-    if (dimensi) dimensi.textContent = mesin.dimensions;
-    isiDaftar(
-      modal.querySelector<HTMLElement>('[data-hw-specs]'),
-      mesin.specs,
-      false,
-      mesin.en?.specs,
-    );
-    isiDaftar(
-      modal.querySelector<HTMLElement>('[data-hw-inbox]'),
-      mesin.inBox,
-      false,
-      mesin.en?.inBox,
-    );
-
-    const galeri = (mesin.gallery?.length ? mesin.gallery : [mesin.image])
-      .filter(Boolean)
-      .map((g) => varianFoto(g, 800));
-    const stage = modal.querySelector<HTMLImageElement>('.hw-stage-img');
-    if (stage && galeri[0]) {
-      stage.src = galeri[0];
-      stage.alt = mesin.name;
-    }
-    const thumbs = modal.querySelector<HTMLElement>('.hw-thumbs');
-    if (thumbs) {
-      thumbs.hidden = galeri.length < 2;
-      const cid = cidDari(thumbs);
-      thumbs.replaceChildren(
-        ...galeri.map((g, i) => {
-          const btn = document.createElement('button');
-          if (cid) btn.setAttribute(cid, '');
-          btn.type = 'button';
-          btn.className = `hw-thumb-btn${i === 0 ? ' active' : ''}`;
-          btn.dataset.src = g;
-          pasangAriaEn(btn, `Foto ${i + 1}`, `Photo ${i + 1}`);
-          const tImg = document.createElement('img');
-          if (cid) tImg.setAttribute(cid, '');
-          tImg.src = g;
-          tImg.alt = '';
-          tImg.loading = 'lazy';
-          tImg.width = 120;
-          tImg.height = 90;
-          btn.appendChild(tImg);
-          return btn;
-        }),
-      );
-    }
-    modal
-      .querySelectorAll<HTMLElement>('.hw-nav')
-      .forEach((nav) => (nav.hidden = galeri.length < 2));
-  }
-
-  if (nomorWa) {
-    document
-      .querySelectorAll<HTMLAnchorElement>(
-        `#p${mesin.id} [data-hw-wa], #hw-detail-${mesin.id} [data-hw-wa]`,
-      )
-      .forEach((a) => {
-        a.href = `https://wa.me/${nomorWa}?text=${encodeURIComponent(
-          teksWa(a.dataset.hwWa || 'order', mesin.name),
-        )}`;
-      });
-  }
 }
 
 export function segarkanHardware() {
   if (!accountUrl || !accountAnonKey) return;
-  const nomorWa =
-    document.querySelector<HTMLElement>('[data-wa-number]')?.dataset
-      .waNumber || '';
   fetch(`${accountUrl}/rest/v1/site_content?select=value&key=eq.hardware`, {
     headers: {
       apikey: accountAnonKey,
@@ -270,7 +188,7 @@ export function segarkanHardware() {
           const id = Number(card.id.replace(/^p/, ''));
           if (!idHidup.has(id)) card.dataset.removed = '1';
         });
-      mesin.forEach((m) => segarkanKartu(m, nomorWa));
+      mesin.forEach((m) => segarkanKartu(m));
 
       // Hitungan chip + ringkasan hero mengikuti database.
       const hidup = mesin.filter((m) =>

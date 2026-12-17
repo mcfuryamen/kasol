@@ -28,7 +28,7 @@ export const site = {
     { value: '500+', label: 'Klien Mesin Kasir' },
     { value: 'Se-Indonesia', label: 'Kirim' },
     { value: '99%', label: 'Uptime Server' },
-    { value: '24/7', label: 'Support Teknis' },
+    { value: 'Jam Kerja', label: 'Support Teknis' },
   ],
 };
 

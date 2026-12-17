@@ -1,0 +1,551 @@
+---
+/**
+ * /download — Download Center Mesin Kasir Solo.
+ * Sumber jujur: katalog aplikasi Supabase (katalogProduk) +
+ * hardware Supabase (site_content.hardware). Belum ada file
+ * unduhan (installer/driver/manual) yang diterbitkan di situs,
+ * jadi kartu tidak memakai tombol unduh palsu: aplikasi web
+ * dibuka langsung, yang belum ada tombolnya mati (disabled)
+ * berlabel jujur. CTA founder hanya satu di bawah.
+ * Koleksi site_content.downloadCenter (modul Control) dibaca
+ * segar tiap regenerasi ISR: bila ada item tayang, daftar itu
+ * yang tampil; belum ada/kosong/gagal -> fallback katalog
+ * sekarang. Tombol unduh aktif hanya bila url item ada,
+ * selain itu mati berlabel Belum tersedia.
+ */
+import Base from '../layouts/Base.astro';
+import { site, katalogProduk, hardware, hwCategoryLabel } from '../data/portfolio';
+import { ambilDownloadCenterSegar } from '../data/download-center';
+
+// Download Center dinamis (ISR 30 detik): koleksi Control
+// dibaca segar — item baru tampil tanpa deploy.
+export const prerender = false;
+Astro.response.headers.set('Cache-Control', 'public, s-maxage=30, stale-while-revalidate=300');
+
+const wa = (text: string) => `https://wa.me/${site.whatsapp}?text=${encodeURIComponent(text)}`;
+const slugId = (t: string) => t.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+
+type Kategori = 'aplikasi' | 'driver' | 'manual';
+interface Item {
+  id: string;
+  kategori: Kategori;
+  ikon: string;
+  nama: string;
+  namaEn?: string;
+  desc: string;
+  descEn?: string;
+  metaKiri: string;
+  metaKiriEn: string;
+  metaKanan: string;
+  metaKananEn: string;
+  tersedia: boolean;
+  cta: string;
+  ctaEn: string;
+  href: string;
+  eksternal: boolean;
+  mati?: boolean;
+  cari: string;
+}
+
+const ikon = {
+  aplikasi: '<rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/>',
+  printer: '<path d="M6 9V3h12v6"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8" rx="1"/>',
+  scanner: '<path d="M3 7V5a2 2 0 0 1 2-2h2M17 3h2a2 2 0 0 1 2 2v2M21 17v2a2 2 0 0 1-2 2h-2M7 21H5a2 2 0 0 1-2-2v-2"/><path d="M7 8v8M11 8v8M15 8v8M18 8v8" stroke-width="1.6"/>',
+  drawer: '<rect x="3" y="5" width="18" height="14" rx="2"/><path d="M3 10h18"/><path d="M10 15h4"/>',
+  display: '<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M9 20h6M12 16v4"/>',
+  pc: '<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M8 20h8M12 16v4"/>',
+  android: '<rect x="7" y="2" width="10" height="20" rx="2"/><path d="M12 18h.01"/>',
+  manual: '<path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20V2H6.5A2.5 2.5 0 0 0 4 4.5z"/><path d="M4 19.5A2.5 2.5 0 0 0 6.5 22H20v-5"/>',
+  unduh: '<path d="M12 3v12"/><path d="m7 11 5 5 5-5"/><path d="M4 21h16"/>',
+};
+const jenisPerangkat = (nama: string, kategori: string): { id: string; en: string } => {
+  const n = nama.toLowerCase();
+  if (n.includes('printer') || n.includes('thermal')) return { id: 'Printer thermal', en: 'Thermal printer' };
+  if (n.includes('scanner') || n.includes('scan')) return { id: 'Scanner barcode', en: 'Barcode scanner' };
+  if (n.includes('drawer') || n.includes('laci')) return { id: 'Cash drawer', en: 'Cash drawer' };
+  if (n.includes('display') || n.includes('monitor')) return { id: 'Display pelanggan', en: 'Customer display' };
+  if (kategori === 'PC') return { id: 'Desktop PC', en: 'Desktop PC' };
+  if (kategori === 'ANDROID') return { id: 'POS Android', en: 'Android POS' };
+  return { id: hwCategoryLabel[kategori as keyof typeof hwCategoryLabel] || 'Perangkat kasir', en: 'Cashier device' };
+};
+const ikonHardware = (nama: string, kategori: string) => {
+  const n = nama.toLowerCase();
+  if (n.includes('printer') || n.includes('thermal')) return ikon.printer;
+  if (n.includes('scanner') || n.includes('scan')) return ikon.scanner;
+  if (n.includes('drawer') || n.includes('laci')) return ikon.drawer;
+  if (n.includes('display') || n.includes('monitor')) return ikon.display;
+  return kategori === 'PC' ? ikon.pc : ikon.android;
+};
+
+const itemAplikasi: Item[] = katalogProduk.map((p) => ({
+  id: `aplikasi-${slugId(p.name)}`,
+  kategori: 'aplikasi',
+  ikon: ikon.aplikasi,
+  nama: p.name,
+  namaEn: p.en?.name,
+  desc: p.description || p.tagline,
+  descEn: p.en?.description || p.en?.tagline,
+  metaKiri: 'Aplikasi web',
+  metaKiriEn: 'Web app',
+  metaKanan: p.url ? 'Tanpa installer' : 'Tautan belum terbit',
+  metaKananEn: p.url ? 'No installer' : 'Link not published',
+  tersedia: !!p.url,
+  cta: p.url ? 'Buka aplikasi' : 'Belum tersedia',
+  ctaEn: p.url ? 'Open app' : 'Not available yet',
+  href: p.url || '#',
+  mati: !p.url,
+  eksternal: true,
+  cari: `${p.name} ${p.tagline} aplikasi software kasir`,
+}));
+
+const itemDriver: Item[] = hardware.map((h) => {
+  const bawaan = (h.inBox || []).filter((x) => /driver|manual/i.test(x));
+  return {
+    id: `driver-${slugId(h.name)}`,
+    kategori: 'driver' as Kategori,
+    ikon: ikonHardware(h.name, h.category),
+    nama: `Driver ${h.name}`,
+    namaEn: h.en?.name ? `${h.en.name} driver` : undefined,
+    desc: h.desc,
+    descEn: h.en?.desc,
+    metaKiri: jenisPerangkat(h.name, h.category).id,
+    metaKiriEn: jenisPerangkat(h.name, h.category).en,
+    metaKanan: bawaan.length ? 'Di paket pembelian' : 'Belum diterbitkan',
+    metaKananEn: bawaan.length ? 'In purchase package' : 'Not published yet',
+    tersedia: false,
+    cta: 'Belum tersedia',
+    ctaEn: 'Not available yet',
+    href: '#',
+    mati: true,
+    eksternal: true,
+    cari: `${h.name} driver ${jenisPerangkat(h.name, h.category).id} ${jenisPerangkat(h.name, h.category).en}`,
+  };
+});
+
+const itemManual: Item[] = [
+  ...hardware
+    .filter((h) => (h.inBox || []).some((x) => /manual/i.test(x)))
+    .map((h) => ({
+      id: `manual-${slugId(h.name)}`,
+      kategori: 'manual' as Kategori,
+      ikon: ikon.manual,
+      nama: `Manual ${h.name}`,
+      namaEn: h.en?.name ? `${h.en.name} manual` : undefined,
+      desc: h.desc,
+      descEn: h.en?.desc,
+      metaKiri: jenisPerangkat(h.name, h.category).id,
+      metaKiriEn: jenisPerangkat(h.name, h.category).en,
+      metaKanan: 'Di paket pembelian',
+      metaKananEn: 'In purchase package',
+      tersedia: false,
+      cta: 'Belum tersedia',
+      ctaEn: 'Not available yet',
+      href: '#',
+      mati: true,
+      eksternal: true,
+      cari: `${h.name} manual panduan buku`,
+    })),
+  {
+    id: 'manual-panduan-memilih-mesin-kasir',
+    kategori: 'manual',
+    ikon: ikon.manual,
+    nama: 'Panduan memilih mesin kasir',
+    namaEn: 'Guide to choosing a cash register',
+    desc: 'Bingung pilih POS Android, PC touchscreen, atau aksesoris? Panduan singkatnya ada di halaman Semua Mesin Kasir.',
+    descEn: 'Not sure whether to pick an Android POS, a touchscreen PC, or accessories? A short guide lives on the All Cash Registers page.',
+    metaKiri: 'Panduan',
+    metaKiriEn: 'Guide',
+    metaKanan: 'Baca di situs',
+    metaKananEn: 'Read on this site',
+    tersedia: true,
+    cta: 'Baca panduan',
+    ctaEn: 'Read the guide',
+    href: '/hardware',
+    eksternal: false,
+    cari: 'panduan memilih mesin kasir pos android pc aksesoris',
+  },
+  {
+    id: 'manual-tanya-jawab-kasol',
+    kategori: 'manual',
+    ikon: ikon.manual,
+    nama: 'Tanya jawab Kasol',
+    namaEn: 'Kasol FAQ',
+    desc: 'Jawaban soal aplikasi, hardware, pembayaran, akun, lisensi, dukungan jam kerja, refund dan garansi sesuai produk terkait.',
+    descEn: 'Answers about apps, hardware, payment, accounts, licences, working-hours support, and product-specific refunds and warranty.',
+    metaKiri: 'Tanya jawab',
+    metaKiriEn: 'FAQ',
+    metaKanan: 'Baca di situs',
+    metaKananEn: 'Read on this site',
+    tersedia: true,
+    cta: 'Baca tanya jawab',
+    ctaEn: 'Read the FAQ',
+    href: '/legal/faq',
+    eksternal: false,
+    cari: 'faq tanya jawab bantuan lisensi garansi refund',
+  },
+  {
+    id: 'manual-wawasan-sop-usaha',
+    kategori: 'manual',
+    ikon: ikon.manual,
+    nama: 'Wawasan & SOP usaha',
+    namaEn: 'Insights & business SOPs',
+    desc: 'Artikel lapangan soal SOP kasir, stok, HPP, dan operasional usaha — gratis dibaca, tanpa unduh apa pun.',
+    descEn: 'Field articles on cashier SOPs, stock, COGS, and business operations — free to read, nothing to download.',
+    metaKiri: 'Artikel',
+    metaKiriEn: 'Articles',
+    metaKanan: 'Baca di situs',
+    metaKananEn: 'Read on this site',
+    tersedia: true,
+    cta: 'Baca artikel',
+    ctaEn: 'Read articles',
+    href: '/artikel',
+    eksternal: false,
+    cari: 'artikel sop panduan usaha wawasan',
+  },
+];
+
+const itemRemoteMentah = await ambilDownloadCenterSegar();
+const formatTanggal = (t: string | null, en: boolean): string => {
+  if (!t) return en ? 'Not published yet' : 'Belum diterbitkan';
+  const d = new Date(t);
+  if (Number.isNaN(d.getTime())) return t;
+  return d.toLocaleDateString(en ? 'en-GB' : 'id-ID', { day: 'numeric', month: 'short', year: 'numeric' });
+};
+const itemRemote: Item[] | null = itemRemoteMentah?.map((r) => ({
+  id: r.id,
+  kategori: r.kategori,
+  ikon: r.kategori === 'aplikasi' ? ikon.aplikasi : r.kategori === 'driver' ? ikon.unduh : ikon.manual,
+  nama: r.judul,
+  namaEn: r.en?.judul,
+  desc: r.deskripsi,
+  descEn: r.en?.deskripsi,
+  metaKiri: r.versi ? `Versi ${r.versi}` : r.kategori === 'aplikasi' ? 'Aplikasi' : r.kategori === 'driver' ? 'Driver' : 'Manual',
+  metaKiriEn: r.versi ? `Version ${r.versi}` : r.kategori === 'aplikasi' ? 'App' : r.kategori === 'driver' ? 'Driver' : 'Manual',
+  metaKanan: r.url ? formatTanggal(r.tanggal, false) : 'Belum tersedia',
+  metaKananEn: r.url ? formatTanggal(r.tanggal, true) : 'Not available yet',
+  tersedia: !!r.url,
+  cta: r.url ? (r.kategori === 'aplikasi' ? 'Buka aplikasi' : 'Unduh') : 'Belum tersedia',
+  ctaEn: r.url ? (r.kategori === 'aplikasi' ? 'Open app' : 'Download') : 'Not available yet',
+  href: r.url || '#',
+  mati: !r.url,
+  eksternal: !!r.url && /^https?:\/\//.test(r.url),
+  cari: `${r.judul} ${r.deskripsi} ${r.versi || ''} ${r.kategori} unduh download driver manual aplikasi`,
+})) ?? null;
+
+const semua = itemRemote ?? [...itemAplikasi, ...itemDriver, ...itemManual];
+const jumlahKategori = (k: Kategori) => semua.filter((i) => i.kategori === k).length;
+const FILTER = [
+  { key: 'semua', label: 'Semua', labelEn: 'All', jumlah: semua.length },
+  { key: 'aplikasi', label: 'Aplikasi', labelEn: 'Apps', jumlah: jumlahKategori('aplikasi') },
+  { key: 'driver', label: 'Driver Hardware', labelEn: 'Hardware Drivers', jumlah: jumlahKategori('driver') },
+  { key: 'manual', label: 'Manual & Panduan', labelEn: 'Manuals & Guides', jumlah: jumlahKategori('manual') },
+];
+const labelKategori: Record<Kategori, { id: string; en: string }> = {
+  aplikasi: { id: 'Aplikasi', en: 'App' },
+  driver: { id: 'Driver Hardware', en: 'Hardware Driver' },
+  manual: { id: 'Manual & Panduan', en: 'Manual & Guide' },
+};
+
+const title = 'Download Center — Aplikasi, Driver & Manual Mesin Kasir | PT Mesin Kasir Solo';
+const description = 'Pusat unduhan Mesin Kasir Solo: buka aplikasi Kasol, minta driver printer thermal, scanner, cash drawer dan display, serta manual dan panduan — jujur tanpa tombol unduh palsu.';
+---
+
+<Base title={title} description={description} titleEn="Download Center — Apps, Drivers & Manuals | PT Mesin Kasir Solo" descriptionEn="Mesin Kasir Solo download centre: open Kasol apps, request thermal printer, scanner, cash drawer and display drivers, plus manuals and guides — honest, no fake download buttons.">
+  <section class="block dense dl-hero">
+    <div class="container">
+      <nav class="kota-crumb" aria-label="Breadcrumb">
+        <a href="/" data-i18n="kota.crumbHome">Beranda</a>
+        <span aria-hidden="true">›</span>
+        <em aria-current="page">Download Center</em>
+      </nav>
+      <div class="dl-hero-panel">
+        <div class="dl-hero-copy">
+          <span class="dense-kicker" data-i18n="dl.kicker">Download Center</span>
+          <h1 data-i18n="dl.title">Aplikasi, driver &amp; manual, <span class="hl">satu pintu.</span></h1>
+          <p data-i18n="dl.sub">Buka aplikasi Kasol langsung dari sini. Driver printer, scanner, cash drawer, dan manual perangkat yang filenya belum diterbitkan kami tandai jujur sebagai belum tersedia — bukan tombol unduh palsu.</p>
+          <div class="dl-stats">
+            <span><b>{jumlahKategori('aplikasi')}</b> <span data-i18n="dl.statAplikasi">aplikasi</span></span>
+            <span><b>{jumlahKategori('driver')}</b> <span data-i18n="dl.statDriver">driver perangkat</span></span>
+            <span><b>{jumlahKategori('manual')}</b> <span data-i18n="dl.statManual">manual &amp; panduan</span></span>
+          </div>
+        </div>
+        <div class="dl-hero-ikon" aria-hidden="true">
+          <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" set:html={ikon.unduh} />
+        </div>
+      </div>
+
+      <div class="dl-toolbar">
+        <label class="dl-cari">
+          <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+          <input id="dlCari" type="search" placeholder="Cari aplikasi, printer, scanner, manual…" data-i18n-ph="dl.cariPh" aria-label="Cari unduhan" data-i18n-aria="dl.cariAria" autocomplete="off" />
+          <button type="button" id="dlCariHapus" hidden aria-label="Hapus pencarian" data-i18n-aria="legal.hapusCari">×</button>
+        </label>
+        <div class="dl-filter" role="group" aria-label="Filter kategori" data-i18n-aria="dl.filterAria">
+          {FILTER.map((f, i) => (
+            <button type="button" class:list={['dl-chip', { aktif: i === 0 }]} data-dl-filter={f.key} aria-pressed={i === 0 ? 'true' : 'false'}>
+              <span data-art-en={f.labelEn}>{f.label}</span><em>{f.jumlah}</em>
+            </button>
+          ))}
+        </div>
+      </div>
+      <p class="dl-hitung"><b id="dlHitung">{semua.length}</b> <span data-i18n="dl.tampil">item tampil</span></p>
+      <p class="dl-kosong" id="dlKosong" hidden data-i18n="dl.kosong">Tidak ada yang cocok dengan pencarianmu. Coba kata kunci lain.</p>
+
+      <div class="dl-grid" id="dlGrid">
+        {semua.map((it) => (
+          <article id={it.id} class={`dl-kartu dl-kartu-${it.kategori}`} data-dl-kategori={it.kategori} data-dl-cari={it.cari.toLowerCase()}>
+            <div class="dl-kartu-atas">
+              <span class={`dl-ikon dl-ikon-${it.kategori}`} aria-hidden="true">
+                <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" set:html={it.ikon} />
+              </span>
+              <span class="dl-badge" data-art-en={labelKategori[it.kategori].en}>{labelKategori[it.kategori].id}</span>
+            </div>
+            <h2 data-art-en={it.namaEn}>{it.nama}</h2>
+            <p class="dl-desc" data-art-en={it.descEn}>{it.desc}</p>
+            <div class="dl-meta">
+              <span class="dl-meta-chip" data-art-en={it.metaKiriEn}>{it.metaKiri}</span>
+              <span class="dl-meta-status"><i class={it.tersedia ? 'ada' : 'belum'} aria-hidden="true"></i><span data-art-en={it.metaKananEn}>{it.metaKanan}</span></span>
+            </div>
+            {it.mati ? (
+              <button type="button" class="dl-cta dl-cta-mati" disabled aria-disabled="true">
+                <span data-art-en={it.ctaEn}>{it.cta}</span>
+              </button>
+            ) : (
+              <a class="dl-cta" href={it.href} {...(it.eksternal ? { target: '_blank', rel: 'noopener' } : it.href !== '#' && !it.href.startsWith('/#') && /\.[a-z0-9]{2,5}($|\?)/i.test(it.href) ? { download: true } : {})}>
+                <span data-art-en={it.ctaEn}>{it.cta}</span>
+                <span aria-hidden="true">{it.eksternal ? '↗' : '→'}</span>
+              </a>
+            )}
+          </article>
+        ))}
+      </div>
+
+      <aside class="dl-cta-panel">
+        <div>
+          <strong data-i18n="dl.ctaTitle">Driver atau manualmu tidak ketemu?</strong>
+          <p data-i18n="dl.ctaSub">Sebutkan model perangkatmu ke founder lewat WhatsApp pada jam kerja — dibantu carikan file yang benar, bukan asal unduh dari internet.</p>
+        </div>
+        <a class="dl-cta dl-cta-besar" href={wa('Halo founder, saya mau minta driver/manual perangkat kasir. Model perangkat saya: ')} target="_blank" rel="noopener">
+          <span data-i18n="nav.tanyaFounder">Tanya Founder</span><span aria-hidden="true">↗</span>
+        </a>
+      </aside>
+    </div>
+  </section>
+
+  <script is:inline>
+    (function () {
+      var cari = document.getElementById('dlCari');
+      var hapus = document.getElementById('dlCariHapus');
+      var hitung = document.getElementById('dlHitung');
+      var kosong = document.getElementById('dlKosong');
+      var kartu = Array.prototype.slice.call(document.querySelectorAll('.dl-kartu'));
+      var chips = Array.prototype.slice.call(document.querySelectorAll('[data-dl-filter]'));
+      var kategori = 'semua';
+      function saring() {
+        var q = (cari.value || '').trim().toLowerCase();
+        var tampil = 0;
+        kartu.forEach(function (k) {
+          var cocok = (kategori === 'semua' || k.getAttribute('data-dl-kategori') === kategori) &&
+            (!q || (k.getAttribute('data-dl-cari') || '').indexOf(q) !== -1 || k.textContent.toLowerCase().indexOf(q) !== -1);
+          k.hidden = !cocok;
+          if (cocok) tampil++;
+        });
+        hitung.textContent = String(tampil);
+        kosong.hidden = tampil !== 0;
+        hapus.hidden = !q;
+      }
+      cari.addEventListener('input', saring);
+      hapus.addEventListener('click', function () { cari.value = ''; saring(); cari.focus(); });
+      chips.forEach(function (c) {
+        c.addEventListener('click', function () {
+          kategori = c.getAttribute('data-dl-filter');
+          chips.forEach(function (x) {
+            var aktif = x === c;
+            x.classList.toggle('aktif', aktif);
+            x.setAttribute('aria-pressed', aktif ? 'true' : 'false');
+          });
+          saring();
+        });
+      });
+      var awal = new URLSearchParams(location.search).get('kategori');
+      if (awal) {
+        var target = chips.filter(function (c) { return c.getAttribute('data-dl-filter') === awal; })[0];
+        if (target) target.click();
+      }
+      // Tautan driver/manual dari detail hardware: sorot kartu tujuan.
+      if (location.hash.length > 1) {
+        var tujuan = document.getElementById(decodeURIComponent(location.hash.slice(1)));
+        if (tujuan) {
+          tujuan.classList.add('dl-kartu-sorot');
+          setTimeout(function () { tujuan.scrollIntoView({ block: 'center', behavior: 'smooth' }); }, 60);
+        }
+      }
+    })();
+  </script>
+
+  <style>
+    .dl-hero-panel {
+      display: flex; align-items: center; gap: clamp(20px, 4vw, 48px);
+      background: linear-gradient(135deg, var(--card) 0%, color-mix(in srgb, var(--orange) 12%, var(--card)) 100%);
+      border: 1px solid var(--line-2); border-radius: 24px;
+      padding: clamp(24px, 4vw, 44px); margin-top: 14px;
+    }
+    .dl-hero-copy { flex: 1; min-width: 0; }
+    .dl-hero-copy h1 { margin: 8px 0 10px; }
+    .dl-hero-copy p { color: var(--text-2); max-width: 62ch; line-height: 1.65; }
+    .dl-stats { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 18px; }
+    .dl-stats > span {
+      background: var(--card); border: 1px solid var(--line-2); border-radius: 999px;
+      padding: 7px 14px; font-size: 13.5px; color: var(--text-2);
+    }
+    .dl-stats b { color: var(--orange); font-size: 16px; }
+    html[data-theme="dark"] .dl-stats b { color: #fdba74; }
+    .dl-hero-ikon {
+      flex: 0 0 auto; width: clamp(96px, 14vw, 150px); aspect-ratio: 1;
+      display: grid; place-items: center; border-radius: 32px;
+      background: var(--orange); color: #fff;
+      box-shadow: 0 18px 40px color-mix(in srgb, var(--orange) 40%, transparent);
+    }
+    .dl-hero-ikon svg { width: 52%; height: 52%; }
+    .dl-toolbar {
+      display: flex; flex-wrap: wrap; gap: 12px; align-items: center;
+      margin-top: clamp(22px, 3vw, 34px);
+    }
+    .dl-cari {
+      flex: 1 1 300px; display: flex; align-items: center; gap: 10px;
+      background: var(--card); border: 1.5px solid var(--line-2);
+      border-radius: 999px; padding: 10px 16px; color: var(--text-2);
+    }
+    .dl-cari:focus-within { border-color: var(--orange); }
+    .dl-cari input {
+      flex: 1; min-width: 0; border: 0; outline: 0; background: transparent;
+      font: inherit; color: var(--text);
+    }
+    .dl-cari button {
+      border: 0; background: transparent; font-size: 20px; line-height: 1;
+      color: var(--text-2); cursor: pointer; padding: 2px 6px;
+    }
+    .dl-filter { display: flex; flex-wrap: wrap; gap: 8px; }
+    .dl-chip {
+      display: inline-flex; align-items: center; gap: 8px; cursor: pointer;
+      background: var(--card); border: 1.5px solid var(--line-2); color: var(--text);
+      border-radius: 999px; padding: 9px 15px; font: inherit; font-size: 14px; font-weight: 700;
+      transition: border-color .18s, background .18s, color .18s;
+    }
+    .dl-chip em {
+      font-style: normal; font-size: 12px; background: color-mix(in srgb, var(--orange) 14%, transparent);
+      color: var(--orange); border-radius: 999px; padding: 1px 8px;
+    }
+    html[data-theme="dark"] .dl-chip em { color: #fdba74; }
+    .dl-chip:hover { border-color: var(--orange); }
+    .dl-chip.aktif { background: var(--orange); border-color: var(--orange); color: #fff; }
+    .dl-chip.aktif em { background: rgba(255,255,255,.22); color: #fff; }
+    .dl-hitung { color: var(--text-2); font-size: 13.5px; margin: 14px 2px 0; }
+    .dl-hitung b { color: var(--orange); }
+    html[data-theme="dark"] .dl-hitung b { color: #fdba74; }
+    .dl-kosong {
+      margin-top: 18px; background: var(--card); border: 1px dashed var(--line-2);
+      border-radius: 16px; padding: 22px; color: var(--text-2); text-align: center;
+    }
+    .dl-grid {
+      display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px;
+      margin-top: 14px; align-items: stretch;
+    }
+    .dl-kartu {
+      --dl-aksen: #c2410c; --dl-aksen-kuat: #9a3412;
+      position: relative; overflow: hidden; height: 100%;
+      display: flex; flex-direction: column; gap: 7px;
+      background: var(--card); border: 1px solid var(--line-2); border-radius: 18px;
+      padding: 18px 16px 16px; box-shadow: 0 6px 20px rgba(120, 53, 15, .06);
+      transition: transform .2s, border-color .2s, box-shadow .2s;
+    }
+    .dl-kartu::before {
+      content: ''; position: absolute; inset: 0 0 auto 0; height: 4px;
+      background: linear-gradient(90deg, var(--dl-aksen), color-mix(in srgb, var(--dl-aksen) 45%, transparent));
+    }
+    .dl-kartu-driver { --dl-aksen: #1d4ed8; --dl-aksen-kuat: #1e40af; }
+    .dl-kartu-manual { --dl-aksen: #047857; --dl-aksen-kuat: #065f46; }
+    html[data-theme="dark"] .dl-kartu { --dl-aksen: #fb923c; --dl-aksen-kuat: #fdba74; box-shadow: 0 10px 26px rgba(0,0,0,.32); }
+    html[data-theme="dark"] .dl-kartu-driver { --dl-aksen: #60a5fa; --dl-aksen-kuat: #93c5fd; }
+    html[data-theme="dark"] .dl-kartu-manual { --dl-aksen: #34d399; --dl-aksen-kuat: #6ee7b7; }
+    .dl-kartu:hover {
+      transform: translateY(-3px); border-color: color-mix(in srgb, var(--dl-aksen) 55%, var(--line-2));
+      box-shadow: 0 14px 32px rgba(120, 53, 15, .13);
+    }
+    .dl-kartu[hidden] { display: none; }
+    .dl-kartu-sorot { border-color: var(--dl-aksen); box-shadow: 0 0 0 3px color-mix(in srgb, var(--dl-aksen) 35%, transparent), 0 14px 32px rgba(120, 53, 15, .16); scroll-margin-top: calc(var(--header-h) + 16px); }
+    .dl-kartu-atas { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+    .dl-ikon {
+      width: 42px; height: 42px; flex: 0 0 auto; display: grid; place-items: center; border-radius: 12px;
+      background: color-mix(in srgb, var(--dl-aksen) 13%, transparent); color: var(--dl-aksen-kuat);
+    }
+    .dl-ikon svg { width: 22px; height: 22px; }
+    .dl-badge {
+      font-size: 10.5px; font-weight: 800; letter-spacing: .05em; text-transform: uppercase;
+      color: var(--dl-aksen-kuat); white-space: nowrap;
+      background: color-mix(in srgb, var(--dl-aksen) 11%, transparent);
+      border: 1px solid color-mix(in srgb, var(--dl-aksen) 30%, transparent);
+      border-radius: 999px; padding: 4px 9px;
+    }
+    .dl-kartu h2 {
+      font-size: 16.5px; font-weight: 800; line-height: 1.3; margin: 3px 0 0; color: var(--heading);
+      min-height: calc(1.3em * 1);
+      display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+    }
+    .dl-desc {
+      color: var(--text-2); font-size: 13px; line-height: 1.55; margin: 0;
+      min-height: calc(1.55em * 2);
+      display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+    }
+    .dl-meta {
+      margin-top: auto; padding-top: 12px;
+      display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    }
+    .dl-meta-chip {
+      font-size: 11px; font-weight: 700; color: var(--text-2); white-space: nowrap;
+      background: var(--surface-soft); border: 1px solid var(--line);
+      border-radius: 999px; padding: 3px 9px;
+    }
+    .dl-meta-status {
+      display: inline-flex; align-items: center; gap: 6px;
+      font-size: 11.5px; font-weight: 600; color: var(--text-3); text-align: right;
+    }
+    .dl-meta-status i { width: 7px; height: 7px; flex: 0 0 auto; border-radius: 999px; background: #b8a294; }
+    .dl-meta-status i.ada { background: #059669; box-shadow: 0 0 0 3px rgba(5, 150, 105, .16); }
+    .dl-cta {
+      margin-top: 10px; width: 100%; min-height: 42px; box-sizing: border-box;
+      display: inline-flex; align-items: center; justify-content: center; gap: 7px;
+      font-weight: 800; font-size: 14px; text-decoration: none;
+      color: #fff; background: var(--dl-aksen, var(--orange));
+      border: 1.5px solid transparent; border-radius: 12px; padding: 10px 16px;
+      transition: filter .18s, transform .18s, background .18s, color .18s;
+    }
+    .dl-kartu .dl-cta:hover { filter: brightness(1.09); }
+    .dl-cta-mati {
+      background: color-mix(in srgb, var(--text-2) 10%, transparent);
+      border-color: var(--line-2); color: var(--text-3);
+      cursor: not-allowed; font: inherit; font-weight: 800; font-size: 14px;
+    }
+    .dl-kartu .dl-cta-mati:hover { filter: none; background: color-mix(in srgb, var(--text-2) 10%, transparent); }
+    .dl-cta-panel {
+      margin-top: clamp(26px, 4vw, 42px); display: flex; flex-wrap: wrap; gap: 18px;
+      align-items: center; justify-content: space-between;
+      background: var(--card); border: 1px solid var(--line-2); border-radius: 20px;
+      padding: clamp(20px, 3vw, 30px);
+    }
+    .dl-cta-panel strong { font-size: 18px; color: var(--heading); }
+    .dl-cta-panel p { color: var(--text-2); margin: 6px 0 0; max-width: 58ch; line-height: 1.6; font-size: 14px; }
+    .dl-cta-besar { margin-top: 0; width: auto; background: var(--orange); color: #fff; }
+    .dl-cta-besar:hover { filter: brightness(1.06); }
+    @media (max-width: 1150px) { .dl-grid { grid-template-columns: repeat(3, 1fr); } }
+    @media (max-width: 840px) { .dl-grid { grid-template-columns: repeat(2, 1fr); } }
+    @media (max-width: 640px) {
+      .dl-hero-ikon { display: none; }
+      .dl-cta-panel .dl-cta { width: 100%; }
+    }
+    @media (max-width: 560px) {
+      .dl-grid { grid-template-columns: 1fr; gap: 12px; }
+      .dl-kartu h2, .dl-desc { min-height: 0; }
+    }
+  </style>
+</Base>

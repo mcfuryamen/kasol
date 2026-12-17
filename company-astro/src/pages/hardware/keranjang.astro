@@ -1,0 +1,645 @@
+---
+/**
+ * /hardware/keranjang — keranjang + checkout ringkas toko hardware.
+ * Pola Ide Bisnis: harga + kode unik + QRIS/transfer + bukti bayar
+ * privat + verifikasi admin. Backend hardware_orders belum ada:
+ * form + ringkasan siap sambung, tombol bayar MATI jujur. Jalur
+ * beli hanya toko online, tanpa checkout via WhatsApp. Ongkir:
+ * tidak dikarang, dikonfirmasi admin sebelum bayar. Harga/stok
+ * direkonsiliasi dari katalog segar (ISR) di client. Akun Kasol
+ * masuk/daftar inline di origin Company (sesi per-origin, token
+ * tidak lewat URL); tautan Mitra sekunder.
+ */
+import Base from '../../layouts/Base.astro';
+import { ambilProdukTokoSegar, checkoutAktifServer } from '../../data/toko-hardware-live';
+const CHECKOUT_ONLINE_AKTIF = checkoutAktifServer();
+
+export const prerender = false;
+Astro.response.headers.set('Cache-Control', 'public, s-maxage=30, stale-while-revalidate=300');
+
+const produk = await ambilProdukTokoSegar();
+const katalogJson = JSON.stringify(
+  produk.map((p) => ({
+    id: p.id, slug: p.slug, nama: p.name, harga: p.price, gambar: p.image,
+    tayangToko: p.tayangToko, stok: p.stokTersedia, beratGram: p.beratGram,
+    varian: p.varian.map((v) => ({ id: v.id, label: v.label, harga: v.harga, stok: v.stok })),
+  })),
+);
+---
+<Base
+  title="Keranjang & Checkout Hardware | Mesin Kasir Solo"
+  description="Keranjang belanja mesin kasir: checkout QRIS/transfer dengan kode unik dan verifikasi admin."
+  titleEn="Hardware Cart & Checkout | Mesin Kasir Solo"
+  descriptionEn="Cash register cart: QRIS/transfer checkout with unique code and admin verification."
+>
+  <section class="co">
+    <div class="container">
+      <nav class="co-crumbs" aria-label="Breadcrumb">
+        <a href="/" data-i18n="hw.crumbHome">Beranda</a><span>/</span>
+        <a href="/hardware" data-i18n="hw.crumbSemua">Semua Mesin Kasir</a><span>/</span>
+        <em aria-current="page" data-i18n="toko.keranjang">Keranjang</em>
+      </nav>
+      <h1 data-i18n="toko.keranjangTitle">Keranjang &amp; Checkout</h1>
+      <ol class="co-langkah">
+        <li class="aktif"><b>1</b><span data-i18n="toko.cara2">Keranjang &amp; checkout</span></li>
+        <li><b>2</b><span data-i18n="toko.cara3">Bayar QRIS / transfer + kode unik</span></li>
+        <li><b>3</b><span data-i18n="toko.cara4">Admin verifikasi, lalu kirim</span></li>
+      </ol>
+
+      <!-- Masuk/daftar INLINE di origin Company: sesi Akun Kasol
+           tersimpan per-origin (localStorage ksr_account_session),
+           jadi masuk di mitra.kasirsolo.com tidak terbaca di sini.
+           Token tidak pernah diterima/dikirim lewat URL. Tautan
+           Mitra sekunder saja (kontrak: docs/checkout-hardware-kontrak.md). -->
+      <section class="co-akun" id="coAkun" aria-labelledby="coAkunJudul">
+        <div class="co-akun-kepala">
+          <div>
+            <b id="coAkunJudul" data-i18n="toko.akunJudul">Pakai Akun Kasol, pesananmu tercatat rapi</b>
+            <p data-i18n="toko.akunSub">Satu akun WhatsApp + PIN untuk semua aplikasi Kasol. Riwayat pesanan dan garansi per unit tercatat di akunmu — checkout nanti lebih cepat, tanpa isi data berulang.</p>
+            <small data-i18n="toko.akunWajib">Checkout wajib masuk Akun Kasol dulu.</small>
+          </div>
+          <a class="co-akun-mitra" href="https://mitra.kasirsolo.com/akun" target="_blank" rel="noopener" data-i18n="toko.akunMitra">Buka Akun Kasol di Mitra ↗</a>
+        </div>
+
+        <div id="coAkunStatus" class="co-akun-status" hidden>
+          <span class="co-akun-dot" aria-hidden="true"></span>
+          <p><b data-i18n="toko.akunSudahMasuk">Sudah masuk</b> <span id="coAkunSiapa"></span></p>
+          <button type="button" id="coAkunKeluar" class="btn btn-outline co-akun-keluar" data-i18n="toko.akunKeluar">Keluar</button>
+        </div>
+
+        <form id="coAkunForm" class="co-akun-form" novalidate>
+          <div class="co-akun-mode" role="group" aria-label="Masuk atau daftar Akun Kasol">
+            <button type="button" class="co-akun-mode-btn active" data-akun-mode="masuk" aria-pressed="true" data-i18n="toko.akunMasukTab">Masuk</button>
+            <button type="button" class="co-akun-mode-btn" data-akun-mode="daftar" aria-pressed="false" data-i18n="toko.akunDaftarTab">Daftar</button>
+          </div>
+          <div class="co-akun-grid">
+            <label class="co-field co-lebar" id="coAkunNamaWrap" hidden>
+              <span data-i18n="toko.akunNama">Nama lengkap</span>
+              <input id="coAkunNama" type="text" autocomplete="name" />
+            </label>
+            <label class="co-field">
+              <span data-i18n="toko.wa">Nomor WhatsApp</span>
+              <input id="coAkunWa" type="tel" autocomplete="username" inputmode="tel" placeholder="08…" />
+            </label>
+            <label class="co-field">
+              <span data-i18n="toko.akunPin">PIN</span>
+              <span class="co-pin-wrap">
+                <input id="coAkunPin" type="password" autocomplete="current-password" inputmode="numeric" placeholder="PIN 6 digit" data-i18n-ph="toko.akunPinPh" />
+                <button type="button" id="coAkunLihatPin" class="co-pin-lihat" aria-pressed="false">Lihat</button>
+              </span>
+            </label>
+          </div>
+          <div class="co-akun-aksi">
+            <button type="submit" id="coAkunKirim" class="btn btn-primary co-akun-btn">Masuk</button>
+            <small data-i18n="toko.akunSesiNote">Masuk langsung di sini dengan WhatsApp + PIN yang sama — sesi tersimpan di browser ini pada situs ini, jadi masuk di Mitra tidak otomatis terbawa ke checkout ini. Token tidak dikirim lewat URL.</small>
+          </div>
+        </form>
+        <p id="coAkunGalat" class="co-galat" role="alert" hidden></p>
+        <p id="coAkunSukses" class="co-akun-sukses" role="status" hidden></p>
+      </section>
+
+      <div id="coKosong" class="co-kosong" hidden>
+        <h2 data-i18n="toko.keranjangKosong">Keranjangmu masih kosong.</h2>
+        <p data-i18n="toko.keranjangKosongSub">Pilih mesinnya dulu — nanti muncul di sini.</p>
+        <a class="btn btn-primary" href="/hardware" data-i18n="toko.lihatKatalog">Lihat katalog</a>
+      </div>
+
+      <div id="coIsi" class="co-grid" hidden>
+        <div class="co-kiri">
+          <div id="coItems" class="co-items"></div>
+
+          <form id="coForm" class="co-card" novalidate>
+            <h2 data-i18n="toko.dataPenerima">Data penerima</h2>
+            <div class="co-form-grid">
+              <label class="co-field">
+                <span data-i18n="toko.nama">Nama lengkap</span>
+                <input id="coNama" type="text" autocomplete="name" />
+              </label>
+              <label class="co-field">
+                <span data-i18n="toko.wa">Nomor WhatsApp</span>
+                <input id="coWa" type="tel" autocomplete="tel" placeholder="08…" />
+              </label>
+              <label class="co-field co-lebar">
+                <span data-i18n="toko.alamat">Alamat lengkap</span>
+                <textarea id="coAlamat" rows="2" autocomplete="street-address"></textarea>
+              </label>
+              <label class="co-field">
+                <span data-i18n="toko.kota">Kota / kabupaten</span>
+                <input id="coKota" type="text" autocomplete="address-level2" />
+              </label>
+              <label class="co-field">
+                <span data-i18n="toko.catatan">Catatan (opsional)</span>
+                <input id="coCatatan" type="text" />
+              </label>
+            </div>
+
+            <div class="co-form-grid co-kode-grid">
+              <label class="co-field">
+                <span data-i18n="toko.kodeReferral">Kode referral (opsional)</span>
+                <input id="coReferral" type="text" autocomplete="off" />
+              </label>
+              <label class="co-field">
+                <span data-i18n="toko.kodePromo">Kode promo (opsional)</span>
+                <input id="coPromo" type="text" autocomplete="off" />
+              </label>
+            </div>
+            <h2 class="co-metode-judul" data-i18n="toko.metode">Metode pembayaran</h2>
+            <div class="co-metode" role="radiogroup" aria-label="Metode pembayaran">
+              <button type="button" role="radio" aria-checked="true" class="co-metode-btn active" data-metode="qris">
+                <b>QRIS</b><small>Scan semua e-wallet &amp; m-banking</small>
+              </button>
+              <button type="button" role="radio" aria-checked="false" class="co-metode-btn" data-metode="transfer">
+                <b>Transfer bank</b><small>Rekening resmi ditampilkan saat pesanan dibuat</small>
+              </button>
+            </div>
+
+            <div class="co-bukti">
+              <div>
+                <b data-i18n="toko.bukti">Bukti bayar</b>
+                <p data-i18n="toko.buktiSub">Upload sesudah bayar — tersimpan privat, dicek admin.</p>
+              </div>
+              <button type="button" class="btn btn-outline co-bukti-btn" disabled>
+                <span data-i18n="toko.bukti">Bukti bayar</span>
+              </button>
+            </div>
+          </form>
+        </div>
+
+        <aside class="co-card co-ringkasan">
+          <h2 data-i18n="toko.ringkasan">Ringkasan pesanan</h2>
+          <dl>
+            <div><dt data-i18n="toko.subtotal">Subtotal</dt><dd id="coSubtotal">Rp 0</dd></div>
+            <div><dt data-i18n="toko.ongkir">Ongkir</dt><dd class="co-abu" data-i18n="toko.ongkirBelum">Dikonfirmasi admin sebelum bayar</dd></div>
+            <div><dt data-i18n="toko.kodeUnik">Kode unik</dt><dd class="co-abu" data-i18n="toko.kodeUnikBelum">Dibuat server saat pesanan dibuat</dd></div>
+            <div class="co-total"><dt data-i18n="toko.totalSementara">Total sementara</dt><dd id="coTotal">Rp 0</dd></div>
+          </dl>
+          <button type="button" id="coBayar" class="btn btn-primary co-bayar" disabled={!CHECKOUT_ONLINE_AKTIF}>
+            <span data-i18n={CHECKOUT_ONLINE_AKTIF ? 'toko.bayarAktif' : 'toko.bayarMati'}>{CHECKOUT_ONLINE_AKTIF ? 'Buat pesanan & bayar' : 'Pembayaran online belum aktif'}</span>
+          </button>
+          {!CHECKOUT_ONLINE_AKTIF && (
+            <p class="co-belum" data-i18n="toko.checkoutBelumAktif">Checkout online belum aktif. Keranjangmu tetap tersimpan — pembayaran dibuka menyusul.</p>
+          )}
+          <p id="coGalat" class="co-galat" role="alert" hidden></p>
+          <div id="coHasil" class="co-hasil" hidden></div>
+        </aside>
+      </div>
+    </div>
+  </section>
+  <script type="application/json" id="coKatalog" set:html={katalogJson} />
+  <script>
+    import {
+      bacaKeranjang, ubahQtyKeranjang, hapusItemKeranjang,
+      tulisKeranjang, kunciItem, perbaruiBadgeKeranjang,
+    } from '../../logic/keranjang';
+    import { buatPesananHardware, sudahMasukAkun } from '../../logic/checkout-hardware';
+    import {
+      accountReady, daftar, keluar, masuk, normWa, profil, sesiSekarang,
+      type ProfilAkun,
+    } from '../../lib/account';
+
+    perbaruiBadgeKeranjang();
+    const format = (n: number) => 'Rp ' + new Intl.NumberFormat('id-ID').format(n);
+    const en = () => document.documentElement.lang === 'en';
+    const katalog = JSON.parse(document.getElementById('coKatalog')?.textContent || '[]');
+
+    // Rekonsiliasi: harga/nama/stok dari katalog segar; item yang
+    // produknya hilang / tidak tayang toko dibuang jujur.
+    let items = bacaKeranjang().flatMap((i) => {
+      const p = katalog.find((x: any) => x.id === i.hardwareId);
+      if (!p || !p.tayangToko) return [];
+      const v = i.varianId ? p.varian.find((x: any) => x.id === i.varianId) : null;
+      if (i.varianId && !v) return [];
+      const stok = v?.stok ?? p.stok ?? null;
+      if (stok != null && stok <= 0) return [];
+      return [{
+        ...i,
+        nama: p.nama, slug: p.slug, gambar: p.gambar,
+        varianLabel: v?.label ?? null,
+        harga: v?.harga ?? p.harga,
+        stokMaks: stok,
+        qty: stok != null ? Math.min(stok, i.qty) : i.qty,
+      }];
+    });
+    tulisKeranjang(items);
+
+    const kosongEl = document.getElementById('coKosong')!;
+    const isiEl = document.getElementById('coIsi')!;
+    const itemsEl = document.getElementById('coItems')!;
+
+    function render() {
+      items = bacaKeranjang();
+      kosongEl.hidden = items.length > 0;
+      isiEl.hidden = items.length === 0;
+      itemsEl.replaceChildren(...items.map((i) => {
+        const row = document.createElement('article');
+        row.className = 'co-item';
+        const img = document.createElement('img');
+        img.src = i.gambar; img.alt = i.nama; img.width = 160; img.height = 120; img.loading = 'lazy';
+        const tengah = document.createElement('div');
+        tengah.className = 'co-item-tengah';
+        const nama = document.createElement('a');
+        nama.href = `/hardware/${i.slug}`; nama.textContent = i.nama; nama.className = 'co-item-nama';
+        const meta = document.createElement('p');
+        meta.className = 'co-item-meta';
+        meta.textContent = [i.varianLabel, i.stokMaks != null ? `${i.stokMaks} ${en() ? 'left' : 'tersisa'}` : '']
+          .filter(Boolean).join(' · ');
+        const hapus = document.createElement('button');
+        hapus.type = 'button'; hapus.className = 'co-hapus';
+        hapus.textContent = en() ? 'Remove' : 'Hapus';
+        hapus.addEventListener('click', () => { hapusItemKeranjang(kunciItem(i)); render(); });
+        tengah.append(nama, meta, hapus);
+        const kanan = document.createElement('div');
+        kanan.className = 'co-item-kanan';
+        const stepper = document.createElement('div');
+        stepper.className = 'co-stepper';
+        const kurang = document.createElement('button');
+        kurang.type = 'button'; kurang.textContent = '−'; kurang.setAttribute('aria-label', 'Kurangi');
+        kurang.addEventListener('click', () => { ubahQtyKeranjang(kunciItem(i), i.qty - 1); render(); });
+        const qty = document.createElement('span');
+        qty.textContent = String(i.qty);
+        const tambah = document.createElement('button');
+        tambah.type = 'button'; tambah.textContent = '+'; tambah.setAttribute('aria-label', 'Tambah');
+        tambah.disabled = i.stokMaks != null && i.qty >= i.stokMaks;
+        tambah.addEventListener('click', () => { ubahQtyKeranjang(kunciItem(i), i.qty + 1); render(); });
+        stepper.append(kurang, qty, tambah);
+        const harga = document.createElement('b');
+        harga.className = 'co-item-harga';
+        harga.textContent = format(i.harga * i.qty);
+        const satuan = document.createElement('small');
+        satuan.textContent = `${format(i.harga)} / unit`;
+        kanan.append(stepper, harga, satuan);
+        row.append(img, tengah, kanan);
+        return row;
+      }));
+      const subtotal = items.reduce((a, i) => a + i.harga * i.qty, 0);
+      document.getElementById('coSubtotal')!.textContent = format(subtotal);
+      document.getElementById('coTotal')!.textContent = format(subtotal);
+    }
+
+    // ── Akun Kasol inline (origin Company) ─────────────────────
+    // Sesi tersimpan per-origin (storageKey ksr_account_session di
+    // lib/account.ts, detectSessionInUrl mati): masuk di Mitra
+    // tidak terbaca di sini dan token tidak diterima lewat URL.
+    const akunForm = document.getElementById('coAkunForm') as HTMLFormElement;
+    const akunStatus = document.getElementById('coAkunStatus')!;
+    const akunSiapa = document.getElementById('coAkunSiapa')!;
+    const akunGalat = document.getElementById('coAkunGalat')!;
+    const akunSukses = document.getElementById('coAkunSukses')!;
+    const akunNamaWrap = document.getElementById('coAkunNamaWrap')!;
+    const akunNama = document.getElementById('coAkunNama') as HTMLInputElement;
+    const akunWa = document.getElementById('coAkunWa') as HTMLInputElement;
+    const akunPin = document.getElementById('coAkunPin') as HTMLInputElement;
+    const akunKirim = document.getElementById('coAkunKirim') as HTMLButtonElement;
+    const akunKeluar = document.getElementById('coAkunKeluar') as HTMLButtonElement;
+    const akunLihatPin = document.getElementById('coAkunLihatPin') as HTMLButtonElement;
+    let modeAkun: 'masuk' | 'daftar' = 'masuk';
+    let profilCache: ProfilAkun | null = null;
+    let waSesi: string | null = null;
+
+    const pesanAkun = (galat: string | null, sukses: string | null = null) => {
+      akunGalat.textContent = galat || '';
+      akunGalat.hidden = !galat;
+      akunSukses.textContent = sukses || '';
+      akunSukses.hidden = !sukses;
+    };
+    const labelAkunDinamis = () => {
+      akunKirim.textContent = modeAkun === 'daftar'
+        ? (en() ? 'Create account & sign in' : 'Daftar & masuk')
+        : (en() ? 'Sign in' : 'Masuk');
+      const pinTerlihat = akunPin.type === 'text';
+      akunLihatPin.textContent = pinTerlihat
+        ? (en() ? 'Hide' : 'Sembunyi')
+        : (en() ? 'Show' : 'Lihat');
+    };
+    const waTersamar = (wa: string | null) => {
+      const d = (wa || '').replace(/[^0-9]/g, '');
+      return d.length >= 4 ? `WA ••••${d.slice(-4)}` : '';
+    };
+    const renderSiapa = () => {
+      const nama = profilCache?.nama?.trim();
+      const wa = waTersamar(profilCache?.wa || waSesi);
+      akunSiapa.textContent = [nama, wa].filter(Boolean).length
+        ? `— ${[nama, wa].filter(Boolean).join(' · ')}`
+        : (en() ? 'to your Kasol Account' : 'ke Akun Kasolmu');
+    };
+    const isiPenerimaDariProfil = () => {
+      const namaEl = document.getElementById('coNama') as HTMLInputElement | null;
+      const waEl = document.getElementById('coWa') as HTMLInputElement | null;
+      if (namaEl && !namaEl.value.trim() && profilCache?.nama) namaEl.value = profilCache.nama;
+      const wa = profilCache?.wa || waSesi;
+      if (waEl && !waEl.value.trim() && wa) waEl.value = `+${wa.replace(/[^0-9]/g, '')}`;
+    };
+    async function renderAkun() {
+      labelAkunDinamis();
+      if (!accountReady) {
+        akunStatus.hidden = true;
+        akunForm.hidden = false;
+        akunForm.querySelectorAll('input, button').forEach((el) => {
+          (el as HTMLInputElement | HTMLButtonElement).disabled = true;
+        });
+        pesanAkun(en()
+          ? 'Kasol Account is not available right now. Try again in a moment.'
+          : 'Akun Kasol belum tersedia. Coba lagi sebentar.');
+        return;
+      }
+      const sesi = await sesiSekarang().catch(() => null);
+      akunStatus.hidden = !sesi;
+      akunForm.hidden = Boolean(sesi);
+      if (!sesi) return;
+      // Email akun = <wa>@accounts.kasirsolo.local (pola lib/account).
+      waSesi = sesi.user?.email?.split('@')[0]?.replace(/[^0-9]/g, '') || null;
+      profilCache = await profil().catch(() => null);
+      renderSiapa();
+      isiPenerimaDariProfil();
+    }
+    const setModeAkun = (mode: 'masuk' | 'daftar') => {
+      modeAkun = mode;
+      document.querySelectorAll<HTMLButtonElement>('[data-akun-mode]').forEach((btn) => {
+        const aktif = btn.dataset.akunMode === mode;
+        btn.classList.toggle('active', aktif);
+        btn.setAttribute('aria-pressed', aktif ? 'true' : 'false');
+      });
+      akunNamaWrap.hidden = mode !== 'daftar';
+      akunPin.autocomplete = mode === 'daftar' ? 'new-password' : 'current-password';
+      pesanAkun(null);
+      labelAkunDinamis();
+    };
+    document.querySelectorAll<HTMLButtonElement>('[data-akun-mode]').forEach((btn) => {
+      btn.addEventListener('click', () =>
+        setModeAkun(btn.dataset.akunMode === 'daftar' ? 'daftar' : 'masuk'));
+    });
+    akunLihatPin.addEventListener('click', () => {
+      const tampil = akunPin.type === 'password';
+      akunPin.type = tampil ? 'text' : 'password';
+      akunLihatPin.setAttribute('aria-pressed', tampil ? 'true' : 'false');
+      labelAkunDinamis();
+      akunPin.focus();
+    });
+    const galatAkunEn: Record<string, string> = {
+      'Nomor WhatsApp atau PIN tidak valid.': 'WhatsApp number or PIN is not valid.',
+      'Nomor WhatsApp tidak valid.': 'WhatsApp number is not valid.',
+      'PIN minimal 6 digit angka.': 'PIN must be at least 6 digits.',
+      'Isi nama lengkap kamu.': 'Enter your full name.',
+      'Akun belum tersedia. Coba lagi sebentar.': 'Kasol Account is not available right now. Try again in a moment.',
+      'Nomor ini sudah punya akun. Coba masuk.': 'This number already has an account. Try signing in.',
+      'Pendaftaran gagal. Coba lagi sebentar.': 'Sign-up failed. Try again in a moment.',
+      'Akun dibuat, tapi masuk otomatis gagal. Coba masuk manual.': 'Account created, but automatic sign-in failed. Sign in manually.',
+      'Gagal menghubungi server. Periksa koneksi.': 'Could not reach the server. Check your connection.',
+    };
+    akunForm.addEventListener('submit', async (ev) => {
+      ev.preventDefault();
+      pesanAkun(null);
+      if (!normWa(akunWa.value)) {
+        pesanAkun(en() ? 'WhatsApp number is not valid.' : 'Nomor WhatsApp tidak valid.');
+        akunWa.focus();
+        return;
+      }
+      if (modeAkun === 'daftar' && akunNama.value.trim().length < 2) {
+        pesanAkun(en() ? 'Enter your full name.' : 'Isi nama lengkap kamu.');
+        akunNama.focus();
+        return;
+      }
+      if (modeAkun === 'daftar' && !/^[0-9]{6,}$/.test(akunPin.value)) {
+        pesanAkun(en() ? 'PIN must be at least 6 digits.' : 'PIN minimal 6 digit angka.');
+        akunPin.focus();
+        return;
+      }
+      if (!akunPin.value) {
+        pesanAkun(en() ? 'Enter your PIN.' : 'Isi PIN kamu.');
+        akunPin.focus();
+        return;
+      }
+      akunKirim.disabled = true;
+      akunKirim.textContent = en() ? 'Processing…' : 'Memproses…';
+      const hasil = modeAkun === 'daftar'
+        ? await daftar({ wa: akunWa.value, pin: akunPin.value, nama: akunNama.value })
+        : await masuk(akunWa.value, akunPin.value);
+      akunKirim.disabled = false;
+      labelAkunDinamis();
+      if (!hasil.ok) {
+        const alasan = 'reason' in hasil && hasil.reason ? hasil.reason : '';
+        pesanAkun(en() && galatAkunEn[alasan]
+          ? galatAkunEn[alasan]
+          : alasan || (en() ? 'Sign-in failed. Try again.' : 'Masuk gagal. Coba lagi.'));
+        return;
+      }
+      akunPin.value = '';
+      await renderAkun();
+      pesanAkun(null, en()
+        ? 'Signed in — your order and warranty will be recorded in this account.'
+        : 'Sudah masuk — pesanan dan garansi tercatat di akun ini.');
+    });
+    akunKeluar.addEventListener('click', async () => {
+      akunKeluar.disabled = true;
+      await keluar().catch(() => {});
+      akunKeluar.disabled = false;
+      profilCache = null;
+      waSesi = null;
+      akunPin.value = '';
+      await renderAkun();
+      pesanAkun(null, en() ? 'Signed out of this site.' : 'Sudah keluar dari situs ini.');
+    });
+    window.addEventListener('mks:lang', () => {
+      pesanAkun(null);
+      labelAkunDinamis();
+      renderSiapa();
+      render();
+    });
+    void renderAkun();
+
+    let metode = 'qris';
+    document.querySelectorAll<HTMLButtonElement>('[data-metode]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('[data-metode]').forEach((b) => {
+          b.classList.remove('active'); b.setAttribute('aria-checked', 'false');
+        });
+        btn.classList.add('active'); btn.setAttribute('aria-checked', 'true');
+        metode = btn.dataset.metode || 'qris';
+      });
+    });
+    const bayarBtn = document.getElementById('coBayar') as HTMLButtonElement | null;
+    const galatEl = document.getElementById('coGalat')!;
+    const hasilEl = document.getElementById('coHasil')!;
+    bayarBtn?.addEventListener('click', async () => {
+      galatEl.hidden = true;
+      if (!(await sudahMasukAkun())) {
+        galatEl.textContent = en()
+          ? 'Sign in to your Kasol Account first — orders and warranty are recorded there.'
+          : 'Masuk Akun Kasol dulu — pesanan dan garansi tercatat di akunmu.';
+        galatEl.hidden = false;
+        document.getElementById('coAkun')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        if (!akunForm.hidden) akunWa.focus({ preventScroll: true });
+        return;
+      }
+      bayarBtn.disabled = true;
+      const hasil = await buatPesananHardware({
+        items: bacaKeranjang(),
+        penerima: {
+          nama: (document.getElementById('coNama') as HTMLInputElement).value,
+          alamat: (document.getElementById('coAlamat') as HTMLTextAreaElement).value,
+          kota: (document.getElementById('coKota') as HTMLInputElement).value,
+          catatan: (document.getElementById('coCatatan') as HTMLInputElement).value,
+        },
+        metode: metode === 'transfer' ? 'transfer' : 'qris',
+        referralCode: (document.getElementById('coReferral') as HTMLInputElement).value,
+        promoCode: (document.getElementById('coPromo') as HTMLInputElement).value,
+      });
+      bayarBtn.disabled = false;
+      if (!hasil.ok) {
+        galatEl.textContent = hasil.pesan;
+        galatEl.hidden = false;
+        return;
+      }
+      const o = hasil.pesanan;
+      hasilEl.replaceChildren();
+      const judul = document.createElement('b');
+      judul.textContent = en() ? 'Order created' : 'Pesanan dibuat';
+      const rincian = document.createElement('p');
+      rincian.textContent = `${en() ? 'Pay exactly' : 'Bayar tepat'} ${format(o.payable_amount)}` +
+        (o.unique_code ? ` (${en() ? 'unique code' : 'kode unik'} ${o.unique_code})` : '') +
+        ` · ${o.payment_method.toUpperCase()}`;
+      hasilEl.append(judul, rincian);
+      if (o.payment_instructions) {
+        const ins = document.createElement('p');
+        ins.textContent = o.payment_instructions;
+        hasilEl.append(ins);
+      }
+      const akun = document.createElement('a');
+      akun.href = 'https://mitra.kasirsolo.com/akun?tab=pesanan';
+      akun.target = '_blank'; akun.rel = 'noopener';
+      akun.textContent = en() ? 'Track in Kasol Account' : 'Pantau di Akun Kasol';
+      hasilEl.append(akun);
+      hasilEl.hidden = false;
+      tulisKeranjang([]);
+      render();
+      hasilEl.hidden = false;
+    });
+    render();
+  </script>
+</Base>
+
+<style>
+  .co { padding: calc(var(--header-h) + clamp(16px, 3vw, 32px)) 0 clamp(36px, 5vw, 64px); }
+  .co-crumbs { display: flex; flex-wrap: wrap; gap: 7px; font-size: 13px; color: var(--text-2); margin-bottom: 14px; }
+  .co-crumbs a { color: var(--text-2); font-weight: 700; text-decoration: none; }
+  .co-crumbs em { font-style: normal; font-weight: 800; color: var(--orange); }
+  html[data-theme="dark"] .co-crumbs em { color: #fdba74; }
+  .co h1 { font-size: clamp(28px, 4vw, 42px); color: var(--heading); margin: 0 0 14px; }
+  .co-langkah { display: flex; flex-wrap: wrap; gap: 8px 24px; list-style: none; margin: 0 0 24px; padding: 0; }
+  .co-langkah li { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 700; color: var(--text-2); }
+  .co-langkah b { width: 24px; height: 24px; border-radius: 999px; background: var(--surface-soft); color: var(--orange); display: inline-flex; align-items: center; justify-content: center; font-size: 12.5px; }
+  .co-langkah li.aktif { color: var(--heading); }
+  .co-langkah li.aktif b { background: var(--orange); color: #fff; }
+  .co-grid { display: grid; grid-template-columns: minmax(0, 1.6fr) minmax(290px, 1fr); gap: 18px; align-items: start; }
+  .co-kiri { display: flex; flex-direction: column; gap: 18px; min-width: 0; }
+  .co-items { display: flex; flex-direction: column; gap: 12px; }
+  :global(.co-item) { display: grid; grid-template-columns: 120px minmax(0, 1fr) auto; gap: 16px; align-items: center; background: var(--card); border: 1px solid var(--line); border-radius: 18px; padding: 14px; box-shadow: var(--shadow-card); }
+  :global(.co-item img) { width: 120px; height: 90px; object-fit: cover; border-radius: 12px; display: block; }
+  :global(.co-item-nama) { color: var(--heading); font-weight: 800; font-size: 16px; text-decoration: none; }
+  :global(.co-item-nama):hover { color: var(--orange); }
+  :global(.co-item-meta) { color: var(--text-2); font-size: 13px; font-weight: 600; margin: 4px 0 8px; }
+  :global(.co-hapus) { border: none; background: none; padding: 0; cursor: pointer; font-family: var(--font-body); font-size: 13px; font-weight: 800; color: #b91c1c; }
+  :global(.co-item-kanan) { display: flex; flex-direction: column; align-items: flex-end; gap: 7px; }
+  :global(.co-stepper) { display: inline-flex; align-items: center; gap: 4px; background: var(--card); border: 1.5px solid var(--line-2); border-radius: 999px; padding: 3px; }
+  :global(.co-stepper button) { width: 32px; height: 32px; border-radius: 999px; border: none; background: var(--surface-soft); color: var(--heading); font-size: 17px; font-weight: 800; cursor: pointer; }
+  :global(.co-stepper button):hover:not([disabled]) { background: var(--orange); color: #fff; }
+  :global(.co-stepper button)[disabled] { opacity: .4; cursor: not-allowed; }
+  :global(.co-stepper span) { min-width: 30px; text-align: center; font-weight: 800; color: var(--heading); }
+  :global(.co-item-harga) { color: var(--orange); font-size: 16px; }
+  html[data-theme="dark"] :global(.co-item-harga) { color: var(--glow); }
+  :global(.co-item-kanan small) { color: var(--text-2); font-weight: 600; }
+  .co [hidden] { display: none !important; }
+  .co-akun { margin-bottom: 18px; padding: 18px; border-radius: 20px; border: 1px solid var(--line); background: linear-gradient(135deg, var(--surface-soft), var(--card)); box-shadow: var(--shadow-card); }
+  .co-akun-kepala { display: flex; align-items: flex-start; gap: 16px; }
+  .co-akun-kepala > div { flex: 1; min-width: 0; }
+  .co-akun b { color: var(--heading); font-size: 15px; }
+  .co-akun p { color: var(--text-2); font-size: 13.5px; line-height: 1.55; margin: 5px 0 4px; }
+  .co-akun small { color: var(--text-2); font-size: 12px; font-weight: 700; line-height: 1.5; }
+  .co-akun-mitra { flex: 0 0 auto; color: var(--text-2); font-size: 12.5px; font-weight: 800; text-decoration: none; border: 1.5px solid var(--line-2); border-radius: 999px; padding: 8px 14px; background: var(--card); white-space: nowrap; }
+  .co-akun-mitra:hover { color: var(--orange); border-color: var(--orange); }
+  html[data-theme="dark"] .co-akun-mitra:hover { color: var(--glow); border-color: var(--glow); }
+  .co-akun-status { display: flex; align-items: center; gap: 10px; margin-top: 16px; padding: 13px 15px; border: 1px solid var(--line); border-radius: 15px; background: var(--card); }
+  .co-akun-status p { flex: 1; margin: 0; color: var(--text); }
+  .co-akun-dot { flex: 0 0 auto; width: 10px; height: 10px; border-radius: 999px; background: #16a34a; box-shadow: 0 0 0 4px rgba(22, 163, 74, .16); }
+  .co-akun-keluar { flex: 0 0 auto; height: 38px; padding: 0 16px; border-radius: 999px; font-size: 13px; }
+  .co-akun-form { margin-top: 16px; }
+  .co-akun-mode { display: inline-flex; gap: 4px; background: var(--card); border: 1.5px solid var(--line-2); border-radius: 999px; padding: 4px; margin-bottom: 14px; }
+  .co-akun-mode-btn { border: none; background: none; border-radius: 999px; padding: 8px 18px; font-family: var(--font-body); font-size: 13.5px; font-weight: 800; color: var(--text-2); cursor: pointer; }
+  .co-akun-mode-btn.active { background: var(--orange); color: #fff; }
+  .co-akun-mode-btn:focus-visible, .co-akun-mitra:focus-visible, .co-pin-lihat:focus-visible { outline: 2px solid var(--orange); outline-offset: 2px; }
+  .co-akun-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+  .co-pin-wrap { position: relative; display: block; }
+  .co-pin-wrap input { width: 100%; box-sizing: border-box; padding-right: 76px; }
+  .co-pin-lihat { position: absolute; right: 6px; top: 50%; transform: translateY(-50%); border: none; background: var(--surface-soft); color: var(--text-2); border-radius: 999px; padding: 6px 12px; font-family: var(--font-body); font-size: 12px; font-weight: 800; cursor: pointer; }
+  .co-pin-lihat:hover { color: var(--orange); }
+  html[data-theme="dark"] .co-pin-lihat:hover { color: var(--glow); }
+  .co-akun-aksi { display: flex; align-items: center; gap: 16px; margin-top: 16px; }
+  .co-akun-aksi small { flex: 1; font-weight: 600; }
+  .co-akun-btn { flex: 0 0 auto; height: 44px; padding: 0 24px; border-radius: 999px; font-size: 13.5px; white-space: nowrap; }
+  .co-akun-btn[disabled] { opacity: .45; cursor: not-allowed; box-shadow: none; }
+  .co-akun-sukses { color: #15803d; font-size: 13px; font-weight: 700; margin: 12px 0 0; }
+  html[data-theme="dark"] .co-akun-sukses { color: #86efac; }
+  html[data-theme="dark"] .co-galat { color: #fca5a5; }
+  @media (max-width: 640px) {
+    .co-akun-kepala { flex-direction: column; }
+    .co-akun-mitra { align-self: flex-start; }
+    .co-akun-grid { grid-template-columns: 1fr; }
+    .co-akun-aksi { flex-direction: column; align-items: stretch; }
+    .co-akun-btn { width: 100%; }
+    .co-akun-status { flex-wrap: wrap; }
+  }
+  .co-card { background: var(--card); border: 1px solid var(--line); border-radius: 20px; padding: 20px; box-shadow: var(--shadow-card); }
+  .co-card h2 { font-size: 17px; color: var(--heading); margin: 0 0 16px; }
+  .co-form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
+  .co-field { display: flex; flex-direction: column; gap: 7px; }
+  .co-field span { font-size: 12.5px; font-weight: 800; color: var(--text-2); }
+  .co-field input, .co-field textarea {
+    font-family: var(--font-body); font-size: 14.5px; color: var(--text);
+    background: var(--surface-soft); border: 1.5px solid var(--line-2);
+    border-radius: 13px; padding: 12px 14px; outline: none; resize: vertical;
+  }
+  .co-field input:focus, .co-field textarea:focus { border-color: var(--orange); background: var(--card); }
+  .co-lebar { grid-column: 1 / -1; }
+  .co-metode-judul { margin-top: 24px !important; }
+  .co-metode { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+  .co-metode-btn { display: flex; flex-direction: column; align-items: flex-start; gap: 3px; background: var(--card); border: 1.5px solid var(--line-2); border-radius: 15px; padding: 14px 16px; cursor: pointer; font-family: var(--font-body); color: var(--text); text-align: left; }
+  .co-metode-btn b { font-size: 15px; }
+  .co-metode-btn small { color: var(--text-2); font-weight: 600; line-height: 1.45; }
+  .co-metode-btn.active { border-color: var(--orange); background: var(--surface-soft); }
+  .co-bukti { display: flex; align-items: center; justify-content: space-between; gap: 16px; border-top: 1px solid var(--line); margin-top: 22px; padding-top: 18px; }
+  .co-bukti b { color: var(--heading); }
+  .co-bukti p { color: var(--text-2); font-size: 13px; margin: 3px 0 0; }
+  .co-bukti-btn { height: 42px; padding: 0 20px; border-radius: 999px; }
+  .co-bukti-btn[disabled] { opacity: .45; cursor: not-allowed; }
+  .co-ringkasan { position: sticky; top: calc(var(--header-h) + 14px); }
+  .co-ringkasan dl { margin: 0; display: flex; flex-direction: column; gap: 12px; }
+  .co-ringkasan dl > div { display: flex; justify-content: space-between; gap: 16px; font-size: 14px; }
+  .co-ringkasan dt { color: var(--text-2); font-weight: 700; }
+  .co-ringkasan dd { margin: 0; font-weight: 800; color: var(--heading); text-align: right; }
+  .co-ringkasan .co-abu { color: var(--text-2); font-weight: 600; font-size: 12.5px; max-width: 170px; }
+  .co-total { border-top: 1px solid var(--line); padding-top: 13px; }
+  .co-total dd { color: var(--orange); font-size: 19px; }
+  html[data-theme="dark"] .co-total dd { color: var(--glow); }
+  .co-bayar { width: 100%; height: 48px; border-radius: 999px; margin-top: 18px; font-size: 14px; }
+  .co-bayar[disabled] { opacity: .45; cursor: not-allowed; box-shadow: none; }
+  .co-kode-grid { margin-top: 18px; }
+  .co-galat { color: #b91c1c; font-size: 13px; font-weight: 700; margin: 12px 0 0; }
+  .co-hasil { border: 1px solid var(--line); background: var(--surface-soft); border-radius: 15px; padding: 14px 16px; margin-top: 14px; font-size: 13.5px; color: var(--text); }
+  .co-hasil p { margin: 6px 0; }
+  .co-hasil a { color: var(--orange); font-weight: 800; }
+  .co-belum { font-size: 12.5px; font-weight: 600; color: var(--text-2); margin: 10px 0 0; text-align: center; }
+  .co-kosong { text-align: center; background: var(--card); border: 1px solid var(--line); border-radius: 20px; padding: 54px 20px; box-shadow: var(--shadow-card); }
+  .co-kosong h2 { color: var(--heading); margin: 0 0 8px; }
+  .co-kosong p { color: var(--text-2); margin: 0 0 22px; }
+  @media (max-width: 900px) {
+    .co-grid { grid-template-columns: 1fr; }
+    .co-ringkasan { position: static; }
+  }
+  @media (max-width: 640px) {
+    :global(.co-item) { grid-template-columns: 84px minmax(0, 1fr); }
+    :global(.co-item img) { width: 84px; height: 68px; }
+    :global(.co-item-kanan) { grid-column: 1 / -1; flex-direction: row; align-items: center; justify-content: space-between; }
+    .co-form-grid, .co-metode { grid-template-columns: 1fr; }
+    .co-bukti { flex-direction: column; align-items: stretch; }
+  }
+</style>

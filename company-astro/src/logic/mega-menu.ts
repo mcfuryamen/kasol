@@ -66,6 +66,11 @@ export function kategoriMesinMenu(
 
 export interface SorotanMesin {
   name: string;
+  /** Tautan langsung halaman detail produk unggulan. */
+  href: string;
+  /** Cover foto produk unggulan dari katalog hardware Supabase
+   *  (site_content.hardware image/gallery), bukan aset lokal. */
+  cover: string;
   tag: string;
   desc: string;
   price: number;
@@ -75,13 +80,16 @@ export interface SorotanMesin {
 /** Mesin unggulan panel: yang bertag BEST SELLER, selain itu
  *  item pertama katalog. Null bila katalog kosong. */
 export function sorotanMesin(
-  hardware: { name?: string; tag?: string; desc?: string; price?: number; en?: SorotanMesin['en'] }[],
+  hardware: { id?: number | string; slug?: string; name?: string; tag?: string; desc?: string; price?: number; image?: string; gallery?: string[]; en?: SorotanMesin['en'] }[],
 ): SorotanMesin | null {
   const daftar = (hardware ?? []).filter((h) => h?.name);
   const pilih = daftar.find((h) => /best/i.test(h.tag ?? '')) ?? daftar[0];
   if (!pilih) return null;
+  const slug = pilih.slug || pilih.name!.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || `hardware-${pilih.id ?? ''}`;
   return {
     name: pilih.name!,
+    href: `/hardware/${slug}`,
+    cover: pilih.image || pilih.gallery?.find(Boolean) || '',
     tag: pilih.tag ?? '',
     desc: pilih.desc ?? '',
     price: pilih.price ?? 0,

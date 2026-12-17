@@ -5,7 +5,8 @@
  * Control (build + disegarkan saat dibuka, logic/segarkan-
  * hardware.ts). Server gagal = katalog kosong jujur, tidak
  * memakai daftar harga lama. Visual halaman ini saja; interaksi
- * (filter/cari/urut/modal/galeri) di logic/mesin-kasir.ts.
+ * (filter/cari/urut) di logic/mesin-kasir.ts. Klik kartu
+ * langsung halaman detail produk, tanpa modal.
  * Bahasa Inggris: kunci hw.* di i18n/dictionary.ts; nama,
  * deskripsi, dan spesifikasi mesin tetap teks database.
  */
@@ -13,15 +14,22 @@ import Base from '../layouts/Base.astro';
 import KartuProyek from '../components/KartuProyek.astro';
 import KartuCtaLayanan from '../components/KartuCtaLayanan.astro';
 import { site, hardware, hwCategoryLabel, projects, formatRupiah } from '../data/portfolio';
+import {
+  daftarProdukToko, hargaTampil, labelGaransi, LABEL_STOK, pathHardware,
+  bisaMasukKeranjang, PATH_KERANJANG,
+} from '../data/toko-hardware';
+
+// Toko online: stok/garansi/varian dari skema Control; katalog build
+// belum punya baris stok -> status konfirmasi jujur, disegarkan client.
+const produkToko = new Map(daftarProdukToko(hardware as any[]).map((x) => [x.id, x]));
 
 const title = 'Semua Mesin Kasir — POS Android, PC Touchscreen & Aksesoris | PT Mesin Kasir Solo';
 const description =
   'Semua mesin kasir PT Mesin Kasir Solo: POS Android, PC touchscreen, printer thermal, scanner, dan cash drawer. Harga jelas, kirim se-Indonesia, konsultasi paket gratis via WhatsApp.';
 
+// Jalur beli hanya toko online (keranjang/checkout). WhatsApp di
+// halaman ini hanya konsultasi umum di CTA bawah, bukan pesan.
 const wa = (text: string) => `https://wa.me/${site.whatsapp}?text=${encodeURIComponent(text)}`;
-const waOrder = (n: string) => wa(`Halo, saya mau tanya *${n}*. Info stok dan ongkir ke lokasi saya.`);
-const waBuy = (n: string) => wa(`Halo, saya mau pesan *${n}*. Info total harga + ongkir ke lokasi saya.`);
-const waNego = (n: string) => wa(`Halo, saya minat *${n}*. Harga terbaiknya berapa?`);
 
 const physical = projects.filter((p) => p.category === 'PHYSICAL').slice(0, 3);
 const hargaMulai = hardware.length ? Math.min(...hardware.map((p) => p.price)) : 0;
@@ -103,7 +111,7 @@ const jsonLd = {
           <p class="mk-hero-sub anim-fade anim-d2" data-i18n="hw.sub">
             POS Android, PC touchscreen, sampai printer dan scanner — semua mesin
             kasir kami dalam satu halaman. Harga jelas, tinggal pilih yang pas
-            buat usahamu, pesan langsung via WhatsApp.
+            buat usahamu, beli langsung di toko online.
           </p>
           <div class="mk-trust anim-fade anim-d3">
             <span><svg xmlns="http://www.w3.org/2000/svg" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 18V6a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v11a1 1 0 0 0 1 1h2"/><path d="M15 18h-5"/><path d="M15 8h4l3 5v4a1 1 0 0 1-1 1h-2"/><circle cx="7" cy="18" r="2"/><circle cx="17" cy="18" r="2"/></svg><span data-i18n="hw.trustKirim">Kirim se-Indonesia</span></span>
@@ -133,7 +141,7 @@ const jsonLd = {
   </section>
 
   {/* ============ KATALOG ============ */}
-  <section class="block dense mk-katalog" id="katalog" data-wa-number={site.whatsapp}>
+  <section class="block dense mk-katalog" id="katalog">
     <div class="container">
       <div class="hw-toolbar">
         <div class="hw-filter" role="tablist" aria-label="Filter kategori mesin kasir" data-i18n-aria="hw.filterAria">
@@ -167,8 +175,20 @@ const jsonLd = {
             <button type="button" data-hw-sort="murah" aria-pressed="false"><span data-i18n="hw.sortMurah">Termurah</span></button>
             <button type="button" data-hw-sort="mahal" aria-pressed="false"><span data-i18n="hw.sortMahal">Termahal</span></button>
           </div>
+          <a class="hw-keranjang-btn" href={PATH_KERANJANG}>
+            <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="21" r="1"/><circle cx="20" cy="21" r="1"/><path d="M1 1h4l2.68 13.39a2 2 0 0 0 2 1.61h9.72a2 2 0 0 0 2-1.61L23 6H6"/></svg>
+            <span data-i18n="toko.keranjang">Keranjang</span>
+            <b data-keranjang-count hidden>0</b>
+          </a>
         </div>
       </div>
+      <ol class="toko-cara" aria-label="Cara beli">
+        <li><b>1</b><span data-i18n="toko.cara1">Pilih mesin &amp; varian</span></li>
+        <li><b>2</b><span data-i18n="toko.cara2">Keranjang &amp; checkout</span></li>
+        <li><b>3</b><span data-i18n="toko.cara3">Bayar QRIS / transfer + kode unik</span></li>
+        <li><b>4</b><span data-i18n="toko.cara4">Admin verifikasi, lalu kirim</span></li>
+      </ol>
+      <p class="toko-belum-aktif" data-i18n="toko.checkoutBelumAktif">Checkout online belum aktif. Keranjangmu tetap tersimpan — pembayaran dibuka menyusul.</p>
       <p class="hw-count" id="hwCount" aria-live="polite"></p>
 
       <div class="hw-grid" id="hwGrid">
@@ -181,25 +201,33 @@ const jsonLd = {
             data-search={`${p.name} ${p.desc} ${p.specs.join(' ')}`.toLowerCase()}
             id={`p${p.id}`}
           >
-            <button type="button" class="hw-thumb" data-open={`hw-detail-${p.id}`} aria-label={`Detail ${p.name}`} data-art-en-aria={`Details for ${p.en?.name || p.name}`}>
+            <a class="hw-thumb" data-toko-detail href={produkToko.get(p.id) ? pathHardware(produkToko.get(p.id)!) : '/hardware'} aria-label={`Detail ${p.name}`} data-art-en-aria={`Details for ${p.en?.name || p.name}`}>
               <img data-hw-img src={p.image} alt={p.name} data-art-en-alt={p.en?.name || undefined} loading="lazy" width="800" height="450" />
               <span class="hw-tag" data-hw-tag data-art-en={p.en?.tag || undefined} hidden={!p.tag}>{p.tag}</span>
-            </button>
+            </a>
             <div class="hw-body">
               <span class="hw-cat" data-hw-cat data-i18n={`hw.filter.${p.category}`}>{hwCategoryLabel[p.category] || p.category}</span>
-              <h3 data-hw-name data-art-en={p.en?.name || undefined}>{p.name}</h3>
-              <p class="hw-price" data-hw-price>{formatRupiah(p.price)}</p>
+              <h3><a class="hw-nama-link" data-toko-detail data-hw-name data-art-en={p.en?.name || undefined} href={produkToko.get(p.id) ? pathHardware(produkToko.get(p.id)!) : '/hardware'}>{p.name}</a></h3>
+              <p class="hw-price">{produkToko.get(p.id) && hargaTampil(produkToko.get(p.id)!).mulaiDari && <small class="hw-mulai" data-i18n="toko.mulaiDari">Mulai</small>}<span data-hw-price>{formatRupiah(produkToko.get(p.id) ? hargaTampil(produkToko.get(p.id)!).harga : p.price)}</span></p>
+              <p class="hw-toko-meta">
+                <span class={`hw-stok hw-stok-${produkToko.get(p.id)?.statusStok}`} data-toko-stok data-i18n={`toko.status.${produkToko.get(p.id)?.statusStok}`}>{LABEL_STOK[produkToko.get(p.id)?.statusStok ?? 'konfirmasi'].id}</span>
+                <span data-toko-garansi data-art-en={produkToko.get(p.id) ? labelGaransi(produkToko.get(p.id)!).en : undefined}>{produkToko.get(p.id) ? labelGaransi(produkToko.get(p.id)!).id : ''}</span>
+              </p>
               <p class="hw-desc" data-hw-desc data-art-en={p.en?.desc || undefined}>{p.desc}</p>
               <ul class="hw-specs" data-hw-specs>
                 {p.specs.slice(0, 3).map((s, si) => <li class="hw-spec-chip" data-art-en={p.en?.specs?.[si] || undefined}>{s}</li>)}
               </ul>
               <div class="hw-actions">
-                <button type="button" class="btn btn-outline hw-btn" data-open={`hw-detail-${p.id}`} aria-label={`Detail ${p.name}`} data-art-en-aria={`Details for ${p.en?.name || p.name}`}>
+                <a class="btn btn-outline hw-btn" data-toko-detail href={produkToko.get(p.id) ? pathHardware(produkToko.get(p.id)!) : '/hardware'} aria-label={`Detail ${p.name}`} data-art-en-aria={`Details for ${p.en?.name || p.name}`}>
                   <span data-i18n="hw.more">Detail</span>
-                </button>
-                <a class="btn btn-primary hw-btn hw-btn-wa" data-hw-wa="order" href={waOrder(p.name)} target="_blank" rel="noopener">
-                  <span data-i18n="hw.order">Pesan via WA</span><span class="shine"></span>
                 </a>
+                <button type="button" class="btn btn-primary hw-btn" data-keranjang-tambah
+                  data-id={p.id} data-slug={produkToko.get(p.id)?.slug} data-nama={p.name}
+                  data-harga={produkToko.get(p.id) ? hargaTampil(produkToko.get(p.id)!).harga : p.price}
+                  data-gambar={p.image}
+                  disabled={!produkToko.get(p.id) || !bisaMasukKeranjang(produkToko.get(p.id)!)}>
+                  <span data-keranjang-label data-i18n="toko.tambah">+ Keranjang</span>
+                </button>
               </div>
             </div>
           </article>
@@ -272,71 +300,14 @@ const jsonLd = {
     </div>
   </section>
 
-  {/* ============ MODAL DETAIL ============ */}
-  {hardware.map((p) => (
-    <div class="hw-modal" id={`hw-detail-${p.id}`} hidden role="dialog" aria-modal="true" aria-label={p.name} data-art-en-aria={p.en?.name || undefined}>
-      <div class="hw-modal-backdrop" data-close></div>
-      <div class="hw-modal-panel">
-        <button type="button" class="hw-modal-close" data-close data-i18n-aria="hw.close" aria-label="Tutup">&times;</button>
-        <div class="hw-modal-gallery">
-          <div class="hw-stage">
-            <img class="hw-stage-img" src={p.gallery[0] || p.image} alt={p.name} data-art-en-alt={p.en?.name || undefined} width="800" height="600" />
-            {/* Nama produk overlay pojok kiri atas foto, harga
-                overlay pojok kiri bawah foto. */}
-            <h2 class="hw-stage-name" data-hw-name data-art-en={p.en?.name || undefined}>{p.name}</h2>
-            <p class="hw-stage-price"><span data-hw-price>{formatRupiah(p.price)}</span> <small data-i18n="hw.perUnit">per unit</small></p>
-            <button type="button" class="hw-nav hw-nav-prev" data-dir="-1" hidden={p.gallery.length < 2} data-i18n-aria="hw.prev" aria-label="Foto sebelumnya">‹</button>
-            <button type="button" class="hw-nav hw-nav-next" data-dir="1" hidden={p.gallery.length < 2} data-i18n-aria="hw.next" aria-label="Foto berikutnya">›</button>
-          </div>
-        </div>
-        <div class="hw-modal-info">
-          <div class="hw-modal-badges">
-            <span class="hw-cat" data-hw-cat data-i18n={`hw.filter.${p.category}`}>{hwCategoryLabel[p.category] || p.category}</span>
-            <span class="hw-modal-tag" data-hw-tag data-art-en={p.en?.tag || undefined} hidden={!p.tag}>{p.tag}</span>
-          </div>
-          <div class="hw-modal-block">
-            <h4 data-i18n="hw.worth">Kenapa cocok?</h4>
-            <p data-hw-review data-art-en={p.en?.review || undefined}>{p.review}</p>
-          </div>
-          <div class="hw-modal-phys">
-            <div><h4 data-i18n="hw.weight">Berat</h4><p data-hw-weight>{p.weight}</p></div>
-            <div><h4 data-i18n="hw.dim">Dimensi</h4><p data-hw-dim>{p.dimensions}</p></div>
-          </div>
-          <div class="hw-modal-block">
-            <h4 data-i18n="hw.specs">Spesifikasi teknis</h4>
-            <ul data-hw-specs>{p.specs.map((s, si) => <li data-art-en={p.en?.specs?.[si] || undefined}>{s}</li>)}</ul>
-          </div>
-          <div class="hw-modal-block">
-            <h4 data-i18n="hw.inbox">Isi paket</h4>
-            <ul data-hw-inbox>{p.inBox.map((s, si) => <li data-art-en={p.en?.inBox?.[si] || undefined}>{s}</li>)}</ul>
-          </div>
-        </div>
-        {/* Baris bawah satu band: thumbnail kecil kiri, tombol aksi
-            kanan sejajar thumbnail — tidak ada band footer kosong
-            terpisah; nama + harga overlay di foto. */}
-        <div class="hw-modal-bottom">
-          <div class="hw-thumbs" hidden={p.gallery.length < 2}>
-            {p.gallery.map((g, gi) => (
-              <button type="button" class={`hw-thumb-btn${gi === 0 ? ' active' : ''}`} data-src={g} aria-label={`Foto ${gi + 1}`} data-art-en-aria={`Photo ${gi + 1}`}>
-                <img src={g} alt="" loading="lazy" width="120" height="90" />
-              </button>
-            ))}
-          </div>
-          <div class="hw-modal-actions">
-            <a class="btn btn-primary" data-hw-wa="buy" href={waBuy(p.name)} target="_blank" rel="noopener"><span data-i18n="hw.buy">Pesan Sekarang</span><span class="shine"></span></a>
-            <a class="btn btn-outline" data-hw-wa="nego" href={waNego(p.name)} target="_blank" rel="noopener"><span data-i18n="hw.nego">Tanya Harga Terbaik</span><span class="shine"></span></a>
-          </div>
-        </div>
-      </div>
-    </div>
-  ))}
-
   <script type="application/ld+json" set:html={JSON.stringify(jsonLd)} />
   <script>
     import { pasangMesinKasir } from '../logic/mesin-kasir';
     import { segarkanHardware } from '../logic/segarkan-hardware';
+    import { pasangTombolKeranjang } from '../logic/keranjang';
     pasangMesinKasir();
     segarkanHardware();
+    pasangTombolKeranjang();
   </script>
 </Base>
 
@@ -420,8 +391,7 @@ const jsonLd = {
   .hw-sort button.active { background: var(--orange); color: #fff; }
   .hw-chip:focus-visible, .hw-sort button:focus-visible,
   .mk-panel-kategori button:focus-visible, .mk-panduan-card:focus-visible,
-  .hw-thumb:focus-visible, .hw-modal-close:focus-visible, .hw-nav:focus-visible,
-  .hw-thumb-btn:focus-visible {
+  .hw-thumb:focus-visible, .hw-nama-link:focus-visible {
     outline: 3px solid var(--orange); outline-offset: 2px;
   }
   html[data-theme="dark"] .hw-chip:focus-visible,
@@ -429,9 +399,7 @@ const jsonLd = {
   html[data-theme="dark"] .mk-panel-kategori button:focus-visible,
   html[data-theme="dark"] .mk-panduan-card:focus-visible,
   html[data-theme="dark"] .hw-thumb:focus-visible,
-  html[data-theme="dark"] .hw-modal-close:focus-visible,
-  html[data-theme="dark"] .hw-nav:focus-visible,
-  html[data-theme="dark"] .hw-thumb-btn:focus-visible {
+  html[data-theme="dark"] .hw-nama-link:focus-visible {
     outline-color: #fdba74;
   }
   .hw-count { color: var(--text-2); font-size: 13px; font-weight: 600; margin: 12px 2px 0; }
@@ -460,6 +428,8 @@ const jsonLd = {
   .hw-cat { color: var(--orange); font-size: 11.5px; font-weight: 800; letter-spacing: 0.04em; text-transform: uppercase; line-height: 1.4; }
   html[data-theme="dark"] .hw-cat { color: #fdba74; }
   .hw-body h3 { font-size: 17.5px; color: var(--heading); line-height: 1.3; margin: 4px 0 2px; }
+  .hw-nama-link { color: inherit; text-decoration: none; }
+  .hw-nama-link:hover { color: var(--orange); }
   .hw-price { font-family: var(--font-display); font-size: 21px; font-weight: 700; color: var(--orange); margin: 0 0 7px; }
   html[data-theme="dark"] .hw-price { color: var(--glow); }
   .hw-desc {
@@ -498,150 +468,21 @@ const jsonLd = {
   .dense-head h2 .hl { color: var(--orange); }
   html[data-theme="dark"] .dense-kicker { color: #fdba74; }
 
-  /* ---- Modal detail (ikut tema) ----
-     Tinggi panel presisi: foto kiri mengisi penuh baris utama,
-     thumbnail + tombol aksi sejajar satu baris di bawahnya
-     (tanpa ruang kosong), info kanan scroll sendiri. */
-  .hw-modal { position: fixed; inset: 0; z-index: 100; display: flex; align-items: center; justify-content: center; padding: 18px; }
-  .hw-modal[hidden] { display: none; }
-  .hw-modal-backdrop { position: absolute; inset: 0; background: rgba(20, 10, 4, .72); backdrop-filter: blur(6px); }
-  .hw-modal-panel {
-    position: relative; z-index: 1; width: min(1020px, 100%);
-    height: min(92dvh, 700px); overflow: hidden;
-    background: var(--card); color: var(--text); border: 1px solid var(--line-2); border-radius: 20px;
-    display: grid; grid-template-columns: 3fr 2fr;
-    grid-template-rows: minmax(0, 1fr) auto;
-    box-shadow: 0 30px 70px rgba(0, 0, 0, .4);
-  }
-  .hw-modal-close {
-    position: absolute; top: 12px; right: 12px; z-index: 4;
-    width: 38px; height: 38px; border-radius: 999px;
-    background: var(--card); border: 1px solid var(--line-2);
-    color: var(--text); font-size: 20px; cursor: pointer; line-height: 1;
-    box-shadow: 0 6px 16px rgba(0, 0, 0, .18);
-  }
-  .hw-modal-close:hover { background: var(--orange); border-color: var(--orange); color: #fff; }
-  .hw-modal-gallery {
-    display: flex; flex-direction: column; gap: 12px;
-    padding: 20px; min-width: 0; min-height: 0;
-    border-right: 1px solid var(--line); background: var(--dark);
-  }
-  html[data-theme="dark"] .hw-modal-gallery { background: #171310; }
-  .hw-stage {
-    position: relative; flex: 1 1 auto; min-height: 0;
-    border-radius: 14px; overflow: hidden; background: var(--dark);
-  }
-  .hw-stage-img {
-    position: absolute; inset: 0; width: 100%; height: 100%;
-    object-fit: cover; display: block;
-  }
-  /* Nama produk overlay pojok kiri atas foto, harga overlay
-     pojok kiri bawah foto: teks di atas gradasi gelap halus dari
-     tepi masing-masing, terbaca di foto terang maupun gelap,
-     kedua tema sama. Nama panjang membungkus. */
-  .hw-stage-name {
-    position: absolute; left: 0; right: 0; top: 0; z-index: 1;
-    margin: 0; padding: 14px 18px 46px; pointer-events: none;
-    font-size: clamp(20px, 2.4vw, 26px); line-height: 1.2;
-    color: #fff; overflow-wrap: break-word;
-    background: linear-gradient(to bottom, rgba(18, 8, 2, .8), rgba(18, 8, 2, .38) 55%, transparent);
-    text-shadow: 0 1px 10px rgba(0, 0, 0, .45);
-  }
-  .hw-stage-price {
-    position: absolute; left: 0; right: 0; bottom: 0; z-index: 1;
-    margin: 0; padding: 46px 18px 14px; pointer-events: none;
-    font-family: var(--font-display); font-size: clamp(22px, 2.6vw, 28px);
-    font-weight: 800; line-height: 1.2; color: #ffc38f;
-    background: linear-gradient(to top, rgba(10, 4, 1, .94), rgba(10, 4, 1, .62) 52%, transparent);
-    text-shadow: 0 2px 14px rgba(0, 0, 0, .7), 0 1px 3px rgba(0, 0, 0, .8);
-  }
-  .hw-stage-price small { font-size: 12.5px; color: #fff3e4; font-weight: 700; }
-  .hw-nav {
-    position: absolute; top: 50%; transform: translateY(-50%); z-index: 2;
-    width: 38px; height: 38px; border-radius: 999px; border: none; cursor: pointer;
-    background: rgba(20, 10, 4, .6); color: #fff; font-size: 20px; line-height: 1;
-  }
-  .hw-nav[hidden] { display: none; }
-  .hw-nav:hover { background: var(--orange); }
-  .hw-nav-prev { left: 12px; }
-  .hw-nav-next { right: 12px; }
-  /* Thumbnail satu baris sejajar tombol aksi di baris bawah panel:
-     ukuran tetap proporsional (tidak ditarik melebar mengisi
-     ruang, jadi tidak gepeng), tepi kiri sejajar foto utama;
-     kelebihan foto geser menyamping. */
-  .hw-thumbs {
-    flex: 1 1 auto; min-width: 0; display: flex; gap: 10px; margin: 0;
-    flex-wrap: nowrap; overflow-x: auto; overflow-y: hidden;
-    padding-bottom: 2px; scrollbar-width: thin;
-    scrollbar-color: var(--line-2) transparent;
-  }
-  .hw-thumbs[hidden] { display: none; }
-  .hw-thumb-btn {
-    flex: 0 0 auto; width: 88px; height: 64px;
-    border: 2px solid transparent; border-radius: 10px;
-    overflow: hidden; padding: 0; cursor: pointer; background: var(--dark);
-  }
-  .hw-thumb-btn.active { border-color: var(--orange); }
-  .hw-thumb-btn img { width: 100%; height: 100%; object-fit: cover; display: block; }
-  .hw-modal-info {
-    padding: 24px; min-width: 0; min-height: 0;
-    overflow-y: auto; overscroll-behavior: contain;
-    scrollbar-gutter: stable; scrollbar-width: thin;
-    scrollbar-color: var(--line-2) transparent;
-  }
-  .hw-modal-info::-webkit-scrollbar { width: 8px; }
-  .hw-modal-info::-webkit-scrollbar-track { background: transparent; }
-  .hw-modal-info::-webkit-scrollbar-thumb {
-    background: var(--line-2); border-radius: 999px;
-    border: 2px solid var(--card);
-  }
-  .hw-modal-info::-webkit-scrollbar-thumb:hover { background: var(--orange); }
-  .hw-modal-badges { display: flex; align-items: center; gap: 9px; flex-wrap: wrap; padding-right: 44px; }
-  .hw-modal-tag {
-    background: #c2410c; color: #fff; font-size: 11.5px; font-weight: 800;
-    letter-spacing: 0.04em; text-transform: uppercase; padding: 4px 10px; border-radius: 999px; line-height: 1.4;
-  }
-  .hw-modal-tag[hidden] { display: none; }
-  /* Baris bawah modal satu band selebar panel: thumbnail kecil
-     kiri + tombol aksi kanan sejajar thumbnail, latar meneruskan
-     kolom galeri (60%) dan info (40%) di atasnya — tidak ada
-     band footer kosong terpisah. */
-  .hw-modal-bottom {
-    grid-column: 1 / -1; display: flex; align-items: center; gap: 16px;
-    padding: 12px 20px;
-    border-top: 1px solid var(--line);
-    background: linear-gradient(to right, var(--dark) 0 60%, var(--card) 60% 100%);
-  }
-  html[data-theme="dark"] .hw-modal-bottom {
-    background: linear-gradient(to right, #171310 0 60%, var(--card) 60% 100%);
-  }
-  .hw-modal-actions {
-    flex: 0 0 auto; display: flex; gap: 10px; align-items: center;
-    justify-content: flex-end; min-width: 0; margin-left: auto;
-  }
-  .hw-modal-actions .btn {
-    flex: 0 1 auto; min-width: 0; height: 46px; min-height: 46px;
-    padding: 0 24px; border-radius: 999px; font-size: 14px;
-    white-space: nowrap; text-align: center; line-height: 1.3;
-  }
-  .hw-modal-actions .btn-outline { border-width: 1.5px; }
-  .hw-modal-block { border-top: 1px solid var(--line); padding-top: 15px; margin-top: 15px; }
-  /* Blok pertama info kanan rapat di bawah badge (judul/harga
-     sudah pindah ke kiri, jadi tidak perlu jarak dobel). */
-  .hw-modal-badges + .hw-modal-block { border-top: none; padding-top: 12px; margin-top: 0; }
-  .hw-modal-block h4, .hw-modal-phys h4 {
-    font-size: 11.5px; letter-spacing: 0.04em; text-transform: uppercase;
-    color: var(--orange); margin: 0 0 8px;
-  }
-  html[data-theme="dark"] .hw-modal-block h4,
-  html[data-theme="dark"] .hw-modal-phys h4 { color: #fdba74; }
-  .hw-modal-block p { color: var(--text-2); font-size: 13.5px; line-height: 1.55; margin: 0; }
-  .hw-modal-block ul { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 6px; }
-  .hw-modal-block li { position: relative; padding-left: 16px; color: var(--text-2); font-size: 13.5px; line-height: 1.5; }
-  .hw-modal-block li::before { content: '▪'; position: absolute; left: 0; color: var(--orange); }
-  .hw-modal-phys { display: grid; grid-template-columns: 1fr 1fr; gap: 11px; border-top: 1px solid var(--line); padding-top: 15px; margin-top: 15px; }
-  .hw-modal-phys > div { background: var(--surface-soft); border: 1px solid var(--line); border-radius: 12px; padding: 13px 14px; }
-  .hw-modal-phys p { margin: 0; font-weight: 700; color: var(--heading); font-size: 14px; }
+  /* ---- Toko: keranjang, cara beli, stok/garansi ---- */
+  .hw-keranjang-btn { display: inline-flex; align-items: center; gap: 8px; height: 38px; padding: 0 16px; border-radius: 999px; background: var(--orange); color: #fff; font-size: 13px; font-weight: 800; text-decoration: none; box-shadow: var(--shadow-neon); }
+  .hw-keranjang-btn b { background: rgba(255,255,255,.25); border-radius: 999px; padding: 1px 8px; font-size: 12px; }
+  .hw-keranjang-btn b[hidden] { display: none; }
+  .toko-cara { display: flex; flex-wrap: wrap; gap: 8px 22px; list-style: none; margin: 14px 2px 0; padding: 0; }
+  .toko-cara li { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 700; color: var(--text-2); }
+  .toko-cara b { width: 22px; height: 22px; border-radius: 999px; background: var(--surface-soft); color: var(--orange); display: inline-flex; align-items: center; justify-content: center; font-size: 12px; }
+  html[data-theme="dark"] .toko-cara b { color: #fdba74; }
+  .toko-belum-aktif { margin: 8px 2px 0; font-size: 12.5px; font-weight: 600; color: var(--text-2); }
+  .hw-mulai { font-size: 12px; font-weight: 700; color: var(--text-2); margin-right: 6px; font-family: var(--font-body); }
+  .hw-toko-meta { display: flex; flex-wrap: wrap; gap: 6px 12px; font-size: 12px; font-weight: 700; color: var(--text-2); margin: 0 0 2px; }
+  .hw-stok::before { content: ''; display: inline-block; width: 8px; height: 8px; border-radius: 999px; margin-right: 6px; background: #d97706; }
+  .hw-stok-tersedia::before { background: #16a34a; }
+  .hw-stok-habis::before, .hw-stok-tidak-tayang::before { background: #b91c1c; }
+  .hw-actions .btn[disabled] { opacity: .45; cursor: not-allowed; box-shadow: none; }
 
   /* ---- Responsive ---- */
   @media (max-width: 1020px) {
@@ -651,23 +492,6 @@ const jsonLd = {
   }
   @media (max-width: 900px) {
     .mk-hero-grid { grid-template-columns: 1fr; }
-    /* HP/tablet: foto tetap di atas (tinggi presisi), info scroll
-       di bawahnya — tidak ada ruang kosong dan foto tidak ikut
-       tergulir hilang. */
-    .hw-modal-panel {
-      grid-template-columns: 1fr;
-      grid-template-rows: auto minmax(0, 1fr) auto;
-    }
-    .hw-modal-gallery { border-right: none; border-bottom: 1px solid var(--line); padding: 14px; gap: 10px; }
-    .hw-stage { flex: 0 0 auto; height: clamp(180px, 30dvh, 300px); }
-    .hw-thumb-btn { width: 80px; height: 58px; }
-    /* HP: nama kiri atas + harga kiri bawah tetap overlay foto;
-       thumbnail + tombol satu baris bawah. */
-    .hw-stage-name { font-size: 20px; padding: 12px 14px 38px; }
-    .hw-stage-price { font-size: 22px; padding: 38px 14px 12px; }
-    .hw-modal-bottom { padding: 12px 14px; gap: 12px; }
-    .hw-modal-actions .btn { height: 46px; min-height: 46px; padding: 0 16px; }
-    .hw-modal-info { padding: 18px; }
   }
   @media (max-width: 640px) {
     .hw-grid, .mk-bukti-grid { grid-template-columns: 1fr; }
@@ -676,14 +500,6 @@ const jsonLd = {
     .hw-search { flex: 1; }
     .hw-search input { width: 100%; min-width: 0; }
     .hw-chip { padding: 8px 12px; }
-    .hw-modal { padding: 0; align-items: stretch; }
-    .hw-modal-panel { border-radius: 0; height: 100dvh; }
-    /* HP sempit: thumbnail satu baris penuh, tombol sejajar penuh
-       di bawahnya — tetap tanpa ruang kosong. */
-    .hw-modal-bottom { flex-direction: column; align-items: stretch; background: var(--dark); }
-    html[data-theme="dark"] .hw-modal-bottom { background: #171310; }
-    .hw-modal-actions { margin-left: 0; }
-    .hw-modal-actions .btn { flex: 1 1 0; padding: 0 10px; font-size: 13px; }
   }
   @media (prefers-reduced-motion: reduce) {
     .hw-card, .mk-panduan-card, .hw-chip { transition: none; }

@@ -103,7 +103,7 @@ export const visiMisiCadangan: VisiMisi = {
     {
       icon: 'zap',
       title: 'Sat Set Wat Wet',
-      desc: 'Bisnis itu balapan. Gue kerja cepat — chat dibalas kilat, pengiriman disikat, support sat-set.',
+      desc: 'Bisnis itu balapan. Gue kerja cepat — chat dibalas pada jam kerja, pengiriman disikat, support jelas jalurnya.',
     },
     {
       icon: 'globe',

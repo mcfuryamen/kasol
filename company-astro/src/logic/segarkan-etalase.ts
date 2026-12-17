@@ -17,7 +17,7 @@ export function segarkanEtalase() {
       card.hidden = !a;
       if (!a) return;
 
-      pasangTeksEn(card.querySelector('h3'), a.name, a.en?.name);
+      pasangTeksEn(card.querySelector('[data-etalase-name]'), a.name, a.en?.name);
       pasangTeksEn(
         card.querySelector('[data-etalase-badge]'),
         badgeProduk(a),

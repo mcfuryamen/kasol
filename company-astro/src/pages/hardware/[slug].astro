@@ -1,0 +1,528 @@
+---
+/**
+ * /hardware/[slug] — detail produk toko hardware (ISR 30 detik).
+ * Katalog + stok dibaca segar (site_content.hardware +
+ * hardware_stock); varian/garansiBulan/beratGram/tayangToko dari
+ * skema Control. Checkout online belum aktif (hardware_orders
+ * belum ada): tombol beli mati jujur, jalur beli hanya toko online.
+ */
+import Base from '../../layouts/Base.astro';
+import { hwCategoryLabel, formatRupiah } from '../../data/portfolio';
+import { ambilProdukTokoSegar, checkoutAktifServer } from '../../data/toko-hardware-live';
+const CHECKOUT_ONLINE_AKTIF = checkoutAktifServer();
+import {
+  hargaTampil, hargaVarian, stokVarian, labelGaransi, LABEL_STOK,
+  bisaMasukKeranjang, pathHardware, PATH_KERANJANG,
+  daftarKompatibelApp, pathDownloadTerkait, catatanGaransiPerUnit,
+} from '../../data/toko-hardware';
+
+export const prerender = false;
+Astro.response.headers.set('Cache-Control', 'public, s-maxage=30, stale-while-revalidate=300');
+
+const slug = Astro.params.slug || '';
+const semua = await ambilProdukTokoSegar();
+const p = semua.find((x) => x.slug === slug);
+if (!p) Astro.response.status = 404;
+const terkait = p ? semua.filter((x) => x.id !== p.id && x.category === p.category).slice(0, 4) : [];
+// Varian awal: yang pertama masih bisa dibeli; semua habis -> pertama
+// (tombol beli mati jujur berlabel Stok habis).
+const varianAwal = p ? (p.varian.find((v) => bisaMasukKeranjang(p, v)) ?? p.varian[0] ?? null) : null;
+const habisAwal = p ? !bisaMasukKeranjang(p, varianAwal) : false;
+const labelBeliAwal = !p?.tayangToko
+  ? { kunci: 'toko.status.tidak-tayang', teks: 'Belum dijual online' }
+  : habisAwal
+    ? { kunci: 'toko.stokHabis', teks: 'Stok habis' }
+    : { kunci: 'toko.beliSekarang', teks: 'Beli sekarang' };
+const kompatibel = p ? daftarKompatibelApp(p) : [];
+const hargaAwal = p ? hargaVarian(p, varianAwal) : 0;
+const stokAwal = p ? stokVarian(p, varianAwal) : null;
+const galeri = p ? (p.gallery?.length ? p.gallery : [p.image]).filter(Boolean) : [];
+
+const jsonLd = p && {
+  '@context': 'https://schema.org',
+  '@type': 'Product',
+  name: p.name,
+  description: p.desc,
+  image: galeri,
+  sku: `MKS-SKU-${p.id}`,
+  brand: { '@type': 'Brand', name: 'PT Mesin Kasir Solo' },
+  offers: {
+    '@type': 'Offer',
+    price: hargaTampil(p).harga,
+    priceCurrency: 'IDR',
+    itemCondition: 'https://schema.org/NewCondition',
+    ...(p.statusStok === 'tersedia'
+      ? { availability: 'https://schema.org/InStock' }
+      : p.statusStok === 'habis'
+        ? { availability: 'https://schema.org/OutOfStock' }
+        : {}),
+  },
+};
+---
+<Base
+  title={p ? `${p.name} — ${formatRupiah(hargaTampil(p).harga)} | Mesin Kasir Solo` : 'Produk tidak ditemukan | Mesin Kasir Solo'}
+  description={p?.desc || 'Produk hardware tidak ditemukan di katalog Mesin Kasir Solo.'}
+  titleEn={p ? `${p.en?.name || p.name} — POS Hardware | Mesin Kasir Solo` : 'Product not found | Mesin Kasir Solo'}
+  descriptionEn={p?.en?.desc || p?.desc || 'Hardware product not found.'}
+>
+  {!p ? (
+    <section class="toko-detail">
+      <div class="container toko-kosong">
+        <h1 data-i18n="toko.tidakAda">Produk tidak ditemukan</h1>
+        <p data-i18n="toko.tidakAdaSub">Mesin ini tidak ada di katalog atau sudah tidak dijual. Lihat mesin lainnya.</p>
+        <a class="btn btn-primary" href="/hardware" data-i18n="toko.lihatKatalog">Lihat katalog</a>
+      </div>
+    </section>
+  ) : (
+    <section class="toko-detail">
+      <div class="container">
+        <nav class="toko-crumbs" aria-label="Breadcrumb">
+          <a href="/" data-i18n="hw.crumbHome">Beranda</a><span>/</span>
+          <a href="/hardware" data-i18n="hw.crumbSemua">Semua Mesin Kasir</a><span>/</span>
+          <em aria-current="page" data-art-en={p.en?.name || undefined}>{p.name}</em>
+        </nav>
+        <div class="toko-grid">
+          <div class="toko-galeri">
+            <div class="toko-stage">
+              <img id="tokoStageImg" src={galeri[0]} alt={p.name} data-art-en-alt={p.en?.name || undefined} width="900" height="675" />
+              {p.tag && <span class="toko-tag" data-art-en={p.en?.tag || undefined}>{p.tag}</span>}
+            </div>
+            {galeri.length > 1 && (
+              <div class="toko-thumbs">
+                {galeri.map((g, i) => (
+                  <button type="button" class={`toko-thumb${i === 0 ? ' active' : ''}`} data-toko-thumb data-src={g} aria-label={`Foto ${i + 1}`}>
+                    <img src={g} alt="" loading="lazy" width="120" height="90" />
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+
+          <div class="toko-info">
+            <div class="toko-kepala">
+              <span class="toko-cat" data-i18n={`hw.filter.${p.category}`}>{hwCategoryLabel[p.category]}</span>
+              {p.tag && <span class="toko-tag-kecil" data-art-en={p.en?.tag || undefined}>{p.tag}</span>}
+            </div>
+            <h1 data-art-en={p.en?.name || undefined}>{p.name}</h1>
+            <p class="toko-desc" data-art-en={p.en?.desc || undefined}>{p.desc}</p>
+            {p.specs.length > 0 && (
+              <ul class="toko-highlight">
+                {p.specs.slice(0, 4).map((s, i) => <li data-art-en={p.en?.specs?.[i] || undefined}>{s}</li>)}
+              </ul>
+            )}
+            <div class="toko-panel-harga">
+              <p class="toko-label" data-i18n="toko.harga">Harga</p>
+              <p class="toko-harga" id="tokoHarga">{formatRupiah(hargaAwal)}</p>
+              <dl class="toko-meta-grid">
+                <div>
+                  <dt data-i18n="toko.stok">Stok</dt>
+                  <dd><span class={`toko-stok toko-stok-${p.statusStok}`} id="tokoStok" data-i18n={`toko.status.${p.statusStok}`}>{LABEL_STOK[p.statusStok].id}</span></dd>
+                </div>
+                <div>
+                  <dt data-i18n="toko.garansi">Garansi</dt>
+                  <dd data-art-en={labelGaransi(p).en}>{labelGaransi(p).id}</dd>
+                </div>
+                <div>
+                  <dt data-i18n="toko.beratKirim">Berat kirim</dt>
+                  <dd>{p.beratGram ? `${(p.beratGram / 1000).toLocaleString('id-ID')} kg` : p.weight}</dd>
+                </div>
+              </dl>
+            </div>
+
+            {p.varian.length > 0 && (
+              <div class="toko-varian">
+                <p class="toko-label" data-i18n="toko.varian">Varian</p>
+                <div class="toko-varian-row" role="radiogroup" aria-label="Varian">
+                  {p.varian.map((v) => {
+                    const stokV = stokVarian(p, v);
+                    const habisV = !bisaMasukKeranjang(p, v);
+                    return (
+                    <button type="button" role="radio" aria-checked={v === varianAwal ? 'true' : 'false'}
+                      class={`toko-varian-btn${v === varianAwal ? ' active' : ''}${habisV ? ' habis' : ''}`} data-toko-varian
+                      data-varian-id={v.id} data-varian-label={v.label}
+                      data-harga={hargaVarian(p, v)}
+                      data-stok={stokV ?? ''} data-habis={habisV ? '1' : ''}>
+                      <b>{v.label}</b>
+                      <small>{formatRupiah(hargaVarian(p, v))}{habisV
+                        ? <> · <span data-i18n="toko.stokHabis">Stok habis</span></>
+                        : stokV != null ? ` · ${stokV}` : ''}</small>
+                    </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
+            <div class="toko-beli">
+              <div class="toko-qty">
+                <span class="toko-label" data-i18n="toko.jumlah">Jumlah</span>
+                <div class="toko-stepper">
+                  <button type="button" data-qty-kurang aria-label="Kurangi">−</button>
+                  <span id="tokoQty" data-qty="1" aria-live="polite">1</span>
+                  <button type="button" data-qty-tambah aria-label="Tambah">+</button>
+                </div>
+              </div>
+              <button type="button" class="btn btn-outline toko-btn" data-keranjang-tambah id="tokoTambah"
+                data-id={p.id} data-slug={p.slug} data-nama={p.name}
+                data-varian-id={varianAwal?.id || ''} data-varian-label={varianAwal?.label || ''}
+                data-harga={hargaAwal} data-gambar={p.image}
+                data-stok-maks={stokAwal ?? ''} data-qty-sumber="tokoQty"
+                disabled={!bisaMasukKeranjang(p, varianAwal)}>
+                <span data-keranjang-label data-i18n="toko.tambah">+ Keranjang</span>
+              </button>
+              <button type="button" class="btn btn-primary toko-btn" id="tokoBeli" data-checkout-aktif={CHECKOUT_ONLINE_AKTIF ? '1' : ''}
+                disabled={!CHECKOUT_ONLINE_AKTIF || habisAwal}>
+                <span id="tokoBeliLabel" data-i18n={labelBeliAwal.kunci}>{labelBeliAwal.teks}</span>
+              </button>
+            </div>
+            {!CHECKOUT_ONLINE_AKTIF && (
+              <p class="toko-belum" data-i18n="toko.checkoutBelumAktif">Checkout online belum aktif. Keranjangmu tetap tersimpan — pembayaran dibuka menyusul.</p>
+            )}
+            <div class="toko-aksi2">
+              <a class="btn btn-outline toko-btn" href={PATH_KERANJANG}>
+                <span data-i18n="toko.keranjang">Keranjang</span> <b data-keranjang-count hidden>0</b>
+              </a>
+            </div>
+            <ul class="toko-percaya">
+              <li><svg xmlns="http://www.w3.org/2000/svg" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 18V6a2 2 0 0 0-2-2H4a2 2 0 0 0-2 2v11a1 1 0 0 0 1 1h2"/><path d="M15 18h-5"/><path d="M15 8h4l3 5v4a1 1 0 0 1-1 1h-2"/><circle cx="7" cy="18" r="2"/><circle cx="17" cy="18" r="2"/></svg><span data-i18n="toko.percayaKirim">Kirim se-Indonesia, resi tercatat</span></li>
+              <li><svg xmlns="http://www.w3.org/2000/svg" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="m9 12 2 2 4-4"/></svg><span data-i18n="toko.percayaGaransi">Garansi per unit, nomor seri dicatat</span></li>
+              <li><svg xmlns="http://www.w3.org/2000/svg" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg><span data-i18n="toko.percayaUnduh">Driver &amp; manual di Download Center</span></li>
+            </ul>
+            <div class="toko-akun">
+              <div>
+                <b data-i18n="toko.akunJudul">Pakai Akun Kasol, pesananmu tercatat rapi</b>
+                <p data-i18n="toko.akunSub">Satu akun WhatsApp + PIN untuk semua aplikasi Kasol. Riwayat pesanan dan garansi per unit tercatat di akunmu — checkout nanti lebih cepat, tanpa isi data berulang.</p>
+                <small data-i18n="toko.akunWajib">Checkout wajib masuk Akun Kasol dulu.</small>
+              </div>
+              <a class="btn btn-primary toko-akun-btn" href="https://mitra.kasirsolo.com/akun" target="_blank" rel="noopener" data-i18n="toko.akunTombol">Masuk Akun Kasol</a>
+            </div>
+
+            <div class="toko-blok toko-relevansi">
+              <h2 data-i18n="toko.relevansi">Kompatibilitas &amp; unduhan</h2>
+              <p class="toko-label" data-i18n="toko.kompatibel">Kompatibel aplikasi</p>
+              {kompatibel.length ? (
+                <div class="toko-chip-row">
+                  {kompatibel.map((app) => <span class="toko-chip-app">{app}</span>)}
+                </div>
+              ) : (
+                <p data-i18n="toko.kompatibelBelum">Kompatibilitas aplikasi belum dicatat — tanyakan dulu sebelum beli bila sudah memakai aplikasi tertentu.</p>
+              )}
+              <div class="toko-unduh-row">
+                {p.driverDownloadId ? (
+                  <a class="toko-unduh" href={pathDownloadTerkait('driver', p.driverDownloadId)}>
+                    <span data-i18n="toko.driverTerkait">Driver terkait</span>
+                    <small data-i18n="toko.lihatDownload">Buka di Download Center</small>
+                  </a>
+                ) : (
+                  <span class="toko-unduh mati" aria-disabled="true">
+                    <span data-i18n="toko.driverTerkait">Driver terkait</span>
+                    <small data-i18n="toko.downloadBelum">Belum ditautkan</small>
+                  </span>
+                )}
+                {p.manualDownloadId ? (
+                  <a class="toko-unduh" href={pathDownloadTerkait('manual', p.manualDownloadId)}>
+                    <span data-i18n="toko.manualTerkait">Manual terkait</span>
+                    <small data-i18n="toko.lihatDownload">Buka di Download Center</small>
+                  </a>
+                ) : (
+                  <span class="toko-unduh mati" aria-disabled="true">
+                    <span data-i18n="toko.manualTerkait">Manual terkait</span>
+                    <small data-i18n="toko.downloadBelum">Belum ditautkan</small>
+                  </span>
+                )}
+              </div>
+              <p class="toko-label toko-garansi-label" data-i18n="toko.garansiUnit">Garansi per unit</p>
+              <p data-art-en={catatanGaransiPerUnit(p).en}>{catatanGaransiPerUnit(p).id}</p>
+            </div>
+
+            <div class="toko-blok">
+              <h2 data-i18n="hw.worth">Kenapa cocok?</h2>
+              <p data-art-en={p.en?.review || undefined}>{p.review}</p>
+            </div>
+            <div class="toko-dua-kolom">
+              <div class="toko-blok toko-kartu-blok">
+                <h2 data-i18n="hw.specs">Spesifikasi teknis</h2>
+                <ul>{p.specs.map((s, i) => <li data-art-en={p.en?.specs?.[i] || undefined}>{s}</li>)}</ul>
+                <div class="toko-fisik">
+                  <div><h3 data-i18n="hw.weight">Berat</h3><p>{p.beratGram ? `${(p.beratGram / 1000).toLocaleString('id-ID')} kg` : p.weight}</p></div>
+                  <div><h3 data-i18n="hw.dim">Dimensi</h3><p>{p.dimensions}</p></div>
+                </div>
+              </div>
+              <div class="toko-blok toko-kartu-blok">
+                <h2 data-i18n="hw.inbox">Isi paket</h2>
+                <ul>{p.inBox.map((s, i) => <li data-art-en={p.en?.inBox?.[i] || undefined}>{s}</li>)}</ul>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        {terkait.length > 0 && (
+          <div class="toko-terkait">
+            <h2 data-i18n="toko.terkait">Mesin terkait</h2>
+            <div class="toko-terkait-grid">
+              {terkait.map((x) => (
+                <a class="toko-terkait-card" href={pathHardware(x)} aria-label={`Detail ${x.name}`} data-art-en-aria={`Details for ${x.en?.name || x.name}`}>
+                  <img src={x.image} alt={x.name} loading="lazy" width="400" height="300" />
+                  <span class="toko-terkait-isi">
+                    <small class="toko-terkait-cat" data-i18n={`hw.filter.${x.category}`}>{hwCategoryLabel[x.category]}</small>
+                    <b data-art-en={x.en?.name || undefined}>{x.name}</b>
+                    <span class="toko-terkait-bawah">
+                      <span class="toko-terkait-harga">{formatRupiah(hargaTampil(x).harga)}</span>
+                      <small class={`toko-stok toko-stok-${x.statusStok}`} data-i18n={`toko.status.${x.statusStok}`}>{LABEL_STOK[x.statusStok].id}</small>
+                      <small class="toko-terkait-garansi" data-art-en={labelGaransi(x).en}>{labelGaransi(x).id}</small>
+                    </span>
+                  </span>
+                </a>
+              ))}
+            </div>
+          </div>
+        )}
+      </div>
+      <div class="toko-sticky-bar">
+        <div class="toko-sticky-harga">
+          <small data-i18n="toko.harga">Harga</small>
+          <b id="tokoHargaSticky">{formatRupiah(hargaAwal)}</b>
+        </div>
+        <button type="button" class="btn btn-outline toko-sticky-btn" data-keranjang-tambah
+          data-id={p.id} data-slug={p.slug} data-nama={p.name}
+          data-varian-id={varianAwal?.id || ''} data-varian-label={varianAwal?.label || ''}
+          data-harga={hargaAwal} data-gambar={p.image}
+          data-stok-maks={stokAwal ?? ''} data-qty-sumber="tokoQty"
+          disabled={!bisaMasukKeranjang(p, varianAwal)}>
+          <span data-keranjang-label data-i18n="toko.tambah">+ Keranjang</span>
+        </button>
+        <button type="button" class="btn btn-primary toko-sticky-btn" id="tokoBeliSticky" disabled={!CHECKOUT_ONLINE_AKTIF || habisAwal}>
+          <span id="tokoBeliStickyLabel" data-i18n={labelBeliAwal.kunci}>{labelBeliAwal.teks}</span>
+        </button>
+      </div>
+    </section>
+  )}
+  {jsonLd && <script type="application/ld+json" set:html={JSON.stringify(jsonLd)} />}
+  <script>
+    import { pasangTombolKeranjang, tambahKeranjang } from '../../logic/keranjang';
+    pasangTombolKeranjang();
+    // Beli sekarang (hanya hidup bila checkout aktif server):
+    // masukkan varian terpilih ke keranjang lalu ke checkout.
+    const beliSekarang = () => {
+      const tb = document.getElementById('tokoTambah') as HTMLButtonElement | null;
+      if (!tb || tb.disabled) return;
+      const d = tb.dataset;
+      tambahKeranjang({
+        hardwareId: Number(d.id), slug: d.slug || '', nama: d.nama || '',
+        varianId: d.varianId || null, varianLabel: d.varianLabel || null,
+        harga: Number(d.harga || 0), gambar: d.gambar || '',
+        stokMaks: d.stokMaks ? Number(d.stokMaks) : null,
+      }, Math.max(1, Number(document.getElementById('tokoQty')?.dataset.qty || 1)));
+      window.location.href = '/hardware/keranjang';
+    };
+    document.getElementById('tokoBeli')?.addEventListener('click', beliSekarang);
+    document.getElementById('tokoBeliSticky')?.addEventListener('click', beliSekarang);
+    const format = (n: number) => 'Rp ' + new Intl.NumberFormat('id-ID').format(n);
+    const qtyEl = document.getElementById('tokoQty');
+    const tambahBtn = document.getElementById('tokoTambah') as HTMLButtonElement | null;
+    const setQty = (n: number) => {
+      const maks = tambahBtn?.dataset.stokMaks ? Number(tambahBtn.dataset.stokMaks) : null;
+      const qty = Math.max(1, maks != null ? Math.min(maks, n) : n);
+      if (qtyEl) { qtyEl.dataset.qty = String(qty); qtyEl.textContent = String(qty); }
+    };
+    document.querySelector('[data-qty-kurang]')?.addEventListener('click', () => setQty(Number(qtyEl?.dataset.qty || 1) - 1));
+    document.querySelector('[data-qty-tambah]')?.addEventListener('click', () => setQty(Number(qtyEl?.dataset.qty || 1) + 1));
+    document.querySelectorAll<HTMLButtonElement>('[data-toko-varian]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        document.querySelectorAll('[data-toko-varian]').forEach((b) => {
+          b.classList.remove('active'); b.setAttribute('aria-checked', 'false');
+        });
+        btn.classList.add('active'); btn.setAttribute('aria-checked', 'true');
+        const harga = document.getElementById('tokoHarga');
+        if (harga) harga.textContent = format(Number(btn.dataset.harga || 0));
+        const hargaSticky = document.getElementById('tokoHargaSticky');
+        if (hargaSticky) hargaSticky.textContent = format(Number(btn.dataset.harga || 0));
+        const habis = btn.dataset.habis === '1';
+        document.querySelectorAll<HTMLButtonElement>('[data-keranjang-tambah]').forEach((tb) => {
+          tb.dataset.varianId = btn.dataset.varianId || '';
+          tb.dataset.varianLabel = btn.dataset.varianLabel || '';
+          tb.dataset.harga = btn.dataset.harga || '';
+          tb.dataset.stokMaks = btn.dataset.stok || '';
+          tb.disabled = habis;
+        });
+        // Stok varian habis = tombol beli mati berlabel Stok habis.
+        const beliBtn = document.getElementById('tokoBeli') as HTMLButtonElement | null;
+        const beliLabel = document.getElementById('tokoBeliLabel');
+        if (beliBtn) beliBtn.disabled = habis || beliBtn.dataset.checkoutAktif !== '1';
+        const stickyBtn = document.getElementById('tokoBeliSticky') as HTMLButtonElement | null;
+        if (stickyBtn && beliBtn) stickyBtn.disabled = beliBtn.disabled;
+        if (beliLabel) {
+          const en = document.documentElement.lang === 'en';
+          beliLabel.dataset.i18n = habis ? 'toko.stokHabis' : 'toko.beliSekarang';
+          beliLabel.textContent = habis ? (en ? 'Out of stock' : 'Stok habis') : (en ? 'Buy now' : 'Beli sekarang');
+          const stickyLabel = document.getElementById('tokoBeliStickyLabel');
+          if (stickyLabel) {
+            stickyLabel.dataset.i18n = beliLabel.dataset.i18n;
+            stickyLabel.textContent = beliLabel.textContent;
+          }
+        }
+        const stokEl = document.getElementById('tokoStok');
+        if (stokEl && btn.dataset.stok !== '') {
+          const en = document.documentElement.lang === 'en';
+          const status = habis ? 'habis' : 'tersedia';
+          stokEl.className = `toko-stok toko-stok-${status}`;
+          stokEl.dataset.i18n = `toko.status.${status}`;
+          stokEl.textContent = habis ? (en ? 'Out of stock' : 'Stok habis') : (en ? 'In stock' : 'Stok tersedia');
+        }
+        setQty(Number(qtyEl?.dataset.qty || 1));
+      });
+    });
+    document.querySelectorAll<HTMLButtonElement>('[data-toko-thumb]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const stage = document.getElementById('tokoStageImg') as HTMLImageElement | null;
+        if (stage && btn.dataset.src) stage.src = btn.dataset.src;
+        document.querySelectorAll('[data-toko-thumb]').forEach((b) => b.classList.remove('active'));
+        btn.classList.add('active');
+      });
+    });
+  </script>
+</Base>
+
+<style>
+  .toko-detail { padding: calc(var(--header-h) + clamp(16px, 3vw, 32px)) 0 clamp(36px, 5vw, 64px); }
+  .toko-crumbs { display: flex; flex-wrap: wrap; gap: 7px; font-size: 13px; color: var(--text-2); margin-bottom: 18px; }
+  .toko-crumbs a { color: var(--text-2); font-weight: 700; text-decoration: none; }
+  .toko-crumbs em { font-style: normal; font-weight: 800; color: var(--orange); }
+  html[data-theme="dark"] .toko-crumbs em { color: #fdba74; }
+  .toko-grid { display: grid; grid-template-columns: minmax(0, 1.12fr) minmax(0, 1fr); gap: clamp(18px, 3.5vw, 44px); align-items: start; }
+  .toko-galeri { position: sticky; top: calc(var(--header-h) + 16px); }
+  .toko-stage { position: relative; border-radius: 24px; overflow: hidden; border: 1px solid var(--line); background: var(--dark); box-shadow: var(--shadow-card); }
+  .toko-stage img { width: 100%; height: auto; aspect-ratio: 4/3; object-fit: cover; display: block; }
+  .toko-tag { position: absolute; top: 14px; left: 14px; background: #c2410c; color: #fff; font-size: 11.5px; font-weight: 800; letter-spacing: .04em; text-transform: uppercase; padding: 5px 11px; border-radius: 999px; }
+  .toko-thumbs { display: flex; gap: 10px; margin-top: 12px; overflow-x: auto; padding-bottom: 2px; }
+  .toko-thumb { flex: 0 0 auto; width: 104px; height: 76px; border: 2px solid transparent; border-radius: 12px; overflow: hidden; padding: 0; cursor: pointer; background: var(--dark); }
+  .toko-thumb.active { border-color: var(--orange); }
+  .toko-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .toko-cat { color: var(--orange); font-size: 11.5px; font-weight: 800; letter-spacing: .04em; text-transform: uppercase; }
+  html[data-theme="dark"] .toko-cat { color: #fdba74; }
+  .toko-kepala { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
+  .toko-tag-kecil { background: #c2410c; color: #fff; font-size: 10.5px; font-weight: 800; letter-spacing: .04em; text-transform: uppercase; padding: 3px 9px; border-radius: 999px; }
+  .toko-info h1 { font-size: clamp(28px, 4vw, 42px); line-height: 1.12; color: var(--heading); margin: 6px 0 8px; }
+  .toko-highlight { display: flex; flex-wrap: wrap; gap: 8px; list-style: none; margin: 14px 0 0; padding: 0; }
+  .toko-highlight li { background: var(--card); border: 1px solid var(--line-2); border-radius: 999px; padding: 6px 13px; font-size: 12.5px; font-weight: 700; color: var(--heading); }
+  .toko-panel-harga { background: var(--surface-soft); border: 1px solid var(--line); border-radius: 20px; padding: 16px 18px; margin-top: 18px; }
+  .toko-harga { font-family: var(--font-display); font-size: clamp(28px, 3.6vw, 38px); font-weight: 800; color: var(--orange); margin: 0; line-height: 1.1; }
+  html[data-theme="dark"] .toko-harga { color: var(--glow); }
+  .toko-meta-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin: 14px 0 0; padding-top: 13px; border-top: 1px solid var(--line); }
+  .toko-meta-grid dt { font-size: 10.5px; font-weight: 800; letter-spacing: .04em; text-transform: uppercase; color: var(--text-2); margin-bottom: 4px; }
+  .toko-meta-grid dd { margin: 0; font-size: 13.5px; font-weight: 800; color: var(--heading); line-height: 1.4; }
+  .toko-percaya { display: flex; flex-direction: column; gap: 9px; list-style: none; margin: 18px 0 0; padding: 15px 17px; background: var(--card); border: 1px solid var(--line); border-radius: 18px; }
+  .toko-percaya li { display: flex; align-items: center; gap: 10px; font-size: 13.5px; font-weight: 700; color: var(--heading); }
+  .toko-percaya svg { color: var(--orange); flex: 0 0 auto; }
+  html[data-theme="dark"] .toko-percaya svg { color: #fdba74; }
+  .toko-akun { display: flex; align-items: center; gap: 16px; margin-top: 14px; padding: 16px 18px; border-radius: 18px; border: 1px solid var(--line); background: linear-gradient(135deg, var(--surface-soft), var(--card)); }
+  .toko-akun b { color: var(--heading); font-size: 15px; }
+  .toko-akun p { color: var(--text-2); font-size: 13.5px; line-height: 1.55; margin: 5px 0 4px; }
+  .toko-akun small { color: var(--text-2); font-size: 12px; font-weight: 700; }
+  .toko-akun-btn { flex: 0 0 auto; height: 44px; padding: 0 20px; border-radius: 999px; font-size: 13.5px; white-space: nowrap; }
+  @media (max-width: 640px) { .toko-akun { flex-direction: column; align-items: stretch; } .toko-akun-btn { width: 100%; } }
+  .toko-dua-kolom { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-top: 20px; align-items: start; }
+  .toko-dua-kolom .toko-blok { margin-top: 0; }
+  .toko-kartu-blok { background: var(--card); border: 1px solid var(--line); border-radius: 18px; padding: 16px 18px; box-shadow: var(--shadow-card); }
+  .toko-sticky-bar { display: none; }
+  .toko-stok::before { content: ''; display: inline-block; width: 8px; height: 8px; border-radius: 999px; margin-right: 7px; background: #d97706; }
+  .toko-stok-tersedia::before { background: #16a34a; }
+  .toko-stok-habis::before, .toko-stok-tidak-tayang::before { background: #b91c1c; }
+  .toko-desc { color: var(--text-2); font-size: 15px; line-height: 1.6; }
+  .toko-label { font-size: 11.5px; font-weight: 800; letter-spacing: .04em; text-transform: uppercase; color: var(--orange); margin: 0 0 8px; }
+  html[data-theme="dark"] .toko-label { color: #fdba74; }
+  .toko-varian { margin-top: 18px; }
+  .toko-varian-row { display: flex; flex-wrap: wrap; gap: 10px; }
+  .toko-varian-btn { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; background: var(--card); border: 1.5px solid var(--line-2); border-radius: 14px; padding: 10px 16px; cursor: pointer; font-family: var(--font-body); color: var(--text); }
+  .toko-varian-btn b { font-size: 14px; }
+  .toko-varian-btn small { color: var(--text-2); font-weight: 700; }
+  .toko-varian-btn.active { border-color: var(--orange); background: var(--surface-soft); }
+  .toko-varian-btn.habis { opacity: .55; }
+  .toko-varian-btn.habis small { color: #b91c1c; }
+  html[data-theme="dark"] .toko-varian-btn.habis small { color: #fca5a5; }
+  .toko-chip-row { display: flex; flex-wrap: wrap; gap: 8px; margin: 2px 0 14px; }
+  .toko-chip-app { background: var(--surface-soft); border: 1px solid var(--line-2); border-radius: 999px; padding: 6px 14px; font-size: 13px; font-weight: 800; color: var(--heading); }
+  .toko-unduh-row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .toko-unduh { display: flex; flex-direction: column; gap: 2px; background: var(--card); border: 1.5px solid var(--line-2); border-radius: 14px; padding: 12px 15px; text-decoration: none; color: var(--heading); font-weight: 800; font-size: 14px; transition: border-color .18s; }
+  a.toko-unduh:hover { border-color: var(--orange); }
+  .toko-unduh small { color: var(--orange); font-weight: 700; font-size: 12.5px; }
+  html[data-theme="dark"] .toko-unduh small { color: #fdba74; }
+  .toko-unduh.mati { opacity: .55; cursor: not-allowed; }
+  .toko-unduh.mati small { color: var(--text-2); }
+  .toko-garansi-label { margin-top: 16px; }
+  @media (max-width: 560px) { .toko-unduh-row { grid-template-columns: 1fr; } }
+  .toko-beli { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px; margin-top: 20px; }
+  .toko-stepper { display: inline-flex; align-items: center; gap: 4px; background: var(--card); border: 1.5px solid var(--line-2); border-radius: 999px; padding: 4px; }
+  .toko-stepper button { width: 36px; height: 36px; border-radius: 999px; border: none; background: var(--surface-soft); color: var(--heading); font-size: 18px; font-weight: 800; cursor: pointer; }
+  .toko-stepper button:hover { background: var(--orange); color: #fff; }
+  .toko-stepper span { min-width: 34px; text-align: center; font-weight: 800; color: var(--heading); }
+  .toko-btn { height: 46px; padding: 0 24px; border-radius: 999px; font-size: 14px; }
+  .toko-btn[disabled] { opacity: .45; cursor: not-allowed; box-shadow: none; }
+  .toko-belum { font-size: 12.5px; font-weight: 600; color: var(--text-2); margin: 10px 0 0; }
+  .toko-aksi2 { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 14px; }
+  .toko-aksi2 b { background: var(--surface-soft); color: var(--orange); border-radius: 999px; padding: 1px 8px; margin-left: 6px; }
+  .toko-aksi2 b[hidden] { display: none; }
+  .toko-blok { border-top: 1px solid var(--line); padding-top: 16px; margin-top: 20px; }
+  .toko-kartu-blok { border-top: 1px solid var(--line); }
+  .toko-blok h2 { font-size: 15px; color: var(--heading); margin: 0 0 8px; }
+  .toko-blok p, .toko-blok li { color: var(--text-2); font-size: 14px; line-height: 1.6; }
+  .toko-blok ul { margin: 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 6px; }
+  .toko-blok li { position: relative; padding-left: 16px; }
+  .toko-blok li::before { content: '▪'; position: absolute; left: 0; color: var(--orange); }
+  .toko-fisik { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 20px; }
+  .toko-fisik > div { background: var(--surface-soft); border: 1px solid var(--line); border-radius: 14px; padding: 13px 15px; }
+  .toko-fisik h3 { font-size: 11.5px; letter-spacing: .04em; text-transform: uppercase; color: var(--orange); margin: 0 0 5px; }
+  html[data-theme="dark"] .toko-fisik h3 { color: #fdba74; }
+  .toko-fisik p { margin: 0; font-weight: 700; color: var(--heading); }
+  .toko-terkait { margin-top: clamp(30px, 4vw, 48px); }
+  .toko-terkait h2 { color: var(--heading); font-size: clamp(20px, 2.6vw, 28px); margin: 0 0 16px; }
+  /* Mesin terkait: kartu landscape padat grid 3 kolom desktop,
+     foto kiri, isi kanan penuh (deskripsi + harga/stok/garansi),
+     seluruh kartu tautan langsung ke detail. */
+  .toko-terkait-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+  .toko-terkait-card { display: flex; align-items: stretch; height: 112px; background: var(--card); border: 1px solid var(--line); border-radius: 14px; overflow: hidden; text-decoration: none; box-shadow: var(--shadow-card); transition: transform .18s, border-color .18s, box-shadow .18s; }
+  .toko-terkait-card:hover { transform: translateY(-2px); border-color: var(--orange); box-shadow: 0 12px 28px rgba(120, 53, 15, .13); }
+  .toko-terkait-card:focus-visible { outline: 3px solid var(--orange); outline-offset: 3px; }
+  .toko-terkait-card img { width: 112px; height: 100%; object-fit: cover; display: block; flex: none; }
+  .toko-terkait-isi { display: flex; flex: 1; flex-direction: column; justify-content: center; gap: 4px; padding: 12px 15px; min-width: 0; }
+  .toko-terkait-isi > * { flex: none; }
+  .toko-terkait-bawah { display: flex; align-items: baseline; flex-wrap: wrap; gap: 3px 9px; margin-top: 3px; min-width: 0; }
+  .toko-terkait-garansi { color: var(--text-2); font-size: 12.5px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .toko-terkait-cat { color: var(--orange); font-size: 11px; font-weight: 800; letter-spacing: .04em; text-transform: uppercase; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  html[data-theme="dark"] .toko-terkait-cat { color: #fdba74; }
+  .toko-terkait-card b { color: var(--heading); font-size: 17px; line-height: 1.25; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .toko-terkait-card:hover b { color: var(--orange); }
+  .toko-terkait-harga { color: var(--orange); font-weight: 800; font-size: 17px; line-height: 1.25; white-space: nowrap; }
+  .toko-terkait-card .toko-stok { font-size: 12.5px; font-weight: 700; color: var(--text-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .toko-kosong { text-align: center; padding: 60px 0; }
+  .toko-kosong h1 { color: var(--heading); }
+  .toko-kosong p { color: var(--text-2); margin-bottom: 22px; }
+  @media (max-width: 900px) {
+    .toko-grid { grid-template-columns: 1fr; }
+    .toko-galeri { position: static; }
+    .toko-terkait-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .toko-detail { padding-bottom: calc(96px + var(--tabbar-h) + env(safe-area-inset-bottom, 0px)); }
+    .toko-sticky-bar {
+      display: flex; align-items: center; gap: 10px;
+      position: fixed; left: 10px; right: 10px;
+      bottom: calc(var(--tabbar-h) + env(safe-area-inset-bottom, 0px) + 10px);
+      z-index: 60; background: var(--tabbar-bg); backdrop-filter: blur(14px);
+      border: 1px solid var(--line-2); border-radius: 20px; padding: 10px 12px;
+      box-shadow: 0 14px 34px rgba(0,0,0,.18);
+    }
+    .toko-sticky-harga { display: flex; flex-direction: column; min-width: 0; margin-right: auto; }
+    .toko-sticky-harga small { font-size: 10px; font-weight: 800; letter-spacing: .04em; text-transform: uppercase; color: var(--text-2); }
+    .toko-sticky-harga b { color: var(--orange); font-size: 16px; white-space: nowrap; }
+    html[data-theme="dark"] .toko-sticky-harga b { color: var(--glow); }
+    .toko-sticky-btn { height: 44px; padding: 0 16px; border-radius: 999px; font-size: 13px; white-space: nowrap; }
+    .toko-sticky-btn[disabled] { opacity: .45; cursor: not-allowed; box-shadow: none; }
+  }
+  @media (max-width: 640px) {
+    .toko-dua-kolom { grid-template-columns: 1fr; }
+    .toko-meta-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+    .toko-terkait-grid { grid-template-columns: 1fr; gap: 10px; } .toko-terkait-card { height: 128px; } .toko-terkait-card img { width: 112px; }
+    .toko-beli .toko-btn, .toko-aksi2 .toko-btn { flex: 1 1 100%; }
+    .toko-sticky-harga b { font-size: 14.5px; }
+    .toko-sticky-btn { padding: 0 13px; }
+  }
+</style>

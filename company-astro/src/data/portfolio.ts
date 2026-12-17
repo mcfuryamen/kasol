@@ -209,7 +209,24 @@ const alamatCompany = (raw: any, fallback: any, label: string) => ({
   city: teks(raw?.city) || teks(fallback?.city),
   mapsQuery: teks(raw?.maps_query) || teks(raw?.mapsQuery) || teks(fallback?.maps_query) || teks(fallback?.mapsQuery),
 });
-const siteDasar = pick('site');
+const siteDasarMentah = pick('site');
+/** Klaim dukungan disamakan ke jam kerja (keputusan pemilik): statistik
+ *  lama '24/7' dari Control tidak ditampilkan lagi apa adanya. */
+const samakanStatDukungan = (stats: any, nilaiJamKerja: string) =>
+  Array.isArray(stats)
+    ? stats.map((st: any) =>
+        st && typeof st === 'object' && teks(st.value) === '24/7'
+          ? { ...st, value: nilaiJamKerja }
+          : st,
+      )
+    : stats;
+const siteDasar = {
+  ...siteDasarMentah,
+  stats: samakanStatDukungan(siteDasarMentah?.stats, 'Jam Kerja'),
+  en: siteDasarMentah?.en
+    ? { ...siteDasarMentah.en, stats: samakanStatDukungan(siteDasarMentah.en.stats, 'Working Hours') }
+    : siteDasarMentah?.en,
+};
 const kontakCompany = settingMap.company_contact ?? {};
 const whatsappCompany = normalWa(kontakCompany.whatsapp) || normalWa(siteDasar.whatsapp);
 export const site = {
@@ -542,9 +559,12 @@ export function normalisasiArtikel(nilaiArtikel: any): {
   artikelEditorial: ArtikelEditorial;
   artikelDariSupabase: boolean;
 } {
+  // WAJIB dari nilaiArtikel (nilai segar pemanggil, mis. runtime
+  // artikel-live), BUKAN remote.artikel (snapshot saat build) —
+  // kalau dari snapshot, artikel/editorial baru tidak pernah tampil.
   const artRemote: Record<string, any> =
-    nilaiArtikel && typeof remote.artikel === 'object' && !Array.isArray(remote.artikel)
-      ? remote.artikel
+    nilaiArtikel && typeof nilaiArtikel === 'object' && !Array.isArray(nilaiArtikel)
+      ? nilaiArtikel
       : {};
   const artMentah: any[] = Array.isArray(nilaiArtikel)
     ? nilaiArtikel
