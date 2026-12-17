@@ -1,4 +1,5 @@
 ---
+export const prerender = false;
 /**
  * /kota/[slug] — detail area jangkauan, padat & cakep.
  * Bahasa visual sama dengan rombak /jangkauan: hero dua kolom +
@@ -18,11 +19,11 @@ import { pathProduk, labelHarga, labelHargaEn } from '../../logic/inovasi';
 import { PATH_COMPANY_PROFILE } from '../../logic/layanan-webapp';
 import { PATH_OPTIMASI_SEO } from '../../logic/layanan-jasa-digital';
 
-export function getStaticPaths() {
-  return cities.map((c) => ({ params: { slug: c.slug }, props: { city: c } }));
+// Dinamis ISR: kota baru dari Control tampil tanpa deploy.
+const city = cities.find((c) => c.slug === Astro.params.slug);
+if (!city) {
+  return new Response('Kota tidak ditemukan', { status: 404, headers: { 'Cache-Control': 'public, s-maxage=30, stale-while-revalidate=300' } });
 }
-
-const { city } = Astro.props;
 const info = cityInfo[city.slug] ?? {
   intro: '', landmark: '',
   en: { intro: '', landmark: '', districts: [], businessTypes: [], faq: [] },

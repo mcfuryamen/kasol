@@ -11,11 +11,12 @@ const supabaseAnon = env.PUBLIC_SUPABASE_ANON_KEY || env.SUPABASE_ANON_KEY || en
 
 export default defineConfig({
   site: 'https://www.kasirsolo.com',
-  // Halaman umum tetap statis (prerender). Artikel TIDAK statis:
-  // daftar/detail/sitemap prerender=false -> on-demand ISR Vercel,
-  // regenerasi maks tiap 30 detik dari Supabase segar, jadi artikel
-  // baru/update tampil tanpa deploy. exposeErrBody: badan 404
-  // artikel (slug tidak ada/draft) tampil apa adanya.
+  // Semua halaman Company dinamis: prerender=false -> on-demand
+  // ISR Vercel, regenerasi maks tiap 30 detik. Middleware
+  // menyegarkan site_content/settings dari Supabase sebelum
+  // render, jadi konten Control (artikel, foto owner/founder,
+  // katalog, kota, proyek) tayang tanpa deploy. exposeErrBody:
+  // badan 404 slug tidak ada tampil apa adanya.
   output: 'static',
   adapter: vercel({ isr: { expiration: 30, exposeErrBody: true } }),
   server: { port: 13131 },

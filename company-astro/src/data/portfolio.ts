@@ -4,6 +4,13 @@
  * Konten situs & hardware: site_content dari Control. Hardware/proyek
  * tidak jatuh ke daftar lama bila server gagal — tampil kosong jujur.
  * Teks editorial perusahaan memakai cadangan lokal.
+ *
+ * DINAMIS ISR: halaman Company prerender=false; middleware
+ * memanggil segarkanKonten() sebelum render regenerasi, jadi
+ * site_content/settings Control (termasuk owner_photo dan
+ * about.founder.portrait) tayang tanpa deploy (jendela ISR
+ * Vercel 30 detik). Snapshot awal hanya cadangan cold-start/
+ * build; fetch segar gagal = data terakhir dipertahankan.
  */
 import * as LOCAL from './local';
 import { visiMisiCadangan, type VisiMisi } from './visi-misi';
@@ -35,38 +42,28 @@ const url = (buildUrl || (import.meta.env.PUBLIC_SUPABASE_URL as string | undefi
 const anon = buildAnon || (import.meta.env.PUBLIC_SUPABASE_ANON_KEY as string | undefined) || '';
 const KEYS = ['projects','services','about','site','hardware','portal','problems','solutions','cities','cityInfo','visiMisi','rekrutmen','layananWebapp','layananJasaDigital','artikel','testimonials','productsEn','blueprintEn'];
 
-async function ambil(path: string): Promise<any | null> {
+async function ambil(path: string, segar = false): Promise<any | null> {
   if (!url || !anon) { console.warn('[company] Supabase belum diset — katalog tampil kosong'); return null; }
   try {
     const ctrl = new AbortController();
     const t = setTimeout(() => ctrl.abort(), 10000);
-    const res = await fetch(`${url}${path}`, { headers: { apikey: anon, Authorization: `Bearer ${anon}` }, signal: ctrl.signal });
+    const res = await fetch(`${url}${path}`, { headers: { apikey: anon, Authorization: `Bearer ${anon}` }, signal: ctrl.signal, ...(segar ? { cache: 'no-store' as const } : {}) });
     clearTimeout(t);
     if (!res.ok) { console.warn(`[company] HTTP ${res.status}`); return null; }
     return await res.json();
   } catch (e: any) { console.warn('[company] gagal ambil data —', e?.message || e); return null; }
 }
 
-const [rows, productRows, settingRows, blueprintRows] = await Promise.all([
-  ambil(`/rest/v1/site_content?select=key,value&key=in.(${KEYS.join(',')})`),
-  ambil('/rest/v1/products?select=id,app_type,name,tagline,description,price_label,price_before_label,price_status_label,features,icon,color,order_index,store_url,vercel_url,status,kode_produk,image_url,card_template&visible=eq.true&active=eq.true&status=eq.live&order=order_index.asc'),
-  ambil('/rest/v1/settings?select=key,value&key=in.(app_links,owner_photo,biz_info,biz_logo,company_contact)'),
-  ambil('/rest/v1/site_content?select=value&key=eq.ide_bisnis_catalog'),
-]);
 
-/** Blueprint Ide Bisnis tayang (sidebar artikel); kosong jujur bila
- *  katalog gagal dibaca — tidak ada daftar cadangan karangan. */
-export const blueprintTayang: BlueprintSidebar[] = daftarBlueprintTayang(
-  Array.isArray(blueprintRows) ? blueprintRows[0]?.value : null,
-  Array.isArray(rows)
-    ? rows.find((r: any) => r.key === 'blueprintEn')?.value
-    : null,
-);
-const remote: Record<string, any> = {};
-if (Array.isArray(rows)) for (const r of rows) remote[r.key] = r.value;
-console.log(`[company] site_content ${Object.keys(remote).length} koleksi, katalog ${Array.isArray(productRows) ? productRows.length : 0} produk tayang`);
-const pick = <K extends keyof typeof LOCAL>(key: K) => remote[key] !== undefined ? remote[key] : LOCAL[key];
-const hanyaRemote = (key: string) => Array.isArray(remote[key]) ? remote[key] : [];
+type DataMentah = [any, any, any, any];
+async function ambilSemua(segar = false): Promise<DataMentah> {
+  return Promise.all([
+    ambil(`/rest/v1/site_content?select=key,value&key=in.(${KEYS.join(',')})`, segar),
+    ambil('/rest/v1/products?select=id,app_type,name,tagline,description,price_label,price_before_label,price_status_label,features,icon,color,order_index,store_url,vercel_url,status,kode_produk,image_url,card_template&visible=eq.true&active=eq.true&status=eq.live&order=order_index.asc', segar),
+    ambil('/rest/v1/settings?select=key,value&key=in.(app_links,owner_photo,biz_info,biz_logo,company_contact)', segar),
+    ambil('/rest/v1/site_content?select=value&key=eq.ide_bisnis_catalog', segar),
+  ]) as Promise<DataMentah>;
+}
 
 /** Versi Inggris produk dari site_content.productsEn (tabel products
  *  tidak punya kolom en); field kosong = fallback teks Indonesia. */
@@ -78,70 +75,6 @@ export interface ProdukEn {
 export interface ProdukKatalog { id:string; appType:string; name:string; tagline:string; description:string; priceLabel:string|null; priceBeforeLabel:string|null; priceStatusLabel:string|null; features:string[]; icon:string|null; color:string|null; imageUrl:string|null; url:string|null; en?: ProdukEn; }
 const urlAman = (v: unknown): string | null => typeof v === 'string' && /^https?:\/\//.test(v) ? v : null;
 const teks = (v: unknown): string => typeof v === 'string' ? v.trim() : '';
-const appLinks: Record<string,string> = {};
-const settingMap: Record<string, any> = {};
-if (Array.isArray(settingRows)) for (const r of settingRows) settingMap[r.key] = r.value;
-const linksValue = settingMap.app_links ?? null;
-/** Foto owner dari Pengaturan Profil Control (settings.owner_photo / biz_info). */
-export const logoUrl: string | null =
-  urlAman(settingMap.biz_logo?.url) || urlAman(settingMap.biz_info?.logoUrl) || urlAman(settingMap.biz_info?.logo) || null;
-/** Varian ukuran logo Kasol dari database (favicon/apple-touch/
- *  manifest/OG): transformasi Cloudinary diganti lebarnya, URL
- *  lain dipakai apa adanya. Logo kosong: null (fallback ikon
- *  lokal hasil turunan logo yang sama di public/). */
-export const logoVarian = (lebar: number): string | null => {
-  if (!logoUrl) return null;
-  if (/^https:\/\/res\.cloudinary\.com\/khljyz4o\/image\/upload\//.test(logoUrl)) {
-    return logoUrl.replace(
-      /\/image\/upload\/(f_auto,q_auto,w_\d+\/)?/,
-      `/image/upload/f_auto,q_auto,w_${lebar}/`,
-    );
-  }
-  return logoUrl;
-};
-export const ownerPhoto: string | null =
-  urlAman(settingMap.owner_photo?.url) || urlAman(settingMap.biz_info?.ownerPhotoUrl) || null;
-if (linksValue && typeof linksValue === 'object') for (const [k,v] of Object.entries(linksValue)) { const u = urlAman(v); if (u) appLinks[k] = u; }
-
-const productsEn: Record<string, any> =
-  remote.productsEn && typeof remote.productsEn === 'object' ? remote.productsEn : {};
-const enProduk = (r: Record<string, unknown>): ProdukEn | undefined => {
-  const mentah =
-    productsEn[String(r.app_type || '')] ??
-    Object.values(productsEn).find(
-      (v: any) => v && (v.id === r.id || (r.kode_produk && v.kodeProduk === r.kode_produk)),
-    );
-  if (!mentah || typeof mentah !== 'object') return undefined;
-  return {
-    name: teks(mentah.name) || undefined,
-    tagline: teks(mentah.tagline) || undefined,
-    description: teks(mentah.description) || undefined,
-    features: Array.isArray(mentah.features) ? mentah.features.map(String) : undefined,
-    priceLabel: teks(mentah.priceLabel) || null,
-    priceBeforeLabel: teks(mentah.priceBeforeLabel) || null,
-    priceStatusLabel: teks(mentah.priceStatusLabel) || null,
-  };
-};
-export const katalogProduk: ProdukKatalog[] = (Array.isArray(productRows) ? productRows : []).map((r: Record<string,unknown>) => ({
-  id: String(r.id || ''), appType: String(r.app_type || ''), name: String(r.name || ''),
-  tagline: String(r.tagline || ''), description: String(r.description || ''),
-  priceLabel: (r.price_label as string) || null, priceBeforeLabel: (r.price_before_label as string) || null,
-  priceStatusLabel: (r.price_status_label as string) || null,
-  features: Array.isArray(r.features) ? r.features.map(String) : [],
-  icon: (r.icon as string) || null, color: (r.color as string) || null,
-  imageUrl: urlAman(r.image_url),
-  url: urlAman(r.store_url) || appLinks[String(r.app_type || '')] || urlAman(r.vercel_url),
-  en: enProduk(r),
-}));
-
-/**
- * Galeri foto proyek dari database: field `gallery` (atau `images`/
- * `photos`) di site_content.projects, isinya URL string atau objek
- * {url|src, alt|caption|title} — foto Cloudinary dari Control masuk
- * lewat field ini. Belum ada field-nya: galeri = foto utama proyek
- * (`image`) saja, jujur satu foto. Thumbnail grid + versi besar modal
- * diturunkan dari URL yang sama (transformasi Cloudinary/Unsplash).
- */
 const varianFoto = (url: string, lebar: number): string => {
   if (/^https:\/\/res\.cloudinary\.com\/khljyz4o\/image\/upload\//.test(url)) {
     return url.replace(
@@ -156,177 +89,14 @@ const varianFoto = (url: string, lebar: number): string => {
   }
   return url;
 };
-const galeriProyek = (p: any): LOCAL.FotoProyek[] => {
-  const mentah = [p.gallery, p.images, p.photos].find(Array.isArray) ?? [];
-  const foto: LOCAL.FotoProyek[] = [];
-  const terlihat = new Set<string>();
-  for (const item of mentah) {
-    const url = urlAman(typeof item === 'string' ? item : item?.url ?? item?.src);
-    if (!url || terlihat.has(url)) continue;
-    terlihat.add(url);
-    const alt =
-      teks(typeof item === 'string' ? '' : item?.alt ?? item?.caption ?? item?.title) ||
-      `${p.title} — foto ${foto.length + 1}`;
-    foto.push({
-      url: varianFoto(url, 800),
-      besar: varianFoto(url, 1200),
-      alt,
-      altEn: p.en?.title
-        ? alt === p.title
-          ? p.en.title
-          : `${p.en.title} — photo ${foto.length + 1}`
-        : undefined,
-    });
-  }
-  if (!foto.length && urlAman(p.image)) {
-    foto.push({
-      url: varianFoto(p.image, 800),
-      besar: varianFoto(p.image, 1200),
-      alt: p.title,
-      altEn: p.en?.title,
-    });
-  }
-  return foto;
-};
-
-export const projects = hanyaRemote('projects').map((p: any) => ({
-  ...p,
-  slug: LOCAL.slugify(`${p.client}-${p.city}`),
-  gallery: galeriProyek(p),
-}));
-export const getProject = (slug: string) => projects.find((p: any) => p.slug === slug);
-export const projectsForCity = (citySlug: string) => { const a = LOCAL.CITY_ALIASES[citySlug] ?? []; return projects.filter((p: any) => a.includes(p.city)); };
-
-/** Kontak & markas publik dari Pengaturan Control (settings.company_contact).
- *  site_content.site dan data lokal hanya cadangan bila key belum ada. */
-const normalWa = (v: unknown): string => {
-  const digits = teks(v).replace(/\D/g, '');
-  return digits.startsWith('0') ? `62${digits.slice(1)}` : digits;
-};
-const alamatCompany = (raw: any, fallback: any, label: string) => ({
-  label,
-  street: teks(raw?.street) || teks(fallback?.street),
-  city: teks(raw?.city) || teks(fallback?.city),
-  mapsQuery: teks(raw?.maps_query) || teks(raw?.mapsQuery) || teks(fallback?.maps_query) || teks(fallback?.mapsQuery),
-});
-const siteDasarMentah = pick('site');
-/** Klaim dukungan disamakan ke jam kerja (keputusan pemilik): statistik
- *  lama '24/7' dari Control tidak ditampilkan lagi apa adanya. */
-const samakanStatDukungan = (stats: any, nilaiJamKerja: string) =>
-  Array.isArray(stats)
-    ? stats.map((st: any) =>
-        st && typeof st === 'object' && teks(st.value) === '24/7'
-          ? { ...st, value: nilaiJamKerja }
-          : st,
-      )
-    : stats;
-const siteDasar = {
-  ...siteDasarMentah,
-  stats: samakanStatDukungan(siteDasarMentah?.stats, 'Jam Kerja'),
-  en: siteDasarMentah?.en
-    ? { ...siteDasarMentah.en, stats: samakanStatDukungan(siteDasarMentah.en.stats, 'Working Hours') }
-    : siteDasarMentah?.en,
-};
-const kontakCompany = settingMap.company_contact ?? {};
-const whatsappCompany = normalWa(kontakCompany.whatsapp) || normalWa(siteDasar.whatsapp);
-export const site = {
-  ...siteDasar,
-  email: teks(kontakCompany.email) || teks(siteDasar.email),
-  whatsapp: whatsappCompany,
-  phoneDisplay: teks(kontakCompany.phone_display) || teks(siteDasar.phoneDisplay) || (whatsappCompany ? `+${whatsappCompany}` : ''),
-  address: {
-    legal: alamatCompany(kontakCompany.addresses?.legal, siteDasar.address?.legal, 'Markas Legal'),
-    operational: alamatCompany(kontakCompany.addresses?.operational, siteDasar.address?.operational, 'Markas Operasional'),
-  },
-};
-/** Hardware dari site_content; foto dinaikkan ke varian lebar 800
- *  (thumbnail landscape kartu + galeri modal) dari URL database
- *  yang sama — ganti foto cukup di Control, tanpa rebuild. */
-export const hardware = (hanyaRemote('hardware') as LOCAL.HardwareItem[]).map(
-  (h) => ({
-    ...h,
-    image: h.image ? varianFoto(h.image, 800) : h.image,
-    gallery: Array.isArray(h.gallery)
-      ? h.gallery.map((g) => varianFoto(g, 800))
-      : h.gallery,
-  }),
-);
-export const hwCategoryLabel = LOCAL.hwCategoryLabel;
-export const portal = pick('portal');
-export const problems = pick('problems');
-export const solutions = pick('solutions');
-export const cities = pick('cities');
-export const services = pick('services');
-export const about = pick('about');
-export const testimonials = pick('testimonials');
-/** cityInfo ternormalkan: intro/landmark + districts/businessTypes/faq/indexable. */
-export const cityInfo: Record<string, InfoKota> = petaInfoKota(pick('cityInfo'));
-export const formatRupiah = LOCAL.formatRupiah;
-export const categoryLabel = LOCAL.categoryLabel;
-export const CITY_ALIASES = LOCAL.CITY_ALIASES;
-
-/** Visi & misi dari site_content.visiMisi (Control); cadangan editorial
- *  per field bila key belum ada / bentuknya tidak valid. */
 const teksIsi = (v: unknown): string => typeof v === 'string' && v.trim() ? v : '';
 const daftarIsi = (v: unknown) => Array.isArray(v)
   ? v.filter((x: any) => teksIsi(x?.title) && teksIsi(x?.desc))
       .map((x: any) => ({ icon: teksIsi(x.icon) || 'shield', title: x.title, desc: x.desc }))
   : [];
-const vmRemote: Record<string, any> = remote.visiMisi && typeof remote.visiMisi === 'object' ? remote.visiMisi : {};
-export const visiMisiDariSupabase = Object.keys(vmRemote).length > 0;
-export const visiMisi: VisiMisi = {
-  heroBadge: teksIsi(vmRemote.heroBadge) || visiMisiCadangan.heroBadge,
-  heroTitle: teksIsi(vmRemote.heroTitle) || visiMisiCadangan.heroTitle,
-  heroSub: teksIsi(vmRemote.heroSub) || visiMisiCadangan.heroSub,
-  visiLabel: teksIsi(vmRemote.visiLabel) || visiMisiCadangan.visiLabel,
-  visiQuote: teksIsi(vmRemote.visiQuote) || visiMisiCadangan.visiQuote,
-  misiKicker: teksIsi(vmRemote.misiKicker) || visiMisiCadangan.misiKicker,
-  misiTitle: teksIsi(vmRemote.misiTitle) || visiMisiCadangan.misiTitle,
-  misiSub: teksIsi(vmRemote.misiSub) || visiMisiCadangan.misiSub,
-  misi: daftarIsi(vmRemote.misi).length ? daftarIsi(vmRemote.misi) : visiMisiCadangan.misi,
-  dnaKicker: teksIsi(vmRemote.dnaKicker) || visiMisiCadangan.dnaKicker,
-  dnaTitle: teksIsi(vmRemote.dnaTitle) || visiMisiCadangan.dnaTitle,
-  dnaSub: teksIsi(vmRemote.dnaSub) || visiMisiCadangan.dnaSub,
-  dna: daftarIsi(vmRemote.dna).length ? daftarIsi(vmRemote.dna) : visiMisiCadangan.dna,
-  quoteBig: teksIsi(vmRemote.quoteBig) || visiMisiCadangan.quoteBig,
-  quoteCard: teksIsi(vmRemote.quoteCard) || visiMisiCadangan.quoteCard,
-  en: vmRemote.en && typeof vmRemote.en === 'object' ? vmRemote.en : undefined,
-};
-
-/** Rekrutmen dari site_content.rekrutmen (Control); cadangan editorial
- *  per field bila key belum ada / bentuknya tidak valid. */
 const daftarTeks = (v: unknown): string[] => Array.isArray(v)
   ? v.map((x) => teksIsi(x)).filter(Boolean)
   : [];
-const rkRemote: Record<string, any> = remote.rekrutmen && typeof remote.rekrutmen === 'object' ? remote.rekrutmen : {};
-export const rekrutmenDariSupabase = Object.keys(rkRemote).length > 0;
-export const rekrutmen: Rekrutmen = {
-  heroBadge: teksIsi(rkRemote.heroBadge) || rekrutmenCadangan.heroBadge,
-  heroTitle: teksIsi(rkRemote.heroTitle) || rekrutmenCadangan.heroTitle,
-  heroSub: teksIsi(rkRemote.heroSub) || rekrutmenCadangan.heroSub,
-  heroPrimary: teksIsi(rkRemote.heroPrimary) || rekrutmenCadangan.heroPrimary,
-  heroSecondary: teksIsi(rkRemote.heroSecondary) || rekrutmenCadangan.heroSecondary,
-  panelLabel: teksIsi(rkRemote.panelLabel) || rekrutmenCadangan.panelLabel,
-  panelTitle: teksIsi(rkRemote.panelTitle) || rekrutmenCadangan.panelTitle,
-  dnaKicker: teksIsi(rkRemote.dnaKicker) || rekrutmenCadangan.dnaKicker,
-  dnaTitle: teksIsi(rkRemote.dnaTitle) || rekrutmenCadangan.dnaTitle,
-  dnaSub: teksIsi(rkRemote.dnaSub) || rekrutmenCadangan.dnaSub,
-  dna: daftarIsi(rkRemote.dna).length ? daftarIsi(rkRemote.dna) : rekrutmenCadangan.dna,
-  warnKicker: teksIsi(rkRemote.warnKicker) || rekrutmenCadangan.warnKicker,
-  warnTitle: teksIsi(rkRemote.warnTitle) || rekrutmenCadangan.warnTitle,
-  larangan: daftarTeks(rkRemote.larangan).length ? daftarTeks(rkRemote.larangan) : rekrutmenCadangan.larangan,
-  posisiKicker: teksIsi(rkRemote.posisiKicker) || rekrutmenCadangan.posisiKicker,
-  posisiTitle: teksIsi(rkRemote.posisiTitle) || rekrutmenCadangan.posisiTitle,
-  posisiSub: teksIsi(rkRemote.posisiSub) || rekrutmenCadangan.posisiSub,
-  emptyTitle: teksIsi(rkRemote.emptyTitle) || rekrutmenCadangan.emptyTitle,
-  emptyDesc: teksIsi(rkRemote.emptyDesc) || rekrutmenCadangan.emptyDesc,
-  emptyButton: teksIsi(rkRemote.emptyButton) || rekrutmenCadangan.emptyButton,
-  emailButton: teksIsi(rkRemote.emailButton) || rekrutmenCadangan.emailButton,
-  waMessage: teksIsi(rkRemote.waMessage) || rekrutmenCadangan.waMessage,
-  emailSubject: teksIsi(rkRemote.emailSubject) || rekrutmenCadangan.emailSubject,
-  en: rkRemote.en && typeof rkRemote.en === 'object' ? rkRemote.en : undefined,
-};
-
 /** Editorial halaman sub-layanan (bentuk CompanyProfile) dari
  *  Supabase; cadangan per field bila key belum ada / bentuknya
  *  tidak valid. Dipakai layananWebapp + layananJasaDigital. */
@@ -372,45 +142,6 @@ const gabungLayanan = (
   waMessage: teksIsi(remoteLayanan.waMessage) || cadangan.waMessage,
   en: remoteLayanan.en && typeof remoteLayanan.en === 'object' ? remoteLayanan.en : undefined,
 });
-const subLayananRemote = (key: string, sub: string): Record<string, any> =>
-  remote[key] && typeof remote[key] === 'object' &&
-  remote[key][sub] && typeof remote[key][sub] === 'object'
-    ? remote[key][sub]
-    : {};
-
-/** Company Profile (sub-layanan Webapp) dari
- *  site_content.layananWebapp.companyProfile (Control). */
-const lwRemote = subLayananRemote('layananWebapp', 'companyProfile');
-export const companyProfileDariSupabase = Object.keys(lwRemote).length > 0;
-export const companyProfile: CompanyProfile = gabungLayanan(lwRemote, companyProfileCadangan);
-
-/** Optimasi SEO Website (sub-layanan Jasa Digital) dari
- *  site_content.layananJasaDigital.optimasiSeoWebsite (Control);
- *  Google Bisnis dijual terpisah, field terpisah* menyebutnya. */
-const jdRemote = subLayananRemote('layananJasaDigital', 'optimasiSeoWebsite');
-export const optimasiSeoWebsiteDariSupabase = Object.keys(jdRemote).length > 0;
-export const optimasiSeoWebsite: OptimasiSeoWebsite = {
-  ...gabungLayanan(jdRemote, optimasiSeoWebsiteCadangan),
-  terpisahLabel: teksIsi(jdRemote.terpisahLabel) || optimasiSeoWebsiteCadangan.terpisahLabel,
-  terpisahTitle: teksIsi(jdRemote.terpisahTitle) || optimasiSeoWebsiteCadangan.terpisahTitle,
-  terpisahDesc: teksIsi(jdRemote.terpisahDesc) || optimasiSeoWebsiteCadangan.terpisahDesc,
-  terpisahItems: daftarTeks(jdRemote.terpisahItems).length ? daftarTeks(jdRemote.terpisahItems) : optimasiSeoWebsiteCadangan.terpisahItems,
-  terpisahButton: teksIsi(jdRemote.terpisahButton) || optimasiSeoWebsiteCadangan.terpisahButton,
-  terpisahWaMessage: teksIsi(jdRemote.terpisahWaMessage) || optimasiSeoWebsiteCadangan.terpisahWaMessage,
-};
-
-/** Artikel/Wawasan dari site_content.artikel (Control). Belum ada
- *  key-nya: daftar kosong jujur (tanpa artikel cadangan karangan),
- *  editorial halaman memakai cadangan src/data/artikel.ts.
- *  Bentuk diterima: array langsung atau objek { items|articles|list,
- *  ...editorial }. Artikel draft (status draft / published false)
- *  tidak ditayangkan. */
-/**
- * Blok v1 ternormalisasi (skema kanonik di data/artikel.ts).
- * Format lama dikonversi ke blok yang sama dengan urutan tampil
- * persis seperti render lama: heading, lalu paragraf-paragrafnya,
- * lalu daftarnya — artikel lama tampil identik.
- */
 const blokBaru = (
   type: TipeBlokArtikel,
   sebagian: Partial<BlokArtikel> = {},
@@ -636,8 +367,398 @@ export function normalisasiArtikel(nilaiArtikel: any): {
     .sort((x, y) => (y.date || '').localeCompare(x.date || ''));
   return { artikel, artikelEditorial, artikelDariSupabase };
 }
-const artikelBuild = normalisasiArtikel(remote.artikel);
-export const artikelDariSupabase = artikelBuild.artikelDariSupabase;
-export const artikelEditorial = artikelBuild.artikelEditorial;
-export const artikel = artikelBuild.artikel;
-export const getArtikel = (slug: string) => artikel.find((a) => a.slug === slug);
+function bangunKonten([rows, productRows, settingRows, blueprintRows]: DataMentah) {
+  /** Blueprint Ide Bisnis tayang (sidebar artikel); kosong jujur bila
+   *  katalog gagal dibaca — tidak ada daftar cadangan karangan. */
+  const blueprintTayang: BlueprintSidebar[] = daftarBlueprintTayang(
+    Array.isArray(blueprintRows) ? blueprintRows[0]?.value : null,
+    Array.isArray(rows)
+      ? rows.find((r: any) => r.key === 'blueprintEn')?.value
+      : null,
+  );
+  const remote: Record<string, any> = {};
+  if (Array.isArray(rows)) for (const r of rows) remote[r.key] = r.value;
+  console.log(`[company] site_content ${Object.keys(remote).length} koleksi, katalog ${Array.isArray(productRows) ? productRows.length : 0} produk tayang`);
+  const pick = <K extends keyof typeof LOCAL>(key: K) => remote[key] !== undefined ? remote[key] : LOCAL[key];
+  const hanyaRemote = (key: string) => Array.isArray(remote[key]) ? remote[key] : [];
+
+  const appLinks: Record<string,string> = {};
+  const settingMap: Record<string, any> = {};
+  if (Array.isArray(settingRows)) for (const r of settingRows) settingMap[r.key] = r.value;
+  const linksValue = settingMap.app_links ?? null;
+  /** Foto owner dari Pengaturan Profil Control (settings.owner_photo / biz_info). */
+  const logoUrl: string | null =
+    urlAman(settingMap.biz_logo?.url) || urlAman(settingMap.biz_info?.logoUrl) || urlAman(settingMap.biz_info?.logo) || null;
+  /** Varian ukuran logo Kasol dari database (favicon/apple-touch/
+   *  manifest/OG): transformasi Cloudinary diganti lebarnya, URL
+   *  lain dipakai apa adanya. Logo kosong: null (fallback ikon
+   *  lokal hasil turunan logo yang sama di public/). */
+  const logoVarian = (lebar: number): string | null => {
+    if (!logoUrl) return null;
+    if (/^https:\/\/res\.cloudinary\.com\/khljyz4o\/image\/upload\//.test(logoUrl)) {
+      return logoUrl.replace(
+        /\/image\/upload\/(f_auto,q_auto,w_\d+\/)?/,
+        `/image/upload/f_auto,q_auto,w_${lebar}/`,
+      );
+    }
+    return logoUrl;
+  };
+  const ownerPhoto: string | null =
+    urlAman(settingMap.owner_photo?.url) || urlAman(settingMap.biz_info?.ownerPhotoUrl) || null;
+  if (linksValue && typeof linksValue === 'object') for (const [k,v] of Object.entries(linksValue)) { const u = urlAman(v); if (u) appLinks[k] = u; }
+
+  const productsEn: Record<string, any> =
+    remote.productsEn && typeof remote.productsEn === 'object' ? remote.productsEn : {};
+  const enProduk = (r: Record<string, unknown>): ProdukEn | undefined => {
+    const mentah =
+      productsEn[String(r.app_type || '')] ??
+      Object.values(productsEn).find(
+        (v: any) => v && (v.id === r.id || (r.kode_produk && v.kodeProduk === r.kode_produk)),
+      );
+    if (!mentah || typeof mentah !== 'object') return undefined;
+    return {
+      name: teks(mentah.name) || undefined,
+      tagline: teks(mentah.tagline) || undefined,
+      description: teks(mentah.description) || undefined,
+      features: Array.isArray(mentah.features) ? mentah.features.map(String) : undefined,
+      priceLabel: teks(mentah.priceLabel) || null,
+      priceBeforeLabel: teks(mentah.priceBeforeLabel) || null,
+      priceStatusLabel: teks(mentah.priceStatusLabel) || null,
+    };
+  };
+  const katalogProduk: ProdukKatalog[] = (Array.isArray(productRows) ? productRows : []).map((r: Record<string,unknown>) => ({
+    id: String(r.id || ''), appType: String(r.app_type || ''), name: String(r.name || ''),
+    tagline: String(r.tagline || ''), description: String(r.description || ''),
+    priceLabel: (r.price_label as string) || null, priceBeforeLabel: (r.price_before_label as string) || null,
+    priceStatusLabel: (r.price_status_label as string) || null,
+    features: Array.isArray(r.features) ? r.features.map(String) : [],
+    icon: (r.icon as string) || null, color: (r.color as string) || null,
+    imageUrl: urlAman(r.image_url),
+    url: urlAman(r.store_url) || appLinks[String(r.app_type || '')] || urlAman(r.vercel_url),
+    en: enProduk(r),
+  }));
+
+  /**
+   * Galeri foto proyek dari database: field `gallery` (atau `images`/
+   * `photos`) di site_content.projects, isinya URL string atau objek
+   * {url|src, alt|caption|title} — foto Cloudinary dari Control masuk
+   * lewat field ini. Belum ada field-nya: galeri = foto utama proyek
+   * (`image`) saja, jujur satu foto. Thumbnail grid + versi besar modal
+   * diturunkan dari URL yang sama (transformasi Cloudinary/Unsplash).
+   */
+  const galeriProyek = (p: any): LOCAL.FotoProyek[] => {
+    const mentah = [p.gallery, p.images, p.photos].find(Array.isArray) ?? [];
+    const foto: LOCAL.FotoProyek[] = [];
+    const terlihat = new Set<string>();
+    for (const item of mentah) {
+      const url = urlAman(typeof item === 'string' ? item : item?.url ?? item?.src);
+      if (!url || terlihat.has(url)) continue;
+      terlihat.add(url);
+      const alt =
+        teks(typeof item === 'string' ? '' : item?.alt ?? item?.caption ?? item?.title) ||
+        `${p.title} — foto ${foto.length + 1}`;
+      foto.push({
+        url: varianFoto(url, 800),
+        besar: varianFoto(url, 1200),
+        alt,
+        altEn: p.en?.title
+          ? alt === p.title
+            ? p.en.title
+            : `${p.en.title} — photo ${foto.length + 1}`
+          : undefined,
+      });
+    }
+    if (!foto.length && urlAman(p.image)) {
+      foto.push({
+        url: varianFoto(p.image, 800),
+        besar: varianFoto(p.image, 1200),
+        alt: p.title,
+        altEn: p.en?.title,
+      });
+    }
+    return foto;
+  };
+
+  const projects = hanyaRemote('projects').map((p: any) => ({
+    ...p,
+    slug: LOCAL.slugify(`${p.client}-${p.city}`),
+    gallery: galeriProyek(p),
+  }));
+  const getProject = (slug: string) => projects.find((p: any) => p.slug === slug);
+  const projectsForCity = (citySlug: string) => { const a = LOCAL.CITY_ALIASES[citySlug] ?? []; return projects.filter((p: any) => a.includes(p.city)); };
+
+  /** Kontak & markas publik dari Pengaturan Control (settings.company_contact).
+   *  site_content.site dan data lokal hanya cadangan bila key belum ada. */
+  const normalWa = (v: unknown): string => {
+    const digits = teks(v).replace(/\D/g, '');
+    return digits.startsWith('0') ? `62${digits.slice(1)}` : digits;
+  };
+  const alamatCompany = (raw: any, fallback: any, label: string) => ({
+    label,
+    street: teks(raw?.street) || teks(fallback?.street),
+    city: teks(raw?.city) || teks(fallback?.city),
+    mapsQuery: teks(raw?.maps_query) || teks(raw?.mapsQuery) || teks(fallback?.maps_query) || teks(fallback?.mapsQuery),
+  });
+  const siteDasarMentah = pick('site');
+  /** Klaim dukungan disamakan ke jam kerja (keputusan pemilik): statistik
+   *  lama '24/7' dari Control tidak ditampilkan lagi apa adanya. */
+  const samakanStatDukungan = (stats: any, nilaiJamKerja: string) =>
+    Array.isArray(stats)
+      ? stats.map((st: any) =>
+          st && typeof st === 'object' && teks(st.value) === '24/7'
+            ? { ...st, value: nilaiJamKerja }
+            : st,
+        )
+      : stats;
+  const siteDasar = {
+    ...siteDasarMentah,
+    stats: samakanStatDukungan(siteDasarMentah?.stats, 'Jam Kerja'),
+    en: siteDasarMentah?.en
+      ? { ...siteDasarMentah.en, stats: samakanStatDukungan(siteDasarMentah.en.stats, 'Working Hours') }
+      : siteDasarMentah?.en,
+  };
+  const kontakCompany = settingMap.company_contact ?? {};
+  const whatsappCompany = normalWa(kontakCompany.whatsapp) || normalWa(siteDasar.whatsapp);
+  const site = {
+    ...siteDasar,
+    email: teks(kontakCompany.email) || teks(siteDasar.email),
+    whatsapp: whatsappCompany,
+    phoneDisplay: teks(kontakCompany.phone_display) || teks(siteDasar.phoneDisplay) || (whatsappCompany ? `+${whatsappCompany}` : ''),
+    address: {
+      legal: alamatCompany(kontakCompany.addresses?.legal, siteDasar.address?.legal, 'Markas Legal'),
+      operational: alamatCompany(kontakCompany.addresses?.operational, siteDasar.address?.operational, 'Markas Operasional'),
+    },
+  };
+  /** Hardware dari site_content; foto dinaikkan ke varian lebar 800
+   *  (thumbnail landscape kartu + galeri modal) dari URL database
+   *  yang sama — ganti foto cukup di Control, tanpa rebuild. */
+  const hardware = (hanyaRemote('hardware') as LOCAL.HardwareItem[]).map(
+    (h) => ({
+      ...h,
+      image: h.image ? varianFoto(h.image, 800) : h.image,
+      gallery: Array.isArray(h.gallery)
+        ? h.gallery.map((g) => varianFoto(g, 800))
+        : h.gallery,
+    }),
+  );
+  const portal = pick('portal');
+  const problems = pick('problems');
+  const solutions = pick('solutions');
+  const cities = pick('cities');
+  const services = pick('services');
+  const about = pick('about');
+  const testimonials = pick('testimonials');
+  /** cityInfo ternormalkan: intro/landmark + districts/businessTypes/faq/indexable. */
+  const cityInfo: Record<string, InfoKota> = petaInfoKota(pick('cityInfo'));
+
+  /** Visi & misi dari site_content.visiMisi (Control); cadangan editorial
+   *  per field bila key belum ada / bentuknya tidak valid. */
+  const vmRemote: Record<string, any> = remote.visiMisi && typeof remote.visiMisi === 'object' ? remote.visiMisi : {};
+  const visiMisiDariSupabase = Object.keys(vmRemote).length > 0;
+  const visiMisi: VisiMisi = {
+    heroBadge: teksIsi(vmRemote.heroBadge) || visiMisiCadangan.heroBadge,
+    heroTitle: teksIsi(vmRemote.heroTitle) || visiMisiCadangan.heroTitle,
+    heroSub: teksIsi(vmRemote.heroSub) || visiMisiCadangan.heroSub,
+    visiLabel: teksIsi(vmRemote.visiLabel) || visiMisiCadangan.visiLabel,
+    visiQuote: teksIsi(vmRemote.visiQuote) || visiMisiCadangan.visiQuote,
+    misiKicker: teksIsi(vmRemote.misiKicker) || visiMisiCadangan.misiKicker,
+    misiTitle: teksIsi(vmRemote.misiTitle) || visiMisiCadangan.misiTitle,
+    misiSub: teksIsi(vmRemote.misiSub) || visiMisiCadangan.misiSub,
+    misi: daftarIsi(vmRemote.misi).length ? daftarIsi(vmRemote.misi) : visiMisiCadangan.misi,
+    dnaKicker: teksIsi(vmRemote.dnaKicker) || visiMisiCadangan.dnaKicker,
+    dnaTitle: teksIsi(vmRemote.dnaTitle) || visiMisiCadangan.dnaTitle,
+    dnaSub: teksIsi(vmRemote.dnaSub) || visiMisiCadangan.dnaSub,
+    dna: daftarIsi(vmRemote.dna).length ? daftarIsi(vmRemote.dna) : visiMisiCadangan.dna,
+    quoteBig: teksIsi(vmRemote.quoteBig) || visiMisiCadangan.quoteBig,
+    quoteCard: teksIsi(vmRemote.quoteCard) || visiMisiCadangan.quoteCard,
+    en: vmRemote.en && typeof vmRemote.en === 'object' ? vmRemote.en : undefined,
+  };
+
+  /** Rekrutmen dari site_content.rekrutmen (Control); cadangan editorial
+   *  per field bila key belum ada / bentuknya tidak valid. */
+  const rkRemote: Record<string, any> = remote.rekrutmen && typeof remote.rekrutmen === 'object' ? remote.rekrutmen : {};
+  const rekrutmenDariSupabase = Object.keys(rkRemote).length > 0;
+  const rekrutmen: Rekrutmen = {
+    heroBadge: teksIsi(rkRemote.heroBadge) || rekrutmenCadangan.heroBadge,
+    heroTitle: teksIsi(rkRemote.heroTitle) || rekrutmenCadangan.heroTitle,
+    heroSub: teksIsi(rkRemote.heroSub) || rekrutmenCadangan.heroSub,
+    heroPrimary: teksIsi(rkRemote.heroPrimary) || rekrutmenCadangan.heroPrimary,
+    heroSecondary: teksIsi(rkRemote.heroSecondary) || rekrutmenCadangan.heroSecondary,
+    panelLabel: teksIsi(rkRemote.panelLabel) || rekrutmenCadangan.panelLabel,
+    panelTitle: teksIsi(rkRemote.panelTitle) || rekrutmenCadangan.panelTitle,
+    dnaKicker: teksIsi(rkRemote.dnaKicker) || rekrutmenCadangan.dnaKicker,
+    dnaTitle: teksIsi(rkRemote.dnaTitle) || rekrutmenCadangan.dnaTitle,
+    dnaSub: teksIsi(rkRemote.dnaSub) || rekrutmenCadangan.dnaSub,
+    dna: daftarIsi(rkRemote.dna).length ? daftarIsi(rkRemote.dna) : rekrutmenCadangan.dna,
+    warnKicker: teksIsi(rkRemote.warnKicker) || rekrutmenCadangan.warnKicker,
+    warnTitle: teksIsi(rkRemote.warnTitle) || rekrutmenCadangan.warnTitle,
+    larangan: daftarTeks(rkRemote.larangan).length ? daftarTeks(rkRemote.larangan) : rekrutmenCadangan.larangan,
+    posisiKicker: teksIsi(rkRemote.posisiKicker) || rekrutmenCadangan.posisiKicker,
+    posisiTitle: teksIsi(rkRemote.posisiTitle) || rekrutmenCadangan.posisiTitle,
+    posisiSub: teksIsi(rkRemote.posisiSub) || rekrutmenCadangan.posisiSub,
+    emptyTitle: teksIsi(rkRemote.emptyTitle) || rekrutmenCadangan.emptyTitle,
+    emptyDesc: teksIsi(rkRemote.emptyDesc) || rekrutmenCadangan.emptyDesc,
+    emptyButton: teksIsi(rkRemote.emptyButton) || rekrutmenCadangan.emptyButton,
+    emailButton: teksIsi(rkRemote.emailButton) || rekrutmenCadangan.emailButton,
+    waMessage: teksIsi(rkRemote.waMessage) || rekrutmenCadangan.waMessage,
+    emailSubject: teksIsi(rkRemote.emailSubject) || rekrutmenCadangan.emailSubject,
+    en: rkRemote.en && typeof rkRemote.en === 'object' ? rkRemote.en : undefined,
+  };
+
+  const subLayananRemote = (key: string, sub: string): Record<string, any> =>
+    remote[key] && typeof remote[key] === 'object' &&
+    remote[key][sub] && typeof remote[key][sub] === 'object'
+      ? remote[key][sub]
+      : {};
+
+  /** Company Profile (sub-layanan Webapp) dari
+   *  site_content.layananWebapp.companyProfile (Control). */
+  const lwRemote = subLayananRemote('layananWebapp', 'companyProfile');
+  const companyProfileDariSupabase = Object.keys(lwRemote).length > 0;
+  const companyProfile: CompanyProfile = gabungLayanan(lwRemote, companyProfileCadangan);
+
+  /** Optimasi SEO Website (sub-layanan Jasa Digital) dari
+   *  site_content.layananJasaDigital.optimasiSeoWebsite (Control);
+   *  Google Bisnis dijual terpisah, field terpisah* menyebutnya. */
+  const jdRemote = subLayananRemote('layananJasaDigital', 'optimasiSeoWebsite');
+  const optimasiSeoWebsiteDariSupabase = Object.keys(jdRemote).length > 0;
+  const optimasiSeoWebsite: OptimasiSeoWebsite = {
+    ...gabungLayanan(jdRemote, optimasiSeoWebsiteCadangan),
+    terpisahLabel: teksIsi(jdRemote.terpisahLabel) || optimasiSeoWebsiteCadangan.terpisahLabel,
+    terpisahTitle: teksIsi(jdRemote.terpisahTitle) || optimasiSeoWebsiteCadangan.terpisahTitle,
+    terpisahDesc: teksIsi(jdRemote.terpisahDesc) || optimasiSeoWebsiteCadangan.terpisahDesc,
+    terpisahItems: daftarTeks(jdRemote.terpisahItems).length ? daftarTeks(jdRemote.terpisahItems) : optimasiSeoWebsiteCadangan.terpisahItems,
+    terpisahButton: teksIsi(jdRemote.terpisahButton) || optimasiSeoWebsiteCadangan.terpisahButton,
+    terpisahWaMessage: teksIsi(jdRemote.terpisahWaMessage) || optimasiSeoWebsiteCadangan.terpisahWaMessage,
+  };
+
+  /** Artikel/Wawasan dari site_content.artikel (Control). Belum ada
+   *  key-nya: daftar kosong jujur (tanpa artikel cadangan karangan),
+   *  editorial halaman memakai cadangan src/data/artikel.ts.
+   *  Bentuk diterima: array langsung atau objek { items|articles|list,
+   *  ...editorial }. Artikel draft (status draft / published false)
+   *  tidak ditayangkan. */
+  /**
+   * Blok v1 ternormalisasi (skema kanonik di data/artikel.ts).
+   * Format lama dikonversi ke blok yang sama dengan urutan tampil
+   * persis seperti render lama: heading, lalu paragraf-paragrafnya,
+   * lalu daftarnya — artikel lama tampil identik.
+   */
+  const artikelBuild = normalisasiArtikel(remote.artikel);
+  const artikelDariSupabase = artikelBuild.artikelDariSupabase;
+  const artikelEditorial = artikelBuild.artikelEditorial;
+  const artikel = artikelBuild.artikel;
+  const getArtikel = (slug: string) => artikel.find((a) => a.slug === slug);
+  return {
+    blueprintTayang, logoUrl, logoVarian, ownerPhoto, katalogProduk,
+    projects, getProject, projectsForCity, site, hardware, portal,
+    problems, solutions, cities, services, about, testimonials,
+    cityInfo, visiMisiDariSupabase, visiMisi, rekrutmenDariSupabase,
+    rekrutmen, companyProfileDariSupabase, companyProfile,
+    optimasiSeoWebsiteDariSupabase, optimasiSeoWebsite,
+    artikelDariSupabase, artikelEditorial, artikel, getArtikel,
+  };
+}
+
+const kontenAwal = bangunKonten(await ambilSemua());
+console.log(`[company] konten awal dimuat (snapshot cold-start/build)`);
+
+// Live bindings: middleware menyegarkan sebelum render ISR,
+// halaman/komponen membaca nilai terbaru tanpa ubah import.
+export let blueprintTayang = kontenAwal.blueprintTayang;
+export let logoUrl = kontenAwal.logoUrl;
+export let logoVarian = kontenAwal.logoVarian;
+export let ownerPhoto = kontenAwal.ownerPhoto;
+export let katalogProduk = kontenAwal.katalogProduk;
+export let projects = kontenAwal.projects;
+export let getProject = kontenAwal.getProject;
+export let projectsForCity = kontenAwal.projectsForCity;
+export let site = kontenAwal.site;
+export let hardware = kontenAwal.hardware;
+export const hwCategoryLabel = LOCAL.hwCategoryLabel;
+export let portal = kontenAwal.portal;
+export let problems = kontenAwal.problems;
+export let solutions = kontenAwal.solutions;
+export let cities = kontenAwal.cities;
+export let services = kontenAwal.services;
+export let about = kontenAwal.about;
+export let testimonials = kontenAwal.testimonials;
+export let cityInfo = kontenAwal.cityInfo;
+export const formatRupiah = LOCAL.formatRupiah;
+export const categoryLabel = LOCAL.categoryLabel;
+export const CITY_ALIASES = LOCAL.CITY_ALIASES;
+export let visiMisiDariSupabase = kontenAwal.visiMisiDariSupabase;
+export let visiMisi = kontenAwal.visiMisi;
+export let rekrutmenDariSupabase = kontenAwal.rekrutmenDariSupabase;
+export let rekrutmen = kontenAwal.rekrutmen;
+export let companyProfileDariSupabase = kontenAwal.companyProfileDariSupabase;
+export let companyProfile = kontenAwal.companyProfile;
+export let optimasiSeoWebsiteDariSupabase = kontenAwal.optimasiSeoWebsiteDariSupabase;
+export let optimasiSeoWebsite = kontenAwal.optimasiSeoWebsite;
+export let artikelDariSupabase = kontenAwal.artikelDariSupabase;
+export let artikelEditorial = kontenAwal.artikelEditorial;
+export let artikel = kontenAwal.artikel;
+export let getArtikel = kontenAwal.getArtikel;
+
+let terakhirSegar = 0;
+let prosesSegar: Promise<boolean> | null = null;
+
+/**
+ * Segarkan site_content + settings + katalog dari Supabase.
+ * Dipanggil middleware sebelum render halaman dinamis/ISR.
+ * TTL in-memory pendek; CDN ISR 30 detik yang mengatur jendela
+ * publik. Gagal sebagian = pertahankan data terakhir utuh
+ * (jangan kosongkan halaman karena satu fetch gagal).
+ */
+export async function segarkanKonten(maxUmurMs = 10_000): Promise<boolean> {
+  if (Date.now() - terakhirSegar < maxUmurMs) return false;
+  if (prosesSegar) return prosesSegar;
+  prosesSegar = (async () => {
+    try {
+      const data = await ambilSemua(true);
+      if (data.some((d) => !Array.isArray(d))) {
+        console.warn('[company] segarkan konten gagal sebagian — data terakhir dipertahankan');
+        return false;
+      }
+      const k = bangunKonten(data);
+      blueprintTayang = k.blueprintTayang;
+      logoUrl = k.logoUrl;
+      logoVarian = k.logoVarian;
+      ownerPhoto = k.ownerPhoto;
+      katalogProduk = k.katalogProduk;
+      projects = k.projects;
+      getProject = k.getProject;
+      projectsForCity = k.projectsForCity;
+      site = k.site;
+      hardware = k.hardware;
+      portal = k.portal;
+      problems = k.problems;
+      solutions = k.solutions;
+      cities = k.cities;
+      services = k.services;
+      about = k.about;
+      testimonials = k.testimonials;
+      cityInfo = k.cityInfo;
+      visiMisiDariSupabase = k.visiMisiDariSupabase;
+      visiMisi = k.visiMisi;
+      rekrutmenDariSupabase = k.rekrutmenDariSupabase;
+      rekrutmen = k.rekrutmen;
+      companyProfileDariSupabase = k.companyProfileDariSupabase;
+      companyProfile = k.companyProfile;
+      optimasiSeoWebsiteDariSupabase = k.optimasiSeoWebsiteDariSupabase;
+      optimasiSeoWebsite = k.optimasiSeoWebsite;
+      artikelDariSupabase = k.artikelDariSupabase;
+      artikelEditorial = k.artikelEditorial;
+      artikel = k.artikel;
+      getArtikel = k.getArtikel;
+      terakhirSegar = Date.now();
+      return true;
+    } catch (e: any) {
+      console.warn('[company] segarkan konten gagal —', e?.message || e);
+      return false;
+    } finally {
+      prosesSegar = null;
+    }
+  })();
+  return prosesSegar;
+}

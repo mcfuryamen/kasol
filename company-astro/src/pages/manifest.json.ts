@@ -1,9 +1,10 @@
+export const prerender = false;
 import type { APIRoute } from 'astro';
 import { logoVarian } from '../data/portfolio';
 
 // Manifest PWA: ikon dari logo Kasol database (settings.biz_logo
 // Cloudinary) supaya ganti logo di Control ikut ke ikon aplikasi
-// sesudah build. Maskable tetap file lokal turunan logo yang sama
+// tanpa deploy (ISR 30 detik). Maskable tetap file lokal turunan logo yang sama
 // (butuh padding zona aman + latar). Logo kosong: ikon lokal.
 export const GET: APIRoute = () => {
   const manifest = {
@@ -23,6 +24,6 @@ export const GET: APIRoute = () => {
     ],
   };
   return new Response(JSON.stringify(manifest, null, 2), {
-    headers: { 'Content-Type': 'application/manifest+json' },
+    headers: { 'Content-Type': 'application/manifest+json', 'Cache-Control': 'public, s-maxage=30, stale-while-revalidate=300' },
   });
 };
