@@ -44,7 +44,7 @@ export const MESIN_ARTIKEL_SETTING_KEY = 'mesin_artikel';
 
 const BLOCK_TYPES = new Set([
   'paragraph', 'heading', 'bullet', 'numbered', 'checklist',
-  'quote', 'callout', 'image', 'divider', 'product', 'portfolio', 'blueprint',
+  'quote', 'callout', 'image', 'divider', 'product', 'portfolio', 'blueprint', 'hardware',
 ]);
 
 const text = (v) => (v === null || v === undefined ? '' : String(v));
@@ -379,7 +379,7 @@ let blockSeq = 0;
 const blockId = () => `blok-${Date.now().toString(36)}-${(blockSeq += 1).toString(36)}`;
 
 /** Normalisasi blok keluaran model ke skema blok v1 yang aman. */
-export function normalizeArtikelBlocks(raw) {
+export function normalizeArtikelBlocks(raw, topic = '') {
   const blocks = [];
   for (const entry of Array.isArray(raw) ? raw : []) {
     const row = asRow(entry);
@@ -406,7 +406,7 @@ export function normalizeArtikelBlocks(raw) {
       if (!/^https?:\/\//.test(block.src)) continue;
       block.alt = text(row.alt).trim().slice(0, 240);
       block.caption = text(row.caption).trim().slice(0, 300);
-    } else if (type === 'product' || type === 'portfolio' || type === 'blueprint') {
+    } else if (type === 'product' || type === 'portfolio' || type === 'blueprint' || type === 'hardware') {
       block.ref = text(row.ref).trim();
       block.mode = text(row.mode).toLowerCase() === 'manual' && block.ref ? 'manual' : 'auto';
       if (block.mode === 'auto') block.ref = '';
@@ -424,10 +424,52 @@ export function normalizeArtikelBlocks(raw) {
     const at = Math.min(blocks.length, Math.max(1, Math.floor(blocks.length * atRatio)));
     blocks.splice(at, 0, { id: blockId(), type, mode: 'auto', ref: '' });
   };
-  ensureCard('portfolio', 0.5);
-  ensureCard('blueprint', 0.65);
-  ensureCard('product', 0.8);
-  return blocks;
+  // Kartu satu biji per HALAMAN PAGINASI artikel (definisi
+  // Company: 2 subjudul per halaman untuk artikel panjang
+  // >=700 kata dan >2 subjudul; selain itu satu halaman utuh),
+  // jenis bergilir kontekstual sesuai pembahasan
+  // halaman itu: software/hardware/portofolio. Halaman tanpa
+  // konteks relevan tidak dipaksa kartu. Blueprint inline.
+  const CARD_WORDS = {
+    hardware: ['printer', 'scanner', 'perangkat', 'hardware', 'komputer', 'tablet', 'laci kasir', 'timbangan', 'barcode'],
+    portfolio: ['portofolio', 'klien', 'instalasi', 'pemasangan', 'proyek', 'studi kasus'],
+    product: ['kasir', 'aplikasi', 'software', 'sistem kasir', 'transaksi', 'stok', 'laporan penjualan', 'pos'],
+  };
+  // Kartu manual dari editor: susunan dibiarkan apa adanya.
+  if (blocks.some((b) => ['product', 'hardware', 'portfolio'].includes(b.type))) return blocks;
+  const isi = blocks.filter((b) => b.type !== 'blueprint');
+  const kata = isi.reduce((n, b) => n + (b.text || (b.items || []).join(' ')).split(/\s+/).filter(Boolean).length, 0);
+  const subjudul = isi.filter((b) => b.type === 'heading' && b.level !== 3).length;
+  const halamanBlok = [];
+  if (kata < 700 || subjudul <= 2) {
+    halamanBlok.push(isi);
+  } else {
+    let chunk = [];
+    let judulDiHalaman = 0;
+    for (const b of isi) {
+      if (b.type === 'heading' && b.level !== 3) {
+        if (judulDiHalaman >= 2 && chunk.length) { halamanBlok.push(chunk); chunk = []; judulDiHalaman = 0; }
+        judulDiHalaman += 1;
+      }
+      chunk.push(b);
+    }
+    if (chunk.length) halamanBlok.push(chunk);
+  }
+  const hasil = [];
+  const urutan = ['product', 'hardware', 'portfolio'];
+  halamanBlok.forEach((chunk, idx) => {
+    hasil.push(...chunk);
+    const hay = `${topic} ${chunk.map((b) => b.text || (b.items || []).join(' ')).join(' ')}`.toLowerCase();
+    const skor = urutan.map((type) => ({
+      type,
+      n: CARD_WORDS[type].filter((w) => hay.includes(w)).length,
+    })).sort((a, b) => b.n - a.n);
+    const pilihan = skor[0].n >= 2 ? skor[0].type : urutan[idx % 3];
+    if (skor[0].n >= 1 || idx < 3) {
+      hasil.push({ id: blockId(), type: pilihan, mode: 'auto', ref: '' });
+    }
+  });
+  return hasil;
 }
 
 export function blocksToContentText(blocks) {
@@ -443,6 +485,7 @@ export function blocksToContentText(blocks) {
       case 'product':
       case 'portfolio': return '';
       case 'blueprint': return '';
+      case 'hardware': return '';
       default: return b.text || '';
     }
   }).filter((part) => part.trim()).join('\n\n');
@@ -480,7 +523,7 @@ export function artikelPrompt({ topic, category, existingTitles = [], extraPromp
     '',
     'Skema keluaran JSON:',
     '{"title":"Topik: Manfaat/Masalah yang Ditutup","excerpt":"2-3 kalimat ringkasan janji artikel","category":"satu label","tags":["±5 tag"],"blocks":[{"type":"paragraph","text":"..."},{"type":"heading","level":2,"text":"..."},{"type":"bullet","items":["..."]},{"type":"numbered","items":["..."]},{"type":"checklist","items":[{"text":"...","checked":false}]},{"type":"callout","text":"..."},{"type":"quote","text":"..."}]}',
-    'Aturan blok: hanya type paragraph/heading/bullet/numbered/checklist/quote/callout/divider. Jangan membuat blok image/product/portfolio/blueprint — kartu terkait disisipkan sistem. Inline boleh **tebal**, *miring*, dan tautan internal [teks](/artikel/slug) hanya ke artikel yang sudah ada di daftar judul. Panjang total sekitar 900-1400 kata.',
+    'Aturan blok: hanya type paragraph/heading/bullet/numbered/checklist/quote/callout/divider. Jangan membuat blok image/product/portfolio/blueprint/hardware — kartu terkait disisipkan sistem. Inline boleh **tebal**, *miring*, dan tautan internal [teks](/artikel/slug) hanya ke artikel yang sudah ada di daftar judul. Panjang total sekitar 900-1400 kata.',
   ].filter(Boolean).join('\n');
   return { system, prompt };
 }
@@ -546,14 +589,14 @@ export function alignEnBlocks(idBlocks, enRaw) {
   // Inggris boleh menyertakannya atau tidak — blok non-kartu
   // dipasangkan berurutan, kartu selalu sejajar otomatis.
   const enNonCard = (Array.isArray(enRaw) ? enRaw : [])
-    .filter((b) => !['product', 'portfolio', 'blueprint'].includes(text(asRow(b).type)));
+    .filter((b) => !['product', 'portfolio', 'blueprint', 'hardware'].includes(text(asRow(b).type)));
   let cursor = 0;
   return (idBlocks || []).map((block) => {
-    const en = ['product', 'portfolio', 'blueprint'].includes(block.type)
+    const en = ['product', 'portfolio', 'blueprint', 'hardware'].includes(block.type)
       ? {} : asRow(enNonCard[cursor++]);
     const aligned = { id: block.id, type: block.type };
     if (block.type === 'heading') aligned.level = block.level || 2;
-    if (block.type === 'product' || block.type === 'portfolio' || block.type === 'blueprint') {
+    if (block.type === 'product' || block.type === 'portfolio' || block.type === 'blueprint' || block.type === 'hardware') {
       aligned.mode = block.mode || 'auto';
       aligned.ref = block.ref || '';
       return aligned;
@@ -657,7 +700,7 @@ export function makeAiArtikelCore({ supabaseUrl, serviceKey }) {
       return { b, score };
     }).sort((a, b2) => b2.score - a.score);
     return scored.slice(0, 8).map(({ b }) =>
-      `${text(b.name)} (${text(b.category)}${text(b.modalLabel) ? `, modal ${text(b.modalLabel)}` : ''}${b.chapterCount ? `, ${b.chapterCount} bab` : ''})`).join(' | ');
+      `${text(b.name)} [slug:${text(b.slug) || text(b.key)}] (${text(b.category)}${text(b.modalLabel) ? `, modal ${text(b.modalLabel)}` : ''}${b.chapterCount ? `, ${b.chapterCount} bab` : ''})`).join(' | ');
   };
 
   /** Katalog produk Kasol terbaru tiap run — tanpa cache/dokumen. */
@@ -822,7 +865,7 @@ export function makeAiArtikelCore({ supabaseUrl, serviceKey }) {
           ? `Katalog produk Kasol TERBARU dari Supabase run ini (hanya live+visible+active; harga/status dari data ini saja, jangan pakai ingatan/dokumen lama): ${ctx}`
           : ''),
         await loadBlueprintContext(keyword.keyword).then((ctx) => ctx
-          ? `Blueprint Ide Bisnis relevan (materi narasi, pakai modal/bab dari data ini saja, jangan mengarang): ${ctx}. Masukkan blueprint yang paling nyambung ke narasi sebagai jembatan alami — pembaca yang mau membuka usaha itu diarahkan ke blueprint-nya, bukan iklan paksa. Kartu blueprint disisipkan sistem.`
+          ? `Blueprint Ide Bisnis relevan (materi narasi, pakai modal/bab dari data ini saja, jangan mengarang): ${ctx}. Sebut 2-4 blueprint relevan secara alami tersebar di narasi dengan TAUTAN INLINE markdown ke halaman blueprint-nya: [nama blueprint](https://idebisnis.kasirsolo.com/blueprint/<slug>/) memakai slug persis dari daftar ini — bukan cuma kartu. Pembaca yang mau membuka usaha itu diarahkan lewat tautan itu, bukan iklan paksa. Blueprint BUKAN kartu — hanya tautan inline; kartu sisipan sistem hanya produk software 1, hardware 1, portofolio 1.`
           : ''),
       ].filter(Boolean).join('\n'),
     });
@@ -843,7 +886,7 @@ export function makeAiArtikelCore({ supabaseUrl, serviceKey }) {
       system: `${system} Kamu tahap Copywriting & Editorial dalam tim Mesin Artikel. Bahasa street smart ala pemilik usaha berpengalaman di lapangan: profesional, lugas, paham realita warung/toko/kafe, tidak menggurui.`,
       prompt: `${prompt}
 Nada artikel TIDAK diacak — pilih dari konteksnya (topik, maksud pencarian pembaca, berat masalah, pilar/cluster): santai | serius | tegas lapangan | bercerita | to-the-point. Pemetaan contoh: risiko uang/karyawan → tegas lapangan; pemula → santai; hitungan/modal/pajak → serius atau to-the-point; kisah usaha → bercerita; cluster spesifik → to-the-point. Saran awal sistem: ${suggested.tone} (${suggested.toneReason}) — pakai itu kecuali konteksnya jelas menuntut lain. Nada terpilih konsisten dari awal sampai akhir, dan kembalikan alasannya. Tambahkan field "tone" dan "toneReason" di JSON keluaran.
-DUAL BAHASA PENUH wajib: field "en" berisi {title,excerpt,category,tags,blocks} — en.blocks sejajar persis blocks Indonesia: jumlah, urutan, dan type sama, teks/item diterjemahkan alami ke Bahasa Inggris (bukan terjemahan kaku kata per kata), blok kartu product/portfolio/blueprint ikut di posisi yang sama.
+DUAL BAHASA PENUH wajib: field "en" berisi {title,excerpt,category,tags,blocks} — en.blocks sejajar persis blocks Indonesia: jumlah, urutan, dan type sama, teks/item diterjemahkan alami ke Bahasa Inggris (bukan terjemahan kaku kata per kata), blok kartu product/hardware/portfolio ikut di posisi yang sama.
 Jembatan produk wajib alami: jawab topiknya dulu sampai pembaca dapat manfaat, baru produk Kasol masuk sebagai alat menyelesaikan masalah di bagian peran aplikasi + kartu terkait + internal link. Bukan iklan paksa, jangan memaksa produk di topik yang tidak nyambung, jangan mengarang fitur/harga.
 Tulis seperti manusia berpengalaman, bukan pola khas AI. DILARANG: pembuka generik ("Di era digital ini", "Penting untuk diketahui"), frasa klise ("tidak dapat dipungkiri", "solusi terbaik", "dalam dunia bisnis yang kompetitif"), daftar yang terlalu simetris, paragraf seragam panjangnya, kesimpulan yang sekadar mengulang isi. WAJIB: kalimat bervariasi panjangnya, contoh lapangan konkret (angka/situasi warung-toko yang masuk akal sebagai ilustrasi, bukan klaim data), opini pengalaman yang jelas sikapnya, transisi alami antar-bagian.
 Tambahkan field di JSON keluaran: "role":"pilar|cluster","parentSlug":"slug induk bila cluster, kosong bila pilar","en":{"title":"judul Inggris","excerpt":"ringkasan Inggris","category":"kategori Inggris","tags":["..."],"blocks":[blok Inggris sejajar]}.${revisionPrompt}`,
@@ -854,7 +897,7 @@ Tambahkan field di JSON keluaran: "role":"pilar|cluster","parentSlug":"slug indu
       return { ok: false, stage: 'editorial', error: 'invalid_output', message: 'Tahap editorial: keluaran model bukan JSON artikel valid; tidak tayang.', provider: out.provider, model: out.model, topic: keyword.keyword, category };
     }
     const title = text(parsed.title).trim().slice(0, 220);
-    const blocks = normalizeArtikelBlocks(parsed.blocks);
+    const blocks = normalizeArtikelBlocks(parsed.blocks, keyword.keyword);
     if (!title || blocks.length < 8) {
       return { ok: false, stage: 'editorial', error: 'invalid_output', message: 'Tahap editorial: artikel belum lengkap (judul/blok kurang); tidak tayang.', provider: out.provider, model: out.model, topic: keyword.keyword, category };
     }
@@ -914,9 +957,9 @@ Tambahkan field di JSON keluaran: "role":"pilar|cluster","parentSlug":"slug indu
       prompt: [
         `Kata kunci: ${keyword.keyword} · Peran: ${generated.role}${generated.parentSlug ? ` · Induk: /artikel/${generated.parentSlug}` : ''} · Nada: ${keyword.tone || '-'}`,
         'Daftar periksa per aspek:',
-        '- visual: struktur blok enak dibaca, heading berurutan, paragraf tidak kepanjangan, kartu produk/portofolio ada di tengah, tidak ada blok kosong/placeholder kurung siku.',
+        '- visual: struktur blok enak dibaca, heading berurutan, paragraf tidak kepanjangan, kartu satu biji per halaman paginasi (2 subjudul per halaman artikel panjang), jenis bergilir kontekstual software/hardware/portofolio sesuai pembahasan halaman itu, blueprint tautan inline bukan kartu, tidak ada blok kosong/placeholder kurung siku.',
         '- tipografi: judul pola "Topik: Manfaat/Masalah", ejaan dan tanda baca rapi, istilah konsisten, tidak ada markdown mentah yang rusak.',
-        '- narasi: alur kerangka SOP 10 bagian utuh, konkret, tidak bertele-tele, CTA halus di akhir. Nilai juga kealamian tulisan manusia, kesesuaian nada dengan konteks artikel (risiko uang/karyawan tegas lapangan, pemula santai, hitungan/modal/pajak serius/to-the-point, kisah bercerita), dan konsistensi nada itu: pembuka generik, frasa klise khas AI, daftar terlalu simetris, paragraf seragam, kesimpulan pengulangan = terasa generik, skor narasi rendah dan wajib revisi. Jembatan produk harus alami sebagai alat, bukan iklan paksa.',
+        '- narasi: alur kerangka SOP 10 bagian utuh, konkret, tidak bertele-tele, CTA halus di akhir. Nilai juga kealamian tulisan manusia, kesesuaian nada dengan konteks artikel (risiko uang/karyawan tegas lapangan, pemula santai, hitungan/modal/pajak serius/to-the-point, kisah bercerita), dan konsistensi nada itu: pembuka generik, frasa klise khas AI, daftar terlalu simetris, paragraf seragam, kesimpulan pengulangan = terasa generik, skor narasi rendah dan wajib revisi. Jembatan produk dan 2-4 blueprint (tautan inline ke idebisnis.kasirsolo.com/blueprint/<slug>/ dengan slug dari katalog) harus alami tersebar sebagai alat/materi, bukan iklan paksa dan bukan tempelan beruntun; slug blueprint karangan = fakta gagal.',
         '- fakta: tidak ada nama produk/harga/diskon/testimoni/klien/statistik/janji penghasilan karangan; opini dibedakan dari fakta. Nama/harga produk dan blueprint di artikel WAJIB cocok katalog terbaru di bawah; produk tidak live/tidak ada di katalog = fakta karangan.',
         productCtx ? `Katalog produk Kasol terbaru run ini (live+visible+active): ${productCtx}` : '',
         blueprintCtx ? `Blueprint Ide Bisnis relevan terbaru run ini: ${blueprintCtx}` : '',

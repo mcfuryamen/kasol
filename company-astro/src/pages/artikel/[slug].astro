@@ -11,10 +11,20 @@
  * ringkasan, penulis·tanggal·menit baca. Badan artikel merender
  * blok v1 ala Notion (skema di data/artikel.ts): paragraph,
  * heading 2/3, bullet, numbered, checklist, quote, callout,
- * image, divider, product, portfolio; format lama dikonversi
- * loader ke blok yang sama. Tanpa blok product/portfolio,
- * kartu produk+portofolio relevan disisipkan otomatis di tengah
- * (logic/artikel-sisipan.ts, acak berbobot seed slug+tanggal).
+ * image, divider, product, portfolio, hardware (blueprint lama
+ * dilewati diam-diam); format lama dikonversi loader ke blok
+ * yang sama. Satu kartu sisipan di akhir tiap halaman paginasi
+ * (artikel panjang dua subjudul per halaman, artikel lain satu
+ * halaman utuh — ukuran paginasi Company, bukan 10 blok ala
+ * Control), jenis bergilir product -> hardware -> portfolio
+ * dari konteks yang relevan dengan pembahasan halaman itu
+ * (ambang >= 2 kata konteks berbeda di halaman itu, sama
+ * dengan Control; halaman lemah tanpa kartu paksa). Blok
+ * eksplisit manual dihormati tanpa menduplikasi kartu
+ * halamannya, auto eksplisit/sistem kena ambang, seed
+ * slug+tanggal+id halaman/blok — logic/artikel-sisipan.ts.
+ * Blueprint/layanan/mitra/kota/artikel terkait masuk inline
+ * narasi sebagai tautan biasa (eksternal tab baru).
  * Isi prose rapat, pemisah garis+titik oranye
  * antar bagian (subjudul) biar artikel panjang enak dipindai;
  * artikel panjang (>= AMBANG_KATA_ARTIKEL_PANJANG kata) dipotong
@@ -34,7 +44,8 @@ import FooterArtikel from '../../components/FooterArtikel.astro';
 import KartuBlueprintSidebar from '../../components/KartuBlueprintSidebar.astro';
 import KartuSisipanArtikel from '../../components/KartuSisipanArtikel.astro';
 import TeksInline from '../../components/TeksInline.astro';
-import { site, artikel, artikelEditorial, logoVarian, blueprintTayang, katalogProduk, projects } from '../../data/portfolio';
+import { site, artikel as artikelBuild, artikelEditorial as editorialBuild, logoVarian, blueprintTayang, katalogProduk, projects, hardware } from '../../data/portfolio';
+import { ambilArtikelSegar, CACHE_ARTIKEL } from '../../data/artikel-live';
 import { blueprintAcak } from '../../data/blueprint';
 import {
   AMBANG_KATA_ARTIKEL_PANJANG,
@@ -49,22 +60,28 @@ import {
   potongMeta,
 } from '../../logic/artikel';
 import {
-  blueprintSisipanOtomatis,
-  portofolioSisipanOtomatis,
-  posisiSisipanBlueprint,
-  posisiSisipanOtomatis,
-  produkSisipanOtomatis,
-  selesaikanBlokSisipan,
+  kartuSisipanPerHalaman,
+  tanggalSeedHariIni,
+  type HalamanPaginasi,
 } from '../../logic/artikel-sisipan';
 import type { Artikel } from '../../data/artikel';
 
-export function getStaticPaths() {
-  return artikel.map((a) => ({ params: { slug: a.slug }, props: { a } }));
+// Artikel dinamis (ISR 30 detik): detail dibaca segar dari
+// Supabase tiap regenerasi — terbit/update tampil tanpa deploy,
+// slug baru langsung punya halaman. Slug tidak ada / masih
+// draft: 404 jujur.
+export const prerender = false;
+const segar = await ambilArtikelSegar();
+const artikel = segar?.artikel ?? artikelBuild;
+const a = artikel.find((x) => x.slug === Astro.params.slug);
+if (!a) {
+  return new Response(
+    '<!doctype html><html lang="id"><head><meta charset="utf-8"><title>Artikel tidak ditemukan | PT Mesin Kasir Solo</title><meta name="robots" content="noindex"></head><body><h1>Artikel tidak ditemukan</h1><p>Artikel yang dicari tidak ada atau belum diterbitkan.</p><p><a href="/artikel">Lihat semua artikel</a></p></body></html>',
+    { status: 404, headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'public, s-maxage=30, stale-while-revalidate=300' } },
+  );
 }
-
-interface Props { a: Artikel }
-const { a } = Astro.props;
-const ed = artikelEditorial;
+Astro.response.headers.set('Cache-Control', CACHE_ARTIKEL);
+const ed = segar?.artikelEditorial ?? editorialBuild;
 const terkait = artikelTerkait(artikel, a, 3);
 const sebelah = artikelSebelah(artikel, a);
 const daftarIsi = daftarIsiArtikel(a.blok);
@@ -135,28 +152,58 @@ const waTanyaEn = en
 // Sidebar kanan: satu blueprint Ide Bisnis acak dari Supabase
 // (render build; diacak ulang live saat halaman dibuka).
 const blueprintSidebar = blueprintAcak(blueprintTayang);
-// Sisipan otomatis tengah artikel: hanya bila artikel tidak punya
-// blok product/portfolio eksplisit dan cukup panjang (>= 4 blok).
-// Acak berbobot kandidat relevan, seed slug + tanggal (rotasi
-// harian) — lihat logic/artikel-sisipan.ts.
-const adaBlokSisipan = a.blok.some(
-  (b) => b.type === 'product' || b.type === 'portfolio',
+// Satu kartu sisipan di akhir tiap halaman paginasi (aturan
+// final Amin). Ukuran halaman = paginasi Company sebenarnya:
+// artikel panjang (>= AMBANG_KATA_ARTIKEL_PANJANG kata dan
+// > SUBJUDUL_PER_HALAMAN_ARTIKEL subjudul) dua subjudul per
+// halaman, artikel lain satu halaman utuh — beda dari Control
+// yang 10 blok isi per halaman; ukuran Company jadi acuan
+// bersama, tidak diubah. Jenis bergilir product -> hardware
+// -> portfolio dari konteks yang lolos ambang relevansi
+// (>= 2 kata konteks berbeda di pembahasan halaman itu);
+// halaman lemah/tidak nyambung tanpa kartu paksa. Blok
+// eksplisit manual dihormati tanpa menduplikasi kartu
+// halamannya, blok auto eksplisit kena ambang halamannya,
+// blok blueprint lama tidak dirender sebagai kartu. Seed
+// kartu sistem slug|tanggal|halaman-<n>, blok auto eksplisit
+// slug|tanggal|id blok — logic/artikel-sisipan.ts.
+const tanggalSeed = tanggalSeedHariIni();
+const halamanPaginasi: HalamanPaginasi[] = paginasiBagian
+  ? halamanBagian.map((isiHalaman, h) => ({
+      nomor: h + 1,
+      indeksBlok: isiHalaman.flatMap((bg) => bg.indeksBlok),
+    }))
+  : [{ nomor: 1, indeksBlok: a.blok.map((_, i) => i) }];
+const sisipanPerHalaman = kartuSisipanPerHalaman(
+  a, halamanPaginasi, katalogProduk, projects, hardware, tanggalSeed,
 );
-const posisiSisipan = adaBlokSisipan ? -1 : posisiSisipanOtomatis(a.blok);
-const sisipanProduk =
-  posisiSisipan >= 0 ? produkSisipanOtomatis(a, katalogProduk) : null;
-const sisipanPortofolio =
-  posisiSisipan >= 0 ? portofolioSisipanOtomatis(a, projects) : null;
-// Blueprint Ide Bisnis relevan: sisipan otomatis tersendiri di
-// ~70% isi bila artikel belum punya blok blueprint eksplisit —
-// katalognya banyak, jadi blueprint jadi materi narasi di samping
-// produk/portofolio, bukan hanya artikel terkait. Maks satu.
-const adaBlokBlueprint = a.blok.some((b) => b.type === 'blueprint');
-const posisiBlueprint = adaBlokBlueprint ? -1 : posisiSisipanBlueprint(a.blok);
-const sisipanBlueprint =
-  posisiBlueprint >= 0 && posisiBlueprint !== posisiSisipan
-    ? blueprintSisipanOtomatis(a, blueprintTayang)
-    : null;
+const sisipanBlokPerIndeks = new Map(
+  sisipanPerHalaman.flatMap((h) => [...h.kartuEksplisit]),
+);
+// Kartu sistem dirender sesudah blok terakhir halamannya,
+// di dalam bagian terakhir halaman itu supaya ikut
+// tersembunyi/terlihat bersama halaman paginasinya.
+const kartuSistemPerIndeksAkhir = new Map(
+  sisipanPerHalaman.flatMap((h) => {
+    const indeks = halamanPaginasi[h.nomor - 1].indeksBlok;
+    return h.kartuSistem && indeks.length
+      ? [[indeks[indeks.length - 1], { nomor: h.nomor, kartu: h.kartuSistem }] as const]
+      : [];
+  }),
+);
+// Audit per halaman di markup: bagian terakhir tiap halaman
+// membawa nomor halaman + jenis kartu/alasan tanpa kartu.
+const auditSisipanPerBagian = new Map<number, string>();
+halamanPaginasi.forEach((h, hi) => {
+  const bagianAkhir = paginasiBagian
+    ? Math.min((hi + 1) * SUBJUDUL_PER_HALAMAN_ARTIKEL, bagian.length) - 1
+    : bagian.length - 1;
+  const hasil = sisipanPerHalaman[hi];
+  auditSisipanPerBagian.set(
+    bagianAkhir,
+    `halaman-${h.nomor}:${hasil.kartuSistem ? hasil.kartuSistem.jenis : hasil.alasanSistem}`,
+  );
+});
 let paragrafPertama = true;
 ---
 <Base
@@ -265,15 +312,13 @@ let paragrafPertama = true;
                 data-art-bagian-id={bg.id ?? undefined}
                 data-art-bagian-judul={bg.heading ?? undefined}
                 data-art-bagian-judul-en={bg.indeksBlok.map((i) => en?.blok[i]?.type === 'heading' ? en.blok[i].text : undefined).find(Boolean)}
+                data-sisipan-audit={auditSisipanPerBagian.get(bi)}
               >
                 {bg.indeksBlok.map((i) => {
                   const b = a.blok[i];
                   const bEn = en?.blok[i];
                   const teksEn = bEn?.text ? htmlIsiArtikel(bEn.text) : undefined;
-                  const sisipanBlok =
-                    b.type === 'product' || b.type === 'portfolio' || b.type === 'blueprint'
-                      ? selesaikanBlokSisipan(b, a, katalogProduk, projects, blueprintTayang)
-                      : null;
+                  const sisipanBlok = sisipanBlokPerIndeks.get(i) ?? null;
                   const kelasP =
                     b.type === 'paragraph' && paragrafPertama && /^[A-Za-z]/.test(b.text)
                       ? 'ad-p-pertama'
@@ -350,23 +395,26 @@ let paragrafPertama = true;
                 )}
                 {b.type === 'divider' && <hr class="ad-divider" />}
                 {sisipanBlok?.jenis === 'product' && (
-                  <KartuSisipanArtikel jenis="product" terkait={sisipanBlok.terpilih.terkait} produk={sisipanBlok.terpilih.item} />
+                  <KartuSisipanArtikel jenis="product" produk={sisipanBlok.terpilih.item} />
                 )}
                 {sisipanBlok?.jenis === 'portfolio' && (
-                  <KartuSisipanArtikel jenis="portfolio" terkait={sisipanBlok.terpilih.terkait} proyek={sisipanBlok.terpilih.item} />
+                  <KartuSisipanArtikel jenis="portfolio" proyek={sisipanBlok.terpilih.item} />
                 )}
-                {sisipanBlok?.jenis === 'blueprint' && (
-                  <KartuSisipanArtikel jenis="blueprint" terkait={sisipanBlok.terpilih.terkait} blueprint={sisipanBlok.terpilih.item} />
+                {sisipanBlok?.jenis === 'hardware' && (
+                  <KartuSisipanArtikel jenis="hardware" hardware={sisipanBlok.terpilih.item} />
                 )}
-                {i === posisiSisipan && sisipanProduk && (
-                  <KartuSisipanArtikel jenis="product" terkait={sisipanProduk.terkait} produk={sisipanProduk.item} />
-                )}
-                {i === posisiSisipan && sisipanPortofolio && (
-                  <KartuSisipanArtikel jenis="portfolio" terkait={sisipanPortofolio.terkait} proyek={sisipanPortofolio.item} />
-                )}
-                {i === posisiBlueprint && sisipanBlueprint && (
-                  <KartuSisipanArtikel jenis="blueprint" terkait={sisipanBlueprint.terkait} blueprint={sisipanBlueprint.item} />
-                )}
+                {(() => {
+                  const sistem = kartuSistemPerIndeksAkhir.get(i);
+                  if (!sistem) return null;
+                  const kartu = sistem.kartu;
+                  return kartu.jenis === 'product' ? (
+                    <KartuSisipanArtikel jenis="product" halaman={sistem.nomor} produk={kartu.terpilih.item} />
+                  ) : kartu.jenis === 'portfolio' ? (
+                    <KartuSisipanArtikel jenis="portfolio" halaman={sistem.nomor} proyek={kartu.terpilih.item} />
+                  ) : (
+                    <KartuSisipanArtikel jenis="hardware" halaman={sistem.nomor} hardware={kartu.terpilih.item} />
+                  );
+                })()}
                     </>
                   );
                 })}
@@ -607,8 +655,9 @@ let paragrafPertama = true;
   :global(body) { overflow-x: clip; }
   .ad-isi { min-width: 0; max-width: var(--lebar-artikel); }
   .ad-isi h2 {
-    /* Ruang kanan buat FAB daftar isi yang melayang di tepi atas. */
-    padding-right: min(168px, 42vw);
+    /* Judul bab lebar penuh area konten (arahan Amin 17 Des): tidak
+       ada padding kanan buat FAB — di HP FAB daftar isi pindah ke
+       kiri bawah di atas tab bar, jadi tidak menimpa judul. */
     margin: 28px 0 10px; font-size: clamp(21px, 2.6vw, 27px);
     line-height: 1.25; color: var(--heading);
     scroll-margin-top: calc(var(--header-h) + 18px);
@@ -967,9 +1016,20 @@ let paragrafPertama = true;
   html[data-theme="dark"] .ad-toc-panel a:hover { background: #2a1a0c; }
   .ad-toc-panel a.aktif { background: var(--dim); color: var(--orange); font-weight: 800; }
   html[data-theme="dark"] .ad-toc-panel a.aktif { background: #2a1a0c; color: #fdba74; }
-  @media (max-width: 560px) {
-    .ad-toc-wrap { top: calc(var(--header-h) + 10px); right: 12px; }
+  @media (max-width: 860px) {
+    /* HP: FAB daftar isi di kiri bawah di atas tab bar (kanan bawah
+       sudah ada tombol ke-atas), panel membuka ke atas tombol.
+       Judul bab tetap lebar penuh, tidak tertimpa tombol. */
+    .ad-toc-wrap {
+      top: auto; right: auto; left: 12px;
+      bottom: calc(var(--tabbar-h, 64px) + env(safe-area-inset-bottom, 0px) + 18px);
+      flex-direction: column-reverse; align-items: flex-start;
+    }
     .ad-toc-fab { height: 44px; padding: 0 14px; }
+    .ad-toc-panel {
+      max-height: calc(100dvh - var(--header-h) - var(--tabbar-h, 64px) - 96px);
+      transform-origin: bottom left;
+    }
   }
   .ad-panel-card {
     display: flex; flex-direction: column; align-items: flex-start; gap: 9px;

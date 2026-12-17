@@ -244,7 +244,7 @@ const BLOCK_PLACEHOLDER: Record<string, string> = {
 };
 
 export function ArtikelNotionEditor({
-  initialContent, initialIndex, onClose, products = [], projects = [], blueprints = [], isNew = false,
+  initialContent, initialIndex, onClose, products = [], projects = [], blueprints = [], hardware = [], isNew = false,
 }: {
   initialContent: ArtikelContent;
   initialIndex: number;
@@ -257,6 +257,8 @@ export function ArtikelNotionEditor({
   projects?: Row[];
   /** site_content.ide_bisnis_catalog apa adanya. */
   blueprints?: Row[];
+  /** site_content.hardware apa adanya. */
+  hardware?: Row[];
 }) {
   const queryClient = useQueryClient();
   const [content, setContent] = useState(initialContent);
@@ -665,22 +667,22 @@ export function ArtikelNotionEditor({
   };
 
   /* ---------- kartu terkait ---------- */
-  const cardOptions = (type: "product" | "portfolio" | "blueprint"): ArtikelCardOption[] =>
-    type === "product" ? productCardOptions(products) : type === "blueprint" ? blueprintCardOptions(blueprints) : portfolioCardOptions(projects);
+  const cardOptions = (type: "product" | "portfolio" | "blueprint" | "hardware"): ArtikelCardOption[] =>
+    type === "product" ? productCardOptions(products) : type === "blueprint" ? blueprintCardOptions(blueprints) : type === "hardware" ? hardwareCardOptions(hardware) : portfolioCardOptions(projects);
   const articleText = [draft.title, draft.excerpt, draft.category, draft.tags].join(" ");
   const resolveCard = (block: ArtikelBlock): ArtikelCardOption | null => {
-    const options = cardOptions(block.type as "product" | "portfolio" | "blueprint");
+    const options = cardOptions(block.type as "product" | "portfolio" | "blueprint" | "hardware");
     if (block.mode === "manual" && block.ref) {
       return options.find((o) => o.ref === block.ref) ?? null;
     }
     const today = new Intl.DateTimeFormat("en-CA", { timeZone: "Asia/Jakarta" }).format(new Date());
     return pickRelevant(options, articleText, draft.title,
-      `${draft.slug || draft.title}:${today}:${block.type}`);
+      `${draft.slug || draft.title}:${today}:${block.type}:${block.id}`);
   };
   const renderCard = (block: ArtikelBlock, inPreview: boolean): ReactNode => {
-    const type = block.type as "product" | "portfolio" | "blueprint";
+    const type = block.type as "product" | "portfolio" | "blueprint" | "hardware";
     const option = resolveCard(block);
-    const label = type === "product" ? "Produk terkait" : type === "blueprint" ? "Blueprint terkait" : "Portofolio terkait";
+    const label = type === "product" ? "Produk software terkait" : type === "blueprint" ? "Blueprint terkait" : type === "hardware" ? "Hardware terkait" : "Portofolio terkait";
     const options = cardOptions(type);
     const needle = pickerQuery.trim().toLowerCase();
     const pickerOptions = options.filter((o) =>
@@ -767,7 +769,7 @@ export function ArtikelNotionEditor({
 
   /* ---------- render blok ---------- */
   const renderBlockBody = (block: ArtikelBlock): ReactNode => {
-    if (block.type === "product" || block.type === "portfolio" || block.type === "blueprint") {
+    if (block.type === "product" || block.type === "portfolio" || block.type === "blueprint" || block.type === "hardware") {
       return renderCard(block, false);
     }
     if (block.type === "divider") return <hr className="notion-divider" />;
@@ -991,6 +993,7 @@ export function ArtikelNotionEditor({
       case "product":
       case "portfolio":
       case "blueprint":
+      case "hardware":
         return <div key={key} className="notion-preview-card">{renderCard(block, true)}</div>;
       default:
         return block.text?.trim()
@@ -1088,14 +1091,47 @@ export function ArtikelNotionEditor({
               const clean = cleanBlocksForSave(blocks);
               const rendered = clean.map((b) => renderPreviewBlock(b, b.id));
               if (draft.autoCards) {
-                const mid = Math.max(1, Math.floor(clean.length / 2));
-                const autoBlocks = (["product", "portfolio", "blueprint"] as const)
-                  .filter((type) => !clean.some((b) => b.type === type))
-                  .map((type) => ({ id: `auto-${type}`, type, mode: "auto" as const, ref: "" }));
-                if (autoBlocks.length) {
-                  rendered.splice(mid, 0,
-                    ...autoBlocks.map((b) => renderPreviewBlock(b, b.id)));
+                // Satu kartu per halaman paginasi Company (2 subjudul
+                // per halaman artikel panjang >=700 kata), jenis
+                // bergilir kontekstual sesuai pembahasan halaman.
+                const CARD_WORDS: Record<string, string[]> = {
+                  hardware: ["printer", "scanner", "perangkat", "hardware", "komputer", "tablet", "laci kasir", "timbangan", "barcode"],
+                  portfolio: ["portofolio", "klien", "instalasi", "pemasangan", "proyek", "studi kasus"],
+                  product: ["kasir", "aplikasi", "software", "sistem kasir", "transaksi", "stok", "laporan penjualan", "pos"],
+                };
+                const urutan = ["product", "hardware", "portfolio"] as const;
+                const kata = clean.reduce((n, b) => n + (b.text || (b.items || []).join(" ")).split(/\s+/).filter(Boolean).length, 0);
+                const subjudul = clean.filter((b) => b.type === "heading" && b.level !== 3).length;
+                const halamanBlok: typeof clean[] = [];
+                if (kata < 700 || subjudul <= 2) {
+                  halamanBlok.push(clean);
+                } else {
+                  let chunk: typeof clean = [];
+                  let judulDiHalaman = 0;
+                  for (const b of clean) {
+                    if (b.type === "heading" && b.level !== 3) {
+                      if (judulDiHalaman >= 2 && chunk.length) { halamanBlok.push(chunk); chunk = []; judulDiHalaman = 0; }
+                      judulDiHalaman += 1;
+                    }
+                    chunk.push(b);
+                  }
+                  if (chunk.length) halamanBlok.push(chunk);
                 }
+                const hasil: React.ReactNode[] = [];
+                halamanBlok.forEach((chunk, idx) => {
+                  hasil.push(...chunk.map((b) => renderPreviewBlock(b, b.id)));
+                  if (chunk.some((b) => ["product", "hardware", "portfolio"].includes(b.type))) return;
+                  const hay = `${draft.title} ${chunk.map((b) => b.text || (b.items || []).join(" ")).join(" ")}`.toLowerCase();
+                  const skor = urutan.map((type) => ({ type, n: CARD_WORDS[type].filter((w) => hay.includes(w)).length }))
+                    .sort((a, b) => b.n - a.n);
+                  const pilihan = skor[0].n >= 2 ? skor[0].type : urutan[idx % 3];
+                  if (skor[0].n >= 1 || idx < 3) {
+                    hasil.push(renderPreviewBlock(
+                      { id: `auto-${idx}-${pilihan}`, type: pilihan, mode: "auto", ref: "" },
+                      `auto-${idx}-${pilihan}`));
+                  }
+                });
+                return hasil;
               }
               return rendered;
             })()}

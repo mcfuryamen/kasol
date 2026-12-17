@@ -1,99 +1,106 @@
 ---
 /**
- * KartuSisipanArtikel — kartu produk/portofolio/blueprint
- * terkait yang disisipkan di tengah badan artikel (blok
- * product/portfolio/blueprint atau sisipan otomatis). Data dari
- * katalog Supabase / proyek portofolio / katalog blueprint Ide
- * Bisnis; pemilihan + relevansi: logic/artikel-sisipan.ts.
- * Blueprint: gambar, kategori, judul, estimasi modal, bab,
- * harga, CTA ke halaman blueprint di idebisnis.kasirsolo.com.
- * Label jujur: "terkait" hanya bila relevan/manual, cadangan
- * katalog berlabel "Produk Kasol".
+ * KartuSisipanArtikel — kartu sisipan di akhir halaman
+ * paginasi artikel (satu per halaman): produk software /
+ * hardware / portofolio bergilir (aturan final Amin; blueprint
+ * bukan kartu sisipan lagi, hanya tautan inline
+ * di narasi). Data dari katalog hardware site_content, proyek
+ * portofolio, katalog produk Supabase; pemilihan + ambang
+ * relevansi: logic/artikel-sisipan.ts. Hardware: gambar, nama,
+ * kategori + deskripsi, harga mulai dari data katalog, CTA ke
+ * /hardware?kategori=<kategori>#p<id> (filter + kartu mesinnya).
+ * Dual bahasa (data-i18n label/CTA, data-art-en isi) dan tema
+ * gelap lewat token yang sama dengan kartu sisipan lain.
  */
-import type { ProdukKatalog } from '../data/portfolio';
+import { formatRupiah, hwCategoryLabel, type HardwareItem, type ProdukKatalog } from '../data/portfolio';
 import type { Project } from '../data/local';
-import { labelHargaBlueprint, type BlueprintSidebar } from '../data/blueprint';
 import { labelHarga, labelHargaEn, pathProduk } from '../logic/inovasi';
 
 interface Props {
-  jenis: 'product' | 'portfolio' | 'blueprint';
-  terkait: boolean;
+  jenis: 'product' | 'portfolio' | 'hardware';
+  /** Nomor halaman paginasi kartu sistem; kosong = blok eksplisit. */
+  halaman?: number;
   produk?: ProdukKatalog;
   proyek?: Project;
-  blueprint?: BlueprintSidebar;
+  hardware?: HardwareItem;
 }
-const { jenis, terkait, produk, proyek, blueprint } = Astro.props;
+const { jenis, halaman, produk, proyek, hardware } = Astro.props;
 const harga = produk
   ? labelHarga(produk)
-  : blueprint
-    ? labelHargaBlueprint(blueprint) || null
+  : hardware && hardware.price > 0
+    ? `Mulai ${formatRupiah(hardware.price)}`
     : null;
 const hargaEn = produk
   ? labelHargaEn(produk)
-  : blueprint?.gratis
-    ? 'Free'
-    : harga;
-const gambar = produk?.imageUrl ?? proyek?.image ?? blueprint?.foto ?? null;
-const judul = produk?.name ?? proyek?.client ?? blueprint?.nama ?? '';
+  : hardware && hardware.price > 0
+    ? `From ${formatRupiah(hardware.price)}`
+    : null;
+const gambar =
+  produk?.imageUrl ?? proyek?.image ?? hardware?.image ?? hardware?.gallery?.[0] ?? null;
+const judul = produk?.name ?? proyek?.client ?? hardware?.name ?? '';
+const kategoriHardware = hardware
+  ? hwCategoryLabel[hardware.category] || hardware.category
+  : '';
+const kategoriHardwareEn =
+  hardware?.category === 'ANDROID'
+    ? 'Android POS'
+    : hardware?.category === 'PC'
+      ? 'Desktop PC'
+      : hardware
+        ? 'Accessories'
+        : '';
 const sub = produk
   ? produk.tagline || produk.description
   : proyek
     ? `${proyek.category} · ${proyek.city}`
-    : blueprint
-      ? [
-          blueprint.kategori,
-          blueprint.modalLabel
-            ? `Estimasi modal ${blueprint.modalLabel}`
-            : '',
-          blueprint.bab ? `${blueprint.bab} bab materi` : '',
-        ]
-          .filter(Boolean)
-          .join(' · ')
+    : hardware
+      ? [kategoriHardware, hardware.desc].filter(Boolean).join(' · ')
       : '';
-const judulEn = produk?.en?.name ?? proyek?.en?.client ?? blueprint?.en?.name;
+const judulEn = produk?.en?.name ?? proyek?.en?.client ?? hardware?.en?.name;
 const subEn = produk
   ? produk.en?.tagline || produk.en?.description
   : proyek
     ? `${proyek.en?.category || proyek.category} · ${proyek.en?.city || proyek.city}`
-    : blueprint
-      ? [
-          blueprint.en?.category || blueprint.kategori,
-          blueprint.modalLabel
-            ? `Estimated capital ${blueprint.en?.modalLabel || blueprint.modalLabel}`
-            : '',
-          blueprint.bab ? `${blueprint.bab} chapters` : '',
-        ]
+    : hardware
+      ? [kategoriHardwareEn, hardware.en?.desc || hardware.desc]
           .filter(Boolean)
           .join(' · ')
       : undefined;
 const labelId =
   jenis === 'portfolio'
     ? 'Portofolio terkait'
-    : jenis === 'blueprint'
-      ? 'Blueprint usaha terkait'
-      : terkait
-        ? 'Produk terkait'
-        : 'Produk Kasol';
+    : jenis === 'hardware'
+      ? 'Mesin kasir terkait'
+      : 'Produk terkait';
 const labelKey =
   jenis === 'portfolio'
     ? 'art.sisipanPortofolio'
-    : jenis === 'blueprint'
-      ? 'art.sisipanBlueprint'
-      : terkait
-        ? 'art.sisipanProduk'
-        : 'art.sisipanUnggulan';
+    : jenis === 'hardware'
+      ? 'art.sisipanHardware'
+      : 'art.sisipanProduk';
 const hrefDetail = produk
   ? pathProduk(produk)
   : proyek
     ? `/portfolio/${proyek.slug}`
-    : blueprint
-      ? blueprint.url
+    : hardware
+      ? `/hardware?kategori=${encodeURIComponent(hardware.category)}#p${hardware.id}`
       : '#';
-const eksternal = jenis === 'blueprint';
+const ctaKey =
+  jenis === 'portfolio'
+    ? 'art.sisipanLihatPorto'
+    : jenis === 'hardware'
+      ? 'art.sisipanLihatHardware'
+      : 'art.sisipanDetail';
+const ctaId =
+  jenis === 'portfolio'
+    ? 'Lihat portofolio'
+    : jenis === 'hardware'
+      ? 'Lihat mesin'
+      : 'Lihat detail';
 ---
-<aside class="ad-sisipan" aria-label={labelId} data-i18n-aria={labelKey}>
+<aside class="ad-sisipan" data-sisipan={jenis} data-halaman={halaman} aria-label={labelId} data-i18n-aria={labelKey}>
   {gambar && (
-    <a class="ad-sisipan-gambar" href={hrefDetail} tabindex="-1" aria-hidden="true" target={eksternal ? '_blank' : undefined} rel={eksternal ? 'noopener' : undefined}>
+    <a class="ad-sisipan-gambar" href={hrefDetail} tabindex="-1" aria-hidden="true">
       <img src={gambar} alt="" width="320" height="200" loading="lazy" decoding="async" />
     </a>
   )}
@@ -103,10 +110,8 @@ const eksternal = jenis === 'blueprint';
     {sub && <p class="ad-sisipan-sub" data-art-en={subEn || undefined}>{sub}</p>}
     {harga && <p class="ad-sisipan-harga" data-art-en={hargaEn || undefined}>{harga}</p>}
     <p class="ad-sisipan-aksi">
-      <a class="ad-sisipan-cta" href={hrefDetail} target={eksternal ? '_blank' : undefined} rel={eksternal ? 'noopener' : undefined}>
-        <span data-i18n={jenis === 'portfolio' ? 'art.sisipanLihatPorto' : jenis === 'blueprint' ? 'art.blueprintLihat' : 'art.sisipanDetail'}>
-          {jenis === 'portfolio' ? 'Lihat portofolio' : jenis === 'blueprint' ? 'Lihat blueprint' : 'Lihat detail'}
-        </span>
+      <a class="ad-sisipan-cta" href={hrefDetail}>
+        <span data-i18n={ctaKey}>{ctaId}</span>
         <span aria-hidden="true">→</span>
       </a>
       {produk?.url && (

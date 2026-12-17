@@ -220,6 +220,25 @@ export const segmenInline = (
 export const segmenTautan = segmenInline;
 
 /**
+ * Tautan inline di narasi artikel (arahan Amin: blueprint,
+ * layanan, mitra, kota, artikel terkait masuk inline sebagai
+ * tautan, bukan kartu sisipan): tampil gaya tautan artikel
+ * biasa (.ad-isi a); tautan eksternal — termasuk blueprint
+ * Ide Bisnis (idebisnis.kasirsolo.com) dan situs mitra —
+ * dibuka di tab baru supaya pembaca tidak kehilangan artikel,
+ * tautan internal Company (jalur relatif atau
+ * kasirsolo.com/www) tetap di tab yang sama. Berlaku sama di
+ * render ID (TeksInline) dan HTML versi Inggris
+ * (htmlIsiArtikel).
+ */
+export const tautanEksternalArtikel = (href: string): boolean => {
+  const cocok = /^https?:\/\/([^/?#]+)/i.exec(href);
+  if (!cocok) return false;
+  const host = cocok[1].toLowerCase();
+  return host !== 'kasirsolo.com' && host !== 'www.kasirsolo.com';
+};
+
+/**
  * Isi artikel jadi HTML aman (teks di-escape, inline jadi
  * <strong>/<em>/<a>) buat atribut data-art-en: versi Inggris
  * ditukar per elemen oleh logic/artikel-bahasa.ts tanpa mengubah
@@ -237,7 +256,11 @@ export const htmlIsiArtikel = (teks: string): string =>
       let aman = escapeHtml(seg.teks);
       if (seg.miring) aman = `<em>${aman}</em>`;
       if (seg.tebal) aman = `<strong>${aman}</strong>`;
-      return seg.href ? `<a href="${escapeHtml(seg.href)}">${aman}</a>` : aman;
+      if (!seg.href) return aman;
+      const tabBaru = tautanEksternalArtikel(seg.href)
+        ? ' target="_blank" rel="noopener"'
+        : '';
+      return `<a href="${escapeHtml(seg.href)}"${tabBaru}>${aman}</a>`;
     })
     .join('');
 

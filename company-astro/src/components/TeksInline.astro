@@ -3,9 +3,12 @@
  * TeksInline — render inline formatting aman teks blok artikel
  * (**tebal**, *miring*, [tautan](url)) jadi <strong>/<em>/<a>.
  * Parsing + aturan keamanan: logic/artikel.ts segmenInline;
- * HTML mentah dari data tampil sebagai teks biasa.
+ * HTML mentah dari data tampil sebagai teks biasa. Tautan
+ * inline eksternal (blueprint Ide Bisnis, mitra, dll) dibuka
+ * di tab baru (sama dengan versi Inggris htmlIsiArtikel);
+ * gaya visual ikut tautan artikel biasa (.ad-isi a).
  */
-import { segmenInline } from '../logic/artikel';
+import { segmenInline, tautanEksternalArtikel } from '../logic/artikel';
 
 interface Props { teks: string }
 const { teks } = Astro.props;
@@ -18,5 +21,8 @@ const { teks } = Astro.props;
       : seg.miring
         ? <em>{seg.teks}</em>
         : seg.teks;
-  return seg.href ? <a href={seg.href}>{isi}</a> : isi;
+  const tabBaru = seg.href ? tautanEksternalArtikel(seg.href) : false;
+  return seg.href
+    ? <a href={seg.href} target={tabBaru ? '_blank' : undefined} rel={tabBaru ? 'noopener' : undefined}>{isi}</a>
+    : isi;
 })}

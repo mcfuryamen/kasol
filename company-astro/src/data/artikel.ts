@@ -18,7 +18,7 @@
  *     id: string,          // unik per artikel, stabil saat diedit
  *     type: 'paragraph' | 'heading' | 'bullet' | 'numbered'
  *         | 'checklist' | 'quote' | 'callout' | 'image' | 'divider'
- *         | 'product' | 'portfolio' | 'blueprint',
+ *         | 'product' | 'portfolio' | 'hardware' | 'blueprint',
  *     text?: string,       // paragraph/heading/quote/callout
  *     level?: 2 | 3,       // heading saja (default 2)
  *     items?: (string | { text: string, checked?: boolean })[],
@@ -27,20 +27,28 @@
  *     src?: string,        // image: URL https gambar
  *     alt?: string,        // image: teks alternatif
  *     caption?: string,    // image: keterangan di bawah gambar
- *     ref?: string,        // product/portfolio/blueprint manual: slug/id item
+ *     ref?: string,        // product/portfolio/hardware manual: slug/id item
+ *                          // (hardware: id di site_content.hardware)
  *     mode?: 'auto' | 'manual',
- *                          // product/portfolio/blueprint (default: manual
+ *                          // product/portfolio/hardware (default: manual
  *                          // bila ref terisi, selain itu auto).
- *                          // auto = acak berbobot dari kandidat
- *                          // relevan, seed slug artikel + tanggal
+ *                          // auto = acak berbobot dari kandidat yang
+ *                          // lolos ambang relevansi (>= 2 kata konteks
+ *                          // berbeda cocok di topik + narasi artikel),
+ *                          // seed slug artikel + tanggal + id blok
  *                          // (rotasi harian, konsisten per hari)
  *   }
- * Tanpa blok product/portfolio sama sekali, template menyisipkan
- * otomatis di tengah artikel (>= 4 blok) satu kartu produk dan/
- * atau portofolio relevan mode auto yang sama. Tanpa blok
- * blueprint eksplisit, satu blueprint Ide Bisnis relevan
- * disisipkan otomatis lebih ke belakang (~70% isi) — blueprint
- * adalah materi narasi, bukan hanya tautan artikel terkait.
+ * Satu kartu sisipan di akhir tiap halaman paginasi artikel
+ * (artikel panjang dua subjudul per halaman, artikel lain satu
+ * halaman utuh), jenis bergilir product -> hardware ->
+ * portfolio dari konteks yang relevan dengan pembahasan
+ * halaman itu (ambang di atas dinilai per halaman; halaman
+ * lemah tanpa kartu paksa). Blok eksplisit manual dihormati
+ * apa adanya tanpa menduplikasi kartu halamannya. Blueprint
+ * BUKAN kartu sisipan lagi:
+ * blueprint/layanan/mitra/kota/artikel terkait masuk inline
+ * narasi sebagai tautan; blok blueprint lama dilewati diam-diam
+ * saat render supaya artikel lama tidak rusak.
  * Versi Inggris sejajar: en.blocks dengan id/type/urutan yang sama,
  * text/items/alt/caption diterjemahkan. Bila `blocks` ada dan
  * berisi blok valid, ia menang atas content/body/isi lama.
@@ -67,6 +75,7 @@ export type TipeBlokArtikel =
   | 'divider'
   | 'product'
   | 'portfolio'
+  | 'hardware'
   | 'blueprint';
 
 export interface ItemBlokArtikel {
@@ -85,9 +94,9 @@ export interface BlokArtikel {
   src: string;
   alt: string;
   caption: string;
-  /** product/portfolio/blueprint manual: slug/id item yang ditampilkan. */
+  /** product/portfolio/hardware manual: slug/id item yang ditampilkan. */
   ref: string;
-  /** product/portfolio/blueprint: auto (relevan acak berbobot) / manual. */
+  /** product/portfolio/hardware: auto (acak berbobot lolos ambang) / manual. */
   mode: 'auto' | 'manual';
 }
 
@@ -171,7 +180,7 @@ export const TEMPLATE_ISI_ARTIKEL: BagianTemplateArtikel[] = [
     contohHeading: 'Peran Aplikasi Kasir dalam Menutup Celah',
     blok: 'heading level 2 + 2× paragraph (+ blok product auto/manual di sekitar sini)',
     panduan:
-      'Fitur yang perlu dipastikan ada, lalu kaitannya dengan ekosistem Kasir Solo — jujur, tanpa klaim karangan; alat saja tidak cukup tanpa kebiasaan. Bila topiknya menyentuh jenis usaha tertentu, jadikan blueprint Ide Bisnis yang relevan sebagai contoh konkret di narasi (modal/bab dari data katalog, bukan karangan) dan taruh blok blueprint auto/manual di sekitar sini atau kesimpulan — jembatan alami, bukan iklan tempelan.',
+      'Fitur yang perlu dipastikan ada, lalu kaitannya dengan ekosistem Kasir Solo — jujur, tanpa klaim karangan; alat saja tidak cukup tanpa kebiasaan. Bila topiknya menyentuh jenis usaha tertentu, jadikan blueprint Ide Bisnis yang relevan sebagai contoh konkret di narasi lewat tautan inline (modal/bab dari data katalog, bukan karangan) — blueprint bukan kartu sisipan. Satu kartu sisipan di akhir tiap halaman paginasi, jenis bergilir product/hardware/portfolio, hanya bila relevan dengan pembahasan halaman itu.',
   },
   {
     peran: 'Budaya / sisi manusia',

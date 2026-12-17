@@ -1,11 +1,17 @@
 import type { APIRoute } from 'astro';
-import { projects, cities, cityInfo, katalogProduk, artikel } from '../data/portfolio';
+import { projects, cities, cityInfo, katalogProduk, artikel as artikelBuild } from '../data/portfolio';
+import { ambilArtikelSegar, CACHE_ARTIKEL } from '../data/artikel-live';
+
+// Sitemap dinamis (ISR 30 detik): URL artikel baru masuk
+// sitemap tanpa deploy.
+export const prerender = false;
 import { PATH_ARTIKEL, pathArtikel } from '../logic/artikel';
 import { pathProduk } from '../logic/inovasi';
 import { PATH_COMPANY_PROFILE } from '../logic/layanan-webapp';
 import { PATH_OPTIMASI_SEO } from '../logic/layanan-jasa-digital';
 
-export const GET: APIRoute = ({ site }) => {
+export const GET: APIRoute = async ({ site }) => {
+  const artikel = (await ambilArtikelSegar())?.artikel ?? artikelBuild;
   const base = site ?? 'https://www.kasirsolo.com';
   const urls = [
     { path: '/', priority: '1.0', freq: 'weekly' },
@@ -38,6 +44,6 @@ ${'lastmod' in u && u.lastmod ? `    <lastmod>${u.lastmod}</lastmod>\n` : ''}   
     .join('\n')}
 </urlset>`;
   return new Response(xml, {
-    headers: { 'Content-Type': 'application/xml; charset=utf-8' },
+    headers: { 'Content-Type': 'application/xml; charset=utf-8', 'Cache-Control': CACHE_ARTIKEL },
   });
 };

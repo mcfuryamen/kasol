@@ -21,7 +21,16 @@
 import Base from '../layouts/Base.astro';
 import KartuArtikel from '../components/KartuArtikel.astro';
 import PaginasiArtikel from '../components/PaginasiArtikel.astro';
-import { site, artikel, artikelEditorial } from '../data/portfolio';
+import { site, artikel as artikelBuild, artikelEditorial as editorialBuild } from '../data/portfolio';
+import { ambilArtikelSegar, CACHE_ARTIKEL } from '../data/artikel-live';
+
+// Artikel dinamis (ISR 30 detik): daftar dibaca segar dari
+// Supabase tiap regenerasi — artikel baru tampil tanpa deploy.
+export const prerender = false;
+const segar = await ambilArtikelSegar();
+const artikel = segar?.artikel ?? artikelBuild;
+const artikelEditorial = segar?.artikelEditorial ?? editorialBuild;
+Astro.response.headers.set('Cache-Control', CACHE_ARTIKEL);
 import {
   artikelPilar,
   badgeHeroArtikel,

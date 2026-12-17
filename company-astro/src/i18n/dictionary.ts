@@ -638,11 +638,11 @@ export const EN: Record<string, string> = {
   'art.blueprintLihat': 'View blueprint',
   'art.sisipanProduk': 'Related product',
   'art.sisipanPortofolio': 'Related portfolio',
-  'art.sisipanBlueprint': 'Related business blueprint',
-  'art.sisipanUnggulan': 'Kasol product',
+  'art.sisipanHardware': 'Related cash register',
   'art.sisipanDetail': 'View details',
   'art.sisipanBukaApp': 'Open app',
   'art.sisipanLihatPorto': 'View portfolio',
+  'art.sisipanLihatHardware': 'View machine',
 
   // ── Mega menu header ──
   'mega.webapp.sub': 'Company websites, ready to launch',

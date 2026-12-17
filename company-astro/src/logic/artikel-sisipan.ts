@@ -1,33 +1,46 @@
 /**
- * artikel-sisipan.ts — lapisan LOGIC kartu sisipan tengah artikel
- * (produk katalog / portofolio terkait). Murni, tanpa DOM/markup.
+ * artikel-sisipan.ts — lapisan LOGIC kartu sisipan artikel.
+ * Aturan final Amin: SATU kartu di AKHIR tiap halaman paginasi
+ * artikel (bukan maks satu per konteks seartikel). Ukuran
+ * halaman mengikuti paginasi Company yang sebenarnya — artikel
+ * panjang (>= 700 kata, > 2 subjudul) dua subjudul (bagian)
+ * per halaman, artikel lain satu halaman utuh — BUKAN 10 blok
+ * ala Control; beda itu dilaporkan, ukuran Company jadi acuan
+ * bersama dan tidak diubah diam-diam. Jenis kartu bergilir
+ * product -> hardware -> portfolio antar halaman dari konteks
+ * yang lolos relevansi di halaman itu. Blueprint/layanan/
+ * mitra/kota/artikel terkait BUKAN kartu sisipan; mereka masuk
+ * inline narasi sebagai tautan biasa. Blok blueprint eksplisit
+ * lama dilewati diam-diam supaya artikel lama tidak rusak.
+ * Murni, tanpa DOM/markup.
  *
- * Relevansi: kecocokan kata kunci artikel (judul, ringkasan, tags,
- * kategori — berbobot) terhadap teks kandidat (produk: nama,
- * tagline, deskripsi, fitur; proyek: judul, klien, kategori/tag,
- * kota, deskripsi — berbobot). Skor = jumlah bobot artikel ×
- * bobot kandidat untuk tiap kata yang cocok; kata cocoknya
- * dikembalikan supaya pilihan bisa diaudit/dilaporkan.
+ * AMBANG RELEVANSI (definisi sama dengan Control): kartu auto
+ * hanya tampil bila kandidatnya punya >= 2 kata konteks
+ * BERBEDA yang cocok di pembahasan halaman itu (teks blok
+ * halaman tersebut; halaman pertama juga judul/tags/kategori/
+ * ringkasan karena hero tampil di sana) — software, hardware,
+ * dan portofolio dinilai sendiri-sendiri. Yang dihitung hanya
+ * kata yang benar-benar ada di halaman; sinonim hardware
+ * (mis. kasir -> pos/android) membantu skor pilihan tapi tidak
+ * ikut menghitung ambang. Halaman yang tidak nyambung konteks
+ * mana pun (atau < 3 blok isi) tidak dipaksa: 0 kartu di
+ * halaman itu. Blok manual eksplisit tetap dihormati apa
+ * adanya (pilihan editor) dan menekan kartu sistem di
+ * halamannya supaya tidak duplikat; blok auto eksplisit kena
+ * ambang halaman tempatnya berada.
  *
- * Pemilihan otomatis (arahan Amin): ACAK BERBOBOT dari kandidat
- * relevan (skor > 0), bukan selalu skor tertinggi — peluang
- * sebanding kuadrat skor, jadi yang jauh lebih relevan jauh
- * lebih berpeluang tapi kandidat relevan lain tetap bisa tampil.
- * Acaknya deterministik ber-seed slug artikel +
- * tanggal hari ini (WIB): build pada hari yang sama konsisten,
- * artikel yang sama berotasi kartu dari hari ke hari.
- * Skor nol semua: produk jatuh ke produk pertama katalog dengan
- * label jujur "Produk Kasol" (bukan "terkait"); portofolio dan
- * blueprint dilewati — tidak ada kartu karangan. Blueprint Ide
- * Bisnis (43+ tayang) dinilai dari nama, kategori, tempat, dan
- * deskripsi katalognya: katalognya banyak, jadi hampir tiap
- * topik usaha punya blueprint yang benar-benar relevan sebagai
- * materi narasi, bukan sekadar tautan artikel terkait.
+ * Pemilihan kandidat dalam konteks terpilih: ACAK BERBOBOT
+ * dari kandidat lolos ambang (peluang sebanding kuadrat skor
+ * kecocokan kata halaman vs teks kandidat), deterministik
+ * ber-seed slug artikel + tanggal hari ini (WIB) + id halaman
+ * (halaman-<n>) untuk kartu sistem, id blok asli untuk blok
+ * auto eksplisit. Item yang sama persis dengan kartu halaman
+ * sebelumnya tidak diulang: dicoba kandidat/konteks lain,
+ * bila tidak ada halaman itu tanpa kartu (bukan duplikat).
  */
 import type { Artikel, BlokArtikel } from '../data/artikel';
 import type { ProdukKatalog } from '../data/portfolio';
-import type { Project } from '../data/local';
-import type { BlueprintSidebar } from '../data/blueprint';
+import { hwCategoryLabel, type HardwareItem, type Project } from '../data/local';
 import { slugProduk } from './inovasi';
 
 const KATA_BUANG = new Set([
@@ -54,6 +67,10 @@ export const kataKunci = (teks: string): string[] =>
     .split(/[^a-z0-9]+/)
     .filter((k) => k.length >= 3 && !KATA_BUANG.has(k));
 
+/** Ambang relevansi kartu auto: minimal kata konteks berbeda
+ *  yang cocok di topik + narasi artikel (sama dengan Control). */
+export const AMBANG_KATA_KONTEKS = 2;
+
 type Berbobot = Map<string, number>;
 const tambahKata = (peta: Berbobot, teks: string, bobot: number) => {
   for (const k of new Set(kataKunci(teks))) {
@@ -61,13 +78,27 @@ const tambahKata = (peta: Berbobot, teks: string, bobot: number) => {
   }
 };
 
-/** Kata kunci artikel berbobot: judul/tags terberat. */
-const kataArtikel = (a: Pick<Artikel, 'title' | 'excerpt' | 'tags' | 'category'>) => {
+/** Kata kunci artikel berbobot dari topik + narasi: judul/tags
+ *  terberat, kategori + subjudul menengah, ringkasan + isi
+ *  blok narasi (paragraf/daftar/quote/callout/caption) ringan.
+ *  Blok sisipan/blueprint tidak ikut dinilai. */
+const kataArtikel = (
+  a: Pick<Artikel, 'title' | 'excerpt' | 'tags' | 'category' | 'blok'>,
+) => {
   const peta: Berbobot = new Map();
   tambahKata(peta, a.title, 3);
   for (const t of a.tags) tambahKata(peta, t, 3);
   tambahKata(peta, a.category, 2);
   tambahKata(peta, a.excerpt, 1);
+  for (const b of a.blok) {
+    if (b.type === 'heading') tambahKata(peta, b.text, 2);
+    else if (
+      b.type === 'paragraph' || b.type === 'quote' || b.type === 'callout'
+    ) tambahKata(peta, b.text, 1);
+    else if (b.type === 'bullet' || b.type === 'numbered' || b.type === 'checklist') {
+      for (const item of b.items) tambahKata(peta, item.text, 1);
+    } else if (b.type === 'image') tambahKata(peta, b.caption, 1);
+  }
   return peta;
 };
 
@@ -81,6 +112,7 @@ const nilaiKandidat = <T>(
   kata: Berbobot,
   item: T,
   bidang: [string, number][],
+  kataAsli?: ReadonlySet<string>,
 ): KandidatSisipan<T> => {
   const peta: Berbobot = new Map();
   for (const [teks, bobot] of bidang) tambahKata(peta, teks, bobot);
@@ -90,17 +122,19 @@ const nilaiKandidat = <T>(
     const bobotKandidat = peta.get(k);
     if (bobotKandidat) {
       skor += bobotArtikel * bobotKandidat;
-      kataCocok.push(k);
+      // Ambang relevansi hanya menghitung kata yang benar-benar
+      // ada di topik + narasi artikel, bukan sinonim turunan.
+      if (!kataAsli || kataAsli.has(k)) kataCocok.push(k);
     }
   }
   return { item, skor, kataCocok };
 };
 
-/** Semua produk katalog tayang dinilai relevansinya (skor > 0
- *  saja), urut skor menurun. Katalog dari loader sudah hanya
+/** Semua produk katalog tayang dinilai relevansinya (hanya
+ *  yang lolos ambang >= 2 kata konteks), urut skor menurun. Katalog dari loader sudah hanya
  *  live+visible+active. */
 export const kandidatProdukArtikel = (
-  a: Pick<Artikel, 'title' | 'excerpt' | 'tags' | 'category'>,
+  a: Pick<Artikel, 'title' | 'excerpt' | 'tags' | 'category' | 'blok'>,
   katalog: ProdukKatalog[],
 ): KandidatSisipan<ProdukKatalog>[] => {
   const kata = kataArtikel(a);
@@ -114,13 +148,14 @@ export const kandidatProdukArtikel = (
         [p.features.join(' '), 1],
       ]),
     )
-    .filter((k) => k.skor > 0)
+    .filter((k) => k.skor > 0 && k.kataCocok.length >= AMBANG_KATA_KONTEKS)
     .sort((x, y) => y.skor - x.skor);
 };
 
-/** Semua proyek portofolio dinilai relevansinya (skor > 0 saja). */
+/** Semua proyek portofolio dinilai relevansinya (hanya yang
+ *  lolos ambang >= 2 kata konteks). */
 export const kandidatPortofolioArtikel = (
-  a: Pick<Artikel, 'title' | 'excerpt' | 'tags' | 'category'>,
+  a: Pick<Artikel, 'title' | 'excerpt' | 'tags' | 'category' | 'blok'>,
   proyek: Project[],
 ): KandidatSisipan<Project>[] => {
   const kata = kataArtikel(a);
@@ -134,7 +169,53 @@ export const kandidatPortofolioArtikel = (
         [p.desc, 1],
       ]),
     )
-    .filter((k) => k.skor > 0)
+    .filter((k) => k.skor > 0 && k.kataCocok.length >= AMBANG_KATA_KONTEKS)
+    .sort((x, y) => y.skor - x.skor);
+};
+
+const SINONIM_HARDWARE: Record<string, string[]> = {
+  kasir: ['pos', 'android'],
+  struk: ['thermal', 'printer'],
+  nota: ['thermal', 'printer'],
+  dapur: ['thermal', 'printer'],
+  barcode: ['scanner'],
+  laci: ['drawer'],
+  uang: ['drawer'],
+  tablet: ['android'],
+  komputer: ['pc', 'touchscreen'],
+  makanan: ['cafe', 'warung', 'restoran', 'resto'],
+  kuliner: ['cafe', 'warung', 'restoran', 'resto'],
+  menu: ['cafe', 'restoran', 'resto'],
+  karyawan: ['drawer'],
+};
+
+/** Semua hardware katalog dinilai relevansinya (hanya yang
+ *  lolos ambang >= 2 kata konteks),
+ *  urut skor menurun. Data dari site_content.hardware loader. */
+export const kandidatHardwareArtikel = (
+  a: Pick<Artikel, 'title' | 'excerpt' | 'tags' | 'category' | 'blok'>,
+  daftar: HardwareItem[],
+): KandidatSisipan<HardwareItem>[] => {
+  const kata = kataArtikel(a);
+  const kataAsli = new Set(kata.keys());
+  for (const [k, bobot] of [...kata]) {
+    for (const sinonim of SINONIM_HARDWARE[k] ?? []) {
+      // Sinonim berbobot separuh dan tidak ikut ambang relevansi.
+      kata.set(sinonim, Math.max(kata.get(sinonim) ?? 0, bobot / 2));
+    }
+  }
+  return daftar
+    .map((h) =>
+      nilaiKandidat(kata, h, [
+        [h.name, 3],
+        [`${hwCategoryLabel[h.category] ?? h.category} ${h.category} ${h.tag ?? ''}`, 2],
+        [h.desc, 1],
+        [(h.specs ?? []).join(' '), 1],
+        [h.en?.name ?? '', 1],
+        [h.en?.desc ?? '', 1],
+      ], kataAsli),
+    )
+    .filter((k) => k.skor > 0 && k.kataCocok.length >= AMBANG_KATA_KONTEKS)
     .sort((x, y) => y.skor - x.skor);
 };
 
@@ -188,96 +269,57 @@ export interface SisipanTerpilih<T> {
   item: T;
   skor: number;
   kataCocok: string[];
-  /** true = relevan (label "terkait"); false = cadangan jujur. */
+  /** Selalu true: auto lolos ambang relevansi, manual pilihan editor. */
   terkait: boolean;
 }
 
 /**
- * Produk sisipan otomatis: acak berbobot kandidat relevan
- * (seed slug+tanggal+jenis). Tidak ada yang relevan: produk
- * pertama katalog sebagai cadangan berlabel jujur; katalog
- * kosong: null.
+ * Produk sisipan otomatis: acak berbobot kandidat yang lolos
+ * ambang relevansi (seed slug+tanggal+id blok). Tidak ada yang
+ * lolos ambang: null — kartu tidak tampil, tanpa cadangan.
  */
 export const produkSisipanOtomatis = (
-  a: Pick<Artikel, 'slug' | 'title' | 'excerpt' | 'tags' | 'category'>,
+  a: Pick<Artikel, 'slug' | 'title' | 'excerpt' | 'tags' | 'category' | 'blok'>,
   katalog: ProdukKatalog[],
   tanggal = tanggalSeedHariIni(),
+  idBlok = 'product-auto',
 ): SisipanTerpilih<ProdukKatalog> | null => {
   const terpilih = pilihAcakBerbobot(
     kandidatProdukArtikel(a, katalog),
-    `${a.slug}|${tanggal}|product`,
-  );
-  if (terpilih) return { ...terpilih, terkait: true };
-  const cadangan = katalog[0];
-  return cadangan
-    ? { item: cadangan, skor: 0, kataCocok: [], terkait: false }
-    : null;
-};
-
-/** Portofolio sisipan otomatis; tanpa kandidat relevan: null. */
-export const portofolioSisipanOtomatis = (
-  a: Pick<Artikel, 'slug' | 'title' | 'excerpt' | 'tags' | 'category'>,
-  proyek: Project[],
-  tanggal = tanggalSeedHariIni(),
-): SisipanTerpilih<Project> | null => {
-  const terpilih = pilihAcakBerbobot(
-    kandidatPortofolioArtikel(a, proyek),
-    `${a.slug}|${tanggal}|portfolio`,
+    `${a.slug}|${tanggal}|${idBlok}`,
   );
   return terpilih ? { ...terpilih, terkait: true } : null;
 };
 
-/** Semua blueprint tayang dinilai relevansinya (skor > 0 saja). */
-const SINONIM_BLUEPRINT: Record<string, string[]> = {
-  kaki: ['gerobakan', 'gerobak'],
-  lima: ['gerobakan', 'gerobak'],
-  gerobak: ['gerobakan'],
-  kasir: ['kelontong'],
-  toko: ['kelontong'],
-  warung: ['kelontong'],
-  menu: ['kuliner'],
-  makanan: ['kuliner'],
-  minuman: ['kuliner'],
-  karyawan: ['kelontong'],
-  stok: ['kelontong', 'kemasan'],
-  loyalitas: ['kelontong'],
-  pelanggan: ['kelontong'],
-};
-
-export const kandidatBlueprintArtikel = (
-  a: Pick<Artikel, 'title' | 'excerpt' | 'tags' | 'category'>,
-  daftar: BlueprintSidebar[],
-): KandidatSisipan<BlueprintSidebar>[] => {
-  const kata = kataArtikel(a);
-  for (const [k, bobot] of [...kata]) {
-    for (const sinonim of SINONIM_BLUEPRINT[k] ?? []) {
-      kata.set(sinonim, Math.max(kata.get(sinonim) ?? 0, bobot));
-    }
-  }
-  return daftar
-    .map((b) =>
-      nilaiKandidat(kata, b, [
-        [b.nama, 4],
-        [b.kategori, 3],
-        [b.tempat, 2],
-        [b.deskripsi, 1],
-        [b.en?.name ?? '', 1],
-        [b.en?.description ?? '', 1],
-      ]),
-    )
-    .filter((k) => k.skor > 0)
-    .sort((x, y) => y.skor - x.skor);
-};
-
-/** Blueprint sisipan otomatis; tanpa kandidat relevan: null. */
-export const blueprintSisipanOtomatis = (
-  a: Pick<Artikel, 'slug' | 'title' | 'excerpt' | 'tags' | 'category'>,
-  daftar: BlueprintSidebar[],
+/** Portofolio sisipan otomatis; tanpa kandidat lolos ambang: null. */
+export const portofolioSisipanOtomatis = (
+  a: Pick<Artikel, 'slug' | 'title' | 'excerpt' | 'tags' | 'category' | 'blok'>,
+  proyek: Project[],
   tanggal = tanggalSeedHariIni(),
-): SisipanTerpilih<BlueprintSidebar> | null => {
+  idBlok = 'portfolio-auto',
+): SisipanTerpilih<Project> | null => {
   const terpilih = pilihAcakBerbobot(
-    kandidatBlueprintArtikel(a, daftar),
-    `${a.slug}|${tanggal}|blueprint`,
+    kandidatPortofolioArtikel(a, proyek),
+    `${a.slug}|${tanggal}|${idBlok}`,
+  );
+  return terpilih ? { ...terpilih, terkait: true } : null;
+};
+
+/**
+ * Hardware sisipan otomatis: acak berbobot kandidat relevan
+ * (seed slug+tanggal+id blok — blok auto eksplisit memakai id
+ * blok aslinya, kartu auto sistem id sintetis hardware-auto).
+ * Tidak ada yang lolos ambang: null — kartu tidak tampil.
+ */
+export const hardwareSisipanOtomatis = (
+  a: Pick<Artikel, 'slug' | 'title' | 'excerpt' | 'tags' | 'category' | 'blok'>,
+  daftar: HardwareItem[],
+  tanggal = tanggalSeedHariIni(),
+  idBlok = 'hardware-auto',
+): SisipanTerpilih<HardwareItem> | null => {
+  const terpilih = pilihAcakBerbobot(
+    kandidatHardwareArtikel(a, daftar),
+    `${a.slug}|${tanggal}|${idBlok}`,
   );
   return terpilih ? { ...terpilih, terkait: true } : null;
 };
@@ -316,48 +358,45 @@ export const portofolioDariRef = (
   );
 };
 
-/** Blueprint manual dari ref blok: cocok slug website maupun
- *  slug katalog Control (alias kopi-gerobakan dsb. dinormalisasi
- *  loader; ref nama juga diterima). */
-export const blueprintDariRef = (
+/** Hardware manual dari ref blok: ref = id hardware di
+ *  site_content.hardware (slug nama juga diterima). Null bila
+ *  tidak ketemu di katalog hardware. */
+export const hardwareDariRef = (
   ref: string,
-  daftar: BlueprintSidebar[],
-): BlueprintSidebar | null => {
-  const kunci = slugify(ref);
+  daftar: HardwareItem[],
+): HardwareItem | null => {
+  const kunci = ref.trim();
   if (!kunci) return null;
-  const alias: Record<string, string> = {
-    'kopi-gerobakan': 'kopi-gerobak',
-    'toko-kelontong-modern': 'toko-kelontong',
-    'agen-rosok': 'rosok-lapak',
-  };
-  const target = alias[kunci] ?? kunci;
   return (
     daftar.find(
-      (b) =>
-        b.slug === target ||
-        slugify(b.kunci) === kunci ||
-        slugify(b.nama) === kunci,
+      (h) => String(h.id) === kunci || slugify(h.name) === slugify(kunci),
     ) ?? null
   );
 };
 
 /**
- * Selesaikan satu blok product/portfolio/blueprint jadi kartu.
- * Manual: item ref (tidak ketemu = null, kartu dilewati).
- * Auto: acak berbobot relevan seperti sisipan otomatis.
+ * Selesaikan satu blok product/portfolio/hardware jadi kartu.
+ * Manual: item ref persis, dihormati apa adanya (tidak ketemu
+ * = null, kartu dilewati). Auto: acak berbobot kandidat lolos
+ * ambang >= 2 kata konteks, seed slug|tanggal|id blok asli;
+ * tidak ada yang lolos = null, kartu tidak tampil.
+ * Blok blueprint lama: selalu null — blueprint bukan kartu
+ * sisipan lagi, tautan inline di narasi yang berlaku.
  */
-export const selesaikanBlokSisipan = (
-  blok: BlokArtikel,
-  a: Pick<Artikel, 'slug' | 'title' | 'excerpt' | 'tags' | 'category'>,
-  katalog: ProdukKatalog[],
-  proyek: Project[],
-  daftarBlueprint: BlueprintSidebar[] = [],
-  tanggal = tanggalSeedHariIni(),
-):
+export type JenisSisipan = 'hardware' | 'portfolio' | 'product';
+export type HasilBlokSisipan =
   | { jenis: 'product'; terpilih: SisipanTerpilih<ProdukKatalog> }
   | { jenis: 'portfolio'; terpilih: SisipanTerpilih<Project> }
-  | { jenis: 'blueprint'; terpilih: SisipanTerpilih<BlueprintSidebar> }
-  | null => {
+  | { jenis: 'hardware'; terpilih: SisipanTerpilih<HardwareItem> };
+
+export const selesaikanBlokSisipan = (
+  blok: BlokArtikel,
+  a: Pick<Artikel, 'slug' | 'title' | 'excerpt' | 'tags' | 'category' | 'blok'>,
+  katalog: ProdukKatalog[],
+  proyek: Project[],
+  daftarHardware: HardwareItem[] = [],
+  tanggal = tanggalSeedHariIni(),
+): HasilBlokSisipan | null => {
   if (blok.type === 'product') {
     if (blok.mode === 'manual') {
       const item = produkDariRef(blok.ref, katalog);
@@ -365,7 +404,7 @@ export const selesaikanBlokSisipan = (
         ? { jenis: 'product', terpilih: { item, skor: 0, kataCocok: [], terkait: true } }
         : null;
     }
-    const terpilih = produkSisipanOtomatis(a, katalog, tanggal);
+    const terpilih = produkSisipanOtomatis(a, katalog, tanggal, blok.id);
     return terpilih ? { jenis: 'product', terpilih } : null;
   }
   if (blok.type === 'portfolio') {
@@ -375,67 +414,169 @@ export const selesaikanBlokSisipan = (
         ? { jenis: 'portfolio', terpilih: { item, skor: 0, kataCocok: [], terkait: true } }
         : null;
     }
-    const terpilih = portofolioSisipanOtomatis(a, proyek, tanggal);
+    const terpilih = portofolioSisipanOtomatis(a, proyek, tanggal, blok.id);
     return terpilih ? { jenis: 'portfolio', terpilih } : null;
   }
-  if (blok.type === 'blueprint') {
+  if (blok.type === 'hardware') {
     if (blok.mode === 'manual') {
-      const item = blueprintDariRef(blok.ref, daftarBlueprint);
+      const item = hardwareDariRef(blok.ref, daftarHardware);
       return item
-        ? { jenis: 'blueprint', terpilih: { item, skor: 0, kataCocok: [], terkait: true } }
+        ? { jenis: 'hardware', terpilih: { item, skor: 0, kataCocok: [], terkait: true } }
         : null;
     }
-    const terpilih = blueprintSisipanOtomatis(a, daftarBlueprint, tanggal);
-    return terpilih ? { jenis: 'blueprint', terpilih } : null;
+    const terpilih = hardwareSisipanOtomatis(a, daftarHardware, tanggal, blok.id);
+    return terpilih ? { jenis: 'hardware', terpilih } : null;
   }
   return null;
 };
 
-/**
- * Posisi sisipan otomatis: indeks blok sesudah mana kartu
- * disisipkan (tengah artikel, ~45%). Diutamakan tepat sebelum
- * heading level 2 terdekat dari titik tengah supaya kartu tidak
- * memotong paragraf; artikel < 4 blok tidak disisipi (-1).
- */
-export const posisiSisipanOtomatis = (blok: BlokArtikel[]): number => {
-  if (blok.length < 4) return -1;
-  const tengah = Math.floor(blok.length * 0.45);
-  let terbaik = -1;
-  let jarakTerbaik = Infinity;
-  blok.forEach((b, i) => {
-    if (b.type === 'heading' && b.level === 2 && i >= 2 && i < blok.length) {
-      const jarak = Math.abs(i - tengah);
-      if (jarak < jarakTerbaik) {
-        jarakTerbaik = jarak;
-        terbaik = i - 1;
-      }
-    }
-  });
-  return terbaik >= 0 ? terbaik : Math.min(Math.max(tengah - 1, 1), blok.length - 2);
-};
+/** Rotasi jenis kartu antar halaman paginasi (sama dengan
+ *  Control): product -> hardware -> portfolio -> product … */
+export const ROTASI_SISIPAN: JenisSisipan[] = ['product', 'hardware', 'portfolio'];
+
+/** Satu halaman paginasi Company: nomor 1-based + indeks blok
+ *  penyusunnya (dua bagian/subjudul, atau seluruh artikel bila
+ *  tidak terpaginasi). */
+export interface HalamanPaginasi {
+  nomor: number;
+  indeksBlok: number[];
+}
+
+export interface HasilHalamanSisipan {
+  nomor: number;
+  /** Kartu sistem di akhir halaman; null bila tidak tampil. */
+  kartuSistem: HasilBlokSisipan | null;
+  /** Alasan kartu sistem tampil/tidak (audit + laporan). */
+  alasanSistem:
+    | 'tampil'
+    | 'blok-eksplisit'
+    | 'halaman-lemah'
+    | 'tidak-ada-konteks-lolos-ambang'
+    | 'duplikat-berurutan';
+  /** Kartu blok eksplisit yang dirender di halaman ini,
+   *  per indeks blok (maks satu, yang pertama berhasil). */
+  kartuEksplisit: Map<number, HasilBlokSisipan>;
+}
+
+const kunciItem = (kartu: HasilBlokSisipan): string =>
+  kartu.jenis === 'product'
+    ? `product:${kartu.terpilih.item.id || kartu.terpilih.item.appType}`
+    : kartu.jenis === 'hardware'
+      ? `hardware:${kartu.terpilih.item.id}`
+      : `portfolio:${kartu.terpilih.item.slug}`;
+
+const TIPE_BLOK_ISI = new Set([
+  'paragraph', 'heading', 'bullet', 'numbered', 'checklist',
+  'quote', 'callout', 'image',
+]);
 
 /**
- * Posisi sisipan blueprint otomatis: lebih ke belakang (~70%
- * isi, sebelum heading level 2 terdekat) supaya tersebar dari
- * sisipan produk/portofolio di ~45% dan tidak menumpuk. Artikel
- * < 6 blok tidak disisipi blueprint otomatis (-1) — cukup satu
- * sisipan saja, artikel tidak dipenuhi kartu.
+ * Kartu sisipan per halaman paginasi: satu kartu sistem di
+ * akhir tiap halaman, jenis bergilir product -> hardware ->
+ * portfolio (halaman 1 mulai dari product, halaman 2 hardware,
+ * dst; konteks yang tidak lolos ambang dilewati ke konteks
+ * berikutnya dalam rotasi). Relevansi dinilai dari pembahasan
+ * halaman itu saja (halaman pertama + topik hero). Halaman
+ * berisi blok eksplisit product/portfolio/hardware tidak
+ * ditambah kartu sistem (tidak duplikat); blok eksplisit
+ * pertama yang berhasil diselesaikan dirender di posisinya,
+ * sisanya di halaman yang sama dilewati. Item sama dengan
+ * kartu halaman sebelumnya dihindari bila bisa.
  */
-export const posisiSisipanBlueprint = (blok: BlokArtikel[]): number => {
-  if (blok.length < 6) return -1;
-  const target = Math.floor(blok.length * 0.7);
-  let terbaik = -1;
-  let jarakTerbaik = Infinity;
-  blok.forEach((b, i) => {
-    if (b.type === 'heading' && b.level === 2 && i >= 3 && i < blok.length) {
-      const jarak = Math.abs(i - target);
-      if (jarak < jarakTerbaik) {
-        jarakTerbaik = jarak;
-        terbaik = i - 1;
+export const kartuSisipanPerHalaman = (
+  a: Pick<Artikel, 'slug' | 'title' | 'excerpt' | 'tags' | 'category' | 'blok'>,
+  halaman: HalamanPaginasi[],
+  katalog: ProdukKatalog[],
+  proyek: Project[],
+  daftarHardware: HardwareItem[],
+  tanggal = tanggalSeedHariIni(),
+): HasilHalamanSisipan[] => {
+  let kunciKartuSebelumnya: string | null = null;
+  return halaman.map((h) => {
+    const blokHalaman = h.indeksBlok.map((i) => a.blok[i]);
+    // Konteks penilaian halaman ini: blok halaman; topik hero
+    // hanya halaman pertama (di sanalah judul tampil).
+    const konteksHalaman = {
+      slug: a.slug,
+      title: h.nomor === 1 ? a.title : '',
+      excerpt: h.nomor === 1 ? a.excerpt : '',
+      tags: h.nomor === 1 ? a.tags : [],
+      category: h.nomor === 1 ? a.category : '',
+      blok: blokHalaman,
+    };
+    // Blok eksplisit di halaman ini (blueprint lama bukan kartu,
+    // tidak menekan kartu sistem).
+    const indeksEksplisit = h.indeksBlok.filter((i) =>
+      ['product', 'portfolio', 'hardware'].includes(a.blok[i].type),
+    );
+    const kartuEksplisit = new Map<number, HasilBlokSisipan>();
+    for (const i of indeksEksplisit) {
+      const hasil = selesaikanBlokSisipan(
+        a.blok[i], konteksHalaman, katalog, proyek, daftarHardware, tanggal,
+      );
+      if (hasil) {
+        kartuEksplisit.set(i, hasil);
+        break;
       }
     }
+    if (indeksEksplisit.length > 0) {
+      const kartu = [...kartuEksplisit.values()][0];
+      if (kartu) kunciKartuSebelumnya = kunciItem(kartu);
+      return {
+        nomor: h.nomor,
+        kartuSistem: null,
+        alasanSistem: 'blok-eksplisit' as const,
+        kartuEksplisit,
+      };
+    }
+    const jumlahBlokIsi = blokHalaman.filter((b) => TIPE_BLOK_ISI.has(b.type)).length;
+    if (jumlahBlokIsi < 3) {
+      return {
+        nomor: h.nomor,
+        kartuSistem: null,
+        alasanSistem: 'halaman-lemah' as const,
+        kartuEksplisit,
+      };
+    }
+    const seed = `${a.slug}|${tanggal}|halaman-${h.nomor}`;
+    const mulai = (h.nomor - 1) % ROTASI_SISIPAN.length;
+    const urutan = ROTASI_SISIPAN.map(
+      (_, k) => ROTASI_SISIPAN[(mulai + k) % ROTASI_SISIPAN.length],
+    );
+    let adaKandidatLolos = false;
+    for (const jenis of urutan) {
+      const kandidat =
+        jenis === 'product'
+          ? kandidatProdukArtikel(konteksHalaman, katalog)
+          : jenis === 'hardware'
+            ? kandidatHardwareArtikel(konteksHalaman, daftarHardware)
+            : kandidatPortofolioArtikel(konteksHalaman, proyek);
+      if (!kandidat.length) continue;
+      adaKandidatLolos = true;
+      const bukanDuplikat = kandidat.filter(
+        (k) =>
+          kunciItem({ jenis, terpilih: { ...k, terkait: true } } as HasilBlokSisipan) !==
+          kunciKartuSebelumnya,
+      );
+      const terpilih = pilihAcakBerbobot(bukanDuplikat, seed);
+      if (terpilih) {
+        const kartu = { jenis, terpilih: { ...terpilih, terkait: true } } as HasilBlokSisipan;
+        kunciKartuSebelumnya = kunciItem(kartu);
+        return {
+          nomor: h.nomor,
+          kartuSistem: kartu,
+          alasanSistem: 'tampil' as const,
+          kartuEksplisit,
+        };
+      }
+    }
+    return {
+      nomor: h.nomor,
+      kartuSistem: null,
+      alasanSistem: adaKandidatLolos
+        ? ('duplikat-berurutan' as const)
+        : ('tidak-ada-konteks-lolos-ambang' as const),
+      kartuEksplisit,
+    };
   });
-  const posisi =
-    terbaik >= 0 ? terbaik : Math.min(Math.max(target - 1, 2), blok.length - 2);
-  return posisi;
 };

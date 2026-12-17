@@ -26,7 +26,7 @@ import type { Row } from "./artikel-company";
 
 export type ArtikelBlockType =
   | "paragraph" | "heading" | "bullet" | "numbered" | "checklist"
-  | "quote" | "callout" | "image" | "divider" | "product" | "portfolio" | "blueprint";
+  | "quote" | "callout" | "image" | "divider" | "product" | "portfolio" | "blueprint" | "hardware";
 
 export type ArtikelCheckItem = { text: string; checked: boolean };
 
@@ -60,12 +60,12 @@ export const ARTIKEL_BLOCK_TYPES: {
   { type: "divider", label: "Pemisah", hint: "Garis pemisah bagian" },
   { type: "product", label: "Kartu produk", hint: "Produk terkait, otomatis atau pilih sendiri" },
   { type: "portfolio", label: "Kartu portofolio", hint: "Proyek terkait, otomatis atau pilih sendiri" },
-  { type: "blueprint", label: "Kartu blueprint", hint: "Blueprint Ide Bisnis terkait, otomatis atau pilih sendiri" },
+  { type: "hardware", label: "Kartu hardware", hint: "Perangkat terkait, otomatis atau pilih sendiri" },
 ];
 
 const BLOCK_TYPE_SET = new Set<string>([
   "paragraph", "heading", "bullet", "numbered", "checklist",
-  "quote", "callout", "image", "divider", "product", "portfolio", "blueprint",
+  "quote", "callout", "image", "divider", "product", "portfolio", "blueprint", "hardware",
 ]);
 
 let blockSeq = 0;
@@ -84,7 +84,7 @@ export const emptyBlock = (type: ArtikelBlockType = "paragraph", level?: 2 | 3):
   if (type === "bullet" || type === "numbered") block.items = [""];
   else if (type === "checklist") block.items = [{ text: "", checked: false }];
   else if (type === "image") { block.src = ""; block.alt = ""; block.caption = ""; }
-  else if (type === "product" || type === "portfolio" || type === "blueprint") { block.mode = "auto"; block.ref = ""; }
+  else if (type === "product" || type === "portfolio" || type === "blueprint" || type === "hardware") { block.mode = "auto"; block.ref = ""; }
   else if (type !== "divider") block.text = "";
   return block;
 };
@@ -137,7 +137,7 @@ export const normalizeBlock = (raw: unknown): ArtikelBlock | null => {
   } else if (block.type === "divider") {
     delete block.text;
     delete block.items;
-  } else if (block.type === "product" || block.type === "portfolio" || block.type === "blueprint") {
+  } else if (block.type === "product" || block.type === "portfolio" || block.type === "blueprint" || block.type === "hardware") {
     block.ref = text(row.ref).trim();
     block.mode = text(row.mode).trim().toLowerCase() === "manual" && block.ref ? "manual" : "auto";
     if (block.mode === "auto") block.ref = "";
@@ -270,6 +270,7 @@ export const blocksToContentText = (blocks: ArtikelBlock[]): string =>
       case "product":
       case "portfolio": return "";
       case "blueprint": return "";
+      case "hardware": return "";
       default: return text(block.text).trim();
     }
   }).filter((part) => part.trim()).join("\n\n");
@@ -278,7 +279,7 @@ export const blocksToContentText = (blocks: ArtikelBlock[]): string =>
 export const cleanBlocksForSave = (blocks: ArtikelBlock[]): ArtikelBlock[] =>
   blocks.flatMap((block) => {
     if (block.type === "divider") return [block];
-    if (block.type === "product" || block.type === "portfolio" || block.type === "blueprint") {
+    if (block.type === "product" || block.type === "portfolio" || block.type === "blueprint" || block.type === "hardware") {
       return block.mode === "manual" && block.ref?.trim()
         ? [{ ...block, mode: "manual" as const, ref: block.ref.trim() }]
         : [{ ...block, mode: "auto" as const, ref: "" }];
@@ -386,7 +387,7 @@ export const convertBlockType = (
     if (!(next.items as ArtikelCheckItem[]).length) next.items = [{ text: "", checked: false }];
   } else if (type === "image") {
     next.src = block.src ?? ""; next.alt = block.alt ?? ""; next.caption = block.caption ?? "";
-  } else if (type === "product" || type === "portfolio" || type === "blueprint") {
+  } else if (type === "product" || type === "portfolio" || type === "blueprint" || type === "hardware") {
     next.mode = block.mode === "manual" && block.ref ? "manual" : "auto";
     next.ref = next.mode === "manual" ? block.ref : "";
   } else if (type !== "divider") {

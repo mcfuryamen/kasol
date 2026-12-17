@@ -12190,6 +12190,7 @@ function ArtikelCompanyCard({
   products,
   projects,
   blueprints = [],
+  hardware = [],
 }: {
   ctx: Ctx;
   rawValue: unknown;
@@ -12197,6 +12198,7 @@ function ArtikelCompanyCard({
   products: Row[];
   projects: Row[];
   blueprints?: Row[];
+  hardware?: Row[];
 }) {
   const queryClient = useQueryClient();
   const [query, setQuery] = useState("");
@@ -12228,7 +12230,7 @@ function ArtikelCompanyCard({
       tone: "green",
       xl: true,
       footerSlot: true,
-      body: <ArtikelNotionEditor initialContent={nextContent} initialIndex={index} onClose={ctx.close} products={products} projects={projects} blueprints={blueprints} />,
+      body: <ArtikelNotionEditor initialContent={nextContent} initialIndex={index} onClose={ctx.close} products={products} projects={projects} blueprints={blueprints} hardware={hardware} />,
     });
   };
 
@@ -12255,7 +12257,7 @@ function ArtikelCompanyCard({
       body: (
         <ArtikelNotionEditor
           initialContent={next} initialIndex={next.items.length - 1}
-          onClose={ctx.close} products={products} projects={projects} blueprints={blueprints} isNew
+          onClose={ctx.close} products={products} projects={projects} blueprints={blueprints} hardware={hardware} isNew
         />
       ),
     });
@@ -12894,6 +12896,8 @@ function Konten({ ctx }: { ctx: Ctx }) {
           ctx={ctx} rawValue={artikelRow?.value} updatedAt={artikelRow?.updated_at}
           products={rows(d, "products")}
           blueprints={arr(rows(d, "site_content").find((r) => s(r.key) === "ide_bisnis_catalog")?.value)
+            .filter((x) => x && typeof x === "object") as Row[]}
+          hardware={arr(rows(d, "site_content").find((r) => s(r.key) === "hardware")?.value)
             .filter((x) => x && typeof x === "object") as Row[]}
           projects={arr(rows(d, "site_content").find((r) => s(r.key) === "projects")?.value)
             .filter((x) => x && typeof x === "object") as Row[]}

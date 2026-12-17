@@ -443,7 +443,7 @@ const blokDariTeks = (teksMentah: string): BlokArtikel[] => {
 const TIPE_BLOK: TipeBlokArtikel[] = [
   'paragraph', 'heading', 'bullet', 'numbered',
   'checklist', 'quote', 'callout', 'image', 'divider',
-  'product', 'portfolio', 'blueprint',
+  'product', 'portfolio', 'hardware', 'blueprint',
 ];
 /** Satu blok v1 mentah dari editor Control -> ternormalisasi;
  *  null bila type tak dikenal / isinya kosong. */
@@ -480,6 +480,7 @@ const blokV1 = (item: any): BlokArtikel | null => {
     type === 'divider' ||
     type === 'product' ||
     type === 'portfolio' ||
+    type === 'hardware' ||
     type === 'blueprint' ||
     (type === 'image' ? Boolean(blok.src) : items.length > 0 || Boolean(text));
   return berisi ? blok : null;
@@ -530,76 +531,93 @@ const kataBlok = (blok: BlokArtikel[]) =>
         .join(' ').split(/\s+/).filter(Boolean).length,
     0,
   );
-const artRemote: Record<string, any> =
-  remote.artikel && typeof remote.artikel === 'object' && !Array.isArray(remote.artikel)
-    ? remote.artikel
-    : {};
-const artMentah: any[] = Array.isArray(remote.artikel)
-  ? remote.artikel
-  : [artRemote.items, artRemote.articles, artRemote.list].find(Array.isArray) ?? [];
-export const artikelDariSupabase = artMentah.length > 0;
-export const artikelEditorial: ArtikelEditorial = {
-  heroBadge: teksIsi(artRemote.heroBadge) || artikelEditorialCadangan.heroBadge,
-  heroTitle: teksIsi(artRemote.heroTitle) || artikelEditorialCadangan.heroTitle,
-  heroSub: teksIsi(artRemote.heroSub) || artikelEditorialCadangan.heroSub,
-  kosongTitle: teksIsi(artRemote.kosongTitle) || artikelEditorialCadangan.kosongTitle,
-  kosongDesc: teksIsi(artRemote.kosongDesc) || artikelEditorialCadangan.kosongDesc,
-  ctaTitle: teksIsi(artRemote.ctaTitle) || artikelEditorialCadangan.ctaTitle,
-  ctaSub: teksIsi(artRemote.ctaSub) || artikelEditorialCadangan.ctaSub,
-  ctaButton: teksIsi(artRemote.ctaButton) || artikelEditorialCadangan.ctaButton,
-};
-const slugTerpakai = new Set<string>();
-export const artikel: Artikel[] = artMentah
-  .filter((a: any) => a && typeof a === 'object' && teksIsi(a.title ?? a.judul))
-  .filter((a: any) => a.published !== false && teks(a.status).toLowerCase() !== 'draft')
-  .map((a: any) => {
-    const title = teksIsi(a.title ?? a.judul);
-    let slug = LOCAL.slugify(teksIsi(a.slug) || title) || 'artikel';
-    if (slugTerpakai.has(slug)) slug = `${slug}-${slugTerpakai.size + 1}`;
-    slugTerpakai.add(slug);
-    const blok = blokArtikel(a);
-    const kata = kataBlok(blok);
-    // Versi Inggris: field `en` database menang; belum diisi di
-    // Control, cadangan src/data/artikel-en.ts per slug yang tampil.
-    const enMentah =
-      a.en && typeof a.en === 'object' && teksIsi(a.en.title)
-        ? a.en
-        : artikelEnCadangan[slug];
-    let en: ArtikelEn | null = null;
-    if (enMentah) {
-      const blokEn = blokArtikel(enMentah);
-      const kataEn = kataBlok(blokEn);
-      en = {
-        title: teksIsi(enMentah.title),
-        excerpt: teksIsi(enMentah.excerpt ?? enMentah.desc ?? enMentah.description),
-        category: teksIsi(enMentah.category ?? enMentah.kategori),
-        tags: daftarTeks(enMentah.tags),
-        blok: blokEn,
-        menitBaca: kataEn ? Math.max(1, Math.round(kataEn / 180)) : 0,
+/**
+ * Normalisasi nilai site_content.artikel -> daftar artikel tayang
+ * + editorial halaman. Dipakai loader build DAN pembaca segar
+ * runtime (data/artikel-live.ts) agar artikel baru/update tampil
+ * tanpa deploy dengan aturan yang persis sama.
+ */
+export function normalisasiArtikel(nilaiArtikel: any): {
+  artikel: Artikel[];
+  artikelEditorial: ArtikelEditorial;
+  artikelDariSupabase: boolean;
+} {
+  const artRemote: Record<string, any> =
+    nilaiArtikel && typeof remote.artikel === 'object' && !Array.isArray(remote.artikel)
+      ? remote.artikel
+      : {};
+  const artMentah: any[] = Array.isArray(nilaiArtikel)
+    ? nilaiArtikel
+    : [artRemote.items, artRemote.articles, artRemote.list].find(Array.isArray) ?? [];
+  const artikelDariSupabase = artMentah.length > 0;
+  const artikelEditorial: ArtikelEditorial = {
+    heroBadge: teksIsi(artRemote.heroBadge) || artikelEditorialCadangan.heroBadge,
+    heroTitle: teksIsi(artRemote.heroTitle) || artikelEditorialCadangan.heroTitle,
+    heroSub: teksIsi(artRemote.heroSub) || artikelEditorialCadangan.heroSub,
+    kosongTitle: teksIsi(artRemote.kosongTitle) || artikelEditorialCadangan.kosongTitle,
+    kosongDesc: teksIsi(artRemote.kosongDesc) || artikelEditorialCadangan.kosongDesc,
+    ctaTitle: teksIsi(artRemote.ctaTitle) || artikelEditorialCadangan.ctaTitle,
+    ctaSub: teksIsi(artRemote.ctaSub) || artikelEditorialCadangan.ctaSub,
+    ctaButton: teksIsi(artRemote.ctaButton) || artikelEditorialCadangan.ctaButton,
+  };
+  const slugTerpakai = new Set<string>();
+  const artikel: Artikel[] = artMentah
+    .filter((a: any) => a && typeof a === 'object' && teksIsi(a.title ?? a.judul))
+    .filter((a: any) => a.published !== false && teks(a.status).toLowerCase() !== 'draft')
+    .map((a: any) => {
+      const title = teksIsi(a.title ?? a.judul);
+      let slug = LOCAL.slugify(teksIsi(a.slug) || title) || 'artikel';
+      if (slugTerpakai.has(slug)) slug = `${slug}-${slugTerpakai.size + 1}`;
+      slugTerpakai.add(slug);
+      const blok = blokArtikel(a);
+      const kata = kataBlok(blok);
+      // Versi Inggris: field `en` database menang; belum diisi di
+      // Control, cadangan src/data/artikel-en.ts per slug yang tampil.
+      const enMentah =
+        a.en && typeof a.en === 'object' && teksIsi(a.en.title)
+          ? a.en
+          : artikelEnCadangan[slug];
+      let en: ArtikelEn | null = null;
+      if (enMentah) {
+        const blokEn = blokArtikel(enMentah);
+        const kataEn = kataBlok(blokEn);
+        en = {
+          title: teksIsi(enMentah.title),
+          excerpt: teksIsi(enMentah.excerpt ?? enMentah.desc ?? enMentah.description),
+          category: teksIsi(enMentah.category ?? enMentah.kategori),
+          tags: daftarTeks(enMentah.tags),
+          blok: blokEn,
+          menitBaca: kataEn ? Math.max(1, Math.round(kataEn / 180)) : 0,
+        };
+      }
+      const gambar = urlAman(a.image ?? a.cover ?? a.foto ?? a.thumbnail);
+      const tanggalMentah = teksIsi(a.date ?? a.publishedAt ?? a.published_at ?? a.tanggal);
+      const diperbaruiMentah = teksIsi(a.updatedAt ?? a.updated_at ?? a.dateModified ?? a.diperbarui);
+      return {
+        slug,
+        title,
+        excerpt: teksIsi(a.excerpt ?? a.desc ?? a.description ?? a.ringkasan),
+        category: teksIsi(a.category ?? a.kategori ?? a.tag),
+        // Ukuran pas tampilan: kartu ~400px (800 = retina 2x),
+        // hero/OG 1200. Dulu 900/1600 bikin foto artikel berat.
+        image: gambar ? varianFoto(gambar, 800) : null,
+        imageBesar: gambar ? varianFoto(gambar, 1200) : null,
+        author: teksIsi(a.author ?? a.penulis),
+        date: /^\d{4}-\d{2}-\d{2}/.test(tanggalMentah) ? tanggalMentah.slice(0, 10) : '',
+        dateModified: /^\d{4}-\d{2}-\d{2}/.test(diperbaruiMentah) ? diperbaruiMentah.slice(0, 10) : '',
+        imageAlt: teksIsi(a.imageAlt ?? a.alt ?? a.fotoAlt) || title,
+        kata,
+        tags: daftarTeks(a.tags),
+        blok,
+        menitBaca: kata ? Math.max(1, Math.round(kata / 180)) : 0,
+        en,
       };
-    }
-    const gambar = urlAman(a.image ?? a.cover ?? a.foto ?? a.thumbnail);
-    const tanggalMentah = teksIsi(a.date ?? a.publishedAt ?? a.published_at ?? a.tanggal);
-    const diperbaruiMentah = teksIsi(a.updatedAt ?? a.updated_at ?? a.dateModified ?? a.diperbarui);
-    return {
-      slug,
-      title,
-      excerpt: teksIsi(a.excerpt ?? a.desc ?? a.description ?? a.ringkasan),
-      category: teksIsi(a.category ?? a.kategori ?? a.tag),
-      // Ukuran pas tampilan: kartu ~400px (800 = retina 2x),
-      // hero/OG 1200. Dulu 900/1600 bikin foto artikel berat.
-      image: gambar ? varianFoto(gambar, 800) : null,
-      imageBesar: gambar ? varianFoto(gambar, 1200) : null,
-      author: teksIsi(a.author ?? a.penulis),
-      date: /^\d{4}-\d{2}-\d{2}/.test(tanggalMentah) ? tanggalMentah.slice(0, 10) : '',
-      dateModified: /^\d{4}-\d{2}-\d{2}/.test(diperbaruiMentah) ? diperbaruiMentah.slice(0, 10) : '',
-      imageAlt: teksIsi(a.imageAlt ?? a.alt ?? a.fotoAlt) || title,
-      kata,
-      tags: daftarTeks(a.tags),
-      blok,
-      menitBaca: kata ? Math.max(1, Math.round(kata / 180)) : 0,
-      en,
-    };
-  })
-  .sort((x, y) => (y.date || '').localeCompare(x.date || ''));
+    })
+    .sort((x, y) => (y.date || '').localeCompare(x.date || ''));
+  return { artikel, artikelEditorial, artikelDariSupabase };
+}
+const artikelBuild = normalisasiArtikel(remote.artikel);
+export const artikelDariSupabase = artikelBuild.artikelDariSupabase;
+export const artikelEditorial = artikelBuild.artikelEditorial;
+export const artikel = artikelBuild.artikel;
 export const getArtikel = (slug: string) => artikel.find((a) => a.slug === slug);
