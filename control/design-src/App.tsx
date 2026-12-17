@@ -16,6 +16,10 @@ CustomTextInput,
 import { pushToast } from "./toast";
 import { SheetFooter, SheetFooterSlotContext } from "./sheet-footer";
 import { LegalEditor } from "./legal";
+import {
+  AktivitasTerbaruCard, AplikasiKasolCard, IdentitasSitusCard, JasaLayananCard,
+  PortalKlienCard, PortofolioCard, SlotPendiriCard, TentangCard, TestimoniCard,
+} from "./konten-modul";
 import { ASSISTANT_CONFIG_DEFS, type AssistantKind } from "./assistant-config";
 import {
   ARTIKEL_EDITORIAL_FIELDS,
@@ -13273,18 +13277,15 @@ function Konten({ ctx }: { ctx: Ctx }) {
   // Konten Web khusus konten perusahaan; dokumen legal dikelola dari
   // editor Pengaturan → Legal, bukan dicampur di sini. Materi Konten
   // Web akan terus bertambah, jadi area ini dibagi tab di atas:
-  // Artikel, Jangkauan/Kota, dan Bagian Lain. Tab baru ditambah di
+  // Artikel, Jangkauan/Kota, Portofolio, dan seterusnya. Tab baru ditambah di
   // daftar KONTEN_TABS ini beserta panelnya di bawah.
-  const [tab, setTab] = useState<"artikel" | "mesin" | "jangkauan" | "download" | "pesanan" | "bagian">("artikel");
+  const [tab, setTab] = useState<"artikel" | "mesin" | "jangkauan" | "download" | "pesanan" | "portofolio" | "testimoni" | "jasa" | "tentang" | "lainnya">("artikel");
   const artikelRow = rows(d, "site_content").find((r) => s(r.key) === "artikel");
   const citiesRow = rows(d, "site_content").find((r) => s(r.key) === "cities");
   const cityInfoRow = rows(d, "site_content").find((r) => s(r.key) === "cityInfo");
   const downloadRow = rows(d, "site_content").find((r) => s(r.key) === "downloadCenter");
-  // cities + cityInfo punya pengelola khusus di tab Jangkauan/Kota,
-  // jadi baris generiknya tidak diduplikasi di Bagian Lain.
-  const content = rows(d, "site_content")
-    .filter((r) => !["legal_documents", "artikel", "cities", "cityInfo", "downloadCenter"].includes(s(r.key)));
-  const label = (key: string) => CONTENT_LABELS[key] ?? titleCase(key);
+  const contentRow = (key: string) => rows(d, "site_content").find((r) => s(r.key) === key);
+  const contentObj = (key: string) => (contentRow(key)?.value ?? {}) as Row;
   const artikelValue = (artikelRow?.value && typeof artikelRow.value === "object"
     ? artikelRow.value : {}) as Row;
   const KONTEN_TABS: { id: typeof tab; title: string; count: number }[] = [
@@ -13293,7 +13294,11 @@ function Konten({ ctx }: { ctx: Ctx }) {
     { id: "jangkauan", title: "Jangkauan/Kota", count: arr(citiesRow?.value).length },
     { id: "download", title: "Download Center", count: arr(downloadRow?.value).length },
     { id: "pesanan", title: "Pesanan Hardware", count: 0 },
-    { id: "bagian", title: "Bagian Lain", count: content.length },
+    { id: "portofolio", title: "Portofolio", count: arr(contentRow("projects")?.value).length },
+    { id: "testimoni", title: "Testimoni", count: arr(contentRow("testimonials")?.value).length },
+    { id: "jasa", title: "Jasa & Layanan", count: arr(contentRow("services")?.value).length },
+    { id: "tentang", title: "Tentang & Identitas", count: 0 },
+    { id: "lainnya", title: "Lainnya", count: arr(contentRow("apps")?.value).length + arr(contentRow("portal")?.value).length + arr(contentRow("pulseEvents")?.value).length },
   ];
   return (
     <>
@@ -13335,29 +13340,28 @@ function Konten({ ctx }: { ctx: Ctx }) {
       <div hidden={tab !== "pesanan"}>
         <PesananHardwareCard />
       </div>
-      <div hidden={tab !== "bagian"}>
-        <section className="card">
-          <div className="card-head">
-            <div>
-              <h2>Bagian Konten Web Lain ({content.length} bagian)</h2>
-              <div className="card-sub">Kelola teks, harga, dan status tampil halaman publik KasirSolo.</div>
-            </div>
-            <div className="spacer">
-              <AddIconButton label="Tambah bagian" onClick={() => ctx.crud(contentSectionConfig())} />
-            </div>
-          </div>
-          {content.length === 0 ? <Empty title="Belum ada konten web" text="Konten halaman publik yang ditambahkan akan tampil di sini." /> :
-            <Paged items={content} label="bagian konten">
-              {(pageItems) => pageItems.map((row) => (
-                <button key={s(row.key)} className="row-item" onClick={() => openContentSectionDetail(ctx, row)}>
-                  <span className="qico green"><Icon name="konten" /></span>
-                  <span className="row-main"><b>{label(s(row.key))}</b>
-                    <span>{readableValue(row.value)} · diperbarui {fmtDate(row.updated_at)}</span></span>
-                  <span className="chev"><Icon name="chev" size={18} /></span>
-                </button>
-              ))}
-            </Paged>}
-        </section>
+      <div hidden={tab !== "portofolio"}>
+        <PortofolioCard rawValue={contentRow("projects")?.value} />
+      </div>
+      <div hidden={tab !== "testimoni"}>
+        <TestimoniCard rawValue={contentRow("testimonials")?.value} />
+      </div>
+      <div hidden={tab !== "jasa"}>
+        <JasaLayananCard rawValue={contentRow("services")?.value} />
+        <LayananWebappCard raw={contentObj("layananWebapp")} />
+        <LayananJasaDigitalCard raw={contentObj("layananJasaDigital")} />
+      </div>
+      <div hidden={tab !== "tentang"}>
+        <IdentitasSitusCard rawValue={contentRow("site")?.value} />
+        <TentangCard rawValue={contentRow("about")?.value} />
+        <VisiMisiCard raw={contentObj("visiMisi")} />
+        <RekrutmenCard raw={contentObj("rekrutmen")} />
+      </div>
+      <div hidden={tab !== "lainnya"}>
+        <AplikasiKasolCard rawValue={contentRow("apps")?.value} />
+        <PortalKlienCard rawValue={contentRow("portal")?.value} />
+        <SlotPendiriCard rawValue={contentRow("founderSlots")?.value} />
+        <AktivitasTerbaruCard rawValue={contentRow("pulseEvents")?.value} />
       </div>
     </>
   );
@@ -14591,7 +14595,7 @@ function CompanyContactCard({ contact, biz }: { contact: CompanyContact; biz: Ro
 /* Kartu Visi & Misi Company: satu sumber site_content.visiMisi,
    bentuk persis yang dibaca halaman /visi-misi Company. Field kosong
    berarti Company memakai teks cadangannya per field. */
-type VisiMisiItem = { title: string; desc: string; icon?: string };
+type VisiMisiItem = { title: string; desc: string; icon?: string; [key: string]: unknown };
 const VISI_MISI_ICONS = [
   { value: "shield", label: "Perisai" },
   { value: "trend", label: "Tren naik" },
@@ -14603,13 +14607,14 @@ const VISI_MISI_ICONS = [
 function VisiMisiCard({ raw }: { raw: Row }) {
   const queryClient = useQueryClient();
   const [busy, setBusy] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState("");
   const text = (key: string) => s(raw[key]);
   const items = (key: "misi" | "dna"): VisiMisiItem[] =>
     arr(raw[key]).map((item) => {
       const row = (item && typeof item === "object" ? item : {}) as Row;
       return key === "dna"
-        ? { icon: s(row.icon) || "shield", title: s(row.title), desc: s(row.desc) }
-        : { title: s(row.title), desc: s(row.desc) };
+        ? { ...row, icon: s(row.icon) || "shield", title: s(row.title), desc: s(row.desc) }
+        : { ...row, title: s(row.title), desc: s(row.desc) };
     });
   const save = async (patch: Row, message: string) => {
     await api.saveSiteContentValue("visiMisi", { ...raw, ...patch });
@@ -14719,13 +14724,17 @@ function VisiMisiCard({ raw }: { raw: Row }) {
             <button
               type="button" className="mini-btn danger" disabled={busy}
               aria-label={`Hapus ${title.toLowerCase()} ${index + 1}`}
-              onClick={() => void saveItems(
+              onClick={() => {
+                const tag = `Hapus ${title.toLowerCase()} ${index + 1}`;
+                if (confirmDelete !== tag) { setConfirmDelete(tag); return; }
+                setConfirmDelete("");
+                void saveItems(
                 key,
                 list.filter((_, i) => i !== index),
-                `${title} ${index + 1} dihapus.`,
-              )}
+                `${title} ${index + 1} dihapus.`);
+              }}
             >
-              Hapus
+              {confirmDelete === `Hapus ${title.toLowerCase()} ${index + 1}` ? "Yakin hapus?" : "Hapus"}
             </button>
           </div>
         ))}
@@ -14778,10 +14787,11 @@ const REKRUTMEN_ICONS = [
 function RekrutmenCard({ raw }: { raw: Row }) {
   const queryClient = useQueryClient();
   const [busy, setBusy] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState("");
   const text = (key: string) => s(raw[key]);
   const dna = arr(raw.dna).map((item) => {
     const row = (item && typeof item === "object" ? item : {}) as Row;
-    return { icon: s(row.icon) || "flame", title: s(row.title), desc: s(row.desc) };
+    return { ...row, icon: s(row.icon) || "flame", title: s(row.title), desc: s(row.desc) };
   });
   const larangan = arr(raw.larangan).map((item) => s(item));
   const save = async (patch: Row, message: string) => {
@@ -14905,12 +14915,16 @@ function RekrutmenCard({ raw }: { raw: Row }) {
             <button
               type="button" className="mini-btn danger" disabled={busy}
               aria-label={`Hapus dna rekrutmen ${index + 1}`}
-              onClick={() => void saveList(
+              onClick={() => {
+                const tag = `Hapus dna rekrutmen ${index + 1}`;
+                if (confirmDelete !== tag) { setConfirmDelete(tag); return; }
+                setConfirmDelete("");
+                void saveList(
                 { dna: dna.filter((_, i) => i !== index) },
-                `DNA ${index + 1} dihapus.`,
-              )}
+                `DNA ${index + 1} dihapus.`);
+              }}
             >
-              Hapus
+              {confirmDelete === `Hapus dna rekrutmen ${index + 1}` ? "Yakin hapus?" : "Hapus"}
             </button>
           </div>
         ))}
@@ -14955,12 +14969,16 @@ function RekrutmenCard({ raw }: { raw: Row }) {
             <button
               type="button" className="mini-btn danger" disabled={busy}
               aria-label={`Hapus larangan masuk ${index + 1}`}
-              onClick={() => void saveList(
+              onClick={() => {
+                const tag = `Hapus larangan masuk ${index + 1}`;
+                if (confirmDelete !== tag) { setConfirmDelete(tag); return; }
+                setConfirmDelete("");
+                void saveList(
                 { larangan: larangan.filter((_, i) => i !== index) },
-                `Larangan ${index + 1} dihapus.`,
-              )}
+                `Larangan ${index + 1} dihapus.`);
+              }}
             >
-              Hapus
+              {confirmDelete === `Hapus larangan masuk ${index + 1}` ? "Yakin hapus?" : "Hapus"}
             </button>
           </div>
         ))}
@@ -14986,10 +15004,11 @@ function RekrutmenCard({ raw }: { raw: Row }) {
    dibaca halaman /layanan/webapp/company-profile Company. Field
    saudara sub-layanan lain dan field tak dikenal dipertahankan.
    Field kosong berarti Company memakai teks cadangannya per field. */
-type LayananWebappItem = { title: string; desc: string };
+type LayananWebappItem = { title: string; desc: string; [key: string]: unknown };
 function LayananWebappCard({ raw }: { raw: Row }) {
   const queryClient = useQueryClient();
   const [busy, setBusy] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState("");
   const profile = (
     raw.companyProfile && typeof raw.companyProfile === "object" && !Array.isArray(raw.companyProfile)
       ? raw.companyProfile
@@ -15000,7 +15019,7 @@ function LayananWebappCard({ raw }: { raw: Row }) {
   const items = (key: "dapat" | "cara" | "kenapa"): LayananWebappItem[] =>
     arr(profile[key]).map((item) => {
       const row = (item && typeof item === "object" ? item : {}) as Row;
-      return { title: s(row.title), desc: s(row.desc) };
+      return { ...row, title: s(row.title), desc: s(row.desc) };
     });
   const save = async (patch: Row, message: string) => {
     await api.saveSiteContentValue("layananWebapp", {
@@ -15079,12 +15098,16 @@ function LayananWebappCard({ raw }: { raw: Row }) {
           <button
             type="button" className="mini-btn danger" disabled={busy}
             aria-label={`Hapus poin panel layanan webapp ${index + 1}`}
-            onClick={() => void saveList(
+            onClick={() => {
+              const tag = `Hapus poin panel layanan webapp ${index + 1}`;
+              if (confirmDelete !== tag) { setConfirmDelete(tag); return; }
+              setConfirmDelete("");
+              void saveList(
               { panelItems: panelItems.filter((_, i) => i !== index) },
-              `Poin panel ${index + 1} dihapus.`,
-            )}
+              `Poin panel ${index + 1} dihapus.`);
+            }}
           >
-            Hapus
+            {confirmDelete === `Hapus poin panel layanan webapp ${index + 1}` ? "Yakin hapus?" : "Hapus"}
           </button>
         </div>
       ))}
@@ -15148,12 +15171,16 @@ function LayananWebappCard({ raw }: { raw: Row }) {
             <button
               type="button" className="mini-btn danger" disabled={busy}
               aria-label={`Hapus ${title.toLowerCase()} layanan webapp ${index + 1}`}
-              onClick={() => void saveList(
+              onClick={() => {
+                const tag = `Hapus ${title.toLowerCase()} layanan webapp ${index + 1}`;
+                if (confirmDelete !== tag) { setConfirmDelete(tag); return; }
+                setConfirmDelete("");
+                void saveList(
                 { [key]: list.filter((_, i) => i !== index) },
-                `${title} ${index + 1} dihapus.`,
-              )}
+                `${title} ${index + 1} dihapus.`);
+              }}
             >
-              Hapus
+              {confirmDelete === `Hapus ${title.toLowerCase()} layanan webapp ${index + 1}` ? "Yakin hapus?" : "Hapus"}
             </button>
           </div>
         ))}
@@ -15219,6 +15246,7 @@ function LayananWebappCard({ raw }: { raw: Row }) {
 function LayananJasaDigitalCard({ raw }: { raw: Row }) {
   const queryClient = useQueryClient();
   const [busy, setBusy] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState("");
   const seo = (
     raw.optimasiSeoWebsite && typeof raw.optimasiSeoWebsite === "object" && !Array.isArray(raw.optimasiSeoWebsite)
       ? raw.optimasiSeoWebsite
@@ -15229,7 +15257,7 @@ function LayananJasaDigitalCard({ raw }: { raw: Row }) {
   const items = (key: "dapat" | "cara" | "kenapa"): LayananWebappItem[] =>
     arr(seo[key]).map((item) => {
       const row = (item && typeof item === "object" ? item : {}) as Row;
-      return { title: s(row.title), desc: s(row.desc) };
+      return { ...row, title: s(row.title), desc: s(row.desc) };
     });
   const save = async (patch: Row, message: string) => {
     await api.saveSiteContentValue("layananJasaDigital", {
@@ -15310,12 +15338,16 @@ function LayananJasaDigitalCard({ raw }: { raw: Row }) {
             <button
               type="button" className="mini-btn danger" disabled={busy}
               aria-label={`Hapus ${title.toLowerCase()} layanan jasa digital ${index + 1}`}
-              onClick={() => void saveList(
+              onClick={() => {
+                const tag = `Hapus ${title.toLowerCase()} layanan jasa digital ${index + 1}`;
+                if (confirmDelete !== tag) { setConfirmDelete(tag); return; }
+                setConfirmDelete("");
+                void saveList(
                 { [key]: list.filter((_, i) => i !== index) },
-                `${title} ${index + 1} dihapus.`,
-              )}
+                `${title} ${index + 1} dihapus.`);
+              }}
             >
-              Hapus
+              {confirmDelete === `Hapus ${title.toLowerCase()} layanan jasa digital ${index + 1}` ? "Yakin hapus?" : "Hapus"}
             </button>
           </div>
         ))}
@@ -15380,12 +15412,16 @@ function LayananJasaDigitalCard({ raw }: { raw: Row }) {
             <button
               type="button" className="mini-btn danger" disabled={busy}
               aria-label={`Hapus ${title.toLowerCase()} layanan jasa digital ${index + 1}`}
-              onClick={() => void saveList(
+              onClick={() => {
+                const tag = `Hapus ${title.toLowerCase()} layanan jasa digital ${index + 1}`;
+                if (confirmDelete !== tag) { setConfirmDelete(tag); return; }
+                setConfirmDelete("");
+                void saveList(
                 { [key]: list.filter((_, i) => i !== index) },
-                `${title} ${index + 1} dihapus.`,
-              )}
+                `${title} ${index + 1} dihapus.`);
+              }}
             >
-              Hapus
+              {confirmDelete === `Hapus ${title.toLowerCase()} layanan jasa digital ${index + 1}` ? "Yakin hapus?" : "Hapus"}
             </button>
           </div>
         ))}
@@ -15460,344 +15496,6 @@ function LayananJasaDigitalCard({ raw }: { raw: Row }) {
         {textField("ctaNote", "Catatan penutup", "Catatan slot di bawah tombol", { multiline: true })}
         {textField("waMessage", "Pesan WhatsApp", "Pesan pembuka konsultasi SEO", { multiline: true })}
       </dl>
-    </section>
-  );
-}
-
-/* Kartu Galeri portofolio Company: foto detail tiap proyek di
-   site_content.projects[].gallery — bentuk {url, alt, title,
-   public_id?} persis yang dibaca halaman detail portofolio Company.
-   Unggahan masuk Cloudinary company/portofolio, alamatnya disimpan
-   di database. Galeri kosong berarti Company menampilkan foto
-   utama proyek (field image) saja. */
-type GalleryPhoto = Row & { url: string; alt: string; title: string };
-const galleryOf = (project: Row): GalleryPhoto[] =>
-  arr(project.gallery ?? project.images ?? project.photos)
-    .map((item) => {
-      const row = (item && typeof item === "object" ? item : { url: item }) as Row;
-      const url = s(row.url ?? row.src).trim();
-      const alt = s(row.alt ?? row.caption ?? row.title).trim();
-      return { ...row, url, alt, title: s(row.title).trim() || alt };
-    })
-    .filter((photo) => /^https?:\/\//.test(photo.url));
-
-function ProjectGalleryCard({ projects }: { projects: Row[] }) {
-  const queryClient = useQueryClient();
-  const [busy, setBusy] = useState(false);
-  const [query, setQuery] = useState("");
-  const [openIndex, setOpenIndex] = useState<number | null>(null);
-  const [file, setFile] = useState<File | null>(null);
-  const [linkDraft, setLinkDraft] = useState("");
-  const [confirmDelete, setConfirmDelete] = useState<string | null>(null);
-  const [overlay, setOverlay] = useState<{ src: string; title: string } | null>(null);
-
-  const saveProjects = async (next: Row[], message: string): Promise<boolean> => {
-    setBusy(true);
-    try {
-      await api.saveSiteContentValue("projects", next);
-      await queryClient.invalidateQueries({ queryKey: ["control-bootstrap"] })
-        .catch(() => undefined);
-      pushToast("success", message);
-      return true;
-    } catch (error) {
-      pushToast("error", error instanceof Error ? error.message : "Galeri belum bisa disimpan.");
-      return false;
-    } finally {
-      setBusy(false);
-    }
-  };
-  const updateProject = (index: number, patch: Row, message: string) =>
-    saveProjects(
-      projects.map((project, i) => (i === index ? { ...project, ...patch } : project)),
-      message,
-    );
-  const saveGallery = (index: number, gallery: GalleryPhoto[], message: string) =>
-    updateProject(index, { gallery }, message);
-
-  const addPhoto = async (index: number, photo: GalleryPhoto) => {
-    const project = projects[index]!;
-    const gallery = galleryOf(project);
-    if (gallery.some((item) => item.url === photo.url)) {
-      pushToast("error", "Foto itu sudah ada di galeri proyek ini.");
-      return false;
-    }
-    // Galeri yang masih kosong: foto utama ikut masuk sebagai foto
-    // pertama supaya tidak hilang dari halaman detail sesudah foto
-    // baru ditambahkan.
-    const image = s(project.image).trim();
-    const base = gallery.length === 0 && /^https?:\/\//.test(image) && image !== photo.url
-      ? [{ url: image, alt: s(project.title).trim(), title: s(project.title).trim() }]
-      : gallery;
-    return saveGallery(index, [...base, photo], "Foto galeri tersimpan.");
-  };
-
-  const needle = query.trim().toLowerCase();
-  const filtered = projects
-    .map((project, index) => ({ project, index }))
-    .filter(({ project }) => !needle || [project.title, project.client, project.city, project.category]
-      .map((v) => s(v).toLowerCase()).join(" ").includes(needle));
-
-  return (
-    <section className="card project-gallery-card">
-      <div className="card-head">
-        <div>
-          <h2>Galeri portofolio Company</h2>
-          <div className="card-sub">
-            Foto halaman detail tiap proyek portofolio. Unggahan masuk Cloudinary,
-            alamatnya tersimpan di database. Galeri kosong = foto utama proyek yang tampil.
-          </div>
-        </div>
-        <span className="chip grey">{projects.length} proyek</span>
-      </div>
-      <CustomSearchBox
-        ariaLabel="Cari proyek portofolio"
-        placeholder="Cari judul, klien, atau kota proyek…"
-        value={query}
-        onChange={setQuery}
-      />
-      {filtered.length === 0 ? (
-        <p className="visi-misi-empty">
-          {projects.length === 0
-            ? "Belum ada proyek portofolio di database."
-            : "Tidak ada proyek yang cocok dengan pencarian."}
-        </p>
-      ) : (
-        <Paged items={filtered} label="proyek portofolio">
-          {(pageItems) => pageItems.map(({ project, index }) => {
-            const gallery = galleryOf(project);
-            const image = s(project.image).trim();
-            const title = s(project.title).trim() || s(project.client).trim() || `Proyek ${index + 1}`;
-            const open = openIndex === index;
-            return (
-              <div className="project-gallery-project" key={`${s(project.slug)}-${index}`}>
-                <button
-                  type="button"
-                  className="project-gallery-head"
-                  aria-expanded={open}
-                  aria-label={`${open ? "Tutup" : "Buka"} galeri ${title}`}
-                  onClick={() => {
-                    setOpenIndex(open ? null : index);
-                    setFile(null);
-                    setLinkDraft("");
-                    setConfirmDelete(null);
-                  }}
-                >
-                  {image ? (
-                    <img className="project-gallery-cover" src={image} alt="" loading="lazy" />
-                  ) : (
-                    <span className="project-gallery-cover empty" aria-hidden="true">
-                      <Icon name="konten" size={20} />
-                    </span>
-                  )}
-                  <span className="row-main">
-                    <b>{title}</b>
-                    <span>{[s(project.client), s(project.city)].filter(Boolean).join(" · ")}</span>
-                  </span>
-                  <span className={`chip ${gallery.length ? "green" : "amber"}`}>
-                    {gallery.length ? `${gallery.length} foto` : "Galeri kosong"}
-                  </span>
-                  <span className={`chev project-gallery-chev${open ? " open" : ""}`}>
-                    <Icon name="chev" size={18} />
-                  </span>
-                </button>
-                {open && (
-                  <div className="project-gallery-body">
-                    {gallery.length === 0 && (
-                      <p className="visi-misi-empty">
-                        Galeri masih kosong, halaman detail menampilkan foto utama proyek saja.
-                        Foto pertama yang ditambah membuat foto utama ikut masuk galeri.
-                      </p>
-                    )}
-                    <div className="project-gallery-grid">
-                      {gallery.map((photo, photoIndex) => {
-                        const deleteKey = `${index}-${photoIndex}`;
-                        const isMain = image !== "" && image === photo.url;
-                        return (
-                          <div className="project-gallery-item" key={`${photo.url}-${photoIndex}`}>
-                            <button
-                              type="button"
-                              className="project-gallery-thumb"
-                              aria-haspopup="dialog"
-                              aria-label={`Lihat foto ${photoIndex + 1} ${title} ukuran asli`}
-                              onClick={() => setOverlay({ src: photo.url, title: photo.alt || title })}
-                            >
-                              <img src={photo.url} alt={photo.alt || title} loading="lazy" />
-                            </button>
-                            <div className="project-gallery-meta">
-                              <span className="chip grey">Foto {photoIndex + 1}</span>
-                              {isMain && <span className="chip green">Foto utama</span>}
-                            </div>
-                            <InlineEditText
-                              value={photo.alt}
-                              placeholder="Keterangan foto"
-                              ariaLabel={`keterangan foto ${photoIndex + 1} ${title}`}
-                              maxLength={240}
-                              disabled={busy}
-                              onSave={async (next) => {
-                                const ok = await saveGallery(
-                                  index,
-                                  gallery.map((item, i) => (i === photoIndex
-                                    ? { ...item, alt: next, title: next }
-                                    : item)),
-                                  `Keterangan foto ${photoIndex + 1} tersimpan.`,
-                                );
-                                if (!ok) throw new Error("Keterangan foto belum bisa disimpan.");
-                              }}
-                            />
-                            <div className="project-gallery-actions">
-                              <button
-                                type="button" className="mini-btn" disabled={busy || photoIndex === 0}
-                                aria-label={`Naikkan foto ${photoIndex + 1}`}
-                                onClick={() => {
-                                  const next = [...gallery];
-                                  [next[photoIndex - 1], next[photoIndex]] =
-                                    [next[photoIndex]!, next[photoIndex - 1]!];
-                                  void saveGallery(index, next, `Foto ${photoIndex + 1} dinaikkan.`);
-                                }}
-                              >
-                                Naik
-                              </button>
-                              <button
-                                type="button" className="mini-btn"
-                                disabled={busy || photoIndex === gallery.length - 1}
-                                aria-label={`Turunkan foto ${photoIndex + 1}`}
-                                onClick={() => {
-                                  const next = [...gallery];
-                                  [next[photoIndex + 1], next[photoIndex]] =
-                                    [next[photoIndex]!, next[photoIndex + 1]!];
-                                  void saveGallery(index, next, `Foto ${photoIndex + 1} diturunkan.`);
-                                }}
-                              >
-                                Turun
-                              </button>
-                              {!isMain && (
-                                <button
-                                  type="button" className="mini-btn" disabled={busy}
-                                  onClick={() => void updateProject(
-                                    index, { image: photo.url },
-                                    `Foto ${photoIndex + 1} jadi foto utama proyek.`,
-                                  )}
-                                >
-                                  Jadikan utama
-                                </button>
-                              )}
-                              {confirmDelete === deleteKey ? (
-                                <span className="payment-confirm">
-                                  Hapus foto ini?
-                                  <button
-                                    type="button" className="btn danger small" disabled={busy}
-                                    onClick={() => {
-                                      setConfirmDelete(null);
-                                      void saveGallery(
-                                        index,
-                                        gallery.filter((_, i) => i !== photoIndex),
-                                        `Foto ${photoIndex + 1} dihapus dari galeri.`,
-                                      );
-                                    }}
-                                  >
-                                    Ya, hapus
-                                  </button>
-                                  <button
-                                    type="button" className="btn ghost small" disabled={busy}
-                                    onClick={() => setConfirmDelete(null)}
-                                  >
-                                    Batal
-                                  </button>
-                                </span>
-                              ) : (
-                                <button
-                                  type="button" className="mini-btn danger" disabled={busy}
-                                  aria-label={`Hapus foto ${photoIndex + 1}`}
-                                  onClick={() => setConfirmDelete(deleteKey)}
-                                >
-                                  Hapus
-                                </button>
-                              )}
-                            </div>
-                          </div>
-                        );
-                      })}
-                    </div>
-                    <div className="project-gallery-add">
-                      <CustomFileInput
-                        ariaLabel={`Unggah foto galeri ${title}`}
-                        accept="image/png,image/jpeg,image/webp"
-                        file={file}
-                        disabled={busy}
-                        buttonLabel={busy ? "Mengunggah…" : "Unggah foto"}
-                        onChange={(nextFile) => {
-                          setFile(nextFile);
-                          if (!nextFile) return;
-                          setBusy(true);
-                          void api.uploadProjectGalleryPhoto(
-                            nextFile,
-                            s(project.client).trim() || title,
-                            gallery.length + 1,
-                          )
-                            .then(async (uploaded) => {
-                              setBusy(false);
-                              await addPhoto(index, {
-                                url: uploaded.url,
-                                alt: uploaded.alt,
-                                title: uploaded.title,
-                                public_id: uploaded.public_id,
-                              });
-                            })
-                            .catch((error: unknown) => {
-                              pushToast("error", error instanceof Error
-                                ? error.message
-                                : "Foto galeri belum bisa diunggah.");
-                            })
-                            .finally(() => {
-                              setBusy(false);
-                              setFile(null);
-                            });
-                        }}
-                      />
-                      <div className="project-gallery-link">
-                        <CustomTextInput
-                          className="form-input"
-                          aria-label={`Tautan foto galeri ${title}`}
-                          value={linkDraft}
-                          placeholder="Atau tempel tautan foto Cloudinary https://…"
-                          inputMode="url"
-                          autoComplete="off"
-                          disabled={busy}
-                          onChange={(e) => setLinkDraft(e.target.value)}
-                        />
-                        <button
-                          type="button" className="mini-btn" disabled={busy || !linkDraft.trim()}
-                          onClick={() => {
-                            const url = linkDraft.trim();
-                            let valid = false;
-                            try { valid = new URL(url).protocol === "https:"; } catch { valid = false; }
-                            if (!valid) {
-                              pushToast("error", "Tautan foto harus alamat https yang valid.");
-                              return;
-                            }
-                            const alt = `${s(project.client).trim() || title} — foto ${gallery.length + 1}`;
-                            void addPhoto(index, { url, alt, title: alt })
-                              .then((ok) => { if (ok) setLinkDraft(""); });
-                          }}
-                        >
-                          Tambah dari tautan
-                        </button>
-                      </div>
-                    </div>
-                  </div>
-                )}
-              </div>
-            );
-          })}
-        </Paged>
-      )}
-      {overlay && (
-        <ImageOriginalOverlay
-          title={overlay.title}
-          src={overlay.src}
-          onClose={() => setOverlay(null)}
-        />
-      )}
     </section>
   );
 }
@@ -17166,12 +16864,6 @@ function Pengaturan({ ctx }: { ctx: Ctx }) {
   ) as Row;
   const siteContent = (rows(d, "site_content").find((r) => s(r.key) === "site")?.value ?? {}) as Row;
   const companyContact = companyContactFrom(settingValue(d, "company_contact"), biz, siteContent);
-  const visiMisi = (rows(d, "site_content").find((r) => s(r.key) === "visiMisi")?.value ?? {}) as Row;
-  const rekrutmen = (rows(d, "site_content").find((r) => s(r.key) === "rekrutmen")?.value ?? {}) as Row;
-  const layananWebapp = (rows(d, "site_content").find((r) => s(r.key) === "layananWebapp")?.value ?? {}) as Row;
-  const layananJasaDigital = (rows(d, "site_content").find((r) => s(r.key) === "layananJasaDigital")?.value ?? {}) as Row;
-  const projects = arr(rows(d, "site_content").find((r) => s(r.key) === "projects")?.value)
-    .filter((item) => item && typeof item === "object") as Row[];
   const links = (settingValue(d, "app_links") ?? {}) as Row;
   const providers = arr(settingValue(d, "ai_providers")) as Row[];
   const referral = (settingValue(d, "referral_config") ?? {}) as Row;
@@ -17252,11 +16944,6 @@ function Pengaturan({ ctx }: { ctx: Ctx }) {
           <CompanyProfileCard biz={biz} bizLogo={bizLogo} />
           <OwnerPhotoCard ownerPhoto={ownerPhoto} biz={biz} />
           <CompanyContactCard contact={companyContact} biz={biz} />
-          <VisiMisiCard raw={visiMisi} />
-          <RekrutmenCard raw={rekrutmen} />
-          <LayananWebappCard raw={layananWebapp} />
-          <LayananJasaDigitalCard raw={layananJasaDigital} />
-          <ProjectGalleryCard projects={projects} />
           <BankAccountsCard bank={bank} />
           <QrisCard qris={qris} />
           <CloudinaryCard />
@@ -17419,6 +17106,42 @@ function Pengaturan({ ctx }: { ctx: Ctx }) {
 }
 
 /* ---------- Sinkronisasi ---------- */
+// Koleksi site_content asing yang belum punya modul pengelola tinggal
+// di Status Data, bukan Konten Web (Konten Web khusus konten Company).
+function KoleksiTanpaModulCard({ ctx }: { ctx: Ctx }) {
+  const content = rows(ctx.data, "site_content")
+    .filter((r) => !["legal_documents", "artikel", "cities", "cityInfo", "downloadCenter",
+      "hardware", "ide_bisnis_catalog", "services", "testimonials", "projects", "apps",
+      "portal", "about", "visiMisi", "rekrutmen", "layananWebapp", "layananJasaDigital",
+      "site", "founderSlots", "pulseEvents"].includes(s(r.key))
+      && !s(r.key).startsWith("ide_bisnis_cms_"));
+  const label = (key: string) => CONTENT_LABELS[key] ?? titleCase(key);
+  return (
+    <section className="card">
+      <div className="card-head">
+        <div>
+          <h2>Koleksi Tanpa Modul ({content.length})</h2>
+          <div className="card-sub">Koleksi data baru yang belum punya modul pengelola. Yang sudah ada modulnya diatur dari menu masing-masing.</div>
+        </div>
+        <div className="spacer">
+          <AddIconButton label="Tambah koleksi" onClick={() => ctx.crud(contentSectionConfig())} />
+        </div>
+      </div>
+      {content.length === 0 ? <Empty title="Semua koleksi sudah ada modulnya" text="Koleksi baru yang belum punya pengelola akan tampil di sini." /> :
+        <Paged items={content} label="koleksi tanpa modul">
+          {(pageItems) => pageItems.map((row) => (
+            <button key={s(row.key)} className="row-item" onClick={() => openContentSectionDetail(ctx, row)}>
+              <span className="qico green"><Icon name="konten" /></span>
+              <span className="row-main"><b>{label(s(row.key))}</b>
+                <span>{readableValue(row.value)} · diperbarui {fmtDate(row.updated_at)}</span></span>
+              <span className="chev"><Icon name="chev" size={18} /></span>
+            </button>
+          ))}
+        </Paged>}
+    </section>
+  );
+}
+
 function Sinkronisasi({ ctx, onPanel }: { ctx: Ctx; onPanel: () => void }) {
   const d = ctx.data;
   const total = d.tables.reduce((a, t) => a + t.count, 0);
@@ -17457,6 +17180,7 @@ function Sinkronisasi({ ctx, onPanel }: { ctx: Ctx; onPanel: () => void }) {
           )}
         </Paged>
       </section>
+      <KoleksiTanpaModulCard ctx={ctx} />
     </>
   );
 }
