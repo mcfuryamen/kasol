@@ -1946,3 +1946,5 @@ input,textarea{caret-color:var(--accent)}
   padding:16px;display:flex;flex-direction:column;gap:12px;min-width:0}
 .mesin-box .mesin-section-title{margin-top:0}
 @media(max-width:900px){.mesin-grid{grid-template-columns:1fr}}
+.blueprint-price-inline .custom-switch-row{width:auto;flex:0 0 auto;padding:6px 10px}
+.blueprint-price-inline .inline-edit-box{flex:1 1 110px}
