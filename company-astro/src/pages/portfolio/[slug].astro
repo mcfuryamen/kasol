@@ -14,7 +14,8 @@
 import Base from '../../layouts/Base.astro';
 import KartuProyek from '../../components/KartuProyek.astro';
 import GaleriProyek from '../../components/GaleriProyek.astro';
-import { projects, site, categoryLabel } from '../../data/portfolio';
+import { projects, site, categoryLabel, cities, CITY_ALIASES } from '../../data/portfolio';
+import { slugKotaDariNama } from '../../logic/jangkauan';
 import { proyekTerkait } from '../../logic/portofolio';
 
 export function getStaticPaths() {
@@ -23,6 +24,9 @@ export function getStaticPaths() {
 
 const { project } = Astro.props;
 const related = proyekTerkait(projects, project, 4);
+// Internal link balik ke halaman jangkauan kota proyek ini.
+const slugKota = slugKotaDariNama(CITY_ALIASES, project.city);
+const kotaProyek = slugKota ? cities.find((c: any) => c.slug === slugKota) : null;
 
 const title = `${project.title} | Portfolio PT Mesin Kasir Solo`;
 const description = project.desc;
@@ -87,7 +91,9 @@ const cerita = [
         <div class="pd-hero-copy">
           <div class="pd-tags anim-fade">
             <span class="pd-tag">{project.tag}</span>
-            <span class="pd-tag pd-tag-city">{project.city}</span>
+            {kotaProyek
+              ? <a class="pd-tag pd-tag-city" href={`/kota/${kotaProyek.slug}`}>{project.city}</a>
+              : <span class="pd-tag pd-tag-city">{project.city}</span>}
           </div>
           <h1 class="anim-fade anim-d1">{project.title}</h1>
           {project.desc && <p class="pd-lead anim-fade anim-d2">{project.desc}</p>}
@@ -104,6 +110,7 @@ const cerita = [
           <div class="pd-hero-cta anim-fade anim-d3">
             <a class="btn btn-primary pd-btn" href={`https://wa.me/${site.whatsapp}`} target="_blank" rel="noopener"><span data-i18n="por.ctaSama">Ingin Hasil yang Sama?</span><span class="shine"></span></a>
             <a class="btn btn-outline pd-btn" href="/portfolio"><span data-i18n="por.kembali">Semua Proyek</span></a>
+            {kotaProyek && <a class="btn btn-outline pd-btn" href={`/kota/${kotaProyek.slug}`}><span data-i18n="por.layananDi">Layanan di</span> {kotaProyek.name}</a>}
           </div>
         </div>
 

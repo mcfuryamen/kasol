@@ -22,6 +22,19 @@ export function pathProduk(p: ProdukInovasi): string {
   return `/inovasi/${slugProduk(p)}`;
 }
 
+/**
+ * Label posisi produk di etalase beranda. Label mengikuti produknya,
+ * bukan urutan katalog, supaya tidak tertukar saat urutan di Control
+ * berubah. Produk baru memakai label netral sampai posisinya jelas.
+ */
+export function badgeProduk(p: Pick<ProdukInovasi, 'appType' | 'name'>): string {
+  const slug = slugProduk(p as ProdukInovasi);
+  if (slug === 'kaki5' || slug.endsWith('-kaki5')) return 'Kaki lima';
+  if (slug === 'rosok' || slug.endsWith('-rosok')) return 'Warung & toko';
+  if (slug === 'idebisnis' || slug.endsWith('-idebisnis')) return 'Blueprint usaha';
+  return 'Produk Kasol';
+}
+
 /** Label harga tampil: harga database, else label status harga. */
 export function labelHarga(p: ProdukInovasi): string | null {
   const label = p.priceLabel || p.priceStatusLabel;

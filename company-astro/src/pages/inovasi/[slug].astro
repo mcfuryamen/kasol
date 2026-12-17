@@ -73,7 +73,7 @@ const productLd = {
     </div>
     <div class="container">
       <nav class="ip-crumbs" aria-label="Breadcrumb">
-        <a href="/">Beranda</a><span aria-hidden="true">/</span>
+        <a href="/" data-i18n="art.crumbBeranda">Beranda</a><span aria-hidden="true">/</span>
         <a href="/#etalase">Inovasi</a><span aria-hidden="true">/</span>
         <em data-produk-crumb>{produk.name}</em>
       </nav>
@@ -99,11 +99,11 @@ const productLd = {
           <div class="ip-hero-cta anim-fade anim-d3">
             {produk.url && (
               <a class="btn btn-primary ip-btn" href={produk.url} target="_blank" rel="noopener" data-produk-cta>
-                <span>Buka Aplikasi</span><span class="shine"></span>
+                <span data-i18n="inov.bukaApp">Buka Aplikasi</span><span class="shine"></span>
               </a>
             )}
             <a class="btn btn-outline ip-btn" href={waTanya} target="_blank" rel="noopener">
-              <span>Tanya Dulu</span>
+              <span data-i18n="inov.tanyaDulu">Tanya Dulu</span>
             </a>
           </div>
         </div>
@@ -150,7 +150,7 @@ const productLd = {
         </div>
         {produk.url ? (
           <a href={produk.url} target="_blank" rel="noopener" class="btn btn-primary ip-btn ip-cta-btn" data-produk-cta>
-            <span>Buka Aplikasi</span><span class="shine"></span>
+            <span data-i18n="inov.bukaApp">Buka Aplikasi</span><span class="shine"></span>
           </a>
         ) : (
           <a href={waTanya} target="_blank" rel="noopener" class="btn btn-primary ip-btn ip-cta-btn">
@@ -167,10 +167,10 @@ const productLd = {
       <div class="container">
         <div class="dense-head">
           <div>
-            <span class="dense-kicker">Inovasi Lainnya</span>
+            <span class="dense-kicker" data-i18n="inov.lainnya">Inovasi Lainnya</span>
             <h2>Produk lain buatan <span class="hl">Kasir Solo.</span></h2>
           </div>
-          <a class="dense-more" href="/#etalase">Semua Produk →</a>
+          <a class="dense-more" href="/#etalase" data-i18n="inov.semuaProduk">Semua Produk →</a>
         </div>
         <div class="ip-grid">
           {lainnya.map((p) => <KartuProduk produk={p} />)}

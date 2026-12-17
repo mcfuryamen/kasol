@@ -28,17 +28,13 @@ import {
   artikelMatchesSearch,
   artikelPublished,
   artikelSlug,
-  artikelTags,
   artikelTitle,
   newArtikelItem,
   parseArtikelContent,
-  patchArtikelItem,
-  slugifyArtikel,
-  uniqueArtikelSlug,
-  validArtikelDate,
-  validArtikelImageUrl,
   type ArtikelContent,
 } from "./artikel-company";
+import { ArtikelNotionEditor } from "./artikel-editor";
+import { blocksToContentText, templateArtikelBlocks } from "./artikel-blocks";
 import { GROW_UP_JOB_SEEKERS } from "./grow-up-job-seekers";
 import { GROW_UP_REPLY_TEMPLATES } from "./grow-up-reply-templates";
 import {
@@ -4501,7 +4497,7 @@ function AnBars({ items, total, empty }: {
     <div className="an-bars">
       {items.slice(0, 8).map(([label, count]) => (
         <div className="bar-row" key={label}>
-          <span className="an-bar-label" title={label}>{label}</span>
+          <span className="an-bar-label" data-tip={label}>{label}</span>
           <span className="bar-track"><span className="bar-fill" style={{ display: "block", width: `${(count / max) * 100}%` }} /></span>
           <b>{num(count)}<small>{total > 0 ? ` · ${Math.round((count / total) * 100)}%` : ""}</small></b>
         </div>
@@ -4978,15 +4974,15 @@ function PaShell({ kpis, mini, note, children }: {
           <div key={k.label} className="kpi an-kpi"
             style={{ "--kpi-c": k.color } as React.CSSProperties}>
             <span className="k-label"><span className="k-dot" />{k.label}</span>
-            <div className="k-num" title={k.value}>{k.value}</div>
-            <span className={`k-note ${k.tone ?? ""}`} title={k.note}>{k.note}</span>
+            <div className="k-num" data-tip={k.value}>{k.value}</div>
+            <span className={`k-note ${k.tone ?? ""}`} data-tip={k.note}>{k.note}</span>
           </div>
         ))}
       </div>
       <div className="an-mini pa-mini">
         {mini.map(([label, value]) => (
           <div key={label} className="an-mini-item">
-            <span title={label}>{label}</span><b title={value}>{value}</b>
+            <span data-tip={label}>{label}</span><b data-tip={value}>{value}</b>
           </div>
         ))}
       </div>
@@ -11391,7 +11387,7 @@ function LpBars({ items, empty }: { items: [string, number][]; empty: string }) 
     <div className="an-bars lp-money-bars">
       {items.slice(0, 8).map(([label, value]) => (
         <div className="bar-row" key={label}>
-          <span className="an-bar-label" title={label}>{label}</span>
+          <span className="an-bar-label" data-tip={label}>{label}</span>
           <span className="bar-track"><span className="bar-fill" style={{ display: "block", width: `${(value / max) * 100}%` }} /></span>
           <b>{rp(value)}<small>{total > 0 ? ` · ${Math.round((value / total) * 100)}%` : ""}</small></b>
         </div>
@@ -12187,523 +12183,18 @@ const artikelReadMinutes = (item: Row): number => {
   return words ? Math.max(1, Math.round(words / 180)) : 0;
 };
 
-function ArtikelAddForm({
-  content,
-  onCreated,
-  onCancel,
-}: {
-  content: ArtikelContent;
-  onCreated: (next: ArtikelContent, index: number) => void;
-  onCancel: () => void;
-}) {
-  const queryClient = useQueryClient();
-  const formId = useId();
-  const [title, setTitle] = useState("");
-  const [category, setCategory] = useState("");
-  const [date, setDate] = useState(artikelToday());
-  const [status, setStatus] = useState("draft");
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState("");
-  const categories = [...new Set(content.items.map(artikelCategory).filter(Boolean))];
-
-  const submit = async () => {
-    if (!title.trim()) {
-      setError("Judul artikel wajib diisi.");
-      return;
-    }
-    if (!validArtikelDate(date)) {
-      setError("Tanggal artikel belum valid.");
-      return;
-    }
-    setBusy(true);
-    setError("");
-    try {
-      const item = newArtikelItem({ title, category, date, status }, content.items);
-      const next: ArtikelContent = { ...content, items: [...content.items, item] };
-      await api.saveSiteContentValue("artikel", next);
-      await queryClient.invalidateQueries({ queryKey: ["control-bootstrap"] })
-        .catch(() => undefined);
-      pushToast("success", status === "draft"
-        ? "Artikel tersimpan sebagai draft."
-        : "Artikel tersimpan dan tayang di Wawasan Company.");
-      onCreated(next, next.items.length - 1);
-    } catch (e) {
-      setError(e instanceof Error ? e.message : "Artikel belum bisa disimpan.");
-    } finally {
-      setBusy(false);
-    }
-  };
-
-  return (
-    <form
-      id={formId}
-      className="crud-form dense"
-      noValidate
-      onSubmit={(e) => { e.preventDefault(); void submit(); }}
-    >
-      <div className="crud-field wide">
-        <label className="crud-label" htmlFor="artikel-baru-judul">Judul artikel *</label>
-        <CustomTextInput
-          id="artikel-baru-judul"
-          className="form-input"
-          aria-label="Judul artikel"
-          value={title}
-          placeholder="cth. Cara memilih mesin kasir untuk warung"
-          maxLength={220}
-          autoComplete="off"
-          disabled={busy}
-          onChange={(e) => { setTitle(e.target.value); setError(""); }}
-        />
-        <span className="crud-hint">
-          Alamat artikel dibuat dari judul{title.trim() ? `: /artikel/${uniqueArtikelSlug(title, content.items)}` : ""}.
-        </span>
-      </div>
-      <div className="crud-field">
-        <label className="crud-label" htmlFor="artikel-baru-kategori">Kategori</label>
-        <CustomTextInput
-          id="artikel-baru-kategori"
-          className="form-input"
-          aria-label="Kategori artikel"
-          value={category}
-          placeholder="cth. Panduan"
-          maxLength={80}
-          autoComplete="off"
-          disabled={busy}
-          onChange={(e) => setCategory(e.target.value)}
-        />
-        {categories.length > 0 && (
-          <span className="inline-edit-chips">
-            {categories.map((value) => (
-              <button
-                key={value}
-                type="button"
-                className={`inline-edit-chip${category === value ? " on" : ""}`}
-                disabled={busy}
-                onClick={() => setCategory(value)}
-              >
-                {value}
-              </button>
-            ))}
-          </span>
-        )}
-      </div>
-      <div className="crud-field">
-        <label className="crud-label" htmlFor="artikel-baru-tanggal">Tanggal</label>
-        <CustomDatePicker
-          id="artikel-baru-tanggal"
-          ariaLabel="Tanggal artikel"
-          value={date}
-          disabled={busy}
-          onChange={setDate}
-        />
-      </div>
-      <div className="crud-field wide">
-        <span className="crud-label">Status</span>
-        <div className="crud-checks" role="group" aria-label="Status artikel baru">
-          {[
-            { value: "draft", label: "Draft — belum tayang" },
-            { value: "published", label: "Tayang di Wawasan" },
-          ].map((option) => (
-            <button
-              key={option.value}
-              type="button"
-              className={`crud-check${status === option.value ? " on" : ""}`}
-              aria-pressed={status === option.value}
-              disabled={busy}
-              onClick={() => setStatus(option.value)}
-            >
-              {status === option.value ? "✓ " : ""}{option.label}
-            </button>
-          ))}
-        </div>
-        <span className="crud-hint">Isi, ringkasan, penulis, tag, dan sampul dilengkapi sesudah artikel dibuat.</span>
-      </div>
-      {error && <span className="inline-edit-error" role="alert">{error}</span>}
-      <SheetFooter>
-        <span className="artikel-form-actions">
-          <button type="button" className="btn ghost" disabled={busy} onClick={onCancel}>
-            Batal
-          </button>
-          <button type="submit" form={formId} className="btn primary" disabled={busy}>
-            {busy ? "Menyimpan…" : "Simpan artikel"}
-          </button>
-        </span>
-      </SheetFooter>
-    </form>
-  );
-}
-
-function ArtikelDetail({
-  ctx,
-  initialContent,
-  initialIndex,
-}: {
-  ctx: Ctx;
-  initialContent: ArtikelContent;
-  initialIndex: number;
-}) {
-  const queryClient = useQueryClient();
-  const [content, setContent] = useState(initialContent);
-  const [busy, setBusy] = useState(false);
-  const [file, setFile] = useState<File | null>(null);
-  const [linkDraft, setLinkDraft] = useState("");
-  const [confirmRemoveImage, setConfirmRemoveImage] = useState(false);
-  const [overlay, setOverlay] = useState(false);
-  const item = content.items[initialIndex];
-
-  if (!item) {
-    return <Empty title="Artikel tidak ditemukan" text="Artikel ini mungkin sudah dihapus. Tutup lalu buka lagi daftar artikel." />;
-  }
-
-  const title = artikelTitle(item) || "Artikel tanpa judul";
-  const published = artikelPublished(item);
-  const image = artikelImage(item);
-  const categories = [...new Set(content.items.map(artikelCategory).filter(Boolean))];
-
-  const saveItems = async (items: Row[], message: string): Promise<boolean> => {
-    const next: ArtikelContent = { ...content, items };
-    setBusy(true);
-    try {
-      await api.saveSiteContentValue("artikel", next);
-      setContent(next);
-      await queryClient.invalidateQueries({ queryKey: ["control-bootstrap"] })
-        .catch(() => undefined);
-      pushToast("success", message);
-      return true;
-    } finally {
-      setBusy(false);
-    }
-  };
-  const savePatch = async (patch: Row, message: string): Promise<void> => {
-    await saveItems(
-      content.items.map((entry, i) => (i === initialIndex ? patchArtikelItem(entry, patch) : entry)),
-      message,
-    );
-  };
-  const saveText = (
-    key: string,
-    label: string,
-    validate?: (next: string) => string,
-  ) => async (next: string) => {
-    const problem = validate?.(next) ?? "";
-    if (problem) throw new Error(problem);
-    await savePatch({ [key]: next }, next ? `${label} tersimpan.` : `${label} dikosongkan.`);
-  };
-
-  const textField = (
-    key: string,
-    label: string,
-    value: string,
-    placeholder: string,
-    opts: {
-      multiline?: boolean;
-      maxLength?: number;
-      suggestions?: { value: string; label: string }[];
-      validate?: (next: string) => string;
-      hint?: string;
-    } = {},
-  ) => (
-    <Fragment key={key}>
-      <dt>{label}</dt>
-      <dd>
-        <InlineEditText
-          value={value}
-          placeholder={placeholder}
-          ariaLabel={`${label.toLowerCase()} artikel`}
-          maxLength={opts.maxLength ?? 600}
-          multiline={opts.multiline}
-          collapseSpaces={!opts.multiline}
-          suggestions={opts.suggestions}
-          disabled={busy}
-          onSave={saveText(key, label, opts.validate)}
-        />
-        {opts.hint && <span className="crud-hint artikel-field-hint">{opts.hint}</span>}
-      </dd>
-    </Fragment>
-  );
-
-  return (
-    <div className="artikel-detail">
-      <div className="artikel-detail-meta">
-        <span className={`chip ${published ? "green" : "amber"}`}>{published ? "Tayang" : "Draft"}</span>
-        {artikelCategory(item) && <span className="chip grey">{artikelCategory(item)}</span>}
-        {artikelDate(item) && <span className="chip grey">{fmtDate(artikelDate(item))}</span>}
-        {artikelReadMinutes(item) > 0 && (
-          <span className="chip grey">{artikelReadMinutes(item)} menit baca</span>
-        )}
-        <span className="artikel-detail-slug">/artikel/{artikelSlug(item)}</span>
-      </div>
-
-      <section className="cd-card">
-        <h3>Artikel</h3>
-        <dl className="kv artikel-kv">
-          {textField("title", "Judul", artikelTitle(item), "Judul artikel", {
-            maxLength: 220,
-            validate: (next) => next.trim() ? "" : "Judul artikel wajib diisi.",
-            hint: "Mengubah judul tidak mengubah alamat artikel.",
-          })}
-          <dt>Alamat</dt>
-          <dd>
-            <InlineEditText
-              value={artikelSlug(item)}
-              placeholder="alamat-artikel"
-              ariaLabel="alamat artikel"
-              maxLength={120}
-              disabled={busy}
-              onSave={async (next) => {
-                if (!slugifyArtikel(next)) throw new Error("Alamat artikel wajib diisi huruf atau angka.");
-                const slug = uniqueArtikelSlug(next, content.items, initialIndex);
-                await savePatch({ slug }, `Alamat artikel tersimpan: /artikel/${slug}.`);
-              }}
-            />
-            <span className="crud-hint artikel-field-hint">Huruf kecil dan tanda hubung; alamat yang sudah dipakai artikel lain diberi nomor.</span>
-          </dd>
-          {textField("excerpt", "Ringkasan", artikelExcerpt(item), "Ringkasan singkat untuk kartu dan hasil pencarian", {
-            multiline: true,
-            maxLength: 600,
-          })}
-          {textField("category", "Kategori", artikelCategory(item), "cth. Panduan", {
-            maxLength: 80,
-            suggestions: categories.map((value) => ({ value, label: value })),
-          })}
-          {textField("author", "Penulis", artikelAuthor(item), "Nama penulis", { maxLength: 120 })}
-          <dt>Tanggal</dt>
-          <dd>
-            <span className="artikel-date-row">
-              <CustomDatePicker
-                ariaLabel="Tanggal artikel"
-                value={artikelDate(item)}
-                disabled={busy}
-                onChange={(next) => {
-                  if (!validArtikelDate(next)) {
-                    pushToast("error", "Tanggal artikel belum valid.");
-                    return;
-                  }
-                  void savePatch({ date: next }, next ? "Tanggal artikel tersimpan." : "Tanggal artikel dikosongkan.")
-                    .catch((e) => pushToast("error", e instanceof Error ? e.message : "Tanggal belum bisa disimpan."));
-                }}
-              />
-              {artikelDate(item) && (
-                <button
-                  type="button"
-                  className="mini-btn"
-                  disabled={busy}
-                  onClick={() => void savePatch({ date: "" }, "Tanggal artikel dikosongkan.")
-                    .catch((e) => pushToast("error", e instanceof Error ? e.message : "Tanggal belum bisa disimpan."))}
-                >
-                  Kosongkan
-                </button>
-              )}
-            </span>
-          </dd>
-          <dt>Tag</dt>
-          <dd>
-            <InlineEditText
-              value={artikelTags(item).join(", ")}
-              placeholder="cth. mesin kasir, warung, panduan"
-              ariaLabel="tag artikel"
-              maxLength={500}
-              disabled={busy}
-              onSave={async (next) => {
-                const tags = [...new Set(next.split(",").map((value) => value.trim()).filter(Boolean))];
-                await savePatch({ tags }, tags.length ? "Tag artikel tersimpan." : "Tag artikel dikosongkan.");
-              }}
-            />
-            <span className="crud-hint artikel-field-hint">Pisahkan dengan koma.</span>
-          </dd>
-          <dt>Status</dt>
-          <dd>
-            <div className="crud-checks" role="group" aria-label="Status artikel">
-              {[
-                { value: "draft", label: "Draft — belum tayang" },
-                { value: "published", label: "Tayang di Wawasan" },
-              ].map((option) => {
-                const active = published === (option.value === "published");
-                return (
-                  <button
-                    key={option.value}
-                    type="button"
-                    className={`crud-check${active ? " on" : ""}`}
-                    aria-pressed={active}
-                    disabled={busy || active}
-                    onClick={() => {
-                      setBusy(true);
-                      void savePatch(
-                        { status: option.value, published: option.value === "published" },
-                        option.value === "published"
-                          ? "Artikel tayang di Wawasan Company."
-                          : "Artikel kembali jadi draft dan tidak tayang.",
-                      )
-                        .catch((e) => pushToast("error", e instanceof Error ? e.message : "Status belum bisa disimpan."))
-                        .finally(() => setBusy(false));
-                    }}
-                  >
-                    {active ? "✓ " : ""}{option.label}
-                  </button>
-                );
-              })}
-            </div>
-          </dd>
-        </dl>
-      </section>
-
-      <section className="cd-card">
-        <h3>Sampul</h3>
-        <div className="artikel-cover-row">
-          {image ? (
-            <button
-              type="button"
-              className="artikel-cover-thumb"
-              aria-haspopup="dialog"
-              aria-label={`Lihat sampul ${title} ukuran asli`}
-              onClick={() => setOverlay(true)}
-            >
-              <img src={image} alt={s(item.image_alt) || title} loading="lazy" />
-            </button>
-          ) : (
-            <span className="artikel-cover-thumb empty" aria-hidden="true">
-              <Icon name="konten" size={24} />
-            </span>
-          )}
-          <div className="artikel-cover-controls">
-            <CustomFileInput
-              ariaLabel={`Unggah sampul ${title}`}
-              accept="image/png,image/jpeg,image/webp"
-              file={file}
-              disabled={busy}
-              buttonLabel={busy ? "Mengunggah…" : image ? "Ganti sampul" : "Unggah sampul"}
-              onChange={(nextFile) => {
-                setFile(nextFile);
-                if (!nextFile) return;
-                setBusy(true);
-                void api.uploadArticlePhoto(nextFile, title)
-                  .then(async (uploaded) => {
-                    await savePatch(
-                      { image: uploaded.url, image_alt: uploaded.alt, image_public_id: uploaded.public_id },
-                      "Sampul artikel tersimpan.",
-                    );
-                  })
-                  .catch((error: unknown) => {
-                    pushToast("error", error instanceof Error ? error.message : "Sampul artikel belum bisa diunggah.");
-                  })
-                  .finally(() => {
-                    setBusy(false);
-                    setFile(null);
-                  });
-              }}
-            />
-            <div className="project-gallery-link">
-              <CustomTextInput
-                className="form-input"
-                aria-label={`Tautan sampul ${title}`}
-                value={linkDraft}
-                placeholder="Atau tempel tautan foto Cloudinary https://…"
-                inputMode="url"
-                autoComplete="off"
-                disabled={busy}
-                onChange={(e) => setLinkDraft(e.target.value)}
-              />
-              <button
-                type="button"
-                className="mini-btn"
-                disabled={busy || !linkDraft.trim()}
-                onClick={() => {
-                  const url = linkDraft.trim();
-                  if (!validArtikelImageUrl(url)) {
-                    pushToast("error", "Tautan sampul harus alamat http atau https yang valid.");
-                    return;
-                  }
-                  setBusy(true);
-                  void savePatch({ image: url, image_alt: title, image_public_id: "" }, "Sampul artikel tersimpan.")
-                    .then(() => setLinkDraft(""))
-                    .catch((e) => pushToast("error", e instanceof Error ? e.message : "Sampul belum bisa disimpan."))
-                    .finally(() => setBusy(false));
-                }}
-              >
-                Pakai tautan
-              </button>
-            </div>
-            {image && (confirmRemoveImage ? (
-              <span className="payment-confirm">
-                Hapus sampul ini?
-                <button
-                  type="button"
-                  className="btn danger small"
-                  disabled={busy}
-                  onClick={() => {
-                    setConfirmRemoveImage(false);
-                    setBusy(true);
-                    void savePatch({ image: "", image_alt: "", image_public_id: "" }, "Sampul artikel dihapus.")
-                      .catch((e) => pushToast("error", e instanceof Error ? e.message : "Sampul belum bisa dihapus."))
-                      .finally(() => setBusy(false));
-                  }}
-                >
-                  Ya, hapus
-                </button>
-                <button type="button" className="btn ghost small" disabled={busy} onClick={() => setConfirmRemoveImage(false)}>
-                  Batal
-                </button>
-              </span>
-            ) : (
-              <button type="button" className="mini-btn danger" disabled={busy} onClick={() => setConfirmRemoveImage(true)}>
-                Hapus sampul
-              </button>
-            ))}
-          </div>
-        </div>
-        {image && (
-          <dl className="kv artikel-kv artikel-cover-alt">
-            {textField("image_alt", "Keterangan sampul", s(item.image_alt), "Keterangan foto sampul", { maxLength: 240 })}
-          </dl>
-        )}
-      </section>
-
-      <section className="cd-card">
-        <h3>Isi artikel</h3>
-        <InlineEditText
-          value={artikelContentText(item)}
-          placeholder={"Tulis isi artikel di sini.\n\n## Subjudul\n\nParagraf isi.\n\n- Poin pertama\n- Poin kedua"}
-          ariaLabel="isi artikel"
-          maxLength={100000}
-          multiline
-          collapseSpaces={false}
-          disabled={busy}
-          onSave={saveText("content", "Isi artikel")}
-        />
-        <p className="cd-note">
-          Baris kosong memisahkan paragraf. Awali baris dengan ## untuk subjudul,
-          dan - untuk daftar poin. Klik luar atau Ctrl+Enter untuk menyimpan.
-        </p>
-      </section>
-
-      <SheetFooter>
-        <FooterDelete
-          label="Hapus artikel"
-          confirmText={`Hapus artikel “${title}”? Artikel yang tayang ikut hilang dari Wawasan Company.`}
-          onDelete={async () => {
-            await saveItems(
-              content.items.filter((_, i) => i !== initialIndex),
-              `Artikel “${title}” sudah dihapus.`,
-            );
-            ctx.close();
-          }}
-        />
-      </SheetFooter>
-      {overlay && image && (
-        <ImageOriginalOverlay title={title} src={image} onClose={() => setOverlay(false)} />
-      )}
-    </div>
-  );
-}
-
 function ArtikelCompanyCard({
   ctx,
   rawValue,
   updatedAt,
+  products,
+  projects,
 }: {
   ctx: Ctx;
   rawValue: unknown;
   updatedAt: unknown;
+  products: Row[];
+  projects: Row[];
 }) {
   const queryClient = useQueryClient();
   const [query, setQuery] = useState("");
@@ -12733,27 +12224,36 @@ function ArtikelCompanyCard({
       sub: `Artikel Company · ${artikelPublished(item) ? "Tayang" : "Draft"} · /artikel/${artikelSlug(item)}`,
       icon: "konten",
       tone: "green",
-      wide: true,
+      xl: true,
       footerSlot: true,
-      body: <ArtikelDetail ctx={ctx} initialContent={nextContent} initialIndex={index} />,
+      body: <ArtikelNotionEditor initialContent={nextContent} initialIndex={index} onClose={ctx.close} products={products} projects={projects} />,
     });
   };
 
   const openAdd = () => {
+    // Artikel baru langsung membuka editor terisi kerangka baku
+    // template SOP (termasuk kartu otomatis di tengah) — tidak ada
+    // pilihan template dan tidak ada langkah ekstra. Belum menulis
+    // ke server sampai admin klik Simpan/Tayangkan di editor.
+    const blocks = templateArtikelBlocks();
+    const item = {
+      ...newArtikelItem({ title: "", category: "", date: artikelToday(), status: "draft" }, content.items),
+      author: "Editorial Mesin Kasir Solo",
+      blocks,
+      content: blocksToContentText(blocks),
+    };
+    const next: ArtikelContent = { ...content, items: [...content.items, item] };
     ctx.open({
-      title: "Tambah artikel",
-      sub: "Artikel Wawasan Company",
+      title: "Artikel baru",
+      sub: "Kerangka template SOP · Artikel Wawasan Company",
       icon: "konten",
       tone: "green",
+      xl: true,
       footerSlot: true,
       body: (
-        <ArtikelAddForm
-          content={content}
-          onCancel={ctx.close}
-          onCreated={(next, index) => {
-            ctx.close();
-            openDetail(next, index);
-          }}
+        <ArtikelNotionEditor
+          initialContent={next} initialIndex={next.items.length - 1}
+          onClose={ctx.close} products={products} projects={projects} isNew
         />
       ),
     });
@@ -12877,6 +12377,7 @@ const CONTENT_LABELS: Record<string, string> = {
   testimonials: "Testimoni Klien",
   projects: "Portofolio Proyek",
   cities: "Kota Layanan",
+  cityInfo: "Info Kota Layanan",
   apps: "Aplikasi KasirSolo",
   portal: "Portal Klien",
   about: "Tentang KasirSolo",
@@ -12916,40 +12417,510 @@ function openContentSectionDetail(ctx: Ctx, row: Row) {
   });
 }
 
+/* Pengelola Jangkauan/Kota Company: dua key site_content yang dibaca
+   Company Astro apa adanya — cities: array {slug,name,type} dan
+   cityInfo: objek per slug {intro,landmark}. Field opsional
+   anti-thin-content (districts, businessTypes, faq, indexable) hanya
+   ditulis bila diisi, supaya struktur lama tetap kompatibel dan
+   Company yang belum membacanya tidak terganggu. Field tak dikenal
+   pada baris kota/info dipertahankan saat simpan. */
+type CityFaq = { q: string; a: string };
+type CityDraft = {
+  originalSlug: string | null;
+  slug: string;
+  name: string;
+  type: string;
+  intro: string;
+  landmark: string;
+  districts: string;
+  businessTypes: string;
+  faq: CityFaq[];
+  indexable: string;
+};
+const CITY_SLUG_RE = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+const cityLines = (raw: unknown): string =>
+  arr(raw).map((x) => s(x).trim()).filter(Boolean).join("\n");
+const cityLineArray = (raw: string): string[] =>
+  raw.split("\n").map((x) => x.trim()).filter(Boolean);
+const emptyCityDraft = (): CityDraft => ({
+  originalSlug: null, slug: "", name: "", type: "Ekspansi",
+  intro: "", landmark: "", districts: "", businessTypes: "",
+  faq: [], indexable: "",
+});
+function JangkauanKotaCard({ citiesRaw, cityInfoRaw }: { citiesRaw: unknown; cityInfoRaw: unknown }) {
+  const queryClient = useQueryClient();
+  const cities = arr(citiesRaw).map((item) =>
+    (item && typeof item === "object" ? item : {}) as Row);
+  const infoMap = (cityInfoRaw && typeof cityInfoRaw === "object" && !Array.isArray(cityInfoRaw)
+    ? cityInfoRaw : {}) as Record<string, unknown>;
+  const infoOf = (slug: string): Row => {
+    const raw = infoMap[slug];
+    return (raw && typeof raw === "object" && !Array.isArray(raw) ? raw : {}) as Row;
+  };
+  const draftOf = (city: Row): CityDraft => {
+    const info = infoOf(s(city.slug));
+    return {
+      originalSlug: s(city.slug),
+      slug: s(city.slug),
+      name: s(city.name),
+      type: s(city.type) || "Ekspansi",
+      intro: s(info.intro),
+      landmark: s(info.landmark),
+      districts: cityLines(info.districts),
+      businessTypes: cityLines(info.businessTypes),
+      faq: arr(info.faq).map((item) => {
+        const row = (item && typeof item === "object" ? item : {}) as Row;
+        return { q: s(row.q), a: s(row.a) };
+      }),
+      indexable: info.indexable === true ? "true" : info.indexable === false ? "false" : "",
+    };
+  };
+  const [draft, setDraft] = useState<CityDraft>(() =>
+    cities.length ? draftOf(cities[0]) : emptyCityDraft());
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [confirm, setConfirm] = useState<"slug" | "delete" | null>(null);
+  const patch = (next: Partial<CityDraft>) => {
+    setDraft((prev) => ({ ...prev, ...next }));
+    setError("");
+    setConfirm(null);
+  };
+  const selectCity = (city: Row) => {
+    setDraft(draftOf(city));
+    setError("");
+    setConfirm(null);
+  };
+  const orphanSlugs = Object.keys(infoMap)
+    .filter((slug) => !cities.some((city) => s(city.slug) === slug));
+  const validate = (): string => {
+    if (!draft.name.trim()) return "Nama kota wajib diisi.";
+    if (!CITY_SLUG_RE.test(draft.slug.trim())) {
+      return "Slug hanya boleh huruf kecil, angka, dan tanda hubung di tengah (cth. solo atau kota-baru).";
+    }
+    const slug = draft.slug.trim();
+    if (cities.some((city) => s(city.slug) === slug && slug !== draft.originalSlug)) {
+      return `Slug "${slug}" sudah dipakai kota lain. Slug harus unik karena menjadi alamat /kota/${slug}.`;
+    }
+    if (!draft.type.trim()) return "Jenis kota wajib dipilih.";
+    for (let i = 0; i < draft.faq.length; i += 1) {
+      const item = draft.faq[i];
+      if ((item.q.trim() && !item.a.trim()) || (!item.q.trim() && item.a.trim())) {
+        return `FAQ ${i + 1} harus berisi pertanyaan dan jawaban, atau dikosongkan dua-duanya.`;
+      }
+    }
+    return "";
+  };
+  const refresh = async () => {
+    await queryClient.invalidateQueries({ queryKey: ["control-bootstrap"] })
+      .catch(() => undefined);
+  };
+  const save = async () => {
+    const problem = validate();
+    if (problem) { setError(problem); return; }
+    const slug = draft.slug.trim();
+    const slugChanged = draft.originalSlug !== null && slug !== draft.originalSlug;
+    if (slugChanged && confirm !== "slug") { setConfirm("slug"); return; }
+    setBusy(true);
+    setError("");
+    try {
+      const cityRow: Row = {
+        ...(draft.originalSlug
+          ? cities.find((city) => s(city.slug) === draft.originalSlug) ?? {}
+          : {}),
+        slug,
+        name: draft.name.trim(),
+        type: draft.type.trim(),
+      };
+      const nextCities = draft.originalSlug
+        ? cities.map((city) => (s(city.slug) === draft.originalSlug ? cityRow : city))
+        : [...cities, cityRow];
+      const info: Row = {
+        ...(draft.originalSlug ? infoOf(draft.originalSlug) : {}),
+        intro: draft.intro.trim(),
+        landmark: draft.landmark.trim(),
+      };
+      const districts = cityLineArray(draft.districts);
+      const businessTypes = cityLineArray(draft.businessTypes);
+      const faq = draft.faq
+        .map((item) => ({ q: item.q.trim(), a: item.a.trim() }))
+        .filter((item) => item.q && item.a);
+      if (districts.length) info.districts = districts; else delete info.districts;
+      if (businessTypes.length) info.businessTypes = businessTypes; else delete info.businessTypes;
+      if (faq.length) info.faq = faq; else delete info.faq;
+      if (draft.indexable === "true") info.indexable = true;
+      else if (draft.indexable === "false") info.indexable = false;
+      else delete info.indexable;
+      const nextInfo: Record<string, unknown> = { ...infoMap, [slug]: info };
+      if (slugChanged && draft.originalSlug) delete nextInfo[draft.originalSlug];
+      await api.saveSiteContentValue("cities", nextCities);
+      try {
+        await api.saveSiteContentValue("cityInfo", nextInfo);
+      } catch (infoError) {
+        throw new Error(
+          `Daftar kota tersimpan, tetapi info kota belum: ${infoError instanceof Error ? infoError.message : "coba simpan lagi."}`,
+        );
+      }
+      setDraft({ ...draft, originalSlug: slug, slug, name: draft.name.trim(), type: draft.type.trim() });
+      setConfirm(null);
+      await refresh();
+      pushToast("success", slugChanged
+        ? `Kota tersimpan dengan slug baru /kota/${slug}. Chip dan halaman Company mengikuti sesudah build/deploy berikutnya.`
+        : `Kota ${draft.name.trim()} tersimpan.`);
+    } catch (saveError) {
+      setError(saveError instanceof Error ? saveError.message : "Belum bisa disimpan. Coba lagi.");
+    } finally {
+      setBusy(false);
+    }
+  };
+  const remove = async () => {
+    if (!draft.originalSlug) return;
+    if (confirm !== "delete") { setConfirm("delete"); return; }
+    setBusy(true);
+    setError("");
+    try {
+      const slug = draft.originalSlug;
+      const nextCities = cities.filter((city) => s(city.slug) !== slug);
+      const nextInfo: Record<string, unknown> = { ...infoMap };
+      delete nextInfo[slug];
+      await api.saveSiteContentValue("cities", nextCities);
+      try {
+        await api.saveSiteContentValue("cityInfo", nextInfo);
+      } catch (infoError) {
+        throw new Error(
+          `Kota terhapus dari daftar, tetapi info kotanya belum: ${infoError instanceof Error ? infoError.message : "coba lagi."}`,
+        );
+      }
+      setDraft(nextCities.length ? draftOf(nextCities[0]) : emptyCityDraft());
+      setConfirm(null);
+      await refresh();
+      pushToast("success", `Kota ${draft.name} dihapus. Chip dan halaman /kota/${slug} hilang sesudah build/deploy Company berikutnya.`);
+    } catch (removeError) {
+      setError(removeError instanceof Error ? removeError.message : "Belum bisa dihapus. Coba lagi.");
+    } finally {
+      setBusy(false);
+    }
+  };
+  const typeOptions = ["Kandang", "Ekspansi"].includes(draft.type)
+    ? opts(["Kandang", "Kandang"], ["Ekspansi", "Ekspansi"])
+    : opts(["Kandang", "Kandang"], ["Ekspansi", "Ekspansi"], [draft.type, draft.type]);
+  const completeness = (city: Row): string => {
+    const info = infoOf(s(city.slug));
+    const parts = [
+      s(info.intro) ? "intro" : "",
+      s(info.landmark) ? "landmark" : "",
+      arr(info.districts).length ? `${arr(info.districts).length} kecamatan` : "",
+      arr(info.businessTypes).length ? `${arr(info.businessTypes).length} jenis usaha` : "",
+      arr(info.faq).length ? `${arr(info.faq).length} FAQ` : "",
+    ].filter(Boolean);
+    return parts.length ? parts.join(" · ") : "info belum diisi";
+  };
+  return (
+    <section className="card jangkauan-card">
+      <div className="card-head">
+        <div>
+          <h2>Jangkauan / Kota Layanan ({cities.length} kota)</h2>
+          <div className="card-sub">
+            Chip kota beranda dan halaman /kota/&lt;slug&gt; Company. Perubahan tampil di
+            website sesudah build/deploy Company berikutnya.
+          </div>
+        </div>
+        <div className="spacer">
+          <button
+            type="button" className="mini-btn" disabled={busy}
+            onClick={() => { setDraft(emptyCityDraft()); setError(""); setConfirm(null); }}
+          >
+            + Tambah kota
+          </button>
+        </div>
+      </div>
+      {orphanSlugs.length > 0 && (
+        <p className="crud-hint">
+          Ada info kota tanpa kota di daftar ({orphanSlugs.join(", ")}). Info itu tidak
+          diubah pengelola ini dan tidak tampil di Company.
+        </p>
+      )}
+      {cities.length === 0
+        ? <Empty title="Belum ada kota layanan" text="Tambahkan kota pertama untuk chip Jangkauan Company." />
+        : cities.map((city) => {
+          const slug = s(city.slug);
+          const info = infoOf(slug);
+          return (
+            <button
+              key={slug} type="button" className="row-item" disabled={busy}
+              aria-current={draft.originalSlug === slug || undefined}
+              onClick={() => selectCity(city)}
+            >
+              <span className="qico green"><Icon name="konten" /></span>
+              <span className="row-main">
+                <b>{s(city.name) || slug}</b>
+                <span>/kota/{slug} · {completeness(city)}</span>
+              </span>
+              <span className={`chip ${s(city.type) === "Kandang" ? "green" : "amber"}`}>{s(city.type)}</span>
+              {info.indexable === true && <span className="chip blue">Layak indeks</span>}
+              {info.indexable === false && <span className="chip grey">Ditahan indeks</span>}
+              <span className="chev"><Icon name="chev" size={18} /></span>
+            </button>
+          );
+        })}
+      <section className="jangkauan-form" aria-label="Form kota layanan">
+        <h3>{draft.originalSlug ? `Ubah kota ${draft.name || draft.originalSlug}` : "Kota baru"}</h3>
+        <dl className="kv jangkauan-kv">
+          <dt>Nama kota</dt>
+          <dd>
+            <CustomTextInput
+              className="form-input" aria-label="nama kota" maxLength={120}
+              placeholder="cth. Solo (Surakarta)" value={draft.name} disabled={busy}
+              onChange={(e) => patch({ name: e.target.value })}
+            />
+          </dd>
+          <dt>Slug alamat</dt>
+          <dd>
+            <CustomTextInput
+              className="form-input" aria-label="slug kota" maxLength={80}
+              placeholder="cth. solo" value={draft.slug} disabled={busy}
+              autoComplete="off"
+              onChange={(e) => patch({ slug: e.target.value.toLowerCase() })}
+            />
+            <span className="crud-hint">
+              Alamat halaman: /kota/{draft.slug.trim() || "…"}. Mengganti slug mengubah
+              alamat halaman dan tujuan chip beranda sesudah deploy berikutnya.
+            </span>
+          </dd>
+          <dt>Jenis</dt>
+          <dd>
+            <CustomSelect
+              ariaLabel="jenis kota" value={draft.type} options={typeOptions} disabled={busy}
+              onChange={(type) => patch({ type })}
+            />
+          </dd>
+          <dt>Intro</dt>
+          <dd>
+            <CustomTextArea
+              className="form-input" aria-label="intro kota" maxLength={1200} rows={3}
+              placeholder="Pembuka khusus kota ini" value={draft.intro} disabled={busy}
+              onChange={(e) => patch({ intro: e.target.value })}
+            />
+          </dd>
+          <dt>Landmark</dt>
+          <dd>
+            <CustomTextArea
+              className="form-input" aria-label="landmark kota" maxLength={600} rows={2}
+              placeholder="Penanda/area dikenal di kota ini" value={draft.landmark} disabled={busy}
+              onChange={(e) => patch({ landmark: e.target.value })}
+            />
+          </dd>
+          <dt>Kecamatan/area</dt>
+          <dd>
+            <CustomTextArea
+              className="form-input" aria-label="kecamatan atau area kota" maxLength={2000} rows={4}
+              placeholder={"Satu per baris\ncth. Laweyan\nSerengan"}
+              value={draft.districts} disabled={busy}
+              onChange={(e) => patch({ districts: e.target.value })}
+            />
+            <span className="crud-hint">Opsional, satu per baris. Kosong = tidak ditulis ke data.</span>
+          </dd>
+          <dt>Jenis usaha</dt>
+          <dd>
+            <CustomTextArea
+              className="form-input" aria-label="jenis usaha kota" maxLength={2000} rows={3}
+              placeholder={"Satu per baris\ncth. Warung makan\nToko kelontong"}
+              value={draft.businessTypes} disabled={busy}
+              onChange={(e) => patch({ businessTypes: e.target.value })}
+            />
+            <span className="crud-hint">Opsional, satu per baris. Kosong = tidak ditulis ke data.</span>
+          </dd>
+          <dt>Indeks Google</dt>
+          <dd>
+            <CustomSelect
+              ariaLabel="status indeks kota" value={draft.indexable} disabled={busy}
+              options={opts(
+                ["", "Belum diatur"],
+                ["true", "Layak indeks"],
+                ["false", "Ditahan dari indeks"],
+              )}
+              onChange={(indexable) => patch({ indexable })}
+            />
+            <span className="crud-hint">
+              Penanda tier kota untuk pengembangan halaman anti-thin-content.
+              Belum diatur = field tidak ditulis ke data.
+            </span>
+          </dd>
+        </dl>
+        <section className="jangkauan-faq" aria-label="FAQ kota">
+          <div className="jangkauan-faq-head">
+            <h4>FAQ khusus kota · {draft.faq.length}</h4>
+            <button
+              type="button" className="mini-btn" disabled={busy}
+              onClick={() => patch({ faq: [...draft.faq, { q: "", a: "" }] })}
+            >
+              + Tambah FAQ
+            </button>
+          </div>
+          {draft.faq.length === 0 && (
+            <p className="crud-hint">Belum ada FAQ khusus kota. Opsional.</p>
+          )}
+          {draft.faq.map((item, index) => (
+            <div className="jangkauan-faq-item" key={`faq-${index}`}>
+              <CustomTextInput
+                className="form-input" aria-label={`pertanyaan faq ${index + 1}`}
+                maxLength={300} placeholder="Pertanyaan" value={item.q} disabled={busy}
+                onChange={(e) => patch({
+                  faq: draft.faq.map((row, i) => (i === index ? { ...row, q: e.target.value } : row)),
+                })}
+              />
+              <CustomTextArea
+                className="form-input" aria-label={`jawaban faq ${index + 1}`}
+                maxLength={1200} rows={2} placeholder="Jawaban" value={item.a} disabled={busy}
+                onChange={(e) => patch({
+                  faq: draft.faq.map((row, i) => (i === index ? { ...row, a: e.target.value } : row)),
+                })}
+              />
+              <button
+                type="button" className="mini-btn danger" disabled={busy}
+                aria-label={`Hapus faq ${index + 1}`}
+                onClick={() => patch({ faq: draft.faq.filter((_, i) => i !== index) })}
+              >
+                Hapus FAQ
+              </button>
+            </div>
+          ))}
+        </section>
+        {error && <p className="inline-edit-error" role="alert">{error}</p>}
+        {confirm === "slug" && (
+          <section className="cd-confirm warn" role="alertdialog" aria-label="Konfirmasi ganti slug kota">
+            <div className="cd-confirm-head">
+              <div>
+                <h3>Ganti alamat kota?</h3>
+                <p>
+                  Slug berubah dari /kota/{draft.originalSlug} menjadi /kota/{draft.slug.trim()}.
+                  Sesudah build/deploy Company berikutnya, chip beranda menunjuk alamat baru
+                  dan alamat lama tidak lagi dibuat. Tautan lama dari luar bisa putus.
+                </p>
+              </div>
+            </div>
+            <div className="cd-confirm-actions">
+              <button type="button" className="btn ghost" disabled={busy} onClick={() => setConfirm(null)}>
+                Batal
+              </button>
+              <button type="button" className="btn" disabled={busy} onClick={() => void save()}>
+                Ya, simpan slug baru
+              </button>
+            </div>
+          </section>
+        )}
+        {confirm === "delete" && (
+          <section className="cd-confirm danger" role="alertdialog" aria-label="Konfirmasi hapus kota">
+            <div className="cd-confirm-head">
+              <div>
+                <h3>Hapus kota {draft.name}?</h3>
+                <p>
+                  Kota dan info kotanya dihapus dari data. Sesudah build/deploy Company
+                  berikutnya, chip beranda dan halaman /kota/{draft.originalSlug} hilang.
+                </p>
+              </div>
+            </div>
+            <div className="cd-confirm-actions">
+              <button type="button" className="btn ghost" disabled={busy} onClick={() => setConfirm(null)}>
+                Batal
+              </button>
+              <button type="button" className="btn danger" disabled={busy} onClick={() => void remove()}>
+                Ya, hapus kota
+              </button>
+            </div>
+          </section>
+        )}
+        <div className="jangkauan-actions">
+          <button type="button" className="btn" disabled={busy} onClick={() => void save()}>
+            {busy ? "Menyimpan…" : draft.originalSlug ? "Simpan kota" : "Tambah kota"}
+          </button>
+          {draft.originalSlug && (
+            <button
+              type="button" className="mini-btn danger" disabled={busy}
+              onClick={() => void remove()}
+            >
+              Hapus kota
+            </button>
+          )}
+        </div>
+      </section>
+    </section>
+  );
+}
+
 function Konten({ ctx }: { ctx: Ctx }) {
   const d = ctx.data;
   // Konten Web khusus konten perusahaan; dokumen legal dikelola dari
-  // editor Pengaturan → Legal, bukan dicampur di sini. Artikel punya
-  // CRUD khusus di kartu atas, jadi baris generiknya tidak diduplikasi.
+  // editor Pengaturan → Legal, bukan dicampur di sini. Materi Konten
+  // Web akan terus bertambah, jadi area ini dibagi tab di atas:
+  // Artikel, Jangkauan/Kota, dan Bagian Lain. Tab baru ditambah di
+  // daftar KONTEN_TABS ini beserta panelnya di bawah.
+  const [tab, setTab] = useState<"artikel" | "jangkauan" | "bagian">("artikel");
   const artikelRow = rows(d, "site_content").find((r) => s(r.key) === "artikel");
+  const citiesRow = rows(d, "site_content").find((r) => s(r.key) === "cities");
+  const cityInfoRow = rows(d, "site_content").find((r) => s(r.key) === "cityInfo");
+  // cities + cityInfo punya pengelola khusus di tab Jangkauan/Kota,
+  // jadi baris generiknya tidak diduplikasi di Bagian Lain.
   const content = rows(d, "site_content")
-    .filter((r) => s(r.key) !== "legal_documents" && s(r.key) !== "artikel");
+    .filter((r) => !["legal_documents", "artikel", "cities", "cityInfo"].includes(s(r.key)));
   const label = (key: string) => CONTENT_LABELS[key] ?? titleCase(key);
+  const artikelValue = (artikelRow?.value && typeof artikelRow.value === "object"
+    ? artikelRow.value : {}) as Row;
+  const KONTEN_TABS: { id: typeof tab; title: string; count: number }[] = [
+    { id: "artikel", title: "Artikel", count: arr(artikelValue.items).length },
+    { id: "jangkauan", title: "Jangkauan/Kota", count: arr(citiesRow?.value).length },
+    { id: "bagian", title: "Bagian Lain", count: content.length },
+  ];
   return (
     <>
-      <ArtikelCompanyCard ctx={ctx} rawValue={artikelRow?.value} updatedAt={artikelRow?.updated_at} />
-      <section className="card">
-      <div className="card-head">
-        <div>
-          <h2>Bagian Konten Web Lain ({content.length} bagian)</h2>
-          <div className="card-sub">Kelola teks, harga, dan status tampil halaman publik KasirSolo.</div>
-        </div>
-        <div className="spacer">
-          <AddIconButton label="Tambah bagian" onClick={() => ctx.crud(contentSectionConfig())} />
-        </div>
-      </div>
-      {content.length === 0 ? <Empty title="Belum ada konten web" text="Konten halaman publik yang ditambahkan akan tampil di sini." /> :
-        <Paged items={content} label="bagian konten">
-          {(pageItems) => pageItems.map((row) => (
-          <button key={s(row.key)} className="row-item" onClick={() => openContentSectionDetail(ctx, row)}>
-            <span className="qico green"><Icon name="konten" /></span>
-            <span className="row-main"><b>{label(s(row.key))}</b>
-              <span>{readableValue(row.value)} · diperbarui {fmtDate(row.updated_at)}</span></span>
-            <span className="chev"><Icon name="chev" size={18} /></span>
+      <div className="tabs" role="tablist" aria-label="Tab Konten Web">
+        {KONTEN_TABS.map((item) => (
+          <button
+            key={item.id} type="button" role="tab"
+            aria-selected={tab === item.id}
+            className={tab === item.id ? "on" : ""}
+            onClick={() => setTab(item.id)}
+          >
+            {item.title} · {item.count}
           </button>
-          ))}
-        </Paged>}
-      </section>
+        ))}
+      </div>
+      {/* Panel yang tidak aktif tetap terpasang (hidden) supaya draf
+          form yang belum disimpan tidak hilang saat pindah tab. */}
+      <div hidden={tab !== "artikel"}>
+        <ArtikelCompanyCard
+          ctx={ctx} rawValue={artikelRow?.value} updatedAt={artikelRow?.updated_at}
+          products={rows(d, "products")}
+          projects={arr(rows(d, "site_content").find((r) => s(r.key) === "projects")?.value)
+            .filter((x) => x && typeof x === "object") as Row[]}
+        />
+      </div>
+      <div hidden={tab !== "jangkauan"}>
+        <JangkauanKotaCard citiesRaw={citiesRow?.value} cityInfoRaw={cityInfoRow?.value} />
+      </div>
+      <div hidden={tab !== "bagian"}>
+        <section className="card">
+          <div className="card-head">
+            <div>
+              <h2>Bagian Konten Web Lain ({content.length} bagian)</h2>
+              <div className="card-sub">Kelola teks, harga, dan status tampil halaman publik KasirSolo.</div>
+            </div>
+            <div className="spacer">
+              <AddIconButton label="Tambah bagian" onClick={() => ctx.crud(contentSectionConfig())} />
+            </div>
+          </div>
+          {content.length === 0 ? <Empty title="Belum ada konten web" text="Konten halaman publik yang ditambahkan akan tampil di sini." /> :
+            <Paged items={content} label="bagian konten">
+              {(pageItems) => pageItems.map((row) => (
+                <button key={s(row.key)} className="row-item" onClick={() => openContentSectionDetail(ctx, row)}>
+                  <span className="qico green"><Icon name="konten" /></span>
+                  <span className="row-main"><b>{label(s(row.key))}</b>
+                    <span>{readableValue(row.value)} · diperbarui {fmtDate(row.updated_at)}</span></span>
+                  <span className="chev"><Icon name="chev" size={18} /></span>
+                </button>
+              ))}
+            </Paged>}
+        </section>
+      </div>
     </>
   );
 }
@@ -16179,6 +16150,536 @@ function CloudinaryCard() {
   );
 }
 
+/* Panel Mesin Artikel AI di Pengaturan → Otak AI Global. Config dan
+   status tinggal di settings.mesin_artikel lewat endpoint server;
+   generate/run memakai provider+model Otak AI Global di atas. */
+function MesinArtikelCard({ providers }: { providers: Row[] }) {
+  const queryClient = useQueryClient();
+  const [config, setConfig] = useState<Row | null>(null);
+  const [articles, setArticles] = useState<Row[]>([]);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [confirmRun, setConfirmRun] = useState(false);
+  const [categories, setCategories] = useState("");
+  const [topics, setTopics] = useState("");
+  const [newKeyword, setNewKeyword] = useState("");
+
+  const applyConfig = (next: Row) => {
+    setConfig(next);
+    setCategories(arr(next.categories).map(s).join("\n"));
+    setTopics(arr(next.topics).map(s).join("\n"));
+  };
+
+  useEffect(() => {
+    let alive = true;
+    void api.mesinArtikel({ action: "status" })
+      .then((out) => {
+        if (!alive) return;
+        if (out.config) applyConfig(out.config as Row);
+        if (Array.isArray(out.articles)) setArticles(out.articles as Row[]);
+      })
+      .catch((e) => { if (alive) setError(e instanceof Error ? e.message : "Status Mesin Artikel belum bisa dibaca."); });
+    return () => { alive = false; };
+    // sekali saat panel dibuka
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  if (!config) {
+    return (
+      <section className="card">
+        <div className="card-head">
+          <div>
+            <h2>Mesin Artikel AI</h2>
+            <div className="card-sub">{error || "Membaca pengaturan mesin artikel…"}</div>
+          </div>
+        </div>
+      </section>
+    );
+  }
+
+  const enabled = config.enabled === true;
+  const lastRun = (config.lastRun && typeof config.lastRun === "object" ? config.lastRun : null) as Row | null;
+  const providerId = s(config.providerId);
+  const selectedProvider = providers.find((p) => s(p.id) === providerId)
+    ?? providers.find((p) => p.aktif === true) ?? providers[0];
+  const models = selectedProvider ? arr(selectedProvider.models).map(s).filter(Boolean) : [];
+
+  const patch = (next: Row) => setConfig({ ...config, ...next });
+
+  const save = async () => {
+    setBusy(true); setError("");
+    try {
+      const out = await api.mesinArtikel({
+        action: "save-config",
+        config: {
+          ...config,
+          categories: categories.split("\n").map((v) => v.trim()).filter(Boolean),
+          topics: topics.split("\n").map((v) => v.trim()).filter(Boolean),
+        },
+      });
+      if (out.config) applyConfig(out.config as Row);
+      pushToast("success", "Pengaturan Mesin Artikel tersimpan.");
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Pengaturan Mesin Artikel belum bisa disimpan.");
+    } finally { setBusy(false); }
+  };
+
+  const addKeyword = async () => {
+    if (!newKeyword.trim()) return;
+    setBusy(true); setError("");
+    try {
+      const out = await api.mesinArtikel({ action: "add-keyword", keyword: newKeyword.trim() });
+      if (out.config) applyConfig(out.config as Row);
+      setNewKeyword("");
+      pushToast("success", "Kata kunci masuk antrean Mesin Artikel.");
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Kata kunci belum bisa ditambahkan.");
+    } finally { setBusy(false); }
+  };
+
+  const removeKeyword = async (id: string) => {
+    setBusy(true); setError("");
+    try {
+      const out = await api.mesinArtikel({ action: "remove-keyword", id });
+      if (out.config) applyConfig(out.config as Row);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Kata kunci belum bisa dihapus.");
+    } finally { setBusy(false); }
+  };
+
+  const refreshStatus = async () => {
+    const out = await api.mesinArtikel({ action: "status" });
+    if (out.config) applyConfig(out.config as Row);
+    if (Array.isArray(out.articles)) setArticles(out.articles as Row[]);
+  };
+
+  const auditSeo = async () => {
+    setBusy(true); setError("");
+    try {
+      await api.mesinArtikel({ action: "audit-seo", limit: 5 });
+      await refreshStatus();
+      pushToast("success", "Audit SEO artikel tayang selesai.");
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Audit SEO gagal.");
+    } finally { setBusy(false); }
+  };
+
+  const updateArticleNow = async (slug: string) => {
+    setBusy(true); setError("");
+    try {
+      const out = await api.mesinArtikel({ action: "update-article", slug, source: "control" });
+      await refreshStatus();
+      await queryClient.invalidateQueries({ queryKey: ["control-bootstrap"] }).catch(() => undefined);
+      pushToast("success",
+        `Artikel diperbarui: /artikel/${slug} · SEO ${Number(out.seoBefore) || "-"} → ${out.seoAfter === null ? "-" : Number(out.seoAfter)}`);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Update artikel gagal; versi lama tetap tayang.");
+      await refreshStatus().catch(() => undefined);
+    } finally { setBusy(false); }
+  };
+
+  const runNow = async () => {
+    setBusy(true); setError(""); setConfirmRun(false);
+    try {
+      const out = await api.mesinArtikel({ action: "run", force: true, source: "control" });
+      if (out.config) applyConfig(out.config as Row);
+      await queryClient.invalidateQueries({ queryKey: ["control-bootstrap"] }).catch(() => undefined);
+      const article = (out.article ?? {}) as Row;
+      pushToast("success", `Artikel tayang: ${s(article.title) || s(article.slug)}`);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Mesin Artikel gagal jalan; tidak ada artikel yang tayang.");
+      void api.mesinArtikel({ action: "status" })
+        .then((out) => { if (out.config) applyConfig(out.config as Row); })
+        .catch(() => undefined);
+    } finally { setBusy(false); }
+  };
+
+  return (
+    <section className="card">
+      <div className="card-head">
+        <div>
+          <h2>Mesin Artikel AI</h2>
+          <div className="card-sub">
+            Menulis artikel Wawasan dari kerangka template SOP memakai Otak AI Global di atas,
+            lalu langsung tayang, dual bahasa Indonesia–Inggris sejajar penuh. Provider gagal
+            jatuh ke key/provider berikutnya; semua gagal berarti tidak tayang dan errornya
+            tercatat di sini. Bila konfigurasi Otak AI Global kosong, tim agent Muse lokal
+            yang menjalankan flow ini dan menulis langsung ke Supabase.
+          </div>
+        </div>
+        <span className={`chip ${enabled ? "green" : "grey"}`}>{enabled ? "Aktif" : "Nonaktif"}</span>
+      </div>
+
+      <div className="crud-form dense">
+        <div className="crud-field">
+          <span className="crud-label">Status mesin</span>
+          <div className="crud-checks" role="group" aria-label="Status Mesin Artikel">
+            {[
+              { value: true, label: "Aktif — jalan sesuai jadwal" },
+              { value: false, label: "Nonaktif" },
+            ].map((option) => (
+              <button key={String(option.value)} type="button"
+                className={`crud-check${enabled === option.value ? " on" : ""}`}
+                aria-pressed={enabled === option.value} disabled={busy}
+                onClick={() => patch({ enabled: option.value })}>
+                {enabled === option.value ? "✓ " : ""}{option.label}
+              </button>
+            ))}
+          </div>
+        </div>
+        <div className="crud-field">
+          <span className="crud-label">Frekuensi</span>
+          <CustomSelect
+            ariaLabel="Frekuensi Mesin Artikel"
+            value={s(config.frequency) || "harian"}
+            options={[
+              { value: "harian", label: "Harian" },
+              { value: "mingguan", label: "Mingguan" },
+            ]}
+            disabled={busy}
+            onChange={(v) => patch({ frequency: v })}
+          />
+        </div>
+        {s(config.frequency) === "mingguan" && (
+          <div className="crud-field">
+            <span className="crud-label">Hari jalan</span>
+            <CustomSelect
+              ariaLabel="Hari Mesin Artikel jalan"
+              value={String(Number(config.dayOfWeek ?? 1))}
+              options={["Minggu", "Senin", "Selasa", "Rabu", "Kamis", "Jumat", "Sabtu"]
+                .map((label, value) => ({ value: String(value), label }))}
+              disabled={busy}
+              onChange={(v) => patch({ dayOfWeek: Number(v) })}
+            />
+          </div>
+        )}
+        <div className="crud-field">
+          <label className="crud-label" htmlFor="mesin-artikel-jam">Jam jalan (WIB)</label>
+          <CustomTextInput
+            id="mesin-artikel-jam" className="form-input" aria-label="Jam Mesin Artikel jalan WIB"
+            placeholder="07:00" value={s(config.timeWib)} maxLength={5}
+            autoComplete="off" disabled={busy}
+            onChange={(e) => patch({ timeWib: e.target.value })}
+          />
+          <span className="crud-hint">Format 24 jam, contoh 07:00.</span>
+        </div>
+        <div className="crud-field">
+          <span className="crud-label">Layanan AI</span>
+          <CustomSelect
+            ariaLabel="Layanan AI Mesin Artikel"
+            value={providerId}
+            placeholder="Otomatis — prioritas Otak AI Global"
+            options={providers.map((p, i) => ({
+              value: s(p.id),
+              label: `#${i + 1} ${s(p.nama) || s(p.id)}${p.aktif === true ? "" : " (nonaktif)"}`,
+            }))}
+            disabled={busy}
+            onChange={(v) => patch({ providerId: v, model: "" })}
+          />
+        </div>
+        <div className="crud-field">
+          <span className="crud-label">Model</span>
+          <CustomSelect
+            ariaLabel="Model Mesin Artikel"
+            value={s(config.model)}
+            placeholder="Otomatis — model utama layanan"
+            options={models.map((m) => ({ value: m, label: m }))}
+            disabled={busy || models.length === 0}
+            onChange={(v) => patch({ model: v })}
+          />
+        </div>
+        {([
+          { role: "riset", label: "Model Riset Kata Kunci", hint: "Otomatis: cepat + analitis" },
+          { role: "editorial", label: "Model Copywriting & Editorial", hint: "Otomatis: kualitas bahasa terbaik; terjemahan dual bahasa ikut model ini" },
+          { role: "qa", label: "Model QA", hint: "Otomatis: penalaran ketat/konsisten" },
+          { role: "update", label: "Model Tim Update Artikel", hint: "Otomatis: seimbang" },
+        ] as const).map(({ role, label, hint }) => {
+          const roleModels = (config.roleModels ?? {}) as Row;
+          const choice = (roleModels[role] ?? {}) as Row;
+          const roleProvider = providers.find((p) => s(p.id) === s(choice.providerId));
+          const roleModelOptions = roleProvider
+            ? arr(roleProvider.models).map(s).filter(Boolean)
+            : [...new Set(providers.flatMap((p) => arr(p.models).map(s).filter(Boolean)))];
+          const setRole = (next: Row) => patch({
+            roleModels: { ...roleModels, [role]: { ...choice, ...next } },
+          });
+          return (
+            <div className="crud-field" key={role}>
+              <span className="crud-label">{label}</span>
+              <CustomSelect
+                ariaLabel={`${label} layanan`}
+                value={s(choice.providerId)}
+                placeholder={hint}
+                options={providers.map((p, i) => ({
+                  value: s(p.id),
+                  label: `#${i + 1} ${s(p.nama) || s(p.id)}${p.aktif === true ? "" : " (nonaktif)"}`,
+                }))}
+                disabled={busy}
+                onChange={(v) => setRole({ providerId: v, model: "" })}
+              />
+              <CustomSelect
+                ariaLabel={`${label} model`}
+                value={s(choice.model)}
+                placeholder="Model otomatis sesuai tupoksi"
+                options={roleModelOptions.map((m) => ({ value: m, label: m }))}
+                disabled={busy || roleModelOptions.length === 0}
+                onChange={(v) => setRole({ model: v })}
+              />
+            </div>
+          );
+        })}
+        <div className="crud-field">
+          <label className="crud-label" htmlFor="mesin-artikel-penulis">Penulis artikel</label>
+          <CustomTextInput
+            id="mesin-artikel-penulis" className="form-input" aria-label="Penulis artikel mesin"
+            placeholder="Editorial Mesin Kasir Solo (bawaan; ganti bebas, mis. nama Amin)" value={s(config.author)} maxLength={120}
+            autoComplete="off" disabled={busy}
+            onChange={(e) => patch({ author: e.target.value })}
+          />
+        </div>
+        <div className="crud-field wide">
+          <label className="crud-label" htmlFor="mesin-artikel-kategori">Kategori prioritas</label>
+          <CustomTextArea
+            id="mesin-artikel-kategori" className="form-input" aria-label="Kategori prioritas Mesin Artikel"
+            placeholder={"Satu kategori per baris, dipakai bergiliran.\ncth. SOP\nPanduan"}
+            rows={3} value={categories} disabled={busy}
+            onChange={(e) => setCategories(e.target.value)}
+          />
+        </div>
+        <div className="crud-field wide">
+          <label className="crud-label" htmlFor="mesin-artikel-topik">Topik prioritas</label>
+          <CustomTextArea
+            id="mesin-artikel-topik" className="form-input" aria-label="Topik prioritas Mesin Artikel"
+            placeholder={"Satu topik per baris, dipakai bergiliran. Kosong = mesin memilih topik yang belum dibahas.\ncth. SOP tutup kasir tanpa selisih"}
+            rows={4} value={topics} disabled={busy}
+            onChange={(e) => setTopics(e.target.value)}
+          />
+        </div>
+      </div>
+
+      <div className="crud-field wide" style={{ marginTop: 14 }}>
+        <label className="crud-label" htmlFor="mesin-artikel-keyword">Kata kunci manual</label>
+        <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+          <CustomTextInput
+            id="mesin-artikel-keyword" className="form-input" aria-label="Kata kunci manual Mesin Artikel"
+            placeholder="cth. cara tutup kasir tanpa selisih" value={newKeyword} maxLength={200}
+            autoComplete="off" disabled={busy}
+            onChange={(e) => setNewKeyword(e.target.value)}
+            onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); void addKeyword(); } }}
+          />
+          <button type="button" className="btn ghost" disabled={busy || !newKeyword.trim()}
+            onClick={() => void addKeyword()}>
+            Tambah ke antrean
+          </button>
+        </div>
+        <span className="crud-hint">
+          Antrean kosong saat mesin jalan: Agent Riset Kata Kunci mengusulkan sendiri.
+          Editorial menentukan pilar/cluster, Agent QA memeriksa sebelum terbit.
+        </span>
+      </div>
+      {arr(config.keywords).length > 0 && (
+        <div style={{ marginTop: 10 }}>
+          <span className="crud-label">Antrean kata kunci ({arr(config.keywords).length})</span>
+          {(arr(config.keywords) as Row[]).map((kw) => {
+            const rounds = arr(kw.qaRounds) as Row[];
+            const lastQa = rounds[rounds.length - 1];
+            const statusTone = s(kw.status) === "terbit" ? "green"
+              : s(kw.status) === "gagal" ? "red"
+              : s(kw.status) === "antre" ? "grey" : "amber";
+            return (
+              <div key={s(kw.id)} className="row-item" style={{ alignItems: "flex-start" }}>
+                <span className="row-main">
+                  <b>{s(kw.keyword)}</b>
+                  <span className="card-sub">
+                    {s(kw.source) === "manual" ? "Manual (prioritas depan)" : "Riset AI"}
+                    {s(kw.action) === "refresh" ? ` · refresh /artikel/${s(kw.refreshSlug)}` : ""}
+                    {kw.score && typeof kw.score === "object"
+                      ? ` · skor ${Number((kw.score as Row).total) || 0} (volume ${Number((kw.score as Row).volume) || 0}, persaingan ${Number((kw.score as Row).persaingan) || 0}, tren ${Number((kw.score as Row).tren) || 0}, jembatan produk ${Number((kw.score as Row).jembatanProduk) || 0}${(kw.score as Row).estimasi !== false ? ", estimasi AI" : ""})`
+                      : ""}
+                    {s(kw.tone) ? ` · nada ${s(kw.tone)}${s(kw.toneReason) ? ` (${s(kw.toneReason)})` : ""}` : ""}
+                    {s(kw.role) ? ` · ${s(kw.role)}` : ""}
+                    {s(kw.parentSlug) ? ` · induk /artikel/${s(kw.parentSlug)}` : ""}
+                    {s(kw.articleSlug) ? ` · terbit /artikel/${s(kw.articleSlug)}` : ""}
+                  </span>
+                  {lastQa && (
+                    <span className="card-sub">
+                      QA putaran {Number(lastQa.round)}: {lastQa.lolos === true ? "lolos" : "belum lolos"}
+                      {` · total ${Number(lastQa.total) || 0}/100 — `}
+                      {["visual", "tipografi", "narasi", "fakta", "seo", "teknis"].map((aspect) => {
+                        const a = ((lastQa.aspects ?? {}) as Row)[aspect] as Row | undefined;
+                        return `${aspect} ${Number(a?.skor) || 0}${a?.lolos === true ? "✓" : "✗"}`;
+                      }).join(" · ")}
+                      {arr(lastQa.catatan).length > 0 && <> · {arr(lastQa.catatan).map(s).join("; ")}</>}
+                    </span>
+                  )}
+                  {s(kw.error) && <span className="card-sub">{s(kw.error)}</span>}
+                </span>
+                <span className={`chip ${statusTone}`}>{s(kw.status)}</span>
+                {(s(kw.status) === "antre" || s(kw.status) === "gagal") && (
+                  <button type="button" className="mini-btn" disabled={busy}
+                    aria-label={`Hapus kata kunci ${s(kw.keyword)}`}
+                    onClick={() => void removeKeyword(s(kw.id))}>
+                    Hapus
+                  </button>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      )}
+
+      <div style={{ marginTop: 16 }}>
+        <span className="crud-label">Tim Update Artikel</span>
+        <p className="card-sub">
+          Menilai skor SEO artikel tayang, mengimprovisasi isinya, lalu menerbitkan ulang
+          sebagai update di alamat yang sama — bukan artikel baru. Gagal QA berarti versi lama tetap tayang.
+        </p>
+        <div className="crud-form dense">
+          <div className="crud-field">
+            <span className="crud-label">Jadwal update berkala</span>
+            <div className="crud-checks" role="group" aria-label="Jadwal update artikel">
+              {[
+                { value: true, label: "Aktif" },
+                { value: false, label: "Nonaktif" },
+              ].map((option) => {
+                const schedule = (config.updateSchedule ?? {}) as Row;
+                const on = schedule.enabled === true;
+                return (
+                  <button key={String(option.value)} type="button"
+                    className={`crud-check${on === option.value ? " on" : ""}`}
+                    aria-pressed={on === option.value} disabled={busy}
+                    onClick={() => patch({ updateSchedule: { ...schedule, enabled: option.value } })}>
+                    {on === option.value ? "✓ " : ""}{option.label}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+          <div className="crud-field">
+            <span className="crud-label">Frekuensi update</span>
+            <CustomSelect
+              ariaLabel="Frekuensi update artikel"
+              value={s((config.updateSchedule as Row | undefined)?.frequency) || "mingguan"}
+              options={[
+                { value: "mingguan", label: "Mingguan" },
+                { value: "harian", label: "Harian" },
+              ]}
+              disabled={busy}
+              onChange={(v) => patch({ updateSchedule: { ...((config.updateSchedule ?? {}) as Row), frequency: v } })}
+            />
+          </div>
+          {s((config.updateSchedule as Row | undefined)?.frequency) !== "harian" && (
+            <div className="crud-field">
+              <span className="crud-label">Hari update</span>
+              <CustomSelect
+                ariaLabel="Hari update artikel"
+                value={String(Number((config.updateSchedule as Row | undefined)?.dayOfWeek ?? 2))}
+                options={["Minggu", "Senin", "Selasa", "Rabu", "Kamis", "Jumat", "Sabtu"]
+                  .map((label, value) => ({ value: String(value), label }))}
+                disabled={busy}
+                onChange={(v) => patch({ updateSchedule: { ...((config.updateSchedule ?? {}) as Row), dayOfWeek: Number(v) } })}
+              />
+            </div>
+          )}
+          <div className="crud-field">
+            <label className="crud-label" htmlFor="mesin-update-jam">Jam update (WIB)</label>
+            <CustomTextInput
+              id="mesin-update-jam" className="form-input" aria-label="Jam update artikel WIB"
+              placeholder="08:00" maxLength={5} autoComplete="off" disabled={busy}
+              value={s((config.updateSchedule as Row | undefined)?.timeWib) || "08:00"}
+              onChange={(e) => patch({ updateSchedule: { ...((config.updateSchedule ?? {}) as Row), timeWib: e.target.value } })}
+            />
+          </div>
+        </div>
+        <div style={{ display: "flex", gap: 8, flexWrap: "wrap", margin: "10px 0" }}>
+          <button type="button" className="btn ghost" disabled={busy} onClick={() => void auditSeo()}>
+            Audit SEO artikel tayang
+          </button>
+        </div>
+        {articles.length === 0
+          ? <p className="card-sub">Belum ada artikel tayang yang terbaca.</p>
+          : articles.map((article) => (
+            <div key={s(article.slug)} className="row-item" style={{ alignItems: "flex-start" }}>
+              <span className="row-main">
+                <b>{s(article.title)}</b>
+                <span className="card-sub">
+                  /artikel/{s(article.slug)} · {s(article.role)} · EN {s(article.enStatus) || "belum ada"} · cover {s(article.coverSource) === "manual" ? "manual (foto asli)" : s(article.coverSource) === "ai" ? "AI" : "belum ada"}
+                  {s(article.dateModified)
+                    ? ` · terakhir diupdate ${s(article.dateModified)}`
+                    : ` · tayang ${s(article.date) || "-"}`}
+                  {s(article.assessedAt) ? ` · diaudit ${fmtDateTime(article.assessedAt)}` : ""}
+                </span>
+              </span>
+              <span className={`chip ${article.seo === null || article.seo === undefined ? "grey" : Number(article.seo) >= 85 ? "green" : Number(article.seo) >= 70 ? "amber" : "red"}`}>
+                SEO {article.seo === null || article.seo === undefined ? "belum diaudit" : Number(article.seo)}
+              </span>
+              <button type="button" className="mini-btn" disabled={busy}
+                aria-label={`Update artikel ${s(article.title)} sekarang`}
+                onClick={() => void updateArticleNow(s(article.slug))}>
+                Update sekarang
+              </button>
+            </div>
+          ))}
+      </div>
+
+      {(() => {
+        const since = Date.now() - 7 * 24 * 60 * 60 * 1000;
+        const history = (arr(config.history) as Row[])
+          .filter((h) => Date.parse(s(h.publishedAt)) >= since);
+        if (!history.length) return null;
+        const rataQa = Math.round(history.reduce((sum, h) => sum + (Number(h.qaTotal) || 0), 0) / history.length);
+        return (
+          <dl className="kv ai-kv" style={{ marginTop: 12 }}>
+            <dt>Ringkasan mingguan</dt>
+            <dd>
+              {history.length} terbit ({history.filter((h) => s(h.role) === "pilar").length} pilar,{" "}
+              {history.filter((h) => s(h.role) === "cluster").length} cluster,{" "}
+              {history.filter((h) => s(h.action) === "refresh").length} refresh) · rata-rata QA {rataQa}/100
+            </dd>
+            <dt>Artikel minggu ini</dt>
+            <dd>{history.map((h) => `${s(h.title)} (QA ${Number(h.qaTotal) || 0})`).join(" · ")}</dd>
+          </dl>
+        );
+      })()}
+
+      <dl className="kv ai-kv" style={{ marginTop: 12 }}>
+        <dt>Jalan terakhir</dt>
+        <dd>{lastRun ? `${fmtDateTime(lastRun.at)} · ${s(lastRun.status) === "ok" ? "berhasil" : "gagal"}` : "Belum pernah jalan"}</dd>
+        <dt>Artikel terakhir</dt>
+        <dd>{lastRun && s(lastRun.articleTitle)
+          ? `${s(lastRun.articleTitle)} (/artikel/${s(lastRun.articleSlug)})`
+          : "—"}</dd>
+        {lastRun && s(lastRun.error) && (<><dt>Error terakhir</dt><dd>{s(lastRun.error)}</dd></>)}
+        {lastRun && s(lastRun.provider) && (
+          <><dt>Provider/model</dt><dd className="mono">{s(lastRun.provider)}{s(lastRun.model) ? ` · ${s(lastRun.model)}` : ""}</dd></>
+        )}
+      </dl>
+
+      {error && <div className="inline-edit-error" role="alert">{error}</div>}
+      {confirmRun ? (
+        <div className="notion-confirm" role="alertdialog" aria-label="Konfirmasi jalankan Mesin Artikel">
+          <span>Jalankan Mesin Artikel sekarang? Artikel hasil AI <b>langsung tayang</b> di Wawasan Company.</span>
+          <button type="button" className="btn primary small" disabled={busy} onClick={() => void runNow()}>
+            {busy ? "Menulis artikel…" : "Ya, jalankan & tayangkan"}
+          </button>
+          <button type="button" className="btn ghost small" disabled={busy} onClick={() => setConfirmRun(false)}>
+            Batal
+          </button>
+        </div>
+      ) : (
+        <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginTop: 12 }}>
+          <button type="button" className="btn primary" disabled={busy} onClick={() => void save()}>
+            {busy ? "Menyimpan…" : "Simpan pengaturan"}
+          </button>
+          <button type="button" className="btn ghost" disabled={busy} onClick={() => setConfirmRun(true)}>
+            Jalankan sekarang
+          </button>
+        </div>
+      )}
+    </section>
+  );
+}
+
 /* ---------- Pengaturan + Otak AI Global ---------- */
 function Pengaturan({ ctx }: { ctx: Ctx }) {
   const [tab, setTab] = useState<"usaha" | "ai" | "referral" | "legal">("usaha");
@@ -16392,6 +16893,7 @@ function Pengaturan({ ctx }: { ctx: Ctx }) {
               <dt>Kuota layanan AI</dt><dd>Belum ada catatan kuota.</dd>
             </dl>
           </section>
+          <MesinArtikelCard providers={providers} />
           <AiAssistantCard />
         </>
       )}

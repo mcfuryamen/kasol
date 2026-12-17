@@ -2,6 +2,16 @@
 
 Panduan lengkap integrasi Supabase untuk Control Center dan shop KASIRSOLO.
 
+> **Catatan frontend (2026-12-17):** Control sekarang React di
+> `design-src/`; lapisan datanya `design-src/api.ts` yang login lewat
+> `/api/login`, mengambil token sesi dari `/api/token`, lalu membaca/
+> menulis lewat proxy `/api/rest`. Rujukan `js/api.js`, `js/env-loader.js`,
+> dan `js/supabase-client.js` di dokumen ini adalah jalur legacy yang
+> tidak lagi dimuat `index.html`. Prinsip server-side-nya tetap sama:
+> service role key hanya di server, proxy ter-whitelist tabel/RPC, dan
+> whitelist lokal (`server.js`) wajib parity dengan produksi
+> (`api/rest.js`) — jalankan `npm run check:parity`.
+
 ---
 
 ## 🎯 Overview

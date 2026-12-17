@@ -2,6 +2,28 @@
 
 Baca `../CONTEXT.md` untuk aturan ekosistem dan `README.md` serta `docs/` untuk panduan Control. Periksa `.env.example` untuk nama konfigurasi saja; jangan menampilkan atau menyalin nilai dari file env. Perubahan lisensi, autentikasi, data pelanggan, dan alur deploy berdampak tinggi: laporkan bukti serta rencana dan tunggu keputusan pemilik. Jangan menyimpulkan keadaan live dari catatan lama; verifikasi langsung bila diminta. Jangan commit atau push tanpa perintah eksplisit.
 
+## Stack dan sumber kebenaran kode
+
+- Frontend adalah **React 19 + TypeScript** di `design-src/` dengan
+  TanStack React Query, dibundle **Bun** menjadi `design/app.js`;
+  styling CSS custom di `design-src/theme.css` disalin menjadi
+  `design/theme.css`. Bukan Next/Astro/Vite, dan utility Tailwind tidak
+  berlaku (baris import Tailwind dibuang saat build).
+- Edit frontend hanya di `design-src/`. Sesudahnya jalankan
+  `npm run build:design` di folder ini, lalu naikkan token cache di
+  `index.html` dan `CACHE_NAME` di `sw.js`. Jangan mengedit manual
+  `design/app.js` atau `design/theme.css`.
+- `js/` dan `style.css` adalah legacy yang tidak dimuat `index.html`;
+  mengubahnya tidak mengubah tampilan. Pengecualian: `js/license-core.js`
+  masih diimpor server-side oleh `api/license.js` dan `server.js`.
+- Backend produksi adalah fungsi serverless di `api/`; `server.js`
+  (port resmi 8082) meniru route yang sama untuk preview lokal dengan
+  data Supabase produksi. Route/tabel/RPC baru wajib parity di keduanya;
+  jalankan `npm run check:parity`.
+- Login admin aktif dan server-side (env `CONTROL_ADMIN_PASSWORD`,
+  cookie HttpOnly). Jangan menulis nilai kata sandi/secret di kode atau
+  dokumentasi.
+
 ## Aturan UI tetap Kasol Control (keputusan pemilik, berlaku seterusnya)
 
 - Semua modal detail ukurannya tetap (lebar per varian `.sheet` 680,

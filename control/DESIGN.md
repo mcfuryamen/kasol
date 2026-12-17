@@ -107,6 +107,14 @@ components:
 
 ## Overview
 
+> **Catatan keadaan (2026-12-17):** token di file ini berasal dari era
+> `style.css`. Frontend Control sekarang React di `design-src/` dan
+> sumber styling yang berlaku adalah `design-src/theme.css` (CSS custom,
+> satu font Plus Jakarta Sans, tema neon-cyan/neon-oranye/neon-ungu/
+> neon-hijau/dark/light), ditambah aturan UI tetap di `AGENTS.md`. Bila
+> ada pertentangan, `theme.css` dan `AGENTS.md` yang menang; file ini
+> rujukan historis sampai tokennya ditulis ulang.
+
 KASIRSOLO Admin adalah dashboard profesional untuk mengelola ekosistem aplikasi kasir. Design system ini menggabungkan kehangatan warna oranye sebagai identitas brand dengan hierarki visual yang jelas dan responsif di semua perangkat.
 
 **Prinsip desain:**

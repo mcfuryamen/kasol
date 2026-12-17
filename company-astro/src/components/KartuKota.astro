@@ -1,0 +1,53 @@
+---
+/**
+ * KartuKota — kartu padat satu kota di halaman /jangkauan.
+ * Visual saja; data disiapkan logic/jangkauan.ts (daftarKartuKota).
+ */
+import type { KartuKotaData } from '../logic/jangkauan';
+
+interface Props {
+  kota: KartuKotaData;
+  whatsapp: string;
+}
+
+const { kota, whatsapp } = Astro.props;
+const waText = encodeURIComponent(
+  `Halo founder, saya dari ${kota.name} — mau tanya paket mesin kasir.`,
+);
+---
+
+<article class={`kota-card ${kota.kandang ? 'kandang' : 'ekspansi'}`} data-kota-card data-type={kota.type}>
+  <div class="kota-card-top">
+    <h3><a href={kota.path}>{kota.name}</a></h3>
+    <span class="kota-badge">
+      {kota.kandang
+        ? <span data-i18n="jangkauan.badgeKandang">Kandang · On-site</span>
+        : <span data-i18n="jangkauan.badgeEkspansi">Ekspansi · Kirim</span>}
+    </span>
+  </div>
+  <p class="kota-meta">
+    {kota.jumlahProyek > 0 ? (
+      <>
+        <b>{kota.jumlahProyek}</b>{' '}
+        <span data-i18n="jangkauan.proyekTercatat">proyek tercatat</span>
+      </>
+    ) : (
+      <span data-i18n="jangkauan.slotDibuka">Slot layanan dibuka</span>
+    )}
+  </p>
+  {kota.ringkas && <p class="kota-ringkas">{kota.ringkas}</p>}
+  <div class="kota-card-links">
+    <a class="kota-link" href={kota.path}>
+      <span data-i18n="jangkauan.lihatKota">Lihat kota</span> →
+    </a>
+    <a
+      class="kota-link kota-link-wa"
+      href={`https://wa.me/${whatsapp}?text=${waText}`}
+      target="_blank"
+      rel="noopener"
+      aria-label={`Tanya paket mesin kasir dari ${kota.name} lewat WhatsApp`}
+    >
+      WhatsApp ↗
+    </a>
+  </div>
+</article>

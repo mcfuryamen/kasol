@@ -1,0 +1,281 @@
+---
+/**
+ * /jangkauan — halaman khusus area layanan, padat.
+ * Induk semua /kota/<slug>: angka dari data, kartu 12 kota,
+ * dua mode layanan, alur, dan tautan lintas app.
+ * Data: Supabase site_content.cities + cityInfo (fallback lokal),
+ * proyek + katalog dari data/portfolio.ts. Tanpa harga karangan:
+ * harga hanya label katalog Supabase bila ada.
+ */
+import Base from '../layouts/Base.astro';
+import KartuKota from '../components/KartuKota.astro';
+import {
+  site, cities, cityInfo, projects, projectsForCity, katalogProduk,
+} from '../data/portfolio';
+import { daftarKartuKota, ringkasanJangkauan, PATH_JANGKAUAN } from '../logic/jangkauan';
+import { pathProduk, labelHarga } from '../logic/inovasi';
+
+const ringkas = ringkasanJangkauan(cities, projects.length);
+const kartuKota = daftarKartuKota(cities, cityInfo, (slug) => projectsForCity(slug).length);
+
+const title = 'Jangkauan Layanan Mesin Kasir — Solo Raya & Kota Ekspansi | KASIRSOLO';
+const description =
+  `Area layanan PT Mesin Kasir Solo: ${ringkas.kandang} kota Kandang dengan instalasi & training on-site penuh, ` +
+  `${ringkas.ekspansi} kota Ekspansi dengan kirim + remote dan instalasi terjadwal. ` +
+  'Pilih kotamu, lihat proyek tercatat, dan konsultasi gratis lewat WhatsApp.';
+
+const waKonsultasi = `https://wa.me/${site.whatsapp}?text=${encodeURIComponent(
+  'Halo founder, saya mau tanya paket mesin kasir. Kota saya: ..., jenis usaha: ...',
+)}`;
+
+const breadcrumb = {
+  '@context': 'https://schema.org',
+  '@type': 'BreadcrumbList',
+  itemListElement: [
+    { '@type': 'ListItem', position: 1, name: 'Beranda', item: `${Astro.site}` },
+    { '@type': 'ListItem', position: 2, name: 'Jangkauan', item: new URL(PATH_JANGKAUAN, Astro.site).toString() },
+  ],
+};
+const daftarKotaSchema = {
+  '@context': 'https://schema.org',
+  '@type': 'ItemList',
+  name: 'Area Layanan KASIRSOLO',
+  itemListElement: kartuKota.map((k, i) => ({
+    '@type': 'ListItem',
+    position: i + 1,
+    name: k.name,
+    url: new URL(k.path, Astro.site).toString(),
+  })),
+};
+---
+
+<Base title={title} description={description}>
+  <script type="application/ld+json" set:html={JSON.stringify(breadcrumb)} />
+  <script type="application/ld+json" set:html={JSON.stringify(daftarKotaSchema)} />
+
+  {/* ============ KEPALA + ANGKA ============ */}
+  <section class="block dense jangkauan-hero" aria-labelledby="jangkauan-title">
+    <div class="container">
+      <div class="jangkauan-head">
+        <div>
+          <span class="dense-kicker" data-i18n="jangkauan.kicker">Jangkauan Layanan</span>
+          <h1 id="jangkauan-title" data-i18n="jangkauan.title">
+            Dari Solo Raya, <span class="hl">kami layani kotamu.</span>
+          </h1>
+          <p data-i18n="jangkauan.sub">
+            Kota Kandang kami pasang dan training langsung di lokasi. Kota Ekspansi
+            kami kirim paketnya, dampingi remote, dan jadwalkan on-site untuk proyek besar.
+            Pilih kotamu di bawah — tiap kota punya halaman dan bukti proyeknya sendiri.
+          </p>
+        </div>
+        <div class="jangkauan-head-cta">
+          <a href="#daftar-kota" class="btn btn-primary">
+            <span data-i18n="jangkauan.ctaKota">Pilih Kota</span><span class="shine"></span>
+          </a>
+          <a href={waKonsultasi} target="_blank" rel="noopener" class="btn btn-outline" data-i18n="jangkauan.ctaWa">
+            Tanya Founder
+          </a>
+        </div>
+      </div>
+
+      <div class="stats-strip jangkauan-stats" aria-label="Ringkasan jangkauan">
+        <div class="stats-cell">
+          <b>{ringkas.totalKota}</b>
+          <span data-i18n="jangkauan.statKota">kota dilayani</span>
+        </div>
+        <div class="stats-cell">
+          <b>{ringkas.kandang}</b>
+          <span data-i18n="jangkauan.statKandang">Kandang · on-site penuh</span>
+        </div>
+        <div class="stats-cell">
+          <b>{ringkas.ekspansi}</b>
+          <span data-i18n="jangkauan.statEkspansi">Ekspansi · kirim + remote</span>
+        </div>
+        <div class="stats-cell">
+          <b>{ringkas.totalProyek}</b>
+          <span data-i18n="jangkauan.statProyek">proyek tercatat</span>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  {/* ============ DUA MODE LAYANAN ============ */}
+  <section class="block dense" aria-labelledby="mode-title">
+    <div class="container">
+      <div class="home-head">
+        <div>
+          <h2 id="mode-title" data-i18n="jangkauan.modeTitle">Dua mode layanan, satu standar.</h2>
+          <p data-i18n="jangkauan.modeSub">Bedanya cuma cara kami sampai ke lokasimu — paket, training, dan support-nya sama.</p>
+        </div>
+      </div>
+      <div class="jangkauan-mode">
+        <article class="card dense-card mode-card kandang">
+          <span class="type" data-i18n="jangkauan.modeKandangKicker">Kandang — Solo Raya</span>
+          <h3 data-i18n="jangkauan.modeKandangTitle">On-site penuh, tim datang ke lokasi.</h3>
+          <ul class="promise-list">
+            <li data-i18n="jangkauan.modeKandang1">Mesin dipasang dan diuji langsung di tempat usahamu</li>
+            <li data-i18n="jangkauan.modeKandang2">Training tim kasir on-site sampai mandiri, gratis</li>
+            <li data-i18n="jangkauan.modeKandang3">Respons support paling cepat dari markas Kartasura</li>
+          </ul>
+          <div class="cities mode-cities">
+            {kartuKota.filter((k) => k.kandang).map((k) => (
+              <a class="city kandang" href={k.path}>{k.name}</a>
+            ))}
+          </div>
+        </article>
+        <article class="card dense-card mode-card ekspansi">
+          <span class="type" data-i18n="jangkauan.modeEkspansiKicker">Ekspansi — Luar Solo Raya</span>
+          <h3 data-i18n="jangkauan.modeEkspansiTitle">Kirim + remote, on-site terjadwal.</h3>
+          <ul class="promise-list">
+            <li data-i18n="jangkauan.modeEkspansi1">Paket dikirim tersegel + instalasi terpandu video</li>
+            <li data-i18n="jangkauan.modeEkspansi2">Training tim kasir via video call sampai mandiri, gratis</li>
+            <li data-i18n="jangkauan.modeEkspansi3">Instalasi on-site terjadwal untuk proyek di atas Rp5 juta</li>
+          </ul>
+          <div class="cities mode-cities">
+            {kartuKota.filter((k) => !k.kandang).map((k) => (
+              <a class="city ekspansi" href={k.path}>{k.name}</a>
+            ))}
+          </div>
+        </article>
+      </div>
+    </div>
+  </section>
+
+  {/* ============ DAFTAR KOTA ============ */}
+  <section class="block dense" id="daftar-kota" aria-labelledby="daftar-kota-title">
+    <div class="container">
+      <div class="home-head">
+        <div>
+          <h2 id="daftar-kota-title" data-i18n="jangkauan.daftarTitle">Pilih kotamu.</h2>
+          <p data-i18n="jangkauan.daftarSub">Klik kota untuk halaman lengkapnya — proyek tercatat, area yang dilayani, dan paket yang siap dipasang.</p>
+        </div>
+        <div class="kota-filter" role="group" aria-label="Saring kota berdasarkan mode layanan">
+          <button type="button" class="kota-filter-btn active" data-filter="semua" aria-pressed="true">
+            <span data-i18n="jangkauan.filterSemua">Semua</span> · {ringkas.totalKota}
+          </button>
+          <button type="button" class="kota-filter-btn" data-filter="Kandang" aria-pressed="false">
+            Kandang · {ringkas.kandang}
+          </button>
+          <button type="button" class="kota-filter-btn" data-filter="Ekspansi" aria-pressed="false">
+            Ekspansi · {ringkas.ekspansi}
+          </button>
+        </div>
+      </div>
+      <div class="kota-grid" id="kotaGrid">
+        {kartuKota.map((k) => <KartuKota kota={k} whatsapp={site.whatsapp} />)}
+      </div>
+      <p class="kota-luar">
+        <span data-i18n="jangkauan.luarKota">Kotamu belum ada di daftar?</span>{' '}
+        <span data-i18n="jangkauan.luarKotaSub">Paket mesin tetap bisa dikirim ke seluruh Indonesia dengan instalasi terpandu.</span>{' '}
+        <a href={waKonsultasi} target="_blank" rel="noopener" data-i18n="jangkauan.luarKotaCta">Tanya jalur kirim ke kotamu →</a>
+      </p>
+    </div>
+  </section>
+
+  {/* ============ ALUR ============ */}
+  <section class="block dense" aria-labelledby="alur-title">
+    <div class="container">
+      <div class="home-head">
+        <div>
+          <h2 id="alur-title" data-i18n="jangkauan.alurTitle">Dari tanya sampai kasir jalan.</h2>
+          <p data-i18n="jangkauan.alurSub">Sama di semua kota — yang menyesuaikan hanya cara pasangnya.</p>
+        </div>
+      </div>
+      <ol class="home-steps">
+        <li>
+          <span class="step-num" aria-hidden="true">1</span>
+          <h3 data-i18n="jangkauan.alur1Title">Tanya dulu</h3>
+          <p data-i18n="jangkauan.alur1Sub">Ceritakan jenis usaha dan kotamu lewat WhatsApp. Konsultasi gratis, dijawab founder langsung.</p>
+        </li>
+        <li>
+          <span class="step-num" aria-hidden="true">2</span>
+          <h3 data-i18n="jangkauan.alur2Title">Pilih yang pas</h3>
+          <p data-i18n="jangkauan.alur2Sub">Aplikasi saja, paket mesin siap pakai, atau gabungan. Harga mengikuti katalog resmi, dibahas terbuka.</p>
+        </li>
+        <li>
+          <span class="step-num" aria-hidden="true">3</span>
+          <h3 data-i18n="jangkauan.alur3Title">Pasang &amp; training</h3>
+          <p data-i18n="jangkauan.alur3Sub">Kandang: tim datang ke lokasi. Ekspansi: paket dikirim dan dipasang terpandu sampai timmu mandiri.</p>
+        </li>
+      </ol>
+    </div>
+  </section>
+
+  {/* ============ LINTAS APP ============ */}
+  {katalogProduk.length > 0 && (
+    <section class="block dense" aria-labelledby="app-title">
+      <div class="container">
+        <div class="home-head">
+          <div>
+            <h2 id="app-title" data-i18n="jangkauan.appTitle">Aplikasi yang siap jalan di kotamu.</h2>
+            <p data-i18n="jangkauan.appSub">Harga mengikuti katalog resmi yang sama di semua kota — tidak ada harga khusus yang disembunyikan.</p>
+          </div>
+          <a class="dense-more" href="/hardware"><span data-i18n="nav.semuaMesinKasir">Semua Mesin Kasir</span> →</a>
+        </div>
+        <div class="grid grid-3">
+          {katalogProduk.map((produk) => (
+            <article class="card dense-card">
+              <span class="type">{labelHarga(produk) ?? produk.name}</span>
+              <h3>{produk.name}</h3>
+              <p>{produk.tagline}</p>
+              <p class="kota-card-links">
+                <a class="kota-link" href={pathProduk(produk)}>
+                  <span data-i18n="kota.lihatDetail">Lihat detail</span> →
+                </a>
+                {produk.url && (
+                  <a class="kota-link" href={produk.url} target="_blank" rel="noopener">
+                    <span data-i18n="kota.bukaApp">Buka aplikasi</span> ↗
+                  </a>
+                )}
+              </p>
+            </article>
+          ))}
+        </div>
+        <div class="cities jangkauan-apps">
+          <a class="city ekspansi" href="https://mitra.kasirsolo.com/" target="_blank" rel="noopener">Jadi Mitra ↗</a>
+          <a class="city ekspansi" href="https://mitra.kasirsolo.com/akun" target="_blank" rel="noopener">Akun Kasol ↗</a>
+          <a class="city ekspansi" href="/portfolio">Portfolio</a>
+        </div>
+      </div>
+    </section>
+  )}
+
+  {/* ============ CTA ============ */}
+  <section class="block dense">
+    <div class="container">
+      <div class="cta-banner">
+        <div>
+          <h2 data-i18n="jangkauan.ctaTitle">Sebut kotamu, kami siapkan jalurnya.</h2>
+          <p data-i18n="jangkauan.ctaSub">Konsultasi gratis langsung dengan founder — on-site, kirim, atau remote, dibahas apa adanya.</p>
+        </div>
+        <div class="cta-banner-actions">
+          <a href={waKonsultasi} target="_blank" rel="noopener" class="btn btn-primary cta-banner-btn">
+            <span data-i18n="jangkauan.ctaBtn">Chat Founder</span><span class="shine"></span>
+          </a>
+          <a href="/hardware" class="btn btn-outline cta-banner-btn cta-banner-btn-alt" data-i18n="jangkauan.ctaKatalog">
+            Lihat Katalog
+          </a>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <script>
+    // Saring kartu kota per mode layanan (kontrol custom, tanpa select native).
+    const tombol = document.querySelectorAll<HTMLButtonElement>('.kota-filter-btn');
+    const kartu = document.querySelectorAll<HTMLElement>('[data-kota-card]');
+    tombol.forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const filter = btn.dataset.filter;
+        tombol.forEach((b) => {
+          const aktif = b === btn;
+          b.classList.toggle('active', aktif);
+          b.setAttribute('aria-pressed', String(aktif));
+        });
+        kartu.forEach((k) => {
+          k.hidden = filter !== 'semua' && k.dataset.type !== filter;
+        });
+      });
+    });
+  </script>
+</Base>

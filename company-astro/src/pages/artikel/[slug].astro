@@ -6,9 +6,16 @@
  * ada di database (kosong = tidak ada halaman detail karangan).
  * Logic terkait/sebelah/daftar-isi/tanggal/progres: logic/artikel.ts.
  * Kartu terkait: components/KartuArtikel.astro.
- * Padat high-density: gambar utama jadi hero full-width (judul +
- * meta di atas gradasi gelap; tanpa foto: hero gradasi oranye),
- * isi prose rapat dua kolom di desktop, pemisah garis+titik oranye
+ * Format template = artikel SOP Kasir Anti Maling: hero cover
+ * foto + overlay gelap, breadcrumb, badge kategori, judul besar,
+ * ringkasan, penulis·tanggal·menit baca. Badan artikel merender
+ * blok v1 ala Notion (skema di data/artikel.ts): paragraph,
+ * heading 2/3, bullet, numbered, checklist, quote, callout,
+ * image, divider, product, portfolio; format lama dikonversi
+ * loader ke blok yang sama. Tanpa blok product/portfolio,
+ * kartu produk+portofolio relevan disisipkan otomatis di tengah
+ * (logic/artikel-sisipan.ts, acak berbobot seed slug+tanggal).
+ * Isi prose rapat, pemisah garis+titik oranye
  * antar bagian (subjudul) biar artikel panjang enak dipindai;
  * artikel panjang (>= AMBANG_KATA_ARTIKEL_PANJANG kata) dipotong
  * paginasi, dua subjudul per halaman,
@@ -25,7 +32,9 @@ import Base from '../../layouts/Base.astro';
 import KartuArtikel from '../../components/KartuArtikel.astro';
 import FooterArtikel from '../../components/FooterArtikel.astro';
 import KartuBlueprintSidebar from '../../components/KartuBlueprintSidebar.astro';
-import { site, artikel, artikelEditorial, logoVarian, blueprintTayang } from '../../data/portfolio';
+import KartuSisipanArtikel from '../../components/KartuSisipanArtikel.astro';
+import TeksInline from '../../components/TeksInline.astro';
+import { site, artikel, artikelEditorial, logoVarian, blueprintTayang, katalogProduk, projects } from '../../data/portfolio';
 import { blueprintAcak } from '../../data/blueprint';
 import {
   AMBANG_KATA_ARTIKEL_PANJANG,
@@ -38,8 +47,13 @@ import {
   htmlIsiArtikel,
   pathArtikel,
   potongMeta,
-  segmenTautan,
 } from '../../logic/artikel';
+import {
+  portofolioSisipanOtomatis,
+  posisiSisipanOtomatis,
+  produkSisipanOtomatis,
+  selesaikanBlokSisipan,
+} from '../../logic/artikel-sisipan';
 import type { Artikel } from '../../data/artikel';
 
 export function getStaticPaths() {
@@ -119,6 +133,18 @@ const waTanyaEn = en
 // Sidebar kanan: satu blueprint Ide Bisnis acak dari Supabase
 // (render build; diacak ulang live saat halaman dibuka).
 const blueprintSidebar = blueprintAcak(blueprintTayang);
+// Sisipan otomatis tengah artikel: hanya bila artikel tidak punya
+// blok product/portfolio eksplisit dan cukup panjang (>= 4 blok).
+// Acak berbobot kandidat relevan, seed slug + tanggal (rotasi
+// harian) — lihat logic/artikel-sisipan.ts.
+const adaBlokSisipan = a.blok.some(
+  (b) => b.type === 'product' || b.type === 'portfolio',
+);
+const posisiSisipan = adaBlokSisipan ? -1 : posisiSisipanOtomatis(a.blok);
+const sisipanProduk =
+  posisiSisipan >= 0 ? produkSisipanOtomatis(a, katalogProduk) : null;
+const sisipanPortofolio =
+  posisiSisipan >= 0 ? portofolioSisipanOtomatis(a, projects) : null;
 let paragrafPertama = true;
 ---
 <Base
@@ -167,9 +193,9 @@ let paragrafPertama = true;
           </button>
         </div>
         {daftarIsi.map((d, i) => (
-          <a href={`#${d.id}`} data-art-toc={d.id}>
+          <a href={`#${d.id}`} data-art-toc={d.id} class={d.level === 3 ? 'ad-toc-sub' : undefined}>
             <span class="ad-toc-no" aria-hidden="true">{String(i + 1).padStart(2, '0')}</span>
-            <span data-art-en={en?.blok[d.indeksBlok]?.heading}>{d.heading}</span>
+            <span data-art-en={en?.blok[d.indeksBlok]?.text || undefined}>{d.heading}</span>
           </a>
         ))}
       </nav>
@@ -223,38 +249,102 @@ let paragrafPertama = true;
                 data-art-bagian={bi}
                 data-art-bagian-id={bg.id ?? undefined}
                 data-art-bagian-judul={bg.heading ?? undefined}
-                data-art-bagian-judul-en={bg.indeksBlok.map((i) => en?.blok[i]?.heading).find(Boolean)}
+                data-art-bagian-judul-en={bg.indeksBlok.map((i) => en?.blok[i]?.type === 'heading' ? en.blok[i].text : undefined).find(Boolean)}
               >
                 {bg.indeksBlok.map((i) => {
                   const b = a.blok[i];
                   const bEn = en?.blok[i];
+                  const teksEn = bEn?.text ? htmlIsiArtikel(bEn.text) : undefined;
+                  const sisipanBlok =
+                    b.type === 'product' || b.type === 'portfolio'
+                      ? selesaikanBlokSisipan(b, a, katalogProduk, projects)
+                      : null;
+                  const kelasP =
+                    b.type === 'paragraph' && paragrafPertama && /^[A-Za-z]/.test(b.text)
+                      ? 'ad-p-pertama'
+                      : undefined;
+                  if (b.type === 'paragraph') paragrafPertama = false;
                   return (
                     <>
-                {b.heading && i > 0 && (!paginasiBagian || bi % SUBJUDUL_PER_HALAMAN_ARTIKEL === 1) && (
+                {b.type === 'heading' && b.level === 2 && i > 0 && (!paginasiBagian || bi % SUBJUDUL_PER_HALAMAN_ARTIKEL === 1) && (
                   <div class="ad-pemisah" aria-hidden="true"><span></span></div>
                 )}
-                {b.heading && <h2 id={idBlok.get(i)} data-art-en={bEn?.heading || undefined}>{b.heading}</h2>}
-                {b.paragraf.map((p, pi) => {
-                  const kelas = paragrafPertama && !b.heading && /^[A-Za-z]/.test(p) ? 'ad-p-pertama' : undefined;
-                  paragrafPertama = false;
-                  return (
-                    <p class={kelas} data-art-en={bEn?.paragraf[pi] ? htmlIsiArtikel(bEn.paragraf[pi]) : undefined}>
-                      {segmenTautan(p).map((seg) =>
-                        seg.href ? <a href={seg.href}>{seg.teks}</a> : seg.teks,
-                      )}
-                    </p>
-                  );
-                })}
-                {b.daftar.length > 0 && (
-                  <ul>
-                    {b.daftar.map((item, li) => (
-                      <li data-art-en={bEn?.daftar[li] ? htmlIsiArtikel(bEn.daftar[li]) : undefined}>
-                        {segmenTautan(item).map((seg) =>
-                          seg.href ? <a href={seg.href}>{seg.teks}</a> : seg.teks,
-                        )}
-                      </li>
-                    ))}
-                  </ul>
+                {b.type === 'heading' && b.level === 2 && (
+                  <h2 id={idBlok.get(i)} data-art-en={teksEn}><TeksInline teks={b.text} /></h2>
+                )}
+                {b.type === 'heading' && b.level === 3 && (
+                  <h3 id={idBlok.get(i)} data-art-en={teksEn}><TeksInline teks={b.text} /></h3>
+                )}
+                {b.type === 'paragraph' && (
+                  <p class={kelasP} data-art-en={teksEn}><TeksInline teks={b.text} /></p>
+                )}
+                {(b.type === 'bullet' || b.type === 'numbered' || b.type === 'checklist') && b.items.length > 0 && (
+                  b.type === 'numbered' ? (
+                    <ol class="ad-nomor">
+                      {b.items.map((item, li) => (
+                        <li data-art-en={bEn?.items[li]?.text ? htmlIsiArtikel(bEn.items[li].text) : undefined}>
+                          <TeksInline teks={item.text} />
+                        </li>
+                      ))}
+                    </ol>
+                  ) : b.type === 'checklist' ? (
+                    <ul class="ad-checklist">
+                      {b.items.map((item, li) => (
+                        <li class={item.checked ? 'selesai' : undefined}>
+                          <span class="ad-check" aria-hidden="true">
+                            {item.checked && (
+                              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12.5 9.5 18 20 6.5"/></svg>
+                            )}
+                          </span>
+                          <span data-art-en={bEn?.items[li]?.text ? htmlIsiArtikel(bEn.items[li].text) : undefined}>
+                            <TeksInline teks={item.text} />
+                          </span>
+                        </li>
+                      ))}
+                    </ul>
+                  ) : (
+                    <ul>
+                      {b.items.map((item, li) => (
+                        <li data-art-en={bEn?.items[li]?.text ? htmlIsiArtikel(bEn.items[li].text) : undefined}>
+                          <TeksInline teks={item.text} />
+                        </li>
+                      ))}
+                    </ul>
+                  )
+                )}
+                {b.type === 'quote' && (
+                  <blockquote class="ad-quote" data-art-en={teksEn}><TeksInline teks={b.text} /></blockquote>
+                )}
+                {b.type === 'callout' && (
+                  <div class="ad-callout">
+                    <span class="ad-callout-ikon" aria-hidden="true">
+                      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18h6"/><path d="M10 22h4"/><path d="M12 2a7 7 0 0 0-4 12.7c.6.5 1 1.4 1 2.3h6c0-.9.4-1.8 1-2.3A7 7 0 0 0 12 2z"/></svg>
+                    </span>
+                    <p data-art-en={teksEn}><TeksInline teks={b.text} /></p>
+                  </div>
+                )}
+                {b.type === 'image' && b.src && (
+                  <figure class="ad-gambar">
+                    <img src={b.src} alt={b.alt || b.caption} data-art-en-alt={bEn?.alt || undefined} width="1200" height="675" loading="lazy" decoding="async" />
+                    {b.caption && (
+                      <figcaption data-art-en={bEn?.caption ? htmlIsiArtikel(bEn.caption) : undefined}>
+                        <TeksInline teks={b.caption} />
+                      </figcaption>
+                    )}
+                  </figure>
+                )}
+                {b.type === 'divider' && <hr class="ad-divider" />}
+                {sisipanBlok?.jenis === 'product' && (
+                  <KartuSisipanArtikel jenis="product" terkait={sisipanBlok.terpilih.terkait} produk={sisipanBlok.terpilih.item} />
+                )}
+                {sisipanBlok?.jenis === 'portfolio' && (
+                  <KartuSisipanArtikel jenis="portfolio" terkait={sisipanBlok.terpilih.terkait} proyek={sisipanBlok.terpilih.item} />
+                )}
+                {i === posisiSisipan && sisipanProduk && (
+                  <KartuSisipanArtikel jenis="product" terkait={sisipanProduk.terkait} produk={sisipanProduk.item} />
+                )}
+                {i === posisiSisipan && sisipanPortofolio && (
+                  <KartuSisipanArtikel jenis="portfolio" terkait={sisipanPortofolio.terkait} proyek={sisipanPortofolio.item} />
                 )}
                     </>
                   );
@@ -277,7 +367,7 @@ let paragrafPertama = true;
                       class="ad-bagian-btn"
                       data-art-bagian-ke={h}
                       aria-label={`Halaman ${h + 1}: ${isiHalaman.map((bg) => bg.heading).filter(Boolean).join(' · ')}`}
-                      data-art-en-aria={en ? `Page ${h + 1}: ${isiHalaman.map((bg) => bg.indeksBlok.map((i) => en.blok[i]?.heading).find(Boolean)).filter(Boolean).join(' · ')}` : undefined}
+                      data-art-en-aria={en ? `Page ${h + 1}: ${isiHalaman.map((bg) => bg.indeksBlok.map((i) => en.blok[i]?.type === 'heading' ? en.blok[i].text : undefined).find(Boolean)).filter(Boolean).join(' · ')}` : undefined}
                     >
                       {h + 1}
                     </button>
@@ -464,6 +554,12 @@ let paragrafPertama = true;
     scroll-margin-top: calc(var(--header-h) + 18px);
   }
   .ad-isi h2:first-child { margin-top: 0; }
+  .ad-isi h3 {
+    margin: 22px 0 8px; font-size: clamp(17.5px, 2.1vw, 20px);
+    line-height: 1.3; color: var(--heading);
+    scroll-margin-top: calc(var(--header-h) + 18px);
+  }
+  .ad-toc-panel a.ad-toc-sub { padding-left: 34px; font-size: 13px; }
   /* Bagian artikel: satu subjudul per kelompok. Artikel panjang
      menampilkan dua subjudul per halaman (yang lain hidden dari JS);
      tanpa JS semua bagian tampil utuh. */
@@ -567,16 +663,101 @@ let paragrafPertama = true;
     content: ''; position: absolute; left: 2px; top: 9px;
     width: 7px; height: 7px; border-radius: 999px; background: var(--orange);
   }
-  .ad-isi p a, .ad-isi li a {
+  .ad-isi p a, .ad-isi li a, .ad-quote a, .ad-callout a, .ad-gambar figcaption a {
     color: var(--orange); font-weight: 700;
     text-decoration: underline; text-decoration-thickness: 1.5px;
     text-underline-offset: 3px;
   }
-  .ad-isi p a:hover, .ad-isi li a:hover { color: #9a3412; }
+  .ad-isi p a:hover, .ad-isi li a:hover, .ad-quote a:hover, .ad-callout a:hover { color: #9a3412; }
   html[data-theme="dark"] .ad-isi p a,
-  html[data-theme="dark"] .ad-isi li a { color: #fdba74; }
+  html[data-theme="dark"] .ad-isi li a,
+  html[data-theme="dark"] .ad-quote a,
+  html[data-theme="dark"] .ad-callout a,
+  html[data-theme="dark"] .ad-gambar figcaption a { color: #fdba74; }
   html[data-theme="dark"] .ad-isi p a:hover,
-  html[data-theme="dark"] .ad-isi li a:hover { color: #fed7aa; }
+  html[data-theme="dark"] .ad-isi li a:hover,
+  html[data-theme="dark"] .ad-quote a:hover,
+  html[data-theme="dark"] .ad-callout a:hover { color: #fed7aa; }
+
+  /* Blok v1 ala Notion: numbered, checklist custom, quote,
+     callout aksen oranye, gambar+caption, divider. */
+  .ad-isi ol.ad-nomor {
+    margin: 0 0 16px; padding: 0; list-style: none;
+    display: flex; flex-direction: column; gap: 8px; counter-reset: ad-nomor;
+  }
+  .ad-isi ol.ad-nomor li { padding-left: 34px; counter-increment: ad-nomor; }
+  .ad-isi ol.ad-nomor li::before {
+    content: counter(ad-nomor); left: 0; top: 1px;
+    width: 23px; height: 23px; border-radius: 999px;
+    background: var(--dim); color: var(--orange);
+    font-size: 12px; font-weight: 800; line-height: 23px; text-align: center;
+  }
+  html[data-theme="dark"] .ad-isi ol.ad-nomor li::before {
+    background: #2a1a0c; color: #fdba74;
+  }
+  .ad-isi ul.ad-checklist li {
+    padding-left: 34px; display: flex; gap: 0;
+  }
+  .ad-isi ul.ad-checklist li::before { content: none; }
+  .ad-check {
+    position: absolute; left: 0; top: 2px;
+    width: 21px; height: 21px; border-radius: 7px;
+    border: 2px solid var(--line); background: var(--card);
+    display: grid; place-items: center; color: #fff;
+  }
+  .ad-check svg { width: 13px; height: 13px; }
+  .ad-isi ul.ad-checklist li.selesai .ad-check {
+    background: linear-gradient(135deg, #ea580c, #c2410c); border-color: transparent;
+  }
+  html[data-theme="dark"] .ad-isi ul.ad-checklist li.selesai .ad-check {
+    background: linear-gradient(135deg, #f97316, #d94a02);
+  }
+  .ad-isi ul.ad-checklist li.selesai > span:last-child {
+    color: var(--text-2); text-decoration: line-through;
+    text-decoration-thickness: 1.5px; text-decoration-color: var(--orange);
+  }
+  .ad-quote {
+    margin: 20px 0; padding: 6px 0 6px 20px;
+    border-left: 4px solid var(--orange);
+    color: var(--heading); font-size: 17px; font-weight: 600;
+    line-height: 1.55; font-style: italic;
+  }
+  .ad-callout {
+    display: flex; gap: 13px; align-items: flex-start;
+    margin: 20px 0; padding: 16px 18px;
+    background: linear-gradient(150deg, var(--dim), var(--card));
+    border: 1px solid var(--line); border-left: 4px solid var(--orange);
+    border-radius: 16px;
+    box-shadow: 0 10px 26px rgba(154, 52, 18, .1);
+  }
+  html[data-theme="dark"] .ad-callout {
+    background: linear-gradient(150deg, #2a1a0c, var(--card));
+    box-shadow: 0 10px 26px rgba(0, 0, 0, .35);
+  }
+  .ad-callout-ikon {
+    flex: 0 0 auto; width: 38px; height: 38px; border-radius: 12px;
+    display: grid; place-items: center;
+    background: linear-gradient(135deg, #ea580c, #c2410c); color: #fff;
+  }
+  html[data-theme="dark"] .ad-callout-ikon {
+    background: linear-gradient(135deg, #f97316, #d94a02);
+  }
+  .ad-callout-ikon svg { width: 20px; height: 20px; }
+  .ad-callout p { margin: 0 !important; font-size: 15px !important; }
+  .ad-gambar { margin: 22px 0; }
+  .ad-gambar img {
+    width: 100%; height: auto; display: block; border-radius: 18px;
+    box-shadow: 0 14px 36px rgba(154, 52, 18, .16);
+  }
+  html[data-theme="dark"] .ad-gambar img { box-shadow: 0 14px 36px rgba(0, 0, 0, .45); }
+  .ad-gambar figcaption {
+    margin-top: 10px; color: var(--text-2);
+    font-size: 13px; line-height: 1.55; text-align: center;
+  }
+  .ad-divider {
+    border: none; height: 1px; margin: 30px 0;
+    background: linear-gradient(90deg, transparent, var(--line), transparent);
+  }
   .ad-kosong {
     background: var(--card); border-radius: 16px; padding: 20px 22px;
     color: var(--text-2) !important; font-size: 14.5px !important;

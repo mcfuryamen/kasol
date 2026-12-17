@@ -1,0 +1,22 @@
+---
+/**
+ * TeksInline — render inline formatting aman teks blok artikel
+ * (**tebal**, *miring*, [tautan](url)) jadi <strong>/<em>/<a>.
+ * Parsing + aturan keamanan: logic/artikel.ts segmenInline;
+ * HTML mentah dari data tampil sebagai teks biasa.
+ */
+import { segmenInline } from '../logic/artikel';
+
+interface Props { teks: string }
+const { teks } = Astro.props;
+---
+{segmenInline(teks).map((seg) => {
+  const isi = seg.tebal && seg.miring
+    ? <strong><em>{seg.teks}</em></strong>
+    : seg.tebal
+      ? <strong>{seg.teks}</strong>
+      : seg.miring
+        ? <em>{seg.teks}</em>
+        : seg.teks;
+  return seg.href ? <a href={seg.href}>{isi}</a> : isi;
+})}

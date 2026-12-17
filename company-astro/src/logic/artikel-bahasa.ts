@@ -4,6 +4,7 @@
  *   data-art-en        innerHTML Inggris elemen itu
  *   data-art-en-aria   aria-label Inggris
  *   data-art-en-href   href Inggris (tautan bagikan/WhatsApp/tag)
+ *   data-art-en-alt    alt gambar Inggris (blok image)
  *   data-art-judul-en  judul Inggris di <article>: judul dokumen
  *                      ikut ditukar saat bahasa Inggris aktif
  *   data-art-judul-bagikan-en  judul Inggris buat bagikan bawaan
@@ -16,19 +17,25 @@
 export function pasangBahasaArtikel(): void {
   const elemen = [
     ...document.querySelectorAll<HTMLElement>(
-      '[data-art-en], [data-art-en-aria], [data-art-en-href]',
+      '[data-art-en], [data-art-en-aria], [data-art-en-href], [data-art-en-alt]',
     ),
   ];
   const artikel = document.querySelector<HTMLElement>('[data-art-judul-en]');
   if (!elemen.length && !artikel) return;
 
-  type Asli = { html: string; aria: string | null; href: string | null };
+  type Asli = {
+    html: string;
+    aria: string | null;
+    href: string | null;
+    alt: string | null;
+  };
   const asli = new WeakMap<HTMLElement, Asli>();
   for (const el of elemen) {
     asli.set(el, {
       html: el.innerHTML,
       aria: el.getAttribute('aria-label'),
       href: el.getAttribute('href'),
+      alt: el.getAttribute('alt'),
     });
   }
   const judulAsli = document.title;
@@ -50,6 +57,10 @@ export function pasangBahasaArtikel(): void {
       if (el.dataset.artEnHref !== undefined) {
         const href = en ? el.dataset.artEnHref : awal.href;
         if (href) el.setAttribute('href', href);
+      }
+      if (el.dataset.artEnAlt !== undefined) {
+        const alt = en ? el.dataset.artEnAlt : awal.alt;
+        if (alt !== null) el.setAttribute('alt', alt);
       }
     }
     if (artikel?.dataset.artJudulEn) {

@@ -1,6 +1,14 @@
-# Control Center — Design System
+# Kasol Control — Design System
 
-Panduan desain visual Control Center (kaki5 orange theme + dark sidebar + card-based UI).
+> **Catatan keadaan (2026-12-17):** isi dokumen ini adalah spesifikasi era
+> frontend legacy (`style.css`, tema oranye kaki5). Frontend sekarang
+> React di `design-src/` dengan styling CSS custom di
+> `design-src/theme.css`, satu font Plus Jakarta Sans, dan enam tema
+> (`neon-cyan` default, `neon-oranye`, `neon-ungu`, `neon-hijau`, `dark`,
+> `light`). Bila token/kelas di dokumen ini bertentangan dengan
+> `design-src/theme.css` atau aturan UI di `../AGENTS.md`, kedua file
+> terakhir yang berlaku. Dokumen ini dipertahankan sebagai rujukan
+> historis sampai tokennya ditulis ulang dari `theme.css`.
 
 ---
 

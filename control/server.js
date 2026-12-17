@@ -6,6 +6,8 @@ import { createHmac, randomUUID } from 'node:crypto';
 import { makeSocialFbCore } from './api/_social-fb-core.js';
 import { makeSocialOauthCore, oauthCallbackHtml } from './api/_social-oauth-core.js';
 import { makeAiVariasiCore } from './api/_ai-variasi-core.js';
+import { makeAiArtikelCore } from './api/_ai-artikel-core.js';
+import { mesinKeyOk } from './api/ai-artikel.js';
 import { askAssistant, loadAssistantConfig, ASSISTANT_CONFIGS } from './api/_ai-core.js';
 import { maskBankInfo, mergeBankInfo, mergeQrisInfo, validateQrisUpload } from './api/_payment-settings.js';
 import { handleAiAsisten } from './api/ai-asisten.js';
@@ -832,6 +834,32 @@ const server = http.createServer(async (req, res) => {
       let body;
       try { body = await readBody(req); } catch { return json(res, 400, { error: 'bad_json' }); }
       const core = makeAiVariasiCore({
+        supabaseUrl: process.env.SUPABASE_URL,
+        serviceKey: process.env.SUPABASE_SERVICE_ROLE_KEY,
+      });
+      const out = await core.handle(body || {});
+      return json(res, out.status, out.json);
+    }
+
+    // POST /api/ai-artikel — mesin otak AI artikel (dev local; SATU
+    // SUMBER logika dgn api/ai-artikel.js via _ai-artikel-core.js).
+    // Gate sesi admin atau x-mesin-key (env MESIN_ARTIKEL_KEY).
+    if (req.method === 'POST' && urlPath === '/api/ai-artikel') {
+      if (!mesinKeyOk(req)) {
+        const gate = checkAdminGate(req);
+        if (!gate.ok) {
+          if (gate.error === 'token_expired' || gate.error === 'token_unauthorized') {
+            return json(res, 401, { error: gate.error, refresh: true });
+          }
+          return json(res, gate.code, { error: gate.error });
+        }
+      }
+      let body;
+      try { body = await readBody(req); } catch { return json(res, 400, { error: 'bad_json' }); }
+      if (mesinKeyOk(req) && body?.action === 'save-config' && !checkAdminGate(req).ok) {
+        return json(res, 403, { error: 'admin_only' });
+      }
+      const core = makeAiArtikelCore({
         supabaseUrl: process.env.SUPABASE_URL,
         serviceKey: process.env.SUPABASE_SERVICE_ROLE_KEY,
       });

@@ -2734,6 +2734,30 @@ async function ideBisnisAnalyticsSummary(args: {
   };
 }
 
+/* Mesin otak AI artikel: config/status/generate/run lewat endpoint
+   server /api/ai-artikel (Otak AI Global, key tidak ke browser). */
+async function mesinArtikel(body: Row): Promise<Row> {
+  await refreshToken();
+  const call = () => fetch("/api/ai-artikel", {
+    method: "POST",
+    credentials: "same-origin",
+    headers: { "Content-Type": "application/json", "x-session-key": token },
+    body: JSON.stringify(body),
+  });
+  let r = await call();
+  if (r.status === 401) {
+    await refreshToken(true);
+    r = await call();
+    if (r.status === 401) throw new AuthRequiredError();
+  }
+  const data = (await r.json().catch(() => null)) as Row | null;
+  if (!data) throw new Error(`Mesin Artikel belum bisa dihubungi (HTTP ${r.status}).`);
+  if (!r.ok && data.ok !== true && !data.config) {
+    throw new Error(String(data.message || data.error || `Mesin Artikel gagal (HTTP ${r.status}).`));
+  }
+  return data;
+}
+
 export const api = {
   controlBootstrap: (_args: Record<string, never>) => controlBootstrap(),
   testAiProvider,
@@ -2782,6 +2806,7 @@ export const api = {
   saveBlueprintEstimate,
   saveBlueprintFeatured,
   saveLegalDocuments,
+  mesinArtikel,
   adminLogout,
 };
 

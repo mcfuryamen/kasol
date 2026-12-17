@@ -1,5 +1,5 @@
 import type { APIRoute } from 'astro';
-import { projects, cities, katalogProduk, artikel } from '../data/portfolio';
+import { projects, cities, cityInfo, katalogProduk, artikel } from '../data/portfolio';
 import { PATH_ARTIKEL, pathArtikel } from '../logic/artikel';
 import { pathProduk } from '../logic/inovasi';
 import { PATH_COMPANY_PROFILE } from '../logic/layanan-webapp';
@@ -13,11 +13,15 @@ export const GET: APIRoute = ({ site }) => {
     { path: '/rekrutmen', priority: '0.7', freq: 'monthly' },
     { path: '/hardware', priority: '0.9', freq: 'weekly' },
     { path: '/portfolio', priority: '0.9', freq: 'weekly' },
+    { path: '/jangkauan', priority: '0.9', freq: 'weekly' },
     { path: PATH_ARTIKEL, priority: '0.8', freq: 'weekly' },
     ...artikel.map((a) => ({ path: pathArtikel(a), priority: '0.7', freq: 'monthly' as const, lastmod: a.dateModified || a.date })),
     { path: PATH_COMPANY_PROFILE, priority: '0.9', freq: 'weekly' },
     { path: PATH_OPTIMASI_SEO, priority: '0.9', freq: 'weekly' },
-    ...cities.map((c) => ({ path: `/kota/${c.slug}`, priority: '0.8', freq: 'monthly' as const })),
+    // Kota indexable:false (ditahan di Control) tidak masuk sitemap.
+    ...cities
+      .filter((c) => cityInfo[c.slug]?.indexable !== false)
+      .map((c) => ({ path: `/kota/${c.slug}`, priority: '0.8', freq: 'monthly' as const })),
     ...projects.map((p) => ({ path: `/portfolio/${p.slug}`, priority: '0.7', freq: 'monthly' as const })),
     ...katalogProduk.map((p) => ({ path: pathProduk(p), priority: '0.9', freq: 'weekly' as const })),
   ];

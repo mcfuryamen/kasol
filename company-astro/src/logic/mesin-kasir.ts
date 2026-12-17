@@ -5,7 +5,9 @@
  * data hardware dari Supabase site_content (build + segarkan-
  * hardware.ts saat halaman dibuka). Teks hitungan hasil dimiliki
  * logic ini (dwibahasa mengikuti <html lang>), bukan kamus i18n,
- * karena angkanya berubah tiap filter.
+ * karena angkanya berubah tiap filter. Keadaan awal boleh dari
+ * alamat: /hardware?kategori=<key> (kartu kategori mega menu
+ * menaut ke sini), pola sama dengan ?kategori= halaman Artikel.
  */
 
 type Urutan = 'katalog' | 'murah' | 'mahal';
@@ -184,5 +186,18 @@ export function pasangMesinKasir() {
       .forEach(tutupModal);
   });
 
+  // Filter awal dari alamat (?kategori=...): hanya diterima bila
+  // cocok dengan chip yang ada, selain itu tetap ALL. Kategori
+  // valid langsung menggulir ke katalog, seperti panduan pilih.
+  const kategoriAwal = new URLSearchParams(location.search).get('kategori');
+  const dariUrlValid =
+    kategoriAwal !== null &&
+    chips.some((chip) => chip.dataset.hwFilter === kategoriAwal);
+  if (dariUrlValid) kategori = kategoriAwal;
   terapkan();
+  if (dariUrlValid) {
+    document
+      .getElementById('katalog')
+      ?.scrollIntoView({ behavior: 'smooth' });
+  }
 }

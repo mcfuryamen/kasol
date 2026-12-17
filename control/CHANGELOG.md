@@ -1,7 +1,24 @@
-# Changelog — Admin Marketing KASIRSOLO
+# Changelog — Kasol Control
 
 Semua perubahan dicatat per tanggal, versi terbaru di atas.
 
+## [Belum rilis] - 2026-12-17 (dokumentasi arsitektur React)
+
+- Dokumentasi utama diperbarui mengikuti kode aktual: frontend React 19 +
+  TypeScript di `design-src/` dengan TanStack React Query, dibundle Bun
+  ke `design/app.js`, styling CSS custom `design-src/theme.css`, backend
+  serverless `api/` + `server.js` lokal port 8082, login admin
+  server-side, dan 14 menu saat ini.
+- `README.md`, `docs/01-overview.md`, `docs/02-architecture.md`, dan
+  `docs/07-setup-deploy.md` ditulis ulang; `AGENTS.md` mendapat bagian
+  stack; `DESIGN.md`, `docs/05-design-system.md`, dan
+  `docs/08-supabase-integration.md` diberi catatan keadaan.
+- Ditegaskan: `js/`/`style.css` adalah legacy yang tidak dimuat
+  `index.html` (pengecualian `js/license-core.js` server-side), import
+  Tailwind dibuang saat build, push tidak memicu deploy
+  (`git.deploymentEnabled: false`, hook `manual-main` atas perintah
+  pemilik), dan preview lokal memakai data Supabase produksi.
+- Hanya dokumentasi; tidak ada perubahan kode, data, atau deploy.
 
 ## [1.15.0] - 2026-12-11 (kode promo Ide Bisnis)
 

@@ -89,14 +89,15 @@ export const artikelSebelah = (list: Artikel[], kini: Artikel) => {
   };
 };
 
-/** Daftar isi dari subjudul blok: id jangkar unik + teks heading. */
+/** Daftar isi dari blok heading (level 2+3): id jangkar unik,
+ *  teks heading, dan levelnya buat indentasi. */
 export const daftarIsiArtikel = (blok: BlokArtikel[]) => {
   const terpakai = new Set<string>();
-  const isi: { id: string; heading: string; indeksBlok: number }[] = [];
+  const isi: { id: string; heading: string; level: 2 | 3; indeksBlok: number }[] = [];
   blok.forEach((b, indeksBlok) => {
-    if (!b.heading) return;
+    if (b.type !== 'heading' || !b.text) return;
     const dasar =
-      b.heading
+      b.text
         .toLowerCase()
         .normalize('NFD')
         .replace(/[\u0300-\u036f]/g, '')
@@ -106,7 +107,7 @@ export const daftarIsiArtikel = (blok: BlokArtikel[]) => {
     let n = 2;
     while (terpakai.has(id)) id = `${dasar}-${n++}`;
     terpakai.add(id);
-    isi.push({ id, heading: b.heading, indeksBlok });
+    isi.push({ id, heading: b.text, level: b.level, indeksBlok });
   });
   return isi;
 };
@@ -122,10 +123,11 @@ export const AMBANG_KATA_ARTIKEL_PANJANG = 700;
 export const SUBJUDUL_PER_HALAMAN_ARTIKEL = 2;
 
 /**
- * Kelompokkan blok jadi bagian-bagian artikel: blok ber-subjudul
- * membuka bagian baru, blok tanpa subjudul menempel bagian
- * sebelumnya. Pembuka sebelum subjudul pertama menyatu dengan
- * bagian pertama, jadi halaman pertama tidak cuma berisi pembuka.
+ * Kelompokkan blok jadi bagian-bagian artikel: blok heading
+ * level 2 membuka bagian baru, blok lain (termasuk heading
+ * level 3) menempel bagian sebelumnya. Pembuka sebelum heading
+ * pertama menyatu dengan bagian pertama, jadi halaman pertama
+ * tidak cuma berisi pembuka.
  */
 export const bagianArtikel = (
   blok: BlokArtikel[],
@@ -135,11 +137,12 @@ export const bagianArtikel = (
   const bagian: { id: string | null; heading: string | null; indeksBlok: number[] }[] = [];
   blok.forEach((b, i) => {
     const kini = bagian[bagian.length - 1];
-    if (b.heading && kini?.heading) {
-      bagian.push({ id: idDariBlok.get(i) ?? null, heading: b.heading, indeksBlok: [i] });
-    } else if (b.heading && kini) {
+    const kepala = b.type === 'heading' && b.level === 2 && b.text ? b.text : null;
+    if (kepala && kini?.heading) {
+      bagian.push({ id: idDariBlok.get(i) ?? null, heading: kepala, indeksBlok: [i] });
+    } else if (kepala && kini) {
       kini.id = idDariBlok.get(i) ?? null;
-      kini.heading = b.heading;
+      kini.heading = kepala;
       kini.indeksBlok.push(i);
     } else if (kini) {
       kini.indeksBlok.push(i);
@@ -160,41 +163,81 @@ const BULAN_EN = [
 ];
 
 /**
- * Tautan internal di isi artikel: format markdown [teks](/artikel/slug)
- * (atau https://...) dipecah jadi segmen teks/tautan buat dirender
- * sebagai <a>. Selain jalur internal dan https, format lain dibiarkan
- * teks biasa — isi database tidak bisa menyuntikkan HTML.
+ * Inline formatting aman di teks blok (skema v1): **tebal**,
+ * *miring*, dan tautan [teks](url) — url hanya jalur internal,
+ * https://, mailto:, tel:. Dipecah jadi segmen buat dirender
+ * sebagai <strong>/<em>/<a>; format lain dan HTML mentah
+ * dibiarkan teks biasa — isi database tidak bisa menyuntikkan
+ * HTML. Penanda boleh bersarang sederhana, mis.
+ * **[teks](/artikel/slug)** atau [**teks**](/artikel/slug).
  */
-export const segmenTautan = (
+export interface SegmenInline {
+  teks: string;
+  href?: string;
+  tebal?: boolean;
+  miring?: boolean;
+}
+// Dibuat per panggilan: segmenInline rekursif, regex global
+// bersama akan saling menimpa lastIndex dan berputar tanpa akhir.
+const polaInline = () =>
+  /(\*\*[^*]+\*\*|\*[^*\n]+\*|\[[^\]]+\]\((?:\/[a-z0-9\-\/#?=&%]+|https:\/\/[^\s)]+|mailto:[^\s)]+|tel:[^\s)]+)\))/gi;
+const POLA_TAUTAN =
+  /^\[([^\]]+)\]\((\/[a-z0-9\-\/#?=&%]+|https:\/\/[^\s)]+|mailto:[^\s)]+|tel:[^\s)]+)\)$/i;
+export const segmenInline = (
   teks: string,
-): { teks: string; href?: string }[] => {
-  const hasil: { teks: string; href?: string }[] = [];
-  const pola = /\[([^\]]+)\]\((\/[a-z0-9\-\/#?=&%]+|https:\/\/[^\s)]+)\)/gi;
-  let sisa = teks;
+  warisan: { tebal?: boolean; miring?: boolean; href?: string } = {},
+): SegmenInline[] => {
+  const hasil: SegmenInline[] = [];
+  let terakhir = 0;
   let cocok: RegExpExecArray | null;
+  const pola = polaInline();
   while ((cocok = pola.exec(teks)) !== null) {
-    const sebelum = teks.slice(teks.length - sisa.length, cocok.index);
-    if (sebelum) hasil.push({ teks: sebelum });
-    hasil.push({ teks: cocok[1] ?? '', href: cocok[2] });
-    sisa = teks.slice(cocok.index + cocok[0].length);
+    if (cocok.index > terakhir) {
+      hasil.push({ teks: teks.slice(terakhir, cocok.index), ...warisan });
+    }
+    const token = cocok[0];
+    if (token.startsWith('**')) {
+      hasil.push(...segmenInline(token.slice(2, -2), { ...warisan, tebal: true }));
+    } else if (token.startsWith('*')) {
+      hasil.push(...segmenInline(token.slice(1, -1), { ...warisan, miring: true }));
+    } else {
+      const tautan = POLA_TAUTAN.exec(token);
+      if (tautan) {
+        hasil.push(
+          ...segmenInline(tautan[1] ?? '', { ...warisan, href: tautan[2] }),
+        );
+      } else {
+        hasil.push({ teks: token, ...warisan });
+      }
+    }
+    terakhir = cocok.index + token.length;
   }
-  if (sisa) hasil.push({ teks: sisa });
-  return hasil.length ? hasil : [{ teks }];
+  if (terakhir < teks.length) hasil.push({ teks: teks.slice(terakhir), ...warisan });
+  return hasil.length ? hasil : [{ teks, ...warisan }];
 };
 
+/** Kompatibilitas lama: segmen tautan saja. */
+export const segmenTautan = segmenInline;
+
 /**
- * Isi artikel jadi HTML aman (teks di-escape, tautan markdown jadi
- * <a>) buat atribut data-art-en: versi Inggris ditukar per elemen
- * oleh logic/artikel-bahasa.ts tanpa mengubah struktur halaman.
+ * Isi artikel jadi HTML aman (teks di-escape, inline jadi
+ * <strong>/<em>/<a>) buat atribut data-art-en: versi Inggris
+ * ditukar per elemen oleh logic/artikel-bahasa.ts tanpa mengubah
+ * struktur halaman.
  */
+const escapeHtml = (teks: string) =>
+  teks
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
 export const htmlIsiArtikel = (teks: string): string =>
-  segmenTautan(teks)
+  segmenInline(teks)
     .map((seg) => {
-      const aman = seg.teks
-        .replace(/&/g, '&amp;')
-        .replace(/</g, '&lt;')
-        .replace(/>/g, '&gt;');
-      return seg.href ? `<a href="${seg.href}">${aman}</a>` : aman;
+      let aman = escapeHtml(seg.teks);
+      if (seg.miring) aman = `<em>${aman}</em>`;
+      if (seg.tebal) aman = `<strong>${aman}</strong>`;
+      return seg.href ? `<a href="${escapeHtml(seg.href)}">${aman}</a>` : aman;
     })
     .join('');
 

@@ -1,0 +1,1405 @@
+/**
+ * Mesin otak AI artikel — satu jalur generate resmi untuk Mesin
+ * Artikel AI. Konfigurasi AI diambil dari Otak AI Global
+ * (settings.ai_providers) lewat chatOnce: provider aktif berurutan
+ * prioritas, model terpilih, multi API key rotasi/flag, gagal jatuh
+ * ke key/provider berikutnya. API key tidak pernah keluar server:
+ * tidak di respons, tidak di log, tidak di status.
+ *
+ * Config + status mesin: settings.mesin_artikel {
+ *   enabled, frequency: 'harian'|'mingguan', timeWib: 'HH:MM',
+ *   dayOfWeek: 0..6 (mingguan), categories: string[],
+ *   topics: string[], providerId, model, author,
+ *   lastRun: { at, status: 'ok'|'error'|'skipped', error?,
+ *              articleSlug?, articleTitle?, provider?, model?,
+ *              topic?, category?, source? },
+ *   runs: [lastRun, ...] (maks 10)
+ * }
+ *
+ * Aturan fallback (Amin, 17 Des 2026): endpoint ini jalur utama
+ * bila konfigurasi Otak AI Global terisi. Bila kosong/belum ada
+ * provider aktif, tim agent Muse lokal menjalankan flow yang sama
+ * (riset→editorial→QA→terbit/update) dan menulis langsung ke
+ * Supabase dengan akses penuh dari Amin; Control lokal adalah
+ * mirror live untuk panel/editor.
+ *
+ * Aksi (POST /api/ai-artikel):
+ *   { action:'status' }                 → config + status terakhir
+ *   { action:'save-config', config }    → simpan config (admin)
+ *   { action:'generate', topic?, category?, prompt? }
+ *                                       → draf artikel {title,excerpt,
+ *                                         category,tags,blocks,content}
+ *                                         TIDAK tayang, tidak disimpan
+ *   { action:'run', force?, source? }   → generate + langsung tayang
+ *                                         ke site_content.artikel;
+ *                                         tanpa force menghormati
+ *                                         enabled + jadwal; semua
+ *                                         provider gagal = tidak
+ *                                         tayang, error dicatat jujur
+ */
+
+import { chatOnce } from './_ai-core.js';
+
+export const MESIN_ARTIKEL_SETTING_KEY = 'mesin_artikel';
+
+const BLOCK_TYPES = new Set([
+  'paragraph', 'heading', 'bullet', 'numbered', 'checklist',
+  'quote', 'callout', 'image', 'divider', 'product', 'portfolio',
+]);
+
+const text = (v) => (v === null || v === undefined ? '' : String(v));
+const asRow = (v) => (v && typeof v === 'object' && !Array.isArray(v) ? v : {});
+const cleanList = (v, max = 30) => {
+  const raw = Array.isArray(v) ? v : text(v).split('\n');
+  return [...new Set(raw.map((x) => text(x).trim()).filter(Boolean))].slice(0, max);
+};
+
+export function normalizeMesinArtikelConfig(raw) {
+  const c = asRow(raw);
+  const time = /^\d{2}:\d{2}$/.test(text(c.timeWib)) ? text(c.timeWib) : '07:00';
+  const day = Number(c.dayOfWeek);
+  return {
+    enabled: c.enabled === true,
+    frequency: c.frequency === 'mingguan' ? 'mingguan' : 'harian',
+    timeWib: time,
+    dayOfWeek: Number.isInteger(day) && day >= 0 && day <= 6 ? day : 1,
+    categories: cleanList(c.categories),
+    topics: cleanList(c.topics, 60),
+    providerId: text(c.providerId).trim(),
+    model: text(c.model).trim(),
+    author: text(c.author).trim().slice(0, 120) || DEFAULT_ARTIKEL_AUTHOR,
+    lastRun: c.lastRun && typeof c.lastRun === 'object' ? c.lastRun : null,
+    runs: Array.isArray(c.runs) ? c.runs.slice(0, 10) : [],
+    keywords: normalizeKeywordQueue(c.keywords),
+    history: normalizeMesinHistory(c.history),
+    seoAudits: normalizeSeoAudits(c.seoAudits),
+    updateSchedule: normalizeUpdateSchedule(c.updateSchedule),
+    roleModels: normalizeRoleModels(c.roleModels),
+  };
+}
+
+
+export const KEYWORD_STATUSES = ['antre', 'riset', 'editorial', 'qa', 'revisi', 'terbit', 'gagal'];
+export const QA_ASPECTS = ['visual', 'tipografi', 'narasi', 'fakta', 'seo', 'teknis'];
+
+/**
+ * Antrean kata kunci Mesin Artikel (settings.mesin_artikel.keywords):
+ * [{ id, keyword, source:'manual'|'riset',
+ *    status:'antre'|'riset'|'editorial'|'qa'|'revisi'|'terbit'|'gagal',
+ *    role:'pilar'|'cluster'|null, parentSlug, parentTitle, brief,
+ *    articleSlug, articleTitle, error,
+ *    qaRounds:[{ round, at, lolos,
+ *      aspects:{ visual|tipografi|narasi|fakta|seo|teknis:
+ *                { lolos:boolean, catatan:string } },
+ *      catatan:string[] }],
+ *    createdAt, updatedAt }]
+ */
+
+/** Skor keyword transparan dari Agent Riset (estimasi AI, bukan data
+ *  volume pencarian): komponen 0-100 + total + alasan singkat. */
+export function normalizeKeywordScore(raw) {
+  const row = asRow(raw);
+  if (!Object.keys(row).length) return null;
+  const clamp = (v) => Math.max(0, Math.min(100, Math.round(Number(v) || 0)));
+  // Skema baru; field lama relevansi/niat/peluang dipetakan agar
+  // antrean lama tetap terbaca.
+  const volume = clamp(row.volume ?? row.niat);
+  const persaingan = clamp(row.persaingan ?? row.peluang);
+  const tren = clamp(row.tren);
+  const jembatanProduk = clamp(row.jembatanProduk ?? row.relevansi);
+  return {
+    total: clamp(row.total)
+      || Math.round((volume + persaingan + tren + jembatanProduk) / 4),
+    volume, persaingan, tren, jembatanProduk,
+    // Skor volume/tren adalah estimasi AI beralasan selama jalur
+    // data trending sungguhan belum tersedia — bukan angka volume.
+    estimasi: row.estimasi !== false,
+    alasan: text(row.alasan).trim().slice(0, 400),
+  };
+}
+
+export const ARTIKEL_TONES = ['santai', 'serius', 'tegas lapangan', 'bercerita', 'to-the-point'];
+
+/**
+ * Nada dipilih dari KONTEKS artikel, bukan diacak: editorial memilih
+ * + memberi alasan; heuristik ini hanya cadangan deterministik bila
+ * model tidak mengembalikan nada yang valid.
+ */
+export function suggestArtikelTone(keyword = '', role = '') {
+  const text_ = String(keyword).toLowerCase();
+  if (/maling|curang|kecurangan|selisih|hilang|bocor|karyawan.*(nakal|malas|keluar)|phk|pecat|utang|bangkrut|rugi/.test(text_)) {
+    return { tone: 'tegas lapangan', toneReason: 'Topik risiko uang/karyawan, perlu ketegasan lapangan.' };
+  }
+  if (/pajak|modal|hitung|biaya|margin|hpp|gaji|umr|izin|nib|legal|kontrak/.test(text_)) {
+    return { tone: 'serius', toneReason: 'Topik hitungan/modal/aturan, perlu keseriusan dan ketepatan.' };
+  }
+  if (/kisah|cerita|pengalaman|perjalanan|jatuh bangun|dulu/.test(text_)) {
+    return { tone: 'bercerita', toneReason: 'Topik kisah usaha, cocok diceritakan.' };
+  }
+  if (/pemula|baru mulai|pertama|dasar|untuk pemula|belajar/.test(text_)) {
+    return { tone: 'santai', toneReason: 'Pembaca pemula, nada santai lebih masuk.' };
+  }
+  if (role === 'cluster') {
+    return { tone: 'to-the-point', toneReason: 'Cluster spesifik, pembaca mencari jawaban langsung.' };
+  }
+  return { tone: 'santai', toneReason: 'Topik umum pemilik usaha, nada santai profesional.' };
+}
+
+/** Riwayat artikel terbit mesin untuk umpan balik riset + ringkasan
+ *  mingguan. kinerja.views null sampai data analitik benar-benar ada
+ *  — tidak dikarang. */
+export function normalizeMesinHistory(raw) {
+  return (Array.isArray(raw) ? raw : []).slice(0, 100).map((entry) => {
+    const row = asRow(entry);
+    if (!text(row.slug).trim()) return null;
+    const kinerja = asRow(row.kinerja);
+    return {
+      slug: text(row.slug).trim(),
+      title: text(row.title).trim(),
+      keyword: text(row.keyword).trim(),
+      role: row.role === 'cluster' ? 'cluster' : 'pilar',
+      parentSlug: text(row.parentSlug).trim(),
+      action: row.action === 'refresh' || row.action === 'update' ? row.action : 'baru',
+      tone: ARTIKEL_TONES.includes(row.tone) ? row.tone : '',
+      toneReason: text(row.toneReason).trim().slice(0, 300),
+      publishedAt: text(row.publishedAt),
+      qaTotal: Math.max(0, Math.min(100, Math.round(Number(row.qaTotal) || 0))),
+      seoBefore: Number.isFinite(Number(row.seoBefore)) && row.seoBefore !== null && row.seoBefore !== ''
+        ? Math.round(Number(row.seoBefore)) : null,
+      seoAfter: Number.isFinite(Number(row.seoAfter)) && row.seoAfter !== null && row.seoAfter !== ''
+        ? Math.round(Number(row.seoAfter)) : null,
+      changelog: text(row.changelog).trim().slice(0, 500),
+      kinerja: {
+        views: Number.isFinite(Number(kinerja.views)) && kinerja.views !== null && kinerja.views !== ''
+          ? Number(kinerja.views) : null,
+        updatedAt: text(kinerja.updatedAt),
+      },
+    };
+  }).filter(Boolean);
+}
+
+/** Ringkasan mingguan mesin (7 hari terakhir), tanpa posting apa pun. */
+export function mesinWeeklySummary(config, now = new Date()) {
+  const since = now.getTime() - 7 * 24 * 60 * 60 * 1000;
+  const history = (config.history || []).filter((h) => Date.parse(h.publishedAt) >= since);
+  const runs = (config.runs || []).filter((r) => Date.parse(r.at) >= since);
+  const queue = config.keywords || [];
+  return {
+    sejak: new Date(since).toISOString(),
+    terbit: history.length,
+    pilar: history.filter((h) => h.role === 'pilar').length,
+    cluster: history.filter((h) => h.role === 'cluster').length,
+    refresh: history.filter((h) => h.action === 'refresh').length,
+    update: history.filter((h) => h.action === 'update').length,
+    gagalRun: runs.filter((r) => r.status === 'error').length,
+    rataQa: history.length
+      ? Math.round(history.reduce((sum, h) => sum + h.qaTotal, 0) / history.length)
+      : null,
+    antre: queue.filter((kw) => kw.status === 'antre').length,
+    artikel: history.map((h) => ({
+      slug: h.slug, title: h.title, role: h.role, qaTotal: h.qaTotal,
+      views: h.kinerja.views,
+    })),
+  };
+}
+
+const STOPWORDS = new Set(['cara', 'yang', 'dan', 'untuk', 'dengan', 'tanpa', 'agar', 'supaya', 'di', 'ke', 'dari', 'ini', 'itu', 'pada', 'adalah', 'bisa', 'lebih', 'paling', 'saat', 'ketika']);
+const keywordTokens = (value) => new Set(slugify(value).split('-').filter((w) => w.length > 2 && !STOPWORDS.has(w)));
+
+/** Cek kanibalisasi: keyword dekat artikel terbit = refresh lama. */
+export function cannibalizationCheck(keyword, items) {
+  const tokens = keywordTokens(keyword);
+  if (!tokens.size) return null;
+  let best = null;
+  for (const item of items) {
+    const title = text(item.title ?? item.judul).trim();
+    const slug = text(item.slug).trim() || slugify(title);
+    if (!title || !slug) continue;
+    const other = keywordTokens(`${title} ${slug.replace(/-/g, ' ')} ${text(item.keyword)}`);
+    const overlap = [...tokens].filter((w) => other.has(w)).length;
+    const ratio = overlap / Math.max(1, Math.min(tokens.size, other.size));
+    if (ratio >= 0.7 && (!best || ratio > best.ratio)) best = { slug, title, ratio };
+  }
+  return best;
+}
+
+export function normalizeKeywordQueue(raw) {
+  return (Array.isArray(raw) ? raw : []).slice(0, 100).map((entry) => {
+    const row = asRow(entry);
+    const keyword = text(row.keyword).trim().slice(0, 200);
+    if (!keyword) return null;
+    return {
+      id: text(row.id).trim() || `kw-${Math.random().toString(36).slice(2, 10)}`,
+      keyword,
+      source: row.source === 'riset' ? 'riset' : 'manual',
+      status: KEYWORD_STATUSES.includes(row.status) ? row.status : 'antre',
+      role: row.role === 'pilar' || row.role === 'cluster' ? row.role : null,
+      parentSlug: text(row.parentSlug).trim(),
+      parentTitle: text(row.parentTitle).trim(),
+      brief: text(row.brief).trim().slice(0, 2000),
+      score: normalizeKeywordScore(row.score),
+      action: row.action === 'refresh' ? 'refresh' : 'baru',
+      tone: ARTIKEL_TONES.includes(row.tone) ? row.tone : '',
+      toneReason: text(row.toneReason).trim().slice(0, 300),
+      refreshSlug: text(row.refreshSlug).trim(),
+      articleSlug: text(row.articleSlug).trim(),
+      articleTitle: text(row.articleTitle).trim(),
+      error: text(row.error).trim().slice(0, 500),
+      qaRounds: (Array.isArray(row.qaRounds) ? row.qaRounds : []).slice(0, 3).map((round, i) => {
+        const r = asRow(round);
+        const aspects = {};
+        for (const aspect of QA_ASPECTS) {
+          const a = asRow(asRow(r.aspects)[aspect]);
+          const skor = Math.max(0, Math.min(100, Math.round(Number(a.skor) || 0)));
+          aspects[aspect] = {
+            skor,
+            lolos: aspect === 'fakta' ? skor >= 100 : skor >= 70,
+            catatan: text(a.catatan).trim().slice(0, 500),
+          };
+        }
+        const total = Math.round(QA_ASPECTS.reduce((sum, a) => sum + aspects[a].skor, 0) / QA_ASPECTS.length);
+        return {
+          round: Number(r.round) || i + 1,
+          at: text(r.at),
+          total,
+          lolos: total >= 85 && QA_ASPECTS.every((a) => aspects[a].lolos),
+          aspects,
+          catatan: cleanList(r.catatan, 10),
+        };
+      }),
+      createdAt: text(row.createdAt),
+      updatedAt: text(row.updatedAt),
+    };
+  }).filter(Boolean);
+}
+
+
+export const SEO_COMPONENTS = ['keyword', 'kedalaman', 'internalLink', 'meta', 'keterbacaan', 'kebaruan'];
+
+/** Penilaian SEO per slug: settings.mesin_artikel.seoAudits. */
+export function normalizeSeoAudits(raw) {
+  const out = {};
+  for (const [slug, entry] of Object.entries(asRow(raw)).slice(0, 200)) {
+    const row = asRow(entry);
+    const components = {};
+    for (const name of SEO_COMPONENTS) {
+      const c = asRow(asRow(row.components)[name]);
+      components[name] = {
+        skor: Math.max(0, Math.min(100, Math.round(Number(c.skor) || 0))),
+        catatan: text(c.catatan).trim().slice(0, 400),
+      };
+    }
+    out[slug] = {
+      slug,
+      title: text(row.title).trim(),
+      score: Math.round(SEO_COMPONENTS.reduce((sum, n) => sum + components[n].skor, 0) / SEO_COMPONENTS.length),
+      components,
+      findings: cleanList(row.findings, 12),
+      assessedAt: text(row.assessedAt),
+      provider: text(row.provider).trim(),
+      model: text(row.model).trim(),
+    };
+  }
+  return out;
+}
+
+/** Jadwal update artikel terpisah dari jadwal artikel baru. */
+export function normalizeUpdateSchedule(raw) {
+  const row = asRow(raw);
+  const day = Number(row.dayOfWeek);
+  return {
+    enabled: row.enabled === true,
+    frequency: row.frequency === 'harian' ? 'harian' : 'mingguan',
+    timeWib: /^\d{2}:\d{2}$/.test(text(row.timeWib)) ? text(row.timeWib) : '08:00',
+    dayOfWeek: Number.isInteger(day) && day >= 0 && day <= 6 ? day : 2,
+    lastRunAt: text(row.lastRunAt),
+  };
+}
+
+
+export const DEFAULT_ARTIKEL_AUTHOR = 'Editorial Mesin Kasir Solo';
+
+export const MESIN_ROLES = ['riset', 'editorial', 'qa', 'update'];
+
+/** Model per tupoksi: config.roleModels[role] = {providerId, model};
+ *  kosong = rekomendasi otomatis dari provider yang tersedia.
+ *  Terjemahan dual bahasa ikut editorial (satu keluaran sejajar). */
+export function normalizeRoleModels(raw) {
+  const out = {};
+  for (const role of MESIN_ROLES) {
+    const row = asRow(asRow(raw)[role]);
+    out[role] = {
+      providerId: text(row.providerId).trim(),
+      model: text(row.model).trim(),
+    };
+  }
+  return out;
+}
+
+/**
+ * Rekomendasi model per tupoksi dari daftar provider tersedia
+ * ({id, nama, aktif, models, punyaKey} — tanpa nilai key):
+ * riset cepat+analitis, editorial kualitas bahasa terbaik,
+ * QA penalaran ketat, update seimbang. Provider ber-key didahulukan.
+ */
+export function recommendRoleModel(role, providers) {
+  const candidates = [];
+  for (const provider of providers || []) {
+    if (provider.aktif === false) continue;
+    for (const model of provider.models || []) {
+      candidates.push({ providerId: provider.id, providerName: provider.nama, model, punyaKey: provider.punyaKey === true });
+    }
+  }
+  if (!candidates.length) return null;
+  const score = (c) => {
+    const m = c.model.toLowerCase();
+    let s = c.punyaKey ? 1000 : 0;
+    const lite = /lite|nano|mini|xs/.test(m);
+    const big = /ultra|large|pro|max|550b|1t/.test(m);
+    const reasoning = /reasoning|thinking|nemotron|kimi/.test(m);
+    if (role === 'riset') s += lite ? 60 : 30;
+    else if (role === 'editorial') s += big ? 80 : lite ? 20 : 50;
+    else if (role === 'qa') s += reasoning ? 80 : big ? 60 : lite ? 25 : 45;
+    else s += big ? 55 : lite ? 40 : 50; // update seimbang
+    const version = Number(m.match(/(\d+)\.(\d+)/)?.[0] || 0);
+    if (role === 'riset' || role === 'update') s += version * 2;
+    if (role === 'editorial' && /latest/.test(m)) s += 6;
+    if (role === 'qa' && !/latest|preview/.test(m)) s += 6;
+    if (/preview/.test(m)) s -= 8;
+    return s;
+  };
+  return candidates.sort((a, b) => score(b) - score(a))[0];
+}
+
+const slugify = (value) => text(value).toLowerCase()
+  .normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+  .replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 120).replace(/-+$/g, '');
+
+let blockSeq = 0;
+const blockId = () => `blok-${Date.now().toString(36)}-${(blockSeq += 1).toString(36)}`;
+
+/** Normalisasi blok keluaran model ke skema blok v1 yang aman. */
+export function normalizeArtikelBlocks(raw) {
+  const blocks = [];
+  for (const entry of Array.isArray(raw) ? raw : []) {
+    const row = asRow(entry);
+    const type = text(row.type).trim().toLowerCase();
+    if (!BLOCK_TYPES.has(type)) continue;
+    const block = { id: text(row.id).trim() || blockId(), type };
+    if (type === 'heading') {
+      block.level = Number(row.level) === 3 ? 3 : 2;
+      block.text = text(row.text).trim();
+      if (!block.text) continue;
+    } else if (type === 'bullet' || type === 'numbered') {
+      block.items = (Array.isArray(row.items) ? row.items : [])
+        .map((x) => text(x && typeof x === 'object' ? x.text : x).trim()).filter(Boolean).slice(0, 20);
+      if (!block.items.length) continue;
+    } else if (type === 'checklist') {
+      block.items = (Array.isArray(row.items) ? row.items : [])
+        .map((x) => ({
+          text: text(x && typeof x === 'object' ? x.text : x).trim(),
+          checked: Boolean(x && typeof x === 'object' && x.checked),
+        })).filter((x) => x.text).slice(0, 20);
+      if (!block.items.length) continue;
+    } else if (type === 'image') {
+      block.src = text(row.src).trim();
+      if (!/^https?:\/\//.test(block.src)) continue;
+      block.alt = text(row.alt).trim().slice(0, 240);
+      block.caption = text(row.caption).trim().slice(0, 300);
+    } else if (type === 'product' || type === 'portfolio') {
+      block.ref = text(row.ref).trim();
+      block.mode = text(row.mode).toLowerCase() === 'manual' && block.ref ? 'manual' : 'auto';
+      if (block.mode === 'auto') block.ref = '';
+    } else if (type !== 'divider') {
+      block.text = text(row.text).trim();
+      if (!block.text) continue;
+    }
+    blocks.push(block);
+    if (blocks.length >= 80) break;
+  }
+  // Kartu terkait wajib ada di tengah: portfolio sesudah bagian SOP
+  // (kira-kira tengah), product menjelang akhir (peran aplikasi).
+  const ensureCard = (type, atRatio) => {
+    if (blocks.some((b) => b.type === type)) return;
+    const at = Math.min(blocks.length, Math.max(1, Math.floor(blocks.length * atRatio)));
+    blocks.splice(at, 0, { id: blockId(), type, mode: 'auto', ref: '' });
+  };
+  ensureCard('portfolio', 0.5);
+  ensureCard('product', 0.8);
+  return blocks;
+}
+
+export function blocksToContentText(blocks) {
+  return blocks.map((b) => {
+    switch (b.type) {
+      case 'heading': return `${b.level === 3 ? '###' : '##'} ${b.text}`;
+      case 'bullet': return b.items.map((v) => `- ${v}`).join('\n');
+      case 'numbered': return b.items.map((v, i) => `${i + 1}. ${v}`).join('\n');
+      case 'checklist': return b.items.map((v) => `- [${v.checked ? 'x' : ' '}] ${v.text}`).join('\n');
+      case 'quote': return b.text.split('\n').map((v) => `> ${v}`).join('\n');
+      case 'image': return `![${b.alt || ''}](${b.src})${b.caption ? ` ${b.caption}` : ''}`;
+      case 'divider': return '---';
+      case 'product':
+      case 'portfolio': return '';
+      default: return b.text || '';
+    }
+  }).filter((part) => part.trim()).join('\n\n');
+}
+
+const TEMPLATE_SECTIONS = [
+  'Pembuka pengalaman/masalah nyata: 2 paragraf tanpa heading (pengalaman pahit/masalah pembaca, lalu janji artikel + buat siapa + tujuan akhir)',
+  'Kenapa masalah sering tidak ketahuan: heading level 2 + 2 paragraf',
+  'Celah/pola paling sering dipakai: heading level 2 + paragraf + bullet 4-6 item format "Nama pola: penjelasan" + paragraf pola umum',
+  'Aturan dasar yang wajib jalan: heading level 2 + numbered aturan beserta alasannya',
+  'SOP langkah demi langkah: heading level 2 + paragraf konteks + checklist urutan langkah + callout prinsip kunci',
+  'Titik paling berbahaya/pengecualian: heading level 2 + 2-3 paragraf risiko + batas kewenangan + cara memeriksa berkala',
+  'Pasangan wajib/pendukung: heading level 2 + 2 paragraf + jadwal realistis',
+  'Peran aplikasi Kasir Solo: heading level 2 + 2 paragraf fitur yang perlu dipastikan + kaitan ekosistem, jujur tanpa klaim karangan',
+  'Budaya/sisi manusia: heading level 2 + 2 paragraf cara menjelaskan ke tim + jalan keluar manusiawi',
+  'Kesimpulan: heading "Kesimpulan" + 2 paragraf ringkasan + langkah konkret mulai minggu ini + CTA halus di kalimat terakhir',
+];
+
+export function artikelPrompt({ topic, category, existingTitles = [], extraPrompt = '' }) {
+  const system = [
+    'Kamu penulis artikel Wawasan PT Mesin Kasir Solo untuk pemilik warung, toko, kafe, dan ritel Indonesia.',
+    'Tulis Bahasa Indonesia yang hangat, konkret, dan praktis. Tanpa klaim karangan: jangan mengarang nama produk, harga, diskon, testimoni, klien, statistik, atau janji penghasilan.',
+    'Keluaran HANYA JSON valid tanpa pagar kode dan tanpa kalimat pembuka.',
+  ].join(' ');
+  const prompt = [
+    `Topik artikel: ${topic || 'pilih topik operasional kasir/usaha yang paling berguna dan belum dibahas'}`,
+    category ? `Kategori: ${category}` : 'Kategori: pilih satu label singkat yang pas (mis. Panduan, SOP, Operasional).',
+    existingTitles.length
+      ? `Judul artikel yang sudah ada (jangan mengulang topik/judul ini): ${existingTitles.slice(0, 40).join(' | ')}`
+      : '',
+    extraPrompt ? `Arahan tambahan admin: ${text(extraPrompt).slice(0, 2000)}` : '',
+    '',
+    'Ikuti kerangka baku 10 bagian ini persis urutannya:',
+    ...TEMPLATE_SECTIONS.map((s, i) => `${i + 1}. ${s}`),
+    '',
+    'Skema keluaran JSON:',
+    '{"title":"Topik: Manfaat/Masalah yang Ditutup","excerpt":"2-3 kalimat ringkasan janji artikel","category":"satu label","tags":["±5 tag"],"blocks":[{"type":"paragraph","text":"..."},{"type":"heading","level":2,"text":"..."},{"type":"bullet","items":["..."]},{"type":"numbered","items":["..."]},{"type":"checklist","items":[{"text":"...","checked":false}]},{"type":"callout","text":"..."},{"type":"quote","text":"..."}]}',
+    'Aturan blok: hanya type paragraph/heading/bullet/numbered/checklist/quote/callout/divider. Jangan membuat blok image/product/portfolio — kartu terkait disisipkan sistem. Inline boleh **tebal**, *miring*, dan tautan internal [teks](/artikel/slug) hanya ke artikel yang sudah ada di daftar judul. Panjang total sekitar 900-1400 kata.',
+  ].filter(Boolean).join('\n');
+  return { system, prompt };
+}
+
+/** Ambil objek JSON artikel dari balasan model. */
+export function extractArtikelJson(raw) {
+  const source = text(raw).trim();
+  const candidates = [];
+  const fence = source.match(/```(?:json)?\s*([\s\S]*?)```/i);
+  if (fence) candidates.push(fence[1]);
+  candidates.push(source);
+  const brace = source.match(/\{[\s\S]*\}/);
+  if (brace) candidates.push(brace[0]);
+  for (const candidate of candidates) {
+    try {
+      const parsed = JSON.parse(candidate);
+      if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) return parsed;
+    } catch { /* coba kandidat lain */ }
+  }
+  return null;
+}
+
+const wibNow = (now = new Date()) => {
+  const parts = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Jakarta', year: 'numeric', month: '2-digit', day: '2-digit',
+    hour: '2-digit', minute: '2-digit', hour12: false, weekday: 'short',
+  }).formatToParts(now);
+  const get = (type) => parts.find((p) => p.type === type)?.value || '';
+  const days = { Sun: 0, Mon: 1, Tue: 2, Wed: 3, Thu: 4, Fri: 5, Sat: 6 };
+  return {
+    date: `${get('year')}-${get('month')}-${get('day')}`,
+    time: `${get('hour')}:${get('minute')}`,
+    dayOfWeek: days[get('weekday')] ?? 1,
+  };
+};
+
+/** Jadwal jatuh tempo? (enabled + hari/jam WIB + belum jalan hari ini) */
+export function mesinArtikelDue(config, now = new Date()) {
+  if (!config.enabled) return { due: false, reason: 'Mesin Artikel nonaktif.' };
+  const wib = wibNow(now);
+  if (config.frequency === 'mingguan' && wib.dayOfWeek !== config.dayOfWeek) {
+    return { due: false, reason: 'Belum hari jadwal mingguan.' };
+  }
+  if (wib.time < config.timeWib) return { due: false, reason: `Belum jam jadwal (${config.timeWib} WIB).` };
+  const lastDate = text(config.lastRun?.at).slice(0, 10);
+  const lastWibDate = config.lastRun?.at ? wibNow(new Date(config.lastRun.at)).date : '';
+  if (lastWibDate === wib.date && config.lastRun?.status === 'ok') {
+    return { due: false, reason: 'Sudah jalan hari ini.' };
+  }
+  void lastDate;
+  return { due: true, reason: '' };
+}
+
+
+/**
+ * Dual bahasa penuh: en.blocks sejajar persis blocks Indonesia —
+ * id/type/level/ref/mode dipaksa sama per urutan, teks/item dari
+ * versi Inggris. Blok Inggris yang hilang dibiarkan kosong agar
+ * QA teknis menggagalkannya, bukan ditambal diam-diam.
+ */
+export function alignEnBlocks(idBlocks, enRaw) {
+  // Kartu product/portfolio disisipkan sistem ke blocks ID; versi
+  // Inggris boleh menyertakannya atau tidak — blok non-kartu
+  // dipasangkan berurutan, kartu selalu sejajar otomatis.
+  const enNonCard = (Array.isArray(enRaw) ? enRaw : [])
+    .filter((b) => !['product', 'portfolio'].includes(text(asRow(b).type)));
+  let cursor = 0;
+  return (idBlocks || []).map((block) => {
+    const en = ['product', 'portfolio'].includes(block.type)
+      ? {} : asRow(enNonCard[cursor++]);
+    const aligned = { id: block.id, type: block.type };
+    if (block.type === 'heading') aligned.level = block.level || 2;
+    if (block.type === 'product' || block.type === 'portfolio') {
+      aligned.mode = block.mode || 'auto';
+      aligned.ref = block.ref || '';
+      return aligned;
+    }
+    if (block.type === 'bullet' || block.type === 'numbered') {
+      aligned.items = (Array.isArray(en.items) ? en.items : [])
+        .map((x) => text(x && typeof x === 'object' ? x.text : x).trim()).filter(Boolean);
+      return aligned;
+    }
+    if (block.type === 'checklist') {
+      aligned.items = (Array.isArray(en.items) ? en.items : [])
+        .map((x, j) => ({
+          text: text(x && typeof x === 'object' ? x.text : x).trim(),
+          checked: Boolean(block.items?.[j]?.checked),
+        })).filter((x) => x.text);
+      return aligned;
+    }
+    if (block.type === 'image') {
+      aligned.src = block.src;
+      aligned.alt = text(en.alt).trim().slice(0, 240);
+      aligned.caption = text(en.caption).trim().slice(0, 300);
+      return aligned;
+    }
+    if (block.type !== 'divider') aligned.text = text(en.text).trim();
+    return aligned;
+  });
+}
+
+/** EN sejajar? Semua blok teks/list Inggris terisi sesuai ID-nya. */
+export function enBlocksAligned(idBlocks, enBlocks) {
+  if (!Array.isArray(enBlocks) || enBlocks.length !== (idBlocks || []).length) return false;
+  return (idBlocks || []).every((block, i) => {
+    const en = enBlocks[i];
+    if (!en || en.id !== block.id || en.type !== block.type) return false;
+    if (['paragraph', 'heading', 'quote', 'callout'].includes(block.type)) return Boolean(text(en.text).trim());
+    if (['bullet', 'numbered', 'checklist'].includes(block.type)) {
+      return Array.isArray(en.items) && en.items.length >= (block.items?.length || 0)
+        && en.items.every((x) => text(x && typeof x === 'object' ? x.text : x).trim());
+    }
+    return true;
+  });
+}
+
+export function makeAiArtikelCore({ supabaseUrl, serviceKey }) {
+  const base = text(supabaseUrl).replace(/\/$/, '');
+  const headers = {
+    apikey: serviceKey,
+    Authorization: `Bearer ${serviceKey}`,
+    'Content-Type': 'application/json',
+  };
+  const rest = async (path, init = {}) => {
+    const res = await fetch(`${base}/rest/v1${path}`, {
+      ...init,
+      headers: { ...headers, ...(init.headers || {}) },
+      signal: AbortSignal.timeout(20_000),
+    });
+    const raw = await res.text();
+    let json = null;
+    try { json = raw ? JSON.parse(raw) : null; } catch { /* abaikan */ }
+    if (!res.ok) throw new Error(`Supabase HTTP ${res.status}: ${raw.slice(0, 200)}`);
+    return json;
+  };
+
+  const loadConfig = async () => {
+    const rows = await rest(`/settings?key=eq.${MESIN_ARTIKEL_SETTING_KEY}&select=value&limit=1`);
+    return normalizeMesinArtikelConfig(rows?.[0]?.value);
+  };
+  const saveConfig = async (config) => {
+    await rest('/settings?on_conflict=key', {
+      method: 'POST',
+      headers: { Prefer: 'resolution=merge-duplicates,return=minimal' },
+      body: JSON.stringify([{ key: MESIN_ARTIKEL_SETTING_KEY, value: config }]),
+    });
+    return config;
+  };
+  const recordRun = async (config, run) => {
+    const next = { ...config, lastRun: run, runs: [run, ...(config.runs || [])].slice(0, 10) };
+    await saveConfig(next).catch(() => null);
+    return next;
+  };
+
+  const loadArtikel = async () => {
+    const rows = await rest('/site_content?key=eq.artikel&select=value&limit=1');
+    const value = rows?.[0]?.value;
+    const raw = Array.isArray(value) ? { items: value } : asRow(value);
+    const items = (Array.isArray(raw.items) ? raw.items : [])
+      .filter((x) => x && typeof x === 'object');
+    return { content: { ...raw, items }, items };
+  };
+
+  const loadProviderChoices = async () => {
+    const rows = await rest('/settings?key=eq.ai_providers&select=value&limit=1').catch(() => []);
+    const list = Array.isArray(rows?.[0]?.value) ? rows[0].value : [];
+    return list.filter((x) => x && typeof x === 'object').map((x) => ({
+      id: text(x.id), nama: text(x.nama), aktif: x.aktif !== false,
+      models: (Array.isArray(x.models) ? x.models : []).map(text).filter(Boolean),
+      punyaKey: (Array.isArray(x.apiKeys) && x.apiKeys.some((k) => text(k?.key ?? k).trim()))
+        || Boolean(text(x.apiKey).trim()),
+    }));
+  };
+
+  const callAi = async (config, body, { system, prompt, temperature = 0.7, maxTokens = 6000, role = 'editorial' }) => {
+    const roleChoice = config.roleModels?.[role] || {};
+    let providerId = text(body.providerId).trim() || roleChoice.providerId || config.providerId || '';
+    let modelId = text(body.model).trim() || roleChoice.model || config.model || '';
+    if (!providerId && !modelId) {
+      const recommended = recommendRoleModel(role, await loadProviderChoices());
+      if (recommended) { providerId = recommended.providerId; modelId = recommended.model; }
+    }
+    const out = await chatOnce({
+    supabaseUrl: base,
+    serviceKey,
+    providerId: providerId || undefined,
+    modelId: modelId || undefined,
+    system,
+    prompt,
+    temperature,
+    maxTokens,
+    timeoutMs: 120_000,
+    });
+    return { ...out, role, requestedProviderId: providerId, requestedModel: modelId };
+  };
+
+  const aiFailure = (out, stage) => ({
+    ok: false,
+    stage,
+    error: out.error || 'provider_error',
+    message: `Tahap ${stage}: ${text(out.message).slice(0, 350) || 'semua provider AI gagal menjawab.'}`,
+    attempts: (out.attempts || []).map((a) => ({
+      provider: a.provider, ok: a.ok, error: a.error, status: a.status ?? null,
+    })),
+  });
+
+  const updateKeyword = async (config, id, patch) => {
+    config.keywords = (config.keywords || []).map((kw) => (kw.id === id
+      ? { ...kw, ...patch, updatedAt: new Date().toISOString() }
+      : kw));
+    await saveConfig(config).catch(() => null);
+    return config.keywords.find((kw) => kw.id === id);
+  };
+
+  /** Tahap 1 — Agent Riset Kata Kunci: usulkan keyword potensial. */
+  const risetKeywords = async (config, body, items) => {
+    const existing = items.map((x) => text(x.title ?? x.judul).trim()).filter(Boolean);
+    const queued = (config.keywords || []).map((kw) => kw.keyword);
+    const out = await callAi(config, body, {
+      role: 'riset',
+      temperature: 0.8,
+      maxTokens: 2000,
+      system: 'Kamu Agent Riset Kata Kunci PT Mesin Kasir Solo. Usulkan kata kunci yang dicari pemilik usaha Indonesia — TIDAK harus berkaitan produk Kasol. Wilayah luas: usaha/UMKM, keuangan, karyawan, lokasi, promo, teknologi usaha, topik trending pemilik usaha. Keluaran HANYA JSON valid tanpa pagar kode.',
+      prompt: [
+        config.categories.length ? `Kategori prioritas: ${config.categories.join(', ')}` : '',
+        config.topics.length ? `Topik prioritas admin: ${config.topics.join(' | ')}` : '',
+        existing.length ? `Artikel sudah ada (jangan mengulang): ${existing.slice(0, 40).join(' | ')}` : '',
+        queued.length ? `Sudah di antrean (jangan mengulang): ${queued.join(' | ')}` : '',
+        (config.history || []).length
+          ? `Riwayat artikel mesin (umpan balik: dahulukan sudut yang terbukti, hindari pengulangan): ${config.history.slice(0, 15).map((h) => `${h.title} [${h.role}, QA ${h.qaTotal}${h.kinerja.views !== null ? `, ${h.kinerja.views} tayangan` : ''}]`).join(' | ')}`
+          : '',
+        'Usulkan 5 kata kunci potensial: prioritas volume pencarian terbesar dengan persaingan rendah/medium, termasuk topik trending pemilik usaha. Utamakan cluster rutin (turunan spesifik menaut pilar yang sudah ada), pilar baru hanya bila topik besarnya belum ada — kira-kira 4 cluster : 1 pilar.',
+        'Skor transparan 0-100 per komponen: volume (besar pencarian), persaingan (100 = persaingan paling rendah/mudah menang), tren (sedang naik), jembatanProduk (seberapa alami topik dijembatani ke produk Kasol sebagai alat). Skor volume/tren adalah ESTIMASI AI beralasan — dilarang mengarang angka volume pencarian; tulis alasannya.',
+        'Skema: {"keywords":[{"keyword":"...","role":"pilar|cluster","parentSlug":"slug artikel induk atau kosong","brief":"sudut bahasan + maksud pencarian pembaca, 1-2 kalimat","score":{"volume":0,"persaingan":0,"tren":0,"jembatanProduk":0,"alasan":"..."}}]}',
+      ].filter(Boolean).join('\n'),
+    });
+    if (!out.ok) return aiFailure(out, 'riset');
+    const parsed = extractArtikelJson(out.text);
+    const list = (Array.isArray(parsed?.keywords) ? parsed.keywords : [])
+      .map((entry) => {
+        const row = asRow(entry);
+        return {
+          keyword: text(row.keyword).trim().slice(0, 200),
+          role: row.role === 'cluster' ? 'cluster' : 'pilar',
+          parentSlug: text(row.parentSlug).trim(),
+          brief: text(row.brief).trim().slice(0, 2000),
+      score: normalizeKeywordScore(row.score),
+      action: row.action === 'refresh' ? 'refresh' : 'baru',
+      tone: ARTIKEL_TONES.includes(row.tone) ? row.tone : '',
+      toneReason: text(row.toneReason).trim().slice(0, 300),
+      refreshSlug: text(row.refreshSlug).trim(),
+        };
+      })
+      .filter((entry) => entry.keyword
+        && !queued.some((q) => q.toLowerCase() === entry.keyword.toLowerCase()))
+      .slice(0, 5);
+    if (!list.length) {
+      return { ok: false, stage: 'riset', error: 'invalid_output', message: 'Tahap riset: usulan kata kunci kosong/tidak valid; tidak tayang.' };
+    }
+    const now = new Date().toISOString();
+    const added = list.map((entry) => {
+      const cannibal = cannibalizationCheck(entry.keyword, items);
+      return {
+      id: `kw-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`,
+      keyword: entry.keyword,
+      source: 'riset',
+      status: 'antre',
+      role: entry.role,
+      parentSlug: entry.parentSlug,
+      parentTitle: '',
+      brief: entry.brief,
+      score: entry.score,
+      action: cannibal ? 'refresh' : 'baru',
+      refreshSlug: cannibal?.slug || '',
+      articleSlug: '', articleTitle: '', error: '', qaRounds: [],
+      createdAt: now, updatedAt: now,
+      };
+    });
+    config.keywords = [...(config.keywords || []), ...added];
+    await saveConfig(config).catch(() => null);
+    return { ok: true, added, provider: out.provider, model: out.model };
+  };
+
+  /** Tahap 2 — Copywriting & Editorial: tentukan pilar/cluster, tulis/revisi artikel. */
+  const editorialGenerate = async (config, body, keyword, items, revision = null) => {
+    const runCount = (config.runs || []).filter((r) => r.status === 'ok').length;
+    const category = text(body.category).trim()
+      || (config.categories.length ? config.categories[runCount % config.categories.length] : '');
+    const existing = items.map((x) => ({
+      slug: text(x.slug).trim() || slugify(x.title),
+      title: text(x.title ?? x.judul).trim(),
+    })).filter((x) => x.title);
+    const { system, prompt } = artikelPrompt({
+      topic: keyword.keyword,
+      category,
+      existingTitles: existing.map((x) => x.title),
+      extraPrompt: [
+        keyword.brief ? `Brief riset: ${keyword.brief}` : '',
+        keyword.role ? `Peran dari riset: ${keyword.role}${keyword.parentSlug ? `, induk /artikel/${keyword.parentSlug}` : ''}. Pertahankan kecuali jelas keliru.` : '',
+        'Tentukan peran artikel: "pilar" (topik besar, lebih dalam 1400-2000 kata) atau "cluster" (turunan spesifik rutin, 800-1200 kata). Peta internal link wajib: cluster menaut ke pilar induknya [teks](/artikel/parentSlug) dan boleh ke cluster saudara seinduk; pilar menaut ke cluster-cluster anaknya yang sudah ada dari daftar berikut. Bila cluster, parentSlug wajib slug artikel pilar yang sudah ada.',
+        keyword.action === 'refresh' && keyword.refreshSlug
+          ? `Ini REFRESH artikel lama /artikel/${keyword.refreshSlug} (kanibalisasi terdeteksi): tulis ulang lebih baik dan mutakhir, pertahankan topik dan alamatnya, jangan membuat artikel saingan.`
+          : '',
+        existing.length ? `Artikel yang sudah ada (slug — judul): ${existing.slice(0, 40).map((x) => `${x.slug} — ${x.title}`).join(' | ')}` : 'Belum ada artikel lain; artikel ini menjadi pilar.',
+        text(body.prompt).trim(),
+      ].filter(Boolean).join('\n'),
+    });
+    const revisionPrompt = revision
+      ? [
+        '',
+        'REVISI dari catatan Agent QA putaran sebelumnya — perbaiki SEMUA catatan ini, pertahankan yang sudah baik:',
+        ...revision.catatan.map((note) => `- ${note}`),
+        ...QA_ASPECTS.filter((a) => !revision.aspects[a].lolos)
+          .map((a) => `- Aspek ${a}: ${revision.aspects[a].catatan}`),
+        '',
+        `Artikel sebelumnya (JSON): ${JSON.stringify(revision.article).slice(0, 12000)}`,
+      ].join('\n')
+      : '';
+    const suggested = suggestArtikelTone(keyword.keyword, keyword.role || '');
+    const out = await callAi(config, body, {
+      role: body.__role === 'update' ? 'update' : 'editorial',
+      system: `${system} Kamu tahap Copywriting & Editorial dalam tim Mesin Artikel. Bahasa street smart ala pemilik usaha berpengalaman di lapangan: profesional, lugas, paham realita warung/toko/kafe, tidak menggurui.`,
+      prompt: `${prompt}
+Nada artikel TIDAK diacak — pilih dari konteksnya (topik, maksud pencarian pembaca, berat masalah, pilar/cluster): santai | serius | tegas lapangan | bercerita | to-the-point. Pemetaan contoh: risiko uang/karyawan → tegas lapangan; pemula → santai; hitungan/modal/pajak → serius atau to-the-point; kisah usaha → bercerita; cluster spesifik → to-the-point. Saran awal sistem: ${suggested.tone} (${suggested.toneReason}) — pakai itu kecuali konteksnya jelas menuntut lain. Nada terpilih konsisten dari awal sampai akhir, dan kembalikan alasannya. Tambahkan field "tone" dan "toneReason" di JSON keluaran.
+DUAL BAHASA PENUH wajib: field "en" berisi {title,excerpt,category,tags,blocks} — en.blocks sejajar persis blocks Indonesia: jumlah, urutan, dan type sama, teks/item diterjemahkan alami ke Bahasa Inggris (bukan terjemahan kaku kata per kata), blok kartu product/portfolio ikut di posisi yang sama.
+Jembatan produk wajib alami: jawab topiknya dulu sampai pembaca dapat manfaat, baru produk Kasol masuk sebagai alat menyelesaikan masalah di bagian peran aplikasi + kartu terkait + internal link. Bukan iklan paksa, jangan memaksa produk di topik yang tidak nyambung, jangan mengarang fitur/harga.
+Tulis seperti manusia berpengalaman, bukan pola khas AI. DILARANG: pembuka generik ("Di era digital ini", "Penting untuk diketahui"), frasa klise ("tidak dapat dipungkiri", "solusi terbaik", "dalam dunia bisnis yang kompetitif"), daftar yang terlalu simetris, paragraf seragam panjangnya, kesimpulan yang sekadar mengulang isi. WAJIB: kalimat bervariasi panjangnya, contoh lapangan konkret (angka/situasi warung-toko yang masuk akal sebagai ilustrasi, bukan klaim data), opini pengalaman yang jelas sikapnya, transisi alami antar-bagian.
+Tambahkan field di JSON keluaran: "role":"pilar|cluster","parentSlug":"slug induk bila cluster, kosong bila pilar","en":{"title":"judul Inggris","excerpt":"ringkasan Inggris","category":"kategori Inggris","tags":["..."],"blocks":[blok Inggris sejajar]}.${revisionPrompt}`,
+    });
+    if (!out.ok) return { ...aiFailure(out, revision ? 'revisi' : 'editorial'), topic: keyword.keyword, category };
+    const parsed = extractArtikelJson(out.text);
+    if (!parsed) {
+      return { ok: false, stage: 'editorial', error: 'invalid_output', message: 'Tahap editorial: keluaran model bukan JSON artikel valid; tidak tayang.', provider: out.provider, model: out.model, topic: keyword.keyword, category };
+    }
+    const title = text(parsed.title).trim().slice(0, 220);
+    const blocks = normalizeArtikelBlocks(parsed.blocks);
+    if (!title || blocks.length < 8) {
+      return { ok: false, stage: 'editorial', error: 'invalid_output', message: 'Tahap editorial: artikel belum lengkap (judul/blok kurang); tidak tayang.', provider: out.provider, model: out.model, topic: keyword.keyword, category };
+    }
+    let role = parsed.role === 'cluster' ? 'cluster' : 'pilar';
+    let parentSlug = role === 'cluster' ? text(parsed.parentSlug).trim() : '';
+    const parent = existing.find((x) => x.slug === parentSlug);
+    if (role === 'cluster' && !parent) { role = 'pilar'; parentSlug = ''; }
+    const en = asRow(parsed.en);
+    const tone = ARTIKEL_TONES.includes(text(parsed.tone).trim())
+      ? text(parsed.tone).trim() : suggested.tone;
+    const toneReason = text(parsed.toneReason).trim().slice(0, 300)
+      || (tone === suggested.tone ? suggested.toneReason : 'Dipilih editorial dari konteks artikel.');
+    return {
+      tone,
+      toneReason,
+      ok: true,
+      provider: out.provider,
+      model: out.model,
+      usage: out.usage || null,
+      topic: keyword.keyword,
+      category,
+      role,
+      parentSlug,
+      parentTitle: parent?.title || '',
+      article: {
+        title,
+        excerpt: text(parsed.excerpt).trim().slice(0, 600),
+        category: text(parsed.category).trim().slice(0, 80) || category,
+        tags: cleanList(parsed.tags, 8),
+        blocks,
+        content: blocksToContentText(blocks),
+        en: text(en.title).trim() ? (() => {
+          const enBlocks = alignEnBlocks(blocks, en.blocks);
+          return {
+            title: text(en.title).trim().slice(0, 220),
+            excerpt: text(en.excerpt).trim().slice(0, 600),
+            category: text(en.category).trim().slice(0, 80),
+            tags: cleanList(en.tags, 8),
+            blocks: enBlocks,
+            content: blocksToContentText(enBlocks),
+          };
+        })() : null,
+      },
+    };
+  };
+
+  /** Tahap 3 — Agent QA: verdict terstruktur per aspek. */
+  const qaReview = async (config, body, keyword, generated) => {
+    const out = await callAi(config, body, {
+      role: 'qa',
+      temperature: 0.2,
+      maxTokens: 2500,
+      system: 'Kamu Agent QA Mesin Artikel PT Mesin Kasir Solo. Nilai artikel JSON terhadap daftar periksa dan kembalikan verdict terstruktur. Ketat pada fakta karangan, longgar pada selera gaya. Keluaran HANYA JSON valid tanpa pagar kode.',
+      prompt: [
+        `Kata kunci: ${keyword.keyword} · Peran: ${generated.role}${generated.parentSlug ? ` · Induk: /artikel/${generated.parentSlug}` : ''} · Nada: ${keyword.tone || '-'}`,
+        'Daftar periksa per aspek:',
+        '- visual: struktur blok enak dibaca, heading berurutan, paragraf tidak kepanjangan, kartu produk/portofolio ada di tengah, tidak ada blok kosong/placeholder kurung siku.',
+        '- tipografi: judul pola "Topik: Manfaat/Masalah", ejaan dan tanda baca rapi, istilah konsisten, tidak ada markdown mentah yang rusak.',
+        '- narasi: alur kerangka SOP 10 bagian utuh, konkret, tidak bertele-tele, CTA halus di akhir. Nilai juga kealamian tulisan manusia, kesesuaian nada dengan konteks artikel (risiko uang/karyawan tegas lapangan, pemula santai, hitungan/modal/pajak serius/to-the-point, kisah bercerita), dan konsistensi nada itu: pembuka generik, frasa klise khas AI, daftar terlalu simetris, paragraf seragam, kesimpulan pengulangan = terasa generik, skor narasi rendah dan wajib revisi. Jembatan produk harus alami sebagai alat, bukan iklan paksa.',
+        '- fakta: tidak ada nama produk/harga/diskon/testimoni/klien/statistik/janji penghasilan karangan; opini dibedakan dari fakta.',
+        '- seo: kata kunci muncul wajar di judul/ringkasan/isi, excerpt 2-3 kalimat, tags relevan, cluster menaut ke pilar induknya.',
+        '- teknis: blok sesuai skema v1, tautan internal hanya ke slug yang disebut, dual bahasa penuh: en{title,excerpt,category,tags,blocks,content} dengan en.blocks id/type/urutan sama persis blocks Indonesia dan teks Inggris alami; EN tidak sejajar = teknis gagal.',
+        '',
+        `Artikel (JSON): ${JSON.stringify(generated.article).slice(0, 14000)}`,
+        '',
+        'Beri skor 0-100 per aspek. Ambang lolos server: total rata-rata >= 85, tidak ada aspek < 70, dan aspek fakta harus 100 (satu saja fakta karangan = fakta di bawah 100).',
+        'Skema verdict: {"aspects":{"visual":{"skor":0,"catatan":"..."},"tipografi":{"skor":0,"catatan":"..."},"narasi":{"skor":0,"catatan":"..."},"fakta":{"skor":0,"catatan":"..."},"seo":{"skor":0,"catatan":"..."},"teknis":{"skor":0,"catatan":"..."}},"catatan":["perbaikan wajib, kosong bila semua ambang terpenuhi"]}',
+      ].join('\n'),
+    });
+    if (!out.ok) return aiFailure(out, 'qa');
+    const parsed = extractArtikelJson(out.text);
+    if (!parsed || !parsed.aspects) {
+      return { ok: false, stage: 'qa', error: 'invalid_output', message: 'Tahap QA: verdict model tidak valid; tidak tayang.', provider: out.provider, model: out.model };
+    }
+    const aspects = {};
+    for (const aspect of QA_ASPECTS) {
+      const a = asRow(asRow(parsed.aspects)[aspect]);
+      const skor = Math.max(0, Math.min(100, Math.round(Number(a.skor) || 0)));
+      aspects[aspect] = {
+        skor,
+        lolos: aspect === 'fakta' ? skor >= 100 : skor >= 70,
+        catatan: text(a.catatan).trim().slice(0, 500),
+      };
+    }
+    if (!enBlocksAligned(generated.article.blocks, generated.article.en?.blocks)) {
+      aspects.teknis = {
+        skor: Math.min(aspects.teknis.skor, 50),
+        lolos: false,
+        catatan: `${aspects.teknis.catatan} Versi Inggris belum sejajar penuh (en.blocks id/type/urutan/teks harus sama dengan blocks Indonesia).`.trim(),
+      };
+    }
+    const total = Math.round(QA_ASPECTS.reduce((sum, a) => sum + aspects[a].skor, 0) / QA_ASPECTS.length);
+    const lolos = total >= 85 && QA_ASPECTS.every((a) => aspects[a].lolos);
+    return {
+      ok: true,
+      provider: out.provider,
+      model: out.model,
+      verdict: {
+        lolos,
+        total,
+        aspects,
+        catatan: lolos ? [] : cleanList(parsed.catatan, 10),
+      },
+    };
+  };
+
+  /** Generate draf satu tahap editorial (aksi generate, tidak tayang). */
+  const generate = async (config, body) => {
+    const { items } = await loadArtikel();
+    const keyword = {
+      keyword: text(body.topic).trim()
+        || (config.topics.length ? config.topics[0] : ''),
+      brief: '', role: null, parentSlug: '',
+    };
+    return editorialGenerate(config, body, keyword, items);
+  };
+
+  const publish = async (config, generated, keyword, qaTotal = 0, body = {}) => {
+    const { content, items } = await loadArtikel();
+    const refreshIndex = keyword?.action === 'refresh' && keyword.refreshSlug
+      ? items.findIndex((x) => (text(x.slug).trim() || slugify(x.title)) === keyword.refreshSlug)
+      : -1;
+    const used = new Set(items.map((x) => slugify(x.slug || x.title)).filter(Boolean));
+    let slug = slugify(generated.article.title) || 'artikel';
+    if (used.has(slug)) {
+      let n = 2;
+      while (used.has(`${slug}-${n}`)) n += 1;
+      slug = `${slug}-${n}`;
+    }
+    const item = {
+      id: `artikel-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`,
+      slug,
+      title: generated.article.title,
+      excerpt: generated.article.excerpt,
+      category: generated.article.category,
+      image: text(generated.article.image).trim(),
+      image_alt: text(generated.article.image_alt).trim(),
+      coverSource: 'ai',
+      author: text(body.author).trim().slice(0, 120) || config.author || DEFAULT_ARTIKEL_AUTHOR,
+      date: wibNow().date,
+      tags: generated.article.tags,
+      blocks: generated.article.blocks,
+      content: generated.article.content,
+      ...(generated.article.en ? { en: generated.article.en } : {}),
+      status: 'published',
+      published: true,
+      source: 'mesin-artikel-ai',
+      keyword: keyword?.keyword || generated.topic || '',
+      role: generated.role || 'pilar',
+      tone: generated.tone || keyword?.tone || '',
+      toneReason: generated.toneReason || keyword?.toneReason || '',
+      ...(generated.parentSlug ? { parentSlug: generated.parentSlug } : {}),
+    };
+    if (refreshIndex >= 0) {
+      const old = items[refreshIndex];
+      item.id = old.id || item.id;
+      item.slug = keyword.refreshSlug;
+      item.date = text(old.date) || item.date;
+      item.dateModified = wibNow().date;
+      if (!text(body.author).trim() && text(old.author).trim()) item.author = text(old.author).trim();
+      // Cover manual (foto asli pilihan Amin) tidak pernah ditimpa
+      // mesin; generate AI hanya untuk coverSource bukan manual.
+      if (text(old.coverSource) === 'manual') {
+        item.image = text(old.image); item.image_alt = text(old.image_alt);
+        item.coverSource = 'manual';
+      } else if (text(old.image) && !item.image) {
+        item.image = old.image; item.image_alt = text(old.image_alt);
+        item.coverSource = text(old.coverSource) || 'ai';
+      }
+    }
+    const nextItems = refreshIndex >= 0
+      ? items.map((x, i) => (i === refreshIndex ? { ...x, ...item } : x))
+      : [...items, item];
+    const next = { ...content, items: nextItems };
+    const existing = await rest('/site_content?key=eq.artikel&select=key&limit=1');
+    if (existing?.length) {
+      await rest('/site_content?key=eq.artikel', {
+        method: 'PATCH',
+        headers: { Prefer: 'return=minimal' },
+        body: JSON.stringify({ value: next }),
+      });
+    } else {
+      await rest('/site_content', {
+        method: 'POST',
+        headers: { Prefer: 'return=minimal' },
+        body: JSON.stringify([{ key: 'artikel', value: next }]),
+      });
+    }
+    config.history = [{
+      slug: item.slug, title: item.title, keyword: item.keyword,
+      role: item.role, parentSlug: item.parentSlug || '',
+      action: refreshIndex >= 0 ? 'refresh' : 'baru',
+      publishedAt: new Date().toISOString(), qaTotal,
+      kinerja: { views: null, updatedAt: '' },
+    }, ...(config.history || [])].slice(0, 100);
+    await saveConfig(config).catch(() => null);
+    return item;
+  };
+
+  /** Flow tim penuh: riset → editorial → QA (loop revisi maks 3) → terbit. */
+  const runTeam = async (config, body) => {
+    const { items } = await loadArtikel();
+    const antre = (config.keywords || []).filter((kw) => kw.status === 'antre');
+    let keyword = antre.find((kw) => kw.source === 'manual') || antre[0] || null;
+    if (!keyword) {
+      const riset = await risetKeywords(config, body, items);
+      if (!riset.ok) return riset;
+      keyword = config.keywords.find((kw) => kw.status === 'antre' && kw.source === 'manual')
+        || config.keywords.find((kw) => kw.status === 'antre') || null;
+      if (!keyword) {
+        return { ok: false, stage: 'riset', error: 'invalid_output', message: 'Tahap riset: antrean tetap kosong; tidak tayang.' };
+      }
+    }
+    keyword = await updateKeyword(config, keyword.id, { status: 'editorial', error: '' });
+    let generated = await editorialGenerate(config, body, keyword, items);
+    if (!generated.ok) {
+      await updateKeyword(config, keyword.id, { status: 'antre', error: generated.message });
+      return { ...generated, keyword: keyword.keyword };
+    }
+    keyword = await updateKeyword(config, keyword.id, {
+      role: generated.role, parentSlug: generated.parentSlug, parentTitle: generated.parentTitle,
+      tone: generated.tone, toneReason: generated.toneReason,
+    });
+    const qaRounds = [];
+    for (let round = 1; round <= 3; round += 1) {
+      keyword = await updateKeyword(config, keyword.id, { status: 'qa' });
+      const qa = await qaReview(config, body, keyword, generated);
+      if (!qa.ok) {
+        await updateKeyword(config, keyword.id, { status: 'antre', error: qa.message, qaRounds });
+        return { ...qa, keyword: keyword.keyword, qaRounds };
+      }
+      qaRounds.push({ round, at: new Date().toISOString(), ...qa.verdict });
+      keyword = await updateKeyword(config, keyword.id, { qaRounds });
+      if (qa.verdict.lolos) {
+        const item = await publish(config, generated, keyword, qa.verdict.total, body);
+        keyword = await updateKeyword(config, keyword.id, {
+          status: 'terbit', articleSlug: item.slug, articleTitle: item.title, error: '',
+        });
+        return {
+          ok: true, published: true, item, keyword, qaRounds,
+          models: { editorial: generated.model, qa: qa.model },
+          provider: generated.provider, model: generated.model,
+          topic: generated.topic, category: generated.category,
+          role: generated.role, parentSlug: generated.parentSlug,
+        };
+      }
+      if (round === 3) break;
+      keyword = await updateKeyword(config, keyword.id, { status: 'revisi' });
+      const revised = await editorialGenerate(config, body, keyword, items, {
+        ...qa.verdict, article: generated.article,
+      });
+      if (!revised.ok) {
+        await updateKeyword(config, keyword.id, { status: 'antre', error: revised.message, qaRounds });
+        return { ...revised, keyword: keyword.keyword, qaRounds };
+      }
+      generated = revised;
+      keyword = await updateKeyword(config, keyword.id, {
+        role: generated.role, parentSlug: generated.parentSlug, parentTitle: generated.parentTitle,
+        tone: generated.tone, toneReason: generated.toneReason,
+      });
+    }
+    const message = `QA belum lolos sesudah 3 putaran untuk kata kunci "${keyword.keyword}"; tidak tayang.`;
+    keyword = await updateKeyword(config, keyword.id, { status: 'gagal', error: message, qaRounds });
+    return {
+      ok: false, stage: 'qa', error: 'qa_failed', message,
+      keyword: keyword.keyword, qaRounds,
+      provider: generated.provider, model: generated.model,
+      topic: generated.topic, category: generated.category,
+    };
+  };
+
+
+
+  /** Tim Update: nilai SEO artikel tayang per komponen. */
+  const auditSeo = async (config, body, item) => {
+    const slug = text(item.slug).trim() || slugify(item.title);
+    const out = await callAi(config, body, {
+      role: 'update',
+      temperature: 0.2,
+      maxTokens: 2500,
+      system: 'Kamu Agent Audit SEO Mesin Artikel PT Mesin Kasir Solo. Nilai artikel tayang apa adanya; jangan mengarang data trafik/volume. Keluaran HANYA JSON valid tanpa pagar kode.',
+      prompt: [
+        `Artikel: /artikel/${slug} — ${text(item.title)}`,
+        `Keyword: ${text(item.keyword) || '(tidak tercatat)'} · Kategori: ${text(item.category)} · Tag: ${(Array.isArray(item.tags) ? item.tags : []).join(', ')}`,
+        `Tanggal: ${text(item.date)} · Diperbarui: ${text(item.dateModified) || '-'} · Cover: ${text(item.image) ? 'ada' : 'kosong'} · Alt cover: ${text(item.image_alt) || 'kosong'}`,
+        `Excerpt: ${text(item.excerpt)}`,
+        `Isi (blok JSON, dipotong): ${JSON.stringify(item.blocks || item.content || '').slice(0, 12000)}`,
+        'Nilai skor 0-100 per komponen:',
+        '- keyword: kata kunci di judul/slug/excerpt/heading, wajar tidak dipaksakan.',
+        '- kedalaman: kelengkapan bahasan, contoh/checklist/FAQ, kebaruan isi.',
+        '- internalLink: tautan cluster-pilar dan artikel terkait, tidak ada tautan rusak/karangan.',
+        '- meta: excerpt, tags, kategori, cover+alt, versi Inggris.',
+        '- keterbacaan: struktur heading/paragraf, kealamian bahasa manusia, konsistensi nada konteks.',
+        '- kebaruan: fakta/harga/status produk masih masuk akal terkini, tidak ada klaim basi/karangan.',
+        'Skema: {"components":{"keyword":{"skor":0,"catatan":"..."},"kedalaman":{...},"internalLink":{...},"meta":{...},"keterbacaan":{...},"kebaruan":{...}},"findings":["temuan perbaikan konkret, urut prioritas"]}',
+      ].join('\n'),
+    });
+    if (!out.ok) return aiFailure(out, 'audit-seo');
+    const parsed = extractArtikelJson(out.text);
+    if (!parsed?.components) {
+      return { ok: false, stage: 'audit-seo', error: 'invalid_output', message: 'Audit SEO: keluaran model tidak valid.', provider: out.provider, model: out.model };
+    }
+    const audit = normalizeSeoAudits({
+      [slug]: {
+        title: text(item.title),
+        components: parsed.components,
+        findings: parsed.findings,
+        assessedAt: new Date().toISOString(),
+        provider: out.provider, model: out.model,
+      },
+    })[slug];
+    config.seoAudits = { ...(config.seoAudits || {}), [slug]: audit };
+    await saveConfig(config).catch(() => null);
+    return { ok: true, audit, provider: out.provider, model: out.model };
+  };
+
+  const publishedItems = (items) => items.filter((x) =>
+    x.status === 'published' || x.published === true || (!x.status && x.published !== false));
+
+  /** Improvisasi satu artikel tayang lalu terbit ulang sebagai UPDATE. */
+  const updateArticle = async (config, body, slugWanted) => {
+    const { items } = await loadArtikel();
+    const published = publishedItems(items);
+    let item = slugWanted
+      ? published.find((x) => (text(x.slug).trim() || slugify(x.title)) === slugWanted)
+      : null;
+    if (slugWanted && !item) {
+      return { ok: false, stage: 'update', error: 'artikel_tidak_ada', message: `Artikel /artikel/${slugWanted} tidak ditemukan/tidak tayang.` };
+    }
+    if (!item) {
+      // Prioritas: skor SEO terendah, lalu paling lama belum diupdate.
+      const audited = published
+        .map((x) => ({ item: x, audit: config.seoAudits?.[text(x.slug).trim() || slugify(x.title)] }))
+        .filter((x) => x.audit)
+        .sort((a, b) => a.audit.score - b.audit.score
+          || String(a.item.dateModified || a.item.date || '').localeCompare(String(b.item.dateModified || b.item.date || '')));
+      item = audited[0]?.item || published[0] || null;
+      if (!item) return { ok: false, stage: 'update', error: 'tidak_ada_artikel', message: 'Belum ada artikel tayang untuk diupdate.' };
+    }
+    const slug = text(item.slug).trim() || slugify(item.title);
+    let audit = config.seoAudits?.[slug];
+    if (!audit || body.auditUlang === true) {
+      const audited = await auditSeo(config, body, item);
+      if (!audited.ok) return audited;
+      audit = audited.audit;
+    }
+    const keyword = {
+      keyword: text(item.keyword).trim() || text(item.title).trim(),
+      brief: `Improvisasi artikel tayang /artikel/${slug}. Temuan audit SEO (skor ${audit.score}): ${audit.findings.join('; ')}`,
+      role: item.role === 'cluster' ? 'cluster' : 'pilar',
+      parentSlug: text(item.parentSlug).trim(),
+      action: 'refresh', refreshSlug: slug,
+      tone: text(item.tone).trim(), toneReason: text(item.toneReason).trim(),
+    };
+    let generated = await editorialGenerate(config, { ...body, __role: 'update' }, keyword, items, {
+      catatan: [
+        'Perbaiki semua temuan audit SEO di brief: perdalam isi, tambah contoh lapangan/checklist/FAQ bila kurang, rapikan heading/meta/internal link, segarkan fakta, jembatan produk alami, nada sesuai konteks, tanpa pola khas AI.',
+        ...audit.findings,
+      ],
+      aspects: Object.fromEntries(QA_ASPECTS.map((a) => [a, { lolos: true, catatan: '' }])),
+      article: {
+        title: item.title, excerpt: item.excerpt, category: item.category,
+        tags: item.tags, blocks: item.blocks, content: item.content, en: item.en,
+      },
+    });
+    if (!generated.ok) return { ...generated, slug, seoBefore: audit.score };
+    const qaRounds = [];
+    for (let round = 1; round <= 3; round += 1) {
+      const qa = await qaReview(config, body, { ...keyword, tone: generated.tone }, generated);
+      if (!qa.ok) return { ...qa, slug, seoBefore: audit.score, qaRounds };
+      qaRounds.push({ round, at: new Date().toISOString(), ...qa.verdict });
+      if (qa.verdict.lolos) {
+        const publishedItem = await publish(config, generated, keyword, qa.verdict.total, body);
+        // Skor sesudah: audit ulang versi baru, jujur apa adanya.
+        const after = await auditSeo(config, body, publishedItem);
+        const seoAfter = after.ok ? after.audit.score : null;
+        const changelog = `Update ${wibNow().date}: improvisasi dari audit SEO ${audit.score}${seoAfter !== null ? ` → ${seoAfter}` : ''}; QA ${qa.verdict.total}.`;
+        const { content, items: fresh } = await loadArtikel();
+        const nextItems = fresh.map((x) => ((text(x.slug).trim() || slugify(x.title)) === slug
+          ? { ...x, updateLog: [...(Array.isArray(x.updateLog) ? x.updateLog : []), { at: new Date().toISOString(), summary: changelog, seoBefore: audit.score, seoAfter, qaTotal: qa.verdict.total }].slice(-20) }
+          : x));
+        await rest('/site_content?key=eq.artikel', {
+          method: 'PATCH', headers: { Prefer: 'return=minimal' },
+          body: JSON.stringify({ value: { ...content, items: nextItems } }),
+        }).catch(() => null);
+        const historyEntry = (config.history || [])[0];
+        if (historyEntry && historyEntry.slug === slug) {
+          historyEntry.action = 'update';
+          historyEntry.seoBefore = audit.score;
+          historyEntry.seoAfter = seoAfter;
+          historyEntry.changelog = changelog;
+          await saveConfig(config).catch(() => null);
+        }
+        return {
+          ok: true, published: true, updated: true, item: publishedItem,
+          models: { update: generated.model, qa: qa.model },
+          slug, seoBefore: audit.score, seoAfter, changelog, qaRounds,
+          provider: generated.provider, model: generated.model,
+          topic: keyword.keyword, category: generated.category,
+          role: generated.role, parentSlug: generated.parentSlug,
+        };
+      }
+      if (round === 3) break;
+      const revised = await editorialGenerate(config, { ...body, __role: 'update' }, keyword, items, {
+        ...qa.verdict, article: generated.article,
+      });
+      if (!revised.ok) return { ...revised, slug, seoBefore: audit.score, qaRounds };
+      generated = revised;
+    }
+    return {
+      ok: false, stage: 'qa', error: 'qa_failed', slug, seoBefore: audit.score, qaRounds,
+      message: `Update /artikel/${slug} belum lolos QA sesudah 3 putaran; versi lama tetap tayang.`,
+      provider: generated.provider, model: generated.model,
+    };
+  };
+
+  async function handle(body = {}) {
+    if (!base || !serviceKey) {
+      return { status: 503, json: { ok: false, error: 'server_not_configured', message: 'Supabase server belum dikonfigurasi.' } };
+    }
+    const action = text(body.action).trim() || 'status';
+    try {
+      const config = await loadConfig();
+      if (action === 'status') {
+        const { items } = await loadArtikel().catch(() => ({ items: [] }));
+        const articles = publishedItems(items).map((x) => {
+          const slug = text(x.slug).trim() || slugify(x.title);
+          return {
+            slug, title: text(x.title), date: text(x.date),
+            dateModified: text(x.dateModified), role: text(x.role) || 'pilar',
+            coverSource: text(x.coverSource) || (text(x.image) ? 'ai' : 'belum ada'),
+            enStatus: enBlocksAligned(x.blocks, x.en?.blocks) && text(x.en?.title).trim()
+              ? 'lengkap' : text(x.en?.title).trim() ? 'meta saja' : 'belum ada',
+            seo: config.seoAudits?.[slug]?.score ?? null,
+            assessedAt: config.seoAudits?.[slug]?.assessedAt || '',
+          };
+        }).sort((a, b) => (a.seo ?? 999) - (b.seo ?? 999));
+        return { status: 200, json: { ok: true, config, due: mesinArtikelDue(config), weeklySummary: mesinWeeklySummary(config), articles } };
+      }
+      if (action === 'audit-seo') {
+        const { items } = await loadArtikel();
+        const published = publishedItems(items);
+        const wanted = text(body.slug).trim();
+        const targets = wanted
+          ? published.filter((x) => (text(x.slug).trim() || slugify(x.title)) === wanted)
+          : published.slice(0, Math.min(10, Number(body.limit) || 5));
+        if (!targets.length) {
+          return { status: 404, json: { ok: false, error: 'artikel_tidak_ada', message: 'Artikel tayang tidak ditemukan untuk diaudit.', config } };
+        }
+        const audits = [];
+        for (const item of targets) {
+          const out = await auditSeo(config, body, item);
+          if (!out.ok) return { status: 502, json: { ...out, audits, config } };
+          audits.push(out.audit);
+        }
+        return { status: 200, json: { ok: true, audits, config } };
+      }
+      if (action === 'update-article' || action === 'run-update') {
+        if (action === 'run-update' && body.force !== true) {
+          const schedule = config.updateSchedule;
+          const wib = wibNow();
+          const dueUpdate = schedule.enabled
+            && (schedule.frequency === 'harian' || wib.dayOfWeek === schedule.dayOfWeek)
+            && wib.time >= schedule.timeWib
+            && (!schedule.lastRunAt || wibNow(new Date(schedule.lastRunAt)).date !== wib.date);
+          if (!dueUpdate) {
+            return { status: 200, json: { ok: true, skipped: true, reason: schedule.enabled ? 'Belum jatuh tempo jadwal update.' : 'Jadwal update nonaktif.', config } };
+          }
+        }
+        const result = await updateArticle(config, body, text(body.slug).trim());
+        const at = new Date().toISOString();
+        config.updateSchedule = { ...config.updateSchedule, lastRunAt: at };
+        const run = {
+          at, status: result.ok ? 'ok' : 'error',
+          error: result.ok ? '' : result.message,
+          articleSlug: result.slug || '', articleTitle: result.item?.title || '',
+          provider: result.provider || '', model: result.model || '',
+          models: result.models || {},
+          topic: result.topic || '', category: result.category || '',
+          source: text(body.source).trim() || 'control-update',
+        };
+        const next = await recordRun(config, run);
+        if (!result.ok) return { status: 502, json: { ...result, config: next } };
+        return {
+          status: 200,
+          json: {
+            ok: true, published: true, updated: true,
+            article: { slug: result.item.slug, title: result.item.title, date: result.item.date, dateModified: result.item.dateModified, role: result.role, parentSlug: result.parentSlug },
+            seoBefore: result.seoBefore, seoAfter: result.seoAfter,
+            changelog: result.changelog, qaRounds: result.qaRounds,
+            provider: result.provider, model: result.model, config: next,
+          },
+        };
+      }
+      if (action === 'weekly-summary') {
+        return { status: 200, json: { ok: true, weeklySummary: mesinWeeklySummary(config) } };
+      }
+      if (action === 'save-config') {
+        const next = normalizeMesinArtikelConfig({ ...config, ...asRow(body.config), lastRun: config.lastRun, runs: config.runs, keywords: config.keywords, history: config.history, seoAudits: config.seoAudits });
+        await saveConfig(next);
+        return { status: 200, json: { ok: true, config: next, due: mesinArtikelDue(next) } };
+      }
+      if (action === 'add-keyword') {
+        const keyword = text(body.keyword).trim().slice(0, 200);
+        if (!keyword) return { status: 400, json: { ok: false, error: 'keyword_kosong', message: 'Kata kunci wajib diisi.' } };
+        if ((config.keywords || []).some((kw) => kw.keyword.toLowerCase() === keyword.toLowerCase()
+          && kw.status !== 'terbit' && kw.status !== 'gagal')) {
+          return { status: 409, json: { ok: false, error: 'keyword_duplikat', message: 'Kata kunci itu sudah ada di antrean.', config } };
+        }
+        const now = new Date().toISOString();
+        const { items: existingItems } = await loadArtikel().catch(() => ({ items: [] }));
+        const cannibal = cannibalizationCheck(keyword, existingItems);
+        const entry = {
+          id: `kw-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`,
+          keyword, source: 'manual', status: 'antre', role: null,
+          parentSlug: '', parentTitle: '', brief: text(body.brief).trim().slice(0, 2000),
+          score: null,
+          action: cannibal ? 'refresh' : 'baru',
+          refreshSlug: cannibal?.slug || '',
+          articleSlug: '', articleTitle: '', error: '', qaRounds: [],
+          createdAt: now, updatedAt: now,
+        };
+        config.keywords = [...(config.keywords || []), entry];
+        await saveConfig(config);
+        return { status: 200, json: { ok: true, keyword: entry, config } };
+      }
+      if (action === 'remove-keyword') {
+        const before = (config.keywords || []).length;
+        config.keywords = (config.keywords || []).filter((kw) => kw.id !== text(body.id));
+        if (config.keywords.length === before) {
+          return { status: 404, json: { ok: false, error: 'keyword_tidak_ada', config } };
+        }
+        await saveConfig(config);
+        return { status: 200, json: { ok: true, config } };
+      }
+      if (action === 'generate') {
+        const generated = await runTeam(config, body);
+        return { status: generated.ok ? 200 : 502, json: generated };
+      }
+      if (action === 'run') {
+        const force = body.force === true;
+        const due = mesinArtikelDue(config);
+        if (!force && !due.due) {
+          return { status: 200, json: { ok: true, skipped: true, reason: due.reason, config } };
+        }
+        const generated = await runTeam(config, body);
+        const at = new Date().toISOString();
+        if (!generated.ok) {
+          const run = {
+            at, status: 'error', error: generated.message,
+            provider: generated.provider || '', model: generated.model || '',
+            topic: generated.topic || '', category: generated.category || '',
+            source: text(body.source).trim() || 'control',
+          };
+          const next = await recordRun(config, run);
+          return { status: 502, json: { ...generated, config: next } };
+        }
+        const item = generated.item;
+        const run = {
+          at, status: 'ok', articleSlug: item.slug, articleTitle: item.title,
+          provider: generated.provider, model: generated.model,
+          topic: generated.topic || '', category: generated.category || '',
+          source: text(body.source).trim() || 'control',
+        };
+        const next = await recordRun(config, run);
+        return {
+          status: 200,
+          json: {
+            ok: true, published: true,
+            article: { slug: item.slug, title: item.title, category: item.category, date: item.date, role: generated.role, parentSlug: generated.parentSlug },
+            keyword: generated.keyword?.keyword || generated.topic,
+            qaRounds: generated.qaRounds,
+            provider: generated.provider, model: generated.model,
+            config: next,
+          },
+        };
+      }
+      return { status: 400, json: { ok: false, error: 'invalid_action' } };
+    } catch (e) {
+      return {
+        status: 500,
+        json: { ok: false, error: 'mesin_artikel_failed', message: text(e?.message || e).slice(0, 400) },
+      };
+    }
+  }
+
+  return { handle };
+}

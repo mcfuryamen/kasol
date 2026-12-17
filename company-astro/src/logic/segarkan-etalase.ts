@@ -3,16 +3,41 @@
 // hanya memanggil fungsi ini — tidak ada logic katalog di halaman.
 import { ambilKatalog } from '../lib/katalog';
 import { formatLabelHarga, labelBadgePromo } from './harga';
+import { badgeProduk, pathProduk } from './inovasi';
+
 export function segarkanEtalase() {
   ambilKatalog(true).then(({ produk }) => {
-    produk.slice(0, 3).forEach((a, i) => {
-      const card = document.querySelector(`[data-app-card="${i}"]`);
-      if (!card) return;
-      const h = card.querySelector('h3'); if (h) h.textContent = a.name;
-      const price = card.querySelector('[data-etalase-price]');
-      if (price && (a.priceLabel || a.priceStatusLabel)) {
-        price.textContent = formatLabelHarga(a.priceLabel || a.priceStatusLabel);
+    const tampil = produk.slice(0, 3);
+
+    // Kartu yang produknya sudah tidak tayang disembunyikan, bukan
+    // dibiarkan menampilkan nama/harga lama dari saat build.
+    document.querySelectorAll<HTMLElement>('[data-app-card]').forEach((card, i) => {
+      const a = tampil[i];
+      card.hidden = !a;
+      if (!a) return;
+
+      const h = card.querySelector('h3');
+      if (h) h.textContent = a.name;
+
+      const badge = card.querySelector('[data-etalase-badge]');
+      if (badge) badge.textContent = badgeProduk(a);
+
+      const desc = card.querySelector('[data-etalase-desc]');
+      if (desc) desc.textContent = a.description;
+
+      const link = card.querySelector<HTMLAnchorElement>('[data-etalase-link]');
+      if (link) {
+        link.href = pathProduk(a);
+        link.setAttribute('aria-label', `Lihat dan beli ${a.name}`);
       }
+
+      const labelHarga = a.priceLabel || a.priceStatusLabel;
+      const priceWrap = card.querySelector<HTMLElement>('[data-etalase-price-wrap]');
+      if (priceWrap) priceWrap.hidden = !(labelHarga || a.priceBeforeLabel);
+
+      const price = card.querySelector('[data-etalase-price]');
+      if (price) price.textContent = formatLabelHarga(labelHarga) ?? '';
+
       // Harga coret + badge promo mengikuti database: tampil
       // hanya bila price_before_label ada dan benar lebih mahal.
       const coret = card.querySelector<HTMLElement>('[data-etalase-price-before]');
@@ -20,24 +45,54 @@ export function segarkanEtalase() {
         coret.textContent = formatLabelHarga(a.priceBeforeLabel) ?? '';
         coret.hidden = !a.priceBeforeLabel;
       }
-      const badge = card.querySelector<HTMLElement>('[data-etalase-discount]');
-      if (badge) {
+      const discount = card.querySelector<HTMLElement>('[data-etalase-discount]');
+      if (discount) {
         const label = labelBadgePromo(a.priceLabel, a.priceBeforeLabel);
-        badge.textContent = label ?? '';
-        badge.hidden = label === null;
+        discount.textContent = label ?? '';
+        discount.hidden = label === null;
       }
-      const img = card.querySelector('img') as HTMLImageElement | null;
-      if (img && a.imageUrl) { img.src = a.imageUrl; img.alt = a.name; }
-      if (i === 0) {
-        const thumb = document.querySelector('.hf-thumb') as HTMLImageElement | null;
-        if (thumb && a.imageUrl) { thumb.src = a.imageUrl; thumb.alt = a.name; }
-        // Kartu harga hero: label tetap "Kasir Solo Ecosystem",
-        // harga mengikuti database tiap halaman dibuka.
-        const heroPrice = document.querySelector('.hero-float-price b');
-        if (heroPrice && (a.priceLabel || a.priceStatusLabel)) {
-          heroPrice.textContent = (a.priceLabel || a.priceStatusLabel || '').replace(/^Rp\s+/, 'Rp');
+
+      const img = card.querySelector<HTMLImageElement>('[data-etalase-img]');
+      if (img) {
+        img.hidden = !a.imageUrl;
+        if (a.imageUrl) {
+          img.src = a.imageUrl;
+          img.alt = a.name;
+        } else {
+          img.removeAttribute('src');
+          img.alt = a.name;
         }
       }
     });
+
+    // Kartu harga hero mengikuti produk pertama yang tayang:
+    // nama, tautan, foto, dan harga semuanya dari katalog terbaru.
+    const hero = document.querySelector<HTMLAnchorElement>('[data-hero-product]');
+    const produkHero = tampil[0];
+    if (hero) {
+      const labelHarga = produkHero?.priceLabel || produkHero?.priceStatusLabel || null;
+      hero.hidden = !produkHero || !labelHarga;
+      if (produkHero && labelHarga) {
+        hero.href = pathProduk(produkHero);
+
+        const nama = hero.querySelector('[data-hero-product-name]');
+        if (nama) nama.textContent = produkHero.name;
+
+        const harga = hero.querySelector('[data-hero-product-price]');
+        if (harga) harga.textContent = labelHarga.replace(/^Rp\s+/, 'Rp');
+
+        const thumb = hero.querySelector<HTMLImageElement>('[data-hero-product-img]');
+        if (thumb) {
+          thumb.hidden = !produkHero.imageUrl;
+          if (produkHero.imageUrl) {
+            thumb.src = produkHero.imageUrl;
+            thumb.alt = produkHero.name;
+          } else {
+            thumb.removeAttribute('src');
+            thumb.alt = produkHero.name;
+          }
+        }
+      }
+    }
   }).catch(() => {});
 }

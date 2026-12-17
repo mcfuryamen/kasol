@@ -3,7 +3,7 @@
  * Dipakai lewat <script> di Base.astro (Astro mem-bundle + mengimpor EN).
  * ID = nilai asli di DOM (kanonik); EN = override dari kamus.
  */
-import { EN, DEFAULT_LANG, STORAGE_KEY, type Lang } from './dictionary';
+import { EN, LABEL_EN, DEFAULT_LANG, STORAGE_KEY, type Lang } from './dictionary';
 
 const isLang = (v: string | null): v is Lang => v === 'id' || v === 'en';
 
@@ -37,6 +37,15 @@ function applyLang(lang: Lang) {
     const key = el.getAttribute('data-i18n-ph');
     const s = snap(el);
     el.setAttribute('placeholder', lang === 'en' && key && EN[key] ? EN[key] : s.ph ?? '');
+  });
+  // Label data persis dari Supabase (mis. price_status_label) tanpa
+  // field EN di database: tukar teks daun yang cocok persis.
+  document.querySelectorAll<HTMLElement>('span, small, strong, p, li, a, h3').forEach((el) => {
+    if (el.children.length || el.hasAttribute('data-i18n') || el.hasAttribute('data-art-en')) return;
+    const teks = el.textContent?.trim() ?? '';
+    const balik = Object.entries(LABEL_EN).find(([, en]) => en === teks)?.[0];
+    if (lang === 'en' && LABEL_EN[teks]) el.textContent = LABEL_EN[teks];
+    else if (lang === 'id' && balik) el.textContent = balik;
   });
   document.documentElement.lang = lang;
   document.documentElement.setAttribute('data-lang', lang);

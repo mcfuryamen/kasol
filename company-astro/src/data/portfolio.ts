@@ -16,9 +16,13 @@ import {
   type ArtikelEditorial,
   type ArtikelEn,
   type BlokArtikel,
+  type ItemBlokArtikel,
+  type TipeBlokArtikel,
 } from './artikel';
 import { artikelEnCadangan } from './artikel-en';
 import { daftarBlueprintTayang, type BlueprintSidebar } from './blueprint';
+import { petaInfoKota, type InfoKota } from '../logic/jangkauan';
+export type { InfoKota };
 export type { BlueprintSidebar } from './blueprint';
 export type { Artikel, ArtikelEditorial, ArtikelEn } from './artikel';
 export type { Project, ProjectCategory, HardwareItem, FotoProyek } from './local';
@@ -197,7 +201,8 @@ export const solutions = pick('solutions');
 export const cities = pick('cities');
 export const services = pick('services');
 export const about = pick('about');
-export const cityInfo = pick('cityInfo');
+/** cityInfo ternormalkan: intro/landmark + districts/businessTypes/faq/indexable. */
+export const cityInfo: Record<string, InfoKota> = petaInfoKota(pick('cityInfo'));
 export const formatRupiah = LOCAL.formatRupiah;
 export const categoryLabel = LOCAL.categoryLabel;
 export const CITY_ALIASES = LOCAL.CITY_ALIASES;
@@ -339,30 +344,125 @@ export const optimasiSeoWebsite: OptimasiSeoWebsite = {
  *  Bentuk diterima: array langsung atau objek { items|articles|list,
  *  ...editorial }. Artikel draft (status draft / published false)
  *  tidak ditayangkan. */
+/**
+ * Blok v1 ternormalisasi (skema kanonik di data/artikel.ts).
+ * Format lama dikonversi ke blok yang sama dengan urutan tampil
+ * persis seperti render lama: heading, lalu paragraf-paragrafnya,
+ * lalu daftarnya — artikel lama tampil identik.
+ */
+const blokBaru = (
+  type: TipeBlokArtikel,
+  sebagian: Partial<BlokArtikel> = {},
+): BlokArtikel => ({
+  id: '',
+  type,
+  text: '',
+  level: 2,
+  items: [],
+  src: '',
+  alt: '',
+  caption: '',
+  ref: '',
+  mode: 'auto',
+  ...sebagian,
+});
+const itemBlok = (items: string[]): ItemBlokArtikel[] =>
+  items.map((text) => ({ text, checked: false }));
 const blokDariTeks = (teksMentah: string): BlokArtikel[] => {
   const blok: BlokArtikel[] = [];
-  let kini: BlokArtikel = { heading: '', paragraf: [], daftar: [] };
+  let heading = '';
+  let paragraf: string[] = [];
+  let daftar: string[] = [];
   const dorong = () => {
-    if (kini.heading || kini.paragraf.length || kini.daftar.length) blok.push(kini);
-    kini = { heading: '', paragraf: [], daftar: [] };
+    if (heading) blok.push(blokBaru('heading', { text: heading }));
+    for (const p of paragraf) blok.push(blokBaru('paragraph', { text: p }));
+    if (daftar.length) blok.push(blokBaru('bullet', { items: itemBlok(daftar) }));
+    heading = '';
+    paragraf = [];
+    daftar = [];
   };
   for (const barisMentah of teksMentah.split(/\n{2,}/)) {
     const baris = barisMentah.trim();
     if (!baris) continue;
     if (baris.startsWith('## ')) {
       dorong();
-      kini.heading = baris.slice(3).trim();
+      heading = baris.slice(3).trim();
     } else if (baris.split('\n').every((b) => b.trim().startsWith('- '))) {
-      kini.daftar.push(...baris.split('\n').map((b) => b.trim().slice(2).trim()).filter(Boolean));
+      daftar.push(...baris.split('\n').map((b) => b.trim().slice(2).trim()).filter(Boolean));
     } else {
-      kini.paragraf.push(baris.replace(/\n/g, ' '));
+      paragraf.push(baris.replace(/\n/g, ' '));
     }
   }
   dorong();
   return blok;
 };
-const blokArtikel = (isi: unknown): BlokArtikel[] => {
-  if (typeof isi === 'string') return blokDariTeks(isi);
+const TIPE_BLOK: TipeBlokArtikel[] = [
+  'paragraph', 'heading', 'bullet', 'numbered',
+  'checklist', 'quote', 'callout', 'image', 'divider',
+  'product', 'portfolio',
+];
+/** Satu blok v1 mentah dari editor Control -> ternormalisasi;
+ *  null bila type tak dikenal / isinya kosong. */
+const blokV1 = (item: any): BlokArtikel | null => {
+  if (!item || typeof item !== 'object' || !TIPE_BLOK.includes(item.type)) return null;
+  const type = item.type as TipeBlokArtikel;
+  const text = teksIsi(item.text);
+  const items: ItemBlokArtikel[] = (Array.isArray(item.items) ? item.items : [])
+    .map((x: any) =>
+      typeof x === 'string'
+        ? { text: teksIsi(x), checked: false }
+        : { text: teksIsi(x?.text), checked: x?.checked === true },
+    )
+    .filter((x: ItemBlokArtikel) => x.text);
+  const src = urlAman(item.src) ?? '';
+  const blok = blokBaru(type, {
+    id: teksIsi(item.id),
+    text,
+    level: item.level === 3 ? 3 : 2,
+    items,
+    // Gambar blok dioptimasi ukuran kolom artikel (760px, retina 2x).
+    src: src ? varianFoto(src, 1200) : '',
+    alt: teksIsi(item.alt),
+    caption: teksIsi(item.caption),
+    ref: teksIsi(item.ref),
+    mode:
+      item.mode === 'manual' || item.mode === 'auto'
+        ? item.mode
+        : teksIsi(item.ref)
+          ? 'manual'
+          : 'auto',
+  });
+  const berisi =
+    type === 'divider' ||
+    type === 'product' ||
+    type === 'portfolio' ||
+    (type === 'image' ? Boolean(blok.src) : items.length > 0 || Boolean(text));
+  return berisi ? blok : null;
+};
+/** Id blok unik per artikel: id editor dipertahankan, yang kosong/
+ *  dobel diberi id turutan stabil (blok-1, blok-2, ...). */
+const beriIdBlok = (blok: BlokArtikel[]): BlokArtikel[] => {
+  const terpakai = new Set<string>();
+  return blok.map((b, i) => {
+    let id = b.id && !terpakai.has(b.id) ? b.id : `blok-${i + 1}`;
+    let n = 2;
+    while (terpakai.has(id)) id = `blok-${i + 1}-${n++}`;
+    terpakai.add(id);
+    return { ...b, id };
+  });
+};
+/**
+ * Isi artikel -> blok v1. `blocks` (editor Control) menang bila
+ * berisi blok valid; selain itu format lama content/body/isi:
+ * string, atau array { heading?, body|text, list|items|daftar }.
+ */
+const blokArtikel = (mentah: any): BlokArtikel[] => {
+  const dariBlocks = Array.isArray(mentah?.blocks)
+    ? mentah.blocks.map(blokV1).filter(Boolean) as BlokArtikel[]
+    : [];
+  if (dariBlocks.length) return beriIdBlok(dariBlocks);
+  const isi = mentah?.content ?? mentah?.body ?? mentah?.isi;
+  if (typeof isi === 'string') return beriIdBlok(blokDariTeks(isi));
   if (!Array.isArray(isi)) return [];
   const blok: BlokArtikel[] = [];
   for (const item of isi) {
@@ -371,13 +471,20 @@ const blokArtikel = (isi: unknown): BlokArtikel[] => {
       const heading = teksIsi(item.heading ?? item.title ?? item.judul);
       const badan = teksIsi(item.body ?? item.text ?? item.isi ?? item.desc);
       const daftar = daftarTeks(item.list ?? item.items ?? item.daftar);
-      if (heading || badan || daftar.length) {
-        blok.push({ heading, paragraf: badan ? [badan] : [], daftar });
-      }
+      if (heading) blok.push(blokBaru('heading', { text: heading }));
+      if (badan) blok.push(blokBaru('paragraph', { text: badan }));
+      if (daftar.length) blok.push(blokBaru('bullet', { items: itemBlok(daftar) }));
     }
   }
-  return blok;
+  return beriIdBlok(blok);
 };
+const kataBlok = (blok: BlokArtikel[]) =>
+  blok.reduce(
+    (n, b) =>
+      n + [b.text, b.caption, ...b.items.map((i) => i.text)]
+        .join(' ').split(/\s+/).filter(Boolean).length,
+    0,
+  );
 const artRemote: Record<string, any> =
   remote.artikel && typeof remote.artikel === 'object' && !Array.isArray(remote.artikel)
     ? remote.artikel
@@ -405,11 +512,8 @@ export const artikel: Artikel[] = artMentah
     let slug = LOCAL.slugify(teksIsi(a.slug) || title) || 'artikel';
     if (slugTerpakai.has(slug)) slug = `${slug}-${slugTerpakai.size + 1}`;
     slugTerpakai.add(slug);
-    const blok = blokArtikel(a.content ?? a.body ?? a.isi);
-    const kata = blok.reduce(
-      (n, b) => n + [b.heading, ...b.paragraf, ...b.daftar].join(' ').split(/\s+/).filter(Boolean).length,
-      0,
-    );
+    const blok = blokArtikel(a);
+    const kata = kataBlok(blok);
     // Versi Inggris: field `en` database menang; belum diisi di
     // Control, cadangan src/data/artikel-en.ts per slug yang tampil.
     const enMentah =
@@ -418,11 +522,8 @@ export const artikel: Artikel[] = artMentah
         : artikelEnCadangan[slug];
     let en: ArtikelEn | null = null;
     if (enMentah) {
-      const blokEn = blokArtikel(enMentah.content ?? enMentah.body ?? enMentah.isi);
-      const kataEn = blokEn.reduce(
-        (n, b) => n + [b.heading, ...b.paragraf, ...b.daftar].join(' ').split(/\s+/).filter(Boolean).length,
-        0,
-      );
+      const blokEn = blokArtikel(enMentah);
+      const kataEn = kataBlok(blokEn);
       en = {
         title: teksIsi(enMentah.title),
         excerpt: teksIsi(enMentah.excerpt ?? enMentah.desc ?? enMentah.description),
