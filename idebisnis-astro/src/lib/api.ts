@@ -2163,6 +2163,51 @@ async function fetchCmsContent(
     if (allWantedUsable() || (wanted.length === 0 && usableSlugs.size > 0)) break;
   }
 
+  /* Isi penuh Bab 3+/SOP TIDAK ada di salinan publik site_content
+     (lockdown: sections Bab 3+ dikosongkan). Jalur resminya Edge
+     ide-bisnis-learning aksi get_paid_content: server memeriksa
+     entitlement (paket free apa pun ATAU pesanan terverifikasi)
+     dari JWT sesi. Tanpa login tidak diminta (anon tetap preview
+     Bab 1–2); 403 not_owned = preview publik dipertahankan apa
+     adanya, bukan error. Hasil penuh menimpa salinan preview slug
+     yang sama di registri cms-live. */
+  if (jwt && wanted.length > 0) {
+    for (const slug of wanted) {
+      try {
+        const catalogSlug = BLUEPRINT_CONTROL[slug]?.catalogSlug ?? slug;
+        const { status, data } = await supabasePost(
+          "/functions/v1/ide-bisnis-learning",
+          { action: "get_paid_content", blueprint_slug: catalogSlug },
+          jwt,
+          20000,
+        );
+        if (status !== 200 || data.ok !== true) {
+          console.warn(`[cms] leg=paid slug=${slug} status=${status}`);
+          continue;
+        }
+        const chapters = parseCmsChapters(data.chapters);
+        const worksheet = parseCmsWorksheet(data.worksheet);
+        const sop = parseCmsSop(data.sop);
+        if (!chapters && !sop) continue;
+        const prev = next[slug];
+        const override: CmsOverride = { ...prev, updatedAt: prev?.updatedAt ?? null };
+        if (chapters) {
+          override.chapters = chapters;
+          if (worksheet && Object.keys(worksheet).length === chapters.length) {
+            override.worksheet = worksheet;
+          }
+        }
+        if (sop && new Set(sop.map((d) => d.id)).size === sop.length) {
+          override.sopDocuments = sop;
+        }
+        next[slug] = override;
+        if (isUsable(override)) usableSlugs.add(slug);
+      } catch {
+        console.warn(`[cms] leg=paid slug=${slug} status=0`);
+      }
+    }
+  }
+
   if (usableSlugs.size === 0) {
     /* Jangan merge/tandai loaded: slug tetap boleh dicoba lagi
        dan fallback bundel lama tidak dimatikan oleh [] kosong. */

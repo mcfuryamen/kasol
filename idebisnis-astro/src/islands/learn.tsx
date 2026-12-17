@@ -108,20 +108,30 @@ export function Learn({
     ),
   );
   const cur = chapters[chapter] ?? (chapters[0] as (typeof chapters)[number]);
-  /* Bab gratis (1–2) materinya tetap terbuka dibaca sebagai preview
-     gratis, tidak dikunci gerbang berurutan. Yang terkunci: step
-     checklist bab ini sampai checklist bab sebelumnya penuh
-     (checklistLocked), dan materi bab berbayar berikutnya sampai
-     checklist bab-bab sebelumnya penuh + sudah beli. */
+  /* Status gratis = pemicu gembok satu-satunya (pemilik
+     2026-12-17): paket free apa pun => SEMUA bab materi terbuka,
+     gerbang checklist berurutan tidak mengunci materinya (hanya
+     step checklist-nya yang tetap berurutan pedagogis, sama
+     seperti server). Bab 1–2 preview gratis terbuka untuk semua.
+     Blueprint berbayar: materi Bab 3+ hanya sesudah pesanan
+     terverifikasi, dan bagi pembeli tetap berurutan checklist.
+     Isi penuh Bab 3+ datang dari Edge get_paid_content (wajib
+     login, termasuk gratis); contentReady false = isi belum
+     terbaca, tampilkan keadaan jujur, bukan bab kosong. */
   const entitled = chapter < 2 || active;
   const prerequisite = gate.prerequisiteFor(chapter);
-  const unlocked = chapter < 2 || (active && prerequisite === undefined);
+  const contentReady = chapter < 2 || (cur.sections?.length ?? 0) > 0;
+  const unlocked =
+    chapter < 2 ||
+    (freeMateri
+      ? contentReady
+      : active && prerequisite === undefined && contentReady);
   const checklistLocked = prerequisite !== undefined;
   const curVerified = gate.verifiedCounts[chapter] ?? 0;
   const curFull = chapterDone(chapter);
   /* Lanjut ke bab gratis berikutnya selalu bisa (materinya terbuka);
      ke bab berbayar hanya sesudah checklist bab ini penuh. */
-  const nextChapterOpen = chapter + 1 < 2 || curFull;
+  const nextChapterOpen = freeMateri || chapter + 1 < 2 || curFull;
   const rec = BLUEPRINTS.find((x) => x.slug !== b.slug && x.appName === b.appName) ??
     BLUEPRINTS.find((x) => x.slug !== b.slug);
 
@@ -369,7 +379,9 @@ export function Learn({
             /* Bab gratis tidak pernah terkunci materinya; hanya bab
                berbayar yang terkunci gerbang berurutan / belum beli. */
             const locked =
-              i >= 2 && (gate.prerequisiteFor(i) !== undefined || !active);
+              !freeMateri &&
+              i >= 2 &&
+              (gate.prerequisiteFor(i) !== undefined || !active);
             /* Status bab tampil ikon gembok saja di kanan daftar
                (keputusan pemilik 2026-12-16): terkunci = gembok
                tertutup pink, preview gratis Bab 1–2 = gembok
@@ -507,9 +519,11 @@ export function Learn({
                       </>
                     ) : (
                       <>
-                        Bab berbayar berikutnya terkunci sampai semua
-                        checklist bab ini penuh terverifikasi ({curVerified}/
-                        {cur.checklist.length}).
+                        {freeMateri
+                          ? "Semua bab materi gratis ini terbuka dibaca; step checklist bab berikutnya saja yang terkunci"
+                          : "Bab berikutnya terkunci"}{" "}
+                        sampai semua checklist bab ini penuh terverifikasi (
+                        {curVerified}/{cur.checklist.length}).
                       </>
                     )}{" "}
                     Klik satu item untuk membuka detailnya dalam modal wizard
@@ -643,7 +657,7 @@ export function Learn({
               <FinalRecommendation
                 entries={draft}
                 onJumpChapter={(target) => {
-                  if (target >= 2 && gate.prerequisiteFor(target) !== undefined) return;
+                  if (!freeMateri && target >= 2 && gate.prerequisiteFor(target) !== undefined) return;
                   setChapter(target);
                 }}
               />
@@ -651,9 +665,17 @@ export function Learn({
           </>
         ) : (
           <>
-            {prerequisite !== undefined ? (
+            {freeMateri ? (
               <p>
-                Bab berbayar ini terkunci. Selesaikan dulu semua checklist
+                {account
+                  ? "Bab gratis ini belum terbaca isinya dari server. Coba muat lagi sebentar ya — materinya gratis, tidak ada pembayaran apa pun."
+                  : "Semua bab blueprint gratis ini terbuka tanpa pembayaran. Masuk Akun Kasol dulu supaya isi Bab 3 dan seterusnya bisa dibaca dan progress belajarmu tersimpan."}
+              </p>
+            ) : prerequisite !== undefined ? (
+              <p>
+                {entitled
+                  ? "Bab ini terkunci gerbang checklist berurutan. Selesaikan dulu semua checklist"
+                  : "Bab berbayar ini terkunci. Selesaikan dulu semua checklist"}
                 Bab {prerequisite + 1} (
                 {gate.verifiedCounts[prerequisite] ?? 0}/
                 {chapters[prerequisite]?.checklist.length ?? 0} terverifikasi) —
@@ -673,7 +695,16 @@ export function Learn({
               </p>
             )}
             <div style={{ display: "flex", gap: 10, flexWrap: "wrap", position: "relative", marginTop: 18 }}>
-              {prerequisite !== undefined && (
+              {freeMateri && !account && (
+                <button
+                  type="button"
+                  className="btn btn-lime"
+                  onClick={() => go({ name: "mine" })}
+                >
+                  Masuk · Akun Kasol
+                </button>
+              )}
+              {!freeMateri && prerequisite !== undefined && (
                 <button
                   type="button"
                   className="btn btn-lime"
@@ -700,7 +731,7 @@ export function Learn({
                     Beli materi
                   </a>
                 ))}
-              {prerequisite === undefined && entitled && (
+              {!freeMateri && prerequisite === undefined && entitled && (
                 <button type="button" className="btn btn-ghost" onClick={() => setChapter(0)}>
                   Baca Preview Bab 1
                 </button>

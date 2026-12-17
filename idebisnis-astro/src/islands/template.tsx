@@ -277,8 +277,8 @@ export function TemplateLibrary({
   /* Paket +Template gratis membuka SOP penuh (entitlement
      server sama), tanpa pesanan berbayar. */
   const { freeFor } = useCatalogEntry(b.slug);
-  const templateActive =
-    ownedTemplateActive || freeFor("blueprint_app_template");
+  const freeTemplate = freeFor("blueprint_app_template");
+  const templateActive = ownedTemplateActive || freeTemplate;
   const templateSet = templatesFor(b.slug);
   /* Rujukan dokumen dari bab materi/detail membuka dokumen itu
      langsung (#template/<slug>/<docId>), bukan selalu dokumen
@@ -386,7 +386,13 @@ export function TemplateLibrary({
     (templateSet.documents[0] as TemplateDocument);
   const selectedEdit = edits[master.id];
   const selected = effectiveTemplateDoc(master, selectedEdit);
-  const selectedUnlocked = templateActive || selectedIndex === 0;
+  /* Isi penuh SOP datang dari Edge get_paid_content (wajib login,
+     termasuk paket template gratis); dokumen tanpa sections =
+     isi belum terbaca, tampilkan keadaan jujur bukan dokumen
+     kosong berlabel terbuka. */
+  const selectedUnlocked =
+    selectedIndex === 0 ||
+    (templateActive && selected.sections.length > 0);
 
   /* Editor terstruktur: draft salinan dokumen terpilih. Nomor
      bagian/poin tidak ikut di draft — diturunkan dari urutan. */
@@ -773,15 +779,19 @@ export function TemplateLibrary({
         <img src={b.img} alt={b.imgAlt} loading="lazy" draggable={false} />
         <div className="grow">
           <b>
-            {templateActive
-              ? "Set lengkap terbuka untuk akunmu ✓"
+            {templateActive && !account
+              ? "Set lengkap gratis — masuk dulu untuk membaca isinya"
+              : templateActive
+                ? "Set lengkap terbuka untuk akunmu ✓"
               : pendingTemplate
                 ? "Pesanan paket Template SOP-mu menunggu verifikasi"
                 : "Dokumen pertama terbuka sebagai contoh"}
           </b>
           <span>
-            {templateActive
-              ? `Semua ${templateSet.documents.length} dokumen ${b.title} bisa dibaca, disesuaikan isinya, disalin, dan diunduh sebagai PDF per dokumen dari halaman ini — fitur edit dokumennya termasuk paket +Template-mu. Salinan hasil editmu tersimpan di akunmu, dokumen aslinya tidak berubah.`
+            {templateActive && !account
+              ? `Paket +Template blueprint ini gratis. Masuk Akun Kasol supaya isi semua ${templateSet.documents.length} dokumen bisa dibaca, disalin, dan diunduh — tanpa pembayaran. Dokumen pertama sudah bisa kamu baca sebagai contoh.`
+              : templateActive
+                ? `Semua ${templateSet.documents.length} dokumen ${b.title} bisa dibaca, disesuaikan isinya, disalin, dan diunduh sebagai PDF per dokumen dari halaman ini — fitur edit dokumennya termasuk paket +Template-mu. Salinan hasil editmu tersimpan di akunmu, dokumen aslinya tidak berubah.`
               : pendingTemplate
                 ? "Sesudah admin memverifikasi pembayaranmu, seluruh dokumen di halaman ini terbuka untuk akunmu, termasuk fitur edit dokumennya. Dokumen contoh pertama sudah bisa kamu baca, personalisasi, salin, dan unduh."
                 : `Set lengkap ${templateSet.documents.length} dokumen termasuk paket Blueprint + Aplikasi + Template SOP dan terbuka sesudah pesanan terverifikasi admin — termasuk fitur edit dokumennya untuk menyimpan versi sendiri. Dokumen contoh pertama bisa kamu baca, personalisasi, salin, dan unduh.`}
@@ -1326,11 +1336,15 @@ export function TemplateLibrary({
                 </>
               ) : (
                 <div className="template-locked">
-                  <b>Dokumen ini termasuk paket Template SOP</b>
+                  <b>{freeTemplate ? "Dokumen gratis ini belum terbaca" : "Dokumen ini termasuk paket Template SOP"}</b>
                   <p>
-                    {pendingTemplate
-                      ? "Pesananmu sudah tercatat dan menunggu verifikasi admin. Dokumen ini — termasuk fitur editnya untuk menyimpan versi sendiri — terbuka begitu statusnya terverifikasi."
-                      : `Ambil paket Blueprint + Aplikasi + Template SOP untuk membuka seluruh ${templateSet.documents.length} dokumen ${b.title} beserta fitur edit dokumennya, bukan template umum untuk semua bisnis.`}
+                    {freeTemplate
+                      ? account
+                        ? "Dokumen gratis ini belum terbaca isinya dari server. Coba muat lagi sebentar ya — tidak ada pembayaran apa pun."
+                        : "Set dokumen ini gratis. Masuk Akun Kasol dulu supaya isinya bisa dibaca — tanpa pembayaran."
+                      : pendingTemplate
+                        ? "Pesananmu sudah tercatat dan menunggu verifikasi admin. Dokumen ini — termasuk fitur editnya untuk menyimpan versi sendiri — terbuka begitu statusnya terverifikasi."
+                        : `Ambil paket Blueprint + Aplikasi + Template SOP untuk membuka seluruh ${templateSet.documents.length} dokumen ${b.title} beserta fitur edit dokumennya, bukan template umum untuk semua bisnis.`}
                   </p>
                   <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
                     <button
@@ -1338,7 +1352,7 @@ export function TemplateLibrary({
                       className="btn btn-lime"
                       onClick={() =>
                         go(
-                          pendingTemplate
+                          freeTemplate || pendingTemplate
                             ? { name: "mine" }
                             : {
                                 name: "checkout",
@@ -1348,9 +1362,13 @@ export function TemplateLibrary({
                         )
                       }
                     >
-                      {pendingTemplate
-                        ? "Lihat Status Pengajuan"
-                        : "Ambil Paket Template SOP"}
+                      {freeTemplate
+                        ? account
+                          ? "Ke Blueprint Saya"
+                          : "Masuk · Akun Kasol"
+                        : pendingTemplate
+                          ? "Lihat Status Pengajuan"
+                          : "Ambil Paket Template SOP"}
                     </button>
                     <button
                       type="button"
