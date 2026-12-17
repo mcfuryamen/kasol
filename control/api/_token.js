@@ -10,18 +10,28 @@
  *   Tidak ada state server (token divalidasi murni via crypto) — cocok Vercel cold-start.
  *
  * Format token (base64url):
- *   { "id": "uuid", "exp": 1234567890, "token": "base64url({ id + iat + exp })" }
+ *   { "id": "uuid", "iat": ..., "exp": ..., "v": "1", "token": "HMAC(...)" }
+ *   "v" = versi sesi (env ADMIN_SESSION_VERSION, default "1") untuk
+ *   pencabutan massal tanpa mengganti ADMIN_API_KEY.
  *
- * Validasi: recompute HMAC(adminKey, id + iat + exp) dan cek expiry waktu.
+ * Validasi: recompute HMAC(adminKey, id + iat + exp + v), cek versi + expiry.
  * =============================================================================
  */
 
 import { createHmac, randomUUID, timingSafeEqual } from 'node:crypto';
 
-/** TTL sesi: 400 hari (batas Max-Age cookie browser) dan digeser
- *  maju tiap /api/token dipanggil, jadi sesi praktis tersimpan
- *  sampai pemilik klik Keluar/logout — keputusan pemilik. */
-export const SESSION_TTL_MS = 400 * 24 * 60 * 60 * 1000;
+/** TTL sesi: 30 hari (audit 2026-12-18, keputusan pemilik "kerjakan
+ *  sekarang"; sebelumnya 400 hari). Digeser maju tiap /api/token
+ *  dipanggil selama sesi aktif. */
+export const SESSION_TTL_MS = 30 * 24 * 60 * 60 * 1000;
+
+/** Versi sesi untuk pencabutan massal: naikkan env ADMIN_SESSION_VERSION
+ *  di Vercel (mis. "1" -> "2") maka semua token versi lama langsung
+ *  ditolak, tanpa mengganti ADMIN_API_KEY. Token lama tanpa versi
+ *  (format sebelum 2026-12-18) juga ditolak — pemilik login ulang sekali. */
+export function sessionVersion() {
+  return String(process.env.ADMIN_SESSION_VERSION || '1');
+}
 
 /**
  * Hitung signature HMAC-SHA256 dari payload JSON terurut menggunakan ADMIN_KEY.
@@ -44,7 +54,7 @@ export function signPayload(adminKey, payload) {
  * @returns {string} token string siap dikirim ke client
  */
 export function buildSessionToken(adminKey, tokenId, iat, exp) {
-  const payload = { id: tokenId, iat, exp };
+  const payload = { id: tokenId, iat, exp, v: sessionVersion() };
   const signature = signPayload(adminKey, payload);
   return Buffer.from(JSON.stringify({ ...payload, token: signature })).toString('base64url');
 }
@@ -90,7 +100,7 @@ export function validateSessionToken(adminKey, tokenB64url) {
     return { ok: false, code: 401, error: 'unauthorized' };
   }
 
-  const { id, iat, exp, token: suppliedSig } = decoded;
+  const { id, iat, exp, v, token: suppliedSig } = decoded;
 
   if (!id || typeof iat !== 'number' || typeof exp !== 'number' || !suppliedSig) {
     return { ok: false, code: 401, error: 'unauthorized' };
@@ -101,8 +111,13 @@ export function validateSessionToken(adminKey, tokenB64url) {
     return { ok: false, code: 401, error: 'token_expired' };
   }
 
+  // Versi sesi: token tanpa versi / versi lama = dicabut.
+  if (typeof v !== 'string' || v !== sessionVersion()) {
+    return { ok: false, code: 401, error: 'session_revoked' };
+  }
+
   // Recompute signature (constant-time compare, tanpa reveal key/token asli)
-  const expectedSig = signPayload(adminKey, { id, iat, exp });
+  const expectedSig = signPayload(adminKey, { id, iat, exp, v });
   const a = Buffer.from(suppliedSig, 'base64url');
   const b = Buffer.from(expectedSig, 'base64url');
   const equal = a.length === b.length && timingSafeEqual(a, b);

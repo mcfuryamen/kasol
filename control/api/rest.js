@@ -634,6 +634,19 @@ export default async function handler(req, res) {
     return res.status(400).json({ error: 'missing_path' });
   }
 
+  // === Normalisasi path (audit 2026-12-18) ===
+  // Tolak dot-segment (.. dan ., termasuk bentuk ter-encode %2e%2e)
+  // SEBELUM whitelist: tanpa ini, /rest/v1/clients/../../auth/v1/...
+  // lolos whitelist tabel lalu dinormalisasi fetch ke endpoint lain.
+  const rawPathname = path.split('?')[0];
+  for (const seg of rawPathname.split('/')) {
+    let dec = seg;
+    try { dec = decodeURIComponent(seg); } catch { return res.status(400).json({ error: 'bad_path' }); }
+    if (dec === '..' || dec === '.' || dec.includes('/') || dec.includes('\\')) {
+      return res.status(400).json({ error: 'bad_path' });
+    }
+  }
+
   // === Whitelist path ===
   const targetPath = path;
   if (path.startsWith('/rest/v1/rpc/')) {
@@ -705,7 +718,15 @@ export default async function handler(req, res) {
     try { data = await prepareSettingsWrite({ method, path: targetPath, data, base: apiBase, svc }); }
     catch (e) { return res.status(e.status || 502).json({ error: e.message || 'secret_settings_merge_failed' }); }
   }
-  const target = apiBase + targetPath;
+  // Pastikan target akhir sesudah normalisasi URL tetap di bawah
+  // prefix yang di-whitelist dan di origin Supabase yang sama.
+  let targetUrl;
+  try { targetUrl = new URL(targetPath, apiBase + '/'); } catch { return res.status(400).json({ error: 'bad_path' }); }
+  if (targetUrl.origin !== new URL(apiBase).origin ||
+      !(targetUrl.pathname.startsWith('/rest/v1/') || targetUrl.pathname.startsWith('/functions/v1/'))) {
+    return res.status(400).json({ error: 'bad_path' });
+  }
+  const target = targetUrl.toString();
 
   try {
     const hasBody = !['GET', 'HEAD'].includes(method);
