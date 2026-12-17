@@ -24,10 +24,16 @@ Thumbs.db
 *.log
 logs/
 
-# Environment
+# Environment & rahasia (selaras .gitignore, audit 2026-12-18)
 .env
-.env.local
-.env.*.local
+.env*
+*.env
+.secure.env
+mig.json
+mig2.json
+pb.json
+run_migration_salt.js
+generator-lisensi-universal.html
 
 # Test
 coverage

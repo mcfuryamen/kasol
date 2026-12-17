@@ -906,6 +906,14 @@ bertahap):**
 | TPA spesifik | `tpa/STAGING_DEPLOYMENT.md` (status staging & migrasi), `tpa/IDENTITY-CONTRACT.md` (kontrak identitas), `tpa/PLAN-LOGIN-WHATSAPP-PIN.md` (keputusan login) |
 | Website korporat (proyek terpisah) | `C:\Users\Admin\Documents\kasol-v2` (Next.js/Turbo/Firebase, port 3000), `company/README.md` (Astro, port 13131), `mitra/README.md` (Program Mitra, Astro, port 13132) |
 
+## 🧭 Generasi aplikasi resmi (18 Des 2026)
+
+Yang resmi / LIVE dan dikembangkan: **`company-astro/`** (Company),
+**`idebisnis-astro/`** (Ide Bisnis), **`mitra/`**, **`control/`**, **`kaki5/`**.
+Generasi lama — **jangan dikembangkan lagi**, hanya arsip/referensi:
+`company/`, `idebisnis/`, `kaki5-native/`. Perbaikan fitur/bug hanya masuk
+ke generasi resmi agar tidak divergensi.
+
 ---
 
 *CONTEXT.md — KASIRSOLO Ecosystem Standards*
