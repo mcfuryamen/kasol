@@ -119,7 +119,16 @@ function addAnswer(jawaban: JawabanChat) {
     next.className = "mentor-next";
     const b = document.createElement("b");
     b.textContent = "Langkah berikutnya: ";
-    next.append(b, document.createTextNode(jawaban.nextStep));
+    next.appendChild(b);
+    if (jawaban.nextStepLink) {
+      const a = document.createElement("a");
+      a.className = "mentor-next-link";
+      a.href = `/blueprint/${jawaban.nextStepLink.slug}/`;
+      a.textContent = jawaban.nextStep;
+      next.appendChild(a);
+    } else {
+      next.appendChild(document.createTextNode(jawaban.nextStep));
+    }
     div.appendChild(next);
   }
   if (jawaban.links.length > 0) {

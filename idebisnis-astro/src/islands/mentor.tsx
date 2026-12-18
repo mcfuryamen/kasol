@@ -363,7 +363,16 @@ export function MentorBelajar({
                   {jawaban?.nextStep && (
                     <p className="mentor-next">
                       <b>Langkah berikutnya: </b>
-                      {jawaban.nextStep}
+                      {jawaban.nextStepLink ? (
+                        <a
+                          className="mentor-next-link"
+                          href={`/blueprint/${jawaban.nextStepLink.slug}/`}
+                        >
+                          {jawaban.nextStep}
+                        </a>
+                      ) : (
+                        jawaban.nextStep
+                      )}
                     </p>
                   )}
                   {jawaban && jawaban.worksheetSuggestions.length > 0 && (

@@ -77,6 +77,7 @@ import {
   RATE_PER_MINUTE,
   buildCatalogSummary,
   catalogAllowedSlugs,
+  catalogRecommendationOptions,
   findCatalogEntry,
   maxOutputTokensFor,
   anonQuotaGid,
@@ -345,7 +346,8 @@ const quotaOf = (r: JsonRecord) => ({
 // --- Entitlement Mentor -------------------------------------------------------
 
 type MentorCheck =
-  | { ok: true; sopEntitled: boolean; allowedSlugs: string[] }
+  | { ok: true; sopEntitled: boolean; allowedSlugs: string[];
+      recommendations: { slug: string; label: string }[] }
   | { ok: false; code: string; status: number };
 
 async function checkMentorEntitlement(
@@ -411,12 +413,19 @@ async function checkMentorEntitlement(
     // sebelum kuota direservasi/dipotong.
     return { ok: false, code: 'sop_not_entitled', status: 403 };
   }
+  const mentorLabel =
+    (typeof entry?.name === 'string' && entry.name.trim()) ||
+    (typeof entry?.title === 'string' && entry.title.trim()) ||
+    blueprintSlug.replace(/-/g, ' ');
   return {
     ok: true,
     sopEntitled: sopOk,
     // links Mentor hanya slug blueprint ini (slug katalog + alias
     // slug website yang dipakai klien untuk blueprint yang sama).
     allowedSlugs: Array.from(new Set([blueprintSlug, slug])),
+    // Nama resmi blueprint ini dari data katalog: acuan
+    // nextStep/followUps Mentor wajib menyebutnya.
+    recommendations: [{ slug: blueprintSlug, label: mentorLabel }],
   };
 }
 
@@ -425,7 +434,8 @@ async function checkMentorEntitlement(
  *  ingatan model). Null = katalog gagal dibaca / tidak ada
  *  entri tampil -> fail-closed. */
 async function loadAssistantCatalog(): Promise<
-  { summary: string; allowedSlugs: string[] } | null
+  { summary: string; allowedSlugs: string[];
+    recommendations: { slug: string; label: string }[] } | null
 > {
   const catalog = await serviceRest(
     '/rest/v1/site_content?select=value&key=eq.ide_bisnis_catalog&limit=1',
@@ -437,7 +447,11 @@ async function loadAssistantCatalog(): Promise<
   }
   const summary = buildCatalogSummary(entries);
   if (!summary) return null;
-  return { summary, allowedSlugs: catalogAllowedSlugs(entries) };
+  return {
+    summary,
+    allowedSlugs: catalogAllowedSlugs(entries),
+    recommendations: catalogRecommendationOptions(entries),
+  };
 }
 
 /** Konteks ekosistem untuk user terdaftar: pesanan milik akun
@@ -560,6 +574,7 @@ Deno.serve(async (req) => {
 
     // Whitelist links + hak SOP ditentukan server sebelum provider.
     let allowedSlugs: string[] = [];
+    let recommendations: { slug: string; label: string }[] = [];
     let sopOk = false;
     if (feature === 'mentor') {
       const slug = String(body.blueprint_slug || '').trim();
@@ -574,6 +589,7 @@ Deno.serve(async (req) => {
       const entitled = await checkMentorEntitlement(gid as string, slug, chapterIndex, mode);
       if (!entitled.ok) return fail(entitled.code, entitled.status, origin);
       allowedSlugs = entitled.allowedSlugs;
+      recommendations = entitled.recommendations;
       sopOk = entitled.sopEntitled;
     }
 
@@ -605,6 +621,7 @@ Deno.serve(async (req) => {
           ? '\nPengunjung ini belum masuk akun: jawab lebih ringkas, maksimal sekitar 80 kata.'
           : `\n\n${await registeredContext(gid as string)}`);
       allowedSlugs = catalog.allowedSlugs;
+      recommendations = catalog.recommendations;
     }
 
     const providers = await loadProviders();
@@ -654,7 +671,7 @@ Deno.serve(async (req) => {
       // Whitelist: field di luar skema, SOP tanpa hak/mode,
       // worksheet di asisten, dan slug asing dibuang server.
       const answer = sanitizeAnswer(parsed, {
-        feature, mode, sopEntitled: sopOk, allowedSlugs,
+        feature, mode, sopEntitled: sopOk, allowedSlugs, recommendations,
       });
       if (!answer.answer) continue;
       await settle('committed');

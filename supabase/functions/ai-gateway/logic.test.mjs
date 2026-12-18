@@ -12,6 +12,7 @@ import {
   CATALOG_UNAVAILABLE_ANSWER, FEATURE_POLICIES, MONTHLY_POOL,
   RATE_PER_MINUTE, anonQuotaGid, resolveAccess,
   buildCatalogSummary, catalogAllowedSlugs, catalogEntryIsPublic,
+  catalogRecommendationOptions,
   chapterCountOf, findCatalogEntry,
   isFreeCatalogPackage, isWeakPin,
   maxOutputTokensFor, mentorEntitlement, resolveFeature,
@@ -323,7 +324,7 @@ const kotor = { answer:'Halo', nextStep:'Lanjut', followUps:['A?','B?','C?','D?'
 const asistenBersih = sanitizeAnswer(kotor,
   { feature:'asisten', mode:'tanya', sopEntitled:false, allowedSlugs:['a','b'] });
 eq(Object.keys(asistenBersih).sort(),
-  ['answer','followUps','links','nextStep','sop','worksheetSuggestions']);
+  ['answer','followUps','links','nextStep','nextStepLink','sop','worksheetSuggestions']);
 eq(asistenBersih.sop, null, 'SOP dibuang di asisten');
 eq(asistenBersih.worksheetSuggestions, [], 'worksheet dibuang di asisten');
 eq(asistenBersih.links, [{ slug:'a', label:'Blueprint A' }, { slug:'b', label:'Blueprint B' }],
@@ -343,7 +344,7 @@ const mentorSopHak = sanitizeAnswer(kotor,
 eq(mentorSopHak.sop, { title:'SOP Buka', purpose:'p', useWhen:'u',
   sections:[{ heading:'Pagi', items:['cek stok'] }] }, 'SOP berhak lolos ter-whitelist');
 eq(sanitizeAnswer(null, { feature:'asisten', mode:'tanya', sopEntitled:false, allowedSlugs:[] }),
-  { answer:'', nextStep:'', followUps:[], links:[], worksheetSuggestions:[], sop:null });
+  { answer:'', nextStep:'', nextStepLink:null, followUps:[], links:[], worksheetSuggestions:[], sop:null });
 // --- Asisten umum TANPA login; Mentor tetap wajib sesi ---
 eq(resolveAccess('asisten', false), 'anon', 'anon asisten lolos konteks katalog');
 eq(resolveAccess('mentor', false), null, 'anon mentor ditolak 401');
@@ -363,4 +364,87 @@ ok(ANON_MAX_PROMPT_CHARS < FEATURE_POLICIES.asisten.maxPromptChars, 'prompt anon
 eq(anonQuotaGid('abc123', '2026-12-18'), 'anon:abc123:2026-12-18');
 ok(anonQuotaGid('abc123', '2026-12-18') !== anonQuotaGid('abc123', '2026-12-19'),
   'kunci berganti hari = jatah harian terisi lagi');
+
+// --- Langkah + saran wajib nyambung rekomendasi (keluhan pemilik
+// 2026-12-18: nextStep katalog generik + saran preview/paket
+// generik padahal jawabannya merekomendasikan blueprint tertentu) ---
+const opsiRekomendasi = [
+  { slug:'jasa-setrika-kiloan', label:'Jasa Setrika Kiloan' },
+  { slug:'donat-topping-rumahan', label:'Donat Topping Rumahan' },
+  { slug:'camilan-pedas-kemasan', label:'Camilan Pedas Kemasan' },
+];
+const generik = sanitizeAnswer({
+  answer:'Untuk pemula modal kecil di rumah, Jasa Setrika Kiloan Blueprint Saja Gratis dan Donat Topping Rumahan Blueprint Saja Gratis cocok.',
+  nextStep:'Buka katalog ide bisnis untuk melihat estimasi modal',
+  followUps:['Bagaimana cara melihat preview gratis?', 'Apa saja pilihan paket yang tersedia?'],
+  links:[{ slug:'jasa-setrika-kiloan', label:'Setrika' },
+         { slug:'donat-topping-rumahan', label:'Donat' }],
+}, { feature:'asisten', mode:'tanya', sopEntitled:false,
+     allowedSlugs:opsiRekomendasi.map((o) => o.slug),
+     recommendations:opsiRekomendasi });
+ok(generik.nextStep.includes('Jasa Setrika Kiloan') &&
+   generik.nextStep.includes('Donat Topping Rumahan'),
+   'nextStep generik diganti turunan rekomendasi');
+ok(!generik.nextStep.startsWith('Buka katalog'), 'nextStep katalog generik dibuang');
+eq(generik.nextStepLink, opsiRekomendasi[0], 'nextStep bisa diklik ke rekomendasi pertama');
+eq(generik.links, opsiRekomendasi.slice(0, 2), 'label resmi data menang atas label model');
+ok(generik.followUps.length === 3 &&
+   generik.followUps.every((f) => f.includes('Jasa Setrika Kiloan') || f.includes('Donat Topping Rumahan')),
+   'followUps generik diganti saran menyebut rekomendasi');
+ok(!generik.followUps.some((f) => f.includes('preview gratis?') && !f.includes('Setrika')),
+   'saran preview generik hilang');
+// Satu rekomendasi: langkah + saran menyebut blueprint itu.
+const satu = sanitizeAnswer({
+  answer:'Yang paling cocok Jasa Setrika Kiloan, Blueprint Saja Gratis.',
+  nextStep:'Lihat katalog untuk membandingkan',
+  followUps:['Apa saja pilihan paket yang tersedia?'],
+  links:[],
+}, { feature:'asisten', mode:'tanya', sopEntitled:false,
+     allowedSlugs:opsiRekomendasi.map((o) => o.slug),
+     recommendations:opsiRekomendasi });
+eq(satu.links, [opsiRekomendasi[0]], 'rekomendasi disebut jawaban jadi tautan walau links kosong');
+ok(satu.nextStep.includes('detail Jasa Setrika Kiloan') &&
+   satu.nextStep.includes('preview gratis Bab 1–2-nya'), 'nextStep satu rekomendasi nyambung');
+ok(satu.followUps.every((f) => f.includes('Jasa Setrika Kiloan')),
+   'followUps satu rekomendasi menyebut namanya');
+// Saran model yang sudah nyambung dipertahankan apa adanya.
+const sudahNyambung = sanitizeAnswer({
+  answer:'Jasa Setrika Kiloan cocok untukmu.',
+  nextStep:'Buka preview Bab 1–2 Jasa Setrika Kiloan dulu ya.',
+  followUps:['Berapa modal awal Jasa Setrika Kiloan?'],
+  links:[{ slug:'jasa-setrika-kiloan', label:'Jasa Setrika Kiloan' }],
+}, { feature:'asisten', mode:'tanya', sopEntitled:false,
+     allowedSlugs:opsiRekomendasi.map((o) => o.slug),
+     recommendations:opsiRekomendasi });
+eq(sudahNyambung.nextStep, 'Buka preview Bab 1–2 Jasa Setrika Kiloan dulu ya.');
+eq(sudahNyambung.followUps[0], 'Berapa modal awal Jasa Setrika Kiloan?');
+eq(sudahNyambung.nextStepLink, opsiRekomendasi[0]);
+// Mentor: aturan sama, turunan checklist bab blueprint itu.
+const mentorGenerik = sanitizeAnswer({
+  answer:'Di bab ini fokus dulu ke hitungan modal Jasa Setrika Kiloan.',
+  nextStep:'Buka katalog ide bisnis',
+  followUps:['Bagaimana cara melihat preview gratis?'],
+  links:[{ slug:'jasa-setrika-kiloan', label:'Jasa Setrika Kiloan' }],
+}, { feature:'mentor', mode:'tanya', sopEntitled:false,
+     allowedSlugs:['jasa-setrika-kiloan'],
+     recommendations:[opsiRekomendasi[0]] });
+ok(mentorGenerik.nextStep.includes('checklist bab ini untuk Jasa Setrika Kiloan'),
+   'nextStep mentor nyambung bab + blueprint');
+ok(mentorGenerik.followUps.every((f) => f.includes('Jasa Setrika Kiloan')),
+   'followUps mentor menyebut blueprint');
+// Prompt kedua peran memuat aturan nyambung yang sama.
+for (const f of ['mentor', 'asisten']) {
+  ok(FEATURE_POLICIES[f].systemPrompt.includes('WAJIB nyambung ke jawaban ini'),
+     `aturan nextStep nyambung ${f}`);
+  ok(FEATURE_POLICIES[f].systemPrompt.includes('DILARANG nextStep/followUps generik'),
+     `larangan generik ${f}`);
+}
+eq(catalogRecommendationOptions(catalog),
+  [{ slug:'a', label:'Blueprint A' }, { slug:'b', label:'Blueprint B' }],
+  'opsi rekomendasi hanya entri tampil + nama data');
+ok(gateway.includes('catalogRecommendationOptions(entries)'),
+   'handler asisten meneruskan nama rekomendasi data');
+ok(gateway.includes('recommendations = entitled.recommendations'),
+   'handler mentor meneruskan nama blueprint data');
+
 console.log(`OK ${n} assertion`);

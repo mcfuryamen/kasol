@@ -119,6 +119,9 @@ export interface KuotaChat {
 export interface JawabanChat {
   answer: string;
   nextStep: string;
+  /* Tautan blueprint yang disebut langkah berikutnya (slug data
+     server); null bila jawaban tidak merekomendasikan blueprint. */
+  nextStepLink: TautanChat | null;
   followUps: string[];
   links: TautanChat[];
   worksheetSuggestions: SaranWorksheet[];
@@ -349,11 +352,24 @@ function parseJawaban(data: Record<string, unknown>): JawabanChat | null {
   const row = asRecord(raw);
   const answer = teks(row.answer) || (typeof raw === "string" ? raw.trim() : "");
   if (!answer) return null;
+  const links = parseLinks(row.links);
+  const nextStep = teks(row.nextStep) || teks(row.next_step);
+  const nextStepLinks = parseLinks(
+    row.nextStepLink ? [row.nextStepLink] : row.next_step_link ? [row.next_step_link] : [],
+  );
   return {
     answer,
-    nextStep: teks(row.nextStep) || teks(row.next_step),
+    nextStep,
+    /* Server baru mengirim nextStepLink; server lama: turunkan
+       dari tautan rekomendasi yang namanya disebut nextStep. */
+    nextStepLink:
+      nextStepLinks[0] ??
+      links.find((l) =>
+        nextStep.toLowerCase().includes(l.label.toLowerCase()),
+      ) ??
+      null,
     followUps: parseFollowUps(row.followUps ?? row.follow_ups),
-    links: parseLinks(row.links),
+    links,
     worksheetSuggestions: parseSaranWorksheet(
       row.worksheetSuggestions ?? row.worksheet_suggestions,
     ),

@@ -206,6 +206,11 @@
   font-size: 13px;
 }
 .mentor-next b { color: var(--accent-ink); }
+.mentor-next-link {
+  color: inherit; font-weight: 700; text-decoration: underline;
+  text-underline-offset: 3px;
+}
+.mentor-next-link:hover { color: var(--accent-ink); }
 .mentor-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 13px; }
 .mentor-action-btn {
   font-family: inherit; cursor: pointer; min-height: 46px;
