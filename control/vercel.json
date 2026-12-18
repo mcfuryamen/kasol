@@ -7,10 +7,6 @@
   "outputDirectory": ".",
   "rewrites": [
     {
-      "source": "/api/hardware-orders",
-      "destination": "/api/rest?__hw=1"
-    },
-    {
       "source": "/api/job-applications",
       "destination": "/api/pegawai?modul=cv"
     },
