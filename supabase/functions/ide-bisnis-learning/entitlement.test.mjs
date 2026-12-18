@@ -1,8 +1,12 @@
 import assert from "node:assert";
 import {
   decideEntitlement, isFreeBlueprint, isFreePackage, freePackages, catalogIsPublic,
-  normalizeContent, isFullContent, pruneSopToSample, structureFromContent,
+  normalizeContent, normalizeContentDetailed, CONTENT_LIMITS,
+  isFullContent, pruneSopToSample, structureFromContent,
 } from "./entitlement.ts";
+import { BUNDLED_CONTENT } from "./bundled-content.ts";
+import { BLUEPRINT_ALIASES, WEBSITE_SLUG_TO_KEY } from "../_shared/blueprint-alias.ts";
+import { readFileSync } from "node:fs";
 
 const paid = { key:"IB-X", slug:"x", status:"tampil", visible:true, active:true,
   packages:{ blueprint:{price:79000, free:false}, blueprint_app_template:{price:289000} } };
@@ -83,10 +87,19 @@ assert.equal(isFreePackage(freeTemplate, "blueprint_template"), true);
 assert.deepEqual(freePackages(freeTemplate), ["blueprint_template"]);
 d = decideEntitlement({authenticated:true, contentPublished:true, catalogEntry:freeTemplate, verifiedPackages:[]});
 assert.equal(d.materi,true); assert.equal(d.sopFull,true); assert.equal(d.reason,"ok_free");
-// paket aplikasi gratis membuka materi, SOP tetap contoh
-const freeApp = { ...paid, packages:{ blueprint:{price:79000}, blueprint_app:{price:null, free:true} } };
+// warisan blueprint_app gratis TIDAK membuka apa pun (hanya
+// pesanan lama), walau bundleApp terisi
+const freeApp = { ...paid, bundleApp:"kaki5", packages:{ blueprint:{price:79000}, blueprint_app:{price:null, free:true} } };
+assert.equal(isFreePackage(freeApp, "blueprint_app"), false);
+assert.deepEqual(freePackages(freeApp), []);
 d = decideEntitlement({authenticated:true, contentPublished:true, catalogEntry:freeApp, verifiedPackages:[]});
-assert.equal(d.materi,true); assert.equal(d.sopFull,false);
+assert.equal(d.materi,false); assert.equal(d.sopFull,false);
+// pesanan lama blueprint_app tetap berhak materi (SOP contoh)
+d = decideEntitlement({authenticated:true, contentPublished:true, catalogEntry:paid, verifiedPackages:["blueprint_app"]});
+assert.equal(d.materi,true); assert.equal(d.sopFull,false); assert.equal(d.ownedPackage,"blueprint_app");
+// katalog dimatikan: pemilik terverifikasi tetap jalan, gratis tertutup
+d = decideEntitlement({authenticated:true, contentPublished:true, catalogEntry:draftCatalog, verifiedPackages:["blueprint_template"]});
+assert.equal(d.materi,true); assert.equal(d.sopFull,true);
 // harga kosong tanpa free di paket mana pun bukan gratis
 const unset = { ...paid, packages:{ blueprint:{price:null}, blueprint_app_template:{price:null} } };
 assert.deepEqual(freePackages(unset), []);
@@ -94,4 +107,83 @@ d = decideEntitlement({authenticated:true, contentPublished:true, catalogEntry:u
 assert.equal(d.materi,false);
 // free=true tapi harga masih terisi = belum gratis (saklar Control mengosongkan harga)
 assert.equal(isFreePackage({ ...paid, packages:{ blueprint:{price:15000, free:true} } }, "blueprint"), false);
-console.log("ENTITLEMENT HARNESS: 38 assertions OK");
+// --- Batas bentuk konten: longgar, tidak memotong diam-diam ---
+let extra = 0;
+const eqx = (a,b,msg)=>{ assert.deepEqual(a,b,msg); extra+=1; };
+const okx = (v,msg)=>{ assert.ok(v,msg); extra+=1; };
+const mkBab = (n, sections=1, checklist=1) => Array.from({length:n},(_,i)=>({
+  title:`Bab ${i+1}`, subtitle:"s", summary:"r",
+  sections:Array.from({length:sections},()=>({heading:"h",paragraphs:["isi"]})),
+  documents:[], checklist:Array.from({length:checklist},(_,j)=>`item ${j}`)}));
+// 31 bab (di atas batas lama 30) dan SOP 41 (di atas batas lama 40) utuh.
+let big = normalizeContentDetailed({ chapters: mkBab(31, 41, 31), worksheet:[],
+  sop: Array.from({length:41},(_,i)=>({id:`sop-${i}`,title:`SOP ${i}`,sections:[]})) });
+okx(big.content, "31 bab/41 SOP lolos"); eqx(big.content.chapters.length,31);
+eqx(big.content.sop.length,41); eqx(big.content.chapters[0].sections.length,41);
+eqx(big.content.chapters[0].checklist.length,31); eqx(big.issues,[]);
+// Lewat batas longgar = ditolak utuh + issue, bukan dipotong.
+let over = normalizeContentDetailed({ chapters: mkBab(CONTENT_LIMITS.chapters+1), worksheet:[], sop:[] });
+eqx(over.content,null); okx(over.issues[0].startsWith("chapters_over_limit"));
+over = normalizeContentDetailed({ chapters: mkBab(3), worksheet:[],
+  sop: Array.from({length:CONTENT_LIMITS.sopDocuments+1},(_,i)=>({id:`sop-${i}`,title:"x"})) });
+eqx(over.content,null); okx(over.issues[0].startsWith("sop_over_limit"));
+over = normalizeContentDetailed({ chapters: mkBab(3, CONTENT_LIMITS.sectionsPerChapter+1), worksheet:[], sop:[] });
+eqx(over.content,null); okx(over.issues[0].includes("sections_over_limit"));
+// Entri SOP rusak dibuang TAPI tercatat issue (tidak diam-diam).
+const dropped = normalizeContentDetailed({ chapters: mkBab(3), worksheet:[],
+  sop:[{id:"sop-sah",title:"Sah"},{id:"ID RUSAK",title:"Rusak"}] });
+eqx(dropped.content.sop.length,1);
+eqx(dropped.issues,["sop_1_dropped_invalid_id_or_title"]);
+// Bundled sisa hanya blueprint yang CMS-nya belum lengkap (2026-12-18).
+eqx(Object.keys(BUNDLED_CONTENT).sort(), ["es-teh-jumbo","kopi-gerobak"]);
+// Alias satu sumber bersama; ghost entitlement tidak dimunculkan.
+eqx(BLUEPRINT_ALIASES.length,8);
+eqx(WEBSITE_SLUG_TO_KEY["kopi-gerobak"],"IB-KOPI-GEROBAKAN");
+const learningIndex = readFileSync(new URL("./index.ts", import.meta.url), "utf8");
+okx(!learningIndex.includes("KNOWN_BLUEPRINTS"), "ghost KNOWN_BLUEPRINTS hilang");
+okx(learningIndex.includes("../_shared/blueprint-alias.ts"), "alias modul bersama");
+
+// --- Paket 3 gratis wajib bundleApp (seragam semua server) ---
+const freePaket3NoBundle = { ...paid, packages:{
+  blueprint:{price:79000}, blueprint_app_template:{price:null, free:true} } };
+eqx(isFreePackage(freePaket3NoBundle, "blueprint_app_template"), false,
+  "paket3 gratis tanpa bundle bukan gratis");
+eqx(freePackages(freePaket3NoBundle), []);
+d = decideEntitlement({authenticated:true, contentPublished:true,
+  catalogEntry:freePaket3NoBundle, verifiedPackages:[]});
+eqx([d.materi, d.sopFull, d.free], [false, false, false],
+  "tanpa bundle tidak membuka materi/SOP diam-diam");
+const freePaket3 = { ...freePaket3NoBundle, bundleApp:"kaki5" };
+eqx(isFreePackage(freePaket3, "blueprint_app_template"), true);
+eqx(freePackages(freePaket3), ["blueprint_app_template"]);
+d = decideEntitlement({authenticated:true, contentPublished:true,
+  catalogEntry:freePaket3, verifiedPackages:[]});
+eqx([d.materi, d.sopFull, d.reason], [true, true, "ok_free"]);
+for (const badBundle of ["", "  ", "ada spasi!", 42, null]) {
+  eqx(isFreePackage({ ...freePaket3, bundleApp:badBundle },
+    "blueprint_app_template"), false, `bundle tidak sah ${badBundle}`);
+}
+// --- pruneSopToSample whitelist field contoh saja ---
+const sopDocs = [
+  { id:"sop-satu", title:"Satu", purpose:"Tujuan contoh",
+    useWhen:"Saat contoh", content:"ISI RAHASIA 1", body:"RAHASIA",
+    worksheetKeys:["kunci_rahasia"], internalNote:"catatan",
+    sections:[{ heading:"Langkah", items:["a","b"], note:"rahasia",
+                itemsDetail:["x"] }] },
+  { id:"sop-dua", title:"Dua", purpose:"P".repeat(500),
+    useWhen:"Kapan pun rahasia", content:"ISI RAHASIA 2",
+    sections:[{ heading:"H", items:["rahasia"] }] },
+  { id:"sop-tiga", title:"Tiga", sections:[{heading:"H",items:["y"]}],
+    extra:{ nested:"rahasia" } },
+];
+const sample = pruneSopToSample(sopDocs);
+eqx(Object.keys(sample[0]).sort(),
+  ["id","purpose","sections","title","useWhen"]);
+eqx(sample[0].sections, [{ heading:"Langkah", items:["a","b"] }]);
+eqx(Object.keys(sample[1]).sort(), ["id","purpose","sections","title"]);
+eqx(sample[1].purpose.length, 240, "purpose terkunci terpangkas");
+eqx(sample[1].sections, []);
+eqx(Object.keys(sample[2]).sort(), ["id","sections","title"]);
+okx(!JSON.stringify(sample).includes("RAHASIA"), "isi lain tidak bocor");
+okx(!JSON.stringify(sample).includes("rahasia"), "field isi tidak bocor");
+console.log(`ENTITLEMENT HARNESS: ${45+extra} assertions OK`);

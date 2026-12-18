@@ -108,22 +108,19 @@
   .catalog-picks-grid .card-contents li { padding: 6px 0; }
 }
 
-/* Koreksi pemilik 2026-12-16 (lanjutan): jarak vertikal tabel
-   kartu Materi/Aplikasi/Template/Estimasi modal masih kurang
-   rapet — dirapatkan lagi KHUSUS tabel itu (padding baris +
-   line-height + padding vertikal kotak tabel). Gap vertikal
-   lain di sekitar kartu tidak disentuh. */
-.grid3 .card-contents, .catalog-picks-grid .card-contents { padding-top: 1px; padding-bottom: 1px; }
+/* Koreksi pemilik 2026-12-18: baris estimasi modal dihapus
+   dari kotak meta kartu dan jarak vertikal antar poin meta
+   (Materi/Aplikasi/Template) direnggangkan sedikit dari
+   kerapetan 2026-12-16. Meta antar-kartu tetap sejajar
+   karena semua kartu kini 3 baris yang sama. */
+.grid3 .card-contents, .catalog-picks-grid .card-contents { padding-top: 3px; padding-bottom: 3px; }
 .grid3 .card-contents li, .catalog-picks-grid .card-contents li {
-  padding: 3px 0; line-height: 1.25;
+  padding: 6px 0; line-height: 1.35;
 }
-.grid3 .card-contents small, .catalog-picks-grid .card-contents small { line-height: 1.25; }
-.card-contents .label-short { display: none; }
+.grid3 .card-contents small, .catalog-picks-grid .card-contents small { line-height: 1.35; }
 @media (max-width: 640px) {
-  .card-contents .label-full { display: none; }
-  .card-contents .label-short { display: inline; }
-  .grid3 .card-contents li { padding: 2px 0; }
-  .catalog-picks-grid .card-contents li { padding: 3px 0; }
+  .grid3 .card-contents li { padding: 5px 0; }
+  .catalog-picks-grid .card-contents li { padding: 6px 0; }
 }
 
 /* Improve kartu Cara Kerja (pemilik 2026-12-16): narasi dipadatkan
@@ -1062,12 +1059,14 @@ body:has(.login-center) .compare-toast { display: none !important; }
 }
 .fest-search-btn:hover { box-shadow: none; }
 .fest-cta { display: flex; flex-wrap: wrap; gap: 10px; margin-top: 16px; }
-.fest-btn-natal { background: #166534; color: #fff; }
-.fest-btn-natal:hover { background: #14532d; }
-.fest-btn-gratis {
+/* Warna ditukar atas perintah pemilik 2026-12-18: Gratis hijau
+   solid, Musim Natal outline. */
+.fest-btn-natal {
   background: transparent; color: var(--accent-ink);
   border: 1.5px solid var(--accent);
 }
+.fest-btn-gratis { background: #166534; color: #fff; }
+.fest-btn-gratis:hover { background: #14532d; }
 .fest-stack { display: grid; gap: 12px; min-width: 0; }
 .fest-row { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
 .fest-card {
@@ -1084,10 +1083,19 @@ body:has(.login-center) .compare-toast { display: none !important; }
 .fest-cover { position: relative; display: block; flex: 1 0 auto; padding-top: 44%; overflow: hidden; }
 .fest-card--main .fest-cover { padding-top: 36%; }
 .fest-cover img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: block; }
+.fest-tags {
+  position: absolute; top: 10px; left: 10px; display: flex; flex-wrap: wrap; gap: 6px;
+  max-width: calc(100% - 20px);
+}
 .fest-tag {
   position: absolute; top: 10px; left: 10px; padding: 4px 10px;
   border-radius: 999px; font-size: 11px; font-weight: 800;
   letter-spacing: .04em; text-transform: uppercase; color: #fff;
+  white-space: nowrap; width: max-content; flex: 0 0 auto;
+}
+.fest-tags .fest-tag { position: static; }
+.fest-tags .fest-tag[data-hero-tag] {
+  flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis;
 }
 .fest-tag--natal { background: #b91c1c; }
 .fest-tag--baru { background: #b45309; }

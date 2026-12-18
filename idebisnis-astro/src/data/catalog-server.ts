@@ -20,14 +20,23 @@
 
    Supabase gagal dibaca: null — pemanggil jatuh ke snapshot
    build terakhir (halaman tidak kosong, slug asing tetap
-   404), bukan data karangan. Modul ini server-only: jangan
-   impor dari island/script browser. */
+   404), bukan data karangan. Snapshot BERTANDA
+   (snapshot:true): halaman menampilkan pemberitahuan jujur
+   bahwa harga/status salinan terakhir dan checkout tertutup
+   sampai katalog terbaca lagi — slug yang sudah ditarik/
+   harga lama tidak tampil seolah live dan tidak bisa
+   checkout (checkout + Edge orders membaca katalog live,
+   fail-closed). Respons snapshot no-store, tidak ikut ISR.
+   Modul ini server-only: jangan impor dari island/script
+   browser. */
 import {
   LIVE_ENTRIES,
   sortPrice,
   type LiveEntry,
   type LivePackage,
 } from "./catalog-live";
+import { websiteSlugFor } from "../lib/slug";
+import { isShown } from "../lib/shown";
 
 const envRuntime = (nama: string): string =>
   (
@@ -55,12 +64,11 @@ const SUPABASE_ANON = (
 export const CACHE_KATALOG =
   "public, s-maxage=30, stale-while-revalidate=300";
 
-const ALIAS: Record<string, string> = {
-  "kopi-gerobakan": "kopi-gerobak",
-  "toko-kelontong-modern": "toko-kelontong",
-  "agen-rosok": "rosok-lapak",
-};
-const websiteSlug = (slug: string) => ALIAS[slug] ?? slug;
+/** Respons dari snapshot build (Supabase gagal dibaca) tidak
+ * boleh ikut ISR: slug/harga lama tidak boleh tertahan cache
+ * sesudah katalog pulih. */
+export const CACHE_SNAPSHOT = "no-store";
+
 
 type Rec = Record<string, any>;
 const asRec = (v: unknown): Rec =>
@@ -129,9 +137,14 @@ function normalizeEntry(e: Rec, cms: Rec | null): LiveEntry | null {
     };
   }
   return {
+    /* Status tampil apa adanya dari baris katalog; penyaringan
+       publik satu helper isShown, field ini tidak dibuang. */
+    status: text(e.status) ?? "draft",
+    visible: e.visible !== false,
+    active: e.active !== false,
     key: text(e.key),
     catalogSlug,
-    slug: websiteSlug(catalogSlug),
+    slug: websiteSlugFor(catalogSlug),
     name: text(e.name) ?? text(bp.title) ?? catalogSlug,
     category: text(e.category) ?? text(bp.category) ?? "Lainnya",
     place: text(e.place) ?? text(bp.tempat),
@@ -199,8 +212,6 @@ function normalizeEntry(e: Rec, cms: Rec | null): LiveEntry | null {
   };
 }
 
-const shown = (e: Rec) =>
-  e.status === "tampil" && e.visible !== false && e.active !== false;
 
 const sortEntries = (entries: LiveEntry[]) =>
   entries.sort(
@@ -221,6 +232,11 @@ async function fetchCatalogRaw(): Promise<Rec[] | null> {
 export interface KatalogSegar {
   entries: LiveEntry[];
   fetchedAt: string;
+  /* true = salinan snapshot build karena Supabase gagal
+     dibaca: harga/status bisa sudah berubah, halaman wajib
+     bertanda dan checkout tetap tertutup sampai katalog
+     terbaca lagi (checkout/orders membaca katalog live). */
+  snapshot: boolean;
 }
 
 /**
@@ -266,11 +282,11 @@ export async function ambilKatalogSegar(
   const cmsBySlug = blueprintMap(bpRows);
   const entries = sortEntries(
     catalog
-      .filter(shown)
+      .filter((e) => isShown(e))
       .map((e) => normalizeEntry(e, cmsBySlug.get(text(e.slug) ?? "") ?? null))
       .filter((e): e is LiveEntry => e !== null),
   );
-  return { entries, fetchedAt: new Date().toISOString() };
+  return { entries, fetchedAt: new Date().toISOString(), snapshot: false };
 }
 
 export interface DetailSegar {
@@ -279,6 +295,9 @@ export interface DetailSegar {
   /** Blueprint yang diminta, null = tidak tampil/tidak ada. */
   entry: LiveEntry | null;
   fetchedAt: string;
+  /* Sama KatalogSegar.snapshot: true = salinan snapshot
+     build, harga/status bisa basi, wajib bertanda. */
+  snapshot: boolean;
 }
 
 /**
@@ -300,13 +319,13 @@ export async function ambilDetailSegar(
   const cmsBySlug = blueprintMap(bpRows);
   const entries = sortEntries(
     catalog
-      .filter(shown)
+      .filter((e) => isShown(e))
       .map((e) => normalizeEntry(e, cmsBySlug.get(text(e.slug) ?? "") ?? null))
       .filter((e): e is LiveEntry => e !== null),
   );
   const found = entries.find((e) => e.slug === slug) ?? null;
   if (!found) {
-    return { entries, entry: null, fetchedAt: new Date().toISOString() };
+    return { entries, entry: null, fetchedAt: new Date().toISOString(), snapshot: false };
   }
   const cmsKey = `ide_bisnis_cms_${found.catalogSlug.replace(/-/g, "_")}`;
   const rows = await getRows(
@@ -321,7 +340,7 @@ export async function ambilDetailSegar(
     const at = entries.findIndex((e) => e.slug === entry.slug);
     if (at >= 0) entries[at] = entry;
   }
-  return { entries, entry, fetchedAt: new Date().toISOString() };
+  return { entries, entry, fetchedAt: new Date().toISOString(), snapshot: false };
 }
 
 /**
@@ -350,21 +369,23 @@ export function respons404(
 export const entriSnapshot = (): KatalogSegar => ({
   entries: LIVE_ENTRIES,
   fetchedAt: "",
+  snapshot: true,
 });
 
 export const detailSnapshot = (slug: string): DetailSegar => ({
   entries: LIVE_ENTRIES,
   entry: LIVE_ENTRIES.find((e) => e.slug === slug) ?? null,
   fetchedAt: "",
+  snapshot: true,
 });
 
 /** Urutan katalog: gratis dulu, lalu termurah (catalog-live). */
 export const urutKatalog = (entries: LiveEntry[]) =>
-  [...entries].sort((a, b) => sortPrice(a) - sortPrice(b));
+  entries.filter(isShown).sort((a, b) => sortPrice(a) - sortPrice(b));
 
 /** Kartu pilihan Control (featured + featuredOrder), maks 4. */
 export const picksDari = (entries: LiveEntry[]) =>
   entries
-    .filter((e) => e.featured)
+    .filter((e) => isShown(e) && e.featured)
     .sort((a, b) => (a.featuredOrder ?? 99) - (b.featuredOrder ?? 99))
     .slice(0, 4);

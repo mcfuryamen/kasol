@@ -19,6 +19,9 @@
 //       referral_code?, note?, promo_code?, idempotency_key?,
 //       device_signal?, reservation_id? }  (metode bayar dipilih
 //       sesudah pesanan dibuat lewat set_payment_method)
+//     { action: 'claim_free', slug, package_key }
+//       (klaim paket gratis terverifikasi Rp0, wajib login;
+//        blueprint_key boleh menggantikan slug)
 //     { action: 'referral_stats' }
 //     { action: 'list' }
 //     { action: 'upload_proof', order_id, proof_base64 }
@@ -57,7 +60,10 @@
 //   menghindari pesanan aktif + reservasi aktif. Sesudah admin
 //   memverifikasi, nilai kode unik dikreditkan ke saldo akun.
 // - amount/slug/bundle dibaca server dari site_content.ide_bisnis_catalog;
-//   hanya blueprint status tampil + harga paket terisi yang bisa dipesan.
+//   hanya blueprint tampil/tayang + visible + active eksplisit
+//   (kontrak sama dengan learning) + harga paket terisi yang bisa
+//   dipesan. Paket +Aplikasi tanpa bundleApp katalog ditolak
+//   not_available, tidak diturunkan diam-diam ke paket template.
 // - ide_bisnis_orders tetap RLS default deny. Service role hanya di sini.
 // - Bukti di bucket privat `bukti`, signed URL 15 menit hanya pemilik.
 // - Function ini TIDAK memverifikasi pembayaran dan TIDAK menerbitkan
@@ -72,9 +78,16 @@
 
 import {
   IDEMPOTENCY_KEY_RE,
+  pickCatalogPackage,
+  pickFreeClaimPackage,
   proofKind,
   stripProofMetadata,
+  type CatalogPick,
 } from './security.ts';
+import {
+  APP_PACKAGE_KEYS as APP_PACKAGES,
+  PACKAGE_KEYS,
+} from '../_shared/package-template.ts';
 
 const SB_URL = (Deno.env.get('SUPABASE_URL') || '').replace(/\/$/, '');
 const SB_ANON = Deno.env.get('SUPABASE_ANON_KEY') || '';
@@ -104,9 +117,9 @@ const ALLOWED_ORIGINS = Array.from(new Set([
 const BLUEPRINT_KEY_RE = /^IB-[A-Z0-9][A-Z0-9-]{0,79}$/;
 /* Kontrak package key kanonis: blueprint_template = template
    tanpa aplikasi (Donat/Nasi Box/Les), tidak ditolak, bundle null. */
-const PACKAGE_KEYS = new Set(['blueprint', 'blueprint_app', 'blueprint_template', 'blueprint_app_template']);
-const APP_PACKAGES = new Set(['blueprint_app', 'blueprint_app_template']);
-const BUNDLE_APPS = new Set(['kaki5', 'laundry', 'retail', 'rosok']);
+/* bundleApp TIDAK lagi allowlist nama di kode: string bebas dari
+   katalog Control (security.ts pickCatalogPackage), kosong = tanpa
+   aplikasi. Aplikasi bundle baru cukup diisi di katalog. */
 const PAYMENT_METHODS = new Set(['qris', 'transfer_bank']);
 const MAX_PROOF_BYTES = 5 * 1024 * 1024;
 // Base64 membesar ~4/3; beri ruang untuk field JSON lain.
@@ -302,51 +315,26 @@ async function rateLimitOk(
   return res.data;
 }
 
-type CatalogPick = { entry: JsonRecord; price: number; bundleApp: string | null; packageKey: string };
-
-async function catalogPick(
-  blueprintKey: string,
-  packageKey: string,
-): Promise<CatalogPick | null> {
+async function catalogEntries(): Promise<unknown> {
   const catalog = await serviceRest(
     '/rest/v1/site_content?select=value&key=eq.ide_bisnis_catalog&limit=1',
   );
   if (catalog.status !== 200 || !Array.isArray(catalog.data)) {
     throw new Error('catalog read failed');
   }
-  const entries = (catalog.data[0] as JsonRecord | undefined)?.value;
-  const entry = Array.isArray(entries)
-    ? entries.find((e) => e && typeof e === 'object' &&
-        (e as JsonRecord).key === blueprintKey) as JsonRecord | undefined
-    : undefined;
-  /* Blueprint tanpa aplikasi: klien lama/preview bisa mengirim
-     blueprint_app_template padahal paket kanonisnya
-     blueprint_template (katalog bahkan memuat dua key harga sama).
-     Normalisasi ke blueprint_template supaya reservasi/checkout
-     tidak ditolak not_available dan package_key pesanan kanonis. */
-  const bundleAppRaw = typeof entry?.bundleApp === 'string' &&
-      BUNDLE_APPS.has(entry.bundleApp) ? entry.bundleApp : null;
-  const effectivePackageKey = packageKey === 'blueprint_app_template' &&
-      !bundleAppRaw ? 'blueprint_template' : packageKey;
-  const pkg = entry?.packages && typeof entry.packages === 'object'
-    ? (entry.packages as JsonRecord)[effectivePackageKey] as JsonRecord | undefined
-    : undefined;
-  const price = pkg?.price;
-  /* Tiga status + transisi data lama: visible/active belum ada
-     tidak menggugurkan; false tegas menggugurkan. */
-  if (!entry || entry.status !== 'tampil' || entry.visible === false ||
-      entry.active === false || entry.isActive === false ||
-      entry.is_active === false ||
-      typeof price !== 'number' || !Number.isInteger(price) || price <= 0 ||
-      typeof entry.slug !== 'string' || !entry.slug) {
-    return null;
+  let entries: unknown = (catalog.data[0] as JsonRecord | undefined)?.value;
+  if (typeof entries === 'string') {
+    try { entries = JSON.parse(entries); } catch { entries = null; }
   }
-  const bundleApp = bundleAppRaw;
-  // Hanya paket +Aplikasi yang wajib punya aplikasi bundle. Paket
-  // Blueprint + Template SOP sah tanpa aplikasi (harga paket di
-  // katalog yang menentukan dijual/tidak, sudah dicek di atas).
-  if (APP_PACKAGES.has(effectivePackageKey) && !bundleApp) return null;
-  return { entry, price, bundleApp, packageKey: effectivePackageKey };
+  return entries;
+}
+
+async function catalogPick(
+  blueprintKey: string,
+  packageKey: string,
+): Promise<CatalogPick | null> {
+  return pickCatalogPackage(
+    await catalogEntries(), blueprintKey, packageKey);
 }
 
 const normalizePromoCode = (v: unknown) =>
@@ -773,7 +761,7 @@ async function createOrder(
       p_buyer_name: identity.nama,
       p_buyer_wa: identity.wa,
       p_blueprint_key: blueprintKey,
-      p_blueprint_slug: entry.slug,
+      p_blueprint_slug: String(entry.slug),
       p_package_key: packageKey,
       p_bundle_app: APP_PACKAGES.has(packageKey) ? bundleApp : null,
       p_amount: price,
@@ -812,6 +800,152 @@ async function createOrder(
     return fail('server_error', 500, origin);
   }
   return json({ ok: true, order: publicOrder(rpc.data as JsonRecord) }, 201, origin);
+}
+
+
+/** Klaim paket gratis nyata: pengguna login mengklaim paket baku
+ *  free===true + harga kosong/0 (paket 3 wajib bundleApp) menjadi
+ *  record ide_bisnis_orders terverifikasi Rp0 — bentuk baris sama
+ *  persis pesanan create v3/v4, tanpa kode unik/promo/referral/
+ *  metode bayar, verified_by penanda sistem. Idempoten satu per
+ *  akun+blueprint+paket: cek pesanan terverifikasi yang sudah
+ *  mencakup paket itu dulu, kunci idempotensi deterministik
+ *  (indeks unik gid+idempotency_key) menahan balapan paralel.
+ *  Harga selalu dari server (Rp0 sesudah katalog membuktikan
+ *  gratis); paket berbayar ditolak package_not_free, anon 401
+ *  di handler. Lisensi aplikasi bundle tidak diterbitkan di
+ *  sini (jalur lisensi Control, sama seperti pesanan berbayar). */
+const SLUG_RE = /^[a-z0-9][a-z0-9-]{0,79}$/;
+/* Paket terverifikasi yang sudah mencakup paket klaim. */
+const CLAIM_COVERED_BY: Record<string, string[]> = {
+  blueprint: [
+    'blueprint', 'blueprint_app', 'blueprint_template',
+    'blueprint_app_template',
+  ],
+  blueprint_template: ['blueprint_template', 'blueprint_app_template'],
+  blueprint_app_template: ['blueprint_app_template'],
+};
+
+async function claimFree(
+  body: JsonRecord,
+  identity: { gid: string; nama: string; wa: string },
+  origin: string | null,
+  signals: RequestSignals,
+): Promise<Response> {
+  const slug = typeof body.slug === 'string'
+    ? body.slug.trim()
+    : typeof body.blueprint_slug === 'string'
+      ? body.blueprint_slug.trim()
+      : '';
+  const blueprintKey = typeof body.blueprint_key === 'string'
+    ? body.blueprint_key.trim()
+    : '';
+  const packageKey = String(body.package_key || '');
+  if ((!slug && !blueprintKey) ||
+      (slug && !SLUG_RE.test(slug)) ||
+      (blueprintKey && !BLUEPRINT_KEY_RE.test(blueprintKey)) ||
+      !PACKAGE_KEYS.has(packageKey)) {
+    return fail('invalid_request', 400, origin);
+  }
+  const akunOk = await rateLimitOk(
+    `claim:akun:${await hmacHex(`gid:${identity.gid}`)}`, 30, 3600);
+  const ipOk = !signals.ipHash || await rateLimitOk(
+    `claim:ip:${signals.ipHash}`, 120, 3600);
+  if (!akunOk || !ipOk) return fail('rate_limited', 429, origin);
+
+  const pick = pickFreeClaimPackage(
+    await catalogEntries(),
+    { slug: slug || undefined, blueprintKey: blueprintKey || undefined },
+    packageKey,
+  );
+  if (!pick.ok) return fail(pick.code, pick.status, origin);
+
+  const coveredBy = CLAIM_COVERED_BY[pick.packageKey] ?? [pick.packageKey];
+  const existingQuery = () => {
+    const q = new URLSearchParams({
+      select: ORDER_COLUMNS,
+      global_identity_id: `eq.${identity.gid}`,
+      blueprint_key: `eq.${pick.blueprintKey}`,
+      package_key: `in.(${coveredBy.join(',')})`,
+      status: 'eq.terverifikasi',
+      order: 'created_at.asc',
+      limit: '1',
+    });
+    return serviceRest(`/rest/v1/ide_bisnis_orders?${q}`);
+  };
+  const claimResponse = (row: JsonRecord, already: boolean) =>
+    json({
+      ok: true,
+      already,
+      order_id: row.id,
+      status: row.status,
+      blueprint_key: pick.blueprintKey,
+      blueprint_slug: pick.blueprintSlug,
+      package_key: row.package_key,
+      amount: 0,
+      order: publicOrder(row),
+    }, already ? 200 : 201, origin);
+
+  const existing = await existingQuery();
+  if (existing.status !== 200 || !Array.isArray(existing.data)) {
+    return fail('server_error', 500, origin);
+  }
+  if (existing.data.length > 0) {
+    return claimResponse(existing.data[0] as JsonRecord, true);
+  }
+
+  const idempotencyKey = `claim_free:${await sha256Hex(
+    new TextEncoder().encode(
+      [identity.gid, pick.blueprintKey, pick.packageKey].join('|')))}`;
+  const fingerprint = await sha256Hex(new TextEncoder().encode(
+    [pick.blueprintKey, pick.packageKey, '0', 'claim_free'].join('|')));
+  const now = new Date().toISOString();
+  const inserted = await serviceRest(
+    `/rest/v1/ide_bisnis_orders?select=${ORDER_COLUMNS}`, {
+      method: 'POST',
+      headers: { Prefer: 'return=representation' },
+      body: JSON.stringify({
+        global_identity_id: identity.gid,
+        buyer_name: identity.nama,
+        buyer_wa: identity.wa,
+        blueprint_key: pick.blueprintKey,
+        blueprint_slug: pick.blueprintSlug,
+        package_key: pick.packageKey,
+        bundle_app: pick.bundleApp,
+        amount: 0,
+        amount_before_discount: 0,
+        promo_code: null,
+        promo_discount: 0,
+        referral_discount: 0,
+        payment_method: null,
+        referral_code: null,
+        note: 'Klaim paket gratis (claim_free)',
+        status: 'terverifikasi',
+        verified_at: now,
+        verified_by: 'sistem:claim_free',
+        idempotency_key: idempotencyKey,
+        idempotency_fingerprint: fingerprint,
+        expires_at: null,
+        buyer_ip_hash: signals.ipHash,
+        device_signal_hash: signals.deviceHash,
+      }),
+    });
+  if (inserted.status === 201 && Array.isArray(inserted.data) &&
+      inserted.data.length === 1) {
+    return claimResponse(inserted.data[0] as JsonRecord, false);
+  }
+  /* Balapan klaim paralel: indeks unik idempotensi menolak yang
+     kalah (409) — kembalikan baris pemenang sebagai already. */
+  if (inserted.status === 409) {
+    const winner = await existingQuery();
+    if (winner.status === 200 && Array.isArray(winner.data) &&
+        winner.data.length > 0) {
+      return claimResponse(winner.data[0] as JsonRecord, true);
+    }
+  }
+  console.error(
+    `ide-bisnis-orders claim_free gagal: HTTP ${inserted.status}`);
+  return fail('server_error', 500, origin);
 }
 
 /** Pilih/ganti metode bayar sesudah pesanan dibuat. Hanya pemilik,
@@ -1113,6 +1247,8 @@ Deno.serve(async (req) => {
         return await reserveUniqueCode(body, identity.gid, origin, signals);
       case 'create':
         return await createOrder(body, identity, origin, signals);
+      case 'claim_free':
+        return await claimFree(body, identity, origin, signals);
       case 'set_payment_method':
         return await setPaymentMethod(body, identity.gid, origin, signals);
       case 'referral_stats':

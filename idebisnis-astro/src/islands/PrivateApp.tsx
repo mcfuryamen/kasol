@@ -5,26 +5,47 @@
    penanda UI "sudah masuk" untuk query key + polling, divalidasi
    ulang server tiap getState. Migrasi salinan template lokal sekali
    terjadi di dalam api.getState (lib/api tim B), bukan di sini. */
-import { useEffect, useMemo, useState } from "react";
+import {
+  useEffect,
+  useMemo,
+  useState,
+} from "react";
 import {
   QueryClient,
   QueryClientProvider,
   useQuery,
 } from "@tanstack/react-query";
-import { api, chaptersFor, supabaseConfigured, templatesFor } from "./deps";
+import {
+  api,
+  chaptersFor,
+  supabaseConfigured,
+  templatesFor,
+} from "./deps";
 import {
   SESSION_KEY,
   bySlug,
   go,
   isPackageId,
+  isShown,
   registerCatalogBlueprints,
   type PackageId,
 } from "./shared";
-import { KasolLogin } from "./auth";
-import { Checkout } from "./checkout";
-import { Mine } from "./mine";
-import { Learn } from "./learn";
-import { TemplateLibrary } from "./template";
+import {
+  KasolLogin,
+} from "./auth";
+import {
+  Checkout,
+} from "./checkout";
+import {
+  Mine,
+} from "./mine";
+import {
+  Learn,
+} from "./learn";
+import {
+  TemplateLibrary,
+} from "./template";
+import { PACKAGE_TEMPLATE } from "../lib/package";
 
 export type PrivatePage = "masuk" | "checkout" | "saya" | "belajar" | "template";
 
@@ -103,7 +124,15 @@ function PrivateInner({ page, slug, title, doc }: PrivateAppProps) {
     );
     const qSlug = q.get("slug") ?? q.get("blueprint") ?? slug ?? "";
     const qPkg = q.get("paket") ?? q.get("package") ?? q.get("pkg");
-    return { slug: qSlug, pkg: (isPackageId(qPkg) ? qPkg : "blueprint_app") as PackageId };
+    /* Tanpa paket eksplisit di query: bawaan = paket pertama
+       template bersama (Blueprint Saja), BUKAN kunci lama
+       blueprint_app; checkout lalu memilih paket bawaan
+       template bersama (gratis dulu, lalu termurah
+       ditawarkan) sesudah katalog terbaca. */
+    return {
+      slug: qSlug,
+      pkg: (isPackageId(qPkg) ? qPkg : PACKAGE_TEMPLATE[0].key) as PackageId,
+    };
   });
   const [initialChapter] = useState(() => {
     if (page !== "belajar" || typeof window === "undefined") return undefined;
@@ -125,8 +154,9 @@ function PrivateInner({ page, slug, title, doc }: PrivateAppProps) {
     return Number.isInteger(bab) && bab >= 1 ? bab - 1 : undefined;
   });
 
-  /* Katalog live: daftarkan blueprint di luar 6 bawaan supaya
-     checkout/Blueprint Saya benar untuk semua 37 blueprint tampil. */
+  /* Katalog live: daftarkan identitas semua blueprint katalog
+     supaya checkout/Blueprint Saya/belajar/template benar dari
+     data live, bukan salinan bundel. */
   const catalog = useQuery({
     queryKey: ["catalog"],
     queryFn: () => api.getCatalog({}),
@@ -236,7 +266,8 @@ function PrivateInner({ page, slug, title, doc }: PrivateAppProps) {
           .filter(
             (o) =>
               o.status === "terverifikasi" &&
-              o.package === "blueprint_app_template",
+              (o.package === "blueprint_app_template" ||
+                o.package === "blueprint_template"),
           )
           .map((o) => o.blueprintSlug),
       ),
@@ -250,7 +281,8 @@ function PrivateInner({ page, slug, title, doc }: PrivateAppProps) {
             (o) =>
               (o.status === "menunggu_pembayaran" ||
                 o.status === "menunggu_verifikasi") &&
-              o.package === "blueprint_app_template",
+              (o.package === "blueprint_app_template" ||
+                o.package === "blueprint_template"),
           )
           .map((o) => o.blueprintSlug),
       ),
@@ -350,33 +382,40 @@ function PrivateInner({ page, slug, title, doc }: PrivateAppProps) {
         );
       }
       const b = bySlug(checkoutParams.slug);
-      /* Blueprint di luar bawaan baru dikenal sesudah katalog live
-         terdaftar; tanpa menunggu, bySlug jatuh ke blueprint
-         pertama dan checkout membuka blueprint yang salah (pola
-         yang sama dengan belajar/template). Katalog gagal dibaca =
-         jujur belum terbaca, bukan checkout blueprint lain. */
-      if (b.slug !== checkoutParams.slug && catalog.isPending) {
+      const checkoutEntry =
+        catalog.data?.entries.find(
+          (e) => e.websiteSlug === checkoutParams.slug,
+        ) ?? null;
+      /* Slug tak dikenal / blueprint dimatikan tidak pernah jatuh
+         ke blueprint lain: katalog belum tiba = memuat, katalog
+         gagal = belum terbaca, katalog terbaca tapi slug tidak
+         ada/tidak tampil = tidak ditemukan jujur. */
+      if (catalog.isPending) {
         return (
           <p className="section" style={{ textAlign: "center", color: "var(--muted)" }}>
             Memuat checkout…
           </p>
         );
       }
-      if (b.slug !== checkoutParams.slug) {
+      if (!b || !checkoutEntry || !isShown(checkoutEntry)) {
+        const unreachable = catalog.data && !catalog.data.reachable;
         return (
           <div className="section" style={{ textAlign: "center" }}>
             <p style={{ color: "var(--muted)" }}>
-              Blueprint ini belum terbaca dari server, jadi checkoutnya
-              belum bisa dibuka. Coba lagi sebentar ya.
+              {unreachable
+                ? "Blueprint ini belum terbaca dari server, jadi checkoutnya belum bisa dibuka. Coba lagi sebentar ya."
+                : "Blueprint ini tidak ditemukan atau belum ditampilkan untuk dijual, jadi checkoutnya tidak bisa dibuka."}
             </p>
             <div style={{ display: "flex", gap: 10, justifyContent: "center", flexWrap: "wrap", marginTop: 12 }}>
-              <button
-                type="button"
-                className="btn btn-deep"
-                onClick={() => catalog.refetch()}
-              >
-                Coba lagi
-              </button>
+              {unreachable ? (
+                <button
+                  type="button"
+                  className="btn btn-deep"
+                  onClick={() => catalog.refetch()}
+                >
+                  Coba lagi
+                </button>
+              ) : null}
               <button
                 type="button"
                 className="btn btn-ghost"
@@ -416,6 +455,27 @@ function PrivateInner({ page, slug, title, doc }: PrivateAppProps) {
       );
     case "belajar": {
       const b = bySlug(slug ?? "");
+      if (!b) {
+        return (
+          <div className="section" style={{ textAlign: "center" }}>
+            <p style={{ color: "var(--muted)" }}>
+              {catalog.isPending
+                ? "Memuat materi…"
+                : "Blueprint ini tidak ditemukan atau belum terbaca dari server."}
+            </p>
+            {!catalog.isPending && (
+              <button
+                type="button"
+                className="btn btn-deep"
+                style={{ marginTop: 12 }}
+                onClick={() => go({ name: "catalog" })}
+              >
+                Ke Katalog
+              </button>
+            )}
+          </div>
+        );
+      }
       /* Identitas blueprint dari judul halaman statis (di atas),
          jadi mode belajar hanya menunggu CMS blueprint ini
          sendiri — bukan katalog live. Bab yang diklik langsung
@@ -461,6 +521,7 @@ function PrivateInner({ page, slug, title, doc }: PrivateAppProps) {
           account={account}
           token={token}
           active={activeSlugs.has(b.slug)}
+          ownedSlugs={[...activeSlugs]}
           pending={pendingSlugs.has(b.slug)}
           progress={progress}
           worksheet={worksheet}
@@ -470,6 +531,27 @@ function PrivateInner({ page, slug, title, doc }: PrivateAppProps) {
     }
     case "template": {
       const b = bySlug(slug ?? "");
+      if (!b) {
+        return (
+          <div className="section" style={{ textAlign: "center" }}>
+            <p style={{ color: "var(--muted)" }}>
+              {catalog.isPending
+                ? "Memuat dokumen…"
+                : "Blueprint ini tidak ditemukan atau belum terbaca dari server."}
+            </p>
+            {!catalog.isPending && (
+              <button
+                type="button"
+                className="btn btn-deep"
+                style={{ marginTop: 12 }}
+                onClick={() => go({ name: "catalog" })}
+              >
+                Ke Katalog
+              </button>
+            )}
+          </div>
+        );
+      }
       /* Sama seperti belajar: hanya menunggu CMS blueprint ini,
          dokumen yang diklik langsung terbuka. */
       if (cms.isPending) {

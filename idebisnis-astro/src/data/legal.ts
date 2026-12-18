@@ -13,6 +13,8 @@
    dibaca sebelum paragraf penutupnya; selain itu paragraf dulu
    baru daftar poin (sama seperti render sumber). */
 
+import { PACKAGE_TEMPLATE } from "../lib/package";
+
 export type LegalPageId = "syarat" | "refund" | "privasi";
 
 export const LEGAL_PAGES: { id: LegalPageId; label: string }[] = [
@@ -44,10 +46,8 @@ export const LEGAL_CONTENT: Record<LegalPageId, LegalContent> = {
           "Bab awal tiap blueprint dapat dibaca sebagai preview gratis. Blueprint berlabel Gratis semua bab materinya terbuka tanpa pembayaran dan tanpa checkout. Bab dan fitur selebihnya terbuka sesuai paket yang kamu beli dan sesudah pembayaran terverifikasi.",
         ],
         bullets: [
-          "Blueprint Saja: materi bab, checklist, dan worksheet blueprint tersebut di web.",
-          "Blueprint + Aplikasi: isi Blueprint Saja ditambah aplikasi bundle yang sesuai dengan jenis usahanya, untuk operasional usaha tersebut.",
-          "Blueprint + Aplikasi + Template: isi paket sebelumnya ditambah perpustakaan dokumen Template SOP khusus blueprint tersebut, termasuk fitur menyesuaikan isi dokumen sebagai salinan versi sendiri.",
-          "Blueprint tertentu tidak menyertakan aplikasi bundle. Untuk blueprint tersebut paket yang ditawarkan adalah Blueprint Saja dan/atau Blueprint + Template SOP, tanpa lisensi aplikasi.",
+          ...PACKAGE_TEMPLATE.map((tpl) => `${tpl.label}: ${tpl.desc}`),
+          "Blueprint tertentu tidak menyertakan aplikasi bundle. Untuk blueprint tersebut paket yang ditawarkan adalah Blueprint Saja dan/atau Blueprint + SOP, tanpa lisensi aplikasi. Sebagian blueprint lama masih menawarkan paket Blueprint + Aplikasi apa adanya.",
         ],
       },
       {

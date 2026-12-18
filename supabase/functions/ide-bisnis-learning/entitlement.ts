@@ -5,17 +5,28 @@
 // Aturan (keamanan isi berbayar, 2026-12-14):
 // - Anon / JWT tidak valid: tidak ada isi lengkap, termasuk
 //   blueprint gratis (gratis tetap wajib masuk Akun Kasol).
-// - Draft (CMS belum published / katalog belum tampil): isi
-//   lengkap tidak pernah keluar, untuk siapa pun lewat jalur ini.
+// - Draft CMS belum published: isi lengkap tidak pernah keluar.
+//   Katalog dimatikan TIDAK mencabut hak pemilik terverifikasi
+//   (konten published tetap dilayani ke pemilik); jalur gratis
+//   tetap tertutup bila katalog tidak publik.
 // - Materi Bab 3+ + checklist/worksheet penuh: pesanan
-//   terverifikasi paket apa pun, ATAU blueprint gratis (penanda
-//   free=true + harga Blueprint Saja kosong/0 + katalog
-//   tayang+tampil+aktif eksplisit).
+//   terverifikasi paket apa pun (termasuk warisan blueprint_app),
+//   ATAU paket baku gratis (free=true + harga kosong/0 + katalog
+//   publik + bundleApp terisi untuk paket 3).
 // - Set Template SOP lengkap: pesanan blueprint_template atau
 //   blueprint_app_template terverifikasi, ATAU paket template
-//   gratis (saklar per paket). Pemilik paket lain dan blueprint
-//   gratis non-template hanya 1 dokumen contoh + metadata.
+//   baku gratis. Selain itu hanya 1 dokumen contoh whitelist +
+//   metadata terbatas (pruneSopToSample).
 
+import {
+  PACKAGE_RANK,
+  catalogEntryIsPublic,
+  freeStandardPackageKeys,
+  isFreeCatalogPackage,
+  isTemplatePackage,
+} from "../_shared/package-template.ts";
+
+export { isTemplatePackage };
 export type JsonRecord = Record<string, unknown>;
 
 export interface CatalogEntryLike {
@@ -28,6 +39,7 @@ export interface CatalogEntryLike {
   is_active?: unknown;
   published?: unknown;
   tayang?: unknown;
+  bundleApp?: unknown;
   packages?: unknown;
 }
 
@@ -46,74 +58,24 @@ export interface EntitlementDecision {
     | "not_owned";
 }
 
-/* Kontrak package key kanonis sama di katalog/web/Edge:
-   blueprint_template = template tanpa aplikasi. */
-const PACKAGE_RANK: Record<string, number> = {
-  blueprint: 1,
-  blueprint_app: 2,
-  blueprint_template: 3,
-  blueprint_app_template: 4,
-};
-export const isTemplatePackage = (k: string) =>
-  k === "blueprint_template" || k === "blueprint_app_template";
+/* Definisi paket (kunci/urutan/rank/template) satu sumber
+   _shared/package-template.ts, cerminan website. */
 
-/* Katalog publik = tayang + tampil di katalog + aktif, ketiganya
-   eksplisit: status 'tampil'/'tayang' + visible=true + active=true
-   (alias isActive/is_active=true = penanda aktif eksplisit).
-   Field kosong/false menggugurkan — fallback transisi dicabut
-   sesudah backfill active/visible/free 40/40 (2026-12-14). */
-export function catalogIsPublic(
-  entry: CatalogEntryLike | null | undefined,
-): boolean {
-  if (!entry) return false;
-  const status = typeof entry.status === "string"
-    ? entry.status.toLowerCase()
-    : "";
-  if (status !== "tampil" && status !== "tayang") return false;
-  if (entry.visible !== true) return false;
-  if (!(entry.active === true || entry.isActive === true ||
-        entry.is_active === true)) return false;
-  if (entry.active === false || entry.isActive === false) return false;
-  if (entry.is_active === false) return false;
-  if (entry.published === false || entry.tayang === false) return false;
-  return true;
-}
+/* Katalog publik + gratis per paket: SATU definisi di
+   _shared/package-template.ts (catalogEntryIsPublic /
+   isFreeCatalogPackage), dipakai juga ai-gateway + orders.
+   Gratis = katalog publik + paket baku + free=true eksplisit +
+   harga kosong/0 + bundleApp terisi untuk paket 3
+   (blueprint_app_template); tanpa bundle paket 3 gratis tidak
+   membuka materi/SOP diam-diam. Warisan blueprint_app gratis
+   tidak membuka apa pun (hanya pesanan lama yang berhak). */
+export const catalogIsPublic = catalogEntryIsPublic;
 
-function packagePrice(
-  entry: CatalogEntryLike | null | undefined,
-  packageKey: string,
-): number | null | undefined {
-  const packages = entry?.packages;
-  if (!packages || typeof packages !== "object" || Array.isArray(packages)) {
-    return undefined;
-  }
-  const pkg = (packages as JsonRecord)[packageKey];
-  if (!pkg || typeof pkg !== "object" || Array.isArray(pkg)) return undefined;
-  const price = (pkg as JsonRecord).price;
-  if (price === null || price === undefined || price === "") return null;
-  if (typeof price === "number" && Number.isFinite(price)) return price;
-  if (typeof price === "string" && price.trim()) {
-    const parsed = Number(price.replace(/[^0-9.-]/g, ""));
-    return Number.isFinite(parsed) ? parsed : undefined;
-  }
-  return undefined;
-}
-
-/* Gratis = katalog publik + harga Blueprint kosong/0 + penanda
-   free=true eksplisit. Harga kosong tanpa free=true (false maupun
-   field belum ada) = harga belum diatur, bukan gratis; harga
-   kosong draft/arsip juga BUKAN gratis. Fallback transisi free
-   kosong dicabut sesudah backfill 2026-12-14. */
 export function isFreePackage(
   entry: CatalogEntryLike | null | undefined,
   packageKey: string,
 ): boolean {
-  if (!catalogIsPublic(entry)) return false;
-  const price = packagePrice(entry, packageKey);
-  if (price !== null && price !== 0) return false;
-  const packages = entry?.packages as JsonRecord | undefined;
-  const pkg = packages?.[packageKey] as JsonRecord | undefined;
-  return pkg?.free === true;
+  return isFreeCatalogPackage(entry, packageKey);
 }
 
 export function isFreeBlueprint(
@@ -122,15 +84,15 @@ export function isFreeBlueprint(
   return isFreePackage(entry, "blueprint");
 }
 
-/* Saklar Gratis per paket (pemilik 2026-12-17): paket mana pun
-   yang free membuka isi paket itu tanpa pesanan berbayar —
+/* Saklar Gratis per paket (pemilik 2026-12-17): paket baku mana
+   pun yang free membuka isi paket itu tanpa pesanan berbayar —
    semua paket memuat materi; paket template juga SOP penuh.
    Lisensi aplikasi bundle TIDAK ikut terbuka dari sini (itu
    jalur lisensi/pesanan terverifikasi), lihat laporan. */
 export function freePackages(
   entry: CatalogEntryLike | null | undefined,
 ): string[] {
-  return Object.keys(PACKAGE_RANK).filter((k) => isFreePackage(entry, k));
+  return freeStandardPackageKeys(entry);
 }
 
 export function decideEntitlement(input: {
@@ -177,7 +139,32 @@ export function decideEntitlement(input: {
    diseragamkan jadi chapters + worksheet per bab + sop, dengan
    batas ukuran supaya respons tidak meledak. Konten rusak ->
    null (server menjawab content_not_available, bukan isi
-   karangan). */
+   karangan).
+
+   Batas bentuk (2026-12-18): batas lama (30 bab, SOP 40, sections
+   40/bab, checklist 30/bab, worksheet 30 grup/bab) MEMOTONG isi
+   diam-diam lewat slice/drop. Sekarang batas dinaikkan longgar
+   dan pelampauan batas = konten ditolak utuh (null + issue),
+   BUKAN dipotong: pembeli tidak pernah menerima isi terpangkas
+   yang terlihat lengkap. Entri satuan yang rusak (dokumen SOP
+   tanpa id/judul sah, grup worksheet tanpa checklistIndex/fields)
+   tetap dibuang, tapi dicatat sebagai issue supaya pemanggil
+   me-log-nya — tidak lagi diam-diam. Isi tidak diubah selain
+   penyeragaman bentuk yang sudah ada sebelumnya. */
+export const CONTENT_LIMITS = {
+  chapters: 120,
+  sectionsPerChapter: 200,
+  checklistPerChapter: 200,
+  documentsPerChapter: 100,
+  worksheetGroupsPerChapter: 200,
+  worksheetFieldsPerGroup: 200,
+  sopDocuments: 200,
+  titleChars: 1000,
+  subtitleChars: 2000,
+  summaryChars: 20000,
+  checklistItemChars: 5000,
+  documentNameChars: 500,
+} as const;
 
 export interface NormalizedChapter {
   title: string;
@@ -218,25 +205,70 @@ function textArray(value: unknown, maxItems: number, maxLen: number): string[] |
   return out;
 }
 
-export function normalizeContent(raw: unknown): NormalizedContent | null {
+export interface NormalizeResult {
+  content: NormalizedContent | null;
+  /** Alasan penolakan/pembuangan; pemanggil WAJIB me-log bila ada. */
+  issues: string[];
+}
+
+export function normalizeContentDetailed(raw: unknown): NormalizeResult {
+  const issues: string[] = [];
+  const reject = (issue: string): NormalizeResult => {
+    issues.push(issue);
+    return { content: null, issues };
+  };
   const content = asRecord(raw);
-  if (!Array.isArray(content.chapters) || content.chapters.length === 0 ||
-      content.chapters.length > 30) {
-    return null;
+  if (!Array.isArray(content.chapters) || content.chapters.length === 0) {
+    return reject("chapters_missing_or_empty");
+  }
+  if (content.chapters.length > CONTENT_LIMITS.chapters) {
+    return reject(
+      `chapters_over_limit:${content.chapters.length}>${CONTENT_LIMITS.chapters}`,
+    );
   }
   const chapters: NormalizedChapter[] = [];
-  for (const rawChapter of content.chapters) {
+  for (const [index, rawChapter] of content.chapters.entries()) {
     const row = asRecord(rawChapter);
-    const title = text(row.title, 300);
-    const subtitle = text(row.subtitle, 500) ?? "";
-    const summary = text(row.summary, 4000) ?? "";
-    const documents = textArray(row.documents ?? [], 20, 120) ?? [];
-    const checklist = textArray(row.checklist ?? [], 30, 1000);
-    if (!title || checklist === null) return null;
-    const sections = Array.isArray(row.sections) &&
-        row.sections.length <= 40
-      ? (row.sections as unknown[]).map(asRecord)
-      : [];
+    const title = text(row.title, CONTENT_LIMITS.titleChars);
+    if (!title) return reject(`chapter_${index}_title_invalid_or_too_long`);
+    const subtitle = row.subtitle === undefined || row.subtitle === null ||
+        row.subtitle === ""
+      ? ""
+      : text(row.subtitle, CONTENT_LIMITS.subtitleChars);
+    if (subtitle === null) {
+      return reject(`chapter_${index}_subtitle_too_long`);
+    }
+    const summary = row.summary === undefined || row.summary === null ||
+        row.summary === ""
+      ? ""
+      : text(row.summary, CONTENT_LIMITS.summaryChars);
+    if (summary === null) return reject(`chapter_${index}_summary_too_long`);
+    const documents = textArray(
+      row.documents ?? [],
+      CONTENT_LIMITS.documentsPerChapter,
+      CONTENT_LIMITS.documentNameChars,
+    );
+    if (documents === null) {
+      return reject(`chapter_${index}_documents_invalid_or_over_limit`);
+    }
+    const checklist = textArray(
+      row.checklist ?? [],
+      CONTENT_LIMITS.checklistPerChapter,
+      CONTENT_LIMITS.checklistItemChars,
+    );
+    if (checklist === null) {
+      return reject(`chapter_${index}_checklist_invalid_or_over_limit`);
+    }
+    if (row.sections !== undefined && !Array.isArray(row.sections)) {
+      return reject(`chapter_${index}_sections_not_array`);
+    }
+    const rawSections = Array.isArray(row.sections) ? row.sections : [];
+    if (rawSections.length > CONTENT_LIMITS.sectionsPerChapter) {
+      return reject(
+        `chapter_${index}_sections_over_limit:${rawSections.length}>${CONTENT_LIMITS.sectionsPerChapter}`,
+      );
+    }
+    const sections = rawSections.map(asRecord);
     const checklistCount = typeof row.checklistCount === "number" &&
         Number.isInteger(row.checklistCount) && row.checklistCount >= 0
       ? row.checklistCount
@@ -264,14 +296,40 @@ export function normalizeContent(raw: unknown): NormalizedContent | null {
       if (/^\d+$/.test(key)) worksheetRaw[Number(key)] = record[key];
     }
   }
-  const worksheet: JsonRecord[][] = chapters.map((_, index) => {
+  const worksheet: JsonRecord[][] = [];
+  for (const index of chapters.keys()) {
     const groups = worksheetRaw[index];
-    if (!Array.isArray(groups)) return [];
-    return groups.slice(0, 30).map(asRecord).filter((group) =>
-      Number.isInteger(group.checklistIndex) &&
-      Array.isArray(group.fields)
-    );
-  });
+    if (groups === undefined || groups === null) {
+      worksheet.push([]);
+      continue;
+    }
+    if (!Array.isArray(groups)) {
+      return reject(`worksheet_${index}_not_array`);
+    }
+    if (groups.length > CONTENT_LIMITS.worksheetGroupsPerChapter) {
+      return reject(
+        `worksheet_${index}_groups_over_limit:${groups.length}>${CONTENT_LIMITS.worksheetGroupsPerChapter}`,
+      );
+    }
+    const kept: JsonRecord[] = [];
+    for (const [groupIndex, rawGroup] of groups.entries()) {
+      const group = asRecord(rawGroup);
+      if (
+        !Number.isInteger(group.checklistIndex) ||
+        !Array.isArray(group.fields)
+      ) {
+        issues.push(`worksheet_${index}_group_${groupIndex}_dropped_invalid`);
+        continue;
+      }
+      if (group.fields.length > CONTENT_LIMITS.worksheetFieldsPerGroup) {
+        return reject(
+          `worksheet_${index}_group_${groupIndex}_fields_over_limit:${group.fields.length}>${CONTENT_LIMITS.worksheetFieldsPerGroup}`,
+        );
+      }
+      kept.push(group);
+    }
+    worksheet.push(kept);
+  }
 
   const sopRaw = Array.isArray(content.sop)
     ? content.sop
@@ -280,12 +338,29 @@ export function normalizeContent(raw: unknown): NormalizedContent | null {
       : Array.isArray(content.documents)
         ? content.documents
         : [];
-  const sop = sopRaw.slice(0, 40).map(asRecord).filter((doc) =>
-    typeof doc.id === "string" && /^[a-z0-9-]+$/.test(doc.id) &&
-    typeof doc.title === "string" && doc.title.trim()
-  );
+  if (sopRaw.length > CONTENT_LIMITS.sopDocuments) {
+    return reject(
+      `sop_over_limit:${sopRaw.length}>${CONTENT_LIMITS.sopDocuments}`,
+    );
+  }
+  const sop: JsonRecord[] = [];
+  for (const [index, rawDoc] of sopRaw.entries()) {
+    const doc = asRecord(rawDoc);
+    if (
+      typeof doc.id === "string" && /^[a-z0-9-]+$/.test(doc.id) &&
+      typeof doc.title === "string" && doc.title.trim()
+    ) {
+      sop.push(doc);
+    } else {
+      issues.push(`sop_${index}_dropped_invalid_id_or_title`);
+    }
+  }
 
-  return { chapters, worksheet, sop };
+  return { content: { chapters, worksheet, sop }, issues };
+}
+
+export function normalizeContent(raw: unknown): NormalizedContent | null {
+  return normalizeContentDetailed(raw).content;
 }
 
 /* Isi dianggap lengkap bila Bab 3 (bila ada) punya sections +
@@ -299,11 +374,54 @@ export function isFullContent(content: NormalizedContent): boolean {
   );
 }
 
-/* SOP contoh publik: dokumen pertama lengkap, sisanya metadata. */
+/* SOP contoh publik: dokumen pertama contoh lengkap, sisanya
+   metadata terbatas. WHITELIST field, bukan blacklist: field isi
+   lain (content/body/items/useWhen/worksheetKeys/catatan internal
+   dsb.) tidak pernah bocor, termasuk di dokumen contoh — contoh
+   hanya id/title/purpose/useWhen/sections{heading,items string}.
+   Dokumen terkunci hanya id/title/purpose terpangkas + sections
+   kosong (kompatibel pembaca lama yang membaca sections.length). */
+const SOP_SAMPLE_PURPOSE_MAX = 240;
+const SOP_TITLE_MAX = 300;
+
+function sopText(value: unknown, max: number): string | undefined {
+  if (typeof value !== "string") return undefined;
+  const trimmed = value.trim();
+  return trimmed ? trimmed.slice(0, max) : undefined;
+}
+
 export function pruneSopToSample(sop: JsonRecord[]): JsonRecord[] {
-  return sop.map((doc, index) =>
-    index === 0 ? doc : { ...doc, sections: [] }
-  );
+  return sop.map((doc, index) => {
+    const out: JsonRecord = {};
+    const id = sopText(doc.id, 120);
+    if (id) out.id = id;
+    const title = sopText(doc.title, SOP_TITLE_MAX);
+    if (title) out.title = title;
+    if (index === 0) {
+      const purpose = sopText(doc.purpose, 4000);
+      if (purpose) out.purpose = purpose;
+      const useWhen = sopText(doc.useWhen, 4000);
+      if (useWhen) out.useWhen = useWhen;
+      const sections = Array.isArray(doc.sections) ? doc.sections : [];
+      out.sections = sections.map((raw) => {
+        const section = asRecord(raw);
+        const kept: JsonRecord = {};
+        const heading = sopText(section.heading, 1000);
+        if (heading) kept.heading = heading;
+        kept.items = Array.isArray(section.items)
+          ? section.items.filter(
+            (item): item is string => typeof item === "string",
+          )
+          : [];
+        return kept;
+      });
+      return out;
+    }
+    const purpose = sopText(doc.purpose, SOP_SAMPLE_PURPOSE_MAX);
+    if (purpose) out.purpose = purpose;
+    out.sections = [];
+    return out;
+  });
 }
 
 export interface ContentStructure {
@@ -313,7 +431,7 @@ export interface ContentStructure {
   requiredFieldItem: Map<string, string>;
 }
 
-/* Struktur learning diturunkan dari konten CMS/bundled itu
+/* Struktur learning diturunkan dari konten CMS/bundled sisa itu
    sendiri (slug dinamis apa pun), bukan allowlist blueprint
    hardcoded: jumlah checklist per bab, kolom worksheet per bab,
    dan kolom inti (required) per item checklist. */
@@ -349,23 +467,9 @@ export function structureFromContent(
   return { checklistCounts, fieldChapter, requiredByItem, requiredFieldItem };
 }
 
-/* Alias slug website lama <-> slug katalog + key kanonik untuk
-   8 blueprint bawaan. Blueprint dinamis tidak butuh entri di
-   sini: slug katalog = slug website = slug CMS. */
-export const KNOWN_BLUEPRINTS: {
-  key: string;
-  catalogSlug: string;
-  websiteSlug: string;
-}[] = [
-  { key: "IB-SNACK-BOX", catalogSlug: "snack-box-rumahan", websiteSlug: "snack-box-rumahan" },
-  { key: "IB-DIMSUM-FROZEN", catalogSlug: "dimsum-frozen", websiteSlug: "dimsum-frozen" },
-  { key: "IB-KOPI-GEROBAKAN", catalogSlug: "kopi-gerobakan", websiteSlug: "kopi-gerobak" },
-  { key: "IB-LAUNDRY-KILOAN", catalogSlug: "laundry-kiloan", websiteSlug: "laundry-kiloan" },
-  { key: "IB-TOKO-KELONTONG", catalogSlug: "toko-kelontong-modern", websiteSlug: "toko-kelontong" },
-  { key: "IB-AGEN-ROSOK", catalogSlug: "agen-rosok", websiteSlug: "rosok-lapak" },
-  { key: "IB-AYAM-GEPREK-RUMAHAN", catalogSlug: "ayam-geprek-rumahan", websiteSlug: "ayam-geprek-rumahan" },
-  { key: "IB-ES-TEH-JUMBO", catalogSlug: "es-teh-jumbo", websiteSlug: "es-teh-jumbo" },
-];
+/* Peta alias slug website lama <-> slug katalog + key kanonik kini
+   satu sumber di ../_shared/blueprint-alias.ts (dipakai juga
+   ai-gateway); jangan salin lagi ke sini. */
 
 export function stripRevisionSlug(slug: string): string {
   return slug.replace(/-optimasi-\d+$/, "");

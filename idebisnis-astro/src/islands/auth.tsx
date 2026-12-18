@@ -4,59 +4,20 @@
    belajar/template tidak ditulis ulang. Navigasi hash lama diganti
    URL bersih lewat go() di shared.tsx. */
 import {
-  useEffect,
-  useMemo,
-  useRef,
   useState,
-  type DragEvent as ReactDragEvent,
   type FormEvent,
-  type InputHTMLAttributes,
-  type KeyboardEvent as ReactKeyboardEvent,
-  type PointerEvent as ReactPointerEvent,
-  type ReactNode,
 } from "react";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  useMutation,
+  useQueryClient,
+} from "@tanstack/react-query";
 import {
   FIELDS,
   PinField,
-  ProofUpload,
-  ChapterStatusBadge,
-  ChapterStatusIcon,
-  TemplateEditedMark,
-  bySlug,
-  catalogPriceLabel,
-  checklistGate,
-  currentChapterNumber,
-  packageName,
-  progressItemKey,
-  progressPct,
-  selectedPackageLabel,
-  statusLabel,
-  templateCardStatus,
-  useCatalogEntry,
-  type Account,
-  type Order,
-  type PackageId,
-  type State,
-  type View,
 } from "./shared";
 import {
-  BLUEPRINTS,
-  PACKAGES,
-  SNACK_WORKSHEET,
   api,
-  buildRecommendation,
-  buildTemplatePdf,
-  chapterCountFor,
-  chaptersFor,
-  parseNum,
-  rupiah,
-  templateCountFor,
-  templatesFor,
-  type ApiResponse,
   type Blueprint,
-  type TemplateDocument,
-  type WsField,
 } from "./deps";
 
 export function KasolLogin({ onAuth }: { onAuth: (token: string) => void }) {

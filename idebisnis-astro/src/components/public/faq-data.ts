@@ -13,6 +13,8 @@
    dengan pengecualian maks 7 hari. Harga tidak ditulis di sini —
    harga selalu dari Katalog Control saat checkout. */
 
+import { PACKAGE_TEMPLATE } from "../../lib/package";
+
 export interface FaqEntry {
   id: string;
   question: string;
@@ -62,14 +64,12 @@ export const FAQ_CATEGORIES: FaqCategory[] = [
       },
       {
         id: "faq-paket",
-        question: "Apa beda paket Blueprint Saja, +Aplikasi, dan +Template?",
+        question: "Apa beda paket Blueprint Saja, +SOP, dan +Aplikasi +SOP?",
         short:
-          "Blueprint Saja berisi materi bab, checklist, dan worksheet di web. +Aplikasi menambah aplikasi Kasol pendukung usahanya. +Template menambah perpustakaan dokumen SOP khusus blueprint itu, termasuk fitur edit dokumennya.",
+          "Blueprint Saja berisi materi bab, checklist, dan worksheet di web. +SOP menambah perpustakaan dokumen SOP khusus blueprint itu. +Aplikasi +SOP menambah aplikasi Kasol pendukung sekaligus SOP-nya.",
         answer: [
-          "Blueprint Saja: materi bab, checklist, dan worksheet blueprint tersebut di web.",
-          "Blueprint + Aplikasi: semua isi Blueprint Saja, ditambah aplikasi Kasol yang sesuai dengan jenis usahanya untuk operasional usaha tersebut.",
-          "Blueprint + Aplikasi + Template: semua isi paket sebelumnya, ditambah perpustakaan dokumen Template SOP khusus blueprint tersebut, termasuk fitur menyesuaikan isi dokumen sebagai salinan versi sendiri yang tersimpan di akunmu.",
-          "Sebagian blueprint tidak memakai aplikasi pendukung. Blueprint seperti itu tidak menawarkan paket +Aplikasi — pilihannya Blueprint Saja dan, bila tersedia, Blueprint + Template SOP.",
+          ...PACKAGE_TEMPLATE.map((tpl) => `${tpl.label}: ${tpl.desc}`),
+          "Sebagian blueprint tidak memakai aplikasi pendukung. Blueprint seperti itu tidak menawarkan paket beraplikasi — pilihannya Blueprint Saja dan, bila tersedia, Blueprint + SOP. Sebagian blueprint lama masih menawarkan paket Blueprint + Aplikasi; paket itu tampil apa adanya di halaman detailnya.",
           "Harga tiap paket yang ditawarkan tampil di halaman detail blueprint; paket yang tidak tampil di sana berarti lagi tidak ditawarkan untuk blueprint itu. Harga yang kamu bayar adalah harga yang tercatat pada pesananmu saat checkout. Paket Blueprint Saja berlabel Gratis tidak perlu dibayar; paket lain blueprint itu tetap berbayar sesuai harga yang tampil bila kamu memilihnya. Di katalog, blueprint diurutkan dari yang gratis, lalu harga paket termurah.",
         ],
       },
@@ -77,7 +77,7 @@ export const FAQ_CATEGORIES: FaqCategory[] = [
         id: "faq-bundle",
         question: "Apa itu paket bundle?",
         answer: [
-          "Paket bundle adalah blueprint plus aplikasi Kasol yang cocok dengan jenis usahanya (mis. kaki5 untuk kuliner), untuk blueprint yang memang memakai aplikasi pendukung. Jadi kamu tidak hanya belajar caranya, tetapi juga punya aplikasi pendukung untuk menjalankan operasionalnya. Blueprint yang tidak memakai aplikasi tidak punya paket bundle.",
+          "Paket bundle adalah blueprint plus aplikasi Kasol yang cocok dengan jenis usahanya, untuk blueprint yang memang memakai aplikasi pendukung. Jadi kamu tidak hanya belajar caranya, tetapi juga punya aplikasi pendukung untuk menjalankan operasionalnya. Blueprint yang tidak memakai aplikasi tidak punya paket bundle.",
           "Lisensi aplikasi bundle menempel pada Akun Kasolmu dan tidak dibatasi jumlah perangkat — masuk dengan akun yang sama di perangkat mana pun; perangkat yang memakai akun tetap dapat terpantau untuk keamanan. Data produk, menu, stok, dan data operasional lain di aplikasi bundle kamu isi sendiri di aplikasi tersebut.",
         ],
       },
@@ -85,7 +85,7 @@ export const FAQ_CATEGORIES: FaqCategory[] = [
         id: "faq-template",
         question: "Apa isi paket + Template SOP?",
         answer: [
-          "Template SOP dan dokumen operasional di luar aplikasi, disesuaikan dengan konteks tiap blueprint — bukan satu template umum. Snack Box dapat SOP pesanan/DP, produksi, dan pengantaran; Dimsum Frozen dapat SOP batch, freezer, dan rantai dingin; Laundry dapat SOP alur pakaian, dan seterusnya.",
+          "Template SOP dan dokumen operasional di luar aplikasi, disesuaikan dengan konteks tiap blueprint — bukan satu template umum. Isi dokumen tiap blueprint tampil di tab Template halaman detailnya, jadi kamu bisa melihat daftarnya sebelum memilih paket.",
           "Tiap blueprint juga dapat dokumen SDM khusus usahanya — uraian tugas, jadwal & upah, pelatihan–penilaian–serah terima — yang dibahas dan dirujuk dari bab manajemennya, karena blueprint ini sistem panduan menjalankan bisnis: materi bab menjelaskan urutannya, dokumennya alat kerjanya.",
           "Dokumennya dibuka di web sesudah pesanan paket itu terverifikasi, dan fitur editnya termasuk paket ini: isinya bisa kamu sesuaikan sendiri — tambah poin yang belum ada, hapus yang tidak perlu — sebagai salinan versi sendiri yang tersimpan di akunmu tanpa mengubah dokumen aslinya, lalu disalin atau diunduh sebagai PDF versi editmu per dokumen. Satu dokumen pertama tiap blueprint terbuka sebagai contoh untuk dibaca, dipersonalisasi, disalin, dan diunduh; edit isinya terbuka sesudah paket +Template terverifikasi.",
         ],
@@ -98,11 +98,10 @@ export const FAQ_CATEGORIES: FaqCategory[] = [
         ],
       },
       {
-        id: "faq-kelontong",
-        question: "Kenapa paket Toko Kelontong kelas harganya beda?",
+        id: "faq-kelas-harga",
+        question: "Kenapa kelas harga antarblueprint bisa beda jauh?",
         answer: [
-          "Karena usahanya memang kelas berbeda: modal tokonya belasan sampai puluhan juta untuk lokasi dan stok, dan paketnya menggabungkan panduan toko dengan aplikasi Retail untuk stok dan kasir. Blueprint rumahan seperti Snack Box atau Kopi Gerobakan adalah langkah pertama modal kecil; Kelontong adalah lompatan berikutnya untuk yang sudah atau akan punya lokasi dan stok.",
-          "Bandingkan harganya dengan modal usaha dan perputaran stok tokonya, bukan dengan blueprint rumahan.",
+          "Karena kelas usahanya memang berbeda: blueprint yang usahanya butuh lokasi, stok, atau peralatan besar biasanya paketnya menggabungkan panduan dengan aplikasi pendukung untuk operasionalnya, sedangkan blueprint rumahan modal kecil adalah langkah pertama yang lebih ringan. Harga dan isi tiap paket yang ditawarkan tampil di halaman detail blueprint itu — bandingkan dengan modal usaha dan perputaran usahanya, bukan hanya dengan blueprint lain.",
         ],
       },
       {
@@ -120,10 +119,10 @@ export const FAQ_CATEGORIES: FaqCategory[] = [
     title: "Akun Kasol",
     items: [
       {
-        id: "faq-akun-kaki5",
-        question: "Saya sudah punya akun kaki5, perlu daftar lagi?",
+        id: "faq-akun-aplikasi-lain",
+        question: "Saya sudah punya Akun Kasol dari aplikasi lain, perlu daftar lagi?",
         answer: [
-          "Tidak perlu. IdeBisnis memakai Akun Kasol yang sama dengan kaki5 dan mitra — masuk saja dengan nomor WA dan PIN yang sama.",
+          "Tidak perlu. IdeBisnis memakai Akun Kasol yang sama dengan aplikasi Kasol lain — masuk saja dengan nomor WA dan PIN yang sama.",
           "Satu Akun Kasol dapat dipakai masuk ke aplikasi KasirSolo lain; hak akses di tiap aplikasi mengikuti pembelian dan peran akunmu di aplikasi tersebut.",
         ],
       },

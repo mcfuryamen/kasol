@@ -51,6 +51,9 @@ interface Props {
   /* Entri katalog segar halaman dinamis (ISR) untuk preset
      kalkulator; kosong = snapshot build. */
   catalogEntries?: LiveEntry[];
+  /* true = katalog dari snapshot build (Supabase gagal):
+     tampilkan pemberitahuan jujur, checkout tertutup. */
+  snapshotKatalog?: boolean;
 }
 
 const SITE_NAME = "Ide Bisnis by KasirSolo";
@@ -67,6 +70,7 @@ const {
   shell = true,
   heading,
   catalogEntries,
+  snapshotKatalog = false,
 } = Astro.props;
 
 /* Favicon/apple-touch dari logo Kasol Supabase settings.biz_logo
@@ -193,6 +197,20 @@ const jsonLdText = jsonLd ? JSON.stringify(jsonLd).replace(/</g, "\\u003c") : nu
         {shell && <Header />}
         <main id="konten" tabindex="-1">
           {heading && <h1 class="sr-only">{heading}</h1>}
+          {
+            snapshotKatalog && (
+              <p
+                data-snapshot-notice
+                role="status"
+                style="margin:12px;padding:12px 16px;border:1px solid #d9a441;border-radius:12px;background:#fff8e6;color:#5c4300;font-weight:600"
+              >
+                Katalog lagi tidak bisa diperbarui dari server — yang
+                tampil salinan terakhir. Harga dan status bisa sudah
+                berubah, dan checkout baru jalan sesudah katalog
+                terbaca lagi. Coba muat ulang sebentar lagi ya.
+              </p>
+            )
+          }
           <slot />
         </main>
         {shell && <Footer />}

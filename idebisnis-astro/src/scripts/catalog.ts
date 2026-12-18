@@ -26,8 +26,72 @@ function matches(card: HTMLElement) {
   return true;
 }
 
+/* Urutan grid gratis→termurah dibaca dari data kartu
+   (data-free definisi materi gratis + data-sort-price dari
+   catalog-live.ts, disinkronkan refresh live): kartu yang
+   baru menjadi gratis sesudah refresh ikut pindah ke depan
+   dan terfilter benar, bukan tertinggal di urutan snapshot.
+   Seri mempertahankan urutan awal katalog. */
+const urutanAwal = new Map(cards.map((card, i) => [card, i]));
+function orderedCards() {
+  const harga = (card: HTMLElement) => {
+    const n = Number(card.dataset.sortPrice);
+    return card.dataset.sortPrice && Number.isFinite(n)
+      ? n
+      : Number.POSITIVE_INFINITY;
+  };
+  return [...cards].sort(
+    (a, b) =>
+      Number(b.dataset.free === "1") - Number(a.dataset.free === "1") ||
+      harga(a) - harga(b) ||
+      (urutanAwal.get(a) ?? 0) - (urutanAwal.get(b) ?? 0),
+  );
+}
+
 function render() {
-  const filtered = cards.filter(matches);
+  const ordered = orderedCards();
+  if (grid && ordered.some((card, i) => grid.children[i] !== card)) {
+    for (const card of ordered) grid.appendChild(card);
+  }
+  /* Filter Materi gratis (termasuk deep link ?materi=gratis dari
+     tombol hero "Mulai dari yang Gratis", keputusan pemilik
+     2026-12-18): yang tampil hanya blueprint gratis. Kartu
+     pilihan ikut disaring dengan aturan yang sama — pilihan
+     yang materinya gratis tetap tampil, yang berbayar
+     disembunyikan — supaya jumlah kartu gratis yang terlihat
+     sama persis dengan hitungan chip. */
+  const picks = document.querySelector<HTMLElement>(".catalog-picks");
+  const pickCards = Array.from(
+    picks?.querySelectorAll<HTMLElement>("[data-blueprint-card]") ?? [],
+  );
+  let pickTerlihat = 0;
+  for (const card of pickCards) {
+    const terlihat =
+      !card.dataset.liveHidden &&
+      (!state.gratis || card.dataset.free === "1");
+    card.hidden = !terlihat;
+    if (terlihat) pickTerlihat += 1;
+  }
+  if (picks) picks.hidden = pickTerlihat === 0;
+  const dotsWrap = picks?.querySelector<HTMLElement>(".catalog-picks-dots");
+  if (dotsWrap) dotsWrap.hidden = state.gratis;
+  /* Hitungan chip Materi gratis = kartu gratis yang
+     benar-benar tampil (pilihan + grid, unik per slug,
+     bukan yang ditarik refresh live). */
+  const freeChip = document.querySelector<HTMLElement>(
+    '[data-chip-materi="gratis"]',
+  );
+  if (freeChip) {
+    const slugs = new Set(
+      [...pickCards, ...cards]
+        .filter(
+          (card) => card.dataset.free === "1" && !card.dataset.liveHidden,
+        )
+        .map((card) => card.dataset.slug ?? ""),
+    );
+    freeChip.textContent = `Materi gratis · ${slugs.size}`;
+  }
+  const filtered = ordered.filter(matches);
   const pageCount = Math.max(1, Math.ceil(filtered.length / PAGE_SIZE));
   state.page = Math.min(Math.max(1, state.page), pageCount);
   const start = (state.page - 1) * PAGE_SIZE;
@@ -92,6 +156,19 @@ pagination?.addEventListener("click", (e) => {
 document.addEventListener("idebisnis:catalog-live", render);
 
 const initialParams = new URLSearchParams(location.search);
+/* Deep link filter gratis (?materi=gratis): chip Materi gratis
+   langsung aktif saat katalog dibuka, status gratis tetap dari
+   data paket (data-free kartu), bukan hardcode slug. */
+if (initialParams.get("materi") === "gratis") {
+  state.gratis = true;
+  document
+    .querySelectorAll<HTMLButtonElement>("[data-chip-materi]")
+    .forEach((chip) => {
+      const on = chip.dataset.chipMateri === "gratis";
+      chip.classList.toggle("on", on);
+      chip.setAttribute("aria-pressed", String(on));
+    });
+}
 const initialQ = initialParams.get("q") ?? "";
 if (initialQ && searchInput) {
   searchInput.value = initialQ;

@@ -12,9 +12,10 @@ import BlueprintCard from "../components/public/BlueprintCard.astro";
 import CardActions from "../components/public/CardActions.astro";
 import Compare from "../components/public/Compare.astro";
 import SearchField from "../components/public/SearchField.astro";
-import { isFreeEntry } from "../data/catalog-live";
+import { isMateriFreeEntry } from "../data/catalog-live";
 import {
   CACHE_KATALOG,
+  CACHE_SNAPSHOT,
   ambilKatalogSegar,
   entriSnapshot,
   picksDari,
@@ -22,9 +23,13 @@ import {
 } from "../data/catalog-server";
 
 export const prerender = false;
-const { entries: LIVE_ENTRIES } =
+const katalog =
   (await ambilKatalogSegar(true)) ?? entriSnapshot();
-Astro.response.headers.set("Cache-Control", CACHE_KATALOG);
+const LIVE_ENTRIES = katalog.entries;
+Astro.response.headers.set(
+  "Cache-Control",
+  katalog.snapshot ? CACHE_SNAPSHOT : CACHE_KATALOG,
+);
 const catalogSorted = urutKatalog(LIVE_ENTRIES);
 const picks = picksDari(LIVE_ENTRIES);
 
@@ -41,7 +46,16 @@ const staticPageCount = Math.max(
   1,
   Math.ceil(gridEntries.length / CATALOG_PAGE_SIZE),
 );
-const freeCount = LIVE_ENTRIES.filter(isFreeEntry).length;
+/* Hitungan chip Materi gratis = jumlah kartu gratis yang
+   benar-benar tampil di halaman ini (kartu pilihan + kartu
+   grid, unik per slug; entri tampil+visible+active saja
+   lewat isMateriFreeEntry). Sesudah refresh live, script
+   katalog menghitung ulang dari kartu di DOM. */
+const freeCount = new Set(
+  [...picks, ...gridEntries]
+    .filter(isMateriFreeEntry)
+    .map((e) => e.slug),
+).size;
 
 const filters = [
   { key: "modal", label: "Modal" },
@@ -80,6 +94,7 @@ const jsonLd = [
   canonicalPath="/katalog/"
   jsonLd={jsonLd}
   catalogEntries={LIVE_ENTRIES}
+  snapshotKatalog={katalog.snapshot}
 >
   <div class="section" id="katalog-top">
     <div class="catalog-head">

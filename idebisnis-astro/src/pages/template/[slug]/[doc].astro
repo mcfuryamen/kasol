@@ -10,6 +10,7 @@ import PrivateApp from "../../../islands/PrivateApp";
 import { cleanPlaceholderText } from "../../../lib/format";
 import {
   CACHE_KATALOG,
+  CACHE_SNAPSHOT,
   ambilDetailSegar,
   detailSnapshot,
   respons404,
@@ -21,10 +22,13 @@ const doc = Astro.params.doc ?? "";
 const detail = (await ambilDetailSegar(slug)) ?? detailSnapshot(slug);
 const docMeta = detail.entry?.templates.find((d) => d.id === doc);
 if (!detail.entry || !docMeta) return respons404();
-Astro.response.headers.set("Cache-Control", CACHE_KATALOG);
+Astro.response.headers.set(
+  "Cache-Control",
+  detail.snapshot ? CACHE_SNAPSHOT : CACHE_KATALOG,
+);
 const title = detail.entry.name;
 const docTitle = cleanPlaceholderText(docMeta.title);
 ---
-<BaseLayout heading={`${docTitle} — Template SOP ${title}`} title={`${docTitle} — Template SOP ${title}`} description={`Baca, sesuaikan, salin, dan unduh PDF dokumen ${docTitle} dari Template SOP blueprint ${title}.`} noindex catalogEntries={detail.entries}>
+<BaseLayout heading={`${docTitle} — Template SOP ${title}`} title={`${docTitle} — Template SOP ${title}`} description={`Baca, sesuaikan, salin, dan unduh PDF dokumen ${docTitle} dari Template SOP blueprint ${title}.`} noindex catalogEntries={detail.entries} snapshotKatalog={detail.snapshot}>
   <PrivateApp client:only="react" page="template" slug={slug} title={title} doc={doc} />
 </BaseLayout>

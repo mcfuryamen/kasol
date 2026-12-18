@@ -17,10 +17,24 @@
        dan sebelum CardActions di belakangnya jalan). Harga
        modal dibaca fetch REST anon langsung ke katalog
        Supabase yang sama, pola card-actions.ts. */
+import { websiteSlugFor } from "../lib/slug";
+import { isShown } from "../lib/shown";
+import {
+  LEGACY_PACKAGE_TEMPLATE,
+  PACKAGE_TEMPLATE,
+  packageOptions,
+  resolvePackage,
+  type PackageKey,
+} from "../lib/package";
+
 type Item = {
   slug: string;
   title: string;
   category: string;
+  /* Materi gratis (definisi bersama catalog-live.ts /
+     packageOptions): paket mana pun yang membuka materi
+     gratis, termasuk hanya +SOP/paket 3. */
+  free?: boolean;
   tempat: string;
   waktuMulai: string;
   modal: string;
@@ -31,13 +45,25 @@ type Item = {
   dokumen: string;
   appName: string;
 };
-type Pkg = "blueprint" | "blueprint_app" | "blueprint_app_template";
+type Pkg =
+  | "blueprint"
+  | "blueprint_app"
+  | "blueprint_template"
+  | "blueprint_app_template";
 type CatalogEntry = {
   websiteSlug: string;
   status: string;
+  visible?: boolean;
+  active?: boolean;
+  bundleApp: string;
   packages: Record<
     Pkg,
-    { price: number | null; priceBefore: number | null; free?: boolean }
+    {
+      price: number | null;
+      priceBefore: number | null;
+      free?: boolean;
+      label: string;
+    }
   >;
 };
 type CompareState = {
@@ -174,11 +200,6 @@ function render() {
 
 /* Harga katalog Supabase via REST anon (sumber yang sama
    dengan api.getCatalog, tanpa supabase-js). */
-const ALIAS: Record<string, string> = {
-  "kopi-gerobakan": "kopi-gerobak",
-  "toko-kelontong-modern": "toko-kelontong",
-  "agen-rosok": "rosok-lapak",
-};
 function priceOrNull(value: unknown): number | null {
   if (typeof value === "number" && Number.isFinite(value) && value >= 0) {
     return Math.round(value);
@@ -215,9 +236,12 @@ function loadCatalog(): Promise<void> {
           if (!raw?.slug) continue;
           const packagesRaw = (raw.packages ?? {}) as Record<string, any>;
           const packages = {} as CatalogEntry["packages"];
+          /* Satu baris per key paket sendiri; blueprint_template
+             tidak digabung ke blueprint_app_template. */
           for (const pkg of [
             "blueprint",
             "blueprint_app",
+            "blueprint_template",
             "blueprint_app_template",
           ] as const) {
             const p = (packagesRaw[pkg] ?? {}) as Record<string, any>;
@@ -225,25 +249,20 @@ function loadCatalog(): Promise<void> {
               price: priceOrNull(p.price),
               priceBefore: priceOrNull(p.priceBefore),
               ...(typeof p.free === "boolean" ? { free: p.free } : {}),
+              label: typeof p.label === "string" ? p.label : pkg,
             };
           }
-          if (packages.blueprint_app_template.price === null) {
-            const p = (packagesRaw.blueprint_template ?? {}) as Record<
-              string,
-              any
-            >;
-            const price = priceOrNull(p.price);
-            if (price !== null || p.free === true) {
-              packages.blueprint_app_template = {
-                price,
-                priceBefore: priceOrNull(p.priceBefore),
-                ...(typeof p.free === "boolean" ? { free: p.free } : {}),
-              };
-            }
-          }
           entries.push({
-            websiteSlug: ALIAS[raw.slug] ?? raw.slug,
+            websiteSlug: websiteSlugFor(raw.slug),
             status: typeof raw.status === "string" ? raw.status : "draft",
+            ...(typeof raw.visible === "boolean"
+              ? { visible: raw.visible }
+              : {}),
+            ...(typeof raw.active === "boolean"
+              ? { active: raw.active }
+              : {}),
+            bundleApp:
+              typeof raw.bundleApp === "string" ? raw.bundleApp.trim() : "",
             packages,
           });
         }
@@ -263,9 +282,8 @@ function loadCatalog(): Promise<void> {
 function priceLabel(entry: CatalogEntry | null, price: number | null): string {
   if (!state.catalog) return "Memuat harga…";
   if (!state.catalog.reachable) return "Harga belum terbaca";
-  if (!entry || entry.status !== "tampil")
-    return "Belum ditampilkan untuk dijual";
-  if (price === null) return "Harga belum diisi admin";
+  if (!isShown(entry)) return "Belum ditampilkan untuk dijual";
+  if (price === null) return "Tidak ditawarkan";
   return rupiah(price);
 }
 
@@ -273,16 +291,49 @@ function renderTable() {
   const chosen = state.slugs.map(bySlug).filter((b): b is Item => !!b);
   const entryFor = (b: Item) =>
     state.catalog?.entries.find((e) => e.websiteSlug === b.slug) ?? null;
+  /* Paket efektif modul bersama lib/package (pola sama
+     detail): app/app_template tanpa bundleApp tidak
+     ditawarkan; template berlabel template dikirim
+     blueprint_template, harga dari slot sumber. */
+  const sourcePkg = (b: Item, pkg: Pkg): Pkg | null => {
+    const entry = entryFor(b);
+    if (!isShown(entry) || !entry) return null;
+    const r = resolvePackage(
+      { bundleApp: entry.bundleApp, packages: entry.packages },
+      pkg as PackageKey,
+    );
+    /* Kunci yang teresolusi menyatu ke kunci lain (slot 4
+       berlabel template, bundleApp kosong -> paket 2) tidak
+       ditampilkan lagi sebagai baris paket 4 identik. */
+    return r.available && r.key === pkg ? (r.sourceKey as Pkg) : null;
+  };
   const priceOf = (b: Item, pkg: Pkg) => {
     const entry = entryFor(b);
-    return entry && entry.status === "tampil" ? entry.packages[pkg].price : null;
+    const src = sourcePkg(b, pkg);
+    return entry && src ? entry.packages[src].price : null;
   };
   const isFreePkg = (b: Item, pkg: Pkg) => {
     const entry = entryFor(b);
-    const p = entry?.packages[pkg];
-    return Boolean(
-      entry && entry.status === "tampil" && p?.free === true && !(p.price ?? 0),
-    );
+    const src = sourcePkg(b, pkg);
+    const p = entry && src ? entry.packages[src] : undefined;
+    return Boolean(p?.free === true && !(p.price ?? 0));
+  };
+  /* Label materi gratis kepala kolom: dari katalog live
+     yang terbaca (packageOptions, definisi yang sama),
+     cadangan flag item SSR/event live-catalog. Baris harga
+     per paket tetap jujur per paket di bawahnya. */
+  const materiFree = (b: Item): boolean => {
+    const entry = entryFor(b);
+    if (state.catalog?.reachable && entry) {
+      return (
+        isShown(entry) &&
+        packageOptions(
+          { bundleApp: entry.bundleApp, packages: entry.packages },
+          { name: b.title, chapterCount: 0, docCount: 0 },
+        ).some((o) => o.offered && o.free)
+      );
+    }
+    return b.free === true;
   };
   const priceCell = (b: Item, pkg: Pkg) => {
     const entry = entryFor(b);
@@ -293,7 +344,9 @@ function renderTable() {
     if (price === null) {
       return `<span class="compare-price-empty"><b aria-hidden="true">—</b><small>${esc(priceLabel(entry, null))}</small></span>`;
     }
-    const before = entry?.packages[pkg].priceBefore ?? null;
+    const srcBefore = sourcePkg(b, pkg);
+    const before =
+      entry && srcBefore ? entry.packages[srcBefore].priceBefore : null;
     return `<span class="compare-price">${rupiah(price)}${before !== null && before > price ? `<small><s>${rupiah(before)}</s></small>` : ""}</span>`;
   };
   const normKey = (s: string) => s.trim().replace(/\s+/g, " ").toLowerCase();
@@ -301,25 +354,19 @@ function renderTable() {
     if (isFreePkg(b, pkg)) return "gratis";
     const price = priceOf(b, pkg);
     if (price === null) return `kosong:${normKey(priceLabel(entryFor(b), null))}`;
-    const before = entryFor(b)?.packages[pkg].priceBefore ?? null;
+    const srcKey = sourcePkg(b, pkg);
+    const before = srcKey
+      ? (entryFor(b)?.packages[srcKey].priceBefore ?? null)
+      : null;
     return `harga:${price}:${before !== null && before > price ? before : ""}`;
   };
   const rows: { label: string; key: (b: Item) => string; value: (b: Item) => string }[] = [
-    {
-      label: "Harga Blueprint Saja",
-      key: (b) => priceKey(b, "blueprint"),
-      value: (b) => priceCell(b, "blueprint"),
-    },
-    {
-      label: "Harga Blueprint + Aplikasi",
-      key: (b) => priceKey(b, "blueprint_app"),
-      value: (b) => priceCell(b, "blueprint_app"),
-    },
-    {
-      label: "Harga paket + Template",
-      key: (b) => priceKey(b, "blueprint_app_template"),
-      value: (b) => priceCell(b, "blueprint_app_template"),
-    },
+    /* Baris harga dari SATU template paket bersama. */
+    ...[...PACKAGE_TEMPLATE, LEGACY_PACKAGE_TEMPLATE].map((tpl) => ({
+      label: `Harga ${tpl.label}`,
+      key: (b: Item) => priceKey(b, tpl.key as Pkg),
+      value: (b: Item) => priceCell(b, tpl.key as Pkg),
+    })),
     { label: "Kategori", key: (b) => normKey(b.category), value: (b) => esc(b.category) },
     { label: "Tempat usaha", key: (b) => normKey(b.tempat), value: (b) => esc(b.tempat) },
     { label: "Waktu mulai", key: (b) => normKey(b.waktuMulai), value: (b) => esc(b.waktuMulai) },
@@ -354,7 +401,7 @@ function renderTable() {
           .map(
             (b) => `<th scope="col">
               <span class="compare-col-title">${esc(b.title)}</span>
-              <span class="compare-col-cat">${esc(b.category)}</span>
+              <span class="compare-col-cat">${esc(b.category)}${materiFree(b) ? ' · <b class="free-label">Materi gratis</b>' : ""}</span>
               <a class="btn btn-deep btn-sm" href="/blueprint/${esc(b.slug)}/" aria-label="Lihat detail blueprint ${esc(b.title)}">Lihat Detail</a>
             </th>`,
           )
@@ -551,6 +598,49 @@ state.observer = new MutationObserver((mutations) => {
   }
 });
 state.observer.observe(document.body, { childList: true, subtree: true });
+
+/* Item bandingkan dibangun ulang dari katalog live (event
+   LiveCatalog): blueprint baru bisa dibandingkan, yang
+   ditarik hilang dari item + pilihan tersimpan, jumlah
+   bab/dokumen dari data live (dokumen hanya bila paket
+   template ditawarkan). */
+if (
+  !(win as unknown as { __idebisnisCompareLiveReady?: boolean })
+    .__idebisnisCompareLiveReady
+) {
+  (win as unknown as { __idebisnisCompareLiveReady?: boolean })
+    .__idebisnisCompareLiveReady = true;
+  document.addEventListener("idebisnis:catalog-live", (event) => {
+    const detail = (
+      event as CustomEvent<{ entries?: Record<string, any>[] }>
+    ).detail;
+    if (!Array.isArray(detail?.entries)) return;
+    state.items = detail.entries.map((e) => ({
+      slug: e.slug,
+      title: e.name,
+      category: e.category || "-",
+      free: e.free === true,
+      tempat: e.place || "-",
+      waktuMulai: e.waktuMulai || "-",
+      modal: e.modalLabel || "-",
+      margin: e.margin || "-",
+      bep: e.bep || "-",
+      balikModal: e.balikModal || "-",
+      bab: e.chapterCount ? `${e.chapterCount} bab` : "-",
+      dokumen:
+        e.templateOffered && e.documentCount
+          ? `${e.documentCount} dokumen`
+          : "-",
+      appName: e.bundleApp || "-",
+    }));
+    const before = state.slugs.length;
+    state.slugs = state.slugs.filter((slug) => bySlug(slug));
+    if (state.slugs.length !== before) persist();
+    render();
+    const backdrop = backdropEl();
+    if (backdrop && !backdrop.hidden) renderTable();
+  });
+}
 
 loadItemsAndSlugs();
 render();

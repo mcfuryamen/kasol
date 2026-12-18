@@ -5,63 +5,47 @@
    URL bersih lewat go() di shared.tsx. */
 import {
   useEffect,
-  useMemo,
   useRef,
   useState,
-  type DragEvent as ReactDragEvent,
   type FormEvent,
-  type InputHTMLAttributes,
-  type KeyboardEvent as ReactKeyboardEvent,
-  type PointerEvent as ReactPointerEvent,
-  type ReactNode,
 } from "react";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  useMutation,
+  useQuery,
+  useQueryClient,
+} from "@tanstack/react-query";
 import {
   FIELDS,
-  PinField,
-  ProofUpload,
-  ChapterStatusBadge,
-  ChapterStatusIcon,
-  TemplateEditedMark,
-  bySlug,
   catalogPriceLabel,
-  checklistGate,
-  currentChapterNumber,
+  isShown,
   packageName,
-  progressItemKey,
-  progressPct,
   selectedPackageLabel,
   statusLabel,
-  templateCardStatus,
   useCatalogEntry,
   type Account,
   type Order,
   type PackageId,
-  type State,
   type View,
 } from "./shared";
 import {
-  BLUEPRINTS,
-  PACKAGES,
-  SNACK_WORKSHEET,
+  defaultOfferedPackage,
+  freePackageCovering,
+  packageCovers,
+} from "../lib/package";
+import {
   api,
-  buildRecommendation,
-  buildTemplatePdf,
-  chaptersFor,
-  parseNum,
   rupiah,
   templateCountFor,
-  templatesFor,
   type ApiResponse,
   type Blueprint,
-  type TemplateDocument,
-  type WsField,
 } from "./deps";
-import { KasolLogin } from "./auth";
+import {
+  KasolLogin,
+} from "./auth";
 
 export function Checkout({
   b,
-  pkg,
+  pkg: initialPkg,
   go,
   account,
   token,
@@ -75,6 +59,27 @@ export function Checkout({
   onAuth: (token: string) => void;
 }) {
   const queryClient = useQueryClient();
+  /* Paket eksplisit dari URL (?paket=) dihormati; tanpa
+     paket eksplisit, bawaan checkout BUKAN kunci lama
+     blueprint_app — paket bawaan template bersama
+     (gratis dulu, lalu termurah ditawarkan) dipilih
+     sesudah katalog terbaca di bawah. */
+  const [explicitPkg] = useState(() => {
+    try {
+      const spaceQuery = (window as unknown as { __spaceRouteQuery?: string })
+        .__spaceRouteQuery;
+      const hashQuery = window.location.hash.split("?")[1] ?? "";
+      const q = new URLSearchParams(
+        spaceQuery || window.location.search.replace(/^\?/, "") || hashQuery,
+      );
+      return Boolean(q.get("paket") ?? q.get("package") ?? q.get("pkg"));
+    } catch {
+      return false;
+    }
+  });
+  const [pkg, setPkg] = useState<PackageId>(() =>
+    explicitPkg ? initialPkg : "blueprint",
+  );
   const [payment, setPayment] = useState<"qris" | "transfer_bank">("qris");
   /* Foto profil gagal dimuat: avatar kartu akun jatuh ke inisial. */
   const [avatarFailedUrl, setAvatarFailedUrl] = useState("");
@@ -184,12 +189,64 @@ export function Checkout({
     staleTime: 60_000,
   });
   const payCfg = paymentMethods.data;
-  const { catalog, entry, priceFor, freeFor } = useCatalogEntry(b.slug);
+  const { catalog, entry, priceFor, freeFor, resolvedFor } =
+    useCatalogEntry(b.slug);
+  /* Paket teresolusi yang boleh dikirim: +Aplikasi bundleApp
+     kosong tidak ditawarkan; template sebenarnya jadi
+     blueprint_template. */
+  useEffect(() => {
+    if (explicitPkg || !entry) return;
+    const fallback = defaultOfferedPackage(entry);
+    if (fallback && fallback.key !== pkg) setPkg(fallback.key);
+    // pkg sengaja tidak jadi dependensi: bawaan hanya
+    // dipilih sekali saat katalog pertama terbaca.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [explicitPkg, entry]);
+  const resolvedPkg = resolvedFor(pkg);
+  /* Label checkout = paket yang dikirim persis: kunci
+     hasil resolusi (legacy melebur paket 3, slot template
+     menyamar jadi +SOP), bukan kunci permintaan mentah. */
+  const effectivePkg: PackageId = resolvedPkg.key ?? pkg;
   const selectedPrice = priceFor(pkg);
-  /* Paket gratis (saklar per paket): tidak ada pembayaran,
-     akses dibuka entitlement server, bukan pesanan. */
+  const selectedPriceBefore = resolvedPkg.sourceKey
+    ? (entry?.packages[resolvedPkg.sourceKey].priceBefore ?? null)
+    : null;
+  /* Paket gratis (saklar per paket): tidak ada pembayaran;
+     klaimnya dicatat server sebagai pesanan (claim_free). */
   const selectedFree = freeFor(pkg);
-  const canCheckout = selectedPrice !== null && !selectedFree;
+  /* Kepemilikan dari state pesanan yang sudah diambil
+     klien (cache query yang sama dengan PrivateApp):
+     pesanan terverifikasi setara/lebih tinggi, atau paket
+     gratis ditawarkan setara/lebih tinggi, membuat
+     pembelian ini tidak perlu — ditolak dengan pesan
+     jujur + tautan belajar/klaim, bukan dibiarkan bayar. */
+  const ownership = useQuery({
+    queryKey: ["state", token],
+    queryFn: () => api.getState({ sessionToken: token }),
+    enabled: Boolean(account),
+    staleTime: 30_000,
+  });
+  const ownOrders = (ownership.data?.orders ?? []).filter(
+    (o) => o.blueprintSlug === b.slug,
+  );
+  const verifiedCovering = ownOrders.find(
+    (o) => o.status === "terverifikasi" && packageCovers(o.package, effectivePkg),
+  );
+  const pendingCovering = ownOrders.find(
+    (o) =>
+      (o.status === "menunggu_pembayaran" ||
+        o.status === "menunggu_verifikasi") &&
+      packageCovers(o.package, effectivePkg),
+  );
+  const freeCovering =
+    !selectedFree && entry ? freePackageCovering(entry, effectivePkg) : null;
+  const purchaseBlocked = Boolean(account && (verifiedCovering || freeCovering));
+  const ownershipPending = Boolean(account && ownership.isPending);
+  const canCheckout =
+    resolvedPkg.available &&
+    selectedPrice !== null &&
+    !selectedFree &&
+    !purchaseBlocked;
   const qrisAvailable = payCfg?.qris.available ?? false;
   const transferAvailable = payCfg?.bankTransfer.available ?? false;
   const anyPaymentAvailable = qrisAvailable || transferAvailable;
@@ -221,7 +278,7 @@ export function Checkout({
         .reserveUniqueCode({
           sessionToken: token,
           blueprintSlug: b.slug,
-          package: pkg,
+          package: effectivePkg,
           referralCode: checkoutReferralCode,
           promoCode: checkoutPromoCode,
           claimToken: claimTokenFor(),
@@ -276,11 +333,11 @@ export function Checkout({
   /* Preview promo hanya berlaku untuk paket yang dicek; ganti paket
      membatalkannya (chip referral tetap, tinggal Pakai lagi promo). */
   useEffect(() => {
-    if (promoApplied && promoApplied.pkg !== pkg) {
+    if (promoApplied && promoApplied.pkg !== effectivePkg) {
       setPromoApplied(null);
       setCodeError("");
     }
-  }, [pkg, promoApplied]);
+  }, [effectivePkg, promoApplied]);
   /* Kode referral dari tautan yang ternyata kode sendiri tidak
      dipakai (larangan beli pakai kode sendiri). */
   useEffect(() => {
@@ -308,7 +365,7 @@ export function Checkout({
         const result = await api.validatePromo({
           sessionToken: token,
           blueprintSlug: b.slug,
-          package: pkg,
+          package: effectivePkg,
           promoCode: code,
         });
         return { kind: "promo", result };
@@ -333,7 +390,7 @@ export function Checkout({
     },
     onSuccess: (applied) => {
       if (applied.kind === "promo") {
-        setPromoApplied({ ...applied.result, pkg });
+        setPromoApplied({ ...applied.result, pkg: effectivePkg });
       } else {
         setReferral(applied.code);
         setReferralSource("manual");
@@ -370,7 +427,7 @@ export function Checkout({
       api.createOrder({
         sessionToken: token,
         blueprintSlug: b.slug,
-        package: pkg,
+        package: effectivePkg,
         paymentMethod: payment,
         referralCode: checkoutReferralCode,
         note: note.trim(),
@@ -421,9 +478,50 @@ export function Checkout({
       }
     },
   });
+  /* Klaim paket gratis dari checkout (sesudah login):
+     POST claim_free server, sukses/sudah tercatat ->
+     pesan jujur + belajar; gagal -> pesan server. */
+  const [claimMessage, setClaimMessage] = useState("");
+  const claimFree = useMutation({
+    mutationFn: () =>
+      api.claimFreePackage({ blueprintSlug: b.slug, package: effectivePkg }),
+    onSuccess: (result) => {
+      queryClient.invalidateQueries({ queryKey: ["state"] });
+      const verified = result.status === "terverifikasi";
+      setClaimMessage(
+        (result.already
+          ? "Paket gratis ini sudah tercatat di akunmu."
+          : verified
+            ? "Paket gratis berhasil diambil dan pesananmu terverifikasi."
+            : "Klaim paket gratis tercatat; akses penuh mengikuti status pesananmu sesudah terverifikasi.") +
+          (effectivePkg === "blueprint_app_template"
+            ? verified
+              ? " Lisensi aplikasi mengikuti pesanan gratis terverifikasi ini."
+              : " Lisensi aplikasi aktif mengikuti pesanan ini sesudah terverifikasi."
+            : "") +
+          " Mengarahkan ke halaman belajar…",
+      );
+      window.setTimeout(() => go({ name: "learn", slug: b.slug }), 1600);
+    },
+    onError: (e) => {
+      setClaimMessage(
+        e instanceof Error
+          ? e.message
+          : "Klaim paket gratis gagal diproses. Coba lagi sebentar ya.",
+      );
+    },
+  });
   const submit = (e: FormEvent) => {
     e.preventDefault();
     if (!account) return setError("Masuk dengan Akun Kasol dulu ya.");
+    if (purchaseBlocked) {
+      return setError(
+        "Pembelian ini tidak perlu — akses paket ini sudah kamu punya. Buka halaman belajarnya ya.",
+      );
+    }
+    if (ownershipPending) {
+      return setError("Kepemilikan paketmu lagi diperiksa. Tunggu sebentar ya.");
+    }
     /* Kode terisi tapi belum dicek tidak boleh diam-diam diabaikan:
        pembeli mengira dapat potongan/atribusi padahal tidak. */
     if (codeInput.trim()) {
@@ -451,7 +549,7 @@ export function Checkout({
       <p className="sub summary-title">{b.title}</p>
       <div className="summary-row">
         <span>Paket</span>
-        <b>{selectedPackageLabel(pkg, b)}</b>
+        <b>{selectedPackageLabel(effectivePkg, b, entry)}</b>
       </div>
       <div className="summary-row">
         <span>
@@ -475,9 +573,20 @@ export function Checkout({
             !uniqueReservationError ? (
             <span className="summary-skeleton" aria-label="Memuat harga sesudah kode" />
           ) : checkoutFinalPreview !== null ? (
-            rupiah(checkoutFinalPreview)
+            <>
+              {selectedPriceBefore !== null &&
+              selectedPrice !== null &&
+              selectedPrice > 0 &&
+              selectedPriceBefore > selectedPrice &&
+              checkoutFinalPreview === selectedPrice ? (
+                <s className="summary-price-before">
+                  {rupiah(selectedPriceBefore)}{" "}
+                </s>
+              ) : null}
+              {rupiah(checkoutFinalPreview)}
+            </>
           ) : (
-            catalogPriceLabel(catalog, entry, selectedPrice, pkg)
+            catalogPriceLabel(catalog, entry, selectedPrice, effectivePkg)
           )}
         </b>
       </div>
@@ -488,7 +597,7 @@ export function Checkout({
             <>+{String(uniqueReservation.uniqueCode).padStart(3, "0")}</>
           ) : uniqueReservationError ? (
             "Belum bisa dimuat"
-          ) : checkoutFinalPreview === 0 ? (
+          ) : purchaseBlocked || checkoutFinalPreview === 0 ? (
             "—"
           ) : (
             <span className="summary-skeleton" aria-label="Memuat kode unik" />
@@ -502,6 +611,8 @@ export function Checkout({
             rupiah(uniqueReservation.payableAmount)
           ) : uniqueReservationError ? (
             "Belum bisa dimuat"
+          ) : purchaseBlocked ? (
+            "Tidak perlu dibayar"
           ) : selectedFree ? (
             <span className="free-label">Gratis</span>
           ) : checkoutFinalPreview === 0 ? (
@@ -578,7 +689,7 @@ export function Checkout({
             <span>Akses belajar</span>
             <b>Terbuka sesudah terverifikasi admin</b>
           </div>
-          {pkg !== "blueprint" && b.appName ? (
+          {(effectivePkg === "blueprint_app" || effectivePkg === "blueprint_app_template") && b.appName ? (
             <div className="summary-row">
               <span>Lisensi bundle {b.appName}</span>
               <b>Akun Kasol · tanpa batas perangkat</b>
@@ -637,7 +748,7 @@ export function Checkout({
           Pesanan tercatat
         </h2>
         <p className="lead" style={{ margin: "0 auto" }}>
-          {b.title} · {packageName(pkg)}
+          {b.title} · {packageName(effectivePkg, entry)}
           {doneOrderRef ? (
             <>
               {" "}· kode pesanan <b style={{ color: "var(--ink)" }}>{doneOrderRef}</b>
@@ -658,7 +769,8 @@ export function Checkout({
           {`Bayar ${payment === "qris" ? "QRIS" : "transfer bank"} sesuai total di atas, lalu upload bukti bayarnya di dashboard Blueprint Saya.`}{" "}
           Sesudah admin memverifikasi pembayaranmu, bab berbayarnya
           terbuka berurutan di Blueprint Saya sesudah checklist tiap bab penuh terverifikasi
-          {pkg === "blueprint_app_template"
+          {effectivePkg === "blueprint_app_template" ||
+          effectivePkg === "blueprint_template"
             ? `, dan ${templateCountFor(b.slug)} template SOP khusus ${b.title} terbuka penuh di perpustakaan templatenya — termasuk fitur edit dokumennya untuk menyimpan versi sendiri`
             : ""}
           .
@@ -775,10 +887,20 @@ export function Checkout({
           Masuk dulu untuk checkout
         </h2>
         <p className="lead" style={{ marginBottom: 26 }}>
-          Pembelian <b style={{ color: "var(--ink)" }}>{b.title}</b> paket {selectedPackageLabel(pkg, b)} dicatat atas Akun
+          Pembelian <b style={{ color: "var(--ink)" }}>{b.title}</b> paket {selectedPackageLabel(effectivePkg, b, entry)} dicatat atas Akun
           Kasolmu, jadi akses belajar terbuka untuk akun yang sama di semua
           perangkat sesudah terverifikasi.
         </p>
+        {!selectedFree && freeCovering && (
+          <div className="alert" role="alert" style={{ marginBottom: 18 }}>
+            <b>Ada paket gratis yang isinya setara atau lebih lengkap</b>{" "}
+            ({freeCovering.label}), jadi paket berbayar ini tidak perlu
+            dibeli.{" "}
+            <a className="legal-link" href={`/blueprint/${b.slug}/?paket=${freeCovering.key}`}>
+              Ambil paket gratis di detail →
+            </a>
+          </div>
+        )}
         <div className="cols checkout-gate-cols" style={{ marginTop: 0 }}>
           <KasolLogin onAuth={onAuth} />
           <div className="panel checkout-gate-summary">
@@ -852,18 +974,81 @@ export function Checkout({
           </div>
           {!catalog.isPending && selectedFree && (
             <p className="alert" role="alert" style={{ margin: 0 }}>
-              Paket ini <b>Gratis</b> — tidak perlu pembayaran atau
-              pesanan. Materinya langsung bisa dibuka dengan Akun
-              Kasolmu.
+              Paket ini <b>Gratis</b> — tidak perlu pembayaran. Ambil
+              paketnya supaya klaimnya tercatat sebagai pesanan di
+              akunmu; akses dan lisensi mengikuti pesanan yang
+              terverifikasi.
             </p>
           )}
-          {!catalog.isPending && !canCheckout && !selectedFree && (
+          {account && verifiedCovering && (
+            <div className="alert" role="alert" style={{ margin: 0 }}>
+              <b>Kamu sudah punya akses paket ini.</b> Pesanan{" "}
+              {packageName(verifiedCovering.package, entry)} untuk {b.title}{" "}
+              sudah terverifikasi di akunmu dan isinya setara atau lebih
+              lengkap dari paket yang mau dibeli, jadi pembelian ini tidak
+              perlu dan tidak bisa dilanjutkan.{" "}
+              <button
+                type="button"
+                className="legal-link"
+                onClick={() => go({ name: "learn", slug: b.slug })}
+              >
+                Buka halaman belajar →
+              </button>
+            </div>
+          )}
+          {!verifiedCovering && freeCovering && (
+            <div className="alert" role="alert" style={{ margin: 0 }}>
+              <b>Ada paket gratis yang isinya setara atau lebih lengkap.</b>{" "}
+              Paket {freeCovering.label} untuk {b.title} gratis, jadi paket
+              berbayar ini tidak perlu dibeli. Ambil paket gratisnya —
+              klaimnya dicatat sebagai pesanan dan akses/lisensi mengikuti
+              pesanan yang terverifikasi.{" "}
+              <a
+                className="legal-link"
+                href={`/blueprint/${b.slug}/?paket=${freeCovering.key}`}
+              >
+                Ambil paket gratis di detail →
+              </a>{" "}
+              <button
+                type="button"
+                className="legal-link"
+                onClick={() => go({ name: "learn", slug: b.slug })}
+              >
+                Preview belajar Bab 1–2
+              </button>
+            </div>
+          )}
+          {account && !purchaseBlocked && pendingCovering && (
+            <div className="alert" role="alert" style={{ margin: 0 }}>
+              <b>Pesanan paket ini sudah tercatat</b> dan sedang{" "}
+              {statusLabel(pendingCovering.status).toLowerCase()}. Membeli
+              lagi bisa membuat pesanan dobel — periksa dulu statusnya
+              sebelum membayar.{" "}
+              <button
+                type="button"
+                className="legal-link"
+                onClick={() => go({ name: "mine" })}
+              >
+                Lihat status pesanan →
+              </button>
+            </div>
+          )}
+          {account && ownership.data?.ordersError && (
+            <p className="alert" role="alert" style={{ margin: 0 }}>
+              Riwayat pesananmu lagi nggak bisa dibaca ({ownership.data.ordersError}),
+              jadi kepemilikan paket ini belum bisa dipastikan dari sini.
+              Periksa Blueprint Saya dulu supaya tidak membeli dobel ya.
+            </p>
+          )}
+          {!catalog.isPending && !canCheckout && !selectedFree && !purchaseBlocked && (
             <p className="alert" role="alert" style={{ margin: 0 }}>
               {!catalog.data?.reachable
                 ? "Harga lagi nggak bisa dibaca, jadi belum bisa dipastikan. Coba lagi sebentar ya."
-                : !entry || entry.status !== "tampil"
+                : !isShown(entry)
                   ? "Blueprint ini belum ditampilkan untuk dijual, jadi checkout belum dibuka."
-                  : "Harga paket terpilih belum diisi admin. Kembali ke detail untuk memilih paket lain, atau coba lagi nanti."}
+                  : resolvedPkg.reason === "bundle_app_empty"
+                    ? "Paket aplikasi blueprint ini tidak tersedia karena aplikasi bundle-nya belum ditetapkan admin. Kembali ke detail untuk memilih paket lain."
+                    : "Harga paket terpilih belum diisi admin. Kembali ke detail untuk memilih paket lain, atau coba lagi nanti."}
             </p>
           )}
           <div className="panel">
@@ -997,26 +1182,33 @@ export function Checkout({
             </p>
           )}
           <p style={{ color: "var(--muted)", fontSize: 13, lineHeight: 1.55, margin: "6px 0 0" }}>
-            {pkg === "blueprint"
+            {effectivePkg === "blueprint" ||
+            effectivePkg === "blueprint_template" ||
+            !b.appName?.trim()
               ? "Paket ini tidak termasuk lisensi aplikasi. Total di atas adalah harga yang tercatat untuk pesananmu."
-              : `Total di atas adalah harga yang tercatat untuk pesananmu. Lisensi ${b.appName} menempel pada Akun Kasolmu, tanpa batas jumlah perangkat.${pkg === "blueprint_app_template" ? ` Template SOP ${b.title} dibuka di web sesudah terverifikasi, termasuk fitur edit dokumennya — tambah/hapus poin, simpan versi sendiri di akunmu, unduh PDF versi editmu; data produk/menu di ${b.appName} tetap kamu isi sendiri di aplikasinya.` : ""}`}
+              : `Total di atas adalah harga yang tercatat untuk pesananmu. Lisensi ${b.appName.trim()} menempel pada Akun Kasolmu, tanpa batas jumlah perangkat.${effectivePkg === "blueprint_app_template" || effectivePkg === "blueprint_template" ? ` Template SOP ${b.title} dibuka di web sesudah terverifikasi, termasuk fitur edit dokumennya — tambah/hapus poin, simpan versi sendiri di akunmu, unduh PDF versi editmu; data produk/menu di ${b.appName.trim()} tetap kamu isi sendiri di aplikasinya.` : ""}`}
           </p>
+          {claimMessage && (
+            <p className="alert" role="status" style={{ marginTop: 12 }}>
+              {claimMessage}
+            </p>
+          )}
           {selectedFree ? (
             <button
               type="button"
               className="btn btn-free checkout-submit-stable"
               style={{ width: "100%", marginTop: 12 }}
-              onClick={() =>
-                go(
-                  pkg === "blueprint_app_template"
-                    ? { name: "templates", slug: b.slug }
-                    : { name: "learn", slug: b.slug },
-                )
-              }
+              disabled={claimFree.isPending || claimFree.isSuccess || Boolean(verifiedCovering)}
+              onClick={() => {
+                setClaimMessage("");
+                claimFree.mutate();
+              }}
             >
-              {pkg === "blueprint_app_template"
-                ? "Ambil paket gratis →"
-                : "Mulai belajar gratis →"}
+              {verifiedCovering
+                ? "Sudah tercatat di akunmu"
+                : claimFree.isPending
+                  ? "Mengambil paket gratis…"
+                  : "Ambil paket gratis →"}
             </button>
           ) : (
           <button
@@ -1025,6 +1217,7 @@ export function Checkout({
             style={{ width: "100%", marginTop: 12 }}
             disabled={
               create.isPending ||
+              ownershipPending ||
               !selectedAvailable ||
               !canCheckout ||
               (uniqueReservationKey !== "" && !uniqueReservationReady)
@@ -1038,8 +1231,12 @@ export function Checkout({
                   ? uniqueReservationError
                     ? "Total bayar persis belum bisa dimuat"
                     : "Memuat total bayar persis…"
-                : !canCheckout
-                  ? "Belum bisa dibeli"
+                : ownershipPending
+                ? "Memeriksa kepemilikan…"
+                : purchaseBlocked
+                  ? "Tidak perlu dibeli lagi"
+                  : !canCheckout
+                    ? "Belum bisa dibeli"
                   : !anyPaymentAvailable
                     ? "Pembayaran belum tersedia"
                     : "Buat Pesanan & Bayar →"}

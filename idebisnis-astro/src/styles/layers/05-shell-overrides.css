@@ -74,10 +74,18 @@
 .pkg .price.has-discount .price-after,
 .compare-price.has-discount .price-after { color: var(--price-after); }
 .pkg .price small s,
-.compare-price small s {
+.compare-price small s,
+.pkg .pkg-price-main s,
+.detail-sticky-price s,
+.summary-price-before {
   color: var(--price-before);
   text-decoration-color: var(--price-before);
 }
+/* Coret di samping harga paket/sticky/ringkasan checkout:
+   lebih kecil dari harga bayar, tidak ikut hijau harga akhir. */
+.pkg .pkg-price-main s { font-size: .78em; font-weight: 700; margin-right: 7px; }
+.detail-sticky-price s { font-size: .8em; font-weight: 700; margin-right: 6px; }
+.summary-price-before { font-size: .85em; font-weight: 700; }
 [data-theme="dark"] .pkg .price.has-discount,
 [data-theme="dark"] .compare-price.has-discount { text-shadow: none; }
 [data-theme="dark"] .pkg .price.has-discount .price-after,

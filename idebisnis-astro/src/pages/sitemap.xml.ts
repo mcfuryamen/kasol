@@ -3,6 +3,7 @@ import snapshot from "../data/catalog-live.json";
 import { cloudinaryImage } from "../lib/seo";
 import {
   CACHE_KATALOG,
+  CACHE_SNAPSHOT,
   ambilKatalogSegar,
   entriSnapshot,
 } from "../data/catalog-server";
@@ -35,7 +36,8 @@ interface UrlEntry {
 
 export const GET: APIRoute = async () => {
   const segar = await ambilKatalogSegar();
-  const { entries } = segar ?? entriSnapshot();
+  const katalog = segar ?? entriSnapshot();
+  const { entries } = katalog;
   const lastmod = (segar?.fetchedAt || snapshot.fetchedAt || "").slice(0, 10);
   const paths: UrlEntry[] = [
     { path: "/", priority: "1.0", changefreq: "weekly" },
@@ -71,7 +73,7 @@ export const GET: APIRoute = async () => {
   return new Response(body, {
     headers: {
       "Content-Type": "application/xml; charset=utf-8",
-      "Cache-Control": CACHE_KATALOG,
+      "Cache-Control": katalog.snapshot ? CACHE_SNAPSHOT : CACHE_KATALOG,
     },
   });
 };

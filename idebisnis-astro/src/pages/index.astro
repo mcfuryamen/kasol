@@ -1,8 +1,9 @@
 ---
 /* Beranda sama React sekarang (2026-12-14): hero "Bingung mulai
    usaha apa? Ini jalannya." + pencarian, kartu Blueprint Saya
-   berilustrasi, unggulan 4 kartu pilihan Control,
-   cara kerja, kenapa bukan ide mentah, FAQ 5 terpenting.
+   berilustrasi, cara kerja, kenapa bukan ide mentah,
+   FAQ 5 terpenting. Seksi unggulan dihapus pemilik
+   2026-12-18.
    Dinamis ISR ±30 detik dari Supabase (2026-12-17): kartu
    pilihan/featured + daftar katalog JSON-LD mengikuti Control
    tanpa deploy; snapshot build hanya cadangan. */
@@ -14,10 +15,12 @@ import Faq from "../components/public/Faq.astro";
 import SearchField from "../components/public/SearchField.astro";
 import {
   CACHE_KATALOG,
+  CACHE_SNAPSHOT,
   ambilKatalogSegar,
   entriSnapshot,
   picksDari,
 } from "../data/catalog-server";
+import { isMateriFreeEntry } from "../data/catalog-live";
 import { getLogoKasol } from "../data/logo-kasol";
 import { rupiah } from "../lib/format";
 
@@ -29,37 +32,65 @@ const logoOrganisasi = logoKasol.dariSupabase
   : `https://idebisnis.kasirsolo.com${logoKasol.url}`;
 
 export const prerender = false;
-const { entries: LIVE_ENTRIES } =
+const katalog =
   (await ambilKatalogSegar(true)) ?? entriSnapshot();
-Astro.response.headers.set("Cache-Control", CACHE_KATALOG);
+const LIVE_ENTRIES = katalog.entries;
+Astro.response.headers.set(
+  "Cache-Control",
+  katalog.snapshot ? CACHE_SNAPSHOT : CACHE_KATALOG,
+);
 const picks = picksDari(LIVE_ENTRIES);
-const picksAreHampers =
-  picks.length > 0 && picks.every((e) => e.slug.startsWith("hampers-"));
 
-/* Hero Natal → Tahun Baru (keputusan pemilik 2026-12-17): kartu
-   musiman diambil dari katalog asli — hampers Natal untuk musim
-   ini, affiliate Imlek–Lebaran untuk awal 2027, satu blueprint
-   gratis sebagai pintu masuk. Harga/label dari data paket,
-   tidak di-hardcode; slug yang hilang dari katalog diganti
-   pilihan unggulan supaya hero tidak pernah kosong. */
-const cariEntri = (slug: string) =>
-  LIVE_ENTRIES.find((e) => e.slug === slug);
-const heroNatal =
-  cariEntri("hampers-natal-rumahan-modal-kecil") ?? picks[0];
-const heroTahunBaru =
-  cariEntri("affiliate-shopee-tiktok-imlek-lebaran") ?? picks[1];
-const heroGratis =
-  LIVE_ENTRIES.find((e) => e.packages?.blueprint?.free === true) ??
-  picks[2];
-const hargaHero = (e: (typeof LIVE_ENTRIES)[number] | undefined) => {
-  const p = e?.packages?.blueprint;
-  if (!p) return "";
-  if (p.free === true) return "Gratis";
-  return typeof p.price === "number" && p.price > 0
-    ? rupiah(p.price)
-    : "";
+/* Hero kampanye Natal → Tahun Baru (teks kampanye keputusan
+   pemilik 2026-12-17 boleh tetap), tetapi kartu hero murni
+   dari data katalog — tanpa slug musiman tertanam: kartu
+   utama + kartu kedua dari picks featured Control, kartu
+   ketiga blueprint materi gratis pertama
+   (isMateriFreeEntry: paket mana pun yang membuka materi
+   gratis, termasuk hanya +SOP/paket 3). Tag jujur
+   dari data: kategori entri, dan "Gratis" hanya bila
+   materi memang gratis; fallback yang bukan gratis/musiman
+   tidak diberi tag musiman/gratis bohong. Slug yang ditarik
+   dari katalog otomatis terganti entri data berikutnya. */
+const heroUsed = new Set<string>();
+const ambilHero = (candidates: typeof LIVE_ENTRIES) => {
+  const found = candidates.find((e) => !heroUsed.has(e.slug));
+  if (found) heroUsed.add(found.slug);
+  return found;
 };
-
+const heroUtama = ambilHero([...picks, ...LIVE_ENTRIES]);
+const heroKedua = ambilHero([...picks, ...LIVE_ENTRIES]);
+const heroGratis =
+  ambilHero(LIVE_ENTRIES.filter(isMateriFreeEntry)) ??
+  ambilHero([...picks, ...LIVE_ENTRIES]);
+const babHero = (e: (typeof LIVE_ENTRIES)[number]) =>
+  e.chapters.length || e.chapterCount || 0;
+const hargaHero = (e: (typeof LIVE_ENTRIES)[number] | undefined) => {
+  if (!e) return "";
+  /* Meta hero jujur materi gratis dari paket mana pun,
+     bukan hanya Blueprint Saja gratis. */
+  if (isMateriFreeEntry(e)) return "Gratis";
+  const price = e.packages?.blueprint?.price;
+  return typeof price === "number" && price > 0 ? rupiah(price) : "";
+};
+const metaHero = (e: (typeof LIVE_ENTRIES)[number]) =>
+  [
+    e.modalLabel ? `Modal ${e.modalLabel}` : "",
+    babHero(e) ? `${babHero(e)} bab` : "",
+    hargaHero(e),
+  ]
+    .filter(Boolean)
+    .join(" · ");
+/* Tombol musim: hanya menunjuk pencarian musiman bila data
+   katalog memang memuat entri musiman (nama/kategori);
+   tujuannya pencarian katalog dari data itu, bukan slug
+   tertanam. Tanpa entri musiman, tombol jujur ke katalog. */
+const adaMusiman = LIVE_ENTRIES.some((e) =>
+  /natal|hampers/i.test(`${e.name} ${e.category}`),
+);
+const tombolMusim = adaMusiman
+  ? { label: "Blueprint Musim Natal", href: "/katalog/?q=hampers" }
+  : { label: "Lihat Katalog Blueprint", href: "/katalog/" };
 
 const jsonLd = {
   "@context": "https://schema.org",
@@ -106,6 +137,7 @@ const jsonLd = {
   canonicalPath="/"
   jsonLd={jsonLd}
   catalogEntries={LIVE_ENTRIES}
+  snapshotKatalog={katalog.snapshot}
 >
   <div class="hero hero-fest">
     <div class="fest-lights" aria-hidden="true"></div>
@@ -129,69 +161,60 @@ const jsonLd = {
         <button type="submit" class="btn fest-search-btn">Cari Ide</button>
       </form>
       <div class="fest-cta">
-        <a class="btn fest-btn-natal" href="/katalog/?q=hampers">Blueprint Musim Natal</a>
-        <a class="btn fest-btn-gratis" href="/katalog/?q=gratis">Mulai dari yang Gratis</a>
+        <a class="btn fest-btn-natal" href={tombolMusim.href}>{tombolMusim.label}</a>
+        <a class="btn fest-btn-gratis" href="/katalog/?materi=gratis">Mulai dari yang Gratis</a>
       </div>
     </div>
     <div class="fest-stack">
-      {heroNatal && (
-        <a class="fest-card fest-card--main" href={`/blueprint/${heroNatal.slug}/`}>
+      {heroUtama && (
+        <a class="fest-card fest-card--main" href={`/blueprint/${heroUtama.slug}/`} data-hero-card data-slug={heroUtama.slug}>
           <span class="fest-cover">
-            <img src={heroNatal.imageUrl} alt={heroNatal.imageAlt ?? heroNatal.name} width="1200" height="750" loading="eager" decoding="async" />
-            <span class="fest-tag fest-tag--natal">Musim Natal</span>
+            <img src={heroUtama.imageUrl} alt={heroUtama.imageAlt ?? heroUtama.name} width="1200" height="750" loading="eager" decoding="async" />
+            <span class="fest-tags">
+              <span class="fest-tag fest-tag--natal" data-hero-tag>{heroUtama.category}</span>
+              <span class="fest-tag fest-tag--gratis" data-hero-free-badge hidden={!isMateriFreeEntry(heroUtama)}>Gratis</span>
+            </span>
           </span>
           <span class="fest-meta">
-            <b>{heroNatal.name}</b>
-            <span>Modal {heroNatal.modalLabel} · {heroNatal.chapterCount} bab{hargaHero(heroNatal) && ` · ${hargaHero(heroNatal)}`}</span>
+            <b data-hero-name>{heroUtama.name}</b>
+            <span data-hero-meta>{metaHero(heroUtama)}</span>
           </span>
         </a>
       )}
       <div class="fest-row">
-        {heroTahunBaru && (
-          <a class="fest-card fest-card--mini" href={`/blueprint/${heroTahunBaru.slug}/`}>
+        {heroKedua && (
+          <a class="fest-card fest-card--mini" href={`/blueprint/${heroKedua.slug}/`} data-hero-card data-slug={heroKedua.slug}>
             <span class="fest-cover">
-              <img src={heroTahunBaru.imageUrl} alt={heroTahunBaru.imageAlt ?? heroTahunBaru.name} width="1200" height="750" loading="lazy" decoding="async" />
-              <span class="fest-tag fest-tag--baru">Awal 2027</span>
+              <img src={heroKedua.imageUrl} alt={heroKedua.imageAlt ?? heroKedua.name} width="1200" height="750" loading="lazy" decoding="async" />
+              <span class="fest-tags">
+                <span class="fest-tag fest-tag--baru" data-hero-tag>{heroKedua.category}</span>
+                <span class="fest-tag fest-tag--gratis" data-hero-free-badge hidden={!isMateriFreeEntry(heroKedua)}>Gratis</span>
+              </span>
             </span>
             <span class="fest-meta">
-              <b>{heroTahunBaru.name}</b>
-              <span>Modal {heroTahunBaru.modalLabel}{hargaHero(heroTahunBaru) && ` · ${hargaHero(heroTahunBaru)}`}</span>
+              <b data-hero-name>{heroKedua.name}</b>
+              <span data-hero-meta>{metaHero(heroKedua)}</span>
             </span>
           </a>
         )}
         {heroGratis && (
-          <a class="fest-card fest-card--mini" href={`/blueprint/${heroGratis.slug}/`}>
+          <a class="fest-card fest-card--mini" href={`/blueprint/${heroGratis.slug}/`} data-hero-card data-slug={heroGratis.slug}>
             <span class="fest-cover">
               <img src={heroGratis.imageUrl} alt={heroGratis.imageAlt ?? heroGratis.name} width="1200" height="750" loading="lazy" decoding="async" />
-              <span class="fest-tag fest-tag--gratis">Gratis</span>
+              <span class="fest-tags">
+                <span class="fest-tag fest-tag--baru" data-hero-tag>{heroGratis.category}</span>
+                <span class="fest-tag fest-tag--gratis" data-hero-free-badge hidden={!isMateriFreeEntry(heroGratis)}>Gratis</span>
+              </span>
             </span>
             <span class="fest-meta">
-              <b>{heroGratis.name}</b>
-              <span>Semua bab terbuka, tanpa checkout</span>
+              <b data-hero-name>{heroGratis.name}</b>
+              <span data-hero-meta>
+                {metaHero(heroGratis)}
+              </span>
             </span>
           </a>
         )}
       </div>
-    </div>
-  </div>
-
-  <div class="section">
-    <span class="eyebrow">Unggulan</span>
-    <h2 class="sec">
-      {picksAreHampers
-        ? "Hampers Natal, siap jualan musim ini"
-        : "Blueprint pilihan untukmu"}
-    </h2>
-    <p class="lead">
-      Preview Bab 1–2 gratis. Tanpa kartu kredit, tanpa wajib beli.
-      Angka estimasi modal, margin kotor, BEP, dan harga paket ada di
-      detail blueprint.
-    </p>
-    <div class="grid3 featured-grid">
-      {picks.map((e) => <BlueprintCard e={e} />)}
-    </div>
-    <div style="text-align:center;margin-top:20px">
-      <a class="btn btn-lime" href="/katalog/">Lihat semua katalog →</a>
     </div>
   </div>
 

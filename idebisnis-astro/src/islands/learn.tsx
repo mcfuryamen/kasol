@@ -6,59 +6,37 @@
 import {
   useEffect,
   useMemo,
-  useRef,
   useState,
-  type DragEvent as ReactDragEvent,
-  type FormEvent,
-  type InputHTMLAttributes,
-  type KeyboardEvent as ReactKeyboardEvent,
-  type PointerEvent as ReactPointerEvent,
-  type ReactNode,
 } from "react";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
-  FIELDS,
-  PinField,
-  ProofUpload,
-  ChapterStatusBadge,
-  ChapterStatusIcon,
-  TemplateEditedMark,
+  useMutation,
+  useQueryClient,
+} from "@tanstack/react-query";
+import {
   bySlug,
-  catalogPriceLabel,
   checklistGate,
-  currentChapterNumber,
-  packageName,
   progressItemKey,
-  progressPct,
+  recommendCatalogEntry,
   scrollPageTop,
-  selectedPackageLabel,
-  statusLabel,
-  templateCardStatus,
   useCatalogEntry,
   type Account,
-  type Order,
   type State,
   type View,
 } from "./shared";
 import {
-  BLUEPRINTS,
-  PACKAGES,
+  defaultOfferedPackage,
+  freePackageCovering,
+} from "../lib/package";
+import {
   worksheetFor,
   api,
-  buildRecommendation,
-  buildTemplatePdf,
-  chapterCountFor,
+  buildWorksheetSummary,
   chaptersFor,
   parseNum,
   rupiah,
-  templateCountFor,
-  templatesFor,
-  type ApiResponse,
   type Blueprint,
-  type TemplateDocument,
   type WsField,
 } from "./deps";
-import { KasolLogin } from "./auth";
 
 export function Learn({
   b,
@@ -66,6 +44,7 @@ export function Learn({
   account,
   token,
   active: ownedActive,
+  ownedSlugs = [],
   pending,
   progress,
   worksheet,
@@ -76,6 +55,8 @@ export function Learn({
   account: Account | null;
   token: string;
   active: boolean;
+  /** Slug blueprint terverifikasi milik akun (rekomendasi). */
+  ownedSlugs?: string[];
   pending: boolean;
   progress: State["progress"];
   worksheet: State["worksheet"];
@@ -84,12 +65,22 @@ export function Learn({
   const queryClient = useQueryClient();
   /* Paket gratis apa pun membuka materi penuh (entitlement
      server sama); labelnya Gratis, bukan preview Bab 1-2. */
-  const { freeFor } = useCatalogEntry(b.slug);
+  const { catalog, entry, freeFor } = useCatalogEntry(b.slug);
   const freeMateri =
     freeFor("blueprint") ||
     freeFor("blueprint_app") ||
+    freeFor("blueprint_template") ||
     freeFor("blueprint_app_template");
   const active = ownedActive || freeMateri;
+  /* Paket nyata untuk CTA beli/klaim: gratis setara/lebih
+     tinggi menutupi materi, selain itu paket bawaan
+     ditawarkan (termurah). Tidak ada paket ditawarkan =
+     tidak ada checkout yang ditunjuk. */
+  const freeCoveringPkg = entry
+    ? freePackageCovering(entry, "blueprint")
+    : null;
+  const buyPkg = entry ? defaultOfferedPackage(entry) : null;
+  const freeClaimNeeded = Boolean(freeCoveringPkg) && !ownedActive;
   const chapters = chaptersFor(b);
   const total = chapters.reduce((n, c) => n + c.checklist.length, 0);
   const gate = checklistGate(b, progress, worksheet);
@@ -132,15 +123,22 @@ export function Learn({
   /* Lanjut ke bab gratis berikutnya selalu bisa (materinya terbuka);
      ke bab berbayar hanya sesudah checklist bab ini penuh. */
   const nextChapterOpen = freeMateri || chapter + 1 < 2 || curFull;
-  const rec = BLUEPRINTS.find((x) => x.slug !== b.slug && x.appName === b.appName) ??
-    BLUEPRINTS.find((x) => x.slug !== b.slug);
+  /* Ide pendamping dari katalog live: entri tampil, belum
+     dimiliki, bukan blueprint ini; teks generik jujur. */
+  const recEntry = recommendCatalogEntry(catalog.data?.entries ?? [], {
+    excludeSlug: b.slug,
+    ownedSlugs: new Set(ownedSlugs),
+    bundleApp: entry?.bundleApp ?? b.appName,
+    category: entry?.category ?? b.category,
+  });
+  const rec = recEntry ? bySlug(recEntry.websiteSlug) : null;
 
-  /* Worksheet interaktif (Snack Box dulu): draft isian checklist,
+  /* Worksheet interaktif dari CMS blueprint ini: draft isian checklist,
      disimpan per Akun Kasol lewat saveWorksheet. Draft diinisialisasi
      dari data server saat halaman dibuka; perubahan server hanya
      datang dari simpanan sendiri, jadi draft tidak ditimpa. */
   const ws = worksheetFor(b.slug);
-  const isSnack = Object.keys(ws).length > 0;
+  const hasWorksheet = Object.keys(ws).length > 0;
   const serverEntries = useMemo(() => {
     const map: Record<string, string> = {};
     for (const row of worksheet) {
@@ -156,15 +154,18 @@ export function Learn({
   const [wizardStep, setWizardStep] = useState(0);
   const [modalError, setModalError] = useState("");
   const [itemMsg, setItemMsg] = useState("");
-  const reco = useMemo(() => buildRecommendation(draft), [draft]);
+  const reco = useMemo(
+    () => buildWorksheetSummary(ws, draft),
+    [ws, draft],
+  );
 
-  /* Tombol di akhir wizard modal detail: menyimpan isian item itu (worksheet
-     Snack Box) sekaligus menandai checklist selesai — trigger eksplisit
+  /* Tombol di akhir wizard modal detail: menyimpan isian item itu
+     sekaligus menandai checklist selesai — trigger eksplisit
      dari user. done=null berarti simpan perubahan saja, status selesai
      tidak berubah. */
   const saveItem = useMutation({
     mutationFn: async ({ j, done }: { j: number; done: boolean | null }) => {
-      const group = isSnack
+      const group = hasWorksheet
         ? (ws[chapter] ?? []).find((g) => g.checklistIndex === j)
         : undefined;
       if (group && group.fields.length > 0) {
@@ -206,7 +207,7 @@ export function Learn({
   });
 
   const openGroup =
-    openItem !== null && isSnack
+    openItem !== null && hasWorksheet
       ? (ws[chapter] ?? []).find((g) => g.checklistIndex === openItem)
       : undefined;
   const openDone =
@@ -368,7 +369,7 @@ export function Learn({
           <span>Progress</span>
           <span>{pct}%</span>
         </div>
-        {isSnack && (
+        {hasWorksheet && (
           <div className="mock-row" style={{ color: "var(--muted)" }}>
             <span>Data worksheet terisi</span>
             <span>{reco.filledPct}%</span>
@@ -493,7 +494,7 @@ export function Learn({
             ))}
             <div className="sop">
               <h5>
-                {isSnack
+                {hasWorksheet
                   ? "Checklist & worksheet bab ini — klik item untuk membuka wizard detail"
                   : "Checklist bab ini — klik item untuk membuka wizard detail"}
               </h5>
@@ -527,20 +528,20 @@ export function Learn({
                       </>
                     )}{" "}
                     Klik satu item untuk membuka detailnya dalam modal wizard
-                    {isSnack ? ": isi datamu langkah demi langkah, " : " dan "}
+                    {hasWorksheet ? ": isi datamu langkah demi langkah, " : " dan "}
                     lalu tekan tombol Simpan ceklis di akhir wizard — hanya
                     dari situ checklist terhitung selesai.
                   </>
                 )}
-                {isSnack &&
+                {hasWorksheet &&
                   !checklistLocked &&
-                  " Isianmu tersimpan nempel ke Akun Kasol dan dipakai lagi antar bab — harga pesaing Bab 1 jadi pembanding harga paket Bab 2, HPP Bab 3 jadi dasar margin — lalu dirangkum jadi rekomendasi final personal di bab terakhir."}
+                  " Isianmu tersimpan nempel ke Akun Kasol dan dirangkum di bab terakhir."}
               </p>
               {cur.checklist.map((item, j) => {
                 const key = progressItemKey(b, chapter, j);
                 const done = gate.itemVerified(chapter, j);
                 const marked = doneSet.has(key);
-                const group = isSnack
+                const group = hasWorksheet
                   ? (ws[chapter] ?? []).find((g) => g.checklistIndex === j)
                   : undefined;
                 const required = group?.fields.filter((field) => field.required) ?? [];
@@ -603,58 +604,23 @@ export function Learn({
               {itemMsg && (
                 <p className="ws-status ok" role="status">{itemMsg}</p>
               )}
-              {isSnack && chapter === 0 && reco.competitors.length > 0 && (
+              {hasWorksheet && reco.competitorPrices.length > 0 && (
                 <p className="lesson-note ws-insight">
-                  Dari {reco.competitors.length} pesaing yang kamu isi
-                  {reco.competitorMedian > 0 && (
-                    <>
-                      : harga tengah pasar <b>{rupiah(reco.competitorMedian)}/box</b>
-                      {reco.competitorMin > 0 &&
-                        ` (rentang ${rupiah(reco.competitorMin)}–${rupiah(reco.competitorMax)})`}
-                      . Angka ini jadi pembanding harga paketmu di Bab 2.
-                    </>
-                  )}
-                </p>
-              )}
-              {isSnack && chapter === 1 && reco.priceVsMedianPct !== null && (
-                <p className="lesson-note ws-insight">
-                  Paket Standarmu {rupiah(reco.standarHarga)}/box —{" "}
-                  {reco.priceVsMedianPct === 0
-                    ? "persis di harga tengah pesaing Bab 1"
-                    : reco.priceVsMedianPct > 0
-                      ? `${reco.priceVsMedianPct}% di atas harga tengah pesaing Bab 1 (${rupiah(reco.competitorMedian)})`
-                      : `${Math.abs(reco.priceVsMedianPct)}% di bawah harga tengah pesaing Bab 1 (${rupiah(reco.competitorMedian)})`}
-                  .{" "}
-                  {reco.priceVsMedianPct > 15
-                    ? "Di atas pasar: siapkan alasan jelas (isi lebih, antar lebih pagi, min. order lebih kecil) atau dorong Paket Hemat sebagai pintu masuk."
-                    : reco.priceVsMedianPct < -15
-                      ? "Jauh di bawah pasar: cek HPP Bab 3 dulu — kalau margin tetap sehat, ini keunggulan penetrasi; kalau tipis, kamu sedang membakar margin."
-                      : "Posisi ini masuk akal untuk bersaing — penentunya tinggal HPP dan margin di Bab 3."}
-                </p>
-              )}
-              {isSnack && chapter === 2 && reco.hpp > 0 && (
-                <p className="lesson-note ws-insight">
-                  HPP Paket Standarmu <b>{rupiah(reco.hpp)}/box</b>
-                  {reco.standarHarga > 0 && reco.marginPct !== null ? (
-                    <>
-                      {" "}vs harga jual Bab 2 {rupiah(reco.standarHarga)} → sisa{" "}
-                      <b>{rupiah(reco.marginPerBox)}/box (margin {reco.marginPct}%)</b>.
-                      {reco.marginPct < 25
-                        ? " Margin di bawah 25% itu tipis: naikkan harga, ubah isi paket, atau tekan HPP sebelum jualan."
-                        : reco.marginPct >= 35
-                          ? " Margin sehat untuk snack box rumahan."
-                          : " Margin cukup, tapi jaga harga bahan supaya tidak tergerus."}
-                      {reco.boxesPerDayNeeded !== null &&
-                        ` Untuk menutup biaya tetap + target penghasilanmu perlu ±${reco.boxesPerDayNeeded} box/hari produksi.`}
-                    </>
-                  ) : (
-                    <>. Isi harga Paket Standar di Bab 2 supaya marginnya terhitung.</>
-                  )}
+                  Dari {reco.competitorPrices.length} harga pesaing yang kamu
+                  isi: harga tengahnya{" "}
+                  <b>
+                    {rupiah(reco.competitorMedian)}
+                    {reco.competitorUnit ? ` (${reco.competitorUnit})` : ""}
+                  </b>
+                  {reco.competitorMin > 0 &&
+                    ` (rentang ${rupiah(reco.competitorMin)}–${rupiah(reco.competitorMax)})`}
+                  .
                 </p>
               )}
             </div>
-            {isSnack && chapter === chapters.length - 1 && (
+            {hasWorksheet && chapter === chapters.length - 1 && (
               <FinalRecommendation
+                worksheet={ws}
                 entries={draft}
                 onJumpChapter={(target) => {
                   if (!freeMateri && target >= 2 && gate.prerequisiteFor(target) !== undefined) return;
@@ -665,11 +631,18 @@ export function Learn({
           </>
         ) : (
           <>
-            {freeMateri ? (
+            {ownedActive && !contentReady ? (
+              <p>
+                Paketmu untuk blueprint ini sudah terverifikasi, jadi kamu
+                tidak perlu checkout lagi. Isi bab ini belum tersedia dari
+                server — coba muat lagi sebentar ya, atau hubungi admin
+                KasirSolo bila tetap kosong.
+              </p>
+            ) : freeMateri ? (
               <p>
                 {account
-                  ? "Bab gratis ini belum terbaca isinya dari server. Coba muat lagi sebentar ya — materinya gratis, tidak ada pembayaran apa pun."
-                  : "Semua bab blueprint gratis ini terbuka tanpa pembayaran. Masuk Akun Kasol dulu supaya isi Bab 3 dan seterusnya bisa dibaca dan progress belajarmu tersimpan."}
+                  ? "Isi bab gratis ini belum terbaca dari server. Ambil paket gratisnya di detail blueprint supaya klaimnya tercatat — akses mengikuti pesanan gratis yang terverifikasi, tanpa pembayaran."
+                  : "Blueprint ini punya paket gratis. Masuk Akun Kasol lalu ambil paket gratisnya supaya klaimnya tercatat dan isi Bab 3 dan seterusnya terbuka sesudah pesanan gratis itu terverifikasi."}
               </p>
             ) : prerequisite !== undefined ? (
               <p>
@@ -695,14 +668,22 @@ export function Learn({
               </p>
             )}
             <div style={{ display: "flex", gap: 10, flexWrap: "wrap", position: "relative", marginTop: 18 }}>
-              {freeMateri && !account && (
+              {ownedActive && !contentReady && (
                 <button
                   type="button"
                   className="btn btn-lime"
-                  onClick={() => go({ name: "mine" })}
+                  onClick={() => window.location.reload()}
                 >
-                  Masuk · Akun Kasol
+                  Muat Lagi
                 </button>
+              )}
+              {freeClaimNeeded && freeCoveringPkg && (
+                <a
+                  className="btn btn-lime"
+                  href={`/blueprint/${b.slug}/?paket=${freeCoveringPkg.key}`}
+                >
+                  {account ? "Ambil Paket Gratis" : "Masuk & Ambil Paket Gratis"}
+                </a>
               )}
               {!freeMateri && prerequisite !== undefined && (
                 <button
@@ -714,21 +695,28 @@ export function Learn({
                 </button>
               )}
               {!entitled &&
+                !freeClaimNeeded &&
                 (pending ? (
                   <a className="btn btn-ghost" href="/saya/">
                     Lihat Status Pengajuan
                   </a>
-                ) : (
-                  /* Beli materi = paket Blueprint Saja blueprint ini;
-                     tautan checkout langsung (bukan navigasi program)
-                     supaya kliknya selalu masuk checkout blueprint
-                     yang sama, bukan dashboard Blueprint Saya. */
+                ) : buyPkg ? (
+                  /* Beli materi menunjuk paket ditawarkan nyata
+                     (bawaan termurah), bukan selalu Blueprint
+                     Saja yang bisa saja tidak ditawarkan. */
                   <a
                     className={prerequisite !== undefined ? "btn btn-ghost" : "btn btn-lime"}
                     data-checkout-link
-                    href={`/checkout/?slug=${encodeURIComponent(b.slug)}&paket=blueprint`}
+                    href={`/checkout/?slug=${encodeURIComponent(b.slug)}&paket=${buyPkg.key}`}
                   >
-                    Beli materi
+                    Beli materi · {buyPkg.label}
+                  </a>
+                ) : (
+                  <a
+                    className="btn btn-ghost"
+                    href={`/blueprint/${b.slug}/`}
+                  >
+                    Lihat Detail Blueprint
                   </a>
                 ))}
               {!freeMateri && prerequisite === undefined && entitled && (
@@ -782,8 +770,18 @@ export function Learn({
             <div className="grow">
               <b>Ide pendamping: {rec.title}</b>
               <span>
-                Pelanggan yang sama, modal tambahan kecil. Blueprint-nya nyambung ke aplikasi{" "}
-                {rec.appName} yang sama.
+                {recEntry?.category
+                  ? `Kategori ${recEntry.category}. `
+                  : ""}
+                {b.appName?.trim() && rec.appName === b.appName
+                  ? `Nyambung ke aplikasi ${rec.appName} yang sama.`
+                  : "Blueprint lain yang sedang tampil di katalog."}
+                {recEntry?.modalLabel
+                  ? ` Estimasi modal ${recEntry.modalLabel}.`
+                  : ""}
+                {recEntry?.chapterCount
+                  ? ` ${recEntry.chapterCount} bab materi.`
+                  : ""}
               </span>
             </div>
             <button
@@ -1201,68 +1199,29 @@ function WsFieldInput({
   );
 }
 
-/* Rekomendasi final personal di bab terakhir Snack Box: dihitung deterministik dari
-   isian worksheet user sendiri (pesaing Bab 1, paket Bab 2, modal &
-   HPP Bab 3, target pembeli, kapasitas) — bukan angka contoh. */
+/* Ringkasan akhir generik di bab terakhir: dihitung dari
+   definisi worksheet CMS blueprint ini + isian pengguna
+   sendiri. Narasi spesifik blueprint hanya datang dari data
+   CMS blueprint itu (label kolom/bab), bukan tertanam di sini. */
 function FinalRecommendation({
+  worksheet,
   entries,
   onJumpChapter,
 }: {
+  worksheet: ReturnType<typeof worksheetFor>;
   entries: Record<string, string>;
   onJumpChapter: (chapter: number) => void;
 }) {
-  const r = buildRecommendation(entries);
-  const text = (key: string) => (entries[key] ?? "").trim();
-  const firstLines = (key: string, n: number) =>
-    text(key)
-      .split("\n")
-      .map((line) => line.trim())
-      .filter(Boolean)
-      .slice(0, n);
-  const buyers = firstLines("calon_pembeli", 3);
-  const contacts = firstLines("kontak_pertama", 3);
-  const minOrder = parseNum(entries["min_order"]);
-  const dp = parseNum(entries["dp_persen"]);
-  const hasCore = r.competitors.length > 0 || r.standarHarga > 0 || r.hpp > 0;
-
-  const paketAndalan = (() => {
-    if (!r.standarHarga) return "Isi harga Paket Standar di Bab 2 dulu supaya paket andalan bisa ditentukan.";
-    const isi = text("paket_standar_isi");
-    const base = `Paket Standar${isi ? ` (${isi})` : ""} di ${rupiah(r.standarHarga)}/box`;
-    if (r.marginPct !== null && r.marginPct < 25) {
-      return `${base} marginnya hanya ${r.marginPct}% — terlalu tipis untuk diandalkan. Naikkan harga, ubah isi, atau tekan HPP (Bab 3) sebelum mendorong volume.`;
-    }
-    if (r.priceVsMedianPct !== null && r.priceVsMedianPct > 15) {
-      return `${base} berada ${r.priceVsMedianPct}% di atas harga tengah pesaing. Jadikan Paket Hemat pintu masuk, dan jual Standar lewat keunggulanmu${text("celah_pasar") ? `: ${text("celah_pasar")}` : " (isi lebih / antar lebih pagi / min. order lebih kecil)"}.`;
-    }
-    if (r.priceVsMedianPct !== null && r.priceVsMedianPct < -15 && r.marginPct !== null && r.marginPct >= 30) {
-      return `${base} lebih murah dari pasar dengan margin ${r.marginPct}% yang tetap sehat — pakai sebagai keunggulan penetrasi, atau naikkan sedikit untuk ruang promo ongkir.`;
-    }
-    return `${base} jadi andalan${r.marginPct !== null ? ` dengan margin ${r.marginPct}%` : ""}${r.priceVsMedianPct !== null ? " dan posisi harga yang masuk akal dibanding pesaing" : ""}. Dorong paket ini di katalog dan penawaran pertama.`;
-  })();
-
-  const langkah: string[] = [
-    r.competitors.length >= 5
-      ? `Minggu 1 — Kunci menu & resep gram; patokan pasarmu ${rupiah(r.competitorMin)}–${rupiah(r.competitorMax)}/box dari ${r.competitors.length} pesaing yang kamu catat.`
-      : "Minggu 1 — Lengkapi daftar 5 pesaing di Bab 1 dan kunci menu 4–6 item, lalu uji produksi 50 box.",
-    buyers.length
-      ? `Minggu 2 — Antar tester ke calon terdekatmu: ${buyers.join("; ")}. Tawarkan Paket Standar${r.standarHarga ? ` ${rupiah(r.standarHarga)}/box` : ""}${minOrder ? `, min. ${minOrder} box` : ""}${dp ? `, DP ${dp}%` : ""}.`
-      : "Minggu 2 — Petakan 10 calon pembeli radius 5 km (Bab 1), antar tester ke 3–4 yang paling potensial, catat tindak lanjutnya.",
-    r.boxesPerDayNeeded !== null
-      ? `Minggu 3 — Kejar pesanan pertama menuju target ±${r.boxesPerDayNeeded} box/hari produksi${r.kapasitasHarian ? ` (kapasitas jujurmu ${r.kapasitasHarian} box/hari)` : ""}; rekap kas dan bandingkan HPP rencana vs nyata.`
-      : "Minggu 3 — Jalankan pesanan pertama dengan SOP Bab 5–6, foto hasil, minta testimoni, dan rekap kas.",
-    contacts.length
-      ? `Minggu 4 — Tindak lanjuti kontak pertamamu (${contacts.join("; ")}) dan ingatkan pelanggan acara rutin menjelang jadwalnya; review KPI lalu tetapkan target bulan kedua.`
-      : "Minggu 4 — Tindak lanjuti semua penerima tester, ingatkan pelanggan rutin, review KPI mingguan, dan tetapkan target bulan kedua.",
-  ];
-
+  const r = buildWorksheetSummary(worksheet, entries);
+  const rows = r.filledRows.slice(0, 12);
   return (
-    <section className="reco" aria-label="Rekomendasi final personal">
-      <span className="eyebrow">Rekomendasi final personalmu</span>
-      <h4>Rencana implementasi dari datamu sendiri</h4>
+    <section className="reco" aria-label="Ringkasan isian worksheet">
+      <span className="eyebrow">Ringkasan isianmu</span>
+      <h4>Data worksheet dari bab-bab sebelumnya</h4>
       <p className="reco-sub">
-        Dihitung dari isian worksheet-mu di bab-bab sebelumnya — bukan angka contoh. Makin lengkap
-        datanya, makin tajam rekomendasinya. Simpan dulu isian tiap bab supaya tidak hilang.
+        Dirangkum dari isianmu sendiri mengikuti kolom worksheet
+        blueprint ini — bukan angka contoh. Makin lengkap datanya,
+        makin utuh ringkasannya.
       </p>
       <div
         className="bar"
@@ -1295,100 +1254,37 @@ function FinalRecommendation({
           ))}
         </p>
       )}
-      {!hasCore ? (
+      {rows.length === 0 ? (
         <p className="lesson-note">
-          Rekomendasi belum bisa dihitung: isi dulu daftar pesaing di Bab 1, paket &amp;
-          harga di Bab 2, dan HPP di Bab 3. Begitu tiga itu terisi, posisi harga, paket
-          andalan, modal, dan target box/hari versimu muncul di sini.
+          Belum ada isian worksheet. Isi kolom inti tiap bab lewat
+          wizard checklist-nya, ringkasannya muncul di sini.
         </p>
       ) : (
-        <>
-          <div className="reco-rows">
+        <div className="reco-rows">
+          {r.competitorPrices.length > 0 && (
             <div className="reco-row">
-              <span>Posisi harga vs pesaing</span>
+              <span>Harga tengah pesaing yang kamu isi</span>
               <b>
-                {r.competitorMedian > 0
-                  ? `Pasar ${rupiah(r.competitorMin)}–${rupiah(r.competitorMax)}, tengah ${rupiah(r.competitorMedian)}/box`
-                  : "Belum ada harga pesaing (Bab 1)"}
-                {r.priceVsMedianPct !== null &&
-                  ` · Standarmu ${r.priceVsMedianPct > 0 ? "+" : ""}${r.priceVsMedianPct}% dari tengah pasar`}
+                {rupiah(r.competitorMedian)}
+                {r.competitorUnit ? ` (${r.competitorUnit})` : ""}
+                {` · rentang ${rupiah(r.competitorMin)}–${rupiah(r.competitorMax)} dari ${r.competitorPrices.length} pesaing`}
               </b>
             </div>
-            <div className="reco-row">
-              <span>Paket andalan</span>
-              <b>{paketAndalan}</b>
+          )}
+          {rows.map((row) => (
+            <div className="reco-row" key={`${row.chapter}-${row.label}`}>
+              <span>
+                Bab {row.chapter} · {row.label}
+              </span>
+              <b>{row.value.split("\n").slice(0, 3).join(" · ")}</b>
             </div>
-            <div className="reco-row">
-              <span>Modal realistis versimu</span>
-              <b>
-                {r.totalModal > 0
-                  ? `${rupiah(r.totalModal)} (alat + kemasan awal + bahan uji + cadangan)`
-                  : "Belum diisi di Bab 3"}
-                {parseNum(entries["batas_modal_uji"]) > 0 &&
-                  ` · batas modal uji ${rupiah(parseNum(entries["batas_modal_uji"]))}`}
-              </b>
-            </div>
-            <div className="reco-row">
-              <span>HPP &amp; margin Standar</span>
-              <b>
-                {r.hpp > 0
-                  ? `HPP ${rupiah(r.hpp)}/box${r.marginPct !== null ? ` · sisa ${rupiah(r.marginPerBox)}/box (${r.marginPct}%)` : ""}`
-                  : "Belum diisi di Bab 3"}
-              </b>
-            </div>
-            <div className="reco-row">
-              <span>Target box/hari</span>
-              <b>
-                {r.boxesPerDayNeeded !== null
-                  ? `±${r.boxesPerDayNeeded} box/hari produksi untuk biaya tetap + target penghasilanmu`
-                  : "Isi biaya tetap, target penghasilan, dan HPP di Bab 3"}
-                {r.kapasitasHarian > 0 &&
-                  (r.boxesPerDayNeeded !== null && r.boxesPerDayNeeded > r.kapasitasHarian
-                    ? ` · di atas kapasitas jujurmu ${r.kapasitasHarian} box/hari — perlu helper, hari produksi lebih banyak, atau harga lebih tinggi`
-                    : ` · kapasitas jujurmu ${r.kapasitasHarian} box/hari`)}
-              </b>
-            </div>
-            <div className="reco-row">
-              <span>Target pembeli terdekat</span>
-              <b>
-                {buyers.length
-                  ? buyers.join(" · ")
-                  : "Belum dipetakan di Bab 1"}
-              </b>
-            </div>
-            <div className="reco-row">
-              <span>Aturan ordermu</span>
-              <b>
-                {[
-                  minOrder ? `Min. ${minOrder} box` : null,
-                  dp ? `DP ${dp}%` : null,
-                  text("aturan_ongkir") || null,
-                ]
-                  .filter(Boolean)
-                  .join(" · ") || "Belum ditetapkan di Bab 2"}
-              </b>
-            </div>
-            {text("celah_pasar") && (
-              <div className="reco-row">
-                <span>Celah pasar yang kamu ambil</span>
-                <b>{text("celah_pasar")}</b>
-              </div>
-            )}
-          </div>
-          <h5 className="reco-steps-title">Langkah 30 hari versimu</h5>
-          <ol className="reco-steps">
-            {langkah.map((step) => (
-              <li key={step}>{step}</li>
-            ))}
-          </ol>
-          <p className="reco-note">
-            Rekomendasi ini alat bantu keputusan dari data yang kamu masukkan — sesuaikan
-            lagi dengan harga bahan dan tanggapan pembeli nyata di lapangan.
-          </p>
-        </>
+          ))}
+        </div>
       )}
+      <p className="reco-note">
+        Ringkasan ini alat bantu keputusan dari data yang kamu
+        masukkan — sesuaikan lagi dengan keadaan nyata di lapangan.
+      </p>
     </section>
   );
 }
-
-

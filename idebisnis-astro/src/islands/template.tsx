@@ -8,58 +8,33 @@ import {
   useMemo,
   useRef,
   useState,
-  type DragEvent as ReactDragEvent,
-  type FormEvent,
-  type InputHTMLAttributes,
-  type KeyboardEvent as ReactKeyboardEvent,
-  type PointerEvent as ReactPointerEvent,
-  type ReactNode,
 } from "react";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { cleanPlaceholderText } from "../lib/format";
+import {
+  useMutation,
+  useQueryClient,
+} from "@tanstack/react-query";
+import {
+  cleanPlaceholderText,
+} from "../lib/format";
+import { templateUpsellPackage } from "../lib/package";
 import {
   FIELDS,
-  PinField,
-  ProofUpload,
   ChapterStatusBadge,
-  ChapterStatusIcon,
   TemplateEditedMark,
-  bySlug,
-  catalogPriceLabel,
-  checklistGate,
-  currentChapterNumber,
-  packageName,
-  progressItemKey,
-  progressPct,
-  selectedPackageLabel,
-  statusLabel,
   templateCardStatus,
+  packageName,
   useCatalogEntry,
   type Account,
-  type Order,
-  type PackageId,
   type State,
   type View,
 } from "./shared";
 import {
-  BLUEPRINTS,
-  PACKAGES,
-  SNACK_WORKSHEET,
   api,
-  buildRecommendation,
   buildTemplatePdf,
-  chapterCountFor,
-  chaptersFor,
-  parseNum,
-  rupiah,
-  templateCountFor,
   templatesFor,
-  type ApiResponse,
   type Blueprint,
   type TemplateDocument,
-  type WsField,
 } from "./deps";
-import { KasolLogin } from "./auth";
 
 interface TemplateProfile {
   businessName: string;
@@ -276,9 +251,24 @@ export function TemplateLibrary({
   const queryClient = useQueryClient();
   /* Paket +Template gratis membuka SOP penuh (entitlement
      server sama), tanpa pesanan berbayar. */
-  const { freeFor } = useCatalogEntry(b.slug);
-  const freeTemplate = freeFor("blueprint_app_template");
+  const { entry, freeFor } = useCatalogEntry(b.slug);
+  /* Upsell Template menunjuk paket ditawarkan nyata dari
+     template bersama: +SOP bila ada, selain itu paket 3
+     bila ada. null = tidak ada paket template yang bisa
+     dibeli/diklaim (termasuk paket 3 tanpa bundleApp) —
+     tidak pernah checkout paket tak tersedia. */
+  const upsellPkg = templateUpsellPackage(entry);
+  const templatePkg = upsellPkg?.key ?? null;
+  const templateUnavailable = templatePkg === null;
+  const templatePackageLabel = templatePkg
+    ? packageName(templatePkg, entry)
+    : "Blueprint + SOP";
+  const freeTemplate = upsellPkg?.free === true;
   const templateActive = ownedTemplateActive || freeTemplate;
+  /* Gratis tapi belum tercatat sebagai pesanan terverifikasi:
+     upsell-nya klaim paket gratis, bukan checkout berbayar
+     dan bukan klaim "sudah terbuka untuk akunmu". */
+  const templateClaimNeeded = freeTemplate && !ownedTemplateActive;
   const templateSet = templatesFor(b.slug);
   /* Rujukan dokumen dari bab materi/detail membuka dokumen itu
      langsung (#template/<slug>/<docId>), bukan selalu dokumen
@@ -639,7 +629,7 @@ export function TemplateLibrary({
        lokal untuk dokumen contoh tanpa paket. */
     if (!templateActive || !account || !token) {
       setEditError(
-        "Edit dokumen termasuk paket Blueprint + Aplikasi + Template SOP — versi sendiri hanya bisa disimpan sesudah paket itu terverifikasi di akunmu.",
+        `Edit dokumen termasuk paket ${templatePackageLabel} — versi sendiri hanya bisa disimpan sesudah paket itu terverifikasi di akunmu.`,
       );
       return;
     }
@@ -779,8 +769,8 @@ export function TemplateLibrary({
         <img src={b.img} alt={b.imgAlt} loading="lazy" draggable={false} />
         <div className="grow">
           <b>
-            {templateActive && !account
-              ? "Set lengkap gratis — masuk dulu untuk membaca isinya"
+            {templateClaimNeeded
+              ? "Set lengkap gratis — ambil paketnya dulu"
               : templateActive
                 ? "Set lengkap terbuka untuk akunmu ✓"
               : pendingTemplate
@@ -788,34 +778,43 @@ export function TemplateLibrary({
                 : "Dokumen pertama terbuka sebagai contoh"}
           </b>
           <span>
-            {templateActive && !account
-              ? `Paket +Template blueprint ini gratis. Masuk Akun Kasol supaya isi semua ${templateSet.documents.length} dokumen bisa dibaca, disalin, dan diunduh — tanpa pembayaran. Dokumen pertama sudah bisa kamu baca sebagai contoh.`
+            {templateClaimNeeded
+              ? `Paket +Template blueprint ini gratis. ${account ? "Ambil" : "Masuk Akun Kasol lalu ambil"} paket gratisnya supaya klaimnya tercatat; isi semua ${templateSet.documents.length} dokumen terbuka sesudah pesanan gratis itu terverifikasi, tanpa pembayaran. Dokumen pertama sudah bisa kamu baca sebagai contoh.`
               : templateActive
                 ? `Semua ${templateSet.documents.length} dokumen ${b.title} bisa dibaca, disesuaikan isinya, disalin, dan diunduh sebagai PDF per dokumen dari halaman ini — fitur edit dokumennya termasuk paket +Template-mu. Salinan hasil editmu tersimpan di akunmu, dokumen aslinya tidak berubah.`
               : pendingTemplate
                 ? "Sesudah admin memverifikasi pembayaranmu, seluruh dokumen di halaman ini terbuka untuk akunmu, termasuk fitur edit dokumennya. Dokumen contoh pertama sudah bisa kamu baca, personalisasi, salin, dan unduh."
-                : `Set lengkap ${templateSet.documents.length} dokumen termasuk paket Blueprint + Aplikasi + Template SOP dan terbuka sesudah pesanan terverifikasi admin — termasuk fitur edit dokumennya untuk menyimpan versi sendiri. Dokumen contoh pertama bisa kamu baca, personalisasi, salin, dan unduh.`}
+                : templateUnavailable
+                  ? "Paket Template SOP blueprint ini sedang tidak ditawarkan, jadi set lengkapnya belum bisa dibeli atau diambil. Dokumen pertama tetap bisa kamu baca sebagai contoh."
+                  : `Set lengkap ${templateSet.documents.length} dokumen termasuk paket ${templatePackageLabel} dan terbuka sesudah pesanan terverifikasi admin — termasuk fitur edit dokumennya untuk menyimpan versi sendiri. Dokumen contoh pertama bisa kamu baca, personalisasi, salin, dan unduh.`}
           </span>
         </div>
-        {!templateActive && (
+        {(!templateActive || templateClaimNeeded) && (
           <button
             type="button"
             className="btn btn-lime"
             onClick={() =>
-              leaveEditor(() =>
-                go(
-                  pendingTemplate
-                    ? { name: "mine" }
-                    : { name: "checkout", slug: b.slug, pkg: "blueprint_app_template" },
-                ),
-              )
+              leaveEditor(() => {
+                if (pendingTemplate && !templateClaimNeeded) go({ name: "mine" });
+                else if (templatePkg && freeTemplate)
+                  window.location.assign(
+                    `/blueprint/${b.slug}/?paket=${templatePkg}`,
+                  );
+                else if (templatePkg)
+                  go({ name: "checkout", slug: b.slug, pkg: templatePkg });
+                else go({ name: "detail", slug: b.slug });
+              })
             }
           >
             {pendingTemplate
               ? "Lihat Status Pengajuan"
-              : account
-                ? "Ambil Paket Template SOP"
-                : "Masuk & Ambil Paket Template SOP"}
+              : templateUnavailable
+                ? "Lihat Detail Blueprint"
+                : freeTemplate
+                  ? "Ambil Paket Gratis"
+                  : account
+                    ? "Ambil Paket Template SOP"
+                    : "Masuk & Ambil Paket Template SOP"}
           </button>
         )}
       </div>
@@ -1320,7 +1319,7 @@ export function TemplateLibrary({
                     >
                       {pendingTemplate
                         ? "Fitur edit dokumen termasuk paket +Template-mu — terbuka begitu pembayaranmu terverifikasi admin. Tambah/hapus poin, simpan versi sendiri di akunmu, unduh PDF versi editmu."
-                        : "Fitur edit dokumen termasuk paket Blueprint + Aplikasi + Template SOP: tambah/hapus poin, simpan versi sendiri di akunmu, unduh PDF versi editmu. Dokumen contoh ini tetap bisa dibaca, dipersonalisasi, disalin, dan diunduh."}
+                        : `Fitur edit dokumen termasuk paket ${templatePackageLabel}: tambah/hapus poin, simpan versi sendiri di akunmu, unduh PDF versi editmu. Dokumen contoh ini tetap bisa dibaca, dipersonalisasi, disalin, dan diunduh.`}
                     </p>
                   )}
                   {copyStatus && (
@@ -1336,39 +1335,57 @@ export function TemplateLibrary({
                 </>
               ) : (
                 <div className="template-locked">
-                  <b>{freeTemplate ? "Dokumen gratis ini belum terbaca" : "Dokumen ini termasuk paket Template SOP"}</b>
+                  <b>
+                    {ownedTemplateActive
+                      ? "Materi dokumen ini belum tersedia"
+                      : freeTemplate
+                        ? "Dokumen gratis ini belum terbaca"
+                        : templateUnavailable
+                          ? "Paket Template SOP sedang tidak ditawarkan"
+                          : "Dokumen ini termasuk paket Template SOP"}
+                  </b>
                   <p>
-                    {freeTemplate
-                      ? account
-                        ? "Dokumen gratis ini belum terbaca isinya dari server. Coba muat lagi sebentar ya — tidak ada pembayaran apa pun."
-                        : "Set dokumen ini gratis. Masuk Akun Kasol dulu supaya isinya bisa dibaca — tanpa pembayaran."
-                      : pendingTemplate
-                        ? "Pesananmu sudah tercatat dan menunggu verifikasi admin. Dokumen ini — termasuk fitur editnya untuk menyimpan versi sendiri — terbuka begitu statusnya terverifikasi."
-                        : `Ambil paket Blueprint + Aplikasi + Template SOP untuk membuka seluruh ${templateSet.documents.length} dokumen ${b.title} beserta fitur edit dokumennya, bukan template umum untuk semua bisnis.`}
+                    {ownedTemplateActive
+                      ? "Paket Template SOP-mu sudah terverifikasi, jadi kamu tidak perlu checkout lagi. Isi dokumen ini belum tersedia dari server — coba muat lagi sebentar ya, atau hubungi admin KasirSolo bila tetap kosong."
+                      : freeTemplate
+                        ? account
+                          ? "Isi dokumen gratis ini belum terbaca dari server. Ambil paket gratisnya di detail blueprint supaya klaimnya tercatat — akses mengikuti pesanan gratis yang terverifikasi, tanpa pembayaran."
+                          : "Set dokumen ini gratis. Masuk Akun Kasol lalu ambil paket gratisnya supaya klaimnya tercatat — tanpa pembayaran."
+                        : pendingTemplate
+                          ? "Pesananmu sudah tercatat dan menunggu verifikasi admin. Dokumen ini — termasuk fitur editnya untuk menyimpan versi sendiri — terbuka begitu statusnya terverifikasi."
+                          : templateUnavailable
+                            ? "Set lengkap dokumen ini belum bisa dibeli atau diambil karena paket Template SOP blueprint ini sedang tidak ditawarkan. Dokumen pertama tetap bisa kamu baca sebagai contoh."
+                            : `Ambil paket ${templatePackageLabel} untuk membuka seluruh ${templateSet.documents.length} dokumen ${b.title} beserta fitur edit dokumennya, bukan template umum untuk semua bisnis.`}
                   </p>
                   <div style={{ display: "flex", gap: 10, flexWrap: "wrap" }}>
                     <button
                       type="button"
                       className="btn btn-lime"
-                      onClick={() =>
-                        go(
-                          freeTemplate || pendingTemplate
-                            ? { name: "mine" }
-                            : {
-                                name: "checkout",
-                                slug: b.slug,
-                                pkg: "blueprint_app_template",
-                              },
-                        )
-                      }
+                      onClick={() => {
+                        if (ownedTemplateActive) window.location.reload();
+                        else if (pendingTemplate) go({ name: "mine" });
+                        else if (templatePkg && freeTemplate)
+                          window.location.assign(
+                            `/blueprint/${b.slug}/?paket=${templatePkg}`,
+                          );
+                        else if (templatePkg)
+                          go({
+                            name: "checkout",
+                            slug: b.slug,
+                            pkg: templatePkg,
+                          });
+                        else go({ name: "detail", slug: b.slug });
+                      }}
                     >
-                      {freeTemplate
-                        ? account
-                          ? "Ke Blueprint Saya"
-                          : "Masuk · Akun Kasol"
-                        : pendingTemplate
-                          ? "Lihat Status Pengajuan"
-                          : "Ambil Paket Template SOP"}
+                      {ownedTemplateActive
+                        ? "Muat Lagi"
+                        : freeTemplate
+                          ? "Ambil Paket Gratis"
+                          : pendingTemplate
+                            ? "Lihat Status Pengajuan"
+                            : templateUnavailable
+                              ? "Lihat Detail Blueprint"
+                              : "Ambil Paket Template SOP"}
                     </button>
                     <button
                       type="button"

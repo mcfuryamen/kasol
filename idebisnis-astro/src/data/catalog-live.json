@@ -1,5 +1,5 @@
 {
- "fetchedAt": "2026-12-17T14:10:18.757Z",
+ "fetchedAt": "2026-12-18T01:21:16.952Z",
  "source": "Supabase Control site_content.ide_bisnis_catalog + ide_bisnis_cms_* (tayang saja)",
  "entries": [
   {
@@ -49,15 +49,11 @@
      "priceBefore": null,
      "free": false
     },
-    "blueprint_app": {
-     "label": "Blueprint + Aplikasi",
-     "price": 199000,
-     "priceBefore": null
-    },
     "blueprint_app_template": {
-     "label": "Blueprint + Aplikasi + Template Siap Pakai",
+     "label": "Blueprint + Aplikasi + SOP",
      "price": 289000,
-     "priceBefore": null
+     "priceBefore": null,
+     "free": false
     }
    },
    "seo": null,
@@ -329,15 +325,11 @@
      "priceBefore": null,
      "free": false
     },
-    "blueprint_app": {
-     "label": "Blueprint + Aplikasi",
-     "price": 199000,
-     "priceBefore": null
-    },
     "blueprint_app_template": {
-     "label": "Blueprint + Aplikasi + Template Siap Pakai",
+     "label": "Blueprint + Aplikasi + SOP",
      "price": 289000,
-     "priceBefore": null
+     "priceBefore": null,
+     "free": false
     }
    },
    "seo": null,
@@ -625,15 +617,11 @@
      "priceBefore": 69000,
      "free": false
     },
-    "blueprint_app": {
-     "label": "Blueprint + Aplikasi",
-     "price": 149000,
-     "priceBefore": 189000
-    },
     "blueprint_app_template": {
-     "label": "Blueprint + Aplikasi + Template Siap Pakai",
+     "label": "Blueprint + Aplikasi + SOP",
      "price": 279000,
-     "priceBefore": null
+     "priceBefore": null,
+     "free": false
     }
    },
    "seo": null,
@@ -877,15 +865,11 @@
      "priceBefore": null,
      "free": false
     },
-    "blueprint_app": {
-     "label": "Blueprint + Aplikasi",
-     "price": 549000,
-     "priceBefore": null
-    },
     "blueprint_app_template": {
-     "label": "Blueprint + Aplikasi + Template Siap Pakai",
+     "label": "Blueprint + Aplikasi + SOP",
      "price": 639000,
-     "priceBefore": null
+     "priceBefore": null,
+     "free": false
     }
    },
    "seo": null,
@@ -1161,7 +1145,7 @@
    "modalMax": null,
    "margin": "10–25%",
    "bep": "±Rp800rb omzet/hari",
-   "bepLabel": "Target omzet sehat",
+   "bepLabel": null,
    "balikModal": "10–18 bulan",
    "pelanggan": null,
    "produkInti": null,
@@ -1187,19 +1171,15 @@
    "packages": {
     "blueprint": {
      "label": "Blueprint Saja",
-     "price": 99000,
+     "price": null,
      "priceBefore": null,
      "free": false
     },
-    "blueprint_app": {
-     "label": "Blueprint + Aplikasi",
-     "price": 2499000,
-     "priceBefore": null
-    },
     "blueprint_app_template": {
-     "label": "Blueprint + Aplikasi + Template Siap Pakai",
+     "label": "Blueprint + Aplikasi + SOP",
      "price": 2639000,
-     "priceBefore": null
+     "priceBefore": null,
+     "free": false
     }
    },
    "seo": null,
@@ -1502,15 +1482,11 @@
      "priceBefore": null,
      "free": false
     },
-    "blueprint_app": {
-     "label": "Blueprint + Aplikasi",
-     "price": 529000,
-     "priceBefore": null
-    },
     "blueprint_app_template": {
-     "label": "Blueprint + Aplikasi + Template Siap Pakai",
+     "label": "Blueprint + Aplikasi + SOP",
      "price": 619000,
-     "priceBefore": null
+     "priceBefore": null,
+     "free": false
     }
    },
    "seo": null,
@@ -1747,7 +1723,7 @@
    "category": "Kuliner",
    "place": "Dari rumah",
    "description": "Ayam geprek laku di mana-mana, tapi itu juga berarti pesaingnya di mana-mana. Bab ini membantumu membuktikan ada pembeli nyata di radius dekat rumahmu — dan celah apa yang belum diambil penjual lain — sebelum belanja alat. Pembeli ayam geprek membeli tiga hal: ayam yang masih renyah, sambal yang digeprek dadakan (bukan sambal stok lama), dan harga yang terasa masuk akal untuk makan siang atau malam. Level pedas yang bisa dipilih membuat satu menu melayani yang tidak pedas sampai yang doyan pedas. Menu geprek yang sehat itu ramping: satu ayam crispy yang sama jadi geprek atau polos, level pedas dari jumlah cabai, dan add-on sederhana. Bab ini menyusun menu dan harga contohnya.",
-   "bundleApp": null,
+   "bundleApp": "kaki5",
    "waktuMulai": "1–2 minggu",
    "chapterCount": 10,
    "documentCount": 13,
@@ -1797,15 +1773,11 @@
      "priceBefore": 74000,
      "free": false
     },
-    "blueprint_app": {
-     "label": "Blueprint + Aplikasi",
-     "price": 112000,
-     "priceBefore": 160000
-    },
     "blueprint_app_template": {
-     "label": "Blueprint + Aplikasi + Template Siap Pakai",
+     "label": "Blueprint + Aplikasi + SOP",
      "price": 268000,
-     "priceBefore": null
+     "priceBefore": null,
+     "free": false
     }
    },
    "seo": null,
@@ -2081,19 +2053,15 @@
    "packages": {
     "blueprint": {
      "label": "Blueprint Saja",
-     "price": 15000,
+     "price": null,
      "priceBefore": 35000,
-     "free": false
-    },
-    "blueprint_app": {
-     "label": "Blueprint + Aplikasi",
-     "price": 160000,
-     "priceBefore": null
+     "free": true
     },
     "blueprint_app_template": {
-     "label": "Blueprint + Aplikasi + Template Siap Pakai",
-     "price": 205000,
-     "priceBefore": null
+     "label": "Blueprint + Aplikasi + SOP",
+     "price": 175000,
+     "priceBefore": null,
+     "free": false
     }
    },
    "seo": null,
@@ -2345,15 +2313,11 @@
      "priceBefore": 89000,
      "free": false
     },
-    "blueprint_app": {
-     "label": "Blueprint + Aplikasi",
-     "price": 209000,
-     "priceBefore": null
-    },
     "blueprint_app_template": {
-     "label": "Blueprint + Aplikasi + Template Siap Pakai",
+     "label": "Blueprint + Aplikasi + SOP",
      "price": 299000,
-     "priceBefore": null
+     "priceBefore": null,
+     "free": false
     }
    },
    "seo": null,
@@ -2619,15 +2583,11 @@
      "priceBefore": null,
      "free": false
     },
-    "blueprint_app": {
-     "label": "Blueprint + Aplikasi",
-     "price": 539000,
-     "priceBefore": null
-    },
     "blueprint_app_template": {
-     "label": "Blueprint + Aplikasi + Template Siap Pakai",
+     "label": "Blueprint + Aplikasi + SOP",
      "price": 629000,
-     "priceBefore": null
+     "priceBefore": null,
+     "free": false
     }
    },
    "seo": null,
@@ -2913,15 +2873,11 @@
      "priceBefore": null,
      "free": false
     },
-    "blueprint_app": {
-     "label": "Blueprint + Aplikasi",
-     "price": 199000,
-     "priceBefore": null
-    },
     "blueprint_app_template": {
-     "label": "Blueprint + Aplikasi + Template Siap Pakai",
+     "label": "Blueprint + Aplikasi + SOP",
      "price": 289000,
-     "priceBefore": null
+     "priceBefore": null,
+     "free": false
     }
    },
    "seo": null,
@@ -3197,15 +3153,11 @@
      "priceBefore": null,
      "free": false
     },
-    "blueprint_app": {
-     "label": "Blueprint + Aplikasi",
-     "price": 199000,
-     "priceBefore": null
-    },
     "blueprint_app_template": {
-     "label": "Blueprint + Aplikasi + Template Siap Pakai",
+     "label": "Blueprint + Aplikasi + SOP",
      "price": 289000,
-     "priceBefore": null
+     "priceBefore": null,
+     "free": false
     }
    },
    "seo": null,
@@ -3490,15 +3442,11 @@
      "priceBefore": null,
      "free": false
     },
-    "blueprint_app": {
-     "label": "Blueprint + Aplikasi",
-     "price": 209000,
-     "priceBefore": null
-    },
     "blueprint_app_template": {
-     "label": "Blueprint + Aplikasi + Template Siap Pakai",
+     "label": "Blueprint + Aplikasi + SOP",
      "price": 299000,
-     "priceBefore": null
+     "priceBefore": null,
+     "free": false
     }
    },
    "seo": null,
@@ -3813,15 +3761,11 @@
      "priceBefore": null,
      "free": false
     },
-    "blueprint_app": {
-     "label": "Blueprint + Aplikasi",
-     "price": 209000,
-     "priceBefore": null
-    },
     "blueprint_app_template": {
-     "label": "Blueprint + Aplikasi + Template Siap Pakai",
+     "label": "Blueprint + Aplikasi + SOP",
      "price": 299000,
-     "priceBefore": null
+     "priceBefore": null,
+     "free": false
     }
    },
    "seo": null,
@@ -4098,15 +4042,11 @@
      "priceBefore": null,
      "free": false
     },
-    "blueprint_app": {
-     "label": "Blueprint + Aplikasi",
-     "price": 199000,
-     "priceBefore": null
-    },
     "blueprint_app_template": {
-     "label": "Blueprint + Aplikasi + Template Siap Pakai",
+     "label": "Blueprint + Aplikasi + SOP",
      "price": 289000,
-     "priceBefore": null
+     "priceBefore": null,
+     "free": false
     }
    },
    "seo": null,
@@ -4348,15 +4288,11 @@
      "priceBefore": null,
      "free": false
     },
-    "blueprint_app": {
-     "label": "Blueprint + Aplikasi",
-     "price": 209000,
-     "priceBefore": null
-    },
     "blueprint_app_template": {
-     "label": "Blueprint + Aplikasi + Template Siap Pakai",
+     "label": "Blueprint + Aplikasi + SOP",
      "price": 299000,
-     "priceBefore": null
+     "priceBefore": null,
+     "free": false
     }
    },
    "seo": null,
@@ -4626,15 +4562,11 @@
      "priceBefore": null,
      "free": false
     },
-    "blueprint_app": {
-     "label": "Blueprint + Aplikasi",
-     "price": 209000,
-     "priceBefore": null
-    },
     "blueprint_app_template": {
-     "label": "Blueprint + Aplikasi + Template Siap Pakai",
+     "label": "Blueprint + Aplikasi + SOP",
      "price": 299000,
-     "priceBefore": null
+     "priceBefore": null,
+     "free": false
     }
    },
    "seo": null,
@@ -4901,15 +4833,11 @@
      "priceBefore": null,
      "free": false
     },
-    "blueprint_app": {
-     "label": "Blueprint + Aplikasi",
-     "price": 209000,
-     "priceBefore": null
-    },
     "blueprint_app_template": {
-     "label": "Blueprint + Aplikasi + Template Siap Pakai",
+     "label": "Blueprint + Aplikasi + SOP",
      "price": 299000,
-     "priceBefore": null
+     "priceBefore": null,
+     "free": false
     }
    },
    "seo": null,
@@ -5188,15 +5116,11 @@
      "priceBefore": null,
      "free": false
     },
-    "blueprint_app": {
-     "label": "Blueprint + Aplikasi",
-     "price": 199000,
-     "priceBefore": null
-    },
     "blueprint_app_template": {
-     "label": "Blueprint + Aplikasi + Template Siap Pakai",
+     "label": "Blueprint + Aplikasi + SOP",
      "price": 289000,
-     "priceBefore": null
+     "priceBefore": null,
+     "free": false
     }
    },
    "seo": null,
@@ -5466,15 +5390,11 @@
      "priceBefore": null,
      "free": false
     },
-    "blueprint_app": {
-     "label": "Blueprint + Aplikasi",
-     "price": 209000,
-     "priceBefore": null
-    },
     "blueprint_app_template": {
-     "label": "Blueprint + Aplikasi + Template Siap Pakai",
+     "label": "Blueprint + Aplikasi + SOP",
      "price": 299000,
-     "priceBefore": null
+     "priceBefore": null,
+     "free": false
     }
    },
    "seo": null,
@@ -5722,15 +5642,11 @@
      "priceBefore": null,
      "free": false
     },
-    "blueprint_app": {
-     "label": "Blueprint + Aplikasi",
-     "price": 199000,
-     "priceBefore": null
-    },
     "blueprint_app_template": {
-     "label": "Blueprint + Aplikasi + Template Siap Pakai",
+     "label": "Blueprint + Aplikasi + SOP",
      "price": 289000,
-     "priceBefore": null
+     "priceBefore": null,
+     "free": false
     }
    },
    "seo": null,
@@ -5978,15 +5894,11 @@
      "priceBefore": null,
      "free": false
     },
-    "blueprint_app": {
-     "label": "Blueprint + Aplikasi",
-     "price": 209000,
-     "priceBefore": null
-    },
     "blueprint_app_template": {
-     "label": "Blueprint + Aplikasi + Template Siap Pakai",
+     "label": "Blueprint + Aplikasi + SOP",
      "price": 299000,
-     "priceBefore": null
+     "priceBefore": null,
+     "free": false
     }
    },
    "seo": null,
@@ -6254,15 +6166,11 @@
      "priceBefore": null,
      "free": false
     },
-    "blueprint_app": {
-     "label": "Blueprint + Aplikasi",
-     "price": 209000,
-     "priceBefore": null
-    },
     "blueprint_app_template": {
-     "label": "Blueprint + Aplikasi + Template Siap Pakai",
+     "label": "Blueprint + Aplikasi + SOP",
      "price": 299000,
-     "priceBefore": null
+     "priceBefore": null,
+     "free": false
     }
    },
    "seo": null,
@@ -6555,15 +6463,11 @@
      "priceBefore": null,
      "free": false
     },
-    "blueprint_app": {
-     "label": "Blueprint + Aplikasi",
-     "price": null,
-     "priceBefore": null
-    },
-    "blueprint_app_template": {
-     "label": "Blueprint + Template SOP",
+    "blueprint_template": {
+     "label": "Blueprint + SOP",
      "price": 29000,
-     "priceBefore": null
+     "priceBefore": null,
+     "free": false
     }
    },
    "seo": null,
@@ -6802,20 +6706,11 @@
      "priceBefore": null,
      "free": true
     },
-    "blueprint_app": {
-     "label": "Blueprint + Aplikasi",
-     "price": null,
-     "priceBefore": null
-    },
     "blueprint_template": {
-     "label": "Blueprint + Template SOP",
+     "label": "Blueprint + SOP",
      "price": 25000,
-     "priceBefore": null
-    },
-    "blueprint_app_template": {
-     "label": "Blueprint + Template SOP",
-     "price": 25000,
-     "priceBefore": null
+     "priceBefore": null,
+     "free": false
     }
    },
    "seo": null,
@@ -7085,20 +6980,17 @@
      "priceBefore": null,
      "free": true
     },
-    "blueprint_app": {
-     "label": "Blueprint + Aplikasi",
-     "price": null,
-     "priceBefore": null
-    },
     "blueprint_template": {
-     "label": "Blueprint + Template SOP",
+     "label": "Blueprint + SOP",
      "price": 25000,
-     "priceBefore": null
+     "priceBefore": null,
+     "free": false
     },
     "blueprint_app_template": {
-     "label": "Blueprint + Aplikasi + Template Siap Pakai",
+     "label": "Blueprint + Aplikasi + SOP",
      "price": null,
-     "priceBefore": null
+     "priceBefore": null,
+     "free": false
     }
    },
    "seo": null,
@@ -7362,24 +7254,15 @@
    "packages": {
     "blueprint": {
      "label": "Blueprint Saja",
+     "price": null,
+     "priceBefore": null,
+     "free": true
+    },
+    "blueprint_template": {
+     "label": "Blueprint + SOP",
      "price": 15000,
      "priceBefore": null,
      "free": false
-    },
-    "blueprint_app": {
-     "label": "Blueprint + Aplikasi",
-     "price": null,
-     "priceBefore": null
-    },
-    "blueprint_template": {
-     "label": "Blueprint + Template SOP",
-     "price": 25000,
-     "priceBefore": null
-    },
-    "blueprint_app_template": {
-     "label": "Blueprint + Template SOP",
-     "price": 25000,
-     "priceBefore": null
     }
    },
    "seo": null,
@@ -7591,7 +7474,7 @@
    "category": "Kuliner Musiman",
    "place": "Dari rumah",
    "description": "Nastar, kastengel, dan putri salju adalah kue wajib di meja tamu saat Lebaran, dan banyak dicari juga menjelang Natal dan Tahun Baru. Usaha ini cocok dimulai dari dapur rumah dengan sistem pre-order (PO): pesanan masuk dulu, baru produksi, jadi risiko kue tidak laku jauh lebih kecil. Bab ini membantumu membaca pasar sebelum belanja bahan. Modal awalnya kecil karena dapur, kompor, dan oven kecil yang sudah ada di rumah bisa dipakai dulu. Kue kering juga awet berminggu-minggu bila disimpan benar, jadi bisa diproduksi bertahap beberapa minggu sebelum hari raya, tidak harus selesai dalam semalam. Menu yang sempit membuat belanja bahan hemat dan rasa konsisten. Tetapkan toples 500 gram sebagai ukuran utama, harga tertulis per jenis, dan aturan PO yang jelas: DP berapa, tutup PO kapan, ambil/kirim kapan.",
-   "bundleApp": null,
+   "bundleApp": "kaki5",
    "waktuMulai": "1–2 minggu",
    "chapterCount": 8,
    "documentCount": 10,
@@ -7626,19 +7509,21 @@
    "packages": {
     "blueprint": {
      "label": "Blueprint Saja",
-     "price": 15000,
+     "price": null,
      "priceBefore": null,
+     "free": true
+    },
+    "blueprint_template": {
+     "label": "Blueprint + SOP",
+     "price": 15000,
+     "priceBefore": 25000,
      "free": false
     },
-    "blueprint_app": {
-     "label": "Blueprint + Aplikasi",
-     "price": 189000,
-     "priceBefore": null
-    },
     "blueprint_app_template": {
-     "label": "Blueprint + Template Siap Pakai",
-     "price": 25000,
-     "priceBefore": null
+     "label": "Blueprint + Aplikasi + SOP",
+     "price": 169000,
+     "priceBefore": null,
+     "free": false
     }
    },
    "seo": null,
@@ -7867,7 +7752,7 @@
    "category": "Kuliner",
    "place": "Dari rumah",
    "description": "Blueprint ini untuk nasi box makan berat dan katering harian sistem PO: lauk, sayur, sambal, dan nasi dalam satu box. Berbeda dari snack box yang isinya kue/jajanan acara — di sini pembeli membayar untuk kenyang dan tepat waktu. Pembeli paling setia biasanya pekerja kantor/kost yang butuh makan siang harian, peserta pelatihan/seminar, panitia acara, pengajian, dan keluarga yang pesan untuk syukuran. Katering harian menang di keteraturan: menu berganti, antar tepat jam makan, harga jelas per box. Katering harian butuh menu bergilir supaya pelanggan tidak bosan dan belanja bisa direncanakan. Paket harga dibedakan dari lauknya, bukan dari porsi nasi yang dikurangi diam-diam.",
-   "bundleApp": null,
+   "bundleApp": "kaki5",
    "waktuMulai": "3–7 hari",
    "chapterCount": 11,
    "documentCount": 13,
@@ -7906,20 +7791,17 @@
      "priceBefore": null,
      "free": false
     },
-    "blueprint_app": {
-     "label": "Blueprint + Aplikasi",
-     "price": null,
-     "priceBefore": null
-    },
     "blueprint_template": {
-     "label": "Blueprint + Template SOP",
+     "label": "Blueprint + SOP",
      "price": 29000,
-     "priceBefore": null
+     "priceBefore": null,
+     "free": false
     },
     "blueprint_app_template": {
-     "label": "Blueprint + Aplikasi + Template Siap Pakai",
+     "label": "Blueprint + Aplikasi + SOP",
      "price": 268000,
-     "priceBefore": null
+     "priceBefore": null,
+     "free": false
     }
    },
    "seo": null,
@@ -8186,7 +8068,7 @@
    "category": "Fashion",
    "place": "Dari rumah",
    "description": "Preloved lokal adalah pakaian bekas milik orang di dalam negeri yang dijual kembali karena sudah tidak dipakai, kekecilan, atau bosan modelnya. Dengan titip jual (konsinyasi), kamu tidak perlu membeli stok di awal: pemilik menitipkan, kamu menjualkan, hasil dibagi sesuai kesepakatan. PAGAR LEGAL: impor pakaian bekas dilarang di Indonesia. Usaha ini hanya menjual preloved dari sumber lokal yang jelas (lemari pribadi warga, konsinyasi/titip jual pemilik lokal, donasi lokal) dengan bukti asal barang tercatat, dan usaha didaftarkan NIB melalui OSS. Jangan membeli bal/karung pakaian bekas impor, jangan menerima titipan yang asal-usulnya tidak bisa dijelaskan pemiliknya. Modalnya bisa sangat kecil karena stok utama titipan orang lain, bukan belanja bal. Rak gantungan, hanger, dan sudut ruang rumah cukup untuk mulai, penjualan dibantu foto dan WhatsApp. Konsinyasi artinya kepemilikan barang tetap di tangan penitip sampai terjual; kamu mendapat bagian hasil penjualan sesuai kesepakatan.",
-   "bundleApp": null,
+   "bundleApp": "kaki5",
    "waktuMulai": "3–7 hari",
    "chapterCount": 10,
    "documentCount": 12,
@@ -8225,15 +8107,17 @@
      "priceBefore": null,
      "free": false
     },
-    "blueprint_app": {
-     "label": "Blueprint + Aplikasi",
-     "price": 189000,
-     "priceBefore": null
+    "blueprint_template": {
+     "label": "Blueprint + SOP",
+     "price": 25000,
+     "priceBefore": null,
+     "free": false
     },
     "blueprint_app_template": {
-     "label": "Blueprint + Template Siap Pakai",
-     "price": 25000,
-     "priceBefore": null
+     "label": "Blueprint + Aplikasi + SOP",
+     "price": 189000,
+     "priceBefore": null,
+     "free": false
     }
    },
    "seo": null,
@@ -8506,10 +8390,11 @@
      "priceBefore": null,
      "free": false
     },
-    "blueprint_app_template": {
-     "label": "Blueprint + Template SOP",
+    "blueprint_template": {
+     "label": "Blueprint + SOP",
      "price": 29000,
-     "priceBefore": null
+     "priceBefore": null,
+     "free": false
     }
    },
    "seo": null,
@@ -8745,7 +8630,7 @@
    "margin": "60–70%",
    "bep": "±4 produk/hari",
    "bepLabel": "BEP + gaji pemilik",
-   "balikModal": "1–3 bulan",
+   "balikModal": "1–2 bulan",
    "pelanggan": null,
    "produkInti": null,
    "kanal": null,
@@ -8770,14 +8655,15 @@
    "packages": {
     "blueprint": {
      "label": "Blueprint Saja",
+     "price": null,
+     "priceBefore": null,
+     "free": true
+    },
+    "blueprint_template": {
+     "label": "Blueprint + SOP",
      "price": 15000,
      "priceBefore": null,
      "free": false
-    },
-    "blueprint_app_template": {
-     "label": "Blueprint + Template SOP",
-     "price": 25000,
-     "priceBefore": null
     }
    },
    "seo": {
@@ -9073,20 +8959,11 @@
      "priceBefore": null,
      "free": false
     },
-    "blueprint_app": {
-     "label": "Blueprint + Aplikasi",
-     "price": null,
-     "priceBefore": null
-    },
     "blueprint_template": {
-     "label": "Blueprint + Template SOP",
+     "label": "Blueprint + SOP",
      "price": 25000,
-     "priceBefore": null
-    },
-    "blueprint_app_template": {
-     "label": "Blueprint + Template SOP",
-     "price": 25000,
-     "priceBefore": null
+     "priceBefore": null,
+     "free": false
     }
    },
    "seo": {
@@ -9417,20 +9294,11 @@
      "priceBefore": null,
      "free": false
     },
-    "blueprint_app": {
-     "label": "Blueprint + Aplikasi",
-     "price": null,
-     "priceBefore": null
-    },
     "blueprint_template": {
-     "label": "Blueprint + Template SOP",
+     "label": "Blueprint + SOP",
      "price": 25000,
-     "priceBefore": null
-    },
-    "blueprint_app_template": {
-     "label": "Blueprint + Template SOP",
-     "price": 25000,
-     "priceBefore": null
+     "priceBefore": null,
+     "free": false
     }
    },
    "seo": {
@@ -9766,19 +9634,15 @@
    "packages": {
     "blueprint": {
      "label": "Blueprint Saja",
+     "price": null,
+     "priceBefore": null,
+     "free": true
+    },
+    "blueprint_template": {
+     "label": "Blueprint + SOP",
      "price": 15000,
      "priceBefore": null,
      "free": false
-    },
-    "blueprint_app": {
-     "label": "Blueprint + Aplikasi",
-     "price": null,
-     "priceBefore": null
-    },
-    "blueprint_app_template": {
-     "label": "Blueprint + Template SOP",
-     "price": 25000,
-     "priceBefore": null
     }
    },
    "seo": {
@@ -10104,20 +9968,11 @@
      "priceBefore": null,
      "free": false
     },
-    "blueprint_app": {
-     "label": "Blueprint + Aplikasi",
-     "price": null,
-     "priceBefore": null
-    },
     "blueprint_template": {
-     "label": "Blueprint + Template SOP",
+     "label": "Blueprint + SOP",
      "price": 25000,
-     "priceBefore": null
-    },
-    "blueprint_app_template": {
-     "label": "Blueprint + Template SOP",
-     "price": 25000,
-     "priceBefore": null
+     "priceBefore": null,
+     "free": false
     }
    },
    "seo": {
@@ -10466,20 +10321,11 @@
      "priceBefore": null,
      "free": false
     },
-    "blueprint_app": {
-     "label": "Blueprint + Aplikasi",
-     "price": null,
-     "priceBefore": null
-    },
     "blueprint_template": {
-     "label": "Blueprint + Template SOP",
+     "label": "Blueprint + SOP",
      "price": 25000,
-     "priceBefore": null
-    },
-    "blueprint_app_template": {
-     "label": "Blueprint + Template SOP",
-     "price": 25000,
-     "priceBefore": null
+     "priceBefore": null,
+     "free": false
     }
    },
    "seo": {
@@ -10803,22 +10649,14 @@
     "blueprint": {
      "label": "Blueprint Saja",
      "price": 15000,
-     "priceBefore": null
-    },
-    "blueprint_app": {
-     "label": "Blueprint + Aplikasi",
-     "price": null,
-     "priceBefore": null
+     "priceBefore": null,
+     "free": false
     },
     "blueprint_template": {
-     "label": "Blueprint + Template SOP",
+     "label": "Blueprint + SOP",
      "price": 25000,
-     "priceBefore": null
-    },
-    "blueprint_app_template": {
-     "label": "Blueprint + Template SOP",
-     "price": 25000,
-     "priceBefore": null
+     "priceBefore": null,
+     "free": false
     }
    },
    "seo": {
@@ -11093,23 +10931,15 @@
    "packages": {
     "blueprint": {
      "label": "Blueprint Saja",
-     "price": 15000,
-     "priceBefore": null
-    },
-    "blueprint_app": {
-     "label": "Blueprint + Aplikasi",
      "price": null,
-     "priceBefore": null
+     "priceBefore": null,
+     "free": true
     },
     "blueprint_template": {
-     "label": "Blueprint + Template SOP",
-     "price": 25000,
-     "priceBefore": null
-    },
-    "blueprint_app_template": {
-     "label": "Blueprint + Template SOP",
-     "price": 25000,
-     "priceBefore": null
+     "label": "Blueprint + SOP",
+     "price": 15000,
+     "priceBefore": null,
+     "free": false
     }
    },
    "seo": {
@@ -11355,22 +11185,14 @@
     "blueprint": {
      "label": "Blueprint Saja",
      "price": 15000,
-     "priceBefore": null
-    },
-    "blueprint_app": {
-     "label": "Blueprint + Aplikasi",
-     "price": null,
-     "priceBefore": null
+     "priceBefore": null,
+     "free": false
     },
     "blueprint_template": {
-     "label": "Blueprint + Template SOP",
+     "label": "Blueprint + SOP",
      "price": 25000,
-     "priceBefore": null
-    },
-    "blueprint_app_template": {
-     "label": "Blueprint + Template SOP",
-     "price": 25000,
-     "priceBefore": null
+     "priceBefore": null,
+     "free": false
     }
    },
    "seo": {
@@ -11670,23 +11492,15 @@
    "packages": {
     "blueprint": {
      "label": "Blueprint Saja",
-     "price": 15000,
-     "priceBefore": null
-    },
-    "blueprint_app": {
-     "label": "Blueprint + Aplikasi",
      "price": null,
-     "priceBefore": null
+     "priceBefore": null,
+     "free": true
     },
     "blueprint_template": {
-     "label": "Blueprint + Template SOP",
-     "price": 25000,
-     "priceBefore": null
-    },
-    "blueprint_app_template": {
-     "label": "Blueprint + Template SOP",
-     "price": 25000,
-     "priceBefore": null
+     "label": "Blueprint + SOP",
+     "price": 15000,
+     "priceBefore": null,
+     "free": false
     }
    },
    "seo": {
@@ -11933,22 +11747,14 @@
     "blueprint": {
      "label": "Blueprint Saja",
      "price": 15000,
-     "priceBefore": null
-    },
-    "blueprint_app": {
-     "label": "Blueprint + Aplikasi",
-     "price": null,
-     "priceBefore": null
+     "priceBefore": null,
+     "free": false
     },
     "blueprint_template": {
-     "label": "Blueprint + Template SOP",
+     "label": "Blueprint + SOP",
      "price": 25000,
-     "priceBefore": null
-    },
-    "blueprint_app_template": {
-     "label": "Blueprint + Template SOP",
-     "price": 25000,
-     "priceBefore": null
+     "priceBefore": null,
+     "free": false
     }
    },
    "seo": {
@@ -12216,22 +12022,14 @@
     "blueprint": {
      "label": "Blueprint Saja",
      "price": 15000,
-     "priceBefore": null
-    },
-    "blueprint_app": {
-     "label": "Blueprint + Aplikasi",
-     "price": null,
-     "priceBefore": null
+     "priceBefore": null,
+     "free": false
     },
     "blueprint_template": {
-     "label": "Blueprint + Template SOP",
+     "label": "Blueprint + SOP",
      "price": 25000,
-     "priceBefore": null
-    },
-    "blueprint_app_template": {
-     "label": "Blueprint + Template SOP",
-     "price": 25000,
-     "priceBefore": null
+     "priceBefore": null,
+     "free": false
     }
    },
    "seo": {
@@ -12521,13 +12319,7 @@
      "free": false
     },
     "blueprint_template": {
-     "label": "Blueprint + Template SOP",
-     "price": 25000,
-     "priceBefore": null,
-     "free": false
-    },
-    "blueprint_app_template": {
-     "label": "Blueprint + Template SOP",
+     "label": "Blueprint + SOP",
      "price": 25000,
      "priceBefore": null,
      "free": false
@@ -12761,18 +12553,12 @@
    "packages": {
     "blueprint": {
      "label": "Blueprint Saja",
-     "price": 15000,
+     "price": null,
      "priceBefore": null,
-     "free": false
+     "free": true
     },
     "blueprint_template": {
-     "label": "Blueprint + Template SOP",
-     "price": 25000,
-     "priceBefore": null,
-     "free": false
-    },
-    "blueprint_app_template": {
-     "label": "Blueprint + Template SOP",
+     "label": "Blueprint + SOP",
      "price": 25000,
      "priceBefore": null,
      "free": false

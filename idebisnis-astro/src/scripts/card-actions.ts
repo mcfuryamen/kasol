@@ -29,6 +29,8 @@
        mentah / tanpa hasil yang terasa "tidak berfungsi".
        Klik ulang saat bagikan masih menggantung membuka
        modal yang sama, bukan diam. */
+import { websiteSlugFor } from "../lib/slug";
+
 type ShareState = {
   slug: string;
   title: string;
@@ -72,12 +74,7 @@ const state: CardActionsState =
     loginBusy: false,
   });
 
-const ALIAS: Record<string, string> = {
-  "kopi-gerobakan": "kopi-gerobak",
-  "toko-kelontong-modern": "toko-kelontong",
-  "agen-rosok": "rosok-lapak",
-};
-const websiteSlug = (slug: string) => ALIAS[slug] ?? slug;
+const websiteSlug = websiteSlugFor;
 
 function toastEl() {
   return document.getElementById("card-toast");

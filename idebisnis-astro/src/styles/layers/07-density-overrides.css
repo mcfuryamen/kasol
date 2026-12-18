@@ -767,6 +767,22 @@
 .mine-dash .dash-refcode-note{
   margin:6px 0 0;font-size:11.5px;line-height:1.55;color:var(--muted);
 }
+.mine-dash .dash-share-menu{
+  display:flex;flex-wrap:wrap;gap:8px;margin-top:8px;
+}
+.mine-dash .dash-share-target{
+  display:inline-flex;align-items:center;min-height:38px;padding:0 16px;
+  border-radius:999px;border:1px solid var(--control-border);
+  background:var(--surface);color:var(--ink);
+  font-size:13px;font-weight:700;text-decoration:none;
+  transition:filter .15s ease,transform .15s ease;
+}
+@media(hover:hover){
+  .mine-dash .dash-share-target:hover{filter:brightness(1.05);transform:translateY(-1px)}
+}
+.mine-dash .dash-share-target:focus-visible{
+  outline:3px solid color-mix(in srgb,var(--accent) 58%,transparent);outline-offset:2px;
+}
 [data-theme=dark] .mine-dash .dash-refcode-box{background:rgba(7,7,26,.45)}
 [data-theme=dark] .mine-dash .dash-refcode-btn.is-share{
   background:rgba(255,46,158,.13);border-color:rgba(255,46,158,.48);color:#ff9ccc;

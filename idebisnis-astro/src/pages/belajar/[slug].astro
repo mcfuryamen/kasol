@@ -10,6 +10,7 @@ import BaseLayout from "../../layouts/BaseLayout.astro";
 import PrivateApp from "../../islands/PrivateApp";
 import {
   CACHE_KATALOG,
+  CACHE_SNAPSHOT,
   ambilDetailSegar,
   detailSnapshot,
   respons404,
@@ -19,9 +20,12 @@ export const prerender = false;
 const slug = Astro.params.slug ?? "";
 const detail = (await ambilDetailSegar(slug)) ?? detailSnapshot(slug);
 if (!detail.entry) return respons404();
-Astro.response.headers.set("Cache-Control", CACHE_KATALOG);
+Astro.response.headers.set(
+  "Cache-Control",
+  detail.snapshot ? CACHE_SNAPSHOT : CACHE_KATALOG,
+);
 const title = detail.entry.name;
 ---
-<BaseLayout heading={`Belajar ${title}`} title={`Belajar ${title}`} description={slug === "snack-box-rumahan" ? `Mode belajar blueprint ${title}: materi bab, checklist, dan worksheet.` : `Mode belajar blueprint ${title}: materi bab dan checklist.`} noindex catalogEntries={detail.entries}>
+<BaseLayout heading={`Belajar ${title}`} title={`Belajar ${title}`} description={`Mode belajar blueprint ${title}: materi bab dan checklist.`} noindex catalogEntries={detail.entries} snapshotKatalog={detail.snapshot}>
   <PrivateApp client:only="react" page="belajar" slug={slug} title={title} />
 </BaseLayout>

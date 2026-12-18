@@ -1,6 +1,9 @@
 /* Logic CalculatorModal: dipisah dari komponen visualnya
    (rapikan atomic 2026-12-16; isi sama persis, perilaku tidak berubah).
    Markup ada di src/components/public/CalculatorModal.astro. */
+  import { websiteSlugFor } from "../lib/slug";
+  import { isShown } from "../lib/shown";
+
   type Calc = {
     bahan: number;
     kemasan: number;
@@ -184,7 +187,7 @@
         upsell.textContent = `Blueprint ${preset.title} membedah hitungan ini sampai ke supplier dan SOP-nya.`;
       }
       const link = rootEl.querySelector<HTMLAnchorElement>("[data-calc-upsell-link]");
-      if (link) link.href = `/blueprint/${slug}/`;
+      if (link) link.href = slug ? `/blueprint/${slug}/` : "/katalog/";
 
       const selectLabel = document.querySelector("[data-calc-select-label]");
       if (selectLabel && preset) selectLabel.textContent = preset.title;
@@ -216,14 +219,18 @@
     const selectRoot = document.querySelector<HTMLElement>("[data-calc-select]");
     const selectBtn = selectRoot?.querySelector<HTMLButtonElement>(".custom-select-button");
     const menu = selectRoot?.querySelector<HTMLElement>(".custom-select-menu");
-    const options = Array.from(
-      selectRoot?.querySelectorAll<HTMLButtonElement>("[data-calc-option]") ?? [],
-    );
+    /* Opsi preset bisa dibangun ulang dari katalog live, jadi
+       selalu dibaca segar dari DOM dan handler-nya delegasi. */
+    const getOptions = () =>
+      Array.from(
+        selectRoot?.querySelectorAll<HTMLButtonElement>("[data-calc-option]") ?? [],
+      );
     const setOpen = (open: boolean, focusIndex?: number) => {
       if (!menu || !selectBtn) return;
       menu.hidden = !open;
       selectBtn.setAttribute("aria-expanded", String(open));
       if (open) {
+        const options = getOptions();
         const idx =
           focusIndex ?? Math.max(0, options.findIndex((o) => o.dataset.calcOption === slug));
         window.requestAnimationFrame(() => options[idx]?.focus());
@@ -231,6 +238,7 @@
     };
     selectBtn?.addEventListener("click", () => setOpen(menu?.hidden ?? false));
     selectBtn?.addEventListener("keydown", (e) => {
+      const options = getOptions();
       const cur = Math.max(0, options.findIndex((o) => o.dataset.calcOption === slug));
       if (e.key === "ArrowDown" || e.key === "ArrowUp") {
         e.preventDefault();
@@ -240,24 +248,32 @@
         setOpen(true, e.key === "Home" ? 0 : options.length - 1);
       }
     });
-    options.forEach((opt, index) => {
-      opt.addEventListener("click", () => {
-        applyPreset(opt.dataset.calcOption ?? "");
-        setOpen(false);
-        selectBtn?.focus();
-      });
-      opt.addEventListener("keydown", (e) => {
-        let next: number | null = null;
-        if (e.key === "ArrowDown") next = Math.min(options.length - 1, index + 1);
-        else if (e.key === "ArrowUp") next = Math.max(0, index - 1);
-        else if (e.key === "Home") next = 0;
-        else if (e.key === "End") next = options.length - 1;
-        else if (e.key === "Tab") setOpen(false);
-        if (next !== null) {
-          e.preventDefault();
-          options[next]?.focus();
-        }
-      });
+    menu?.addEventListener("click", (e) => {
+      const opt = (e.target as HTMLElement).closest<HTMLButtonElement>(
+        "[data-calc-option]",
+      );
+      if (!opt) return;
+      applyPreset(opt.dataset.calcOption ?? "");
+      setOpen(false);
+      selectBtn?.focus();
+    });
+    menu?.addEventListener("keydown", (e) => {
+      const opt = (e.target as HTMLElement).closest<HTMLButtonElement>(
+        "[data-calc-option]",
+      );
+      if (!opt) return;
+      const options = getOptions();
+      const index = options.indexOf(opt);
+      let next: number | null = null;
+      if (e.key === "ArrowDown") next = Math.min(options.length - 1, index + 1);
+      else if (e.key === "ArrowUp") next = Math.max(0, index - 1);
+      else if (e.key === "Home") next = 0;
+      else if (e.key === "End") next = options.length - 1;
+      else if (e.key === "Tab") setOpen(false);
+      if (next !== null) {
+        e.preventDefault();
+        options[next]?.focus();
+      }
     });
     document.addEventListener("pointerdown", (e) => {
       if (!document.contains(rootEl)) return;
@@ -422,10 +438,13 @@
       openCalc(wanted);
     }
 
-    /* Preset live dari CMS Supabase: nilai calc terbaru menimpa
-       snapshot build untuk slug yang sama, label opsi mengikuti
-       nama katalog live. Isian yang sudah diubah pengguna tidak
-       ditimpa. */
+    /* Preset dibangun ulang dari katalog live + CMS tayang:
+       blueprint baru yang tampil & punya calc CMS jadi preset,
+       yang ditarik (tidak tampil / CMS tidak tayang / calc
+       dikosongkan) hilang dari preset + opsi. Nilai calc dari
+       CMS live, nama dari katalog live; isian pengguna yang
+       sudah diubah tidak ditimpa kecuali preset terpilihnya
+       sendiri yang hilang. */
     const liveHost = document.querySelector<HTMLElement>("[data-calc-live]");
     const liveBase = liveHost?.dataset.supabaseUrl ?? "";
     const liveAnon = liveHost?.dataset.supabaseAnon ?? "";
@@ -435,47 +454,74 @@
         try {
           const headers = { apikey: liveAnon, Authorization: `Bearer ${liveAnon}` };
           const [cmsRes, catRes] = await Promise.all([
-            fetch(`${liveBase}/rest/v1/site_content?select=key,value&key=like.ide_bisnis_cms_*`, { headers }),
+            fetch(
+              `${liveBase}/rest/v1/site_content?select=key,status:value->>status,blueprint:value->content->blueprint&key=like.ide_bisnis_cms_*`,
+              { headers },
+            ),
             fetch(`${liveBase}/rest/v1/site_content?select=value&key=eq.ide_bisnis_catalog`, { headers }),
           ]);
           if (!cmsRes.ok || !catRes.ok) return;
-          const alias: Record<string, string> = {
-            "kopi-gerobakan": "kopi-gerobak",
-            "toko-kelontong-modern": "toko-kelontong",
-            "agen-rosok": "rosok-lapak",
-          };
-          const names = new Map<string, string>();
           const catRows = (await catRes.json()) as { value: unknown }[];
           let catValue: unknown = catRows[0]?.value;
           if (typeof catValue === "string") catValue = JSON.parse(catValue);
-          if (Array.isArray(catValue)) {
-            for (const e of catValue as Record<string, any>[]) {
-              if (e.slug && e.name) names.set(alias[e.slug] ?? e.slug, e.name);
-            }
+          if (!Array.isArray(catValue)) return;
+          const shownNames = new Map<string, string>();
+          for (const e of catValue as Record<string, any>[]) {
+            if (e.slug && isShown(e))
+              shownNames.set(websiteSlugFor(e.slug), e.name ?? e.slug);
           }
-          const cmsRows = (await cmsRes.json()) as { key: string; value: unknown }[];
+          const cmsRows = (await cmsRes.json()) as Record<string, any>[];
+          const next: Preset[] = [];
           for (const row of cmsRows) {
-            let doc: any = row.value;
-            if (typeof doc === "string") doc = JSON.parse(doc);
-            if (!["tayang", "tampil"].includes(doc?.status)) continue;
-            const bp = doc?.content?.blueprint ?? {};
+            if (!isShown(row)) continue;
+            const bp = (row.blueprint ?? {}) as Record<string, any>;
             const catalogSlug =
-              doc?.slug ?? bp.slug ?? row.key.replace(/^ide_bisnis_cms_/, "").replace(/_/g, "-");
-            const presetSlug = alias[catalogSlug] ?? catalogSlug;
-            const preset = presets.find((p) => p.slug === presetSlug);
-            if (preset && bp.calc && typeof bp.calc === "object") {
-              preset.calc = { ...preset.calc, ...bp.calc };
-              const name = names.get(presetSlug);
-              if (name) preset.title = name;
+              bp.slug ??
+              String(row.key ?? "")
+                .replace(/^ide_bisnis_cms_/, "")
+                .replace(/_/g, "-");
+            const presetSlug = websiteSlugFor(catalogSlug);
+            const title = shownNames.get(presetSlug);
+            if (!title) continue;
+            if (!bp.calc || typeof bp.calc !== "object") continue;
+            if (next.some((p) => p.slug === presetSlug)) continue;
+            next.push({ slug: presetSlug, title, calc: bp.calc as Calc });
+          }
+          /* Urutan preset lama dipertahankan, preset baru
+             menyusul di belakangnya. */
+          const order = new Map(presets.map((p, i) => [p.slug, i]));
+          next.sort(
+            (a, b) =>
+              (order.get(a.slug) ?? 999) - (order.get(b.slug) ?? 999) ||
+              a.title.localeCompare(b.title),
+          );
+          presets = next;
+          if (menu) {
+            menu.innerHTML = "";
+            for (const preset of presets) {
+              const btn = document.createElement("button");
+              btn.type = "button";
+              btn.setAttribute("role", "option");
+              btn.setAttribute("aria-selected", "false");
+              btn.className = "custom-select-option";
+              btn.dataset.calcOption = preset.slug;
+              const label = document.createElement("span");
+              label.textContent = preset.title;
+              btn.appendChild(label);
+              menu.appendChild(btn);
             }
           }
-          document.querySelectorAll<HTMLButtonElement>("[data-calc-option]").forEach((opt) => {
-            const preset = presets.find((p) => p.slug === opt.dataset.calcOption);
-            const label = opt.querySelector("span");
-            if (preset && label) label.textContent = preset.title;
-          });
-          if (JSON.stringify(vals) === before) applyPreset(slug);
-          else render();
+          if (!presets.some((p) => p.slug === slug)) {
+            if (presets[0]) applyPreset(presets[0].slug);
+            else {
+              slug = "";
+              render();
+            }
+          } else if (JSON.stringify(vals) === before) {
+            applyPreset(slug);
+          } else {
+            render();
+          }
         } catch {
           /* snapshot build tetap dipakai */
         }

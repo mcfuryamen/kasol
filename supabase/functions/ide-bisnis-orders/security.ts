@@ -5,6 +5,22 @@
 // mengimpor berkas ini tanpa langkah build.
 // ============================================================================
 
+import {
+  bundleAppOf,
+  catalogEntryIsPublic,
+  catalogPackagePrice,
+  isFreeCatalogPackage,
+  isLegacyPackageKey,
+  isStandardPackageKey,
+  packageRequiresBundle,
+} from "../_shared/package-template.ts";
+import {
+  aliasBySlug,
+  catalogEntryAliases,
+} from "../_shared/blueprint-alias.ts";
+
+export { catalogEntryIsPublic };
+
 export type ProofKind = { ext: string; type: string };
 
 export function proofKind(bytes: Uint8Array): ProofKind | null {
@@ -249,4 +265,171 @@ export const IDEMPOTENCY_KEY_RE = /^[A-Za-z0-9_-]{8,128}$/;
 export function rateWindowStart(nowMs: number, windowSeconds: number): number {
   const w = windowSeconds * 1000;
   return Math.floor(nowMs / w) * w;
+}
+
+// ---------------------------------------------------------------------------
+// Pilihan katalog pesanan (murni, diuji security.test.mjs).
+// Kontrak status tampil SAMA dengan ide-bisnis-learning
+// (entitlement.ts catalogIsPublic): status 'tampil'/'tayang' +
+// visible=true + active eksplisit (active/isActive/is_active=true,
+// tidak ada yang false tegas) + published/tayang tidak false.
+// Fallback transisi lama (visible/active kosong tetap bisa dipesan,
+// status hanya 'tampil') dicabut.
+// bundleApp = string bebas dari katalog Control (bukan allowlist
+// 4 nama di kode): aplikasi bundle baru cukup diisi di katalog.
+// Kosong/bukan string/pola tidak sah = tanpa aplikasi (null).
+// Paket 3 tanpa aplikasi bundle TIDAK diturunkan diam-diam ke
+// paket lain: pilihan ditolak (null -> not_available jujur).
+// Satu-satunya peleburan: blueprint_app lama -> paket 3 (lihat
+// pickCatalogPackage), package_key hasil selalu paket baku.
+// ---------------------------------------------------------------------------
+
+export type CatalogPick = {
+  entry: Record<string, unknown>;
+  price: number;
+  bundleApp: string | null;
+  packageKey: string;
+};
+
+export function pickCatalogPackage(
+  entries: unknown,
+  blueprintKey: string,
+  packageKey: string,
+): CatalogPick | null {
+  if (!Array.isArray(entries)) return null;
+  const entry = entries.find((e) =>
+    Boolean(e) && typeof e === 'object' && !Array.isArray(e) &&
+    (e as Record<string, unknown>).key === blueprintKey
+  ) as Record<string, unknown> | undefined;
+  if (!entry || !catalogEntryIsPublic(entry)) return null;
+  if (typeof entry.slug !== 'string' || !entry.slug) return null;
+  const bundleApp = bundleAppOf(entry);
+  const packages = entry.packages && typeof entry.packages === 'object' &&
+      !Array.isArray(entry.packages)
+    ? entry.packages as Record<string, unknown>
+    : {};
+  /* Kunci lama blueprint_app hanya pesanan lama: checkout baru
+     tidak pernah membuat pesanan blueprint_app. Permintaan
+     blueprint_app dilebur ke paket 3 bila paket 3 berharga +
+     bundleApp terisi (harga paket 3 yang berlaku); selain itu
+     ditolak (null -> not_available), termasuk bila paket 3
+     gratis (jalurnya claim_free, bukan checkout berbayar). */
+  const appTemplatePrice = catalogPackagePrice(
+    entry, 'blueprint_app_template');
+  const effectiveKey = isLegacyPackageKey(packageKey)
+    ? (bundleApp && typeof appTemplatePrice === 'number' &&
+        Number.isInteger(appTemplatePrice) && appTemplatePrice > 0
+      ? 'blueprint_app_template'
+      : null)
+    : packageKey;
+  if (!effectiveKey || !isStandardPackageKey(effectiveKey)) return null;
+  const pkg = packages[effectiveKey] &&
+      typeof packages[effectiveKey] === 'object'
+    ? packages[effectiveKey] as Record<string, unknown>
+    : undefined;
+  const price = pkg?.price;
+  if (typeof price !== 'number' || !Number.isInteger(price) || price <= 0) {
+    return null;
+  }
+  if (packageRequiresBundle(effectiveKey) && !bundleApp) return null;
+  return { entry, price, bundleApp, packageKey: effectiveKey };
+}
+
+// ---------------------------------------------------------------------------
+// Klaim gratis (murni, diuji security.test.mjs). Server membaca
+// katalog; client hanya menyebut slug + package_key. Hanya paket
+// baku free===true + harga kosong/0 yang bisa diklaim, paket 3
+// wajib bundleApp terisi. Paket berbayar ditolak spesifik
+// (package_not_free), bukan not_available generik. Permintaan
+// warisan blueprint_app dilebur ke paket 3 bila paket 3 gratis
+// + bundle terisi; selain itu legacy_package_not_offered.
+// ---------------------------------------------------------------------------
+
+export type FreeClaimPick =
+  | {
+    ok: true;
+    entry: Record<string, unknown>;
+    blueprintKey: string;
+    blueprintSlug: string;
+    packageKey: string;
+    bundleApp: string | null;
+  }
+  | { ok: false; code: string; status: number };
+
+export function pickFreeClaimPackage(
+  entries: unknown,
+  target: { slug?: string; blueprintKey?: string },
+  packageKey: string,
+): FreeClaimPick {
+  if (!Array.isArray(entries)) {
+    return { ok: false, code: 'not_available', status: 409 };
+  }
+  const slug = typeof target.slug === 'string' ? target.slug.trim() : '';
+  const blueprintKey = typeof target.blueprintKey === 'string'
+    ? target.blueprintKey.trim()
+    : '';
+  const aliasKey = slug ? aliasBySlug(slug)?.key : undefined;
+  const entry = entries.find((e) => {
+    if (!e || typeof e !== 'object' || Array.isArray(e)) return false;
+    const row = e as Record<string, unknown>;
+    const slugMatches = Boolean(slug) && (row.slug === slug ||
+      (aliasKey !== undefined && row.key === aliasKey) ||
+      catalogEntryAliases(row).includes(slug));
+    // Slug + blueprint_key keduanya dikirim: wajib entri yang sama.
+    if (blueprintKey && slug) {
+      return row.key === blueprintKey && slugMatches;
+    }
+    if (blueprintKey) return row.key === blueprintKey;
+    return slugMatches;
+  }) as Record<string, unknown> | undefined;
+  if (!entry || typeof entry.key !== 'string' ||
+      typeof entry.slug !== 'string' || !entry.slug ||
+      !catalogEntryIsPublic(entry)) {
+    return { ok: false, code: 'not_available', status: 409 };
+  }
+  const bundleApp = bundleAppOf(entry);
+  // Bentuk gratis tanpa syarat bundle, untuk membedakan penolakan
+  // berbayar vs bundle belum diisi.
+  const freeShape = (key: string): boolean => {
+    const packages = entry.packages && typeof entry.packages === 'object' &&
+        !Array.isArray(entry.packages)
+      ? entry.packages as Record<string, unknown>
+      : {};
+    const pkg = packages[key] && typeof packages[key] === 'object'
+      ? packages[key] as Record<string, unknown>
+      : null;
+    const price = catalogPackagePrice(entry, key);
+    return pkg?.free === true && (price === null || price === 0);
+  };
+  let effectiveKey = packageKey;
+  if (isLegacyPackageKey(packageKey)) {
+    if (isFreeCatalogPackage(entry, 'blueprint_app_template')) {
+      effectiveKey = 'blueprint_app_template';
+    } else if (freeShape('blueprint_app_template') && !bundleApp) {
+      return { ok: false, code: 'bundle_not_available', status: 409 };
+    } else {
+      return {
+        ok: false, code: 'legacy_package_not_offered', status: 409,
+      };
+    }
+  }
+  if (!isStandardPackageKey(effectiveKey)) {
+    return { ok: false, code: 'invalid_request', status: 400 };
+  }
+  if (!freeShape(effectiveKey)) {
+    // Berbayar (harga terisi), free bukan true, atau harga belum
+    // diatur: semuanya bukan paket gratis yang bisa diklaim.
+    return { ok: false, code: 'package_not_free', status: 409 };
+  }
+  if (packageRequiresBundle(effectiveKey) && !bundleApp) {
+    return { ok: false, code: 'bundle_not_available', status: 409 };
+  }
+  return {
+    ok: true,
+    entry,
+    blueprintKey: entry.key,
+    blueprintSlug: entry.slug,
+    packageKey: effectiveKey,
+    bundleApp: packageRequiresBundle(effectiveKey) ? bundleApp : null,
+  };
 }

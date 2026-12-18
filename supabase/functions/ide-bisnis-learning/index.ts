@@ -37,9 +37,14 @@
 // - Anon/JWT tidak valid ditolak 401, termasuk blueprint gratis.
 // - Draft tidak pernah keluar: konten hanya dari CMS privat
 //   ide_bisnis_cms_documents status published, salinan server
-//   blueprint bawaan (bundled-content.ts), atau salinan publik
-//   lama yang masih lengkap berstatus tayang/tampil (masa
-//   transisi sebelum migrasi lockdown memangkasnya). Dokumen CMS
+//   blueprint bawaan SISA (bundled-content.ts, hanya kopi-gerobak
+//   + es-teh-jumbo yang SOP CMS-nya belum lengkap per cek
+//   2026-12-18), atau salinan publik lama yang masih lengkap
+//   berstatus tayang/tampil (dipertahankan selama migrasi dua
+//   blueprint itu belum tuntas; sesudahnya jalur bundled + publik
+//   lama dihapus dan CMS satu-satunya sumber). Blueprint bawaan
+//   lain yang CMS-nya lengkap tidak lagi punya fallback kode:
+//   CMS tidak terbaca = content_not_available jujur. Dokumen CMS
 //   draft tanpa katalog tampil = content_not_published.
 // - Materi Bab 3+ + checklist/worksheet penuh: pesanan
 //   ide_bisnis_orders 'terverifikasi' paket apa pun milik gid,
@@ -73,8 +78,7 @@ import {
   decideEntitlement,
   freePackages,
   isFullContent,
-  KNOWN_BLUEPRINTS,
-  normalizeContent,
+  normalizeContentDetailed,
   pruneSopToSample,
   stripRevisionSlug,
   structureFromContent,
@@ -83,7 +87,14 @@ import {
   type JsonRecord,
   type NormalizedContent,
 } from "./entitlement.ts";
+import {
+  aliasByKey,
+  aliasBySlug,
+  catalogEntryAliases,
+  websiteSlugForEntry,
+} from "../_shared/blueprint-alias.ts";
 import { BUNDLED_CONTENT } from "./bundled-content.ts";
+import { PACKAGE_RANK } from "../_shared/package-template.ts";
 
 const SB_URL = (Deno.env.get("SUPABASE_URL") || "").replace(/\/$/, "");
 const SB_ANON = Deno.env.get("SUPABASE_ANON_KEY") || "";
@@ -252,11 +263,34 @@ const contentCache = new Map<string, { at: number; value: ResolvedBlueprint }>()
 const itemKeyOf = (key: string, chapter: number, item: number) =>
   `${key === "IB-SNACK-BOX" ? "" : "v2-"}bab${chapter + 1}-${item + 1}`;
 
-function websiteSlugFor(key: string, catalogSlug: string): string {
-  return KNOWN_BLUEPRINTS.find((b) => b.key === key)?.websiteSlug ??
-    KNOWN_BLUEPRINTS.find((b) => b.catalogSlug === catalogSlug)
-      ?.websiteSlug ??
-    catalogSlug;
+function websiteSlugFor(
+  key: string,
+  catalogSlug: string,
+  entry?: CatalogEntry | null,
+): string {
+  return websiteSlugForEntry(
+    entry as unknown as Record<string, unknown> | null | undefined,
+    key,
+    catalogSlug,
+  );
+}
+
+/* Normalisasi tidak lagi memotong diam-diam: issue (penolakan batas
+   bentuk / entri rusak dibuang) selalu masuk log server dengan
+   slug + sumbernya, supaya isi yang tidak sampai ke pembeli
+   terlihat di log, bukan hilang senyap. */
+function normalizeLogged(
+  raw: unknown,
+  source: string,
+  slug: string,
+): NormalizedContent | null {
+  const { content, issues } = normalizeContentDetailed(raw);
+  if (issues.length > 0) {
+    console.error(
+      `ide-bisnis-learning konten ${source} ${slug}: ${issues.join(",")}`,
+    );
+  }
+  return content;
 }
 
 async function loadContent(
@@ -287,17 +321,27 @@ async function loadContent(
     for (const raw of priv.data as JsonRecord[]) {
       if (raw.status === "draft") draftPrivate = true;
       if (raw.status !== "published") continue;
-      const content = normalizeContent(raw.content);
+      const content = normalizeLogged(
+        raw.content,
+        "cms_private",
+        String(raw.slug ?? catalogSlug),
+      );
       if (content && isFullContent(content)) {
         return { content, source: "cms_private", draftPrivate };
       }
+      console.error(
+        `ide-bisnis-learning CMS privat published ${
+          String(raw.slug ?? catalogSlug)
+        } tidak lengkap/tidak terbaca; fallback berikutnya dipakai`,
+      );
     }
   }
-  // 2) Salinan server blueprint bawaan.
+  // 2) Salinan server blueprint bawaan SISA (kopi-gerobak +
+  //    es-teh-jumbo saja; blueprint lain CMS satu-satunya sumber).
   const bundled = BUNDLED_CONTENT[websiteSlug] ??
     BUNDLED_CONTENT[catalogSlug];
   if (bundled) {
-    const content = normalizeContent(bundled);
+    const content = normalizeLogged(bundled, "bundled", websiteSlug);
     if (content && isFullContent(content)) {
       return { content, source: "bundled", draftPrivate };
     }
@@ -336,7 +380,11 @@ async function loadContent(
         : "";
       if (status !== "tayang" && status !== "tampil" &&
           status !== "published") continue;
-      const content = normalizeContent(doc.content);
+      const content = normalizeLogged(
+        doc.content,
+        "cms_public_legacy",
+        String(raw.key ?? catalogSlug),
+      );
       if (!content || !isFullContent(content)) continue;
       const at = typeof doc.updatedAt === "string" ? doc.updatedAt : "";
       if (!best || at >= best.at) best = { at, content };
@@ -369,14 +417,14 @@ async function resolveBlueprint(
     : null;
 
   const catalog = await fetchCatalog();
-  const known = KNOWN_BLUEPRINTS.find((b) =>
-    (requestedKey && b.key === requestedKey) ||
-    (requestedSlug &&
-      (b.catalogSlug === requestedSlug || b.websiteSlug === requestedSlug))
-  );
+  const known = (requestedKey ? aliasByKey(requestedKey) : undefined) ??
+    (requestedSlug ? aliasBySlug(requestedSlug) : undefined);
   const entry = catalog.find((e) =>
     (requestedKey && e.key === requestedKey) ||
     (requestedSlug && stripRevisionSlug(e.slug) === requestedSlug) ||
+    (requestedSlug &&
+      catalogEntryAliases(e as unknown as Record<string, unknown>)
+        .includes(requestedSlug)) ||
     (known && e.key === known.key)
   ) ?? null;
   if (requestedKey && entry && entry.key !== requestedKey) return null;
@@ -388,7 +436,7 @@ async function resolveBlueprint(
   const key = entry?.key ?? known?.key ?? requestedKey;
   const catalogSlug = entry ? stripRevisionSlug(entry.slug) : known?.catalogSlug ?? requestedSlug;
   if (!key || !catalogSlug) return null;
-  const websiteSlug = websiteSlugFor(key, catalogSlug);
+  const websiteSlug = websiteSlugFor(key, catalogSlug, entry);
 
   const cacheKey = `${key}|${catalogSlug}`;
   const cached = contentCache.get(cacheKey);
@@ -533,7 +581,7 @@ async function getState(
     entry: CatalogEntry | null,
     structure: ContentStructure | null,
   ) => {
-    const websiteSlug = websiteSlugFor(key, catalogSlug);
+    const websiteSlug = websiteSlugFor(key, catalogSlug, entry);
     const packages = orders
       .filter((o) => o.blueprint_key === key)
       .map((o) => String(o.package_key));
@@ -541,11 +589,12 @@ async function getState(
       blueprint_slug: catalogSlug,
       website_slug: websiteSlug,
       owned: ownedKeys.has(key),
-      owned_package: packages.includes("blueprint_app_template")
-        ? "blueprint_app_template"
-        : packages.includes("blueprint_template")
-          ? "blueprint_template"
-          : packages[0] ?? null,
+      // Paket milik tertinggi menurut rank template bersama
+      // (warisan blueprint_app di atas Blueprint Saja).
+      owned_package: [...packages]
+        .filter((pkg) => pkg in PACKAGE_RANK)
+        .sort((a, b) => (PACKAGE_RANK[b] ?? 0) - (PACKAGE_RANK[a] ?? 0))[0] ??
+        null,
       free: freePackages(entry).length > 0,
       free_packages: freePackages(entry),
       free_chapters: FREE_CHAPTERS,
@@ -564,17 +613,11 @@ async function getState(
       );
     }
   }
-  for (const known of KNOWN_BLUEPRINTS) {
-    if (!entitlements[known.key]) {
-      addEntitlement(
-        known.key,
-        known.catalogSlug,
-        catalog.find((e) => e.key === known.key) ?? null,
-        filter?.key === known.key ? filter.structure : null,
-      );
-    }
-  }
-  if (filter && !entitlements[filter.key]) {
+  /* Tanpa ghost entitlement: blueprint alias yang tidak ada di
+     katalog (dan tidak dimiliki) TIDAK dimunculkan. Filter eksplisit
+     hanya ditambah bila pembeli memang pemilik terverifikasi
+     (mis. entri katalog sudah dicabut sesudah pembelian). */
+  if (filter && !entitlements[filter.key] && ownedKeys.has(filter.key)) {
     addEntitlement(filter.key, filter.catalogSlug, filter.entry, filter.structure);
   }
   return json({

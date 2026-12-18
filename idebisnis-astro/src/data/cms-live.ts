@@ -1,9 +1,9 @@
 /* Registri konten CMS tayang dari Supabase Control
    (site_content.ide_bisnis_cms_*), diisi api.getCmsContent()
    saat halaman privat dibuka — pola React LIVE. Bab, worksheet,
-   dan dokumen SOP yang tampil berasal dari CMS ini; konten
-   bawaan bundel 6 blueprint lama hanya sandaran bila CMS tidak
-   terjangkau sama sekali (lihat chaptersFor/templatesFor).
+   dan dokumen SOP yang tampil berasal dari CMS ini; tidak ada
+   salinan bundel — CMS tidak terjangkau = kosong dan pemanggil
+   menampilkan "belum terbaca" jujur (blueprint-content.ts).
    Anon hanya menerima preview Bab 1–2 + judul bab/dokumen
    (sections Bab 3+ dan isi SOP dikosongkan server); pembeli
    terverifikasi membaca isi penuh dengan JWT sesinya.
@@ -17,9 +17,11 @@
    HANYA bila hasil akhirnya punya bab/SOP usable: respons
    kosong (mis. leg JWT tanpa policy SELECT) tidak menandai
    slug loaded, supaya fallback anon / coba lagi tetap jalan. */
-import type { Chapter } from "./blueprint-chapters";
-import type { TemplateDocument } from "./blueprint-templates";
-import type { WsGroup } from "./snack-box-worksheet";
+import type {
+  Chapter,
+  TemplateDocument,
+  WsGroup,
+} from "./content-types";
 
 export interface CmsOverride {
   chapters?: Chapter[];
@@ -44,8 +46,7 @@ export function cmsContentLoaded(): boolean {
 
 /* True bila CMS blueprint ini sudah berhasil dibaca (per-slug
    atau menyeluruh): sesudah itu slug tanpa override berarti
-   memang tidak ada konten tayang di Supabase, bukan alasan
-   menampilkan konten bundel lama. */
+   memang tidak ada konten tayang di Supabase. */
 export function cmsSlugLoaded(slug: string): boolean {
   return allLoaded || loadedSlugs.has(slug);
 }

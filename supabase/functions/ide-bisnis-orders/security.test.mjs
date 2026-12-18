@@ -4,6 +4,9 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
+  catalogEntryIsPublic,
+  pickCatalogPackage,
+  pickFreeClaimPackage,
   proofKind,
   stripProofMetadata,
   waSimilar,
@@ -145,4 +148,129 @@ test('Kunci idempotensi dan jendela rate-limit', () => {
   assert.equal(IDEMPOTENCY_KEY_RE.test('ada spasi di sini!!'), false);
   assert.equal(rateWindowStart(3600_500, 3600), 3600_000);
   assert.equal(rateWindowStart(3599_999, 3600), 0);
+});
+
+test('Katalog pesanan: bundleApp string bebas, kosong = tanpa aplikasi', () => {
+  const entry = { key:'IB-X', slug:'x', status:'tampil', visible:true, active:true,
+    bundleApp:'aplikasi-baru-2027',
+    packages:{ blueprint:{price:79000}, blueprint_app:{price:199000},
+               blueprint_template:{price:149000}, blueprint_app_template:{price:289000} } };
+  // Aplikasi bundle di luar allowlist lama 4 nama tetap sah dari katalog.
+  assert.equal(pickCatalogPackage([entry],'IB-X','blueprint_app_template').bundleApp,
+    'aplikasi-baru-2027');
+  const noApp = { ...entry, bundleApp:'' };
+  assert.equal(pickCatalogPackage([noApp],'IB-X','blueprint_template').bundleApp, null);
+  assert.equal(pickCatalogPackage([noApp],'IB-X','blueprint').price, 79000);
+  // Tanpa aplikasi: paket +Aplikasi ditolak, TIDAK diturunkan diam-diam
+  // ke blueprint_template.
+  assert.equal(pickCatalogPackage([noApp],'IB-X','blueprint_app_template'), null);
+  assert.equal(pickCatalogPackage([noApp],'IB-X','blueprint_app'), null);
+  const badApp = { ...entry, bundleApp:'ada spasi!' };
+  assert.equal(pickCatalogPackage([badApp],'IB-X','blueprint_app'), null);
+});
+
+test('Katalog pesanan: kontrak status sama dengan learning', () => {
+  const entry = { key:'IB-X', slug:'x', status:'tampil', visible:true, active:true,
+    bundleApp:'kaki5', packages:{ blueprint:{price:79000} } };
+  assert.equal(catalogEntryIsPublic(entry), true);
+  assert.equal(catalogEntryIsPublic({ ...entry, status:'tayang' }), true);
+  assert.ok(pickCatalogPackage([{ ...entry, status:'tayang' }],'IB-X','blueprint'));
+  // visible/active kosong menggugurkan (fallback transisi dicabut).
+  assert.equal(pickCatalogPackage([{ ...entry, visible:undefined }],'IB-X','blueprint'), null);
+  assert.equal(pickCatalogPackage([{ ...entry, active:undefined }],'IB-X','blueprint'), null);
+  assert.equal(pickCatalogPackage([{ ...entry, active:false }],'IB-X','blueprint'), null);
+  assert.equal(pickCatalogPackage([{ ...entry, status:'draft' }],'IB-X','blueprint'), null);
+  assert.equal(pickCatalogPackage([entry],'IB-TIDAK-ADA','blueprint'), null);
+  assert.equal(pickCatalogPackage('rusak','IB-X','blueprint'), null);
+});
+
+test('Checkout baru: blueprint_app dilebur ke paket3 atau ditolak', () => {
+  const entry = { key:'IB-X', slug:'x', status:'tampil', visible:true, active:true,
+    bundleApp:'kaki5',
+    packages:{ blueprint:{price:79000}, blueprint_app:{price:199000},
+               blueprint_app_template:{price:289000} } };
+  const lebur = pickCatalogPackage([entry],'IB-X','blueprint_app');
+  assert.equal(lebur.packageKey, 'blueprint_app_template');
+  assert.equal(lebur.price, 289000);
+  // Tanpa paket3 berharga: warisan tidak dijual lagi.
+  const noPaket3 = { ...entry, packages:{ blueprint:{price:79000},
+    blueprint_app:{price:199000} } };
+  assert.equal(pickCatalogPackage([noPaket3],'IB-X','blueprint_app'), null);
+  // Paket3 gratis: checkout berbayar menolak (jalurnya claim_free).
+  const freePaket3 = { ...entry, packages:{ blueprint:{price:79000},
+    blueprint_app:{price:199000},
+    blueprint_app_template:{price:null, free:true} } };
+  assert.equal(pickCatalogPackage([freePaket3],'IB-X','blueprint_app'), null);
+  assert.equal(
+    pickCatalogPackage([freePaket3],'IB-X','blueprint_app_template'), null);
+  // Paket3 berharga tanpa bundle tetap ditolak, tidak turun paket.
+  const noBundle = { ...entry, bundleApp:'' };
+  assert.equal(
+    pickCatalogPackage([noBundle],'IB-X','blueprint_app_template'), null);
+  assert.equal(pickCatalogPackage([noBundle],'IB-X','blueprint_app'), null);
+});
+
+test('claim_free pick: gratis baku saja, paket3 wajib bundle', () => {
+  const entry = { key:'IB-X', slug:'x', status:'tampil', visible:true,
+    active:true, bundleApp:'kaki5',
+    packages:{ blueprint:{price:null, free:true},
+               blueprint_template:{price:149000, free:false},
+               blueprint_app_template:{price:0, free:true},
+               blueprint_app:{price:null, free:true} } };
+  const claim = pickFreeClaimPackage([entry], { slug:'x' }, 'blueprint');
+  assert.equal(claim.ok, true);
+  assert.equal(claim.blueprintKey, 'IB-X');
+  assert.equal(claim.packageKey, 'blueprint');
+  assert.equal(claim.bundleApp, null);
+  const claim3 = pickFreeClaimPackage(
+    [entry], { slug:'x' }, 'blueprint_app_template');
+  assert.equal(claim3.ok, true);
+  assert.equal(claim3.bundleApp, 'kaki5');
+  // blueprint_key juga diterima sebagai target.
+  assert.equal(pickFreeClaimPackage(
+    [entry], { blueprintKey:'IB-X' }, 'blueprint').ok, true);
+  // Warisan dilebur ke paket3 gratis+bundle.
+  const lebur = pickFreeClaimPackage([entry], { slug:'x' }, 'blueprint_app');
+  assert.equal(lebur.ok, true);
+  assert.equal(lebur.packageKey, 'blueprint_app_template');
+  // Berbayar ditolak spesifik.
+  assert.deepEqual(
+    pickFreeClaimPackage([entry], { slug:'x' }, 'blueprint_template'),
+    { ok:false, code:'package_not_free', status:409 });
+  // Harga kosong tanpa free=true bukan gratis.
+  const unset = { ...entry, packages:{ blueprint:{price:null} } };
+  assert.equal(pickFreeClaimPackage([unset], { slug:'x' }, 'blueprint').code,
+    'package_not_free');
+  // free=true tapi harga terisi bukan gratis.
+  const pricedFree = { ...entry,
+    packages:{ blueprint:{price:15000, free:true} } };
+  assert.equal(
+    pickFreeClaimPackage([pricedFree], { slug:'x' }, 'blueprint').code,
+    'package_not_free');
+  // Paket3 gratis tanpa bundle: ditolak spesifik, tidak membuka.
+  const noBundle = { ...entry, bundleApp:'' };
+  assert.equal(pickFreeClaimPackage(
+    [noBundle], { slug:'x' }, 'blueprint_app_template').code,
+    'bundle_not_available');
+  assert.equal(pickFreeClaimPackage(
+    [noBundle], { slug:'x' }, 'blueprint_app').code,
+    'bundle_not_available');
+  // Warisan tanpa paket3 gratis: tidak ditawarkan.
+  const legacyOnly = { ...entry, packages:{
+    blueprint:{price:79000}, blueprint_app:{price:null, free:true} } };
+  assert.equal(pickFreeClaimPackage(
+    [legacyOnly], { slug:'x' }, 'blueprint_app').code,
+    'legacy_package_not_offered');
+  // Katalog mati / slug tidak ada: not_available.
+  assert.equal(pickFreeClaimPackage(
+    [{ ...entry, status:'draft' }], { slug:'x' }, 'blueprint').code,
+    'not_available');
+  assert.equal(pickFreeClaimPackage(
+    [entry], { slug:'tidak-ada' }, 'blueprint').code, 'not_available');
+  // Slug website lama ter-resolve via alias bersama.
+  const kopi = { ...entry, key:'IB-KOPI-GEROBAKAN', slug:'kopi-gerobakan' };
+  const aliasClaim = pickFreeClaimPackage(
+    [kopi], { slug:'kopi-gerobak' }, 'blueprint');
+  assert.equal(aliasClaim.ok, true);
+  assert.equal(aliasClaim.blueprintSlug, 'kopi-gerobakan');
 });

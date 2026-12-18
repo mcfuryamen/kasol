@@ -2,7 +2,13 @@
    ikon cari membuka modal, hasil blueprint langsung saat
    mengetik dari data katalog yang sama, klik hasil ke detail.
    Enter / "lihat semua" ke katalog dengan kata kunci (?q=).
-   Tutup: tombol X, klik overlay, Escape; fokus kembali ke ikon. */
+   Tutup: tombol X, klik overlay, Escape; fokus kembali ke ikon.
+   Flag `free` item = definisi bersama "materi gratis"
+   (isMateriFreeEntry catalog-live.ts untuk snapshot/SSR,
+   packageOptions lib/package.ts untuk refresh live):
+   paket mana pun yang membuka materi gratis, termasuk
+   hanya +SOP/paket 3 — label Gratis, kata cari "gratis",
+   dan urutan gratis-dulu semuanya membaca flag itu. */
 type Item = {
   slug: string;
   name: string;
@@ -30,6 +36,9 @@ try {
 } catch {
   items = [];
 }
+/* Materi gratis selalu di depan hasil pencarian, seri
+   mempertahankan urutan katalog. */
+items = [...items].sort((a, b) => Number(b.free) - Number(a.free));
 
 let opener: HTMLElement | null = null;
 const MAX = 8;
@@ -113,6 +122,26 @@ document.addEventListener("keydown", (e) => {
   if (e.key === "Escape" && backdrop && !backdrop.hidden) close();
 });
 input?.addEventListener("input", render);
+/* Pencarian dibangun ulang dari katalog live (event
+   LiveCatalog): blueprint baru masuk, yang ditarik hilang,
+   label Gratis mengikuti status live — snapshot build tidak
+   lagi tampil sebagai live sesudah refresh. */
+document.addEventListener("idebisnis:catalog-live", (event) => {
+  const detail = (event as CustomEvent<{ entries?: Item[] }>).detail;
+  if (!Array.isArray(detail?.entries)) return;
+  items = detail.entries
+    .map((e) => ({
+      slug: e.slug,
+      name: e.name,
+      category: e.category ?? "",
+      bundleApp: e.bundleApp ?? "",
+      imageUrl: e.imageUrl ?? "",
+      imageAlt: e.imageAlt ?? e.name,
+      free: e.free === true,
+    }))
+    .sort((a, b) => Number(b.free) - Number(a.free));
+  render();
+});
 form?.addEventListener("submit", (e) => {
   e.preventDefault();
   const q = input?.value.trim() ?? "";

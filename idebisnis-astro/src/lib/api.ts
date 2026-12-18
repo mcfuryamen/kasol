@@ -49,12 +49,27 @@ import {
   mergeCmsOverrides,
   type CmsOverride,
 } from "../data/cms-live";
-import type { Chapter } from "../data/blueprint-chapters";
-import type { TemplateDocument } from "../data/blueprint-templates";
-import type { WsGroup } from "../data/snack-box-worksheet";
+import type {
+  Chapter,
+  TemplateDocument,
+  WsGroup,
+} from "../data/content-types";
+import { catalogSlugFor, websiteSlugFor } from "./slug";
+import { isShown } from "./shown";
+import {
+  canonicalPackageLabel,
+  isTemplatePackage,
+  resolvePackage,
+  type PackageKey,
+} from "./package";
 
-export type PackageKey = "blueprint" | "blueprint_app" | "blueprint_app_template";
-export type BundleApp = "kaki5" | "laundry" | "retail" | "rosok";
+export { websiteSlugFor, catalogSlugFor, isShown };
+export { isTemplatePackage, resolvePackage, type PackageKey };
+
+/* Aplikasi bundle = string bebas dari katalog Control
+   (bundleApp); kosong/null = tanpa aplikasi bundle. Tidak ada
+   enum aplikasi dan tidak ada default aplikasi karangan. */
+export type BundleApp = string;
 export type OrderStatus =
   | "menunggu_pembayaran"
   | "menunggu_verifikasi"
@@ -200,8 +215,10 @@ export function isFreeCatalogPackage(
   entry: CatalogEntry | null | undefined,
   pkg: PackageKey,
 ): boolean {
-  if (!entry || entry.status !== "tampil") return false;
-  const p = entry.packages[pkg];
+  if (!isShown(entry) || !entry) return false;
+  const resolved = resolvePackage(entry, pkg);
+  if (!resolved.available || !resolved.sourceKey) return false;
+  const p = entry.packages[resolved.sourceKey];
   return p?.free === true && !(p.price ?? 0);
 }
 
@@ -222,6 +239,7 @@ export interface CatalogEntry {
   templateCount: number | null;
   status: string;
   visible: boolean;
+  active: boolean;
   packages: Record<PackageKey, CatalogPackage>;
 }
 
@@ -249,6 +267,19 @@ export interface ProofInput {
    sesi sebenarnya adalah sesi Supabase Auth di browser, dan
    getState memvalidasinya ulang ke server setiap kali. */
 export const SESSION_MARKER = "akun-kasol";
+
+/** Ada sesi Akun Kasol di browser ini? Untuk gerbang login
+ * sebelum klaim paket gratis di halaman publik; kebenaran
+ * sesi tetap divalidasi server dari JWT saat klaim. */
+export async function hasKasolSession(): Promise<boolean> {
+  if (!supabaseConfigured) return false;
+  try {
+    const { data } = await supabase.auth.getSession();
+    return Boolean(data.session?.access_token);
+  } catch {
+    return false;
+  }
+}
 
 const SUPABASE_UNREACHABLE =
   "Akun Kasol lagi nggak bisa dihubungi. Coba lagi sebentar ya.";
@@ -383,42 +414,23 @@ async function supabaseGetRows(path: string): Promise<unknown[] | null> {
 /* Katalog Ide Bisnis Control: site_content.ide_bisnis_catalog
    (kontrak control/docs/13-ide-bisnis-catalog.md). Harga snapshot
    pesanan diambil dari sini saat checkout — tidak ada harga
-   hardcode di website. Slug katalog Control sebagian beda dari slug
-   website (mis. kopi-gerobakan vs kopi-gerobak), jadi pemetaan
-   kunci kanonik <-> slug website eksplisit per blueprint. */
+   hardcode di website. Registri kunci kanonik <-> slug website
+   diisi DINAMIS dari entri katalog live saat katalog dibaca
+   (tidak ada peta 6 blueprint hardcoded); alias slug lama satu
+   modul di lib/slug.ts. Pemanggil yang butuh kunci wajib
+   fetchCatalog() dulu — semua aksi di bawah sudah begitu,
+   termasuk getState sebelum memparse pesanan/progress. */
 const BLUEPRINT_CONTROL: Record<
   string,
-  { key: string; catalogSlug: string; bundleApp: BundleApp }
-> = {
-  "snack-box-rumahan": { key: "IB-SNACK-BOX", catalogSlug: "snack-box-rumahan", bundleApp: "kaki5" },
-  "dimsum-frozen": { key: "IB-DIMSUM-FROZEN", catalogSlug: "dimsum-frozen", bundleApp: "kaki5" },
-  "kopi-gerobak": { key: "IB-KOPI-GEROBAKAN", catalogSlug: "kopi-gerobakan", bundleApp: "kaki5" },
-  "laundry-kiloan": { key: "IB-LAUNDRY-KILOAN", catalogSlug: "laundry-kiloan", bundleApp: "laundry" },
-  "toko-kelontong": { key: "IB-TOKO-KELONTONG", catalogSlug: "toko-kelontong-modern", bundleApp: "retail" },
-  "rosok-lapak": { key: "IB-AGEN-ROSOK", catalogSlug: "agen-rosok", bundleApp: "rosok" },
-};
-const WEBSITE_SLUG_BY_KEY: Record<string, string> = Object.fromEntries(
-  Object.entries(BLUEPRINT_CONTROL).map(([slug, entry]) => [entry.key, slug]),
-);
+  { key: string; catalogSlug: string; bundleApp: string }
+> = {};
+const WEBSITE_SLUG_BY_KEY: Record<string, string> = {};
 
-/* Samakan Astro dengan React (2026-12-14): katalog tidak lagi
-   disaring 6 slug hardcoded. Semua entri tampil Control terdaftar
-   dinamis saat katalog dibaca; alias slug lama dipertahankan. */
-const LEGACY_WEBSITE_SLUG: Record<string, string> = {
-  "kopi-gerobakan": "kopi-gerobak",
-  "toko-kelontong-modern": "toko-kelontong",
-  "agen-rosok": "rosok-lapak",
-};
-export function websiteSlugFor(catalogSlug: string): string {
-  return LEGACY_WEBSITE_SLUG[catalogSlug] ?? catalogSlug;
-}
 function registerCatalogEntry(entry: CatalogEntry): void {
   BLUEPRINT_CONTROL[entry.websiteSlug] = {
     key: entry.key,
     catalogSlug: entry.slug,
-    bundleApp: (["kaki5", "laundry", "retail", "rosok"].includes(entry.bundleApp)
-      ? entry.bundleApp
-      : "kaki5") as BundleApp,
+    bundleApp: entry.bundleApp,
   };
   WEBSITE_SLUG_BY_KEY[entry.key] = entry.websiteSlug;
 }
@@ -433,7 +445,16 @@ function parseCatalogEntry(value: unknown): CatalogEntry | null {
   if (!key || !slug) return null;
   const packagesRaw = asRecord(row.packages);
   const packages = {} as Record<PackageKey, CatalogPackage>;
-  for (const pkg of ["blueprint", "blueprint_app", "blueprint_app_template"] as const) {
+  /* Keempat slot apa adanya, TIDAK digabung: blueprint_template
+     tidak disamarkan jadi blueprint_app_template (server
+     menolak app/app_template bila bundleApp kosong; resolusi
+     kunci kirim di lib/package.ts). */
+  for (const pkg of [
+    "blueprint",
+    "blueprint_app",
+    "blueprint_template",
+    "blueprint_app_template",
+  ] as const) {
     const raw = asRecord(packagesRaw[pkg]);
     packages[pkg] = {
       label: nullText(raw.label) ?? pkg,
@@ -441,21 +462,6 @@ function parseCatalogEntry(value: unknown): CatalogEntry | null {
       priceBefore: priceOrNull(raw.priceBefore),
       ...(typeof raw.free === "boolean" ? { free: raw.free } : {}),
     };
-  }
-  /* Paket template blueprint tanpa aplikasi kadang hanya terisi di
-     kunci blueprint_template; samakan ke blueprint_app_template
-     (kunci pesanan server) bila yang itu kosong. */
-  if (packages.blueprint_app_template.price === null) {
-    const raw = asRecord(packagesRaw.blueprint_template);
-    const price = priceOrNull(raw.price);
-    if (price !== null || raw.free === true) {
-      packages.blueprint_app_template = {
-        label: nullText(raw.label) ?? "blueprint_app_template",
-        price,
-        priceBefore: priceOrNull(raw.priceBefore),
-        ...(typeof raw.free === "boolean" ? { free: raw.free } : {}),
-      };
-    }
   }
   const entry: CatalogEntry = {
     key,
@@ -484,7 +490,11 @@ function parseCatalogEntry(value: unknown): CatalogEntry | null {
           ? Math.round(row.templateCount)
           : null,
     status: nullText(row.status) ?? "draft",
+    /* visible/active tidak dibuang saat parsing: isShown
+       membutuhkannya supaya blueprint dimatikan tidak tampil,
+       tidak masuk checkout/rekomendasi. */
     visible: row.visible !== false,
+    active: row.active !== false,
     packages,
   };
   registerCatalogEntry(entry);
@@ -638,15 +648,32 @@ async function fetchBizLogo(): Promise<{ url: string; alt: string } | null> {
 async function requireCatalogPrice(
   blueprintKey: string,
   pkg: PackageKey,
-): Promise<{ entry: CatalogEntry; amount: number }> {
+): Promise<{
+  entry: CatalogEntry;
+  amount: number;
+  packageKey: PackageKey;
+  sourceKey: PackageKey;
+}> {
   const catalog = await fetchCatalog();
   if (!catalog.reachable) {
     throw new Error("Katalog harga lagi nggak bisa dibaca. Coba lagi sebentar ya.");
   }
   const entry = catalog.entries.find((e) => e.key === blueprintKey);
-  if (!entry || entry.status !== "tampil") {
+  if (!isShown(entry) || !entry) {
     throw new Error(
       "Blueprint ini belum ditampilkan untuk dijual. Coba lagi nanti ya.",
+    );
+  }
+  /* Paket +Aplikasi dengan bundleApp kosong tidak pernah
+     dikirim ke server: paket template sebenarnya dikirim
+     blueprint_template, paket aplikasi sebenarnya ditolak
+     jujur di sini (server juga menolak not_available). */
+  const resolved = resolvePackage(entry, pkg);
+  if (!resolved.available || !resolved.key || !resolved.sourceKey) {
+    throw new Error(
+      resolved.reason === "bundle_app_empty"
+        ? "Paket aplikasi blueprint ini tidak tersedia karena aplikasi bundle-nya belum ditetapkan admin. Pilih paket lain atau coba lagi nanti ya."
+        : "Harga paket ini belum diisi admin, jadi belum bisa checkout. Pilih paket lain atau coba lagi nanti ya.",
     );
   }
   if (isFreeCatalogPackage(entry, pkg)) {
@@ -654,13 +681,18 @@ async function requireCatalogPrice(
       "Paket ini gratis, tidak perlu checkout pembayaran. Buka materinya langsung ya.",
     );
   }
-  const amount = entry.packages[pkg].price;
+  const amount = entry.packages[resolved.sourceKey].price;
   if (amount === null) {
     throw new Error(
       "Harga paket ini belum diisi admin, jadi belum bisa checkout. Pilih paket lain atau coba lagi nanti ya.",
     );
   }
-  return { entry, amount };
+  return {
+    entry,
+    amount,
+    packageKey: resolved.key,
+    sourceKey: resolved.sourceKey,
+  };
 }
 
 /* Panggilan Edge Function Supabase Control dengan JWT sesi Akun
@@ -759,6 +791,19 @@ function ordersErrorMessage(code: string, fallback: string): string {
     case "package_not_available":
     case "price_not_set":
       return "Harga paket ini belum diisi admin, jadi belum bisa checkout. Pilih paket lain atau coba lagi nanti ya.";
+    case "not_free":
+    case "package_not_free":
+    case "not_free_package":
+      return "Paket ini sudah tidak gratis di katalog, jadi klaim gratisnya tidak bisa diproses. Muat ulang halaman untuk melihat harga terbarunya ya.";
+    case "already_owned":
+    case "already_claimed":
+      return "Paket ini sudah tercatat di akunmu, jadi tidak perlu diambil lagi.";
+    case "bundle_app_empty":
+    case "bundle_not_available":
+    case "app_not_set":
+      return "Paket aplikasi blueprint ini tidak tersedia karena aplikasi bundle-nya belum ditetapkan admin. Pilih paket lain atau coba lagi nanti ya.";
+    case "legacy_package_not_offered":
+      return "Paket lama aplikasi-saja tidak ditawarkan untuk pesanan baru. Pilih salah satu paket di halaman detail ya.";
     case "invalid_payment_method":
       return "Metode pembayaran ini belum tersedia. Pilih metode lain ya.";
     case "promo_invalid":
@@ -811,7 +856,7 @@ function learningErrorMessage(
     case "not_owned":
       return "Bab ini bagian blueprint berbayar. Aksesnya terbuka sesudah pembayaranmu terverifikasi admin ya.";
     case "template_not_owned":
-      return "Edit/sesuaikan dokumen termasuk paket Blueprint + Aplikasi + Template SOP. Pesanan paket itu untuk blueprint ini belum terverifikasi di akunmu, jadi versi sendiri belum bisa disimpan.";
+      return `Edit/sesuaikan dokumen termasuk paket ${canonicalPackageLabel(null, "blueprint_template")} / ${canonicalPackageLabel(null, "blueprint_app_template")}. Pesanan paket itu untuk blueprint ini belum terverifikasi di akunmu, jadi versi sendiri belum bisa disimpan.`;
     case "checklist_locked": {
       const prereq =
         typeof data.prerequisite_chapter === "number"
@@ -1100,7 +1145,7 @@ function parseEdgeOrder(
   fallback: Partial<{
     blueprintKey: string;
     packageKey: PackageKey;
-    bundleApp: BundleApp | null;
+    bundleApp: string | null;
     amount: number | null;
     amountBeforeDiscount: number | null;
     promoCode: string;
@@ -1132,19 +1177,19 @@ function parseEdgeOrder(
   if (!id || !blueprintSlug) return null;
   const packageRaw = nullText(row.package_key) ?? nullText(row.packageKey) ?? nullText(row.package);
   const packageKey: PackageKey =
-    packageRaw === "blueprint_app" || packageRaw === "blueprint_app_template"
+    packageRaw === "blueprint_app" ||
+    packageRaw === "blueprint_template" ||
+    packageRaw === "blueprint_app_template" ||
+    packageRaw === "blueprint"
       ? packageRaw
-      : packageRaw === "blueprint"
-        ? "blueprint"
-        : (fallback.packageKey ?? "blueprint");
-  const bundleRaw = nullText(row.bundle_app) ?? nullText(row.bundleApp);
-  const bundleApp: BundleApp | null =
-    bundleRaw === "kaki5" ||
-    bundleRaw === "laundry" ||
-    bundleRaw === "retail" ||
-    bundleRaw === "rosok"
-      ? bundleRaw
-      : (fallback.bundleApp ?? null);
+      : (fallback.packageKey ?? "blueprint");
+  /* bundle_app string bebas dari server/katalog; kosong = tanpa
+     aplikasi bundle, tidak diganti aplikasi default. */
+  const bundleApp: string | null =
+    nullText(row.bundle_app) ??
+    nullText(row.bundleApp) ??
+    fallback.bundleApp ??
+    null;
   const methodRaw =
     nullText(row.payment_method) ?? nullText(row.paymentMethod);
   const paymentMethod: PublicOrder["paymentMethod"] =
@@ -1885,53 +1930,52 @@ export function deviceSignal(): string {
    registri cms-live yang dibaca chaptersFor/templatesFor/
    worksheetFor, jadi materi semua blueprint berasal dari
    Supabase, bukan bundel. */
+/* Parser CMS toleran per item: satu item melanggar batas
+   TIDAK lagi membuang seluruh bab/worksheet/SOP blueprint itu
+   (dulu: satu checklist/poin kepanjangan -> parse null ->
+   halaman jatuh ke salinan bundel basi). Teks kepanjangan
+   dipangkas, item tak berbentuk dilewati, sisanya tetap tampil
+   dari CMS. Gagal total (bukan array/kosong) tetap null dan
+   pemanggil menampilkan "belum terbaca" jujur. */
 function cmsStr(value: unknown, max: number): string | null {
   if (typeof value !== "string") return null;
   const t = value.trim();
-  return t && t.length <= max ? t : null;
+  return t ? t.slice(0, max) : null;
 }
-function cmsStrArray(value: unknown, maxItems: number, maxLen: number): string[] | null {
-  if (!Array.isArray(value) || value.length > maxItems) return null;
+function cmsStrArray(value: unknown, maxItems: number, maxLen: number): string[] {
+  if (!Array.isArray(value)) return [];
   const out: string[] = [];
   for (const item of value) {
     const t = cmsStr(item, maxLen);
-    if (t === null) return null;
-    out.push(t);
+    if (t !== null) out.push(t);
+    if (out.length >= maxItems) break;
   }
   return out;
 }
 function parseCmsChapters(value: unknown): Chapter[] | null {
-  if (!Array.isArray(value) || value.length === 0 || value.length > 30) return null;
+  if (!Array.isArray(value) || value.length === 0) return null;
   const chapters: Chapter[] = [];
-  for (const raw of value) {
+  for (const raw of value.slice(0, 60)) {
     const row = asRecord(raw);
     const title = cmsStr(row.title, 300);
+    if (!title) continue;
     const subtitle = cmsStr(row.subtitle, 500) ?? "";
-    const summary = cmsStr(row.summary, 3000) ?? "";
-    const documents = cmsStrArray(row.documents ?? [], 20, 120) ?? [];
+    const summary = cmsStr(row.summary, 5000) ?? "";
+    const documents = cmsStrArray(row.documents ?? [], 40, 120);
     /* Bab terkunci (Bab 3+ untuk yang belum terverifikasi) memang
        dikirim server dengan checklist + sections KOSONG — judul,
        subtitle, dan ringkasannya tetap ada supaya mode belajar
-       bisa menampilkan bab itu sebagai terkunci, dan Bab 1–2
-       preview gratis tetap terbuka. Checklist kosong karena itu
-       sah; menolaknya membuang SELURUH bab blueprint ini dan
-       halaman belajar tampil kosong. */
-    const checklist = cmsStrArray(row.checklist ?? [], 30, 1000);
-    if (!title || !checklist) return null;
+       bisa menampilkan bab itu sebagai terkunci. */
+    const checklist = cmsStrArray(row.checklist ?? [], 60, 2000);
     const rawSections = Array.isArray(row.sections) ? row.sections : [];
-    if (rawSections.length > 40) return null;
     const sections: NonNullable<Chapter["sections"]> = [];
-    for (const rawSection of rawSections) {
+    for (const rawSection of rawSections.slice(0, 60)) {
       const section = asRecord(rawSection);
-      const heading = cmsStr(section.heading, 500);
-      if (!heading) return null;
-      const paragraphs = (Array.isArray(section.paragraphs)
-        ? section.paragraphs.filter((x) => typeof x === "string" && x.trim())
-        : []) as string[];
-      const bullets = (Array.isArray(section.bullets)
-        ? section.bullets.filter((x) => typeof x === "string" && x.trim())
-        : []) as string[];
-      const note = cmsStr(section.note, 3000);
+      const heading = cmsStr(section.heading, 500) ?? "";
+      const paragraphs = cmsStrArray(section.paragraphs, 100, 10000);
+      const bullets = cmsStrArray(section.bullets, 100, 5000);
+      const note = cmsStr(section.note, 5000);
+      if (!heading && !paragraphs.length && !bullets.length && !note) continue;
       sections.push({
         heading,
         ...(paragraphs.length ? { paragraphs } : {}),
@@ -1941,71 +1985,81 @@ function parseCmsChapters(value: unknown): Chapter[] | null {
     }
     chapters.push({ title, subtitle, summary, sections, documents, checklist });
   }
-  return chapters;
+  return chapters.length ? chapters : null;
 }
 function parseCmsWorksheet(value: unknown): Record<number, WsGroup[]> | null {
-  if (!Array.isArray(value) || value.length === 0 || value.length > 30) return null;
+  if (!Array.isArray(value) || value.length === 0) return null;
   const out: Record<number, WsGroup[]> = {};
-  for (let i = 0; i < value.length; i += 1) {
+  for (let i = 0; i < Math.min(value.length, 60); i += 1) {
     const rawGroups = value[i];
-    if (!Array.isArray(rawGroups) || rawGroups.length > 30) return null;
     const groups: WsGroup[] = [];
-    for (const rawGroup of rawGroups) {
-      const group = asRecord(rawGroup);
-      if (typeof group.checklistIndex !== "number" || !Array.isArray(group.fields)) return null;
-      const fields: WsGroup["fields"] = [];
-      for (const rawField of group.fields) {
-        const field = asRecord(rawField);
-        const key = cmsStr(field.key, 60);
-        const label = cmsStr(field.label, 300);
-        if (!key || !/^[a-z0-9_]+$/.test(key) || !label) return null;
-        fields.push({
-          key,
-          label,
-          type: field.type === "number" || field.type === "textarea" ? field.type : "text",
-          placeholder: cmsStr(field.placeholder, 300) ?? "",
-          ...(cmsStr(field.unit, 40) ? { unit: cmsStr(field.unit, 40) as string } : {}),
-          ...(field.required === true ? { required: true } : {}),
+    if (Array.isArray(rawGroups)) {
+      for (const rawGroup of rawGroups.slice(0, 60)) {
+        const group = asRecord(rawGroup);
+        if (
+          typeof group.checklistIndex !== "number" ||
+          !Number.isInteger(group.checklistIndex) ||
+          group.checklistIndex < 0 ||
+          !Array.isArray(group.fields)
+        ) {
+          continue;
+        }
+        const fields: WsGroup["fields"] = [];
+        for (const rawField of group.fields.slice(0, 80)) {
+          const field = asRecord(rawField);
+          const key = cmsStr(field.key, 60);
+          if (!key || !/^[a-z0-9_]+$/.test(key)) continue;
+          fields.push({
+            key,
+            label: cmsStr(field.label, 300) ?? key,
+            type: field.type === "number" || field.type === "textarea" ? field.type : "text",
+            placeholder: cmsStr(field.placeholder, 500) ?? "",
+            ...(cmsStr(field.unit, 40) ? { unit: cmsStr(field.unit, 40) as string } : {}),
+            ...(field.required === true ? { required: true } : {}),
+          });
+        }
+        if (!fields.length) continue;
+        groups.push({
+          checklistIndex: group.checklistIndex,
+          ...(cmsStr(group.hint, 2000) ? { hint: cmsStr(group.hint, 2000) as string } : {}),
+          ...(group.competitors === true ? { competitors: true } : {}),
+          fields,
         });
       }
-      groups.push({
-        checklistIndex: group.checklistIndex,
-        ...(cmsStr(group.hint, 1000) ? { hint: cmsStr(group.hint, 1000) as string } : {}),
-        ...(group.competitors === true ? { competitors: true } : {}),
-        fields,
-      });
     }
     out[i] = groups;
   }
-  return out;
+  return Object.values(out).some((g) => g.length > 0) ? out : null;
 }
 function parseCmsSop(value: unknown): TemplateDocument[] | null {
-  if (!Array.isArray(value) || value.length === 0 || value.length > 40) return null;
+  if (!Array.isArray(value) || value.length === 0) return null;
   const docs: TemplateDocument[] = [];
-  for (const raw of value) {
+  const seen = new Set<string>();
+  for (const raw of value.slice(0, 80)) {
     const row = asRecord(raw);
     const id = cmsStr(row.id, 80);
     const title = cmsStr(row.title, 300);
-    if (!id || !/^[a-z0-9][a-z0-9-]*$/.test(id) || !title) return null;
-    if (!Array.isArray(row.sections) || row.sections.length > 30) return null;
+    if (!id || !/^[a-z0-9][a-z0-9-]*$/.test(id) || !title || seen.has(id)) continue;
+    seen.add(id);
     const sections: TemplateDocument["sections"] = [];
-    for (const rawSection of row.sections) {
+    const rawSections = Array.isArray(row.sections) ? row.sections : [];
+    for (const rawSection of rawSections.slice(0, 60)) {
       const section = asRecord(rawSection);
-      const heading = cmsStr(section.heading, 300);
-      const items = cmsStrArray(section.items, 60, 2000);
-      if (!heading || !items) return null;
+      const heading = cmsStr(section.heading, 500) ?? "";
+      const items = cmsStrArray(section.items, 100, 5000);
+      if (!heading && !items.length) continue;
       sections.push({ heading, items });
     }
     docs.push({
       id,
       category: cmsStr(row.category, 120) ?? "",
       title,
-      purpose: cmsStr(row.purpose, 1000) ?? "",
-      useWhen: cmsStr(row.useWhen, 1000) ?? "",
+      purpose: cmsStr(row.purpose, 2000) ?? "",
+      useWhen: cmsStr(row.useWhen, 2000) ?? "",
       sections,
     });
   }
-  return docs;
+  return docs.length ? docs : null;
 }
 
 /* CMS dibaca per blueprint yang sedang dibuka saja (slug
@@ -2022,7 +2076,7 @@ async function fetchCmsContent(
   const wanted = [...new Set((slugs ?? []).filter(Boolean))];
   const keys = wanted.map(
     (slug) =>
-      `ide_bisnis_cms_${(BLUEPRINT_CONTROL[slug]?.catalogSlug ?? slug).replace(/-/g, "_")}`,
+      `ide_bisnis_cms_${(BLUEPRINT_CONTROL[slug]?.catalogSlug ?? catalogSlugFor(slug)).replace(/-/g, "_")}`,
   );
   const filter = keys.length
     ? keys.length === 1
@@ -2174,7 +2228,8 @@ async function fetchCmsContent(
   if (jwt && wanted.length > 0) {
     for (const slug of wanted) {
       try {
-        const catalogSlug = BLUEPRINT_CONTROL[slug]?.catalogSlug ?? slug;
+        const catalogSlug =
+          BLUEPRINT_CONTROL[slug]?.catalogSlug ?? catalogSlugFor(slug);
         const { status, data } = await supabasePost(
           "/functions/v1/ide-bisnis-learning",
           { action: "get_paid_content", blueprint_slug: catalogSlug },
@@ -2209,8 +2264,9 @@ async function fetchCmsContent(
   }
 
   if (usableSlugs.size === 0) {
-    /* Jangan merge/tandai loaded: slug tetap boleh dicoba lagi
-       dan fallback bundel lama tidak dimatikan oleh [] kosong. */
+    /* Jangan merge/tandai loaded: slug tetap boleh dicoba lagi;
+       pemanggil menampilkan "belum terbaca" jujur, bukan salinan
+       bundel basi. */
     return { reachable: false, signature: "" };
   }
   const loaded = wanted.length
@@ -2272,6 +2328,12 @@ export const api = {
     let templateEdits: TemplateEdit[] = [];
     let learningError: string | null = null;
     let favorites: string[] = [];
+    /* Katalog live dulu: registri kunci->slug website terisi dari
+       data Control, jadi pesanan/progress/favorit blueprint mana
+       pun terpetakan benar tanpa peta hardcoded. Gagal baca
+       katalog tidak mengosongkan state (slug dari server tetap
+       dipakai apa adanya). */
+    await fetchCatalog().catch(() => null);
     const referralPromise = referralSummaryFor(profile).catch(() => null);
 
     const [ordersResult, learningResult] = await Promise.allSettled([
@@ -2545,7 +2607,7 @@ export const api = {
   async recordShare(args: {
     slug: string;
     name: string;
-    channel: "perangkat" | "salin";
+    channel: string;
   }): Promise<{ ok: boolean }> {
     if (!supabaseConfigured) return { ok: false };
     try {
@@ -2669,6 +2731,102 @@ export const api = {
     };
   },
 
+  /* Klaim paket gratis ke server (P1 gembok 2026-12-18):
+     POST Edge ide-bisnis-orders aksi claim_free
+     {slug, package_key} dengan JWT sesi Akun Kasol.
+     slug = slug katalog entri itu, package_key = kunci
+     kirim hasil resolusi template bersama (paket 3 tanpa
+     bundleApp tidak pernah dikirim; slot template yang
+     menyamar app_template dikirim blueprint_template).
+     Gratis dicek ulang dari katalog segar di sini dan
+     ditegakkan server; respons kontrak {ok, already,
+     order_id/status}. Gagal = pesan spesifik server,
+     tidak pernah pura-pura berhasil. Lisensi aplikasi
+     mengikuti pesanan terverifikasi hasil klaim ini. */
+  async claimFreePackage(args: {
+    blueprintSlug: string;
+    package: PackageKey;
+  }): Promise<{
+    ok: true;
+    already: boolean;
+    orderId: string | null;
+    status: OrderStatus | null;
+    packageKey: PackageKey;
+  }> {
+    const profile = await currentProfile().catch(() => null);
+    if (!profile) throw new Error(SESSION_EXPIRED);
+    const catalog = await fetchCatalog();
+    if (!catalog.reachable) {
+      throw new Error("Katalog lagi nggak bisa dibaca, jadi klaim gratis belum bisa diproses. Coba lagi sebentar ya.");
+    }
+    const entry = catalog.entries.find(
+      (e) => e.websiteSlug === args.blueprintSlug,
+    );
+    if (!isShown(entry) || !entry) {
+      throw new Error("Blueprint ini belum ditampilkan untuk dijual. Coba lagi nanti ya.");
+    }
+    const resolved = resolvePackage(entry, args.package);
+    if (!resolved.available || !resolved.key || !resolved.sourceKey) {
+      throw new Error(
+        resolved.reason === "bundle_app_empty"
+          ? "Paket aplikasi blueprint ini tidak tersedia karena aplikasi bundle-nya belum ditetapkan admin. Pilih paket lain atau coba lagi nanti ya."
+          : "Paket ini sedang tidak ditawarkan, jadi belum bisa diambil. Pilih paket lain di halaman detail ya.",
+      );
+    }
+    if (!isFreeCatalogPackage(entry, resolved.key)) {
+      throw new Error(
+        "Paket ini sudah tidak gratis di katalog, jadi klaim gratisnya tidak bisa diproses. Muat ulang halaman untuk melihat harga terbarunya ya.",
+      );
+    }
+    const data = await callEdgeFunction(
+      "ide-bisnis-orders",
+      {
+        action: "claim_free",
+        slug: entry.slug,
+        package_key: resolved.key,
+      },
+      (code, errData) => {
+        /* Pesan spesifik dari server didahulukan (dibatasi
+           panjangnya), selain itu peta kode yang sama
+           dengan pesanan berbayar. */
+        const serverMessage =
+          nullText(errData.message) ?? nullText(errData.error);
+        if (serverMessage && serverMessage.length <= 300) {
+          return serverMessage;
+        }
+        return ordersErrorMessage(
+          code,
+          "Klaim paket gratis gagal diproses server. Coba lagi sebentar ya.",
+        );
+      },
+    );
+    /* Kontrak respons server persis: {ok:true, already,
+       order_id, status:"terverifikasi", package_key}.
+       Respons 200 yang tidak memenuhi kontrak itu TIDAK
+       dianggap berhasil — tidak pura-pura akses terbuka. */
+    const orderId = nullText(data.order_id);
+    const status = orderStatusOrNull(data.status);
+    if (data.ok !== true || !orderId || status !== "terverifikasi") {
+      throw new Error(
+        "Klaim paket gratis belum terkonfirmasi server. Coba lagi sebentar ya, atau periksa Blueprint Saya.",
+      );
+    }
+    const serverPackageKey = nullText(data.package_key);
+    return {
+      ok: true,
+      already: data.already === true,
+      orderId,
+      status,
+      packageKey:
+        serverPackageKey === "blueprint" ||
+        serverPackageKey === "blueprint_app" ||
+        serverPackageKey === "blueprint_template" ||
+        serverPackageKey === "blueprint_app_template"
+          ? serverPackageKey
+          : resolved.key,
+    };
+  },
+
   /* Cek kode promo lewat validate_promo; preview murni dari server
      Control, kode tak bisa dipakai dijawab generik. */
   async validatePromo(args: {
@@ -2682,7 +2840,7 @@ export const api = {
     if (!control) throw new Error("Blueprint tidak dikenal.");
     const promoCode = normalizePromoCode(args.promoCode);
     if (!promoCode) throw new Error("Isi kode promonya dulu ya.");
-    await requireCatalogPrice(control.key, args.package);
+    const { packageKey } = await requireCatalogPrice(control.key, args.package);
     let data: Record<string, unknown>;
     try {
       data = await callEdgeFunction(
@@ -2690,7 +2848,7 @@ export const api = {
         {
           action: "validate_promo",
           blueprint_key: control.key,
-          package_key: args.package,
+          package_key: packageKey,
           promo_code: promoCode,
         },
         (code) =>
@@ -2762,17 +2920,17 @@ export const api = {
     expiresAt: string | null;
   }> {
     /* Katalog dibaca dulu supaya slug baru terdaftar dinamis
-       (BLUEPRINT_CONTROL hanya berisi alias lama). */
+       (registri kunci diisi dari katalog live). */
     await fetchCatalog();
     const control = BLUEPRINT_CONTROL[args.blueprintSlug];
     if (!control) throw new Error("Blueprint tidak dikenal.");
-    await requireCatalogPrice(control.key, args.package);
+    const { packageKey } = await requireCatalogPrice(control.key, args.package);
     const referralCode = (args.referralCode ?? "").trim().slice(0, 40);
     const promoCode = normalizePromoCode(args.promoCode ?? "");
     const reserveBody: Record<string, unknown> = {
       action: "reserve_unique_code",
       blueprint_key: control.key,
-      package_key: args.package,
+      package_key: packageKey,
       ...(referralCode ? { referral_code: referralCode } : {}),
       ...(promoCode ? { promo_code: promoCode } : {}),
       ...(args.claimToken ? { claim_token: args.claimToken } : {}),
@@ -2879,7 +3037,7 @@ export const api = {
     const note = (args.note ?? "").trim().slice(0, 300);
     if (args.proof) validateProof(args.proof);
     const promoCode = normalizePromoCode(args.promoCode ?? "");
-    const [{ entry, amount }, payment] = await Promise.all([
+    const [{ entry, amount, packageKey }, payment] = await Promise.all([
       requireCatalogPrice(control.key, args.package),
       fetchPaymentConfig(),
     ]);
@@ -2899,18 +3057,19 @@ export const api = {
           : "Transfer bank belum tersedia — data rekening belum diisi admin. Pilih metode lain ya.",
       );
     }
-    const bundleApp: BundleApp | null =
-      args.package === "blueprint"
-        ? null
-        : (["kaki5", "laundry", "retail", "rosok"].includes(entry.bundleApp)
-            ? (entry.bundleApp as BundleApp)
-            : control.bundleApp);
+    /* Lisensi aplikasi sesuai data katalog: bundleApp kosong =
+       tanpa aplikasi, tidak ada default kaki5/enum. */
+    const bundleApp: string | null =
+      packageKey === "blueprint_app" ||
+      packageKey === "blueprint_app_template"
+        ? entry.bundleApp.trim() || null
+        : null;
     const created = await callEdgeFunction(
       "ide-bisnis-orders",
       {
         action: "create",
         blueprint_key: control.key,
-        package_key: args.package,
+        package_key: packageKey,
         payment_method: args.paymentMethod,
         referral_code: referralCode,
         note,
@@ -2934,7 +3093,7 @@ export const api = {
     );
     let order = parseEdgeOrder(edgeOrderRecord(created), profile, {
       blueprintKey: control.key,
-      packageKey: args.package,
+      packageKey,
       bundleApp,
       amount,
       amountBeforeDiscount: amount,
@@ -2967,7 +3126,7 @@ export const api = {
         );
         const updated = parseEdgeOrder(edgeOrderRecord(uploaded), profile, {
           blueprintKey: control.key,
-          packageKey: args.package,
+          packageKey,
           bundleApp,
           amount: order.amount,
           amountBeforeDiscount: order.amountBeforeDiscount,

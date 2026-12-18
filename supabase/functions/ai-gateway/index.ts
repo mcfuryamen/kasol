@@ -12,6 +12,12 @@
 // - System prompt, skema jawaban, batas token, dan temperature ditentukan
 //   SERVER per fitur (logic.ts). Field system/response_schema/
 //   max_output_tokens/temperature dari klien DIABAIKAN.
+// - Asisten: ringkasan katalog live (entri tampil saja: nama/
+//   kategori/modal/harga paket/status gratis) dibaca server-side
+//   dari site_content.ide_bisnis_catalog segar tiap chat dan
+//   disuntik ke system prompt. Katalog gagal dibaca = fail-closed:
+//   jawaban jujur tidak bisa memastikan harga/rekomendasi, provider
+//   tidak dipanggil dan kuota tidak terpotong.
 // - Entitlement Mentor dicek server: bab 1-2 preview gratis blueprint
 //   tampil; bab berikutnya hanya blueprint gratis katalog atau pesanan
 //   ide_bisnis_orders 'terverifikasi' milik akun untuk blueprint itu.
@@ -37,14 +43,17 @@
 // ============================================================================
 
 import {
+  CATALOG_UNAVAILABLE_ANSWER,
   FEATURE_POLICIES,
   MAX_CONCURRENT,
   MONTHLY_POOL,
   RATE_PER_MINUTE,
+  buildCatalogSummary,
   findCatalogEntry,
   maxOutputTokensFor,
   mentorEntitlement,
   resolveFeature,
+  WEBSITE_SLUG_TO_KEY,
 } from './logic.ts';
 
 const SB_URL = (Deno.env.get('SUPABASE_URL') || '').replace(/\/$/, '');
@@ -313,18 +322,28 @@ async function checkMentorEntitlement(
   }
   const entries = (catalog.data[0] as JsonRecord | undefined)?.value;
   const entry = findCatalogEntry(entries, slug);
+  /* Pemilik terverifikasi tetap jalan walau katalog dimatikan
+     atau entri dicabut: pesanan dicari dari key entri, alias
+     slug website lama, atau slug katalog — di bab mana pun,
+     bukan hanya bab 3+ katalog publik (samakan materi). */
   let hasVerifiedOrder = false;
-  if (entry && chapterIndex >= 2) {
+  const blueprintKey = (typeof entry?.key === 'string' && entry.key)
+    ? entry.key
+    : WEBSITE_SLUG_TO_KEY[slug];
+  const blueprintSlug = (typeof entry?.slug === 'string' && entry.slug)
+    ? entry.slug
+    : slug;
+  if (blueprintKey || blueprintSlug) {
     const q = new URLSearchParams({
       select: 'id',
       global_identity_id: `eq.${gid}`,
       status: 'eq.terverifikasi',
       limit: '1',
     });
-    if (typeof entry.key === 'string' && entry.key) {
-      q.set('blueprint_key', `eq.${entry.key}`);
-    } else if (typeof entry.slug === 'string' && entry.slug) {
-      q.set('blueprint_slug', `eq.${entry.slug}`);
+    if (blueprintKey) {
+      q.set('blueprint_key', `eq.${blueprintKey}`);
+    } else {
+      q.set('blueprint_slug', `eq.${blueprintSlug}`);
     }
     const orders = await serviceRest(`/rest/v1/ide_bisnis_orders?${q}`);
     if (orders.status !== 200 || !Array.isArray(orders.data)) {
@@ -335,6 +354,21 @@ async function checkMentorEntitlement(
   const result = mentorEntitlement({ chapterIndex, entry, hasVerifiedOrder });
   if (result.ok) return { ok: true };
   return { ok: false, code: result.code, status: 403 };
+}
+
+/** Ringkasan katalog live untuk Asisten, dibaca server-side segar
+ *  tiap chat (bukan konteks klien, bukan ingatan model). Null =
+ *  katalog gagal dibaca / tidak ada entri tampil -> fail-closed. */
+async function loadCatalogSummary(): Promise<string | null> {
+  const catalog = await serviceRest(
+    '/rest/v1/site_content?select=value&key=eq.ide_bisnis_catalog&limit=1',
+  );
+  if (catalog.status !== 200 || !Array.isArray(catalog.data)) return null;
+  let entries: unknown = (catalog.data[0] as JsonRecord | undefined)?.value;
+  if (typeof entries === 'string') {
+    try { entries = JSON.parse(entries); } catch { return null; }
+  }
+  return buildCatalogSummary(entries);
 }
 
 // --- Handler ------------------------------------------------------------------
@@ -409,6 +443,32 @@ Deno.serve(async (req) => {
       if (!entitled.ok) return fail(entitled.code, entitled.status, origin);
     }
 
+    let systemPrompt = policy.systemPrompt;
+    if (feature === 'asisten') {
+      const summary = await loadCatalogSummary().catch(() => null);
+      if (!summary) {
+        // Fail-closed: tanpa katalog live asisten tidak boleh
+        // mengarang harga/rekomendasi. Provider tidak dipanggil,
+        // kuota tidak terpotong.
+        console.error('ai-gateway: katalog gagal dibaca, asisten fail-closed');
+        let quota: JsonRecord | undefined;
+        try {
+          quota = quotaOf(await quotaRpc('ai_quota_status', {
+            p_gid: gid, p_total: MONTHLY_POOL,
+          }));
+        } catch { quota = undefined; }
+        return json({
+          ok: true,
+          provider: null,
+          model: null,
+          trial: false,
+          answer: CATALOG_UNAVAILABLE_ANSWER,
+          ...(quota ? { quota } : {}),
+        }, 200, origin);
+      }
+      systemPrompt = `${policy.systemPrompt}\n\n${summary}`;
+    }
+
     const providers = await loadProviders();
     if (providers.length === 0) return fail('ai_not_configured', 503, origin);
 
@@ -442,7 +502,7 @@ Deno.serve(async (req) => {
 
     for (const provider of providers) {
       const content = await callProvider(provider, {
-        system: policy.systemPrompt,
+        system: systemPrompt,
         prompt,
         temperature: policy.temperature,
         maxTokens: maxOutputTokensFor(feature, mode),

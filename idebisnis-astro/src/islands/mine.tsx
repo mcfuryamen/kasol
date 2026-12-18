@@ -5,68 +5,49 @@
    URL bersih lewat go() di shared.tsx. */
 import {
   useEffect,
-  useMemo,
-  useRef,
   useState,
-  type DragEvent as ReactDragEvent,
-  type FormEvent,
-  type InputHTMLAttributes,
-  type KeyboardEvent as ReactKeyboardEvent,
-  type PointerEvent as ReactPointerEvent,
   type ReactNode,
 } from "react";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
-  FIELDS,
-  PinField,
+  useMutation,
+  useQuery,
+  useQueryClient,
+} from "@tanstack/react-query";
+import {
   ProofUpload,
-  ChapterStatusBadge,
-  ChapterStatusIcon,
-  TemplateEditedMark,
   bySlug,
-  catalogPriceLabel,
-  checklistGate,
   currentChapterNumber,
+  isShown,
   packageName,
-  proofPayload,
-  progressItemKey,
-  progressPct,
-  selectedPackageLabel,
-  statusLabel,
-  templateCardStatus,
+  recommendCatalogEntry,
   useCatalogEntry,
+  proofPayload,
+  progressPct,
+  statusLabel,
   type Account,
   type Order,
-  type PackageId,
   type State,
   type View,
 } from "./shared";
 import {
-  BLUEPRINTS,
-  PACKAGES,
-  SNACK_WORKSHEET,
   api,
-  buildRecommendation,
-  buildTemplatePdf,
   chapterCountFor,
   chaptersFor,
-  parseNum,
   rupiah,
   templateCountFor,
-  templatesFor,
-  type ApiResponse,
   type Blueprint,
-  type TemplateDocument,
-  type WsField,
 } from "./deps";
-import { KasolLogin } from "./auth";
+import {
+  KasolLogin,
+} from "./auth";
+import { packageOptions } from "../lib/package";
 
 export function proofSmartState(order: Order): {
   label: string;
   tone: "need" | "sent" | "rejected" | "done";
   aria: string;
 } {
-  const title = bySlug(order.blueprintSlug).title;
+  const title = bySlug(order.blueprintSlug)?.title ?? "blueprint ini";
   if (order.status === "terverifikasi") {
     return order.proof
       ? {
@@ -160,6 +141,8 @@ export function PaymentConfirmModal({
 }) {
   const queryClient = useQueryClient();
   const b = bySlug(order.blueprintSlug);
+  const { entry: orderEntry } = useCatalogEntry(order.blueprintSlug);
+  const blueprintTitle = b?.title ?? "Blueprint tidak ditemukan";
   const [file, setFile] = useState<File | null>(null);
   const [error, setError] = useState("");
   const [saved, setSaved] = useState(false);
@@ -183,8 +166,8 @@ export function PaymentConfirmModal({
   });
   const adminWhatsapp = paymentMethods.data?.adminWhatsapp ?? null;
   const waMessage =
-    `Halo admin, saya ${accountName} sudah membayar blueprint ${b.title} ` +
-    `paket ${packageName(order.package)}` +
+    `Halo admin, saya ${accountName} sudah membayar blueprint ${blueprintTitle} ` +
+    `paket ${packageName(order.package, orderEntry)}` +
     (order.amount !== null ? ` sebesar ${rupiah(order.amount)}` : "") +
     `. Kode pesanan: ${order.orderRef}. ` +
     (order.proof || saved
@@ -227,7 +210,7 @@ export function PaymentConfirmModal({
         className={`ws-modal pay-modal${!verified && !cancelled ? " has-foot" : ""}`}
         role="dialog"
         aria-modal="true"
-        aria-label={`Detail konfirmasi pembayaran ${b.title}`}
+        aria-label={`Detail konfirmasi pembayaran ${blueprintTitle}`}
         onClick={(e) => e.stopPropagation()}
       >
         <div className="ws-modal-head">
@@ -243,14 +226,14 @@ export function PaymentConfirmModal({
             ×
           </button>
         </div>
-        <h3>{b.title}</h3>
+        <h3>{blueprintTitle}</h3>
         <div className="summary-row">
           <span>Kode pesanan</span>
           <b>{order.orderRef}</b>
         </div>
         <div className="summary-row">
           <span>Paket</span>
-          <b>{packageName(order.package)}</b>
+          <b>{packageName(order.package, orderEntry)}</b>
         </div>
         {order.promoDiscount > 0 && order.amountBeforeDiscount !== null ? (
           <>
@@ -375,7 +358,7 @@ export function PaymentConfirmModal({
                 href={`https://wa.me/${adminWhatsapp}?text=${encodeURIComponent(waMessage)}`}
                 target="_blank"
                 rel="noreferrer"
-                aria-label={`Konfirmasi pembayaran ${b.title} via WhatsApp ke admin`}
+                aria-label={`Konfirmasi pembayaran ${blueprintTitle} via WhatsApp ke admin`}
               >
                 <svg
                   width="20"
@@ -588,6 +571,7 @@ export function Mine({
      nama, bukan gambar rusak. URL baru (foto diganti) dicoba lagi. */
   const [avatarFailedUrl, setAvatarFailedUrl] = useState("");
   const [shareNote, setShareNote] = useState("");
+  const [shareMenuOpen, setShareMenuOpen] = useState(false);
   const logout = useMutation({
     mutationFn: () => api.logoutAccount({ sessionToken: token }),
     onSuccess: () => {
@@ -653,35 +637,58 @@ export function Mine({
   const favSet = new Set(favorites);
   const catalogEntries = catalog.data?.entries ?? [];
   const entryBySlug = new Map(catalogEntries.map((e) => [e.websiteSlug, e]));
-  /* Ide pendamping: blueprint katalog pertama yang belum dimiliki
-     dan bundle aplikasinya sama dengan blueprint milik pertama;
-     tanpa pasangan bundle, blueprint katalog pertama yang belum
-     dimiliki. */
+  /* Ide pendamping dari katalog live: hanya entri tampil
+     (isShown), belum dimiliki; pasangan bundle aplikasi sama
+     dengan blueprint milik pertama didahulukan. Blueprint
+     dimatikan tidak masuk rekomendasi. */
   const firstBundle = orders.length
     ? (entryBySlug.get(orders[0].blueprintSlug)?.bundleApp ?? "")
     : "";
-  const recEntry =
-    catalogEntries.find(
-      (e) =>
-        !owned.has(e.websiteSlug) &&
-        firstBundle &&
-        e.bundleApp === firstBundle,
-    ) ?? catalogEntries.find((e) => !owned.has(e.websiteSlug));
+  const recEntry = recommendCatalogEntry(catalogEntries, {
+    ownedSlugs: owned,
+    bundleApp: firstBundle,
+  });
   const rec = recEntry ? bySlug(recEntry.websiteSlug) : null;
-  const entryFree = (e: typeof recEntry) =>
+  /* Definisi bersama "materi gratis" yang sama dengan
+     isMateriFreeEntry catalog-live.ts, lewat packageOptions
+     lib/package.ts: paket mana pun yang membuka materi dan
+     benar-benar ditawarkan gratis — Blueprint Saja, +SOP,
+     atau paket 3 (hanya bila bundleApp terisi). Label
+     Gratis dashboard mengikuti ini, bukan hanya paket
+     Blueprint Saja. */
+  const entryFree = (e: typeof recEntry | undefined) =>
     Boolean(
-      e &&
-        e.status === "tampil" &&
-        e.packages.blueprint.free === true &&
-        !(e.packages.blueprint.price ?? 0),
+      isShown(e) &&
+        e &&
+        packageOptions(
+          { bundleApp: e.bundleApp, packages: e.packages },
+          { name: e.name, chapterCount: e.chapterCount ?? 0, docCount: 0 },
+        ).some((o) => o.offered && o.free),
     );
+  /* Akses gratis terwakili di dashboard: blueprint materi
+     gratis yang belum dibeli punya kartu sendiri di tab
+     Blueprint Saya (selain label di favorit/rekomendasi).
+     Kartu rekomendasi tidak diduplikasi di daftar ini. */
+  const freeEntries = catalogEntries.filter(
+    (e, i, arr) =>
+      entryFree(e) &&
+      !owned.has(e.websiteSlug) &&
+      e.websiteSlug !== recEntry?.websiteSlug &&
+      arr.findIndex((x) => x.websiteSlug === e.websiteSlug) === i,
+  );
   const recCard = rec ? (
     <article className="dash-card dash-rec">
       <div className="dash-head">
         <img className="thumb" src={rec.img} alt={rec.imgAlt} loading="lazy" draggable={false} />
         <h4>{rec.title}</h4>
-        <span className="dash-chip wait">Ide pendamping</span>
-        {entryFree(recEntry) && <span className="dash-chip free">Gratis</span>}
+        {/* Satu chip saja: judul seksi sudah "Ide pendamping",
+            chip Gratis yang lebih penting bila materinya gratis
+            (dua chip tumpang tindih di kartu sempit). */}
+        {entryFree(recEntry) ? (
+          <span className="dash-chip free">Gratis</span>
+        ) : (
+          <span className="dash-chip wait">Ide pendamping</span>
+        )}
         <DashIconActions
           slug={rec.slug}
           title={rec.title}
@@ -697,7 +704,7 @@ export function Mine({
       </div>
       <p className="dash-tagline">
         {rec.tagline ||
-          `Pelanggan yang sama, modal tambahan kecil.${
+          `Blueprint lain yang sedang tampil di katalog.${
             recEntry?.modalLabel
               ? ` Estimasi modal ${recEntry.modalLabel}.`
               : ""
@@ -751,23 +758,25 @@ export function Mine({
   const referralLink = referralCode
     ? `https://idebisnis.kasirsolo.com/?ref=${encodeURIComponent(referralCode)}`
     : "";
-  const copyText = async (kind: "code" | "link", value: string) => {
+  /* Salin dan Bagikan beda sungguhan (keluhan pemilik
+     2026-12-17: keduanya terasa sama karena bagikan di
+     desktop/Ruang jatuh ke salin diam-diam). Salin =
+     tautan ke clipboard. Bagikan = lembar bagikan
+     perangkat, atau menu pilihan WhatsApp/Telegram/X
+     bila tidak didukung — tidak pernah menyalin. */
+  const copyReferralLink = async () => {
+    if (!referralLink) return;
     try {
-      await navigator.clipboard.writeText(value);
-      setCopied(kind);
-      setShareNote(
-        kind === "code" ? "Kode referral tersalin." : "Link referral tersalin.",
-      );
+      await navigator.clipboard.writeText(referralLink);
+      setCopied("link");
+      setShareNote("Tautan referral tersalin.");
       window.setTimeout(() => setCopied(null), 2500);
     } catch {
-      setShareNote(value);
+      setShareNote(referralLink);
     }
   };
   const shareReferral = async () => {
     if (!referralLink) return;
-    /* Tercatat sesudah bagikan/salin benar-benar berhasil
-       (audit 2026-12-16); batal di lembar bagikan perangkat
-       tidak tercatat dan tidak jatuh ke salin diam-diam. */
     if (navigator.share) {
       try {
         await navigator.share({
@@ -783,23 +792,29 @@ export function Mine({
         return;
       } catch (err) {
         if (err instanceof Error && err.name === "AbortError") return;
-        /* tidak didukung / aktivasi hilang: jatuh ke salin */
+        /* ditolak iframe/tidak didukung: menu pilihan di bawah */
       }
     }
-    try {
-      await navigator.clipboard.writeText(referralLink);
-      void api.recordShare({
-        slug: "ide-bisnis",
-        name: "Ide Bisnis by KasirSolo",
-        channel: "salin",
-      });
-      setCopied("link");
-      setShareNote("Link referral tersalin.");
-      window.setTimeout(() => setCopied(null), 2500);
-    } catch {
-      setShareNote(referralLink);
-    }
+    setShareMenuOpen((open) => !open);
   };
+  const shareText = "Blueprint bisnis siap jalan dari KasirSolo.";
+  const shareTargets = [
+    {
+      key: "whatsapp",
+      label: "WhatsApp",
+      href: `https://wa.me/?text=${encodeURIComponent(`${shareText} ${referralLink}`)}`,
+    },
+    {
+      key: "telegram",
+      label: "Telegram",
+      href: `https://t.me/share/url?url=${encodeURIComponent(referralLink)}&text=${encodeURIComponent(shareText)}`,
+    },
+    {
+      key: "x",
+      label: "X",
+      href: `https://x.com/intent/post?text=${encodeURIComponent(shareText)}&url=${encodeURIComponent(referralLink)}`,
+    },
+  ];
 
   const monthItems = referral?.monthItems ?? null;
   const tier = referral?.tier ?? null;
@@ -828,9 +843,12 @@ export function Mine({
   );
   const hasTxFee = verifiedTx.some((t) => t.fee !== null);
 
-  const favEntries = favorites
-    .map((slug) => ({ slug, entry: entryBySlug.get(slug), b: bySlug(slug) }))
-    .filter((f) => f.b && f.b.slug === f.slug);
+  /* Favorit blueprint dimatikan/tak dikenal tidak ditampilkan. */
+  const favEntries = favorites.flatMap((slug) => {
+    const entry = entryBySlug.get(slug);
+    const b = bySlug(slug);
+    return b && isShown(entry) ? [{ slug, entry, b }] : [];
+  });
 
   return (
     <div className="section mine-dash">
@@ -887,9 +905,9 @@ export function Mine({
                 <button
                   type="button"
                   className="dash-refcode-btn is-copy tooltip-below"
-                  aria-label={`Salin kode referral ${referralCode}`}
-                  data-tooltip={copied === "code" ? "Tersalin" : "Salin kode"}
-                  onClick={() => void copyText("code", referralCode)}
+                  aria-label="Salin tautan referral"
+                  data-tooltip={copied === "link" ? "Tersalin" : "Salin tautan"}
+                  onClick={() => void copyReferralLink()}
                 >
                   <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
                     <rect x="9" y="9" width="12" height="12" rx="2" />
@@ -899,8 +917,10 @@ export function Mine({
                 <button
                   type="button"
                   className="dash-refcode-btn is-share tooltip-below"
-                  aria-label="Bagikan link referral"
-                  data-tooltip={copied === "link" ? "Tersalin" : "Bagikan link"}
+                  aria-label="Bagikan tautan referral"
+                  aria-haspopup="menu"
+                  aria-expanded={shareMenuOpen}
+                  data-tooltip="Bagikan tautan"
                   onClick={() => void shareReferral()}
                 >
                   <ShareIcon />
@@ -916,6 +936,30 @@ export function Mine({
                 {logout.isPending ? "Keluar…" : "Keluar"}
               </button>
             </div>
+            {referralCode && shareMenuOpen ? (
+              <div className="dash-share-menu" role="menu" aria-label="Pilih tempat membagikan tautan referral">
+                {shareTargets.map((target) => (
+                  <a
+                    key={target.key}
+                    role="menuitem"
+                    className="dash-share-target"
+                    href={target.href}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    onClick={() => {
+                      void api.recordShare({
+                        slug: "ide-bisnis",
+                        name: "Ide Bisnis by KasirSolo",
+                        channel: target.key,
+                      });
+                      setShareMenuOpen(false);
+                    }}
+                  >
+                    {target.label}
+                  </a>
+                ))}
+              </div>
+            ) : null}
             {referralCode ? (
               <p className="dash-refcode-note">
                 Link referral membawa kodemu otomatis sampai checkout, pembeli tidak
@@ -1091,7 +1135,9 @@ export function Mine({
                   <br />
                   {ordersError
                     ? "Kami belum bisa memastikan blueprint apa saja yang sudah milik akunmu sampai pesananmu terbaca."
-                    : "Jelajahi katalog, baca preview gratis bab 1–2, dan ajukan pembelian blueprint yang cocok dengan modalmu."}
+                    : freeEntries.length > 0
+                      ? "Belum ada pesanan, tapi materi gratis di bawah ini sudah terbuka buatmu — semua babnya bisa langsung dibaca tanpa membeli."
+                      : "Jelajahi katalog, baca preview gratis bab 1–2, dan ajukan pembelian blueprint yang cocok dengan modalmu."}
                   <div style={{ marginTop: 16 }}>
                     <button
                       type="button"
@@ -1106,6 +1152,27 @@ export function Mine({
                 <div className="mine-grid">
                   {orders.map((o) => {
                     const b = bySlug(o.blueprintSlug);
+                    if (!b) {
+                      /* Slug pesanan tak dikenal di katalog live:
+                         kartu jujur, bukan blueprint lain. */
+                      const chip = orderChip(o);
+                      return (
+                        <article key={o.id} className={`dash-card tone-${chip.tone}`}>
+                          <div className="dash-head">
+                            <h4>Blueprint tidak ditemukan</h4>
+                            <span className={`dash-chip ${chip.tone}`}>{chip.label}</span>
+                          </div>
+                          <p className="dash-status">
+                            <span>
+                              {catalog.isPending
+                                ? "Memuat katalog…"
+                                : "Blueprint pesanan ini belum terbaca dari katalog server."}
+                            </span>
+                            <span className="dash-order">{o.orderRef}</span>
+                          </p>
+                        </article>
+                      );
+                    }
                     const pct = progressPct(b, progress, worksheet);
                     /* Jumlah bab satu sumber katalog Supabase yang
                        sama dengan kartu favorit/detail: bab CMS live
@@ -1122,7 +1189,9 @@ export function Mine({
                       chapterRaw > 0 ? chapterRaw : babTotal > 0 ? 1 : 0;
                     const chip = orderChip(o);
                     const smart = proofSmartState(o);
-                    const hasTemplate = o.package === "blueprint_app_template";
+                    const hasTemplate =
+                      o.package === "blueprint_app_template" ||
+                      o.package === "blueprint_template";
                     return (
                       <article key={o.id} className={`dash-card tone-${chip.tone}`}>
                         <div className="dash-head">
@@ -1144,7 +1213,7 @@ export function Mine({
                         </div>
                         <div className="dash-meta">
                           <span className="dash-pkg">
-                            {packageName(o.package)}
+                            {packageName(o.package, entryBySlug.get(o.blueprintSlug))}
                             {o.promoDiscount > 0 && o.amountBeforeDiscount !== null ? (
                               <span className="dash-promo">
                                 Promo{o.promoCode ? ` ${o.promoCode}` : ""}{" "}
@@ -1156,7 +1225,11 @@ export function Mine({
                             ) : null}
                           </span>
                           <b className="dash-price">
-                            {o.amount !== null ? rupiah(o.amount) : "Harga belum terbaca"}
+                            {o.amount === null
+                              ? "Harga belum terbaca"
+                              : o.amount === 0
+                                ? "Gratis"
+                                : rupiah(o.amount)}
                           </b>
                         </div>
                         <div className="dash-progress">
@@ -1228,6 +1301,83 @@ export function Mine({
                   })}
                 </div>
               )}
+              {freeEntries.length > 0 ? (
+                <div data-mine-free-section style={{ marginTop: 18 }}>
+                  <div className="mine-rec-head">
+                    <h4>Materi gratis buatmu</h4>
+                    <p>
+                      Blueprint ini materinya terbuka tanpa membeli —
+                      semua bab bisa langsung dibaca.
+                    </p>
+                  </div>
+                  <div className="mine-grid">
+                    {freeEntries.map((entry) => {
+                      const b = bySlug(entry.websiteSlug);
+                      const bab =
+                        entry.chapterCount ??
+                        (b ? chapterCountFor(b) : null);
+                      return (
+                        <article
+                          key={entry.websiteSlug}
+                          className="dash-card tone-fav"
+                          data-mine-free-card={entry.websiteSlug}
+                        >
+                          <div className="dash-head">
+                            {entry.imageUrl || b ? (
+                              <img
+                                className="thumb"
+                                src={entry.imageUrl ?? b?.img}
+                                alt={b?.imgAlt ?? entry.name}
+                                loading="lazy"
+                                draggable={false}
+                              />
+                            ) : null}
+                            <h4>{entry.name}</h4>
+                            <span className="dash-chip free">Gratis</span>
+                            <DashIconActions
+                              slug={entry.websiteSlug}
+                              title={entry.name}
+                              favorite={favSet.has(entry.websiteSlug)}
+                              favoritePending={toggleFavorite.isPending}
+                              onToggleFavorite={() =>
+                                toggleFavorite.mutate({
+                                  slug: entry.websiteSlug,
+                                  favorite: !favSet.has(entry.websiteSlug),
+                                })
+                              }
+                            />
+                          </div>
+                          <p className="dash-tagline">
+                            Materi gratis — semua bab terbuka
+                            {bab ? ` (${bab} bab)` : ""}
+                            {entry.category ? ` · ${entry.category}` : ""}.
+                          </p>
+                          <div className="dash-actions">
+                            <button
+                              type="button"
+                              className="btn btn-lime dash-primary"
+                              onClick={() =>
+                                go({ name: "learn", slug: entry.websiteSlug })
+                              }
+                            >
+                              Buka Materi Gratis →
+                            </button>
+                            <button
+                              type="button"
+                              className="btn btn-deep"
+                              onClick={() =>
+                                go({ name: "detail", slug: entry.websiteSlug })
+                              }
+                            >
+                              Lihat Detail
+                            </button>
+                          </div>
+                        </article>
+                      );
+                    })}
+                  </div>
+                </div>
+              ) : null}
             </div>
           ) : null}
 

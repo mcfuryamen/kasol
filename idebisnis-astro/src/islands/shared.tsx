@@ -5,29 +5,31 @@
    URL bersih lewat go() di shared.tsx. */
 import {
   useEffect,
-  useMemo,
   useRef,
   useState,
   type DragEvent as ReactDragEvent,
-  type FormEvent,
   type InputHTMLAttributes,
-  type KeyboardEvent as ReactKeyboardEvent,
-  type PointerEvent as ReactPointerEvent,
-  type ReactNode,
 } from "react";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  useQuery,
+} from "@tanstack/react-query";
 import {
   api,
-  BLUEPRINTS,
   PACKAGES,
   worksheetFor,
   templateCountFor,
   rupiah,
   chapterCountFor,
   chaptersFor,
+  isShown,
+  recommendCatalogEntry,
+  resolvePackage,
+  packageOptionLabels,
   type ApiResponse,
   type Blueprint,
 } from "./deps";
+
+export { isShown, recommendCatalogEntry };
 
 /* Batas kolom form, sama persis dengan skema server website
    (nama 2–80, WA maks 20, PIN daftar 6 / masuk 6–12 digit, kode
@@ -78,62 +80,67 @@ export type View =
   | { name: "mine" }
   | { name: "legal"; page: LegalPageId };
 
-/* Blueprint di luar 6 bawaan (katalog live 37 tampil) didaftarkan
-   dari entri Katalog Control saat island memuat katalog, supaya
-   checkout/Blueprint Saya memakai judul/foto/aplikasi yang benar —
-   bukan jatuh ke blueprint pertama. Isi bab/template blueprint baru
-   tidak dibundel (gerbang server), jadi objek ini hanya identitas. */
-const dynamicBlueprints = new Map<string, Blueprint>();
+/* Identitas blueprint HANYA dari entri katalog live yang
+   didaftarkan saat island memuat katalog (PrivateApp), ditambah
+   identitas judul halaman belajar/template itu sendiri supaya
+   mode belajar benar seketika. Tidak ada salinan bundel dan
+   tidak ada jatuh ke blueprint pertama: slug tak dikenal =
+   null, pemanggil menampilkan "tidak ditemukan/belum terbaca"
+   jujur (checkout/dashboard/belajar/template). */
+const catalogBlueprints = new Map<string, Blueprint>();
+export interface CatalogBlueprintEntry {
+  websiteSlug: string;
+  name: string;
+  category: string;
+  imageUrl: string | null;
+  bundleApp: string;
+  featured: boolean;
+  status?: string;
+  visible?: boolean;
+  active?: boolean;
+  tagline?: string;
+  margin?: string;
+}
 export function registerCatalogBlueprints(
-  entries: {
-    websiteSlug: string;
-    name: string;
-    category: string;
-    imageUrl: string | null;
-    bundleApp: string;
-    featured: boolean;
-  }[],
+  entries: CatalogBlueprintEntry[],
 ): void {
   for (const e of entries) {
-    if (BLUEPRINTS.some((b) => b.slug === e.websiteSlug)) continue;
-    dynamicBlueprints.set(e.websiteSlug, {
-      slug: e.websiteSlug as Blueprint["slug"],
+    if (!e.websiteSlug || !e.name) continue;
+    const prev = catalogBlueprints.get(e.websiteSlug);
+    catalogBlueprints.set(e.websiteSlug, {
+      slug: e.websiteSlug,
       title: e.name,
-      category: e.category,
-      tagline: "",
-      desc: "",
-      img: e.imageUrl ?? "",
+      category: e.category || prev?.category || "",
+      tagline: e.tagline ?? prev?.tagline ?? "",
+      img: e.imageUrl ?? prev?.img ?? "",
       imgAlt: e.name,
-      modalMin: 0,
-      modalMax: 0,
-      margin: "-",
-      bep: "-",
-      balikModal: "-",
-      tempat: "Dari rumah",
-      waktuMulai: "-",
-      appName: e.bundleApp,
-      appDesc: "",
+      margin: e.margin ?? prev?.margin ?? "",
+      /* bundleApp string bebas katalog; kosong = tanpa aplikasi. */
+      appName: e.bundleApp?.trim() ?? prev?.appName ?? "",
       featured: e.featured,
-      mono: e.name.slice(0, 2).toUpperCase(),
-      tile: "t1",
-      pelanggan: "",
-      produkInti: "",
-      kanal: "",
-      risiko: "",
-      alat: [],
-      bahan: [],
-      calc: { bahan: 0, kemasan: 0, lain: 0, harga: 0, targetHari: 0, tetapBulan: 0, modal: 0, satuan: "pcs" },
     });
   }
 }
-export const isBundledBlueprint = (slug: string): boolean =>
-  BLUEPRINTS.some((b) => b.slug === slug);
-export const bySlug = (slug: string): Blueprint =>
-  BLUEPRINTS.find((b) => b.slug === slug) ??
-  dynamicBlueprints.get(slug) ??
-  (BLUEPRINTS[0] as Blueprint);
+export const bySlug = (slug: string): Blueprint | null =>
+  catalogBlueprints.get(slug) ?? null;
 
-export function packageName(id: PackageId): string {
+/* Label paket dari data katalog packages.<id>.label bila ada;
+   label generik PACKAGES hanya cadangan aturan tampilan. */
+export function packageName(
+  id: PackageId,
+  entry?: CatalogEntry | null | undefined,
+): string {
+  /* Label slot sumber resolusi (mis. blueprint_template yang
+     labelnya ada di slot app_template berlabel template). */
+  const resolved = entry ? resolvePackage(entry, id) : null;
+  /* Label taksonomi seragam dari kunci (checkout/dashboard
+     tidak ambigu, label bebas data tidak dipakai). Paket
+     pesanan lama yang kini teresolusi menyatu tetap label
+     taksonomi kuncinya sendiri. */
+  if (entry && resolved?.available && resolved.key === id) {
+    const taksonomi = packageOptionLabels(entry).get(id);
+    if (taksonomi) return taksonomi;
+  }
   return PACKAGES.find((p) => p.id === id)?.name ?? id;
 }
 
@@ -145,11 +152,11 @@ export function statusLabel(s: Order["status"]): string {
   return "Menunggu verifikasi";
 }
 
-/* Kunci progress outline bab khusus per blueprint memakai awalan v2-
-   supaya tanda selesai dari template generik 10 bab lama tidak ikut
-   menandai checklist baru yang isinya berbeda. Snack Box tidak
-   berubah strukturnya, kuncinya tetap bab<n>-<m>. Harus sama dengan
-   progressItemKey di server/src/actions.ts. */
+/* Kunci progress kompatibilitas data lama: blueprint pertama
+   memakai kunci bab<n>-<m> tanpa awalan, blueprint lain awalan
+   v2- supaya tanda selesai template generik lama tidak ikut
+   menandai checklist baru. Harus sama dengan progressItemKey
+   server; mengubahnya membatalkan progress tersimpan. */
 export function progressItemKey(
   b: Blueprint,
   chapterIdx: number,
@@ -246,17 +253,34 @@ export function useCatalogEntry(websiteSlug: string) {
   });
   const entry: CatalogEntry | null =
     catalog.data?.entries.find((e) => e.websiteSlug === websiteSlug) ?? null;
-  const priceFor = (pkg: PackageId): number | null =>
-    entry && entry.status === "tampil" ? entry.packages[pkg].price : null;
+  /* Resolusi paket yang boleh ditawarkan/dikirim: blueprint
+     dimatikan (isShown) dan paket +Aplikasi bundleApp kosong
+     tidak tersedia; paket template sebenarnya teresolusi ke
+     blueprint_template (lib/package.ts). */
+  const resolvedFor = (pkg: PackageId) =>
+    isShown(entry) && entry
+      ? resolvePackage(entry, pkg)
+      : {
+          requested: pkg,
+          key: null,
+          sourceKey: null,
+          available: false,
+          reason: "not_offered" as const,
+        };
+  const priceFor = (pkg: PackageId): number | null => {
+    const resolved = resolvedFor(pkg);
+    return resolved.available && resolved.sourceKey && entry
+      ? entry.packages[resolved.sourceKey].price
+      : null;
+  };
   /* Saklar Gratis per paket: free=true + harga kosong. */
-  const freeFor = (pkg: PackageId): boolean =>
-    Boolean(
-      entry &&
-        entry.status === "tampil" &&
-        entry.packages[pkg].free === true &&
-        !(entry.packages[pkg].price ?? 0),
-    );
-  return { catalog, entry, priceFor, freeFor };
+  const freeFor = (pkg: PackageId): boolean => {
+    const resolved = resolvedFor(pkg);
+    if (!resolved.available || !resolved.sourceKey || !entry) return false;
+    const slot = entry.packages[resolved.sourceKey];
+    return slot.free === true && !(slot.price ?? 0);
+  };
+  return { catalog, entry, priceFor, freeFor, resolvedFor };
 }
 
 export function catalogPriceLabel(
@@ -267,49 +291,38 @@ export function catalogPriceLabel(
 ): string {
   if (catalog.isPending) return "Memuat harga…";
   if (!catalog.data?.reachable) return "Harga belum terbaca";
-  if (!entry || entry.status !== "tampil") return "Belum ditampilkan untuk dijual";
-  if (
-    pkg &&
-    entry.packages[pkg].free === true &&
-    !(entry.packages[pkg].price ?? 0)
-  )
-    return "Gratis";
+  if (!isShown(entry) || !entry) return "Belum ditampilkan untuk dijual";
+  if (pkg) {
+    const resolved = resolvePackage(entry, pkg);
+    if (!resolved.available) {
+      return resolved.reason === "bundle_app_empty"
+        ? "Paket aplikasi tidak tersedia"
+        : "Harga belum diisi admin";
+    }
+    const slot = resolved.sourceKey
+      ? entry.packages[resolved.sourceKey]
+      : undefined;
+    if (slot?.free === true && !(slot.price ?? 0)) return "Gratis";
+  }
   if (price === null) return "Harga belum diisi admin";
   return rupiah(price);
-}
-
-/* Tray perbandingan melayang di bawah (keputusan pemilik
-   2026-12-11): muncul saat ada blueprint dipilih dari kartu, chip
-   nama bisa dihapus satu-satu, Hapus semua mengosongkan pilihan,
-   tombol Bandingkan (n) hanya aktif bila n>=2 — bila baru satu,
-   petunjuknya tampil di tray yang sama. Di HP tray duduk di atas
-   bottom nav; ruang scroll aman ditambah lewat .has-compare-tray
-   supaya konten bawah tidak tertutup permanen. */
-
-function packageDesc(id: PackageId, b: Blueprint): string {
-  if (id === "blueprint")
-    return b.slug === "snack-box-rumahan"
-      ? `${chapterCountFor(b)} bab lengkap + checklist di web.`
-      : `${chapterCountFor(b)} bab + checklist di web.`;
-  if (id === "blueprint_app")
-    /* Narasi kartu paket sengaja ringkas (keputusan pemilik
-       2026-12-11): ketentuan lisensi aplikasi bundle tidak
-       dijelaskan di kartu ini. */
-    return `Semua isi Blueprint Saja, ditambah aplikasi ${b.appName} untuk operasional usaha ini.`;
-  /* Konsep template yang disetujui pemilik 2026-12-11: template SOP
-     & dokumen operasional khusus konteks blueprint ini, dibuka di
-     web — bukan template umum dan bukan data produk/menu yang
-     terisi otomatis di aplikasi bundle. Fitur edit/sesuaikan isi
-     dokumen termasuk paket ini (keputusan pemilik 2026-12-11,
-     harga paket naik di Katalog Control), bukan add-on terpisah. */
-  return `Isi Blueprint + Aplikasi + ${templateCountFor(b.slug)} template SOP khas ${b.title}, bisa disesuaikan & diunduh PDF.`;
 }
 
 /* Label paket terpilih yang sama dipakai kartu kiri detail, panel
    Pilih Paket, kartu kiri checkout, dan ringkasan pesanan — semuanya
    membaca state pkg yang sama, jadi tidak ada yang tertinggal statis. */
-export function selectedPackageLabel(id: PackageId, b: Blueprint): string {
-  return packageName(id).replace("Aplikasi", `Aplikasi ${b.appName}`);
+export function selectedPackageLabel(
+  id: PackageId,
+  b: Blueprint,
+  entry?: CatalogEntry | null | undefined,
+): string {
+  const base = packageName(id, entry);
+  const app = b.appName?.trim();
+  /* Nama aplikasi kosong tidak bocor jadi "Aplikasi null";
+     label data yang sudah menyebut aplikasi itu tidak digandakan. */
+  return app && base.includes("Aplikasi") && !base.includes(app)
+    ? base.replace("Aplikasi", `Aplikasi ${app}`)
+    : base;
 }
 
 /* Status kartu bab tab Materi tampil IKON SAJA agak besar (keputusan
@@ -621,8 +634,8 @@ export async function proofPayload(file: File) {
 
 /* Perpustakaan Template SOP per blueprint (konsep disetujui pemilik
    2026-12-11): dokumen SOP & operasional di luar aplikasi bundle,
-   set-nya berbeda mengikuti konteks tiap usaha
-   (client/src/blueprint-templates.ts). Set lengkap terbuka sesudah
+   set-nya berbeda mengikuti konteks tiap usaha dan datang dari
+   CMS blueprint itu. Set lengkap terbuka sesudah
    pesanan paket blueprint_app_template terverifikasi di Control;
    dokumen pertama selalu terbuka sebagai contoh. Personalisasi nama
    usaha/WA/alamat/jam menggantikan placeholder di dokumen dan

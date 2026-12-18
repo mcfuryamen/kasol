@@ -4,7 +4,12 @@
    Data dari katalog live snapshot. Modal TANPA foto (audit
    2026-12-16): kepala kolom cukup judul + kategori, baris
    harga paling atas dan terbaca jelas. */
-import { LIVE_ENTRIES, type LiveEntry } from "../../data/catalog-live";
+import {
+  LIVE_ENTRIES,
+  isMateriFreeEntry,
+  isShown,
+  type LiveEntry,
+} from "../../data/catalog-live";
 /* Halaman dinamis (ISR) meneruskan entri segar Supabase supaya
    blueprint baru bisa dibandingkan tanpa deploy; halaman
    statis memakai snapshot build. */
@@ -20,18 +25,22 @@ const entries = Astro.props.entries ?? LIVE_ENTRIES;
 const supabaseUrl = (import.meta.env.PUBLIC_SUPABASE_URL ?? "").replace(/\/+$/, "");
 const supabaseAnon = import.meta.env.PUBLIC_SUPABASE_ANON_KEY ?? "";
 
-const items = entries.map((e) => ({
+/* Hanya entri tampil+visible+active yang bisa dibandingkan;
+   flag free = definisi bersama materi gratis (paket mana
+   pun yang membuka materi gratis, termasuk +SOP/paket 3). */
+const items = entries.filter(isShown).map((e) => ({
   slug: e.slug,
   title: e.name,
   category: e.category,
+  free: isMateriFreeEntry(e),
   tempat: e.place ?? "-",
   waktuMulai: e.waktuMulai ?? "-",
   modal: e.modalLabel ?? "-",
   margin: e.margin ?? "-",
   bep: (e.bep ?? "-").replace("±", ""),
   balikModal: e.balikModal ?? "-",
-  bab: `${e.chapterCount ?? e.chapters.length} bab`,
-  dokumen: `${e.documentCount ?? e.templates.length} dokumen`,
+  bab: e.chapters.length || e.chapterCount ? `${e.chapters.length || e.chapterCount} bab` : "-",
+  dokumen: e.templates.length || e.documentCount ? `${e.templates.length || e.documentCount} dokumen` : "-",
   appName: e.bundleApp || "-",
 }));
 ---

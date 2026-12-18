@@ -2,13 +2,14 @@
 /* Kartu blueprint ringkas sama React sekarang (2026-12-14):
    foto bersih + badge kategori/gratis + ikon bandingkan/favorit/
    bagikan overlay, judul maks 2 baris, tabel Materi/Aplikasi/
-   Template/Estimasi modal paling bawah. Tanpa deskripsi/meta. */
+   Template paling bawah (estimasi modal dihapus pemilik 2026-12-18). Tanpa deskripsi/meta. */
 import CardIconActions from "./CardIconActions.astro";
 import {
-  isFreeEntry,
-  templateOffered,
+  isMateriFreeEntry,
+  sortPrice,
   type LiveEntry,
 } from "../../data/catalog-live";
+import { resolvePackage } from "../../lib/package";
 import { cloudinaryImage, cloudinarySrcset } from "../../lib/seo";
 
 interface Props {
@@ -19,7 +20,18 @@ interface Props {
   hidden?: boolean;
 }
 const { e, hidden = false } = Astro.props;
-const free = isFreeEntry(e);
+/* Badge/filter/pencarian kartu membaca definisi bersama
+   "materi gratis" (catalog-live.ts): paket mana pun yang
+   membuka materi gratis — termasuk hanya +SOP/paket 3 —
+   badge-nya tetap Gratis karena materinya memang gratis. */
+const free = isMateriFreeEntry(e);
+const urutanHarga = sortPrice(e);
+/* Template hanya diklaim bila paket template efektif
+   tersedia (lib/package): app_template berlabel Aplikasi
+   dengan bundleApp kosong tidak tersedia. */
+const templateTersedia =
+  resolvePackage(e, "blueprint_template").available ||
+  resolvePackage(e, "blueprint_app_template").available;
 const href = `/blueprint/${e.slug}/`;
 ---
 
@@ -33,6 +45,7 @@ const href = `/blueprint/${e.slug}/`;
   data-category={e.category}
   data-tempat={e.place ?? ""}
   data-free={free ? "1" : ""}
+  data-sort-price={Number.isFinite(urutanHarga) ? urutanHarga : ""}
 >
   <div class="card-media">
     {
@@ -80,7 +93,7 @@ const href = `/blueprint/${e.slug}/`;
     <ul class="card-contents">
       <li>
         <span>Materi</span>
-        <small>{e.chapterCount ?? e.chapters.length} bab</small>
+        <small>{e.chapters.length || e.chapterCount ? `${e.chapters.length || e.chapterCount} bab` : "-"}</small>
       </li>
       <li>
         <span>Aplikasi</span>
@@ -89,14 +102,10 @@ const href = `/blueprint/${e.slug}/`;
       <li>
         <span>Template</span>
         <small>
-          {templateOffered(e) && (e.documentCount ?? 0) > 0
-            ? `${e.documentCount} dokumen`
+          {templateTersedia && (e.templates.length || e.documentCount)
+            ? `${e.templates.length || e.documentCount} dokumen`
             : "-"}
         </small>
-      </li>
-      <li>
-        <span><span class="label-full">Estimasi modal</span><span class="label-short">Est. modal</span></span>
-        <small>{e.modalLabel ?? "-"}</small>
       </li>
     </ul>
   </div>
