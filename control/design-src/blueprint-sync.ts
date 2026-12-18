@@ -193,6 +193,149 @@ export function blueprintPackageIsFree(pkg: unknown): boolean {
      Harga kosong tanpa free = belum diatur, bukan gratis. */
   return row(pkg).free === true && blueprintPackagePrice(pkg) === null;
 }
+/** Tiga kunci paket kanonis Ide Bisnis (koreksi pemilik
+    18 Des 2026): Blueprint Saja / Blueprint + SOP /
+    Blueprint + Aplikasi + SOP. Tidak ada Blueprint + Aplikasi
+    berdiri sendiri. Kunci menentukan isi paket, jadi labelnya
+    tidak boleh tertukar atau dobel; editor menampilkan dan
+    menyimpan label kanonis per kunci. Harga/free tidak diubah
+    oleh pelabelan ulang ini. */
+/** SATU definisi taksonomi paket (aturan pemilik: kode berupa
+    template, bukan berdiri sendiri-sendiri): kunci + label +
+    urutan tiga opsi dalam satu daftar. Urutan dan peta label
+    di bawah DITURUNKAN dari daftar ini — jangan tulis ulang
+    kunci/label di tempat lain. */
+export const BLUEPRINT_PACKAGE_TAXONOMY = [
+  { key: "blueprint", label: "Blueprint Saja" },
+  { key: "blueprint_template", label: "Blueprint + SOP" },
+  { key: "blueprint_app_template", label: "Blueprint + Aplikasi + SOP" },
+] as const;
+export const BLUEPRINT_PACKAGE_ORDER = BLUEPRINT_PACKAGE_TAXONOMY.map((o) => o.key);
+export const BLUEPRINT_PACKAGE_LABELS: Record<string, string> =
+  Object.fromEntries(BLUEPRINT_PACKAGE_TAXONOMY.map((o) => [o.key, o.label]));
+/** Kunci paket lama di luar taksonomi tiga paket. Datanya masih
+    ada di katalog; editor menampilkannya jujur sebagai baris
+    lama yang perlu keputusan pemilik (pindah ke Blueprint +
+    Aplikasi + SOP atau hapus) dan simpan tidak boleh
+    menghilangkan kunci ini diam-diam — normalize di bawah
+    mempertahankannya apa adanya sampai pemilik memutuskan. */
+export const BLUEPRINT_LEGACY_PACKAGE_KEY = "blueprint_app";
+export const BLUEPRINT_LEGACY_PACKAGE_LABEL = "Blueprint + Aplikasi";
+/** Label tampil/simpan satu paket: kunci kanonis selalu label
+    bakunya (mengabaikan label lama yang dobel/salah kunci),
+    kunci asing mempertahankan label tersimpannya. */
+export function blueprintPackageLabel(key: string, storedLabel?: unknown): string {
+  if (key === BLUEPRINT_LEGACY_PACKAGE_KEY) return BLUEPRINT_LEGACY_PACKAGE_LABEL;
+  return BLUEPRINT_PACKAGE_LABELS[key] ?? (text(storedLabel) || key);
+}
+/** Slot blueprint_app_template lama yang sebenarnya paket template
+    SOP: labelnya template tanpa "Aplikasi", bundleApp kosong, dan
+    tidak ada slot blueprint_template yang ditawarkan. Web memang
+    sudah mengirim slot seperti ini sebagai blueprint_template.
+    Melabelinya ulang jadi paket aplikasi akan membuatnya tidak
+    ditawarkan (bundleApp kosong) — jadi slot ini dipindah ke kunci
+    blueprint_template saat simpan harga, atau labelnya dipertahankan
+    apa adanya pada simpan konten, sampai datanya dibersihkan. */
+export function isMisplacedTemplatePackage(
+  key: string,
+  pkg: unknown,
+  packages: Record<string, unknown>,
+  bundleApp?: unknown,
+): boolean {
+  if (key !== "blueprint_app_template" || text(bundleApp)) return false;
+  const label = text(row(pkg).label);
+  if (!/template/i.test(label) || /aplikasi/i.test(label)) return false;
+  const template = row(packages.blueprint_template);
+  const templateOffered = blueprintPackagePrice(template) !== null
+    || blueprintPackageIsFree(template);
+  return !templateOffered;
+}
+/** Salinan daftar paket dengan label kanonis per kunci; field lain
+    (harga, harga coret, free, field asing) dipertahankan apa adanya.
+    Slot template salah kunci (lihat di atas) labelnya tidak diubah
+    supaya paketnya tetap ditawarkan web. */
+export function withCanonicalBlueprintPackageLabels<T extends BlueprintRow>(
+  packages: Record<string, T>,
+  bundleApp?: unknown,
+): Record<string, T> {
+  return Object.fromEntries(
+    Object.entries(packages).map(([key, pkg]) => [
+      key,
+      {
+        ...row(pkg),
+        label: isMisplacedTemplatePackage(key, pkg, packages, bundleApp)
+          ? text(row(pkg).label)
+          : blueprintPackageLabel(key, row(pkg).label),
+      },
+    ]),
+  ) as Record<string, T>;
+}
+export type NormalizedBlueprintPackage = {
+  label: string;
+  price: number | null;
+  priceBefore: number | null;
+  free: boolean;
+};
+const packagePriceValue = (v: unknown): number | null => {
+  if (v === null || v === undefined || text(v) === "") return null;
+  const value = typeof v === "number"
+    ? v
+    : Number(text(v).replace(/^rp\s*/i, "").replace(/\./g, "").replace(/\s+/g, ""));
+  return Number.isFinite(value) && value >= 0 ? value : null;
+};
+/** Daftar paket akhir siap simpan dari editor: kunci dobel dan
+    label dobel ditolak (bukan ditimpa diam-diam), label kunci
+    kanonis dibakukan, dan saklar free dipertahankan eksplisit
+    untuk SEMUA kunci (free:true mengosongkan harga paket itu
+    saja; kunci lain tidak ikut berubah). */
+export function normalizeBlueprintPackagesForSave(
+  entries: Iterable<readonly [string, unknown]>,
+  bundleApp?: unknown,
+): Record<string, NormalizedBlueprintPackage> {
+  const list = [...entries];
+  const byKey = Object.fromEntries(list.map(([k, v]) => [text(k), v]));
+  const out: Record<string, NormalizedBlueprintPackage> = {};
+  const seenLabels = new Map<string, string>();
+  for (const [rawKey, rawPkg] of list) {
+    const key = text(rawKey);
+    if (!key) throw new Error("Ada paket tanpa kunci. Muat ulang data lalu coba lagi.");
+    if (key === "blueprint_template"
+      && isMisplacedTemplatePackage(
+        "blueprint_app_template", byKey.blueprint_app_template, byKey, bundleApp,
+      )) {
+      continue; /* slot kosong, digantikan slot template salah kunci */
+    }
+    if (Object.prototype.hasOwnProperty.call(out, key)) {
+      throw new Error(
+        `Paket ${blueprintPackageLabel(key)} dobel. Hapus salah satunya dulu, baru simpan.`,
+      );
+    }
+    const pkg = row(rawPkg);
+    /* Slot template salah kunci dipindah ke blueprint_template
+       (harga/free/harga coret persis sama); slot blueprint_template
+       kosong yang tertimpa memang belum ditawarkan. */
+    const effectiveKey = isMisplacedTemplatePackage(key, pkg, byKey, bundleApp)
+      ? "blueprint_template"
+      : key;
+    const label = blueprintPackageLabel(effectiveKey, pkg.label);
+    const labelKey = label.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+    const clash = seenLabels.get(labelKey);
+    if (clash && clash !== effectiveKey) {
+      throw new Error(
+        `Label paket "${label}" dipakai dua paket. Hapus atau ganti salah satunya dulu, baru simpan.`,
+      );
+    }
+    seenLabels.set(labelKey, effectiveKey);
+    const free = pkg.free === true;
+    out[effectiveKey] = {
+      label,
+      price: free ? null : packagePriceValue(pkg.price),
+      priceBefore: packagePriceValue(pkg.priceBefore),
+      free,
+    };
+  }
+  return out;
+}
 export type BlueprintMaterialAccess = "gratis" | "berbayar";
 export function blueprintMaterialAccess(packages: unknown): BlueprintMaterialAccess {
   const pkgs = row(packages);
@@ -200,8 +343,15 @@ export function blueprintMaterialAccess(packages: unknown): BlueprintMaterialAcc
      materi hanya gratis bila paket Blueprint Saja memang ada dan
      harganya kosong. Paket aplikasi/template yang tersisa tetap
      berbayar, tidak ikut jadi gratis. */
-  return Object.prototype.hasOwnProperty.call(pkgs, "blueprint")
-    && blueprintPackageIsFree(pkgs.blueprint)
+  /* Sama persis Edge entitlement freePackages + detail web
+     materiFree: saklar Gratis paket kanonis MANA PUN membuka
+     materi (semua paket memuat materi). Sebelumnya hanya
+     paket Blueprint Saja yang dihitung, jadi Control bilang
+     berbayar padahal gembok server sudah terbuka. Kunci lama
+     blueprint_app tidak ikut: di luar taksonomi tiga paket. */
+  return BLUEPRINT_PACKAGE_ORDER.some((key) =>
+    Object.prototype.hasOwnProperty.call(pkgs, key)
+    && blueprintPackageIsFree(pkgs[key]))
     ? "gratis"
     : "berbayar";
 }
