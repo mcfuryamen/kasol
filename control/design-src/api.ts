@@ -363,7 +363,8 @@ function normalize(table: string, rowsIn: Row[]): Row[] {
     return rowsIn.map((r) => ({
       ...r,
       judul: r.title, lokasi: r.location, tipe: r.employment_type,
-      deskripsi: r.description,
+      deskripsi: r.description, syarat: r.requirements,
+      batas_tanggal: typeof r.closes_at === "string" ? r.closes_at.slice(0, 10) : r.closes_at,
       status: r.status === "tayang" ? "dibuka" : r.status,
     }));
   }
@@ -598,7 +599,7 @@ const DROP_KEYS = new Set([
   "current_serial_masked", "license_serial_masked", "code_masked",
   "has_proof", "proof_path", "bukti_url",
   "nama", "jabatan", "peran", "no_whatsapp", "tanggal_mulai", "catatan",
-  "judul", "lokasi", "tipe", "deskripsi", "subjek", "pesan", "sumber",
+  "judul", "lokasi", "tipe", "deskripsi", "syarat", "batas_tanggal", "subjek", "pesan", "sumber",
   "name_status",
 ]);
 
@@ -624,6 +625,12 @@ function cleanData(entity: string, input: Row): Row {
     out.location = input.lokasi ?? input.location ?? "";
     out.employment_type = input.tipe ?? input.employment_type ?? "penuh_waktu";
     out.description = input.deskripsi ?? input.description ?? "";
+    out.requirements = input.syarat ?? input.requirements ?? "";
+    out.posisi = input.posisi ?? "";
+    out.departemen = input.departemen ?? "";
+    out.gaji_label = input.gaji_label ?? "";
+    out.closes_at = input.batas_tanggal
+      ? `${String(input.batas_tanggal).slice(0, 10)}T23:59:59+07:00` : null;
     out.role = input.role ?? "operator";
     if (out.status === "dibuka") out.status = "tayang";
   }
@@ -2847,6 +2854,24 @@ async function mesinArtikelCall(path: string, body: Row): Promise<Row> {
   return data;
 }
 
+
+/* Saklar buka/tutup lowongan: tulis status job_openings langsung
+   (tayang/ditutup) ke Supabase — Company membacanya dinamis,
+   tampilan website berubah tanpa deploy. */
+async function setJobOpeningStatus(args: {
+  id: string; status: "tayang" | "ditutup";
+}): Promise<{ ok: true; status: string }> {
+  const id = String(args.id || "").trim();
+  if (!id) throw new Error("Lowongan ini tidak dikenal. Muat ulang data lalu coba lagi.");
+  const rows = await rest("PATCH",
+    `/rest/v1/job_openings?id=eq.${encodeURIComponent(id)}`,
+    { status: args.status }) as Row[];
+  if (!Array.isArray(rows) || rows.length === 0 || rows[0].status !== args.status) {
+    throw new Error("Status lowongan belum tersimpan. Periksa koneksi lalu coba lagi.");
+  }
+  return { ok: true as const, status: args.status };
+}
+
 export const api = {
   controlBootstrap: (_args: Record<string, never>) => controlBootstrap(),
   testAiProvider,
@@ -2870,6 +2895,7 @@ export const api = {
   saveCrudRecord,
   setProductRequestStatus,
   setGrowUpSeekerStatus,
+  setJobOpeningStatus,
   markAdminNotificationsRead,
   saveSettingValue,
   saveSiteContentValue,
@@ -2899,6 +2925,8 @@ export const api = {
   saveLegalDocuments,
   mesinArtikel: (body: Row) => mesinArtikelCall('/api/ai-artikel', body),
   hardwareOrders: (body: Row) => mesinArtikelCall('/api/hardware-orders', body),
+  jobApplications: (body: Row) => mesinArtikelCall('/api/job-applications', body),
+  employeeModule: (body: Row) => mesinArtikelCall('/api/employee-module', body),
   adminLogout,
 };
 
