@@ -56,7 +56,15 @@ import {
   blueprintMaterialAccess,
   blueprintMaterialAccessLabel,
   blueprintMatchesSearch,
+  BLUEPRINT_PACKAGE_LABELS,
+  BLUEPRINT_PACKAGE_ORDER,
+  BLUEPRINT_PACKAGE_TAXONOMY,
+  BLUEPRINT_LEGACY_PACKAGE_KEY,
+  BLUEPRINT_LEGACY_PACKAGE_LABEL,
   blueprintPackageIsFree,
+  blueprintPackageLabel,
+  isMisplacedTemplatePackage,
+  normalizeBlueprintPackagesForSave,
   blueprintPackagePrice,
   blueprintPublicKey,
   normalizeDeletedBlueprintPackages,
@@ -8038,18 +8046,19 @@ type BlueprintItem = {
   syncIssues: BlueprintSyncIssue[];
 };
 
-const PACKAGE_ORDER = ["blueprint", "blueprint_app", "blueprint_app_template"];
+/* Taksonomi paket tunggal dari blueprint-sync (kunci+label+urutan
+   tiga opsi); editor merender baris dari daftar ini, tidak ada
+   baris paket yang ditulis sendiri-sendiri. */
+const PACKAGE_ORDER: readonly string[] = BLUEPRINT_PACKAGE_ORDER;
 /* Paket baku bila harga blueprint kosong (draft / baru tayang di luar
    katalog): harga kosong = belum diatur, BUKAN gratis. Gratis hanya
    saklar free:true per paket — pemicu tunggal gembok di website. */
-const DEFAULT_BLUEPRINT_PACKAGES: Record<string, Row> = {
-  blueprint: { label: "Blueprint Saja", price: null, priceBefore: null, free: false },
-  blueprint_app: { label: "Blueprint + Aplikasi", price: null, priceBefore: null, free: false },
-  blueprint_app_template: {
-    label: "Blueprint + Aplikasi + Template Siap Pakai",
+const DEFAULT_BLUEPRINT_PACKAGES: Record<string, Row> = Object.fromEntries(
+  PACKAGE_ORDER.map((key) => [key, {
+    label: BLUEPRINT_PACKAGE_LABELS[key],
     price: null, priceBefore: null, free: false,
-  },
-};
+  }]),
+);
 const packageEntries = (packages: Record<string, Row>): [string, Row][] => {
   const keys = [
     ...PACKAGE_ORDER.filter((k) => packages[k]),
@@ -8506,12 +8515,9 @@ async function persistBlueprintPackages(
     chapterCount: item.chapterCount,
     bundleApp: item.bundleApp,
     tayang: item.status === "tayang",
-    packages: Object.fromEntries(entries.map(([key, entry]) => [key, {
-      label: s(entry.label) || key,
-      price: entry.free === true ? null : storedBlueprintPrice(entry.price),
-      priceBefore: storedBlueprintPrice(entry.priceBefore),
-      free: entry.free === true,
-    }])),
+    /* Kunci/label dobel ditolak di sini, label kanonis per kunci,
+       free dipertahankan eksplisit semua kunci. */
+    packages: normalizeBlueprintPackagesForSave(entries, item.bundleApp),
     deletedPackages,
   });
   await queryClient.invalidateQueries({ queryKey: ["control-bootstrap"] })
@@ -8535,7 +8541,9 @@ function BlueprintPackagePriceInline({
 }) {
   const queryClient = useQueryClient();
   const [confirmingDelete, setConfirmingDelete] = useState(false);
-  const label = s(pkg.label) || titleCase(packageKey);
+  const label = isMisplacedTemplatePackage(
+    packageKey, pkg, Object.fromEntries(entries), item.bundleApp,
+  ) ? s(pkg.label) : blueprintPackageLabel(packageKey, pkg.label);
   const saveField = async (field: "price" | "priceBefore", raw: string) => {
     const nextValue = parseBlueprintPrice(raw);
     onSavingFieldChange(`${packageKey}:${field}`);
@@ -8569,11 +8577,11 @@ function BlueprintPackagePriceInline({
         ),
       );
       setConfirmingDelete(false);
-      pushToast("success", `Paket ${label} ${item.name} dihapus.`);
+      pushToast("success", `Paket ${label} ${item.name} sekarang tidak ditawarkan.`);
     } catch (e) {
       pushToast("error", e instanceof Error
         ? e.message
-        : `Paket ${label} belum bisa dihapus. Coba lagi.`);
+        : `Paket ${label} belum bisa diubah. Coba lagi.`);
     } finally {
       onSavingFieldChange(null);
     }
@@ -8630,15 +8638,15 @@ function BlueprintPackagePriceInline({
       />
       {confirmingDelete ? (
         <span className="blueprint-package-delete-confirm" role="group"
-          aria-label={`Konfirmasi hapus paket ${label} ${item.name}`}>
-          <span>Hapus paket ini?</span>
+          aria-label={`Konfirmasi paket ${label} ${item.name} tidak ditawarkan`}>
+          <span>Jadikan tidak ditawarkan?</span>
           <button
             type="button"
             className="blueprint-package-delete-btn danger"
             disabled={Boolean(savingField)}
             onClick={() => void deletePackage()}
           >
-            {savingField === `${packageKey}:delete` ? "Menghapus…" : "Hapus"}
+            {savingField === `${packageKey}:delete` ? "Menyimpan…" : "Tidak ditawarkan"}
           </button>
           <button
             type="button"
@@ -8653,8 +8661,8 @@ function BlueprintPackagePriceInline({
         <button
           type="button"
           className="blueprint-package-delete"
-          aria-label={`Hapus paket ${label} ${item.name}`}
-          data-tip="Hapus paket harga ini"
+          aria-label={`Jadikan paket ${label} ${item.name} tidak ditawarkan`}
+          data-tip="Jadikan tidak ditawarkan"
           disabled={Boolean(savingField)}
           onClick={() => setConfirmingDelete(true)}
         >
@@ -8665,75 +8673,127 @@ function BlueprintPackagePriceInline({
   );
 }
 
-/** Paket yang belum ditawarkan (terhapus atau memang belum ada)
-    bisa ditambah kembali dari baris senyap di bawah daftar harga;
-    harga awalnya belum diatur (bukan gratis), lalu diedit langsung di barisnya atau nyalakan saklar Gratis. */
-function BlueprintAddPackageInline({
+/** Baris opsi paket yang belum ditawarkan: tetap tampil seragam
+    di daftar tiga opsi, berstatus Tidak ditawarkan, dan bisa
+    ditawarkan dari barisnya (harga awal belum diatur, bukan
+    gratis; lalu isi harga/coret atau nyalakan saklar Gratis). */
+function BlueprintMissingPackageInline({
   item,
+  packageKey,
+  label,
   entries,
   savingField,
   onSavingFieldChange,
 }: {
   item: BlueprintItem;
+  packageKey: string;
+  label: string;
   entries: [string, Row][];
   savingField: string | null;
   onSavingFieldChange: (field: string | null) => void;
 }) {
   const queryClient = useQueryClient();
-  const offered = new Set(entries.map(([key]) => key));
-  const missing = [
-    ...PACKAGE_ORDER
-      .filter((key) => !offered.has(key))
-      .map((key) => ({
-        key,
-        label: item.deletedPackages.find((d) => d.key === key)?.label
-          || s(DEFAULT_BLUEPRINT_PACKAGES[key]?.label)
-          || titleCase(key),
-      })),
-    ...item.deletedPackages
-      .filter((d) => !offered.has(d.key) && !PACKAGE_ORDER.includes(d.key))
-      .map((d) => ({ key: d.key, label: d.label || titleCase(d.key) })),
-  ];
-  if (missing.length === 0) return null;
-  const addPackage = async (key: string, label: string) => {
-    onSavingFieldChange(`${key}:add`);
+  const addPackage = async () => {
+    onSavingFieldChange(`${packageKey}:add`);
     try {
       await persistBlueprintPackages(
         queryClient,
         item,
-        [...entries, [key, { label, price: null, priceBefore: null, free: false }]],
-        item.deletedPackages.filter((d) => d.key !== key),
+        [...entries, [packageKey, { label, price: null, priceBefore: null, free: false }]],
+        item.deletedPackages.filter((d) => d.key !== packageKey),
       );
-      pushToast("success", `Paket ${label} ${item.name} ditambah. Atur harganya di barisnya.`);
+      pushToast("success", `Paket ${label} ${item.name} ditawarkan. Atur harganya di barisnya.`);
     } catch (e) {
       pushToast("error", e instanceof Error
         ? e.message
-        : `Paket ${label} belum bisa ditambah. Coba lagi.`);
+        : `Paket ${label} belum bisa ditawarkan. Coba lagi.`);
     } finally {
       onSavingFieldChange(null);
     }
   };
   return (
-    <span className="blueprint-package-add">
-      {missing.map(({ key, label }) => (
-        <button
-          key={key}
-          type="button"
-          className="inline-edit-chip"
-          aria-label={`Tambah paket ${label} ${item.name}`}
-          disabled={Boolean(savingField)}
-          onClick={() => void addPackage(key, label)}
-        >
-          {savingField === `${key}:add` ? "Menambah…" : `+ ${label}`}
-        </button>
-      ))}
+    <span className="blueprint-price-inline">
+      <span className="chip grey">Tidak ditawarkan</span>
+      <button
+        type="button"
+        className="inline-edit-chip"
+        aria-label={`Tawarkan paket ${label} ${item.name}`}
+        disabled={Boolean(savingField)}
+        onClick={() => void addPackage()}
+      >
+        {savingField === `${packageKey}:add` ? "Menyimpan…" : "+ Tawarkan"}
+      </button>
     </span>
   );
 }
 
-/** Kartu Katalog & harga modal blueprint. State simpan harga
-    bersama mengunci baris harga lain selama satu nilai disimpan,
-    supaya edit berurutan tidak saling menimpa data lama. */
+/** SATU komponen template baris paket: dirender untuk ketiga
+    opsi taksonomi (dan kunci asing lama) — ditawarkan tampil
+    harga/harga coret/saklar Gratis, belum ditawarkan tampil
+    status + tombol Tawarkan. Tidak ada baris per paket yang
+    ditulis sendiri-sendiri. */
+function BlueprintPackageRow({
+  item,
+  packageKey,
+  label,
+  pkg,
+  entries,
+  savingField,
+  onSavingFieldChange,
+}: {
+  item: BlueprintItem;
+  packageKey: string;
+  label: string;
+  pkg?: Row;
+  entries: [string, Row][];
+  savingField: string | null;
+  onSavingFieldChange: (field: string | null) => void;
+}): DetailField {
+  const legacy = packageKey === BLUEPRINT_LEGACY_PACKAGE_KEY;
+  return [legacy ? `${label} (paket lama)` : label, pkg ? (
+    <>
+    {legacy && (
+      <span className="chip amber" style={{ marginRight: 6 }}>
+        Paket lama, di luar tiga paket — perlu keputusan: pindah ke
+        Blueprint + Aplikasi + SOP atau hapus
+      </span>
+    )}
+    <BlueprintPackagePriceInline
+      key={`harga:${packageKey}:${s(pkg.price)}:${s(pkg.priceBefore)}:${pkg.free === true}`}
+      item={item}
+      packageKey={packageKey}
+      pkg={pkg}
+      entries={entries}
+      savingField={savingField}
+      onSavingFieldChange={onSavingFieldChange}
+    />
+    </>
+  ) : (
+    <BlueprintMissingPackageInline
+      key={`belum:${packageKey}`}
+      item={item}
+      packageKey={packageKey}
+      label={label}
+      entries={entries}
+      savingField={savingField}
+      onSavingFieldChange={onSavingFieldChange}
+    />
+  )];
+}
+
+/** Kartu Katalog & harga modal blueprint. Tiga opsi paket
+    selalu tampil seragam untuk semua blueprint — Blueprint
+    Saja, Blueprint + SOP, Blueprint + Aplikasi + SOP —
+    masing-masing dengan harga, harga coret, saklar Gratis,
+    atau status Tidak ditawarkan, satu template baris yang
+    sama. Kunci lama blueprint_app (di luar taksonomi) tetap
+    tampil sesudahnya sebagai baris paket lama yang perlu
+    keputusan pemilik, tidak disembunyikan dan tidak hilang
+    saat simpan. Slot template lama yang salah kunci
+    ditampilkan di baris Blueprint + SOP (isi sebenarnya),
+    baris Aplikasi + SOP berstatus tidak ditawarkan; simpan
+    berikutnya menulisnya ke kunci yang benar. State simpan
+    bersama mengunci baris lain selama satu nilai disimpan. */
 function BlueprintCatalogCard({
   item,
   priceEntries,
@@ -8743,9 +8803,32 @@ function BlueprintCatalogCard({
 }) {
   const [savingField, setSavingField] = useState<string | null>(null);
   const effective = effectiveBlueprintPackages(item);
-  const offeredKeys = new Set(priceEntries.map(([key]) => key));
-  const hasMissingPackage = PACKAGE_ORDER.some((key) => !offeredKeys.has(key))
-    || item.deletedPackages.some((d) => !offeredKeys.has(d.key));
+  const byKey = Object.fromEntries(priceEntries);
+  const misplaced = isMisplacedTemplatePackage(
+    "blueprint_app_template", byKey.blueprint_app_template, byKey, item.bundleApp,
+  );
+  const displayEntries: [string, Row][] = misplaced
+    ? [
+      ...priceEntries.filter(([k]) => k !== "blueprint_app_template" && k !== "blueprint_template"),
+      ["blueprint_template", byKey.blueprint_app_template ?? {}],
+    ]
+    : priceEntries;
+  const displayByKey = Object.fromEntries(displayEntries);
+  const foreignKeys = [
+    ...displayEntries.map(([k]) => k).filter((k) => !PACKAGE_ORDER.includes(k)),
+    /* Kunci lama blueprint_app yang sudah dihapus tidak
+       ditawarkan lagi — taksonomi hanya tiga paket. */
+    ...item.deletedPackages
+      .map((d) => d.key)
+      .filter((k) => !PACKAGE_ORDER.includes(k)
+        && k !== BLUEPRINT_LEGACY_PACKAGE_KEY && !displayByKey[k]),
+  ];
+  const optionRow = (key: string, label: string): DetailField =>
+    BlueprintPackageRow({
+      item, packageKey: key, label, pkg: displayByKey[key],
+      entries: displayEntries, savingField,
+      onSavingFieldChange: setSavingField,
+    });
   return (
     <CdInfoCard
       title="Katalog & harga"
@@ -8759,31 +8842,15 @@ function BlueprintCatalogCard({
             {blueprintMaterialAccessLabel(effective)}
           </span>
         )],
-        ...(priceEntries.length === 0
-          ? [["Paket harga", "Belum ada paket harga"] as DetailField]
-          : priceEntries.map(([k, pkg]) => [
-            s(pkg.label) || titleCase(k),
-            <BlueprintPackagePriceInline
-              key={`harga:${k}:${s(pkg.price)}:${s(pkg.priceBefore)}`}
-              item={item}
-              packageKey={k}
-              pkg={pkg}
-              entries={priceEntries}
-              savingField={savingField}
-              onSavingFieldChange={setSavingField}
-            />,
-          ] as DetailField)),
-        ...(hasMissingPackage
-          ? [["Tambah paket", (
-            <BlueprintAddPackageInline
-              key={`tambah-paket:${priceEntries.map(([k]) => k).join(",")}`}
-              item={item}
-              entries={priceEntries}
-              savingField={savingField}
-              onSavingFieldChange={setSavingField}
-            />
-          )] as DetailField]
-          : []),
+        ...BLUEPRINT_PACKAGE_TAXONOMY.map((option) => optionRow(option.key, option.label)),
+        ...foreignKeys.map((key) => optionRow(
+          key,
+          key === BLUEPRINT_LEGACY_PACKAGE_KEY
+            ? BLUEPRINT_LEGACY_PACKAGE_LABEL
+            : s(displayByKey[key]?.label)
+            || item.deletedPackages.find((d) => d.key === key)?.label
+            || titleCase(key),
+        )),
         ["Terbitan web", item.publicStatus
           ? `${item.publicStatus} · ${num(item.publicChapters)} bab`
           : "Belum ada"],
@@ -15659,7 +15726,7 @@ function OwnerPhotoCard({ ownerPhoto, biz }: { ownerPhoto: Row; biz: Row }) {
       <div className="card-head">
         <div>
           <h2>Foto owner</h2>
-          <div className="card-sub">Foto tersimpan di Supabase dan dicerminkan ke data Tentang pendiri. Beranda Company menampilkannya sesudah Company dibuat dinamis/deploy berikutnya.</div>
+          <div className="card-sub">Foto owner/founder untuk halaman Tentang, dicerminkan ke data pendiri. Terpisah dari foto hero beranda — mengganti foto ini tidak mengubah hero, begitu pula sebaliknya.</div>
         </div>
       </div>
       <div className="owner-photo-layout">
@@ -15682,6 +15749,10 @@ function OwnerPhotoCard({ ownerPhoto, biz }: { ownerPhoto: Row; biz: Row }) {
           <dl className="kv">
             <dt>Foto</dt>
             <dd>{url ? (savedUrl ? "Sudah diatur" : "Foto lama dari profil usaha") : "Belum ada"}</dd>
+            {s(ownerPhoto.public_id).trim() && (<>
+              <dt>Berkas</dt>
+              <dd style={{ overflowWrap: "anywhere" }}>{s(ownerPhoto.public_id).trim()}</dd>
+            </>)}
           </dl>
           {broken && (
             <span className="inline-edit-error" role="alert">
@@ -15716,6 +15787,138 @@ function OwnerPhotoCard({ ownerPhoto, biz }: { ownerPhoto: Row; biz: Row }) {
             {url && (confirmDelete ? (
               <span className="payment-confirm">
                 Hapus foto owner?
+                <button
+                  type="button"
+                  className="btn danger small"
+                  disabled={busy}
+                  onClick={() => void remove()}
+                >
+                  Ya, hapus
+                </button>
+                <button
+                  type="button"
+                  className="btn ghost small"
+                  disabled={busy}
+                  onClick={() => setConfirmDelete(false)}
+                >
+                  Batal
+                </button>
+              </span>
+            ) : (
+              <button
+                type="button"
+                className="mini-btn payment-delete"
+                disabled={busy}
+                onClick={() => setConfirmDelete(true)}
+              >
+                Hapus
+              </button>
+            ))}
+          </div>
+        </div>
+      </div>
+      {overlayOpen && url && !broken && (
+        <ImageOriginalOverlay
+          title={alt}
+          src={url}
+          onClose={() => setOverlayOpen(false)}
+        />
+      )}
+    </section>
+  );
+}
+
+function HeroPhotoCard({ heroPhoto, biz }: { heroPhoto: Row; biz: Row }) {
+  const queryClient = useQueryClient();
+  const url = s(heroPhoto.url).trim();
+  const alt = s(heroPhoto.alt).trim() || `Foto hero beranda ${COMPANY_NAME}`;
+  const [file, setFile] = useState<File | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState(false);
+  const [overlayOpen, setOverlayOpen] = useState(false);
+  const [broken, setBroken] = useState(false);
+  useEffect(() => setBroken(false), [url]);
+  const refresh = () => queryClient.invalidateQueries({ queryKey: ["control-bootstrap"] })
+    .catch(() => undefined);
+  const remove = async () => {
+    setBusy(true);
+    try {
+      await api.deleteHeroPhoto();
+      await refresh();
+      setConfirmDelete(false);
+      pushToast("success", "Foto hero beranda dihapus. Foto owner tidak berubah.");
+    } catch (error) {
+      pushToast("error", error instanceof Error ? error.message : "Foto hero beranda belum bisa dihapus.");
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <section className="card company-hero-photo-card">
+      <div className="card-head">
+        <div>
+          <h2>Foto hero beranda</h2>
+          <div className="card-sub">Foto besar di beranda Company, pengaturan terpisah dari foto owner. Tersimpan di pengaturan; beranda menampilkannya sesudah Company membaca pengaturan ini. Mengganti atau menghapus foto ini tidak mengubah foto owner di halaman Tentang.</div>
+        </div>
+      </div>
+      <div className="owner-photo-layout">
+        {url && !broken ? (
+          <button
+            type="button"
+            className="owner-photo-thumb hero-photo-thumb"
+            aria-haspopup="dialog"
+            aria-label="Lihat foto hero beranda ukuran asli"
+            onClick={() => setOverlayOpen(true)}
+          >
+            <img src={url} alt={alt} onError={() => setBroken(true)} />
+          </button>
+        ) : (
+          <span className="owner-photo-thumb hero-photo-thumb empty" aria-hidden="true">
+            <Icon name="konten" size={28} />
+          </span>
+        )}
+        <div className="owner-photo-main">
+          <dl className="kv">
+            <dt>Foto</dt>
+            <dd>{url ? "Sudah diatur" : "Belum ada — beranda memakai tampilan bawaan"}</dd>
+            {s(heroPhoto.public_id).trim() && (<>
+              <dt>Berkas</dt>
+              <dd style={{ overflowWrap: "anywhere" }}>{s(heroPhoto.public_id).trim()}</dd>
+            </>)}
+          </dl>
+          {broken && (
+            <span className="inline-edit-error" role="alert">
+              Foto tidak bisa dimuat.
+            </span>
+          )}
+          <div className="owner-photo-actions">
+            <CustomFileInput
+              ariaLabel="Unggah foto hero beranda"
+              accept="image/png,image/jpeg,image/webp"
+              file={file}
+              disabled={busy}
+              buttonLabel={busy ? "Mengunggah…" : url ? "Ganti foto" : "Unggah foto"}
+              onChange={(nextFile) => {
+                setFile(nextFile);
+                if (!nextFile) return;
+                setBusy(true);
+                void api.uploadHeroPhoto(nextFile, s(biz.bizName) || COMPANY_NAME)
+                  .then(async () => {
+                    await refresh();
+                    pushToast("success", "Foto hero beranda tersimpan. Foto owner tidak berubah.");
+                  })
+                  .catch((error: unknown) => {
+                    pushToast("error", error instanceof Error ? error.message : "Foto hero beranda belum bisa diunggah.");
+                  })
+                  .finally(() => {
+                    setBusy(false);
+                    setFile(null);
+                  });
+              }}
+            />
+            {url && (confirmDelete ? (
+              <span className="payment-confirm">
+                Hapus foto hero beranda?
                 <button
                   type="button"
                   className="btn danger small"
@@ -16862,6 +17065,12 @@ function Pengaturan({ ctx }: { ctx: Ctx }) {
       ? { url: ownerPhotoRaw }
       : (ownerPhotoRaw ?? {})
   ) as Row;
+  const heroPhotoRaw = settingValue(d, "hero_photo");
+  const heroPhoto = (
+    typeof heroPhotoRaw === "string"
+      ? { url: heroPhotoRaw }
+      : (heroPhotoRaw ?? {})
+  ) as Row;
   const siteContent = (rows(d, "site_content").find((r) => s(r.key) === "site")?.value ?? {}) as Row;
   const companyContact = companyContactFrom(settingValue(d, "company_contact"), biz, siteContent);
   const links = (settingValue(d, "app_links") ?? {}) as Row;
@@ -16942,6 +17151,7 @@ function Pengaturan({ ctx }: { ctx: Ctx }) {
         <div className="grid-2 settings-profile-grid">
          <div className="settings-profile-stack">
           <CompanyProfileCard biz={biz} bizLogo={bizLogo} />
+          <HeroPhotoCard heroPhoto={heroPhoto} biz={biz} />
           <OwnerPhotoCard ownerPhoto={ownerPhoto} biz={biz} />
           <CompanyContactCard contact={companyContact} biz={biz} />
           <BankAccountsCard bank={bank} />
