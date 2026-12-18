@@ -67,7 +67,7 @@ export type CloudinaryProject = (typeof CLOUDINARY_PROJECT_FOLDERS)[number];
  *  control/qris, control/logo, idebisnis/blueprint, <proyek>/tes. */
 export const CLOUDINARY_SUBFOLDERS = [
   "produk", "blueprint", "avatar", "promosi", "banner", "materi",
-  "qris", "logo", "tes", "portofolio", "artikel",
+  "qris", "logo", "tes", "portofolio", "artikel", "hero",
 ] as const;
 export type CloudinarySubfolder = (typeof CLOUDINARY_SUBFOLDERS)[number];
 
