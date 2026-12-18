@@ -645,12 +645,12 @@ export async function proofPayload(file: File) {
    diedit adalah SALINAN milik pengguna per akun+blueprint+dokumen
    (salinan akun tersimpan di server mengikuti Akun Kasol lewat
    api.saveTemplateEdit/resetTemplateEdit ke Edge Function
-   ide-bisnis-learning, gerbang paket +Template terverifikasi
+   ide-bisnis-learning, gerbang paket +SOP terverifikasi
    ditegakkan server dari pesanan Control; salinan lokal lama
    dimigrasikan sekali saat login bila server kosong) —
    dokumen master tidak pernah berubah untuk pengguna lain dan
    selalu bisa dikembalikan ke asli. Fitur edit ini DIKUTKAN paket
-   +Template (keputusan pemilik 2026-12-11, harga paket naik di
+   +SOP (keputusan pemilik 2026-12-11, harga paket naik di
    Katalog Control — bukan add-on/kunci terpisah): tombol
    "Sesuaikan dokumen" di pembaca hanya aktif untuk pemilik paket
    blueprint_app_template terverifikasi blueprint ini

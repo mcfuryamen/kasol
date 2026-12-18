@@ -23,7 +23,7 @@
   const host = document.querySelector<HTMLElement>("[data-live-catalog]");
   const base = host?.dataset.supabaseUrl ?? "";
   const anon = host?.dataset.supabaseAnon ?? "";
-  /* Urutan taksonomi seragam: Saja, +Template SOP,
+  /* Urutan taksonomi seragam: Saja, +SOP SOP,
      +Aplikasi, +SOP+Aplikasi (lib/package.ts). */
   const PKG_KEYS = [
     "blueprint",
@@ -520,7 +520,7 @@
             ? " (gratis, terbuka)"
             : i === 0
               ? " (preview gratis)"
-              : " (terkunci sampai paket +Template terverifikasi)",
+              : " (terkunci sampai paket +SOP terverifikasi)",
       );
       const materiNote = detail.querySelector<HTMLElement>(
         "[data-materi-free-note]",

@@ -28,7 +28,7 @@
      akhir modal detail checklist) yang menandai selesai. Gerbang
      server: bab 1-2 preview gratis berurutan, bab berbayar hanya
      pesanan terverifikasi, simpan/reset salinan template hanya
-     pemilik paket +Template terverifikasi. Salinan edit mengikuti
+     pemilik paket +SOP terverifikasi. Salinan edit mengikuti
      Akun Kasol antarperangkat (tabel ide_bisnis_template_edits,
      RLS default-deny); salinan lokal lama di perangkat ini
      dimigrasikan/diunggah sekali saat login bila server kosong
@@ -130,7 +130,7 @@ export interface PublicAccount {
 }
 
 /* Salinan dokumen Template SOP yang disesuaikan pengguna (fitur edit
-   termasuk paket +Template). Dokumen master tidak berubah; salinan
+   termasuk paket +SOP). Dokumen master tidak berubah; salinan
    hanya menimpa tampilan pemiliknya. Salinan tersimpan di server
    Control mengikuti Akun Kasol (Edge Function ide-bisnis-learning),
    jadi ikut antarperangkat. source "device" hanya untuk salinan
@@ -164,7 +164,7 @@ export interface AppState {
   worksheet: { blueprintSlug: string; fieldKey: string; value: string }[];
   /* Salinan dokumen Template SOP akun ini dari server Control;
      tanpa login daftar ini kosong. Menyimpan salinan baru hanya
-     untuk pemilik paket +Template terverifikasi (dicek server dari
+     untuk pemilik paket +SOP terverifikasi (dicek server dari
      pesanan Control); salinan lama tetap dikirim supaya tetap bisa
      dilihat. Salinan lokal lama yang belum termigrasi ikut tampil
      berlabel source "device". */
@@ -1355,7 +1355,7 @@ function normalizePromoCode(value: string): string {
    Sumber kebenaran: tabel ide_bisnis_template_edits di Supabase
    Control lewat Edge Function ide-bisnis-learning (get_state /
    save_template_edit / reset_template_edit, JWT Akun Kasol, gerbang
-   paket +Template terverifikasi dicek server). Isi divalidasi batas
+   paket +SOP terverifikasi dicek server). Isi divalidasi batas
    yang sama dengan editor + server (judul/bagian maks 200,
    Tujuan/Kapan maks 1.000, poin maks 2.000 huruf, maks 30 bagian x
    60 poin, tidak ada yang kosong); baris rusak dilewati diam-diam.
@@ -1477,7 +1477,7 @@ function templateEditErrorMessage(code: string, data: Record<string, unknown>, f
   return learningErrorMessage(code, data, fallback);
 }
 
-/* Simpan salinan ke server; gerbang paket +Template terverifikasi
+/* Simpan salinan ke server; gerbang paket +SOP terverifikasi
    ditegakkan Edge Function dari pesanan Control atas nama sesi ini,
    bukan dari klaim browser. */
 async function saveTemplateEditToServer(
@@ -3277,7 +3277,7 @@ export const api = {
   /* Simpan salinan dokumen Template SOP yang disesuaikan pengguna
      (judul, Tujuan, Kapan dipakai, judul bagian, poin-poin) per
      blueprint+dokumen ke server mengikuti Akun Kasol, jadi ikut
-     antarperangkat. Hanya pemilik paket +Template terverifikasi
+     antarperangkat. Hanya pemilik paket +SOP terverifikasi
      blueprint itu — gerbangnya ditegakkan server Edge Function dari
      pesanan Control. Dokumen master tidak berubah. */
   async saveTemplateEdit(args: {

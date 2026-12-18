@@ -38,7 +38,7 @@ export function templatesFor(slug: string): BlueprintTemplateSet {
   return {
     headline: "Dokumen SOP blueprint ini",
     intro:
-      "Set dokumen operasional dan SDM khas usaha ini, dirujuk dari bab materinya. Dokumen bisa disesuaikan jadi versimu dan diunduh PDF di paket +Template.",
+      "Set dokumen operasional dan SDM khas usaha ini, dirujuk dari bab materinya. Dokumen bisa disesuaikan jadi versimu dan diunduh PDF di paket +SOP.",
     coreIntro: "",
     sdmIntro: "",
     documents,

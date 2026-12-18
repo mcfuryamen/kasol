@@ -361,12 +361,12 @@ const tabs = [
             Dokumen operasional &amp; SDM khas {e.name}, dirujuk bab
             materinya.{" "}
             <span data-template-free-note hidden={!templateFree || undefined}>
-              Paket +Template gratis — ambil dulu paketnya; semua dokumen
+              Paket +SOP gratis — ambil dulu paketnya; semua dokumen
               terbuka sesudah pesanan gratis itu terverifikasi, tanpa
               pembayaran.
             </span>
             <span data-template-paid-note hidden={templateFree || undefined}>
-              Set lengkap terbuka di paket +Template sesudah pesanan
+              Set lengkap terbuka di paket +SOP sesudah pesanan
               terverifikasi, bisa disesuaikan jadi versimu.
             </span>
           </p>
@@ -378,7 +378,7 @@ const tabs = [
                 class="chapter chapter-link"
                 data-template-link
                 href={`/template/${e.slug}/${doc.id}/`}
-                aria-label={`Buka dokumen ${cleanPlaceholderText(doc.title)}${i === 0 ? " (preview gratis)" : templateFree ? " (paket +Template gratis — ambil dulu, terbuka sesudah pesanan gratis terverifikasi)" : " (terkunci sampai paket +Template terverifikasi)"}`}
+                aria-label={`Buka dokumen ${cleanPlaceholderText(doc.title)}${i === 0 ? " (preview gratis)" : templateFree ? " (paket +SOP gratis — ambil dulu, terbuka sesudah pesanan gratis terverifikasi)" : " (terkunci sampai paket +SOP terverifikasi)"}`}
               >
                 <span class="no" aria-hidden="true">{i + 1}</span>
                 <span class="grow">
@@ -395,7 +395,7 @@ const tabs = [
                 {/* Ikon status sejajar kartu bab Materi: dokumen
                     pertama preview gratis (mata hijau), dokumen
                     berikutnya gembok terkunci sampai paket
-                    +Template blueprint ini terverifikasi. */}
+                    +SOP blueprint ini terverifikasi. */}
                 <span
                   class={`chapter-status-icon is-${i === 0 ? "open" : "locked"}`}
                   aria-hidden="true"
@@ -496,7 +496,7 @@ const tabs = [
               <span class="tick" aria-hidden="true">✓</span>
               <span>
                 <b><span data-doc-count>{docCount}</span> dokumen Template SOP</b> — khas usaha ini,
-                bisa disesuaikan &amp; diunduh PDF (paket +Template).
+                bisa disesuaikan &amp; diunduh PDF (paket +SOP).
               </span>
             </li>
             <li>

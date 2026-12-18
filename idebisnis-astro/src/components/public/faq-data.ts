@@ -51,7 +51,7 @@ export const FAQ_CATEGORIES: FaqCategory[] = [
           "Tidak. Blueprint dipelajari langsung di web lewat akunmu, supaya selalu versi terbaru dan progress belajar tersimpan. Dokumen Template SOP per dokumen bisa disalin dan diunduh sebagai PDF.",
         answer: [
           "Tidak. Blueprint dipelajari langsung di web lewat akunmu, supaya selalu versi terbaru dan progress belajar tersimpan. Tidak ada file PDF materi yang bisa di-forward; aksesnya terikat akunmu.",
-          "Yang bisa diunduh sebagai PDF adalah dokumen Template SOP per dokumen — termasuk salinan yang sudah kamu sesuaikan sendiri pada paket +Template — supaya bisa dicetak dan dipakai di tempat usaha.",
+          "Yang bisa diunduh sebagai PDF adalah dokumen Template SOP per dokumen — termasuk salinan yang sudah kamu sesuaikan sendiri pada paket +SOP — supaya bisa dicetak dan dipakai di tempat usaha.",
         ],
       },
       {
@@ -87,7 +87,7 @@ export const FAQ_CATEGORIES: FaqCategory[] = [
         answer: [
           "Template SOP dan dokumen operasional di luar aplikasi, disesuaikan dengan konteks tiap blueprint — bukan satu template umum. Isi dokumen tiap blueprint tampil di tab Template halaman detailnya, jadi kamu bisa melihat daftarnya sebelum memilih paket.",
           "Tiap blueprint juga dapat dokumen SDM khusus usahanya — uraian tugas, jadwal & upah, pelatihan–penilaian–serah terima — yang dibahas dan dirujuk dari bab manajemennya, karena blueprint ini sistem panduan menjalankan bisnis: materi bab menjelaskan urutannya, dokumennya alat kerjanya.",
-          "Dokumennya dibuka di web sesudah pesanan paket itu terverifikasi, dan fitur editnya termasuk paket ini: isinya bisa kamu sesuaikan sendiri — tambah poin yang belum ada, hapus yang tidak perlu — sebagai salinan versi sendiri yang tersimpan di akunmu tanpa mengubah dokumen aslinya, lalu disalin atau diunduh sebagai PDF versi editmu per dokumen. Satu dokumen pertama tiap blueprint terbuka sebagai contoh untuk dibaca, dipersonalisasi, disalin, dan diunduh; edit isinya terbuka sesudah paket +Template terverifikasi.",
+          "Dokumennya dibuka di web sesudah pesanan paket itu terverifikasi, dan fitur editnya termasuk paket ini: isinya bisa kamu sesuaikan sendiri — tambah poin yang belum ada, hapus yang tidak perlu — sebagai salinan versi sendiri yang tersimpan di akunmu tanpa mengubah dokumen aslinya, lalu disalin atau diunduh sebagai PDF versi editmu per dokumen. Satu dokumen pertama tiap blueprint terbuka sebagai contoh untuk dibaca, dipersonalisasi, disalin, dan diunduh; edit isinya terbuka sesudah paket +SOP terverifikasi.",
         ],
       },
       {

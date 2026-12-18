@@ -249,7 +249,7 @@ export function TemplateLibrary({
   templateEdits: State["templateEdits"];
 }) {
   const queryClient = useQueryClient();
-  /* Paket +Template gratis membuka SOP penuh (entitlement
+  /* Paket +SOP gratis membuka SOP penuh (entitlement
      server sama), tanpa pesanan berbayar. */
   const { entry, freeFor } = useCatalogEntry(b.slug);
   /* Upsell Template menunjuk paket ditawarkan nyata dari
@@ -346,7 +346,7 @@ export function TemplateLibrary({
     }
   }, [profile, profileKey]);
 
-  /* Salinan edit pengguna: akun (server, pemilik paket +Template)
+  /* Salinan edit pengguna: akun (server, pemilik paket +SOP)
      + salinan lama perangkat yang tetap ditampilkan. State lokal
      perangkat supaya mengembalikan salinan lama ke asli langsung
      tampil tanpa reload. */
@@ -428,7 +428,7 @@ export function TemplateLibrary({
   }, [confirm]);
 
   const openEditor = () => {
-    /* Editor hanya untuk pemilik paket +Template terverifikasi;
+    /* Editor hanya untuk pemilik paket +SOP terverifikasi;
        tombolnya memang terkunci untuk pengguna lain, ini penjaga
        kedua supaya draft tidak pernah terbuka tanpa hak. */
     if (!templateActive) return;
@@ -624,7 +624,7 @@ export function TemplateLibrary({
       return;
     }
     setEditError("");
-    /* Simpan hanya jalur akun pemilik paket +Template terverifikasi
+    /* Simpan hanya jalur akun pemilik paket +SOP terverifikasi
        (server menegakkan hak yang sama); tidak ada lagi simpan
        lokal untuk dokumen contoh tanpa paket. */
     if (!templateActive || !account || !token) {
@@ -779,9 +779,9 @@ export function TemplateLibrary({
           </b>
           <span>
             {templateClaimNeeded
-              ? `Paket +Template blueprint ini gratis. ${account ? "Ambil" : "Masuk Akun Kasol lalu ambil"} paket gratisnya supaya klaimnya tercatat; isi semua ${templateSet.documents.length} dokumen terbuka sesudah pesanan gratis itu terverifikasi, tanpa pembayaran. Dokumen pertama sudah bisa kamu baca sebagai contoh.`
+              ? `Paket +SOP blueprint ini gratis. ${account ? "Ambil" : "Masuk Akun Kasol lalu ambil"} paket gratisnya supaya klaimnya tercatat; isi semua ${templateSet.documents.length} dokumen terbuka sesudah pesanan gratis itu terverifikasi, tanpa pembayaran. Dokumen pertama sudah bisa kamu baca sebagai contoh.`
               : templateActive
-                ? `Semua ${templateSet.documents.length} dokumen ${b.title} bisa dibaca, disesuaikan isinya, disalin, dan diunduh sebagai PDF per dokumen dari halaman ini — fitur edit dokumennya termasuk paket +Template-mu. Salinan hasil editmu tersimpan di akunmu, dokumen aslinya tidak berubah.`
+                ? `Semua ${templateSet.documents.length} dokumen ${b.title} bisa dibaca, disesuaikan isinya, disalin, dan diunduh sebagai PDF per dokumen dari halaman ini — fitur edit dokumennya termasuk paket +SOP-mu. Salinan hasil editmu tersimpan di akunmu, dokumen aslinya tidak berubah.`
               : pendingTemplate
                 ? "Sesudah admin memverifikasi pembayaranmu, seluruh dokumen di halaman ini terbuka untuk akunmu, termasuk fitur edit dokumennya. Dokumen contoh pertama sudah bisa kamu baca, personalisasi, salin, dan unduh."
                 : templateUnavailable
@@ -1197,7 +1197,7 @@ export function TemplateLibrary({
               </div>
               <p className="template-editor-storage">
                 Salinan hasil edit tersimpan mengikuti akunmu — fitur edit
-                ini termasuk paket +Template-mu.
+                ini termasuk paket +SOP-mu.
               </p>
             </div>
           ) : (
@@ -1214,7 +1214,7 @@ export function TemplateLibrary({
                       : "tersimpan di perangkat ini"}
                     . Dokumen asli tidak berubah.
                     {!templateActive &&
-                      " Versi ini tetap bisa kamu baca, salin, dan unduh; edit lanjutannya terkunci sampai paket +Template blueprint ini terverifikasi di akunmu."}
+                      " Versi ini tetap bisa kamu baca, salin, dan unduh; edit lanjutannya terkunci sampai paket +SOP blueprint ini terverifikasi di akunmu."}
                   </span>
                 </p>
               )}
@@ -1235,7 +1235,7 @@ export function TemplateLibrary({
                       Ini contoh dokumen pertama {b.title}. Set lengkapnya berisi{" "}
                       {templateSet.documents.length} dokumen khusus usaha ini.
                       Contoh ini bisa kamu baca, personalisasi, salin, dan
-                      unduh; edit isinya termasuk paket +Template.
+                      unduh; edit isinya termasuk paket +SOP.
                     </p>
                   )}
                   {selected.sections.map((section, si) => (
@@ -1284,7 +1284,7 @@ export function TemplateLibrary({
                         ✎ Sesuaikan dokumen
                       </button>
                     ) : (
-                      /* Gerbang editor ikut paket +Template: tombolnya
+                      /* Gerbang editor ikut paket +SOP: tombolnya
                          tetap kelihatan di preview dokumen tapi
                          terkunci, dengan keterangan di bawahnya.
                          Kartu template tidak diberi label editor. */
@@ -1318,7 +1318,7 @@ export function TemplateLibrary({
                       role="status"
                     >
                       {pendingTemplate
-                        ? "Fitur edit dokumen termasuk paket +Template-mu — terbuka begitu pembayaranmu terverifikasi admin. Tambah/hapus poin, simpan versi sendiri di akunmu, unduh PDF versi editmu."
+                        ? "Fitur edit dokumen termasuk paket +SOP-mu — terbuka begitu pembayaranmu terverifikasi admin. Tambah/hapus poin, simpan versi sendiri di akunmu, unduh PDF versi editmu."
                         : `Fitur edit dokumen termasuk paket ${templatePackageLabel}: tambah/hapus poin, simpan versi sendiri di akunmu, unduh PDF versi editmu. Dokumen contoh ini tetap bisa dibaca, dipersonalisasi, disalin, dan diunduh.`}
                     </p>
                   )}
