@@ -208,7 +208,7 @@ export function AbsensiCard({ employees }: { employees: Row[] }) {
       form={(
         <div className="mesin-box" style={{ marginBottom: 12 }}>
           <div className="crud-form dense crud-grid">
-            <EmployeePicker employees={props.employees} value={form.employee_id} onChange={set("employee_id")} />
+            <EmployeePicker employees={employees} value={form.employee_id} onChange={set("employee_id")} />
             {fields.map((f) => renderField(f, form[f.key], set(f.key)))}
           </div>
           <button type="button" className="btn primary small"
@@ -276,7 +276,7 @@ export function CutiCard({ employees }: { employees: Row[] }) {
       form={(
         <div className="mesin-box" style={{ marginBottom: 12 }}>
           <div className="crud-form dense crud-grid">
-            <EmployeePicker employees={props.employees} value={form.employee_id} onChange={set("employee_id")} />
+            <EmployeePicker employees={employees} value={form.employee_id} onChange={set("employee_id")} />
             {fields.map((f) => renderField(f, form[f.key], set(f.key)))}
           </div>
           <button type="button" className="btn primary small"
@@ -368,7 +368,7 @@ export function GajiCard({ employees }: { employees: Row[] }) {
       form={(
         <div className="mesin-box" style={{ marginBottom: 12 }}>
           <div className="crud-form dense crud-grid">
-            <EmployeePicker employees={props.employees} value={form.employee_id} onChange={set("employee_id")} />
+            <EmployeePicker employees={employees} value={form.employee_id} onChange={set("employee_id")} />
             {fields.map((f) => renderField(f, form[f.key], set(f.key)))}
           </div>
           <button type="button" className="btn primary small"
@@ -379,7 +379,7 @@ export function GajiCard({ employees }: { employees: Row[] }) {
             Tambah komponen
           </button>
           <div className="crud-form dense crud-grid" style={{ marginTop: 14 }}>
-            <EmployeePicker employees={props.employees} value={slipEmployee} onChange={setSlipEmployee} />
+            <EmployeePicker employees={employees} value={slipEmployee} onChange={setSlipEmployee} />
             <CustomField label="Periode (YYYY-MM)">
               <CustomTextInput aria-label="Periode slip" value={periode}
                 onChange={(e) => setPeriode(e.target.value)} />
@@ -469,7 +469,7 @@ function SimpleModuleCard(props: {
 
 export function DokumenCard({ employees }: { employees: Row[] }) {
   return (
-    <SimpleModuleCard employees={props.employees} table="employee_documents"
+    <SimpleModuleCard employees={employees} table="employee_documents"
       title="Dokumen Pegawai"
       sub="Tautan berkas pegawai: KTP, ijazah, kontrak, dan lainnya."
       emptyTitle="Belum ada dokumen"
@@ -492,7 +492,7 @@ export function DokumenCard({ employees }: { employees: Row[] }) {
 
 export function KinerjaCard({ employees }: { employees: Row[] }) {
   return (
-    <SimpleModuleCard employees={props.employees} table="employee_performance_notes"
+    <SimpleModuleCard employees={employees} table="employee_performance_notes"
       title="Catatan Kinerja"
       sub="Catatan penilaian dan perkembangan kinerja pegawai."
       emptyTitle="Belum ada catatan kinerja"
