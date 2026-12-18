@@ -8,6 +8,8 @@ import { makeSocialOauthCore, oauthCallbackHtml } from './api/_social-oauth-core
 import { makeAiVariasiCore } from './api/_ai-variasi-core.js';
 import { makeAiArtikelCore } from './api/_ai-artikel-core.js';
 import { makeHardwareOrdersCore } from './api/_hardware-orders-core.js';
+import { makeJobApplicationsCore } from './api/_job-applications-core.js';
+import { makeEmployeeModuleCore } from './api/_employee-module-core.js';
 import { mesinKeyOk } from './api/ai-artikel.js';
 import { askAssistant, loadAssistantConfig, ASSISTANT_CONFIGS } from './api/_ai-core.js';
 import { maskBankInfo, mergeBankInfo, mergeQrisInfo, validateQrisUpload } from './api/_payment-settings.js';
@@ -39,7 +41,7 @@ const adminKey = process.env.ADMIN_API_KEY || '';
 
 const allowedTables = new Set([
   'clients', 'products', 'settings', 'site_content', 'outreach_contacts',
-  'agent_tasks', 'agent_outputs', 'social_posts', 'hardware_orders',
+  'agent_tasks', 'agent_outputs', 'social_posts', 'hardware_orders', 'job_applications',
   // Bank materi konten (kalender manual) — seed dari marketing-kit.
   'content_materials',
   // HUB (Phase 0, 2026-10-20) — akun utama + lisensi berbasis akun.
@@ -877,6 +879,34 @@ const server = http.createServer(async (req, res) => {
         return json(res, 401, { error: 'unauthorized' });
       }
       const core = makeHardwareOrdersCore({
+        supabaseUrl: process.env.SUPABASE_URL,
+        serviceKey: process.env.SUPABASE_SERVICE_ROLE_KEY,
+      });
+      const out = await core.handle(body || {});
+      return json(res, out.status, out.json);
+    }
+
+    // POST /api/job-applications — penerimaan CV pelamar, admin saja (parity).
+    if (req.method === 'POST' && urlPath === '/api/job-applications') {
+      const gate = checkAdminGate(req);
+      if (!gate.ok) return json(res, gate.code || 401, { error: gate.error || 'unauthorized' });
+      let body;
+      try { body = await readBody(req); } catch { return json(res, 400, { error: 'bad_json' }); }
+      const core = makeJobApplicationsCore({
+        supabaseUrl: process.env.SUPABASE_URL,
+        serviceKey: process.env.SUPABASE_SERVICE_ROLE_KEY,
+      });
+      const out = await core.handle(body || {});
+      return json(res, out.status, out.json);
+    }
+
+    // POST /api/employee-module — modul Pegawai, admin saja (parity).
+    if (req.method === 'POST' && urlPath === '/api/employee-module') {
+      const gate = checkAdminGate(req);
+      if (!gate.ok) return json(res, gate.code || 401, { error: gate.error || 'unauthorized' });
+      let body;
+      try { body = await readBody(req); } catch { return json(res, 400, { error: 'bad_json' }); }
+      const core = makeEmployeeModuleCore({
         supabaseUrl: process.env.SUPABASE_URL,
         serviceKey: process.env.SUPABASE_SERVICE_ROLE_KEY,
       });
