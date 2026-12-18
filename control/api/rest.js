@@ -25,7 +25,7 @@
 
 const ALLOWED_REST_TABLES = new Set([
   'clients', 'products', 'settings', 'site_content', 'outreach_contacts',
-  'agent_tasks', 'agent_outputs', 'social_posts', 'hardware_orders',
+  'agent_tasks', 'agent_outputs', 'social_posts', 'hardware_orders', 'job_applications',
   // Bank materi konten (kalender manual) — seed dari marketing-kit.
   'content_materials',
   // HUB (Phase 0, 2026-10-20) — akun utama + lisensi berbasis akun.
@@ -96,8 +96,6 @@ const ALLOWED_RPCS = new Set([
 ]);
 
 import { checkAdminGate } from './_gate.js';
-import { mesinKeyOk } from './ai-artikel.js';
-import { makeHardwareOrdersCore } from './_hardware-orders-core.js';
 import { buktiObjectPath, buktiPathForUnit, buktiPathForIdeOrder } from './_receipt-path.js';
 import { askAssistant, loadAssistantConfig, ASSISTANT_CONFIGS } from './_ai-core.js';
 import { maskBankInfo, mergeBankInfo, mergeQrisInfo, validateQrisUpload } from './_payment-settings.js';
@@ -442,24 +440,6 @@ export default async function handler(req, res) {
   // Hanya POST dari front-end sendiri (same-origin, tidak perlu CORS).
   if (req.method !== 'POST') {
     return res.status(405).json({ error: 'method_not_allowed' });
-  }
-
-  // Pesanan toko hardware digabung ke fungsi ini (batas 12 fungsi Hobby):
-  // rewrite /api/hardware-orders -> /api/rest?__hw=1 di vercel.json.
-  if (req.query?.__hw === '1' || String(req.url || '').includes('/api/hardware-orders')) {
-    let hwBody;
-    try { hwBody = typeof req.body === 'string' ? JSON.parse(req.body) : (req.body || {}); }
-    catch { return res.status(400).json({ error: 'bad_json' }); }
-    const admin = checkAdminGate(req).ok;
-    if (!admin && !(mesinKeyOk(req) && ['create', 'proof'].includes(hwBody?.action))) {
-      return res.status(401).json({ error: 'unauthorized' });
-    }
-    const core = makeHardwareOrdersCore({
-      supabaseUrl: process.env.SUPABASE_URL,
-      serviceKey: process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABASE_SERVICE_KEY,
-    });
-    const out = await core.handle(hwBody || {});
-    return res.status(out.status).json(out.json);
   }
 
   // Gate: cek x-session-key (time-limited, di-mint oleh browser via GET /api/token)
