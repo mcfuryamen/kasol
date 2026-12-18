@@ -7,10 +7,15 @@
 import assert from 'node:assert';
 import { readFileSync } from 'node:fs';
 import {
+  ANON_DAILY_LIMIT, ANON_MAX_CONCURRENT, ANON_MAX_OUTPUT_TOKENS,
+  ANON_MAX_PROMPT_CHARS, ANON_RATE_PER_MINUTE,
   CATALOG_UNAVAILABLE_ANSWER, FEATURE_POLICIES, MONTHLY_POOL,
-  buildCatalogSummary, catalogEntryIsPublic, findCatalogEntry,
+  RATE_PER_MINUTE, anonQuotaGid, resolveAccess,
+  buildCatalogSummary, catalogAllowedSlugs, catalogEntryIsPublic,
+  chapterCountOf, findCatalogEntry,
   isFreeCatalogPackage, isWeakPin,
   maxOutputTokensFor, mentorEntitlement, resolveFeature,
+  sanitizeAnswer, sopEntitled,
 } from './logic.ts';
 
 let n = 0;
@@ -32,6 +37,11 @@ for (const a of ['mitra', 'control', '', null]) {
   eq(resolveFeature({ app: a, feature: 'mentor', blueprint_slug: 'x' }).ok, false, `app ${a}`);
 }
 eq(resolveFeature({ app: 'ide-bisnis', feature: 'mentor', blueprint_slug: 'x', mode: 'bebas' }).ok, false);
+// Asisten publik tidak pernah mode SOP (dipaksa tanya).
+eq(resolveFeature({ app: 'ide-bisnis', feature: 'asisten', mode: 'sop' }),
+  { ok: true, feature: 'asisten', mode: 'tanya' });
+eq(resolveFeature({ app: 'ide-bisnis', feature: 'mentor', mode: 'sop' }),
+  { ok: true, feature: 'asisten', mode: 'tanya' });
 
 // --- Batas server ---
 eq(MONTHLY_POOL, 100);
@@ -50,15 +60,25 @@ const paid = { key: 'IB-SNACK-BOX', slug: 'snack-box-rumahan', status: 'tampil',
 const free = { key: 'IB-X', slug: 'x', status: 'tampil', visible: true, active: true,
   packages: { blueprint: { price: null, free: true } } };
 const draft = { ...paid, status: 'draft' };
+// Koreksi Amin: user terdaftar = user aktif (dua tingkat saja).
+// Mentor preview Bab 1-2 lolos untuk user terdaftar; Bab 3+
+// berbayar tetap hak paket pesanan/klaim terverifikasi.
 eq(mentorEntitlement({ chapterIndex: 0, entry: paid, hasVerifiedOrder: false }),
-  { ok: true, basis: 'preview' });
-eq(mentorEntitlement({ chapterIndex: 1, entry: paid, hasVerifiedOrder: false }).ok, true);
+  { ok: true, basis: 'terdaftar' }, 'terdaftar preview bab 1 lolos');
+eq(mentorEntitlement({ chapterIndex: 1, entry: paid, hasVerifiedOrder: false }),
+  { ok: true, basis: 'terdaftar' }, 'terdaftar preview bab 2 lolos');
 eq(mentorEntitlement({ chapterIndex: 2, entry: paid, hasVerifiedOrder: false }),
   { ok: false, code: 'not_entitled' });
 eq(mentorEntitlement({ chapterIndex: 9, entry: paid, hasVerifiedOrder: true }),
-  { ok: true, basis: 'terverifikasi' });
+  { ok: true, basis: 'terverifikasi' }, 'terverifikasi lolos');
+// Gratis katalog belum klaim TIDAK membuka Mentor; sesudah klaim
+// tercatat sebagai pesanan terverifikasi baru lolos.
 eq(mentorEntitlement({ chapterIndex: 5, entry: free, hasVerifiedOrder: false }),
-  { ok: true, basis: 'gratis' });
+  { ok: false, code: 'not_entitled' }, 'gratis belum klaim ditolak');
+eq(mentorEntitlement({ chapterIndex: 0, entry: free, hasVerifiedOrder: false }).ok, true,
+  'terdaftar gratis belum klaim: preview lolos, Bab 3+ tetap hak klaim');
+eq(mentorEntitlement({ chapterIndex: 5, entry: free, hasVerifiedOrder: true }),
+  { ok: true, basis: 'terverifikasi' }, 'klaim gratis tercatat lolos');
 // Pemilik terverifikasi tetap jalan walau katalog dimatikan/dicabut
 // (samakan entitlement materi); gratis/belum beli tetap tertutup.
 eq(mentorEntitlement({ chapterIndex: 0, entry: draft, hasVerifiedOrder: true }),
@@ -73,7 +93,8 @@ eq(mentorEntitlement({ chapterIndex: 5, entry: { ...free, status: 'draft' }, has
 // Fallback dicabut: harga kosong tanpa free=true bukan gratis; active kosong menggugurkan.
 eq(mentorEntitlement({ chapterIndex: 5, entry: { ...free, packages: { blueprint: { price: null } } }, hasVerifiedOrder: false }),
   { ok: false, code: 'not_entitled' });
-eq(mentorEntitlement({ chapterIndex: 0, entry: { ...paid, active: undefined }, hasVerifiedOrder: false }).ok, false);
+eq(mentorEntitlement({ chapterIndex: 0, entry: { ...paid, active: undefined }, hasVerifiedOrder: false }),
+  { ok: false, code: 'blueprint_not_found' }, 'katalog mati non-pemilik');
 eq(mentorEntitlement({ chapterIndex: 0, entry: { ...paid, active: undefined }, hasVerifiedOrder: true }).ok, true);
 // Alias slug website -> key katalog.
 eq(findCatalogEntry([paid], 'snack-box-rumahan'), paid);
@@ -81,6 +102,27 @@ eq(findCatalogEntry([{ ...paid, slug: 'kopi-gerobakan', key: 'IB-KOPI-GEROBAKAN'
   'IB-KOPI-GEROBAKAN');
 eq(findCatalogEntry([paid], 'tidak-ada'), null);
 eq(findCatalogEntry('bukan-array', 'snack-box-rumahan'), null);
+// Bab divalidasi dari data entri bila jumlah bab diketahui.
+const tigaBab = { ...paid, chapterCount: 3 };
+eq(chapterCountOf(tigaBab), 3);
+eq(chapterCountOf({ ...paid, chapters: [{}, {}, {}, {}] }), 4);
+eq(chapterCountOf(paid), null);
+eq(mentorEntitlement({ chapterIndex: 2, entry: tigaBab, hasVerifiedOrder: true }).ok, true);
+eq(mentorEntitlement({ chapterIndex: 3, entry: tigaBab, hasVerifiedOrder: true }),
+  { ok: false, code: 'invalid_request' }, 'bab di luar jumlah bab');
+eq(mentorEntitlement({ chapterIndex: 4, entry: { ...paid, chapters: [{}, {}] }, hasVerifiedOrder: true }),
+  { ok: false, code: 'invalid_request' });
+// Pemilik katalog dicabut (jumlah bab tak diketahui): cap wajar.
+eq(mentorEntitlement({ chapterIndex: 30, entry: null, hasVerifiedOrder: true }).ok, true);
+eq(mentorEntitlement({ chapterIndex: 31, entry: null, hasVerifiedOrder: true }),
+  { ok: false, code: 'invalid_request' }, 'cap wajar pemilik dicabut');
+// Hak mode SOP hanya paket ber-Template SOP.
+eq(sopEntitled(['blueprint']), false, 'sop tanpa hak ditolak');
+eq(sopEntitled([]), false);
+eq(sopEntitled(['blueprint_app']), false, 'warisan aplikasi saja tanpa SOP');
+eq(sopEntitled(['blueprint', 'blueprint_template']), true, 'sop dengan hak lolos');
+eq(sopEntitled(['blueprint_app_template']), true);
+eq(sopEntitled(null), false);
 
 // --- PIN lemah ---
 for (const pin of ['123456', '654321', '111111', '000000', '121212', '123123',
@@ -209,14 +251,22 @@ eq(buildCatalogSummary([catalog[2]]), null, 'tanpa entri tampil = fail-closed');
 eq(isFreeCatalogPackage(catalog[0], 'blueprint_template'), true);
 eq(isFreeCatalogPackage(catalog[1], 'blueprint'), false);
 eq(catalogEntryIsPublic({ ...paid, status:'tayang' }), true);
-eq(mentorEntitlement({ chapterIndex:0, entry:{ ...paid, status:'tayang' }, hasVerifiedOrder:false }).ok, true);
+eq(mentorEntitlement({ chapterIndex:0, entry:{ ...paid, status:'tayang' }, hasVerifiedOrder:false }),
+  { ok:true, basis:'terdaftar' }, 'tayang: terdaftar preview lolos');
 // Alias dari field katalog (masa depan Control) ikut terbaca.
 eq(findCatalogEntry([{ ...paid, slug:'slug-baru', aliases:['slug-lama'] }], 'slug-lama').slug, 'slug-baru');
 ok(CATALOG_UNAVAILABLE_ANSWER.answer.includes('tidak bisa memastikan harga'));
-ok(gateway.includes('loadCatalogSummary') && gateway.includes('CATALOG_UNAVAILABLE_ANSWER'),
+ok(gateway.includes('loadAssistantCatalog') && gateway.includes('CATALOG_UNAVAILABLE_ANSWER'),
   'asisten fail-closed di handler');
-ok(gateway.indexOf('loadCatalogSummary') < gateway.indexOf('callProvider(provider'),
+ok(gateway.indexOf('loadAssistantCatalog') < gateway.indexOf('callProvider(provider'),
   'katalog dibaca sebelum provider dipanggil');
+ok(gateway.includes("select: 'package_key'"), 'package_key semua pesanan terverifikasi diambil');
+ok(gateway.includes("'sop_not_entitled'"), 'mode sop tanpa hak 403 sop_not_entitled');
+ok(gateway.indexOf('checkMentorEntitlement(gid') < gateway.indexOf("quotaRpc('ai_quota_reserve'"),
+  'gate entitlement/SOP sebelum reservasi kuota');
+ok(gateway.indexOf('checkMentorEntitlement(gid') < gateway.indexOf('callProvider(provider'),
+  'gate entitlement/SOP sebelum provider');
+ok(gateway.includes('sanitizeAnswer(parsed'), 'respons di-whitelist sebelum kirim');
 
 // --- Paket 3 gratis wajib bundleApp; warisan tidak membuka ---
 const freePaket3NoBundle = { ...paid, packages: {
@@ -228,7 +278,7 @@ eq(mentorEntitlement({ chapterIndex: 5, entry: freePaket3NoBundle, hasVerifiedOr
 const freePaket3 = { ...freePaket3NoBundle, bundleApp: 'kaki5' };
 eq(isFreeCatalogPackage(freePaket3, 'blueprint_app_template'), true);
 eq(mentorEntitlement({ chapterIndex: 5, entry: freePaket3, hasVerifiedOrder: false }),
-  { ok: true, basis: 'gratis' });
+  { ok: false, code: 'not_entitled' }, 'paket3 gratis belum klaim tidak membuka Mentor');
 const freeLegacy = { ...paid, bundleApp: 'kaki5', packages: {
   blueprint: { price: 79000 }, blueprint_app: { price: null, free: true } } };
 eq(isFreeCatalogPackage(freeLegacy, 'blueprint_app'), false);
@@ -245,4 +295,72 @@ ok(!/Tanpa Bundle[^\n]*Aplikasi/.test(summaryPaket3), 'paket3 tanpa bundle tidak
 ok(summaryPaket3.includes('Blueprint + Aplikasi kaki5 + SOP: Gratis'));
 ok(!/Warisan Saja[^\n]*Rp199/.test(summaryPaket3), 'warisan tidak ditawarkan');
 ok(gateway.includes('WEBSITE_SLUG_TO_KEY'), 'pemilik katalog dicabut dicari via alias');
+// Slug tiap entri tampil di ringkasan (sumber links dari data).
+ok(summary.includes('slug: a') && summary.includes('slug: b'), 'slug di ringkasan katalog');
+ok(!summary.includes('slug: draft') && !summary.includes('slug: sembunyi'));
+eq(catalogAllowedSlugs(catalog), ['a', 'b']);
+eq(catalogAllowedSlugs(null), []);
+// Prompt: larangan testimoni karangan kedua peran + links + mentor khusus aktif.
+for (const f of ['mentor', 'asisten']) {
+  ok(FEATURE_POLICIES[f].systemPrompt.includes('testimoni'), `larangan testimoni ${f}`);
+  ok(FEATURE_POLICIES[f].systemPrompt.includes('kisah sukses'), `larangan kisah sukses ${f}`);
+  ok(FEATURE_POLICIES[f].systemPrompt.includes('"links"'), `ANSWER_FORMAT links ${f}`);
+}
+ok(FEATURE_POLICIES.mentor.systemPrompt.includes('user terdaftar yang sudah login (user aktif)'));
+ok(FEATURE_POLICIES.asisten.systemPrompt.includes('Mentor belajar khusus user terdaftar'));
+eq(CATALOG_UNAVAILABLE_ANSWER.links, []);
+// Whitelist sanitizeAnswer.
+const sopObj = { title:'SOP Buka', purpose:'p', useWhen:'u', jahat:'x',
+  sections:[{ heading:'Pagi', items:['cek stok'], extra:1 }] };
+const kotor = { answer:'Halo', nextStep:'Lanjut', followUps:['A?','B?','C?','D?'],
+  links:[{ slug:'a', label:'Blueprint A https://jahat.example/x' },
+         { slug:'asing', label:'Asing' },
+         { slug:'a', label:'duplikat' },
+         { slug:'b', label:'Blueprint B' },
+         { slug:'https://jahat.example', label:'URL' }],
+  worksheetSuggestions:[{ fieldKey:'modal', value:'1000', note:'contoh', extra:1 }],
+  sop: sopObj, fieldBebas:'buang', provider:'palsu' };
+const asistenBersih = sanitizeAnswer(kotor,
+  { feature:'asisten', mode:'tanya', sopEntitled:false, allowedSlugs:['a','b'] });
+eq(Object.keys(asistenBersih).sort(),
+  ['answer','followUps','links','nextStep','sop','worksheetSuggestions']);
+eq(asistenBersih.sop, null, 'SOP dibuang di asisten');
+eq(asistenBersih.worksheetSuggestions, [], 'worksheet dibuang di asisten');
+eq(asistenBersih.links, [{ slug:'a', label:'Blueprint A' }, { slug:'b', label:'Blueprint B' }],
+  'slug asing/URL/duplikat dibuang, label dibersihkan');
+eq(asistenBersih.followUps.length, 3);
+const mentorTanya = sanitizeAnswer(kotor,
+  { feature:'mentor', mode:'tanya', sopEntitled:true, allowedSlugs:['a'] });
+eq(mentorTanya.sop, null, 'SOP dibuang di luar mode sop');
+eq(mentorTanya.worksheetSuggestions,
+  [{ fieldKey:'modal', value:'1000', note:'contoh' }], 'worksheet mentor lolos ter-whitelist');
+eq(mentorTanya.links, [{ slug:'a', label:'Blueprint A' }], 'links mentor hanya slug blueprint itu');
+const mentorSopTanpaHak = sanitizeAnswer(kotor,
+  { feature:'mentor', mode:'sop', sopEntitled:false, allowedSlugs:['a'] });
+eq(mentorSopTanpaHak.sop, null, 'SOP dibuang tanpa hak');
+const mentorSopHak = sanitizeAnswer(kotor,
+  { feature:'mentor', mode:'sop', sopEntitled:true, allowedSlugs:['a'] });
+eq(mentorSopHak.sop, { title:'SOP Buka', purpose:'p', useWhen:'u',
+  sections:[{ heading:'Pagi', items:['cek stok'] }] }, 'SOP berhak lolos ter-whitelist');
+eq(sanitizeAnswer(null, { feature:'asisten', mode:'tanya', sopEntitled:false, allowedSlugs:[] }),
+  { answer:'', nextStep:'', followUps:[], links:[], worksheetSuggestions:[], sop:null });
+// --- Asisten umum TANPA login; Mentor tetap wajib sesi ---
+eq(resolveAccess('asisten', false), 'anon', 'anon asisten lolos konteks katalog');
+eq(resolveAccess('mentor', false), null, 'anon mentor ditolak 401');
+eq(resolveAccess('asisten', true), 'akun', 'login asisten jalan kuota akun');
+eq(resolveAccess('mentor', true), 'akun', 'login mentor jalan entitlement');
+// Anon tidak bisa mode SOP: feature asisten dipaksa tanya.
+eq(resolveFeature({ app:'ide-bisnis', feature:'asisten', mode:'sop', blueprint_slug:'x' }),
+  { ok:true, feature:'asisten', mode:'tanya' }, 'anon SOP dipaksa tanya');
+// Jatah anon lebih kecil dari akun di semua sumbu.
+ok(ANON_DAILY_LIMIT < MONTHLY_POOL, 'jatah harian anon < pool akun');
+ok(ANON_RATE_PER_MINUTE < RATE_PER_MINUTE, 'rate anon < akun');
+eq(ANON_MAX_CONCURRENT, 1);
+ok(ANON_MAX_OUTPUT_TOKENS < FEATURE_POLICIES.asisten.maxOutputTokens, 'jawaban anon ringkas');
+ok(ANON_MAX_PROMPT_CHARS < FEATURE_POLICIES.asisten.maxPromptChars, 'prompt anon pendek');
+// Kunci kuota anon: hash + tanggal, berganti tiap hari (jatah harian
+// memakai RPC yang ada, tanpa skema baru); IP mentah tidak masuk.
+eq(anonQuotaGid('abc123', '2026-12-18'), 'anon:abc123:2026-12-18');
+ok(anonQuotaGid('abc123', '2026-12-18') !== anonQuotaGid('abc123', '2026-12-19'),
+  'kunci berganti hari = jatah harian terisi lagi');
 console.log(`OK ${n} assertion`);

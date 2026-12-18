@@ -26,7 +26,10 @@ import {
 import {
   defaultOfferedPackage,
   freePackageCovering,
+  isTemplatePackage,
+  type PackageKey,
 } from "../lib/package";
+import { MentorBelajar } from "./mentor";
 import {
   worksheetFor,
   api,
@@ -44,6 +47,7 @@ export function Learn({
   account,
   token,
   active: ownedActive,
+  ownedPackageKeys = [],
   ownedSlugs = [],
   pending,
   progress,
@@ -55,6 +59,10 @@ export function Learn({
   account: Account | null;
   token: string;
   active: boolean;
+  /** Kunci paket pesanan terverifikasi blueprint ini (termasuk
+      klaim gratis): hak paket mode SOP + isi Bab 3+. Mentor
+      tampil untuk user terdaftar login (user aktif). */
+  ownedPackageKeys?: PackageKey[];
   /** Slug blueprint terverifikasi milik akun (rekomendasi). */
   ownedSlugs?: string[];
   pending: boolean;
@@ -1117,6 +1125,49 @@ export function Learn({
             </div>
           </div>
         </div>
+      )}
+      {/* Mentor belajar untuk user terdaftar login (user aktif,
+          dua tingkat saja). Belum masuk: tidak ada Mentor,
+          Asisten umum tetap ada. Isi Bab 3+/SOP yang belum
+          dimiliki tetap digembok server per hak paket.
+          Saat Mentor tampil, ia menggantikan Asisten publik di
+          halaman ini (CSS body:has penanda mentor). */}
+      {account && (
+        <MentorBelajar
+          key={b.slug}
+          blueprintSlug={b.slug}
+          blueprintTitle={b.title}
+          chapterIndex={chapter}
+          chapterTitle={cur.title}
+          checklist={cur.checklist}
+          worksheetFields={(ws[chapter] ?? []).flatMap((group) =>
+            group.fields.map((field) => ({
+              key: field.key,
+              label: field.label,
+              value: draft[field.key] ?? "",
+            })),
+          )}
+          knownFieldKeys={
+            new Set(
+              Object.values(ws).flatMap((groups) =>
+                groups.flatMap((group) => group.fields.map((f) => f.key)),
+              ),
+            )
+          }
+          sopEntitled={ownedPackageKeys.some((key) => isTemplatePackage(key))}
+          onApplySuggestion={(fieldKey, value) => {
+            const known = Object.values(ws).some((groups) =>
+              groups.some((group) =>
+                group.fields.some((field) => field.key === fieldKey),
+              ),
+            );
+            if (!known) return false;
+            /* Hanya mengisi draft; simpan tetap lewat wizard
+               checklist (klik pengguna), tidak otomatis. */
+            setDraft((prev) => ({ ...prev, [fieldKey]: value }));
+            return true;
+          }}
+        />
       )}
     </div>
   );

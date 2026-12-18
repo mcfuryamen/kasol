@@ -521,6 +521,11 @@ function PrivateInner({ page, slug, title, doc }: PrivateAppProps) {
           account={account}
           token={token}
           active={activeSlugs.has(b.slug)}
+          ownedPackageKeys={orders
+            .filter(
+              (o) => o.status === "terverifikasi" && o.blueprintSlug === b.slug,
+            )
+            .map((o) => o.package)}
           ownedSlugs={[...activeSlugs]}
           pending={pendingSlugs.has(b.slug)}
           progress={progress}

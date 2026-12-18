@@ -1,11 +1,13 @@
 ---
-/* Asisten Ide Bisnis (FAB kanan bawah, sama React): panel tanya
-   jawab lewat gateway AI Kasol yang sama (Edge Function ai-gateway,
-   JWT Akun Kasol, kuota ditegakkan gateway). Belum masuk -> diarahkan
-   Daftar/Masuk dulu, sama seperti React. */
-const supabaseUrl = (import.meta.env.PUBLIC_SUPABASE_URL ?? "")
-  .trim()
-  .replace(/\/+$/, "");
+/* Asisten Ide Bisnis publik (FAB kanan bawah): panel tanya jawab
+   untuk pengunjung umum lewat ai-gateway feature "asisten"
+   (src/lib/ai-chat.ts, modul bersama dengan Mentor belajar).
+   Tanpa konteks bab/SOP dan TANPA login (konteksnya di luar
+   materi berbayar); ajakan masuk hanya untuk ambil paket/Mentor.
+   Di halaman belajar pengguna aktif, Mentor menggantikan
+   asisten ini (disembunyikan CSS body:has penanda mentor).
+   Teks judul/sapaan/placeholder di bawah adalah cadangan tanpa
+   JS; logic memasang teks yang sama dari data peran ai-chat.ts. */
 ---
 
 <button
@@ -17,9 +19,9 @@ const supabaseUrl = (import.meta.env.PUBLIC_SUPABASE_URL ?? "")
   aria-label="Buka Asisten Ide Bisnis"
 >
   <span class="mentor-fab-avatar" aria-hidden="true">
-    <img src="/mentor-avatar.webp" alt="Avatar mentor IdeBisnis" title="Mentor IdeBisnis" width="44" height="44" loading="lazy" />
+    <img src="/mentor-avatar.webp" alt="Avatar Asisten Ide Bisnis" title="Asisten Ide Bisnis" width="44" height="44" loading="lazy" />
   </span>
-  <span class="mentor-fab-label">Asisten Ide Bisnis</span>
+  <span class="mentor-fab-label" id="assistant-fab-label">Asisten Ide Bisnis</span>
 </button>
 
 <div
@@ -28,16 +30,15 @@ const supabaseUrl = (import.meta.env.PUBLIC_SUPABASE_URL ?? "")
   role="dialog"
   aria-modal="false"
   aria-label="Asisten Ide Bisnis"
-  data-supabase-url={supabaseUrl}
   hidden
 >
   <div class="mentor-head">
     <span class="mentor-fab-avatar" aria-hidden="true">
-      <img src="/mentor-avatar.webp" alt="Avatar mentor IdeBisnis" title="Mentor IdeBisnis" width="40" height="40" loading="lazy" />
+      <img src="/mentor-avatar.webp" alt="Avatar Asisten Ide Bisnis" title="Asisten Ide Bisnis" width="40" height="40" loading="lazy" />
     </span>
     <span class="mentor-head-main">
-      <b>Asisten Ide Bisnis</b>
-      <small>Bantu memilih blueprint &amp; paket</small>
+      <b id="assistant-title">Asisten Ide Bisnis</b>
+      <small id="assistant-subtitle">Katalog, harga, paket &amp; cara beli</small>
     </span>
     <button
       type="button"
@@ -49,26 +50,32 @@ const supabaseUrl = (import.meta.env.PUBLIC_SUPABASE_URL ?? "")
     </button>
   </div>
   <div class="mentor-scroll" id="assistant-messages" aria-live="polite">
-    <p class="mentor-msg mentor">
-      Halo! Aku Asisten Ide Bisnis. Aku bantu memilih blueprint,
-      membandingkan harga dan estimasi, dan menjelaskan paket serta
-      cara belinya. Modal dan tempat usahamu kira-kira bagaimana?
-    </p>
+    <div class="mentor-msg mentor">
+      <p id="assistant-greeting">
+        Halo! Aku Asisten Ide Bisnis. Aku bantu rekomendasi blueprint
+        dari katalog, membandingkan harga dan paket, menjelaskan
+        preview gratis Bab 1–2, dan cara belinya. Modal dan tempat
+        usahamu kira-kira bagaimana?
+      </p>
+    </div>
   </div>
   <form class="mentor-form" id="assistant-form">
     <label class="sr-only" for="assistant-input">Tulis pertanyaanmu</label>
     <input
       id="assistant-input"
-      class="input"
+      class="mentor-input"
       type="text"
       placeholder="Tulis pertanyaanmu…"
       autocomplete="off"
       maxlength="1000"
     />
-    <button type="submit" class="btn btn-lime btn-sm" id="assistant-send">
+    <button type="submit" class="mentor-send" id="assistant-send">
       Kirim
     </button>
   </form>
+  <p class="mentor-privacy">
+    Jangan tulis PIN atau data sensitif di sini ya.
+  </p>
 </div>
 
 <script>

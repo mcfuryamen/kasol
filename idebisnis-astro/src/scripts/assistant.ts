@@ -1,150 +1,206 @@
-/* Logic Assistant: dipisah dari komponen visualnya
-   (rapikan atomic 2026-12-16; isi sama persis, perilaku tidak berubah).
-   Markup ada di src/components/public/Assistant.astro. */
-  const fab = document.getElementById("assistant-fab");
-  const panel = document.getElementById("assistant-panel");
-  const closeBtn = document.getElementById("assistant-close");
-  const form = document.getElementById("assistant-form") as HTMLFormElement | null;
-  const input = document.getElementById("assistant-input") as HTMLInputElement | null;
-  const messages = document.getElementById("assistant-messages");
-  const sendBtn = document.getElementById("assistant-send") as HTMLButtonElement | null;
+/* Logic Asisten publik: markup di components/public/Assistant.astro,
+   kirim/parse/error lewat modul bersama src/lib/ai-chat.ts dengan
+   peran "asisten" (tanpa konteks bab/SOP — itu wilayah Mentor
+   belajar untuk pengguna aktif). Asisten umum menjawab TANPA
+   login. Pertanyaan tidak pernah hilang: kolom isian hanya
+   dikosongkan sesudah jawaban berhasil datang. */
+import {
+  ASISTEN_TERDAFTAR,
+  ChatError,
+  PERAN_CHAT,
+  kirimChat,
+  sessionJwtChat,
+  type JawabanChat,
+} from "../lib/ai-chat";
 
-  function setOpen(open: boolean) {
-    if (!panel || !fab) return;
-    panel.hidden = !open;
-    fab.setAttribute("aria-expanded", String(open));
-    if (open) input?.focus();
+const peran = PERAN_CHAT.asisten;
+const fab = document.getElementById("assistant-fab");
+const panel = document.getElementById("assistant-panel");
+const closeBtn = document.getElementById("assistant-close");
+const form = document.getElementById("assistant-form") as HTMLFormElement | null;
+const input = document.getElementById("assistant-input") as HTMLInputElement | null;
+const messages = document.getElementById("assistant-messages");
+const sendBtn = document.getElementById("assistant-send") as HTMLButtonElement | null;
+
+/* Teks dari data peran tunggal (ai-chat.ts), bukan salinan. */
+const setText = (id: string, text: string) => {
+  const el = document.getElementById(id);
+  if (el) el.textContent = text;
+};
+setText("assistant-fab-label", peran.judul);
+setText("assistant-title", peran.judul);
+/* Label/sapaan mengikuti tingkat: user terdaftar login =
+   keseluruhan ekosistem, pengunjung umum = di luar materi
+   berbayar. Tingkat sebenarnya ditegakkan server dari sesi. */
+function refreshTingkat() {
+  const terdaftar = Boolean(sessionJwtChat());
+  setText(
+    "assistant-subtitle",
+    terdaftar ? ASISTEN_TERDAFTAR.subjudul : peran.subjudul,
+  );
+  setText(
+    "assistant-greeting",
+    terdaftar ? ASISTEN_TERDAFTAR.sapaan : peran.sapaan,
+  );
+}
+refreshTingkat();
+window.addEventListener("idebisnis:session", refreshTingkat);
+if (input) input.placeholder = peran.placeholder;
+fab?.setAttribute("aria-label", peran.labelBuka);
+closeBtn?.setAttribute("aria-label", peran.labelTutup);
+panel?.setAttribute("aria-label", peran.judul);
+
+function setOpen(open: boolean) {
+  if (!panel || !fab) return;
+  panel.hidden = !open;
+  fab.setAttribute("aria-expanded", String(open));
+  if (open) {
+    refreshTingkat();
+    input?.focus();
   }
-  fab?.addEventListener("click", () => setOpen(panel?.hidden ?? true));
-  closeBtn?.addEventListener("click", () => setOpen(false));
-
-  function addMessage(text: string, mine: boolean) {
-    if (!messages) return;
-    const p = document.createElement("p");
-    p.className = `mentor-msg ${mine ? "user" : "mentor"}`;
-    p.textContent = text;
-    messages.appendChild(p);
-    messages.scrollTop = messages.scrollHeight;
-    return p;
+}
+fab?.addEventListener("click", () => setOpen(panel?.hidden ?? true));
+closeBtn?.addEventListener("click", () => {
+  setOpen(false);
+  fab?.focus();
+});
+document.addEventListener("keydown", (event) => {
+  if (event.key === "Escape" && panel && !panel.hidden) {
+    setOpen(false);
+    fab?.focus();
   }
+});
 
-  /* Indikator tunggu: animasi tiga titik, tanpa teks (keputusan
-     pemilik 2026-12-17); label aksesibel tetap dibacakan. */
-  function addWaiting() {
-    if (!messages) return;
-    const p = document.createElement("p");
-    p.className = "mentor-msg mentor mentor-typing";
-    p.setAttribute("role", "status");
-    p.setAttribute("aria-label", "Asisten sedang berpikir");
-    for (let i = 0; i < 3; i++) {
-      const dot = document.createElement("span");
-      dot.className = "mentor-typing-dot";
-      dot.setAttribute("aria-hidden", "true");
-      p.appendChild(dot);
-    }
-    messages.appendChild(p);
-    messages.scrollTop = messages.scrollHeight;
-    return p;
+function scrollMessages() {
+  if (messages) messages.scrollTop = messages.scrollHeight;
+}
+
+function addUserMessage(text: string) {
+  if (!messages) return;
+  const div = document.createElement("div");
+  div.className = "mentor-msg user";
+  const p = document.createElement("p");
+  p.textContent = text;
+  div.appendChild(p);
+  messages.appendChild(div);
+  scrollMessages();
+}
+
+/* Indikator tunggu: animasi tiga titik, tanpa teks (keputusan
+   pemilik 2026-12-17); label aksesibel tetap dibacakan. */
+function addWaiting(): HTMLElement | undefined {
+  if (!messages) return undefined;
+  const div = document.createElement("div");
+  div.className = "mentor-msg mentor mentor-typing";
+  div.setAttribute("role", "status");
+  div.setAttribute("aria-label", peran.labelBerpikir);
+  for (let i = 0; i < 3; i++) {
+    const dot = document.createElement("span");
+    dot.className = "mentor-typing-dot";
+    dot.setAttribute("aria-hidden", "true");
+    div.appendChild(dot);
   }
+  messages.appendChild(div);
+  scrollMessages();
+  return div;
+}
 
-  function finishWaiting(p: HTMLElement | undefined, text: string) {
-    if (!p) return;
-    p.classList.remove("mentor-typing");
-    p.removeAttribute("role");
-    p.removeAttribute("aria-label");
-    p.textContent = text;
+let sending = false;
+
+function addAnswer(jawaban: JawabanChat) {
+  if (!messages) return;
+  const div = document.createElement("div");
+  div.className = "mentor-msg mentor";
+  const p = document.createElement("p");
+  p.textContent = jawaban.answer;
+  div.appendChild(p);
+  if (jawaban.nextStep) {
+    const next = document.createElement("p");
+    next.className = "mentor-next";
+    const b = document.createElement("b");
+    b.textContent = "Langkah berikutnya: ";
+    next.append(b, document.createTextNode(jawaban.nextStep));
+    div.appendChild(next);
   }
-
-  function sessionJwt(): string {
-    try {
-      const raw = localStorage.getItem("idebisnis-kasol-auth");
-      if (!raw) return "";
-      const parsed = JSON.parse(raw) as {
-        access_token?: string;
-        currentSession?: { access_token?: string };
-      };
-      return parsed.access_token ?? parsed.currentSession?.access_token ?? "";
-    } catch {
-      return "";
+  if (jawaban.links.length > 0) {
+    const actions = document.createElement("div");
+    actions.className = "mentor-actions";
+    for (const link of jawaban.links) {
+      const a = document.createElement("a");
+      a.className = "mentor-action-btn mentor-link-btn";
+      a.href = `/blueprint/${link.slug}/`;
+      a.textContent = link.label;
+      actions.appendChild(a);
     }
+    div.appendChild(actions);
   }
+  if (jawaban.followUps.length > 0) {
+    const actions = document.createElement("div");
+    actions.className = "mentor-actions mentor-followups";
+    for (const followUp of jawaban.followUps) {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "mentor-action-btn";
+      btn.textContent = followUp;
+      btn.disabled = sending;
+      btn.addEventListener("click", () => void send(followUp, false));
+      actions.appendChild(btn);
+    }
+    div.appendChild(actions);
+  }
+  messages.appendChild(div);
+  scrollMessages();
+}
 
-  form?.addEventListener("submit", async (event) => {
-    event.preventDefault();
-    const question = input?.value.trim() ?? "";
-    if (!question || !input) return;
-    addMessage(question, true);
-    input.value = "";
-    const jwt = sessionJwt();
-    const supabaseUrl = panel?.dataset.supabaseUrl ?? "";
-    if (!supabaseUrl) {
-      addMessage(
-        "Asisten belum tersambung di alamat ini. Coba lagi nanti ya.",
-        false,
-      );
-      return;
-    }
-    if (!jwt) {
-      addMessage(
-        "Masuk Akun Kasol dulu ya supaya aku bisa menjawab — tombol Daftar/Masuk ada di kanan atas. Sesudah masuk, tanya lagi di sini.",
-        false,
-      );
-      return;
-    }
-    if (sendBtn) sendBtn.disabled = true;
-    const waiting = addWaiting();
-    try {
-      const res = await fetch(
-        `${supabaseUrl}/functions/v1/ai-gateway`,
-        {
-          method: "POST",
-          headers: {
-            "Content-Type": "application/json",
-            Authorization: `Bearer ${jwt}`,
-          },
-          body: JSON.stringify({
-            action: "chat",
-            app: "ide-bisnis",
-            feature: "mentor",
-            mode: "tanya",
-            system:
-              "Kamu Asisten Ide Bisnis KasirSolo: membantu memilih dan membandingkan blueprint bisnis, menjelaskan katalog, paket, estimasi usaha, cara beli, pembayaran, dan verifikasi. Jawab Bahasa Indonesia santai, jelas, konkret, maksimal sekitar 150 kata. Jangan mengarang harga/modal/margin/BEP; angka estimasi adalah contoh awal, bukan janji hasil. Jangan meminta PIN/kata sandi/data sensitif.",
-            prompt: `Halaman aktif: ${location.pathname}. Pertanyaan pengguna: ${question}`,
-            max_output_tokens: 1200,
-            temperature: 0.4,
-          }),
-        },
-      );
-      const data = (await res.json().catch(() => null)) as Record<
-        string,
-        unknown
-      > | null;
-      let answer = "";
-      const raw = data?.answer ?? data?.result ?? data?.text;
-      if (typeof raw === "string") {
-        try {
-          const parsed = JSON.parse(raw) as { answer?: string };
-          answer = parsed.answer ?? raw;
-        } catch {
-          answer = raw;
-        }
-      } else if (raw && typeof raw === "object") {
-        answer = String((raw as { answer?: unknown }).answer ?? "");
-      }
-      finishWaiting(
-        waiting,
-        answer ||
-          (res.ok
-            ? "Jawabanku lagi nggak rapi. Coba tanya lagi ya."
-            : "Asisten lagi nggak bisa dihubungi. Kuotamu tidak terpotong — coba lagi sebentar ya."),
-      );
-    } catch {
-      finishWaiting(
-        waiting,
-        "Asisten lagi nggak bisa dihubungi. Kuotamu tidak terpotong — coba lagi sebentar ya.",
-      );
-    } finally {
-      if (sendBtn) sendBtn.disabled = false;
-      input.focus();
-    }
-  });
+function addError(error: unknown) {
+  if (!messages) return;
+  const div = document.createElement("div");
+  div.className = "mentor-error";
+  div.setAttribute("role", "alert");
+  const p = document.createElement("p");
+  p.textContent =
+    error instanceof Error
+      ? error.message
+      : "Asisten lagi nggak bisa menjawab. Coba lagi sebentar ya.";
+  div.appendChild(p);
+  messages.appendChild(div);
+  scrollMessages();
+}
+
+/* Anti kirim ganda: penanda sibuk + tombol Kirim/follow-up
+   nonaktif selama menunggu (timeout 60 detik di ai-chat.ts). */
+async function send(question: string, fromInput: boolean) {
+  const q = question.trim();
+  if (!q || sending) return;
+  sending = true;
+  if (sendBtn) sendBtn.disabled = true;
+  messages
+    ?.querySelectorAll<HTMLButtonElement>(".mentor-followups button")
+    .forEach((btn) => (btn.disabled = true));
+  const waiting = addWaiting();
+  try {
+    const jawaban = await kirimChat({ peran: "asisten", mode: "tanya", prompt: q });
+    waiting?.remove();
+    addUserMessage(q);
+    addAnswer(jawaban);
+    /* Berhasil: baru kolom dikosongkan (hanya bila pertanyaan
+       memang datang dari kolom dan isinya belum diganti). */
+    if (fromInput && input && input.value.trim() === q) input.value = "";
+  } catch (error) {
+    waiting?.remove();
+    addError(error);
+    /* Gagal: pertanyaan tetap di kolom (tidak hilang). */
+  } finally {
+    sending = false;
+    if (sendBtn) sendBtn.disabled = false;
+    messages
+      ?.querySelectorAll<HTMLButtonElement>(".mentor-followups button")
+      .forEach((btn) => (btn.disabled = false));
+    if (panel && !panel.hidden) input?.focus();
+  }
+}
+
+form?.addEventListener("submit", (event) => {
+  event.preventDefault();
+  void send(input?.value ?? "", true);
+});

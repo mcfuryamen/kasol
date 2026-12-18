@@ -18,10 +18,29 @@
 //   disuntik ke system prompt. Katalog gagal dibaca = fail-closed:
 //   jawaban jujur tidak bisa memastikan harga/rekomendasi, provider
 //   tidak dipanggil dan kuota tidak terpotong.
-// - Entitlement Mentor dicek server: bab 1-2 preview gratis blueprint
-//   tampil; bab berikutnya hanya blueprint gratis katalog atau pesanan
-//   ide_bisnis_orders 'terverifikasi' milik akun untuk blueprint itu.
+// - Entitlement Mentor dicek server: Mentor HANYA user
+//   terdaftar login (= user aktif, dua tingkat saja). Isi Bab 3+
+//   berbayar tetap hak paket pesanan/klaim terverifikasi.
+//   Mode SOP hanya package_key blueprint_template /
+//   blueprint_app_template; tanpa hak 403 sop_not_entitled sebelum
+//   provider/kuota. Asisten publik tidak pernah mode SOP.
+//   Respons provider di-whitelist sanitizeAnswer sebelum dikirim.
 //   Asisten katalog tanpa entitlement, sub-kuota lebih ketat (30/bln).
+// - Dua tingkat saja (koreksi Amin 2026-12-18: user terdaftar
+//   = user aktif, bukan klasifikasi baru), ditegakkan server
+//   dari sesi+entitlement paket, bukan klaim klien:
+//   (1) user umum tanpa login = asisten di luar materi berbayar;
+//   (2) user terdaftar login = konteks KESELURUHAN ekosistem
+//   Ide Bisnis termasuk Mentor belajar konteks materi yang
+//   terbuka untuknya. Gembok Bab 3+/SOP yang belum dimiliki
+//   adalah hak paket, bukan klasifikasi user.
+// - Asisten umum TANPA login (Amin 2026-12-18): konteksnya di luar
+//   materi berbayar, jadi pengunjung umum bisa bertanya anon.
+//   Anti-abuse: jatah 10/hari per hash IP (IP mentah tidak
+//   disimpan; kunci kuota anon:<hash>:<tanggal WIB> memakai RPC
+//   kuota yang ada, tanpa skema baru), 3/menit, 1 bersamaan,
+//   jawaban ringkas, timeout total wajar. Mentor tetap 401
+//   tanpa sesi + entitlement terverifikasi.
 // - Kuota atomik fail-closed: satu pool 100/bln per akun (mentor+asisten),
 //   reservasi RPC sebelum provider dipanggil, commit sesudah jawaban sah,
 //   refund bila semua provider gagal / jawaban tak terbaca. RPC kuota
@@ -37,22 +56,35 @@
 //         prompt, ...field lama diabaikan}
 //     -> {ok, provider, model, trial, answer:{...}, quota}
 //   400 app/feature/mode_not_allowed, invalid_request, prompt_too_long
-//   401 no_session | 403 origin_not_allowed, not_entitled, blueprint_not_found
+//   401 no_session | 403 origin_not_allowed, not_entitled,
+//       blueprint_not_found, sop_not_entitled
 //   429 quota_exceeded, feature_quota_exceeded, rate_limited, busy
 //   503 ai_not_configured, ai_unavailable (kuota tidak terpotong)
 // ============================================================================
 
 import {
+  ANON_DAILY_LIMIT,
+  ANON_MAX_CONCURRENT,
+  ANON_MAX_OUTPUT_TOKENS,
+  ANON_MAX_PROMPT_CHARS,
+  ANON_MAX_PROVIDERS,
+  ANON_PROVIDER_TIMEOUT_MS,
+  ANON_RATE_PER_MINUTE,
   CATALOG_UNAVAILABLE_ANSWER,
   FEATURE_POLICIES,
   MAX_CONCURRENT,
   MONTHLY_POOL,
   RATE_PER_MINUTE,
   buildCatalogSummary,
+  catalogAllowedSlugs,
   findCatalogEntry,
   maxOutputTokensFor,
+  anonQuotaGid,
   mentorEntitlement,
+  resolveAccess,
   resolveFeature,
+  sanitizeAnswer,
+  sopEntitled,
   WEBSITE_SLUG_TO_KEY,
 } from './logic.ts';
 
@@ -229,7 +261,10 @@ function parseChatBody(raw: string): string {
 
 async function callProvider(
   p: Provider,
-  args: { system: string; prompt: string; temperature: number; maxTokens: number },
+  args: {
+    system: string; prompt: string; temperature: number;
+    maxTokens: number; timeoutMs?: number;
+  },
 ): Promise<string | null> {
   const baseUrl = validateProviderBaseUrl(p.baseUrl);
   const model = pickModel(p);
@@ -253,7 +288,7 @@ async function callProvider(
         stream: false,
         ...(jsonMode ? { response_format: { type: 'json_object' } } : {}),
       }),
-      signal: AbortSignal.timeout(PROVIDER_TIMEOUT_MS),
+      signal: AbortSignal.timeout(args.timeoutMs ?? PROVIDER_TIMEOUT_MS),
     });
   try {
     let res = await attempt(true);
@@ -309,57 +344,89 @@ const quotaOf = (r: JsonRecord) => ({
 
 // --- Entitlement Mentor -------------------------------------------------------
 
+type MentorCheck =
+  | { ok: true; sopEntitled: boolean; allowedSlugs: string[] }
+  | { ok: false; code: string; status: number };
+
 async function checkMentorEntitlement(
   gid: string,
   slug: string,
   chapterIndex: number,
-): Promise<{ ok: true } | { ok: false; code: string; status: number }> {
+  mode: string,
+): Promise<MentorCheck> {
   const catalog = await serviceRest(
     '/rest/v1/site_content?select=value&key=eq.ide_bisnis_catalog&limit=1',
   );
   if (catalog.status !== 200 || !Array.isArray(catalog.data)) {
     throw new Error('catalog read failed');
   }
-  const entries = (catalog.data[0] as JsonRecord | undefined)?.value;
+  let entries: unknown = (catalog.data[0] as JsonRecord | undefined)?.value;
+  if (typeof entries === 'string') {
+    try { entries = JSON.parse(entries); } catch { entries = null; }
+  }
   const entry = findCatalogEntry(entries, slug);
-  /* Pemilik terverifikasi tetap jalan walau katalog dimatikan
-     atau entri dicabut: pesanan dicari dari key entri, alias
-     slug website lama, atau slug katalog — di bab mana pun,
-     bukan hanya bab 3+ katalog publik (samakan materi). */
-  let hasVerifiedOrder = false;
+  /* Mentor hanya user aktif: pesanan terverifikasi blueprint itu
+     (termasuk claim_free Rp0 tercatat). Pemilik tetap jalan walau
+     katalog dimatikan/dicabut: pesanan dicari dari key entri,
+     alias slug website lama, atau slug katalog. package_key
+     SEMUA pesanan terverifikasi diambil untuk hak mode SOP. */
   const blueprintKey = (typeof entry?.key === 'string' && entry.key)
     ? entry.key
     : WEBSITE_SLUG_TO_KEY[slug];
   const blueprintSlug = (typeof entry?.slug === 'string' && entry.slug)
     ? entry.slug
     : slug;
-  if (blueprintKey || blueprintSlug) {
-    const q = new URLSearchParams({
-      select: 'id',
-      global_identity_id: `eq.${gid}`,
-      status: 'eq.terverifikasi',
-      limit: '1',
-    });
-    if (blueprintKey) {
-      q.set('blueprint_key', `eq.${blueprintKey}`);
-    } else {
-      q.set('blueprint_slug', `eq.${blueprintSlug}`);
-    }
-    const orders = await serviceRest(`/rest/v1/ide_bisnis_orders?${q}`);
-    if (orders.status !== 200 || !Array.isArray(orders.data)) {
-      throw new Error('orders read failed');
-    }
-    hasVerifiedOrder = orders.data.length > 0;
+  const q = new URLSearchParams({
+    select: 'package_key',
+    global_identity_id: `eq.${gid}`,
+    status: 'eq.terverifikasi',
+    limit: '50',
+  });
+  if (blueprintKey) {
+    q.set('blueprint_key', `eq.${blueprintKey}`);
+  } else {
+    q.set('blueprint_slug', `eq.${blueprintSlug}`);
   }
-  const result = mentorEntitlement({ chapterIndex, entry, hasVerifiedOrder });
-  if (result.ok) return { ok: true };
-  return { ok: false, code: result.code, status: 403 };
+  const orders = await serviceRest(`/rest/v1/ide_bisnis_orders?${q}`);
+  if (orders.status !== 200 || !Array.isArray(orders.data)) {
+    throw new Error('orders read failed');
+  }
+  const packageKeys = (orders.data as JsonRecord[])
+    .map((o) => o?.package_key);
+  const result = mentorEntitlement({
+    chapterIndex,
+    entry,
+    hasVerifiedOrder: packageKeys.length > 0,
+  });
+  if (!result.ok) {
+    return {
+      ok: false,
+      code: result.code,
+      status: result.code === 'invalid_request' ? 400 : 403,
+    };
+  }
+  const sopOk = sopEntitled(packageKeys);
+  if (mode === 'sop' && !sopOk) {
+    // Tanpa hak SOP: tolak sebelum provider dipanggil dan
+    // sebelum kuota direservasi/dipotong.
+    return { ok: false, code: 'sop_not_entitled', status: 403 };
+  }
+  return {
+    ok: true,
+    sopEntitled: sopOk,
+    // links Mentor hanya slug blueprint ini (slug katalog + alias
+    // slug website yang dipakai klien untuk blueprint yang sama).
+    allowedSlugs: Array.from(new Set([blueprintSlug, slug])),
+  };
 }
 
-/** Ringkasan katalog live untuk Asisten, dibaca server-side segar
- *  tiap chat (bukan konteks klien, bukan ingatan model). Null =
- *  katalog gagal dibaca / tidak ada entri tampil -> fail-closed. */
-async function loadCatalogSummary(): Promise<string | null> {
+/** Ringkasan katalog live + slug tampil untuk Asisten, dibaca
+ *  server-side segar tiap chat (bukan konteks klien, bukan
+ *  ingatan model). Null = katalog gagal dibaca / tidak ada
+ *  entri tampil -> fail-closed. */
+async function loadAssistantCatalog(): Promise<
+  { summary: string; allowedSlugs: string[] } | null
+> {
   const catalog = await serviceRest(
     '/rest/v1/site_content?select=value&key=eq.ide_bisnis_catalog&limit=1',
   );
@@ -368,7 +435,62 @@ async function loadCatalogSummary(): Promise<string | null> {
   if (typeof entries === 'string') {
     try { entries = JSON.parse(entries); } catch { return null; }
   }
-  return buildCatalogSummary(entries);
+  const summary = buildCatalogSummary(entries);
+  if (!summary) return null;
+  return { summary, allowedSlugs: catalogAllowedSlugs(entries) };
+}
+
+/** Konteks ekosistem untuk user terdaftar: pesanan milik akun
+ *  dibaca server (slug/paket/status saja, tanpa nominal/kode),
+ *  plus peta ekosistem Ide Bisnis. Isi materi berbayar yang
+ *  belum dimiliki tidak pernah disuntik. Gagal baca pesanan =
+ *  konteks ekosistem tanpa daftar pesanan (bukan mengarang). */
+async function registeredContext(gid: string): Promise<string> {
+  const lines = [
+    'PENGGUNA INI USER TERDAFTAR = USER AKTIF (sudah masuk Akun Kasol). Konteksmu KESELURUHAN ekosistem Ide Bisnis: katalog lengkap, paket, akun dan dashboard Blueprint Saya (tab Blueprint Saya/Favorit/Referral & Fee, kode referral salin/bagikan), pesanan, referral, Kalkulator Untung (modal di web, hitung HPP/margin/BEP), cara belajar (tab Materi/Template/Ringkasan, checklist berurutan, worksheet), dan blueprint yang dimiliki pengguna ini.',
+    'Isi materi berbayar (Bab 3+/SOP) blueprint yang BELUM dimiliki pengguna ini tetap tidak boleh dibahas/dikarang: arahkan ambil paketnya; sesudah pesanan terverifikasi, Mentor belajar menemani di halaman belajar blueprint itu. Untuk blueprint yang sudah dimiliki, arahkan belajar + Mentor di halaman belajarnya, jangan mengarang isi bab di sini.',
+    'Jangan menyebut nominal pesanan, kode unik, kode referral, atau data pribadi pengguna; untuk angka persis arahkan ke dashboard Blueprint Saya.',
+  ];
+  try {
+    const q = new URLSearchParams({
+      select: 'blueprint_slug,package_key,status',
+      global_identity_id: `eq.${gid}`,
+      order: 'created_at.desc',
+      limit: '50',
+    });
+    const orders = await serviceRest(`/rest/v1/ide_bisnis_orders?${q}`);
+    if (orders.status === 200 && Array.isArray(orders.data) &&
+        orders.data.length > 0) {
+      const rows = (orders.data as JsonRecord[]).map((o) =>
+        `- ${String(o.blueprint_slug || '?')} | paket ${String(o.package_key || '?')} | status ${String(o.status || '?')}`);
+      lines.push('PESANAN PENGGUNA INI (data server):', ...rows);
+    } else if (orders.status === 200) {
+      lines.push('Pengguna ini belum punya pesanan tercatat.');
+    }
+  } catch { /* konteks ekosistem tetap jalan tanpa daftar pesanan */ }
+  return lines.join('\n');
+}
+
+/** Hash IP pengunjung anon (SHA-256 bergaram kunci server):
+ *  IP mentah tidak pernah disimpan/dilog. Header proxy standar
+ *  Supabase/Cloudflare; tanpa IP = ember bersama 'unknown' yang
+ *  tetap kena jatah harian yang sama. */
+async function anonQuotaKey(req: Request): Promise<string> {
+  const forwarded = req.headers.get('x-forwarded-for') || '';
+  const ip = (req.headers.get('cf-connecting-ip') ||
+    forwarded.split(',')[0] ||
+    req.headers.get('x-real-ip') || 'unknown').trim() || 'unknown';
+  const digest = await crypto.subtle.digest(
+    'SHA-256',
+    new TextEncoder().encode(`ai-anon:${SB_SERVICE}:${ip}`),
+  );
+  const hash = Array.from(new Uint8Array(digest))
+    .map((b) => b.toString(16).padStart(2, '0')).join('').slice(0, 32);
+  const wibDate = new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Jakarta', year: 'numeric', month: '2-digit',
+    day: '2-digit',
+  }).format(new Date());
+  return anonQuotaGid(hash, wibDate);
 }
 
 // --- Handler ------------------------------------------------------------------
@@ -388,7 +510,6 @@ Deno.serve(async (req) => {
   }
   const auth = req.headers.get('authorization') || '';
   const jwt = auth.startsWith('Bearer ') ? auth.slice(7) : '';
-  if (!jwt) return fail('no_session', 401, origin);
 
   const rawBody = await req.text();
   if (rawBody.length > MAX_BODY_BYTES) return fail('body_too_large', 413, origin);
@@ -405,13 +526,19 @@ Deno.serve(async (req) => {
   const policy = FEATURE_POLICIES[feature];
 
   try {
-    const gid = await sessionGid(jwt);
-    if (!gid) return fail('no_session', 401, origin);
+    // Sesi akun sah bila JWT bukan anon key publik dan profilnya
+    // terbaca. Tanpa sesi: Asisten umum jalan anon, Mentor 401.
+    const gid = jwt && jwt !== SB_ANON ? await sessionGid(jwt) : null;
+    const access = resolveAccess(feature, Boolean(gid));
+    if (!access) return fail('no_session', 401, origin);
+    const anon = access === 'anon';
+    const quotaGid = gid ?? await anonQuotaKey(req);
+    const quotaTotal = anon ? ANON_DAILY_LIMIT : MONTHLY_POOL;
 
     if (body.action === 'status') {
       const providers = await loadProviders().catch(() => [] as Provider[]);
       const quota = quotaOf(await quotaRpc('ai_quota_status', {
-        p_gid: gid, p_total: MONTHLY_POOL,
+        p_gid: quotaGid, p_total: quotaTotal,
       }));
       const first = providers[0];
       return json({
@@ -427,26 +554,33 @@ Deno.serve(async (req) => {
 
     const prompt = typeof body.prompt === 'string' ? body.prompt.trim() : '';
     if (!prompt) return fail('invalid_request', 400, origin);
-    if (prompt.length > policy.maxPromptChars) {
+    if (prompt.length > (anon ? ANON_MAX_PROMPT_CHARS : policy.maxPromptChars)) {
       return fail('prompt_too_long', 400, origin);
     }
 
+    // Whitelist links + hak SOP ditentukan server sebelum provider.
+    let allowedSlugs: string[] = [];
+    let sopOk = false;
     if (feature === 'mentor') {
       const slug = String(body.blueprint_slug || '').trim();
       const chapterIndex = body.chapter_index;
+      // Batas kasar anti-absurd saja; batas bab sebenarnya dari
+      // data entri / cap wajar di mentorEntitlement.
       if (!/^[a-z0-9][a-z0-9-]{0,79}$/.test(slug) ||
           typeof chapterIndex !== 'number' || !Number.isInteger(chapterIndex) ||
-          chapterIndex < 0 || chapterIndex > 30) {
+          chapterIndex < 0 || chapterIndex > 1000) {
         return fail('invalid_request', 400, origin);
       }
-      const entitled = await checkMentorEntitlement(gid, slug, chapterIndex);
+      const entitled = await checkMentorEntitlement(gid as string, slug, chapterIndex, mode);
       if (!entitled.ok) return fail(entitled.code, entitled.status, origin);
+      allowedSlugs = entitled.allowedSlugs;
+      sopOk = entitled.sopEntitled;
     }
 
     let systemPrompt = policy.systemPrompt;
     if (feature === 'asisten') {
-      const summary = await loadCatalogSummary().catch(() => null);
-      if (!summary) {
+      const catalog = await loadAssistantCatalog().catch(() => null);
+      if (!catalog) {
         // Fail-closed: tanpa katalog live asisten tidak boleh
         // mengarang harga/rekomendasi. Provider tidak dipanggil,
         // kuota tidak terpotong.
@@ -454,7 +588,7 @@ Deno.serve(async (req) => {
         let quota: JsonRecord | undefined;
         try {
           quota = quotaOf(await quotaRpc('ai_quota_status', {
-            p_gid: gid, p_total: MONTHLY_POOL,
+            p_gid: quotaGid, p_total: quotaTotal,
           }));
         } catch { quota = undefined; }
         return json({
@@ -466,7 +600,11 @@ Deno.serve(async (req) => {
           ...(quota ? { quota } : {}),
         }, 200, origin);
       }
-      systemPrompt = `${policy.systemPrompt}\n\n${summary}`;
+      systemPrompt = `${policy.systemPrompt}\n\n${catalog.summary}` +
+        (anon
+          ? '\nPengunjung ini belum masuk akun: jawab lebih ringkas, maksimal sekitar 80 kata.'
+          : `\n\n${await registeredContext(gid as string)}`);
+      allowedSlugs = catalog.allowedSlugs;
     }
 
     const providers = await loadProviders();
@@ -474,12 +612,12 @@ Deno.serve(async (req) => {
 
     // Reservasi dulu (fail-closed): RPC gagal -> provider tidak dipanggil.
     const reserve = await quotaRpc('ai_quota_reserve', {
-      p_gid: gid,
+      p_gid: quotaGid,
       p_feature: feature,
-      p_total: MONTHLY_POOL,
-      p_feature_cap: policy.featureCap,
-      p_rate_per_minute: RATE_PER_MINUTE,
-      p_max_concurrent: MAX_CONCURRENT,
+      p_total: quotaTotal,
+      p_feature_cap: anon ? ANON_DAILY_LIMIT : policy.featureCap,
+      p_rate_per_minute: anon ? ANON_RATE_PER_MINUTE : RATE_PER_MINUTE,
+      p_max_concurrent: anon ? ANON_MAX_CONCURRENT : MAX_CONCURRENT,
     });
     if (reserve.ok !== true) {
       const code = String(reserve.code || 'quota_exceeded');
@@ -500,16 +638,25 @@ Deno.serve(async (req) => {
       }
     };
 
-    for (const provider of providers) {
+    for (const provider of anon ? providers.slice(0, ANON_MAX_PROVIDERS) : providers) {
       const content = await callProvider(provider, {
         system: systemPrompt,
         prompt,
         temperature: policy.temperature,
-        maxTokens: maxOutputTokensFor(feature, mode),
+        maxTokens: anon
+          ? ANON_MAX_OUTPUT_TOKENS
+          : maxOutputTokensFor(feature, mode),
+        timeoutMs: anon ? ANON_PROVIDER_TIMEOUT_MS : undefined,
       });
       if (!content) continue;
-      const answer = parseAnswer(content);
-      if (!answer) continue;
+      const parsed = parseAnswer(content);
+      if (!parsed) continue;
+      // Whitelist: field di luar skema, SOP tanpa hak/mode,
+      // worksheet di asisten, dan slug asing dibuang server.
+      const answer = sanitizeAnswer(parsed, {
+        feature, mode, sopEntitled: sopOk, allowedSlugs,
+      });
+      if (!answer.answer) continue;
       await settle('committed');
       return json({
         ok: true,
@@ -524,7 +671,7 @@ Deno.serve(async (req) => {
     await settle('refunded');
     return fail('ai_unavailable', 503, origin, {
       quota: {
-        total: MONTHLY_POOL,
+        total: quotaTotal,
         used: Math.max(0, Number(reserve.used ?? 1) - 1),
         remaining: Number(reserve.remaining ?? 0) + 1,
       },
