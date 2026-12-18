@@ -9,11 +9,13 @@ CustomNumberInput,
 CustomPasswordInput,
 CustomSearchBox,
 CustomSelect,
+CustomTimePicker,
 CustomSwitch,
 CustomTextArea,
 CustomTextInput,
 } from "./controls";
 import { pushToast } from "./toast";
+import { AbsensiCard, CutiCard, DokumenCard, GajiCard, KinerjaCard } from "./pegawai-modul";
 import { SheetFooter, SheetFooterSlotContext } from "./sheet-footer";
 import { LegalEditor } from "./legal";
 import {
@@ -3538,14 +3540,18 @@ const employeeConfig = (): CrudConfig => ({
 
 const jobOpeningConfig = (): CrudConfig => ({
   entity: "jobOpening", title: "Lowongan", icon: "pegawai", tone: "amber", idField: "id",
-  defaults: { status: "dibuka", tipe: "penuh_waktu" },
+  defaults: { status: "draf", tipe: "penuh_waktu" },
   fields: [
     { key: "judul", label: "Judul lowongan", required: true },
+    { key: "posisi", label: "Posisi", required: true },
     { key: "departemen", label: "Departemen" },
     { key: "lokasi", label: "Lokasi kerja" },
     { key: "tipe", label: "Jenis pekerjaan", type: "select", options: opts(["penuh_waktu", "Penuh waktu"], ["paruh_waktu", "Paruh waktu"], ["kontrak", "Kontrak"], ["magang", "Magang"]) },
-    { key: "status", label: "Status lowongan", type: "select", options: opts(["dibuka", "Dibuka"], ["draf", "Draf"], ["ditutup", "Ditutup"]) },
-    { key: "deskripsi", label: "Deskripsi pekerjaan", type: "textarea", rows: 5 },
+    { key: "gaji_label", label: "Gaji (bila ditampilkan)", placeholder: "cth. Rp3–4 juta/bulan" },
+    { key: "batas_tanggal", label: "Batas lamaran", type: "date" },
+    { key: "status", label: "Tayang di Company", type: "select", options: opts(["dibuka", "Tayang"], ["draf", "Draf"], ["ditutup", "Ditutup"]) },
+    { key: "deskripsi", label: "Deskripsi pekerjaan", type: "textarea", rows: 5, wide: true },
+    { key: "syarat", label: "Syarat pelamar", type: "textarea", rows: 5, wide: true },
   ],
   deleteLabel: "Hapus lowongan ini?",
 });
@@ -12146,14 +12152,256 @@ function AgentAI({ ctx }: { ctx: Ctx }) {
   );
 }
 
+
+/* Penerimaan CV pelamar (form Company -> job_applications + bucket
+   privat cv-pelamar). Skema docs/job-applications-schema.sql. */
+const PELAMAR_STATUSES: [string, string][] = [
+  ["baru", "Baru"], ["dilihat", "Dilihat"], ["wawancara", "Wawancara"],
+  ["diterima", "Diterima"], ["ditolak", "Ditolak"],
+];
+function PelamarCvCard({ jobs }: { jobs: Row[] }) {
+  const [apps, setApps] = useState<Row[]>([]);
+  const [busy, setBusy] = useState("");
+  const [error, setError] = useState("");
+  const [loaded, setLoaded] = useState(false);
+  const [filterStatus, setFilterStatus] = useState("");
+  const [filterPosisi, setFilterPosisi] = useState("");
+  const [selectedId, setSelectedId] = useState("");
+  const [catatan, setCatatan] = useState("");
+  const [jadwalTanggal, setJadwalTanggal] = useState("");
+  const [jadwalJam, setJadwalJam] = useState("");
+  const [lokasiWawancara, setLokasiWawancara] = useState("");
+  const load = async () => {
+    try {
+      const out = await api.jobApplications({ action: "list" });
+      setApps(arr(out.applications) as Row[]);
+      setError("");
+    } catch (e) {
+      setError(e instanceof Error ? e.message
+        : "Lamaran belum bisa dimuat. Tabelnya mungkin belum dibuat di Supabase.");
+    } finally { setLoaded(true); }
+  };
+  useEffect(() => { void load(); }, []);
+  const posisiOptions = [...new Set(apps.map((a) => s(a.posisi)).filter(Boolean))]
+    .map((posisi) => ({ value: posisi, label: posisi }));
+  const shown = apps.filter((a) =>
+    (!filterStatus || s(a.status) === filterStatus)
+    && (!filterPosisi || s(a.posisi) === filterPosisi));
+  const selected = apps.find((a) => s(a.id) === selectedId);
+  useEffect(() => {
+    if (!selected) return;
+    setCatatan(s(selected.catatan_admin));
+    setJadwalTanggal(s(selected.interview_at).slice(0, 10));
+    setJadwalJam(s(selected.interview_at).slice(11, 16));
+    setLokasiWawancara(s(selected.interview_location));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [selectedId]);
+  const act = async (body: Row, label: string) => {
+    if (!selected) return;
+    setBusy(s(selected.id)); setError("");
+    try {
+      await api.jobApplications({ ...body, id: s(selected.id) });
+      pushToast("success", label);
+      await load();
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "Aksi belum bisa disimpan.");
+    } finally { setBusy(""); }
+  };
+  const openCv = async () => {
+    if (!selected) return;
+    setBusy(s(selected.id)); setError("");
+    try {
+      const out = await api.jobApplications({ action: "cv-url", id: s(selected.id) });
+      if (s(out.url)) window.open(s(out.url), "_blank", "noopener");
+      else setError("Tautan CV tidak tersedia.");
+    } catch (e) {
+      setError(e instanceof Error ? e.message : "CV belum bisa dibuka.");
+    } finally { setBusy(""); }
+  };
+  const jobTitle = (a: Row) => {
+    const job = jobs.find((j) => s(j.id) === s(a.job_opening_id));
+    return job ? s(job.judul) || s(job.title) : "";
+  };
+  return (
+    <section className="card">
+      <div className="card-head">
+        <div>
+          <h2>Pelamar / CV ({apps.length})</h2>
+          <div className="card-sub">CV masuk dari halaman lowongan Company. Seleksi, jadwalkan wawancara, yang diterima jadi data pegawai.</div>
+        </div>
+        <div className="spacer">
+          <button type="button" className="btn ghost small" onClick={() => void load()}>Muat ulang</button>
+        </div>
+      </div>
+      <div style={{ display: "flex", gap: 8, flexWrap: "wrap", marginBottom: 12 }}>
+        <CustomSelect ariaLabel="Filter status pelamar" value={filterStatus}
+          placeholder="Semua status" onChange={setFilterStatus}
+          options={PELAMAR_STATUSES.map(([value, label]) => ({ value, label }))} />
+        <CustomSelect ariaLabel="Filter posisi pelamar" value={filterPosisi}
+          placeholder="Semua posisi" onChange={setFilterPosisi} options={posisiOptions} />
+      </div>
+      {error && <div className="inline-edit-error" role="alert">{error}</div>}
+      {loaded && shown.length === 0 && !error && (
+        <Empty title="Belum ada lamaran" text="CV yang dikirim pelamar dari Company akan tampil di sini." />
+      )}
+      {shown.map((a) => (
+        <button key={s(a.id)} type="button" className="row-item"
+          aria-label={`Lihat lamaran ${s(a.nama)}`}
+          onClick={() => setSelectedId(s(a.id) === selectedId ? "" : s(a.id))}>
+          <span className="avatar" style={{ width: 42, height: 42 }}>{initials(s(a.nama))}</span>
+          <span className="row-main">
+            <b>{s(a.nama)}</b>
+            <span>{s(a.posisi)}{jobTitle(a) ? ` · ${jobTitle(a)}` : ""} · {fmtDateTime(a.created_at)}</span>
+            <span>{[s(a.wa), s(a.email)].filter(Boolean).join(" · ")}</span>
+          </span>
+          {statusChip(s(a.status) || "baru")}
+          <span className="chev"><Icon name="chev" size={18} /></span>
+        </button>
+      ))}
+      {selected && (
+        <div className="mesin-box" style={{ marginTop: 12 }}>
+          <h3 className="mesin-section-title">{s(selected.nama)} — {s(selected.posisi)}</h3>
+          <span className="card-sub">
+            {[s(selected.wa), s(selected.email)].filter(Boolean).join(" · ")}
+            {" · masuk "}{fmtDateTime(selected.created_at)}
+            {selected.employee_id ? " · sudah jadi pegawai" : ""}
+          </span>
+          {s(selected.pesan) && <p style={{ whiteSpace: "pre-wrap" }}>{s(selected.pesan)}</p>}
+          <div style={{ display: "flex", gap: 8, flexWrap: "wrap", margin: "10px 0" }}>
+            <button type="button" className="btn primary small" disabled={busy === s(selected.id)}
+              onClick={() => void openCv()}>Lihat / unduh CV</button>
+            {PELAMAR_STATUSES.filter(([value]) => value !== "diterima").map(([value, label]) => (
+              <button key={value} type="button" className="mini-btn"
+                disabled={busy === s(selected.id) || s(selected.status) === value}
+                onClick={() => void act({ action: "update", status: value }, `Status pelamar: ${label}.`)}>
+                {label}
+              </button>
+            ))}
+            <button type="button" className="btn primary small"
+              disabled={busy === s(selected.id) || Boolean(selected.employee_id)}
+              onClick={() => void act({ action: "hire" }, "Pelamar diterima dan jadi data pegawai.")}>
+              Terima jadi pegawai
+            </button>
+          </div>
+          <div className="crud-form dense mesin-grid">
+            <div className="crud-field">
+              <label className="crud-label" htmlFor="pelamar-jadwal">Jadwal wawancara</label>
+              <div style={{ display: "flex", gap: 8 }}>
+                <CustomDatePicker id="pelamar-jadwal" ariaLabel="Tanggal wawancara"
+                  value={jadwalTanggal} disabled={busy === s(selected.id)}
+                  onChange={setJadwalTanggal} />
+                <CustomTimePicker ariaLabel="Jam wawancara"
+                  value={jadwalJam} disabled={busy === s(selected.id)}
+                  onChange={setJadwalJam} />
+              </div>
+            </div>
+            <div className="crud-field">
+              <label className="crud-label" htmlFor="pelamar-lokasi">Lokasi / tautan wawancara</label>
+              <CustomTextInput id="pelamar-lokasi" className="form-input"
+                value={lokasiWawancara} disabled={busy === s(selected.id)}
+                placeholder="cth. Kantor Kartasura / tautan Meet"
+                onChange={(e) => setLokasiWawancara(e.target.value)} />
+            </div>
+            <div className="crud-field">
+              <label className="crud-label" htmlFor="pelamar-catatan">Catatan admin</label>
+              <CustomTextArea id="pelamar-catatan" className="form-input" rows={3}
+                value={catatan} disabled={busy === s(selected.id)}
+                onChange={(e) => setCatatan(e.target.value)} />
+            </div>
+          </div>
+          <div style={{ display: "flex", gap: 8, marginTop: 10 }}>
+            <button type="button" className="btn primary small" disabled={busy === s(selected.id)}
+              onClick={() => void act({
+                action: "update", catatan_admin: catatan,
+                interview_at: jadwalTanggal
+                  ? new Date(`${jadwalTanggal}T${jadwalJam || "09:00"}:00+07:00`).toISOString() : "",
+                interview_location: lokasiWawancara,
+                ...(jadwalTanggal && s(selected.status) !== "diterima" ? { status: "wawancara" } : {}),
+              }, "Jadwal dan catatan pelamar tersimpan.")}>
+              Simpan jadwal & catatan
+            </button>
+          </div>
+        </div>
+      )}
+    </section>
+  );
+}
+
 /* ---------- Pegawai & Kontak ---------- */
+/* Baris lowongan dengan saklar Tayang/Ditutup: sekali ketuk langsung
+   menulis status job_openings ke Supabase, website berubah tanpa
+   deploy. Klik baris (di luar saklar) membuka detail. */
+function JobOpeningRow({ ctx, job }: { ctx: Ctx; job: Row }) {
+  const queryClient = useQueryClient();
+  const [busy, setBusy] = useState(false);
+  const tayang = s(job.status) === "dibuka" || s(job.status) === "tayang";
+  return (
+    <div className="row-item job-opening-row">
+      <button type="button" className="job-opening-main"
+        aria-label={`Lihat detail lowongan ${s(job.judul)}`}
+        onClick={() => openJobDetail(ctx, job)}>
+        <span className="qico amber"><Icon name="pegawai" /></span>
+        <span className="row-main">
+          <b>{s(job.judul)}</b>
+          <span>{[s(job.departemen), s(job.lokasi), displayName(job.tipe)].filter(Boolean).join(" · ")}</span>
+        </span>
+        {statusChip(tayang ? "dibuka" : s(job.status) || "draf")}
+      </button>
+      <CustomSwitch
+        label={tayang ? "Tayang" : "Ditutup"}
+        checked={tayang}
+        disabled={busy}
+        onChange={(checked) => {
+          setBusy(true);
+          void api.setJobOpeningStatus({ id: s(job.id), status: checked ? "tayang" : "ditutup" })
+            .then(() => {
+              pushToast("success", checked
+                ? `Lowongan ${s(job.judul)} sekarang tayang di Company.`
+                : `Lowongan ${s(job.judul)} ditutup — hilang dari Company.`);
+              return queryClient.invalidateQueries({ queryKey: ["control-bootstrap"] });
+            })
+            .catch((e) => pushToast("error", e instanceof Error ? e.message : "Status lowongan belum bisa diubah."))
+            .finally(() => setBusy(false));
+        }}
+      />
+    </div>
+  );
+}
+
 function Pegawai({ ctx }: { ctx: Ctx }) {
   const d = ctx.data;
   const employees = rows(d, "employees");
   const jobs = rows(d, "job_openings");
   const candidates = rows(d, "candidates");
+  const [tab, setTab] = useState<"tim" | "pelamar" | "absensi" | "cuti" | "gaji" | "dokumen" | "kinerja">("tim");
   return (
     <>
+      <div className="tabs" role="tablist" aria-label="Tab Pegawai">
+        <button type="button" role="tab" aria-selected={tab === "tim"}
+          className={tab === "tim" ? "on" : ""} onClick={() => setTab("tim")}>
+          Tim & Lowongan
+        </button>
+        <button type="button" role="tab" aria-selected={tab === "pelamar"}
+          className={tab === "pelamar" ? "on" : ""} onClick={() => setTab("pelamar")}>
+          Pelamar / CV
+        </button>
+        {([["absensi", "Absensi"], ["cuti", "Cuti & Izin"], ["gaji", "Gaji"],
+          ["dokumen", "Dokumen"], ["kinerja", "Kinerja"]] as const).map(([id, label]) => (
+          <button key={id} type="button" role="tab" aria-selected={tab === id}
+            className={tab === id ? "on" : ""} onClick={() => setTab(id)}>
+            {label}
+          </button>
+        ))}
+      </div>
+      <div hidden={tab !== "absensi"}><AbsensiCard employees={employees} /></div>
+      <div hidden={tab !== "cuti"}><CutiCard employees={employees} /></div>
+      <div hidden={tab !== "gaji"}><GajiCard employees={employees} /></div>
+      <div hidden={tab !== "dokumen"}><DokumenCard employees={employees} /></div>
+      <div hidden={tab !== "kinerja"}><KinerjaCard employees={employees} /></div>
+      <div hidden={tab !== "pelamar"}>
+        <PelamarCvCard jobs={jobs} />
+      </div>
+      <div hidden={tab !== "tim"}>
       <section className="card">
         <div className="card-head">
           <div>
@@ -12194,17 +12442,7 @@ function Pegawai({ ctx }: { ctx: Ctx }) {
             ? <Empty title="Belum ada lowongan" text="Lowongan pekerjaan yang dibuka akan tampil di sini." />
             : <Paged items={jobs} label="lowongan">
                 {(pageItems) => pageItems.map((job) => (
-                <button key={s(job.id)} type="button" className="row-item"
-                  aria-label={`Lihat detail lowongan ${s(job.judul)}`}
-                  onClick={() => openJobDetail(ctx, job)}>
-                  <span className="qico amber"><Icon name="pegawai" /></span>
-                  <span className="row-main">
-                    <b>{s(job.judul)}</b>
-                    <span>{[s(job.departemen), s(job.lokasi), displayName(job.tipe)].filter(Boolean).join(" · ")}</span>
-                  </span>
-                  {statusChip(s(job.status))}
-                  <span className="chev"><Icon name="chev" size={18} /></span>
-                </button>
+                <JobOpeningRow key={s(job.id)} ctx={ctx} job={job} />
                 ))}
               </Paged>}
         </section>
@@ -12232,6 +12470,7 @@ function Pegawai({ ctx }: { ctx: Ctx }) {
                 ))}
               </Paged>}
         </section>
+      </div>
       </div>
     </>
   );
