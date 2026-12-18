@@ -949,7 +949,7 @@ html[data-theme="dark"] .nav-theme .ic-moon { display: none; }
 .hero-visual .hero-photo {
   /* 4/3 = rasio foto owner render (1200x900): komposisi konsep 1
      utuh, POS + printer thermal berstruk di kanan tidak terpotong. */
-  width: 100%; height: auto; aspect-ratio: 4/3; object-fit: cover; display: block;
+  width: 100%; height: auto; aspect-ratio: 4/3; object-fit: cover; object-position: center top; display: block;
   border-radius: 28px; border: 1px solid var(--line-2); box-shadow: var(--shadow-card);
   background: var(--dark);
 }

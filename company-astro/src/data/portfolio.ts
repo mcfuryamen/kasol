@@ -14,7 +14,8 @@
  */
 import * as LOCAL from './local';
 import { visiMisiCadangan, type VisiMisi } from './visi-misi';
-import { rekrutmenCadangan, type Rekrutmen } from './rekrutmen';
+import { rekrutmenCadangan, type Rekrutmen, type Lowongan } from './rekrutmen';
+export type { Lowongan } from './rekrutmen';
 import { companyProfileCadangan, type CompanyProfile } from './layanan-webapp';
 import { optimasiSeoWebsiteCadangan, type OptimasiSeoWebsite } from './layanan-jasa-digital';
 import {
@@ -55,13 +56,16 @@ async function ambil(path: string, segar = false): Promise<any | null> {
 }
 
 
-type DataMentah = [any, any, any, any];
+type DataMentah = [any, any, any, any, any?];
 async function ambilSemua(segar = false): Promise<DataMentah> {
   return Promise.all([
     ambil(`/rest/v1/site_content?select=key,value&key=in.(${KEYS.join(',')})`, segar),
     ambil('/rest/v1/products?select=id,app_type,name,tagline,description,price_label,price_before_label,price_status_label,features,icon,color,order_index,store_url,vercel_url,status,kode_produk,image_url,card_template&visible=eq.true&active=eq.true&status=eq.live&order=order_index.asc', segar),
-    ambil('/rest/v1/settings?select=key,value&key=in.(app_links,owner_photo,hero_photo,biz_info,biz_logo,company_contact)', segar),
+    ambil('/rest/v1/settings?select=key,value&key=in.(app_links,owner_photo,hero_photo,rekrutmen_photo,biz_info,biz_logo,company_contact)', segar),
     ambil('/rest/v1/site_content?select=value&key=eq.ide_bisnis_catalog', segar),
+    // Lowongan tayang Control via REST RLS status=tayang; belum ada = null, BUKAN kegagalan
+    // segarkan konten (cadangan site_content.rekrutmen.lowongan).
+    ambil('/rest/v1/job_openings?select=id,title,location,employment_type,description,requirements,quota,opens_at,closes_at,status&status=eq.tayang&order=created_at.desc', segar),
   ]) as Promise<DataMentah>;
 }
 
@@ -367,7 +371,7 @@ export function normalisasiArtikel(nilaiArtikel: any): {
     .sort((x, y) => (y.date || '').localeCompare(x.date || ''));
   return { artikel, artikelEditorial, artikelDariSupabase };
 }
-function bangunKonten([rows, productRows, settingRows, blueprintRows]: DataMentah) {
+function bangunKonten([rows, productRows, settingRows, blueprintRows, lowonganRows]: DataMentah) {
   /** Blueprint Ide Bisnis tayang (sidebar artikel); kosong jujur bila
    *  katalog gagal dibaca — tidak ada daftar cadangan karangan. */
   const blueprintTayang: BlueprintSidebar[] = daftarBlueprintTayang(
@@ -403,11 +407,21 @@ function bangunKonten([rows, productRows, settingRows, blueprintRows]: DataMenta
     }
     return logoUrl;
   };
-  // DIBEDAKAN (Amin 18 Des): hero_photo HANYA hero beranda;
-  // owner_photo foto model owner/founder (About/rekrutmen/visi-misi).
-  const heroPhoto: string | null = urlAman(settingMap.hero_photo?.url) || null;
+  // SLOT FOTO data-driven (Amin 18 Des) — ganti URL di Supabase/
+  // Control tayang via ISR, tanpa deploy:
+  //   hero beranda      : settings.hero_photo {url}
+  //   About + avatar    : settings.owner_photo {url}
+  //                       (cadangan biz_info.ownerPhotoUrl,
+  //                        lalu about.founder.portrait di halaman)
+  //   rekrutmen         : site_content.rekrutmen.foto (URL string
+  //                       atau {url}) -> settings.rekrutmen_photo
+  //                       {url} -> fallback hero_photo.
+  const urlSlot = (v: unknown): string | null =>
+    urlAman(v) || urlAman((v as any)?.url) || urlAman((v as any)?.src) || null;
+  const heroPhoto: string | null = urlSlot(settingMap.hero_photo);
   const ownerPhoto: string | null =
-    urlAman(settingMap.owner_photo?.url) || urlAman(settingMap.biz_info?.ownerPhotoUrl) || null;
+    urlSlot(settingMap.owner_photo) || urlAman(settingMap.biz_info?.ownerPhotoUrl) || null;
+  const rekrutmenPhotoSetting: string | null = urlSlot(settingMap.rekrutmen_photo);
   if (linksValue && typeof linksValue === 'object') for (const [k,v] of Object.entries(linksValue)) { const u = urlAman(v); if (u) appLinks[k] = u; }
 
   const productsEn: Record<string, any> =
@@ -601,12 +615,49 @@ function bangunKonten([rows, productRows, settingRows, blueprintRows]: DataMenta
     posisiSub: teksIsi(rkRemote.posisiSub) || rekrutmenCadangan.posisiSub,
     emptyTitle: teksIsi(rkRemote.emptyTitle) || rekrutmenCadangan.emptyTitle,
     emptyDesc: teksIsi(rkRemote.emptyDesc) || rekrutmenCadangan.emptyDesc,
-    emptyButton: teksIsi(rkRemote.emptyButton) || rekrutmenCadangan.emptyButton,
-    emailButton: teksIsi(rkRemote.emailButton) || rekrutmenCadangan.emailButton,
-    waMessage: teksIsi(rkRemote.waMessage) || rekrutmenCadangan.waMessage,
-    emailSubject: teksIsi(rkRemote.emailSubject) || rekrutmenCadangan.emailSubject,
+    detailButton: teksIsi(rkRemote.detailButton) || rekrutmenCadangan.detailButton,
+    lamarButton: teksIsi(rkRemote.lamarButton) || rekrutmenCadangan.lamarButton,
+    kosongLowongan: teksIsi(rkRemote.kosongLowongan) || rekrutmenCadangan.kosongLowongan,
+    posisiAdaTitle: teksIsi(rkRemote.posisiAdaTitle) || rekrutmenCadangan.posisiAdaTitle,
+    posisiAdaDesc: teksIsi(rkRemote.posisiAdaDesc) || rekrutmenCadangan.posisiAdaDesc,
+    cekButton: teksIsi(rkRemote.cekButton) || rekrutmenCadangan.cekButton,
+    cekKicker: teksIsi(rkRemote.cekKicker) || rekrutmenCadangan.cekKicker,
+    cekKodeLabel: teksIsi(rkRemote.cekKodeLabel) || rekrutmenCadangan.cekKodeLabel,
+    cekKodePlaceholder: teksIsi(rkRemote.cekKodePlaceholder) || rekrutmenCadangan.cekKodePlaceholder,
+    cekNote: teksIsi(rkRemote.cekNote) || rekrutmenCadangan.cekNote,
     en: rkRemote.en && typeof rkRemote.en === 'object' ? rkRemote.en : undefined,
   };
+  // Lowongan: RPC job_openings tayang menang; cadangan array
+  // site_content.rekrutmen.lowongan. Draf/ditutup/kedaluwarsa disaring.
+  const sumberLowongan: any[] = Array.isArray(lowonganRows) && lowonganRows.length
+    ? lowonganRows
+    : Array.isArray(rkRemote.lowongan) ? rkRemote.lowongan : [];
+  const sekarang = Date.now();
+  const lowongan: Lowongan[] = sumberLowongan
+    .filter((r: any) => r && typeof r === 'object' && teksIsi(r.title ?? r.judul))
+    .filter((r: any) => ['tayang','dibuka',''].includes(teks(r.status).toLowerCase()))
+    .filter((r: any) => {
+      const buka = Date.parse(r.opens_at ?? r.dibuka ?? '');
+      const tutup = Date.parse(r.closes_at ?? r.ditutup ?? '');
+      return (Number.isNaN(buka) || buka <= sekarang) && (Number.isNaN(tutup) || tutup >= sekarang);
+    })
+    .map((r: any) => {
+      const judul = teksIsi(r.title ?? r.judul);
+      return {
+        id: teks(r.id), slug: teksIsi(r.slug) || LOCAL.slugify(judul),
+        judul, departemen: teksIsi(r.department ?? r.departemen),
+        lokasi: teksIsi(r.location ?? r.lokasi),
+        tipe: teks(r.employment_type ?? r.tipe),
+        deskripsi: teksIsi(r.description ?? r.deskripsi),
+        syarat: teksIsi(r.requirements ?? r.syarat),
+        kuota: Number.isFinite(Number(r.quota ?? r.kuota)) && Number(r.quota ?? r.kuota) > 0 ? Number(r.quota ?? r.kuota) : null,
+        dibuka: teks(r.opens_at ?? r.dibuka), ditutup: teks(r.closes_at ?? r.ditutup),
+      };
+    });
+  const getLowongan = (slug: string) => lowongan.find((l) => l.slug === slug);
+  const rekrutmenPhoto: string | null =
+    urlSlot(rkRemote.foto ?? rkRemote.photoUrl ?? rkRemote.fotoUrl ?? rkRemote.photo) ||
+    rekrutmenPhotoSetting || heroPhoto;
 
   const subLayananRemote = (key: string, sub: string): Record<string, any> =>
     remote[key] && typeof remote[key] === 'object' &&
@@ -653,11 +704,11 @@ function bangunKonten([rows, productRows, settingRows, blueprintRows]: DataMenta
   const artikel = artikelBuild.artikel;
   const getArtikel = (slug: string) => artikel.find((a) => a.slug === slug);
   return {
-    blueprintTayang, logoUrl, logoVarian, heroPhoto, ownerPhoto, katalogProduk,
+    blueprintTayang, logoUrl, logoVarian, heroPhoto, ownerPhoto, rekrutmenPhoto, katalogProduk,
     projects, getProject, projectsForCity, site, hardware, portal,
     problems, solutions, cities, services, about, testimonials,
     cityInfo, visiMisiDariSupabase, visiMisi, rekrutmenDariSupabase,
-    rekrutmen, companyProfileDariSupabase, companyProfile,
+    rekrutmen, lowongan, getLowongan, companyProfileDariSupabase, companyProfile,
     optimasiSeoWebsiteDariSupabase, optimasiSeoWebsite,
     artikelDariSupabase, artikelEditorial, artikel, getArtikel,
   };
@@ -673,6 +724,7 @@ export let logoUrl = kontenAwal.logoUrl;
 export let logoVarian = kontenAwal.logoVarian;
 export let heroPhoto = kontenAwal.heroPhoto;
 export let ownerPhoto = kontenAwal.ownerPhoto;
+export let rekrutmenPhoto = kontenAwal.rekrutmenPhoto;
 export let katalogProduk = kontenAwal.katalogProduk;
 export let projects = kontenAwal.projects;
 export let getProject = kontenAwal.getProject;
@@ -695,6 +747,8 @@ export let visiMisiDariSupabase = kontenAwal.visiMisiDariSupabase;
 export let visiMisi = kontenAwal.visiMisi;
 export let rekrutmenDariSupabase = kontenAwal.rekrutmenDariSupabase;
 export let rekrutmen = kontenAwal.rekrutmen;
+export let lowongan = kontenAwal.lowongan;
+export let getLowongan = kontenAwal.getLowongan;
 export let companyProfileDariSupabase = kontenAwal.companyProfileDariSupabase;
 export let companyProfile = kontenAwal.companyProfile;
 export let optimasiSeoWebsiteDariSupabase = kontenAwal.optimasiSeoWebsiteDariSupabase;
@@ -720,7 +774,7 @@ export async function segarkanKonten(maxUmurMs = 10_000): Promise<boolean> {
   prosesSegar = (async () => {
     try {
       const data = await ambilSemua(true);
-      if (data.some((d) => !Array.isArray(d))) {
+      if (data.slice(0, 4).some((d) => !Array.isArray(d))) {
         console.warn('[company] segarkan konten gagal sebagian — data terakhir dipertahankan');
         return false;
       }
@@ -730,6 +784,7 @@ export async function segarkanKonten(maxUmurMs = 10_000): Promise<boolean> {
       logoVarian = k.logoVarian;
       heroPhoto = k.heroPhoto;
       ownerPhoto = k.ownerPhoto;
+      rekrutmenPhoto = k.rekrutmenPhoto;
       katalogProduk = k.katalogProduk;
       projects = k.projects;
       getProject = k.getProject;
@@ -748,6 +803,8 @@ export async function segarkanKonten(maxUmurMs = 10_000): Promise<boolean> {
       visiMisi = k.visiMisi;
       rekrutmenDariSupabase = k.rekrutmenDariSupabase;
       rekrutmen = k.rekrutmen;
+      lowongan = k.lowongan;
+      getLowongan = k.getLowongan;
       companyProfileDariSupabase = k.companyProfileDariSupabase;
       companyProfile = k.companyProfile;
       optimasiSeoWebsiteDariSupabase = k.optimasiSeoWebsiteDariSupabase;

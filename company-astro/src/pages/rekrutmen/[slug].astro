@@ -1,0 +1,39 @@
+---
+export const prerender = false;
+import Base from '../../layouts/Base.astro';
+import ModalCv from '../../components/ModalCv.astro';
+import { getLowongan } from '../../data/portfolio';
+import { LABEL_TIPE_LOWONGAN } from '../../data/rekrutmen';
+const lowongan = getLowongan(Astro.params.slug || '');
+if (!lowongan) return new Response('Lowongan tidak ditemukan', { status: 404 });
+const meta = [lowongan.departemen, lowongan.lokasi, LABEL_TIPE_LOWONGAN[lowongan.tipe] || lowongan.tipe,
+  lowongan.kuota ? `Kuota ${lowongan.kuota}` : '',
+  lowongan.ditutup ? `Ditutup ${lowongan.ditutup.slice(0,10)}` : ''].filter(Boolean);
+---
+<Base title={`${lowongan.judul} — Lowongan | PT Mesin Kasir Solo`} description={lowongan.deskripsi.slice(0,160) || lowongan.judul}>
+  <section class="block dense"><div class="container rk-detail">
+    <a class="rk-back" href="/rekrutmen#posisi">← Semua lowongan</a>
+    <h1>{lowongan.judul}</h1>
+    <div class="rk-meta">{meta.map((m)=><span>{m}</span>)}</div>
+    {lowongan.deskripsi && <><h2>Deskripsi pekerjaan</h2><p class="rk-teks">{lowongan.deskripsi}</p></>}
+    {lowongan.syarat && <><h2>Syarat</h2><p class="rk-teks">{lowongan.syarat}</p></>}
+    <div class="rk-cta">
+      <div><b>Merasa cocok?</b><span>Kirim CV-mu, statusnya mulai “Baru” dan bisa kamu lacak.</span></div>
+      <button class="btn btn-primary rk-lamar" type="button" data-buka-cv data-posisi={lowongan.judul} data-lowongan-id={lowongan.id || undefined}>Lamar posisi ini</button>
+    </div>
+    <ModalCv />
+  </div></section>
+</Base>
+<style>
+  .rk-detail{max-width:820px;display:grid;gap:16px;padding-top:calc(var(--header-h) + 28px)}
+  .rk-detail h1{font-size:clamp(30px,4.4vw,48px);color:var(--heading);margin:0}
+  .rk-detail h2{color:var(--heading);margin:14px 0 0}
+  .rk-back{font-weight:800;color:var(--orange);text-decoration:none}
+  .rk-meta{display:flex;flex-wrap:wrap;gap:8px}
+  .rk-meta span{padding:6px 12px;border:1px solid var(--line-2);border-radius:999px;font-size:13px;font-weight:700;color:var(--text-2)}
+  .rk-teks{white-space:pre-line;line-height:1.65;color:var(--text-2);margin:0}
+  .rk-cta{display:flex;justify-content:space-between;align-items:center;gap:16px;flex-wrap:wrap;margin-top:10px;padding:20px;border:1px solid var(--line);border-radius:16px;background:var(--card)}
+  .rk-cta b{display:block;color:var(--heading);font-size:17px}
+  .rk-cta span{color:var(--text-2);font-size:13.5px}
+  .rk-lamar{height:50px;padding:0 28px;border-radius:999px}
+</style>

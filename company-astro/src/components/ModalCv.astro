@@ -1,0 +1,79 @@
+---
+/**
+ * Modal Lamar fokus — form CV TIDAK tampil menumpuk di halaman.
+ * Dibuka tombol [data-buka-cv] (per lowongan / spontan):
+ *   data-posisi="Judul" data-lowongan-id="…"  → posisi terkunci
+ *   data-spontan="1"                          → posisi bebas diisi
+ * Custom overlay (bukan <dialog> native), Esc + klik latar menutup,
+ * fokus kembali ke tombol pembuka.
+ */
+import FormCv from './FormCv.astro';
+---
+<div class="mcv" data-modal-cv hidden>
+  <div class="mcv-latar" data-tutup-cv></div>
+  <div class="mcv-panel" role="dialog" aria-modal="true" aria-labelledby="mcv-judul">
+    <div class="mcv-head">
+      <div>
+        <span class="mcv-kicker" data-mcv-kicker>Lamar posisi</span>
+        <h3 id="mcv-judul" data-mcv-judul>Kirim CV</h3>
+      </div>
+      <button class="mcv-tutup" type="button" data-tutup-cv aria-label="Tutup form CV">
+        <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg>
+      </button>
+    </div>
+    <FormCv />
+  </div>
+</div>
+<style>
+  .mcv{position:fixed;inset:0;z-index:120;display:grid;place-items:center;padding:18px}
+  .mcv[hidden]{display:none}
+  .mcv-latar{position:absolute;inset:0;background:rgba(20,10,4,.62);backdrop-filter:blur(3px)}
+  .mcv-panel{position:relative;width:min(680px,100%);max-height:min(92vh,92dvh);overflow:auto;background:var(--card,#fff);color:var(--text);border:1px solid var(--line-2);border-radius:20px;padding:clamp(20px,3.5vw,30px);box-shadow:0 28px 70px rgba(0,0,0,.35)}
+  .mcv-head{display:flex;justify-content:space-between;gap:16px;align-items:flex-start;margin-bottom:18px}
+  .mcv-kicker{display:block;font-size:11.5px;font-weight:800;letter-spacing:.04em;text-transform:uppercase;color:var(--orange)}
+  .mcv-head h3{margin:4px 0 0;font-size:clamp(21px,3vw,27px);line-height:1.2;color:var(--heading)}
+  .mcv-tutup{flex:0 0 auto;width:40px;height:40px;border-radius:12px;border:1px solid var(--line-2);background:var(--surface,#fff);color:var(--heading);display:grid;place-items:center;cursor:pointer}
+  .mcv-tutup:hover{color:var(--orange);border-color:var(--orange)}
+  @media(max-width:640px){.mcv{padding:10px;place-items:end center}.mcv-panel{border-radius:18px 18px 14px 14px}}
+</style>
+<script>
+  const modal = document.querySelector('[data-modal-cv]');
+  if (modal) {
+    const form = modal.querySelector('[data-form-cv]');
+    const judul = modal.querySelector('[data-mcv-judul]');
+    const kicker = modal.querySelector('[data-mcv-kicker]');
+    const posisiInput = form?.querySelector('[data-posisi-input]');
+    let pembuka = null;
+    const tutup = () => {
+      modal.hidden = true;
+      document.body.style.overflow = '';
+      pembuka?.focus?.();
+    };
+    document.querySelectorAll('[data-buka-cv]').forEach((tombol) => {
+      tombol.addEventListener('click', () => {
+        pembuka = tombol;
+        const spontan = tombol.dataset.spontan === '1';
+        const posisi = tombol.dataset.posisi || '';
+        if (form) {
+          if (tombol.dataset.lowonganId) form.dataset.lowonganId = tombol.dataset.lowonganId;
+          else delete form.dataset.lowonganId;
+          if (spontan) form.dataset.spontan = '1'; else delete form.dataset.spontan;
+        }
+        if (posisiInput) {
+          posisiInput.value = spontan ? '' : posisi;
+          posisiInput.readOnly = !spontan;
+          posisiInput.placeholder = spontan ? 'Mis. Teknisi instalasi' : '';
+        }
+        if (judul) judul.textContent = spontan ? 'Kirim CV spontan' : `Lamar: ${posisi}`;
+        if (kicker) kicker.textContent = spontan ? 'Jalur nekat' : 'Lamar posisi';
+        modal.hidden = false;
+        document.body.style.overflow = 'hidden';
+        modal.querySelector('.mcv-tutup')?.focus();
+      });
+    });
+    modal.querySelectorAll('[data-tutup-cv]').forEach((el) => el.addEventListener('click', tutup));
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && !modal.hidden) tutup();
+    });
+  }
+</script>

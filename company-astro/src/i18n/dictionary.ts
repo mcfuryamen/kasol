@@ -461,8 +461,6 @@ export const EN: Record<string, string> = {
   'rk.posisiSub': 'If you feel you share the same DNA, grab your weapon and join the ranks.',
   'rk.emptyT': 'No Openings Yet',
   'rk.emptyD': 'Top 1% skill? Force me to hire you through the reckless route.',
-  'rk.emptyBtn': 'Send CV via WhatsApp',
-  'rk.emailBtn': 'Send CV via Email',
 
   // ── /portfolio ──
   'por.badge': 'Battle Report',

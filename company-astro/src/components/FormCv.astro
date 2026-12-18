@@ -1,0 +1,79 @@
+---
+/**
+ * Form kirim CV (per lowongan / spontan) — kontrak Control:
+ * POST /api/kirim-cv multipart {nama,wa,email,posisi,pesan,cv PDF}.
+ * Server Company mengunggah ke bucket privat cv-pelamar lalu insert
+ * job_applications (status 'baru'). Skema belum jalan = pesan jujur.
+ */
+interface Props { posisi?: string; spontan?: boolean; lowonganId?: string }
+const { posisi = '', spontan = false, lowonganId = '' } = Astro.props;
+const id = spontan ? 'spontan' : 'lowongan';
+---
+<form class="form-cv" data-form-cv data-lowongan-id={lowonganId || undefined} data-spontan={spontan ? '1' : undefined} novalidate>
+  <div class="fc-grid">
+    <label>Nama lengkap<input name="nama" required maxlength="120" autocomplete="name" placeholder="Nama sesuai KTP" /></label>
+    <label>Nomor WhatsApp<input name="wa" required maxlength="20" inputmode="tel" autocomplete="tel" placeholder="08xxxxxxxxxx" /></label>
+    <label>Email<input name="email" type="email" maxlength="160" autocomplete="email" placeholder="nama@email.com" /></label>
+    <label>Posisi yang dilamar<input name="posisi" data-posisi-input required maxlength="120" readonly={!spontan || undefined} value={posisi} placeholder={spontan ? 'Mis. Teknisi instalasi' : undefined} /></label>
+  </div>
+  <label>Pesan singkat<textarea name="pesan" rows="3" maxlength="4000" placeholder="Kenapa kamu cocok? Pengalaman paling relevan, singkat saja."></textarea></label>
+  <div class="fc-file">
+    <input id={`cv-${id}`} name="cv" type="file" accept="application/pdf,.pdf" required hidden />
+    <label class="fc-file-btn" for={`cv-${id}`}>Pilih berkas CV (PDF, maks 5 MB)</label>
+    <span class="fc-file-name" data-file-name>Belum ada berkas dipilih</span>
+  </div>
+  <p class="fc-note">CV tersimpan privat, hanya dibaca tim rekrutmen. Sesudah terkirim kamu dapat kode lamaran dari sistem — simpan, itu satu-satunya kunci cek lamaran tanpa login.</p>
+  <button class="btn btn-primary fc-submit" type="submit">Kirim CV</button>
+  <p class="fc-status" data-status role="status" aria-live="polite"></p>
+</form>
+<style>
+  .form-cv{display:grid;gap:14px}
+  .fc-grid{display:grid;grid-template-columns:1fr 1fr;gap:14px}
+  .form-cv label{display:grid;gap:6px;font-size:13px;font-weight:700;color:var(--heading)}
+  .form-cv input,.form-cv textarea{font:inherit;font-weight:400;padding:11px 13px;border:1px solid var(--line-2);border-radius:12px;background:var(--surface,#fff);color:var(--text)}
+  .form-cv input[readonly]{opacity:.75}
+  .fc-file{display:flex;align-items:center;gap:12px;flex-wrap:wrap}
+  .fc-file-btn{cursor:pointer;padding:11px 18px;border:1.5px dashed var(--orange);border-radius:12px;color:var(--orange);font-weight:800}
+  .fc-file-name{font-size:13px;color:var(--text-2);overflow-wrap:anywhere}
+  .fc-note{font-size:12.5px;color:var(--text-2);margin:0}
+  .fc-submit{justify-self:start;height:50px;padding:0 28px;border-radius:999px}
+  .fc-submit[disabled]{opacity:.55;pointer-events:none}
+  .fc-status{margin:0;font-size:14px;font-weight:700}
+  .fc-status.ok{color:#15803d}.fc-status.err{color:#b91c1c}
+  @media(max-width:640px){.fc-grid{grid-template-columns:1fr}}
+</style>
+<script>
+  document.querySelectorAll('[data-form-cv]').forEach((form) => {
+    const file = form.querySelector('input[type=file]');
+    const namaBerkas = form.querySelector('[data-file-name]');
+    const status = form.querySelector('[data-status]');
+    const tombol = form.querySelector('.fc-submit');
+    file?.addEventListener('change', () => {
+      namaBerkas.textContent = file.files?.[0]?.name || 'Belum ada berkas dipilih';
+    });
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const data = new FormData(form);
+      if (form.dataset.lowonganId) data.set('job_opening_id', form.dataset.lowonganId);
+      const berkas = data.get('cv');
+      const gagal = (m) => { status.textContent = m; status.className = 'fc-status err'; };
+      if (!String(data.get('nama')||'').trim()) return gagal('Nama wajib diisi.');
+      if (String(data.get('wa')||'').replace(/\D/g,'').length < 9) return gagal('Nomor WhatsApp tidak valid.');
+      if (!String(data.get('posisi')||'').trim()) return gagal('Posisi wajib diisi.');
+      if (!(berkas instanceof File) || !berkas.size) return gagal('Berkas CV PDF wajib dipilih.');
+      if (berkas.size > 5*1024*1024) return gagal('Berkas CV lebih dari 5 MB.');
+      if (!/\.pdf$/i.test(berkas.name)) return gagal('Berkas CV harus PDF.');
+      tombol.disabled = true; status.textContent = 'Mengirim…'; status.className = 'fc-status';
+      try {
+        let token = null;
+        try { const sesi = JSON.parse(localStorage.getItem('ksr_account_session') || 'null'); token = sesi?.access_token || sesi?.currentSession?.access_token || null; } catch {}
+        const res = await fetch('/api/kirim-cv', { method:'POST', body:data, headers: token ? { Authorization: `Bearer ${token}` } : {} });
+        const j = await res.json().catch(()=>({}));
+        if (!res.ok || !j.ok) throw new Error(j.message || 'Pengiriman gagal, coba lagi.');
+        status.textContent = 'CV terkirim. Status lamaran: Baru.' + (j.kode_lacak ? ` Kode lamaran: ${j.kode_lacak} — simpan baik-baik, pakai kode ini untuk Cek Lamaran.` : '');
+        status.className = 'fc-status ok'; form.reset(); namaBerkas.textContent = 'Belum ada berkas dipilih';
+      } catch (err) { gagal(err.message); }
+      tombol.disabled = false;
+    });
+  });
+</script>

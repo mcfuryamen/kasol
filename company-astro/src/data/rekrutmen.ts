@@ -4,9 +4,10 @@
  * Sumber kebenaran editorial: Supabase `site_content` key `rekrutmen`
  * (dikelola Control), dibaca + divalidasi di portfolio.ts. Saat key itu
  * belum ada, isi di bawah menjadi cadangan editorial — pola yang sama
- * dengan visiMisi. Data hidup lain (WhatsApp, email, statistik, nama
- * founder, foto owner) tetap dibaca dari Supabase di portfolio.ts.
- * Visual ada di pages/rekrutmen.astro; tautan CV ada di logic/rekrutmen.ts.
+ * dengan visiMisi. Data hidup lain (statistik, nama founder, foto)
+ * tetap dibaca dari Supabase di portfolio.ts.
+ * Visual ada di pages/rekrutmen.astro; lamaran hanya lewat form CV
+ * sistem Control, tanpa jalur WhatsApp/email.
  *
  * Bentuk yang diterima dari Supabase (semua field opsional, yang kosong
  * jatuh ke cadangan per field):
@@ -17,8 +18,9 @@
  *   dna: [{ icon: 'flame'|'target'|'heart', title, desc }],
  *   warnKicker, warnTitle, larangan: [string],
  *   posisiKicker, posisiTitle (boleh <span class="hl">), posisiSub,
- *   emptyTitle, emptyDesc, emptyButton, emailButton,
- *   waMessage, emailSubject
+ *   emptyTitle, emptyDesc,
+ *   foto (URL string atau {url}; kosong = settings.rekrutmen_photo,
+ *         lalu fallback settings.hero_photo)
  * }
  */
 export interface RekrutmenDna {
@@ -47,10 +49,18 @@ export interface Rekrutmen {
   posisiSub: string;
   emptyTitle: string;
   emptyDesc: string;
-  emptyButton: string;
-  emailButton: string;
-  waMessage: string;
-  emailSubject: string;
+  detailButton: string;
+  lamarButton: string;
+  kosongLowongan: string;
+  posisiAdaTitle: string;
+  posisiAdaDesc: string;
+  cekButton: string;
+  cekKicker: string;
+  cekKodeLabel: string;
+  cekKodePlaceholder: string;
+  cekNote: string;
+  /** Slot foto rekrutmen dari site_content.rekrutmen.foto; null = fallback. */
+  foto?: string | null;
   /** Versi Inggris dari Supabase (field `en`); kosong = fallback ID/kamus. */
   en?: Partial<Omit<Rekrutmen, 'en'>>;
 }
@@ -98,9 +108,35 @@ export const rekrutmenCadangan: Rekrutmen = {
   posisiSub: 'Kalau lo merasa punya DNA yang sama, ambil senjata lo dan gabung barisan.',
   emptyTitle: 'Gue Belum Buka Lowongan',
   emptyDesc: 'Skill lo di atas rata-rata (Top 1%)? Coba paksa gue hire lewat jalur nekat.',
-  emptyButton: 'Kirim CV via WhatsApp',
-  emailButton: 'Kirim CV via Email',
-  waMessage:
-    'Halo MKS, gue mau ikut Rekrutmen Spontan. CV/latar belakang gue siap gue kirim di sini:',
-  emailSubject: 'Rekrutmen Spontan — PT Mesin Kasir Solo',
+  detailButton: 'Detail',
+  lamarButton: 'Lamar',
+  kosongLowongan: 'Belum ada lowongan yang dibuka. Jalur spontan di bawah tetap bisa kamu pakai.',
+  posisiAdaTitle: 'Posisinya belum ada yang pas?',
+  posisiAdaDesc: 'Kirim CV spontan. Kalau skill lo di atas rata-rata, gue yang akan cari posisi buat lo.',
+  cekButton: 'Cek Lamaran',
+  cekKicker: 'Status lamaran',
+  cekKodeLabel: 'Kode lamaran',
+  cekKodePlaceholder: 'Kode lengkap dari sistem saat kirim CV',
+  cekNote: 'Login Akun Kasol: semua lamaran profilmu tampil otomatis. Tanpa login, hanya kode lamaran dari sistem yang bisa dipakai — nama dan nomor WhatsApp tidak bisa untuk mencari. Tahap: Baru → Dilihat → Wawancara → Diterima/Ditolak.',
+};
+
+/** Lowongan tayang dari Control (tabel job_openings status 'tayang'
+ *  lewat RPC lowongan_publik, cadangan site_content.rekrutmen.lowongan).
+ *  Semua field dari data; kosong = tidak ditampilkan, tidak dikarang. */
+export interface Lowongan {
+  id: string;
+  slug: string;
+  judul: string;
+  departemen: string;
+  lokasi: string;
+  tipe: string;
+  deskripsi: string;
+  syarat: string;
+  kuota: number | null;
+  dibuka: string;
+  ditutup: string;
+}
+export const LABEL_TIPE_LOWONGAN: Record<string,string> = {
+  penuh_waktu: 'Penuh waktu', paruh_waktu: 'Paruh waktu',
+  kontrak: 'Kontrak', magang: 'Magang',
 };

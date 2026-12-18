@@ -2,20 +2,21 @@
 export const prerender = false;
 /**
  * /rekrutmen — lapisan VISUAL saja (atomic: data/visual/logic terpisah).
- * Data: site_content.rekrutmen + site/about/owner_photo dari Supabase
+ * Data: site_content.rekrutmen (termasuk slot foto) + site/about dari Supabase
  * lewat data/portfolio.ts (cadangan editorial di data/rekrutmen.ts).
- * Logic tautan CV: logic/rekrutmen.ts.
  * Rombak padat high-density: hero dua kolom (copy + panel DNA oranye
  * gelap), DNA 3 kolom tanpa outline berbayangan,
  * panel larangan marun kontras, posisi tempur menyatu foto founder +
- * CTA CV WhatsApp/email. Tema terang konsep 1 / gelap konsep 2
+ * CTA CV form sistem Control saja. Tema terang konsep 1 / gelap konsep 2
  * mengikuti token global; oranye gelap #c2410c / #d94a02.
  */
 import Base from '../layouts/Base.astro';
 import {
-  site, about, ownerPhoto, rekrutmen, rekrutmenDariSupabase,
+  about, rekrutmenPhoto, rekrutmen, rekrutmenDariSupabase,
 } from '../data/portfolio';
-import { tautanCvWhatsApp, tautanCvEmail } from '../logic/rekrutmen';
+import ModalCv from '../components/ModalCv.astro';
+import { lowongan } from '../data/portfolio';
+import { LABEL_TIPE_LOWONGAN } from '../data/rekrutmen';
 
 const founderName = about?.founder?.name || 'Amin Maghfuri';
 const founderTagline = about?.founder?.tagline || '';
@@ -26,7 +27,7 @@ const i18n = (key: string, enTeks?: string) =>
 
 const title = 'Rekrutmen — Gabung Barisan | PT Mesin Kasir Solo';
 const description =
-  'PT Mesin Kasir Solo gak cari karyawan — gue cari partner perjuangan. Lihat DNA tim, larangan masuk, dan jalur rekrutmen spontan lewat WhatsApp.';
+  'PT Mesin Kasir Solo gak cari karyawan — gue cari partner perjuangan. Lihat DNA tim, larangan masuk, dan jalur rekrutmen spontan lewat form CV.';
 const breadcrumb = {
   '@context': 'https://schema.org',
   '@type': 'BreadcrumbList',
@@ -36,8 +37,6 @@ const breadcrumb = {
   ],
 };
 
-const waCv = tautanCvWhatsApp(site.whatsapp, rekrutmen.waMessage);
-const emailCv = site.email ? tautanCvEmail(site.email, rekrutmen.emailSubject) : '';
 
 const ICONS: Record<string, string> = {
   flame: '<path d="M8.5 14.5A2.5 2.5 0 0 0 11 12c0-1.38-.5-2-1-3-1.072-2.143-.224-4.054 2-6 .5 2.5 2 4.9 4 6.5 2 1.6 3 3.5 3 5.5a7 7 0 1 1-14 0c0-1.153.433-2.294 1-3a2.5 2.5 0 0 0 2.5 2.5z"/>',
@@ -45,7 +44,7 @@ const ICONS: Record<string, string> = {
   heart: '<path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/>',
 };
 ---
-<Base title={title} description={description} titleEn="Careers — Join the Ranks | PT Mesin Kasir Solo" descriptionEn="PT Mesin Kasir Solo is not looking for employees — we are looking for partners in the fight. See the team DNA, the entry bans, and the spontaneous application path on WhatsApp.">
+<Base title={title} description={description} titleEn="Careers — Join the Ranks | PT Mesin Kasir Solo" descriptionEn="PT Mesin Kasir Solo is not looking for employees — we are looking for partners in the fight. See the team DNA, the entry bans, and the spontaneous application path through the CV form.">
   <script type="application/ld+json" set:html={JSON.stringify(breadcrumb)} />
 
   {/* ============ HERO PADAT: copy + panel DNA ============ */}
@@ -62,7 +61,7 @@ const ICONS: Record<string, string> = {
           <p class="rk-hero-sub anim-fade anim-d2" data-i18n={i18n('rk.heroSub', en?.heroSub)} data-art-en={en?.heroSub || undefined}>{rekrutmen.heroSub}</p>
           <div class="rk-hero-cta anim-fade anim-d3">
             <a class="btn btn-primary rk-btn" href="#dna"><span data-i18n={i18n('rk.ctaDna', en?.heroPrimary)} data-art-en={en?.heroPrimary || undefined}>{rekrutmen.heroPrimary}</span><svg xmlns="http://www.w3.org/2000/svg" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v14M6 13l6 6 6-6"/></svg><span class="shine"></span></a>
-            <a class="btn btn-outline rk-btn" href={waCv} target="_blank" rel="noopener"><span data-i18n={i18n('rk.ctaCv', en?.heroSecondary)} data-art-en={en?.heroSecondary || undefined}>{rekrutmen.heroSecondary}</span></a>
+            <button class="btn btn-outline rk-btn" type="button" data-buka-cv data-spontan="1"><span data-i18n={i18n('rk.ctaCv', en?.heroSecondary)} data-art-en={en?.heroSecondary || undefined}>{rekrutmen.heroSecondary}</span></button>
           </div>
         </div>
 
@@ -158,30 +157,124 @@ const ICONS: Record<string, string> = {
         <p class="rk-head-sub" data-i18n={i18n('rk.posisiSub', en?.posisiSub)} data-art-en={en?.posisiSub || undefined}>{rekrutmen.posisiSub}</p>
       </div>
 
+      {lowongan.length > 0 ? (
+        <div class="rk-lowongan-grid">
+          {lowongan.map((l) => (
+            <article class="card rk-lowongan">
+              <span class="rk-lowongan-meta">{[l.departemen, l.lokasi, LABEL_TIPE_LOWONGAN[l.tipe] || l.tipe].filter(Boolean).join(' · ')}</span>
+              <h3><a href={`/rekrutmen/${l.slug}`}>{l.judul}</a></h3>
+              {l.deskripsi && <p>{l.deskripsi.slice(0, 140)}</p>}
+              <div class="rk-lowongan-aksi">
+                <a class="btn btn-outline rk-btn rk-btn-kecil" href={`/rekrutmen/${l.slug}`}>{rekrutmen.detailButton}</a>
+                <button class="btn btn-primary rk-btn rk-btn-kecil" type="button" data-buka-cv data-posisi={l.judul} data-lowongan-id={l.id || undefined}>{rekrutmen.lamarButton}</button>
+              </div>
+            </article>
+          ))}
+        </div>
+      ) : (
+        <p class="rk-kosong">{rekrutmen.kosongLowongan}</p>
+      )}
+
       <div class="rk-posisi">
         <div class="rk-posisi-copy">
           <span class="rk-shield" aria-hidden="true">
             <svg xmlns="http://www.w3.org/2000/svg" width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
           </span>
-          <h3 data-i18n={i18n('rk.emptyT', en?.emptyTitle)} data-art-en={en?.emptyTitle || undefined}>{rekrutmen.emptyTitle}</h3>
-          <p data-i18n={i18n('rk.emptyD', en?.emptyDesc)} data-art-en={en?.emptyDesc || undefined}>{rekrutmen.emptyDesc}</p>
+          <h3>{lowongan.length > 0 ? rekrutmen.posisiAdaTitle : rekrutmen.emptyTitle}</h3>
+          <p>{lowongan.length > 0 ? rekrutmen.posisiAdaDesc : rekrutmen.emptyDesc}</p>
           <div class="rk-posisi-cta">
-            <a class="btn btn-primary rk-btn" href={waCv} target="_blank" rel="noopener"><span data-i18n={i18n('rk.emptyBtn', en?.emptyButton)} data-art-en={en?.emptyButton || undefined}>{rekrutmen.emptyButton}</span><span class="shine"></span></a>
-            {emailCv && (
-              <a class="btn btn-outline rk-btn" href={emailCv}><span data-i18n={i18n('rk.emailBtn', en?.emailButton)} data-art-en={en?.emailButton || undefined}>{rekrutmen.emailButton}</span></a>
-            )}
+            <button class="btn btn-primary rk-btn" type="button" data-buka-cv data-spontan="1">{rekrutmen.heroSecondary}<span class="shine"></span></button>
+            <button class="btn btn-outline rk-btn" type="button" data-buka-status aria-expanded="false">{rekrutmen.cekButton}</button>
           </div>
         </div>
         <div class="rk-posisi-side">
-          {ownerPhoto && <img class="rk-posisi-photo" src={ownerPhoto} alt={`${founderName} — Founder PT Mesin Kasir Solo`} width="800" height="600" loading="lazy" />}
+          {rekrutmenPhoto && <img class="rk-posisi-photo" src={rekrutmenPhoto} alt={`${founderName} — Founder PT Mesin Kasir Solo`} width="1200" height="600" loading="lazy" />}
           <div class="rk-posisi-by">
             <b>{founderName}</b>
             {founderTagline && <span data-art-en={about.en?.founder?.tagline || undefined}>{founderTagline}</span>}
           </div>
         </div>
       </div>
+
+      <div class="rk-modal-status" data-panel-status hidden>
+        <div class="rk-modal-latar" data-tutup-status></div>
+        <div class="rk-modal-panel" role="dialog" aria-modal="true" aria-labelledby="rk-status-judul">
+          <div class="rk-modal-head">
+            <div>
+              <span class="rk-modal-kicker">{rekrutmen.cekKicker}</span>
+              <h3 id="rk-status-judul">{rekrutmen.cekButton}</h3>
+            </div>
+            <button class="rk-modal-tutup" type="button" data-tutup-status aria-label="Tutup cek lamaran">
+              <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M18 6 6 18M6 6l12 12"/></svg>
+            </button>
+          </div>
+          <form class="rk-status-form" data-status-lamaran novalidate>
+            <label>{rekrutmen.cekKodeLabel}<input name="kode" placeholder={rekrutmen.cekKodePlaceholder} autocomplete="off" spellcheck="false" /></label>
+            <button class="btn btn-primary rk-btn rk-btn-kecil" type="submit">{rekrutmen.cekButton}</button>
+          </form>
+          <p class="rk-status-hasil" data-hasil role="status" aria-live="polite"></p>
+          <div class="rk-lamaran-list" data-daftar-lamaran></div>
+          <p class="rk-status-note">{rekrutmen.cekNote}</p>
+        </div>
+      </div>
     </div>
   </section>
+  <ModalCv />
+  <script>
+    const panelStatus = document.querySelector('[data-panel-status]');
+    const hasilStatus = panelStatus?.querySelector('[data-hasil]');
+    const daftarLamaran = panelStatus?.querySelector('[data-daftar-lamaran]');
+    const LABEL_STATUS = {baru:'Baru',dilihat:'Dilihat',wawancara:'Wawancara',diterima:'Diterima',ditolak:'Ditolak'};
+    const tokenSesi = () => { try { const sesi = JSON.parse(localStorage.getItem('ksr_account_session') || 'null'); return sesi?.access_token || null; } catch { return null; } };
+    const tampilLamaran = (rows) => {
+      daftarLamaran.innerHTML = rows.map((r) => {
+        const tgl = r.dibuat ? new Date(r.dibuat).toLocaleDateString('id-ID', { day:'numeric', month:'short', year:'numeric' }) : '';
+        const el = document.createElement('div'); el.className = 'rk-lamaran-item';
+        const kiri = document.createElement('div');
+        const b = document.createElement('b'); b.textContent = r.posisi || 'Lamaran';
+        const kecil = document.createElement('span'); kecil.textContent = [tgl, r.kode_lacak ? 'Kode ' + String(r.kode_lacak).slice(0, 8) : ''].filter(Boolean).join(' · ');
+        kiri.append(b, kecil);
+        const badge = document.createElement('span'); badge.className = 'rk-lamaran-badge rk-st-' + (r.status || 'baru'); badge.textContent = LABEL_STATUS[r.status] || r.status;
+        el.append(kiri, badge); return el.outerHTML;
+      }).join('');
+    };
+    const cekLamaran = async (cari) => {
+      hasilStatus.textContent = 'Mengecek…'; daftarLamaran.innerHTML = '';
+      const token = tokenSesi();
+      try {
+        const res = await fetch('/api/status-lamaran', { method:'POST', headers:{'content-type':'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {})}, body: JSON.stringify({ kode_lacak: cari }) });
+        const j = await res.json().catch(()=>({}));
+        if (!res.ok || !j.ok) throw new Error(j.message || 'Cek lamaran gagal.');
+        if (!j.lamaran?.length) { hasilStatus.textContent = j.sumber === 'kode' ? 'Lamaran tidak ditemukan. Periksa lagi kode lamarannya.' : 'Belum ada lamaran di profilmu. Kirim CV dulu lewat tombol Kirim CV Spontan.'; return; }
+        hasilStatus.textContent = `${j.lamaran.length} lamaran ditemukan:`;
+        tampilLamaran(j.lamaran);
+      } catch (err) { hasilStatus.textContent = err.message; }
+    };
+    let pembukaStatus = null;
+    const tutupStatus = () => {
+      panelStatus.hidden = true;
+      document.body.style.overflow = '';
+      document.querySelectorAll('[data-buka-status]').forEach((b) => b.setAttribute('aria-expanded', 'false'));
+      pembukaStatus?.focus?.();
+    };
+    document.querySelectorAll('[data-buka-status]').forEach((btn) => btn.addEventListener('click', () => {
+      pembukaStatus = btn;
+      panelStatus.hidden = false;
+      document.body.style.overflow = 'hidden';
+      document.querySelectorAll('[data-buka-status]').forEach((b) => b.setAttribute('aria-expanded', 'true'));
+      if (tokenSesi()) cekLamaran(''); else panelStatus.querySelector('input')?.focus({ preventScroll: true });
+    }));
+    panelStatus?.querySelectorAll('[data-tutup-status]').forEach((el) => el.addEventListener('click', tutupStatus));
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && panelStatus && !panelStatus.hidden) tutupStatus();
+    });
+    panelStatus?.querySelector('[data-status-lamaran]')?.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const cari = String(new FormData(e.currentTarget).get('kode') || '').trim();
+      if (!tokenSesi() && !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(cari)) { hasilStatus.textContent = 'Masukkan kode lamaran lengkap dari sistem saat kamu kirim CV.'; return; }
+      cekLamaran(cari);
+    });
+  </script>
 </Base>
 
 <style>
@@ -354,7 +447,7 @@ const ICONS: Record<string, string> = {
   .rk-posisi-cta { margin-top: 20px; display: flex; gap: 12px; flex-wrap: wrap; }
   .rk-posisi-side { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
   .rk-posisi-photo {
-    width: 100%; height: auto; aspect-ratio: 16/10; object-fit: cover; object-position: center top; display: block;
+    width: 100%; height: auto; aspect-ratio: 16/10; object-fit: cover; object-position: 68% top; display: block;
     border-radius: 16px; border: 1px solid var(--line-2); box-shadow: var(--shadow-card);
     background: var(--dark);
   }
@@ -362,7 +455,40 @@ const ICONS: Record<string, string> = {
   .rk-posisi-by b { color: var(--heading); font-size: 14.5px; }
   .rk-posisi-by span { color: var(--text-2); font-size: 13.5px; font-style: italic; }
 
+  .rk-lowongan-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:16px;margin-bottom:22px}
+  .rk-lowongan{display:flex;flex-direction:column;gap:8px;padding:20px;color:inherit}
+  .rk-lowongan h3{margin:0;font-size:19px;line-height:1.3}
+  .rk-lowongan h3 a{color:var(--heading);text-decoration:none}
+  .rk-lowongan h3 a:hover{color:var(--orange)}
+  .rk-lowongan-meta{font-size:13px;font-weight:700;color:var(--orange)}
+  .rk-lowongan p{margin:0;color:var(--text-2);line-height:1.55;flex:1}
+  .rk-lowongan-aksi{display:flex;gap:10px;margin-top:8px}
+  .rk-btn-kecil{height:42px;padding:0 20px;font-size:13.5px}
+  .rk-kosong{margin:0 0 22px;color:var(--text-2)}
+  .rk-modal-status{position:fixed;inset:0;z-index:120;display:grid;place-items:center;padding:18px}
+  .rk-modal-status[hidden]{display:none}
+  .rk-modal-latar{position:absolute;inset:0;background:rgba(20,10,4,.62);backdrop-filter:blur(3px)}
+  .rk-modal-panel{position:relative;width:min(620px,100%);max-height:min(92vh,92dvh);overflow:auto;display:grid;gap:14px;background:var(--card,#fff);color:var(--text);border:1px solid var(--line-2);border-radius:20px;padding:clamp(20px,3.5vw,30px);box-shadow:0 28px 70px rgba(0,0,0,.35)}
+  .rk-modal-head{display:flex;justify-content:space-between;gap:16px;align-items:flex-start}
+  .rk-modal-kicker{display:block;font-size:11.5px;font-weight:800;letter-spacing:.04em;text-transform:uppercase;color:var(--orange)}
+  .rk-modal-head h3{margin:4px 0 0;font-size:clamp(21px,3vw,27px);line-height:1.2;color:var(--heading)}
+  .rk-modal-tutup{flex:0 0 auto;width:40px;height:40px;border-radius:12px;border:1px solid var(--line-2);background:var(--surface,#fff);color:var(--heading);display:grid;place-items:center;cursor:pointer}
+  .rk-modal-tutup:hover{color:var(--orange);border-color:var(--orange)}
+  @media(max-width:640px){.rk-modal-status{padding:10px;place-items:end center}.rk-modal-panel{border-radius:18px 18px 14px 14px}}
+  .rk-status-form{display:grid;grid-template-columns:1fr auto;gap:14px;align-items:end}
+  .rk-lamaran-list{display:grid;gap:10px}
+  .rk-lamaran-item{display:flex;justify-content:space-between;align-items:center;gap:14px;padding:14px 16px;border:1px solid var(--line);border-radius:14px;background:var(--surface,#fff)}
+  .rk-lamaran-item b{display:block;color:var(--heading);font-size:15px}
+  .rk-lamaran-item span{color:var(--text-2);font-size:12.5px}
+  .rk-lamaran-badge{flex:0 0 auto;padding:6px 14px;border-radius:999px;font-size:12.5px;font-weight:800;background:var(--dim);color:var(--orange)}
+  .rk-st-diterima{background:#dcfce7;color:#15803d}.rk-st-ditolak{background:#fee2e2;color:#b91c1c}.rk-st-wawancara{background:#fef9c3;color:#a16207}
+  .rk-status-form label{display:grid;gap:6px;font-size:13px;font-weight:700;color:var(--heading)}
+  .rk-status-form input{font:inherit;font-weight:400;padding:11px 13px;border:1px solid var(--line-2);border-radius:12px;background:var(--surface,#fff);color:var(--text)}
+  .rk-status-form button{justify-self:start}
+  .rk-status-hasil{margin:0;font-weight:800;color:var(--heading)}
+  .rk-status-note{font-size:12.5px}
   @media (max-width: 1023px) {
+    .rk-lowongan-grid{grid-template-columns:1fr 1fr}
     .rk-dna-grid { grid-template-columns: repeat(2, 1fr); }
     .rk-pills { grid-template-columns: repeat(2, 1fr); }
   }
@@ -373,6 +499,8 @@ const ICONS: Record<string, string> = {
     .rk-section .dense-head { flex-direction: column; align-items: flex-start; gap: 6px; }
   }
   @media (max-width: 640px) {
+    .rk-status-form{grid-template-columns:1fr}
+    .rk-lowongan-grid{grid-template-columns:1fr}
     .rk-dna-grid { grid-template-columns: 1fr; }
     .rk-hero-cta .rk-btn, .rk-posisi-cta .rk-btn { flex: 1 1 auto; }
   }
