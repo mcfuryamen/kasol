@@ -22,8 +22,10 @@ import {
   blueprintImageUrl,
   blueprintStartTime,
   blueprintPublicKey,
+  normalizeBlueprintPackagesForSave,
   normalizeDeletedBlueprintPackages,
   type DeletedBlueprintPackage,
+  withCanonicalBlueprintPackageLabels,
   withDeletedBlueprintPackages,
   withoutDeletedBlueprintPackages,
   blueprintSyncIssues,
@@ -1364,6 +1366,55 @@ async function deleteOwnerPhoto(): Promise<{ ok: true }> {
   return { ok: true as const };
 }
 
+const HERO_PHOTO_SLUG = "foto-hero-beranda-kasir-solo";
+const HERO_PHOTO_FOLDER = cloudinaryProjectFolder("company", "hero");
+
+/**
+ * Foto hero beranda Company — pengaturan TERPISAH dari foto owner:
+ * disimpan di settings.hero_photo {url, alt, title, public_id} dan
+ * TIDAK dicerminkan ke about.founder.portrait. Mengganti/menghapus
+ * foto hero tidak menyentuh foto owner, begitu pula sebaliknya.
+ */
+async function uploadHeroPhoto(
+  file: File,
+  companyName: string,
+): Promise<{ ok: true; url: string; alt: string; title: string; public_id: string }> {
+  const name = companyName.trim() || "PT Mesin Kasir Solo";
+  const alt = `Foto hero beranda ${name}`;
+  const title = `Hero beranda ${name}`;
+  const slug = `${HERO_PHOTO_SLUG}-${Date.now().toString(36)}`;
+  const prepared = await prepareSeoWebp(file, {
+    slug, label: "Foto hero beranda",
+    widths: [1600, 1280, 960], maxHeightRatio: 3 / 4, targetBytes: 450 * 1024,
+  });
+  const result = await uploadViaCloudinaryResult(prepared, HERO_PHOTO_FOLDER, {
+    publicId: slug,
+    altText: alt,
+    title,
+    overwrite: true,
+  });
+  if (!result) {
+    throw new Error("Foto hero beranda belum bisa diunggah. Coba lagi sebentar lagi.");
+  }
+  if (result.publicId !== `${HERO_PHOTO_FOLDER}/${slug}`) {
+    throw new Error("Foto terunggah ke folder Cloudinary yang tidak sesuai, jadi belum disimpan.");
+  }
+  const saved = {
+    url: result.secureUrl,
+    alt,
+    title,
+    public_id: result.publicId,
+  };
+  await saveSettingValue("hero_photo", saved);
+  return { ok: true as const, ...saved };
+}
+
+/** Hapus foto hero beranda saja; foto owner/portrait tidak disentuh. */
+async function deleteHeroPhoto(): Promise<{ ok: true }> {
+  await saveSettingValue("hero_photo", { url: "" });
+  return { ok: true as const };
+}
+
 const PROJECT_GALLERY_FOLDER = cloudinaryProjectFolder("company", "portofolio");
 
 const seoSlug = (value: string): string =>
@@ -1803,13 +1854,17 @@ async function saveBlueprintCms(args: {
       /* Paket yang sengaja dihapus tidak dihidupkan lagi dari
          meta.pricing maupun sisa entri katalog lama. */
       const deleted = normalizeDeletedBlueprintPackages(e, oldMeta);
-      const packages: Record<string, Row> = {
+      /* Label kanonis per kunci (template SOP vs aplikasi+template
+         tidak dobel lagi); harga/free apa adanya. */
+      const packages: Record<string, Row> = withCanonicalBlueprintPackageLabels({
         ...withoutDeletedBlueprintPackages(oldPkgs, deleted),
-      };
+      }, e.bundleApp || pricing.bundleApp || oldMeta.bundleApp);
       for (const [pkgKey, metaPkg] of Object.entries(pricingPackages)) {
         if (!Object.prototype.hasOwnProperty.call(packages, pkgKey)
           && !deleted.some((d) => d.key === pkgKey)) {
-          packages[pkgKey] = { ...metaPkg, price: metaPkg.price ?? null };
+          packages[pkgKey] = withCanonicalBlueprintPackageLabels({
+            [pkgKey]: { ...metaPkg, price: metaPkg.price ?? null },
+          }, e.bundleApp || pricing.bundleApp || oldMeta.bundleApp)[pkgKey]!;
         }
       }
       const { duplicateOf: _duplicateOf, ...restEntry } = e;
@@ -1836,7 +1891,10 @@ async function saveBlueprintCms(args: {
         description: String(oldMeta.description ?? oldMeta.tagline ?? ""),
         bundleApp: String(pricing.bundleApp ?? oldMeta.bundleApp ?? ""),
         chapterCount,
-        packages: withoutDeletedBlueprintPackages(pricingPackages, deleted),
+        packages: withCanonicalBlueprintPackageLabels(
+          withoutDeletedBlueprintPackages(pricingPackages, deleted),
+          pricing.bundleApp || oldMeta.bundleApp,
+        ),
         orderIndex: maxOrder + 1,
       }, imageUrl), category), estimate), startTime), deleted);
     },
@@ -1969,10 +2027,21 @@ async function saveBlueprintPrices(args: {
   const estimate = blueprintEstimate((docs[0]?.meta ?? {}) as Row);
   const startTime = blueprintStartTime((docs[0]?.meta ?? {}) as Row);
   const now = new Date().toISOString();
-  const packages: Record<string, Row> = {};
-  for (const [key, pkg] of Object.entries(args.packages)) {
-    packages[key] = { label: pkg.label ?? key, price: pkg.free ? null : pkg.price, priceBefore: pkg.priceBefore, free: pkg.free === true };
-  }
+  /* Gerbang terakhir anti-dobel: kunci/label dobel ditolak, label
+     kanonis per kunci, free eksplisit dipertahankan semua kunci
+     (katalog + meta.pricing menulis hasil normalisasi yang sama).
+     bundleApp efektif dari argumen/katalog/meta menentukan slot
+     template salah kunci dipindah atau tetap paket aplikasi. */
+  const catalogEntry = catalog.find((entry) => {
+    const e = (entry ?? {}) as Row;
+    return String(e.slug ?? "").toLowerCase() === args.slug.toLowerCase();
+  }) as Row | undefined;
+  const metaPricing = ((docs[0]?.meta ?? {}) as Row).pricing as Row | undefined;
+  const normalizedPackages = normalizeBlueprintPackagesForSave(
+    Object.entries(args.packages),
+    args.bundleApp || catalogEntry?.bundleApp || metaPricing?.bundleApp,
+  );
+  const packages: Record<string, Row> = { ...normalizedPackages };
   const catalogKey = args.key || `IB-${args.slug.toUpperCase()}`;
   const deletedPackages = normalizeDeletedBlueprintPackages(
     { deletedPackages: args.deletedPackages ?? [] },
@@ -1982,7 +2051,7 @@ async function saveBlueprintPrices(args: {
       return String(e.slug ?? "").toLowerCase() === args.slug.toLowerCase()
         || String(e.key ?? "").toUpperCase() === catalogKey.toUpperCase();
     }),
-  ).filter((d) => !Object.prototype.hasOwnProperty.call(args.packages, d.key));
+  ).filter((d) => !Object.prototype.hasOwnProperty.call(normalizedPackages, d.key));
   /* Satu entri utama per slug/key; entri dobel disembunyikan
      berpenanda duplicateOf, tidak dihapus. Blueprint di luar katalog:
      simpan harga membuat entri katalognya (draft tetap tidak tampil). */
@@ -1998,13 +2067,13 @@ async function saveBlueprintPrices(args: {
       /* Daftar paket dari UI adalah daftar akhir: paket lama yang
          tidak dikirim lagi berarti dihapus, bukan dipertahankan. */
       const merged: Record<string, Row> = {};
-      for (const [key, pkg] of Object.entries(args.packages)) {
+      for (const [key, pkg] of Object.entries(normalizedPackages)) {
         merged[key] = {
           ...(oldPkgs[key] ?? {}),
-          label: pkg.label ?? oldPkgs[key]?.label ?? key,
-          price: pkg.free ? null : pkg.price,
+          label: pkg.label,
+          price: pkg.price,
           priceBefore: pkg.priceBefore,
-          free: pkg.free === true,
+          free: pkg.free,
         };
       }
       const { duplicateOf: _duplicateOf, ...restEntry } = e;
@@ -2049,13 +2118,13 @@ async function saveBlueprintPrices(args: {
     const oldPricing = (oldMeta.pricing ?? {}) as Row;
     const oldPricingPackages = (oldPricing.packages ?? {}) as Record<string, Row>;
     const pricingPackages: Record<string, Row> = {};
-    for (const [key, pkg] of Object.entries(args.packages)) {
+    for (const [key, pkg] of Object.entries(normalizedPackages)) {
       pricingPackages[key] = {
         ...(oldPricingPackages[key] ?? {}),
-        label: pkg.label ?? oldPricingPackages[key]?.label ?? key,
-        price: pkg.free ? null : pkg.price,
+        label: pkg.label,
+        price: pkg.price,
         priceBefore: pkg.priceBefore,
-        free: pkg.free === true,
+        free: pkg.free,
       };
     }
     const {
@@ -2809,6 +2878,8 @@ export const api = {
   uploadLogoImage,
   uploadOwnerPhoto,
   deleteOwnerPhoto,
+  uploadHeroPhoto,
+  deleteHeroPhoto,
   uploadProjectGalleryPhoto,
   uploadHardwarePhoto,
   uploadArticlePhoto,
