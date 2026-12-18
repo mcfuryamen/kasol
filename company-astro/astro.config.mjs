@@ -18,7 +18,7 @@ export default defineConfig({
   // katalog, kota, proyek) tayang tanpa deploy. exposeErrBody:
   // badan 404 slug tidak ada tampil apa adanya.
   output: 'static',
-  adapter: vercel({ isr: { expiration: 30, exposeErrBody: true } }),
+  adapter: vercel({ isr: { expiration: 30, exposeErrBody: true, exclude: [/^\/api\//] } }),
   server: { port: 13131 },
   redirects: {
     '/akun': 'https://mitra.kasirsolo.com/akun',

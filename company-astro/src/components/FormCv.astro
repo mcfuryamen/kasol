@@ -26,6 +26,20 @@ const id = spontan ? 'spontan' : 'lowongan';
   <button class="btn btn-primary fc-submit" type="submit">Kirim CV</button>
   <p class="fc-status" data-status role="status" aria-live="polite"></p>
 </form>
+<div class="fc-sukses" data-sukses hidden>
+  <div class="fc-sukses-latar" data-sukses-tutup></div>
+  <div class="fc-sukses-panel" role="dialog" aria-modal="true" aria-labelledby={`fc-sukses-judul-${id}`}>
+    <span class="fc-sukses-ikon" aria-hidden="true">✓</span>
+    <h3 id={`fc-sukses-judul-${id}`}>Lamaran berhasil terkirim</h3>
+    <p>Status lamaran: <b>Baru</b>. Simpan kode lamaran ini baik-baik — pakai kode ini untuk Cek Lamaran.</p>
+    <div class="fc-sukses-kode" data-sukses-kode></div>
+    <div class="fc-sukses-aksi">
+      <button type="button" class="btn btn-primary fc-sukses-salin" data-sukses-salin>Salin kode</button>
+      <button type="button" class="btn fc-sukses-tutup-btn" data-sukses-tutup>Tutup</button>
+    </div>
+    <p class="fc-sukses-catat" data-sukses-catat role="status" aria-live="polite"></p>
+  </div>
+</div>
 <style>
   .form-cv{display:grid;gap:14px}
   .fc-grid{display:grid;grid-template-columns:1fr 1fr;gap:14px}
@@ -40,6 +54,18 @@ const id = spontan ? 'spontan' : 'lowongan';
   .fc-submit[disabled]{opacity:.55;pointer-events:none}
   .fc-status{margin:0;font-size:14px;font-weight:700}
   .fc-status.ok{color:#15803d}.fc-status.err{color:#b91c1c}
+  .fc-sukses{position:fixed;inset:0;z-index:1200;display:grid;place-items:center;padding:18px}
+  .fc-sukses[hidden]{display:none}
+  .fc-sukses-latar{position:absolute;inset:0;background:rgba(20,12,6,.62);backdrop-filter:blur(3px)}
+  .fc-sukses-panel{position:relative;width:min(430px,100%);background:var(--surface,#fff);color:var(--text);border-radius:22px;padding:30px 28px 24px;text-align:center;box-shadow:0 28px 70px rgba(0,0,0,.35)}
+  .fc-sukses-ikon{display:grid;place-items:center;width:58px;height:58px;margin:0 auto 14px;border-radius:50%;background:#15803d;color:#fff;font-size:30px;font-weight:900}
+  .fc-sukses-panel h3{margin:0 0 8px;font-size:23px;color:var(--heading)}
+  .fc-sukses-panel p{margin:0;color:var(--text-2);font-size:14.5px;line-height:1.55}
+  .fc-sukses-kode{margin:20px 0 6px;padding:16px 10px;border:2px dashed var(--orange);border-radius:16px;font-size:clamp(30px,8vw,40px);font-weight:900;letter-spacing:.14em;color:var(--heading);user-select:all;-webkit-user-select:all}
+  .fc-sukses-aksi{display:flex;gap:10px;justify-content:center;flex-wrap:wrap;margin-top:16px}
+  .fc-sukses-aksi .btn{height:48px;padding:0 24px;border-radius:999px}
+  .fc-sukses-tutup-btn{border:1.5px solid var(--line-2);background:transparent;color:var(--heading);font-weight:800}
+  .fc-sukses-catat{min-height:20px;margin-top:10px!important;font-size:13px!important;font-weight:700;color:#15803d!important}
   @media(max-width:640px){.fc-grid{grid-template-columns:1fr}}
 </style>
 <script>
@@ -48,6 +74,25 @@ const id = spontan ? 'spontan' : 'lowongan';
     const namaBerkas = form.querySelector('[data-file-name]');
     const status = form.querySelector('[data-status]');
     const tombol = form.querySelector('.fc-submit');
+    const sukses = form.parentElement?.querySelector('[data-sukses]');
+    const suksesKode = sukses?.querySelector('[data-sukses-kode]');
+    const suksesCatat = sukses?.querySelector('[data-sukses-catat]');
+    const tutupSukses = () => { if (sukses) sukses.hidden = true; document.body.style.overflow = ''; };
+    sukses?.querySelectorAll('[data-sukses-tutup]').forEach((el) => el.addEventListener('click', tutupSukses));
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && sukses && !sukses.hidden) tutupSukses();
+    });
+    sukses?.querySelector('[data-sukses-salin]')?.addEventListener('click', async () => {
+      const kode = suksesKode?.textContent?.trim() || '';
+      try {
+        await navigator.clipboard.writeText(kode);
+        if (suksesCatat) suksesCatat.textContent = 'Kode tersalin.';
+      } catch {
+        const rentang = document.createRange();
+        if (suksesKode) { rentang.selectNodeContents(suksesKode); const sel = getSelection(); sel?.removeAllRanges(); sel?.addRange(rentang); }
+        if (suksesCatat) suksesCatat.textContent = 'Kode terpilih — salin manual ya.';
+      }
+    });
     file?.addEventListener('change', () => {
       namaBerkas.textContent = file.files?.[0]?.name || 'Belum ada berkas dipilih';
     });
@@ -70,8 +115,21 @@ const id = spontan ? 'spontan' : 'lowongan';
         const res = await fetch('/api/kirim-cv', { method:'POST', body:data, headers: token ? { Authorization: `Bearer ${token}` } : {} });
         const j = await res.json().catch(()=>({}));
         if (!res.ok || !j.ok) throw new Error(j.message || 'Pengiriman gagal, coba lagi.');
-        status.textContent = 'CV terkirim. Status lamaran: Baru.' + (j.kode_lacak ? ` Kode lamaran: ${j.kode_lacak} — simpan baik-baik, pakai kode ini untuk Cek Lamaran.` : '');
+        status.textContent = 'CV terkirim. Status lamaran: Baru.';
         status.className = 'fc-status ok'; form.reset(); namaBerkas.textContent = 'Belum ada berkas dipilih';
+        const kode = j.kode_singkat || j.kode_lacak || '';
+        if (sukses && kode) {
+          // Modal form hilang, diganti modal notifikasi berhasil:
+          // pindahkan modal sukses keluar panel form, lalu tutup form.
+          document.body.appendChild(sukses);
+          const modalForm = form.closest('[data-modal-cv]');
+          if (modalForm) modalForm.hidden = true;
+          if (suksesKode) suksesKode.textContent = kode;
+          if (suksesCatat) suksesCatat.textContent = '';
+          sukses.hidden = false;
+          document.body.style.overflow = 'hidden';
+          sukses.querySelector('[data-sukses-salin]')?.focus({ preventScroll: true });
+        }
       } catch (err) { gagal(err.message); }
       tombol.disabled = false;
     });

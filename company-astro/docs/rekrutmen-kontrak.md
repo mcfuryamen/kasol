@@ -20,22 +20,27 @@
 
 ## Status pelamar — Cek Lamaran (kode sistem / profil login)
 - Tahap: baru → dilihat → wawancara → diterima/ditolak.
-- Kirim CV: server menggenerate `kode_lacak` (UUID) dan wajib
+- Kirim CV: server menggenerate kode lamaran SINGKAT 8 karakter
+  `kode_singkat` (abjad tanpa 0/O/1/I/L, tampil `XXXX-XXXX`, unik
+  dikunci indeks database, bentrok digenerate ulang) dan wajib
   menyimpannya; kode itu ditampilkan ke pelamar sekali saat kirim.
+  `kode_lacak` UUID tetap disimpan sebagai kunci internal/legacy.
   Login Akun Kasol: JWT diverifikasi, insert memakai JWT pemilik dan
   `job_applications.global_identity_id` = auth.uid. Tanpa login gid
   selalu null. Token tidak sah ditolak 401, tidak ada fallback
   melepas gid/kode diam-diam.
 - Cek Lamaran login: RPC `lamaran_saya()` (JWT user) hanya lamaran
   `global_identity_id = auth.uid()`, tampil daftar posisi/tanggal/status.
-- Cek Lamaran tanpa login: HANYA kode lamaran lengkap dari sistem
-  (`POST /api/status-lamaran {kode_lacak}`) → RPC
-  `cek_lamaran_kode(p_kode_lacak)` mengembalikan satu lamaran
+- Cek Lamaran tanpa login: HANYA kode singkat 8 karakter dari sistem
+  (`POST /api/status-lamaran {kode_singkat}`, tanda hubung/huruf
+  kecil diterima) → RPC `cek_lamaran_kode_singkat(p_kode_singkat)`
+  mengembalikan satu lamaran; kode UUID lama tetap diterima via
+  RPC `cek_lamaran_kode`. Batas tebak 30 percobaan/10 menit/IP.
   (posisi/tanggal/status, tanpa kode/WA/email/CV). Cari nama/nomor WA
   publik tidak ada dan ditolak (keputusan Amin 18 Des 2026); fungsi
   lama `daftar_lamaran_profil`/`cek_status_lamaran(kode,wa)` di-drop
   di SQL usulan.
 - Kunci insert (RLS di SQL usulan): anon hanya gid null, login hanya
   gid sendiri; status/catatan/jadwal/pegawai tidak bisa diisi pengirim.
-- SQL: docs/sql/rekrutmen-publik.sql bagian 2–3, belum dijalankan
+- SQL: docs/sql/rekrutmen-publik.sql bagian 2–4, belum dijalankan
   produksi; selama itu endpoint cek/kirim menjawab 503 jujur.

@@ -91,3 +91,68 @@ language sql security definer set search_path = public stable as $$
 $$;
 revoke all on function public.lamaran_saya() from public, anon;
 grant execute on function public.lamaran_saya() to authenticated;
+
+-- 4) Kode lamaran SINGKAT 8 karakter (keputusan Amin 18 Des 2026:
+--    UUID kepanjangan untuk disimpan pelamar). Abjad tanpa huruf
+--    ambigu 0/O/1/I/L: 31^8 ≈ 8,5e11 kombinasi. Unik dikunci indeks,
+--    baris lama di-backfill, kode UUID lama tetap bisa dipakai cek.
+create or replace function public.buat_kode_singkat()
+returns text
+language plpgsql volatile set search_path = public as $$
+declare
+  abjad constant text := 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+  kode text;
+  i integer;
+begin
+  loop
+    kode := '';
+    for i in 1..8 loop
+      kode := kode || substr(abjad, 1 + floor(random() * 31)::integer, 1);
+    end loop;
+    exit when not exists (
+      select 1 from public.job_applications where kode_singkat = kode);
+  end loop;
+  return kode;
+end;
+$$;
+revoke all on function public.buat_kode_singkat() from public, anon, authenticated;
+
+alter table public.job_applications
+  add column if not exists kode_singkat text;
+alter table public.job_applications
+  alter column kode_singkat set default public.buat_kode_singkat();
+update public.job_applications
+  set kode_singkat = public.buat_kode_singkat() where kode_singkat is null;
+alter table public.job_applications
+  alter column kode_singkat set not null;
+alter table public.job_applications
+  drop constraint if exists job_applications_kode_singkat_format;
+alter table public.job_applications
+  add constraint job_applications_kode_singkat_format
+  check (kode_singkat ~ '^[ABCDEFGHJKMNPQRSTUVWXYZ23456789]{8}$');
+create unique index if not exists job_applications_kode_singkat_uidx
+  on public.job_applications (kode_singkat);
+
+create or replace function public.cek_lamaran_kode_singkat(p_kode_singkat text)
+returns table (status text, posisi text, created_at timestamptz)
+language sql security definer set search_path = public stable as $$
+  select status, posisi, created_at
+  from public.job_applications
+  where kode_singkat = upper(regexp_replace(coalesce(p_kode_singkat, ''), '[^A-Za-z0-9]', '', 'g'))
+  limit 1;
+$$;
+revoke all on function public.cek_lamaran_kode_singkat(text) from public;
+grant execute on function public.cek_lamaran_kode_singkat(text) to anon, authenticated;
+
+-- lamaran_saya ikut mengembalikan kode singkat pemilik profil.
+drop function if exists public.lamaran_saya();
+create or replace function public.lamaran_saya()
+returns table (status text, posisi text, created_at timestamptz, kode_lacak uuid, kode_singkat text)
+language sql security definer set search_path = public stable as $$
+  select status, posisi, created_at, kode_lacak, kode_singkat
+  from public.job_applications
+  where global_identity_id = auth.uid()
+  order by created_at desc;
+$$;
+revoke all on function public.lamaran_saya() from public, anon;
+grant execute on function public.lamaran_saya() to authenticated;

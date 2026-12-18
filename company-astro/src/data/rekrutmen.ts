@@ -116,7 +116,7 @@ export const rekrutmenCadangan: Rekrutmen = {
   cekButton: 'Cek Lamaran',
   cekKicker: 'Status lamaran',
   cekKodeLabel: 'Kode lamaran',
-  cekKodePlaceholder: 'Kode lengkap dari sistem saat kirim CV',
+  cekKodePlaceholder: 'Mis. K7QX-3M9P',
   cekNote: 'Login Akun Kasol: semua lamaran profilmu tampil otomatis. Tanpa login, hanya kode lamaran dari sistem yang bisa dipakai — nama dan nomor WhatsApp tidak bisa untuk mencari. Tahap: Baru → Dilihat → Wawancara → Diterima/Ditolak.',
 };
 

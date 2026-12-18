@@ -232,7 +232,7 @@ const ICONS: Record<string, string> = {
         const el = document.createElement('div'); el.className = 'rk-lamaran-item';
         const kiri = document.createElement('div');
         const b = document.createElement('b'); b.textContent = r.posisi || 'Lamaran';
-        const kecil = document.createElement('span'); kecil.textContent = [tgl, r.kode_lacak ? 'Kode ' + String(r.kode_lacak).slice(0, 8) : ''].filter(Boolean).join(' · ');
+        const kecil = document.createElement('span'); kecil.textContent = [tgl, (r.kode_singkat || r.kode_lacak) ? 'Kode ' + String(r.kode_singkat || r.kode_lacak) : ''].filter(Boolean).join(' · ');
         kiri.append(b, kecil);
         const badge = document.createElement('span'); badge.className = 'rk-lamaran-badge rk-st-' + (r.status || 'baru'); badge.textContent = LABEL_STATUS[r.status] || r.status;
         el.append(kiri, badge); return el.outerHTML;
@@ -271,7 +271,8 @@ const ICONS: Record<string, string> = {
     panelStatus?.querySelector('[data-status-lamaran]')?.addEventListener('submit', (e) => {
       e.preventDefault();
       const cari = String(new FormData(e.currentTarget).get('kode') || '').trim();
-      if (!tokenSesi() && !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(cari)) { hasilStatus.textContent = 'Masukkan kode lamaran lengkap dari sistem saat kamu kirim CV.'; return; }
+      const kodeBersih = cari.toUpperCase().replace(/[^A-Z0-9]/g, '');
+      if (!tokenSesi() && !/^[ABCDEFGHJKMNPQRSTUVWXYZ23456789]{8}$/.test(kodeBersih) && !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(cari)) { hasilStatus.textContent = 'Masukkan kode lamaran 8 karakter dari sistem saat kamu kirim CV, mis. K7QX-3M9P.'; return; }
       cekLamaran(cari);
     });
   </script>

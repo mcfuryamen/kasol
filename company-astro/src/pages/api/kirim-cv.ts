@@ -5,8 +5,9 @@
  * Unggah bucket privat cv-pelamar (policy anon-insert terbatas),
  * lalu insert job_applications status 'baru'. Skema/bucket belum
  * ada -> 503 cv_belum_aktif jujur, tidak ada sukses palsu.
- * kode_lacak digenerate server dan WAJIB tersimpan (satu-satunya
- * kunci cek lamaran publik); kolom/RPC belum ada -> 503 jujur.
+ * kode_singkat 8 karakter digenerate server dan WAJIB tersimpan
+ * (satu-satunya kunci cek lamaran publik, mudah disimpan pelamar);
+ * kolom/RPC belum ada -> 503 jujur.
  * Insert profil dikunci: login -> insert memakai JWT pemilik
  * (RLS global_identity_id = auth.uid), tanpa login gid selalu null.
  * Tidak ada fallback melepas gid/kode diam-diam.
@@ -17,9 +18,25 @@ const env = (n: string) => (typeof process !== 'undefined' ? process.env?.[n] : 
 const URL_SB = (env('PUBLIC_SUPABASE_URL') || env('SUPABASE_URL')).replace(/\/$/, '');
 const ANON = env('PUBLIC_SUPABASE_ANON_KEY') || env('SUPABASE_ANON_KEY') || env('SUPABASE_PUBLISHABLE_KEY');
 const json = (status: number, body: unknown) =>
-  new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
+  new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json', 'cache-control': 'no-store' } });
 const teks = (v: FormDataEntryValue | null, maks: number) =>
   (typeof v === 'string' ? v.trim().slice(0, maks) : '');
+// Kode singkat 8 karakter tanpa huruf ambigu (0/O/1/I/L dibuang):
+// 31^8 ≈ 8,5e11 kombinasi, unik dikunci indeks database.
+const ABJAD_KODE = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
+const buatKodeSingkat = () => {
+  let kode = '';
+  while (kode.length < 8) {
+    const acak = crypto.getRandomValues(new Uint8Array(16));
+    for (const b of acak) {
+      if (b >= 248) continue; // rejection sampling: 248 = 31*8, tanpa bias
+      kode += ABJAD_KODE[b % 31];
+      if (kode.length === 8) break;
+    }
+  }
+  return kode;
+};
+const tampilKode = (kode: string) => `${kode.slice(0, 4)}-${kode.slice(4)}`;
 
 export const POST: APIRoute = async ({ request }) => {
   if (!URL_SB || !ANON) return json(503, { ok: false, error: 'cv_belum_aktif', message: 'Penerimaan CV online belum aktif.' });
@@ -64,15 +81,19 @@ export const POST: APIRoute = async ({ request }) => {
       return json(401, { ok: false, message: 'Sesi login tidak sah. Masuk lagi, atau kirim CV tanpa login.' });
     gid = String(user.id);
   }
-  const kode = crypto.randomUUID();
   // Insert memakai JWT pemilik bila login supaya RLS bisa mengunci
   // global_identity_id = auth.uid(); anon selalu gid null.
-  const res = await fetch(`${URL_SB}/rest/v1/job_applications`, {
-    method: 'POST',
-    headers: { apikey: ANON, Authorization: `Bearer ${token || ANON}`, 'content-type': 'application/json', Prefer: 'return=minimal' },
-    body: JSON.stringify({ nama, wa, email, posisi, pesan, cv_path: path, kode_lacak: kode, global_identity_id: gid, ...(jobOpeningId ? { job_opening_id: jobOpeningId } : {}) }),
-  }).catch(() => null);
-  if (!res?.ok)
-    return json(503, { ok: false, error: 'cv_belum_aktif', message: 'Penerimaan CV online belum aktif.' });
-  return json(200, { ok: true, status: 'baru', kode_lacak: kode });
+  // Kode singkat bentrok (409 indeks unik) -> generate ulang, maks 5x.
+  for (let coba = 0; coba < 5; coba++) {
+    const kodeSingkat = buatKodeSingkat();
+    const res = await fetch(`${URL_SB}/rest/v1/job_applications`, {
+      method: 'POST',
+      headers: { apikey: ANON, Authorization: `Bearer ${token || ANON}`, 'content-type': 'application/json', Prefer: 'return=minimal' },
+      body: JSON.stringify({ nama, wa, email, posisi, pesan, cv_path: path, kode_lacak: crypto.randomUUID(), kode_singkat: kodeSingkat, global_identity_id: gid, ...(jobOpeningId ? { job_opening_id: jobOpeningId } : {}) }),
+    }).catch(() => null);
+    if (res?.ok)
+      return json(200, { ok: true, status: 'baru', kode_singkat: tampilKode(kodeSingkat), kode_lacak: tampilKode(kodeSingkat) });
+    if (res?.status !== 409) break;
+  }
+  return json(503, { ok: false, error: 'cv_belum_aktif', message: 'Penerimaan CV online belum aktif.' });
 };
