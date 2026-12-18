@@ -21,7 +21,11 @@ import {
   ChatError,
   MODE_CHAT,
   PERAN_CHAT,
+  hapusRiwayatChat,
+  jawabanKeRiwayat,
   kirimChat,
+  muatRiwayatChat,
+  simpanRiwayatChat,
   type JawabanChat,
   type ModeChat,
 } from "../lib/ai-chat";
@@ -77,13 +81,32 @@ export function MentorBelajar({
   const [draft, setDraft] = useState("");
   const [sending, setSending] = useState(false);
   const sendingRef = useRef(false);
-  const [messages, setMessages] = useState<MentorMessage[]>([]);
+  const [messages, setMessages] = useState<MentorMessage[]>(() =>
+    muatRiwayatChat("mentor", blueprintSlug).map((item, i) => ({
+      id: i + 1,
+      role: item.role === "user" ? ("user" as const) : ("mentor" as const),
+      text: item.text,
+      jawaban:
+        item.role === "assistant"
+          ? {
+              answer: item.text,
+              nextStep: item.nextStep ?? "",
+              nextStepLink: item.nextStepLink ?? null,
+              followUps: item.followUps ?? [],
+              links: item.links ?? [],
+              worksheetSuggestions: [],
+              sop: null,
+              quota: null,
+            }
+          : undefined,
+    })),
+  );
   const [quotaRemaining, setQuotaRemaining] = useState<number | null>(null);
   const [applied, setApplied] = useState<ReadonlySet<string>>(new Set());
   const fabRef = useRef<HTMLButtonElement | null>(null);
   const inputRef = useRef<HTMLTextAreaElement | null>(null);
   const scrollRef = useRef<HTMLDivElement | null>(null);
-  const idRef = useRef(0);
+  const idRef = useRef(1000);
 
   /* Mode SOP hilang begitu haknya tidak ada (mis. data pesanan
      berubah): jangan tinggalkan mode terpilih yang tak tampil. */
@@ -146,6 +169,14 @@ export function MentorBelajar({
     if (!q || sendingRef.current) return;
     sendingRef.current = true;
     setSending(true);
+    simpanRiwayatChat(
+      "mentor",
+      [
+        ...muatRiwayatChat("mentor", blueprintSlug),
+        { role: "user" as const, text: q },
+      ],
+      blueprintSlug,
+    );
     try {
       const jawaban = await kirimChat({
         peran: "mentor",
@@ -158,11 +189,27 @@ export function MentorBelajar({
       const userId = idRef.current;
       idRef.current += 1;
       const mentorId = idRef.current;
-      setMessages((prev) => [
-        ...prev,
-        { id: userId, role: "user", text: q },
-        { id: mentorId, role: "mentor", text: jawaban.answer, jawaban },
-      ]);
+      setMessages((prev) => {
+        const next = [
+          ...prev,
+          { id: userId, role: "user" as const, text: q },
+          { id: mentorId, role: "mentor" as const, text: jawaban.answer, jawaban },
+        ];
+        simpanRiwayatChat(
+          "mentor",
+          next
+            .filter((m) => m.role !== "error")
+            .map((m) =>
+              m.role === "user"
+                ? { role: "user" as const, text: m.text }
+                : m.jawaban
+                  ? jawabanKeRiwayat(m.jawaban)
+                  : { role: "assistant" as const, text: m.text },
+            ),
+          blueprintSlug,
+        );
+        return next;
+      });
       if (jawaban.quota?.remaining !== null && jawaban.quota?.remaining !== undefined) {
         setQuotaRemaining(jawaban.quota.remaining);
       }
@@ -276,6 +323,18 @@ export function MentorBelajar({
               <b>{peran.judul}</b>
               <small>{peran.subjudul}</small>
             </span>
+            <button
+              type="button"
+              className="mentor-action-btn mentor-new-chat"
+              onClick={() => {
+                setMessages([]);
+                hapusRiwayatChat("mentor", blueprintSlug);
+                setDraft("");
+                inputRef.current?.focus();
+              }}
+            >
+              Baru
+            </button>
             <button
               type="button"
               className="mentor-close"

@@ -149,6 +149,9 @@ export class ChatError extends Error {
 export function pesanErrorChat(code: string, peran: PeranChat): string {
   const nama = peran === "mentor" ? "Mentor" : "Asisten";
   switch (code) {
+    case "UNAUTHORIZED_LEGACY_JWT":
+    case "UNAUTHORIZED_INVALID_JWT_FORMAT":
+    case "invalid_jwt":
     case "no_session":
       return peran === "mentor"
         ? "Sesi masukmu sudah berakhir, jadi Mentor belum bisa menjawab. Masuk Akun Kasol lagi ya — pertanyaanmu tetap ada di kolom ini, tinggal kirim ulang sesudah masuk."
@@ -189,8 +192,14 @@ export function pesanErrorChat(code: string, peran: PeranChat): string {
       return `${nama} lagi nggak bisa dihubungi (jaringan atau server tidak menjawab). Periksa koneksimu lalu kirim lagi ya — pertanyaanmu tetap ada di kolom ini.`;
     case "jawaban_kosong":
       return `Jawaban ${nama} lagi nggak rapi terbaca, jadi belum ditampilkan. Coba tanya lagi ya.`;
+    case "server_error":
+    case "invalid_body":
+    case "invalid_action":
+    case "method_not_allowed":
+    case "body_too_large":
+      return `${nama} lagi nggak bisa menjawab karena server menolak permintaan ini (${code}). Muat ulang halaman lalu kirim lagi ya — pertanyaanmu tetap ada di kolom ini.`;
     default:
-      return `${nama} lagi nggak bisa menjawab (sebabnya belum dikenal server). Coba lagi sebentar ya — pertanyaanmu tetap ada di kolom ini.`;
+      return `${nama} lagi nggak bisa menjawab (kode server: ${code}). Coba lagi sebentar ya — pertanyaanmu tetap ada di kolom ini.`;
   }
 }
 
@@ -201,12 +210,35 @@ const SUPABASE_ANON_KEY = (env.PUBLIC_SUPABASE_ANON_KEY ?? "").trim();
 
 /** JWT sesi Akun Kasol browser ini (jembatan memori dulu, lalu
  *  localStorage); "" bila belum masuk. */
+/* JWT sesi hanya dianggap masuk bila bentuknya JWT dan exp-nya
+   masih di depan. Sesi basi di localStorage (kedaluwarsa/rusak)
+   TIDAK boleh membuat panel menyapa sebagai user terdaftar lalu
+   ditolak gateway Supabase (401 UNAUTHORIZED_LEGACY_JWT) sebelum
+   ai-gateway sempat menurunkan ke anon: turun jujur ke asisten
+   umum tanpa login. Refresh sesi tetap urusan supabase-js; bila
+   refresh berhasil, jembatan menerbitkan token baru + event. */
+export function jwtSesiBerlaku(token: string): boolean {
+  const parts = token.split(".");
+  if (parts.length !== 3) return false;
+  try {
+    const payload = JSON.parse(
+      atob(parts[1].replace(/-/g, "+").replace(/_/g, "/")),
+    ) as { exp?: unknown };
+    return (
+      typeof payload.exp === "number" &&
+      payload.exp * 1000 > Date.now() + 30_000
+    );
+  } catch {
+    return false;
+  }
+}
+
 export function sessionJwtChat(): string {
   try {
     const bridge = (
       window as unknown as { __idebisnisSessionJwt?: string }
     ).__idebisnisSessionJwt;
-    if (bridge) return bridge;
+    if (bridge && jwtSesiBerlaku(bridge)) return bridge;
   } catch {
     /* window tidak terbaca: lanjut ke localStorage */
   }
@@ -215,9 +247,19 @@ export function sessionJwtChat(): string {
     if (!raw) return "";
     const parsed = JSON.parse(raw) as {
       access_token?: string;
-      currentSession?: { access_token?: string };
+      expires_at?: number;
+      currentSession?: { access_token?: string; expires_at?: number };
     };
-    return parsed.access_token ?? parsed.currentSession?.access_token ?? "";
+    const token =
+      parsed.access_token ?? parsed.currentSession?.access_token ?? "";
+    const expiresAt = parsed.expires_at ?? parsed.currentSession?.expires_at;
+    if (
+      typeof expiresAt === "number" &&
+      expiresAt * 1000 <= Date.now() + 30_000
+    ) {
+      return "";
+    }
+    return jwtSesiBerlaku(token) ? token : "";
   } catch {
     return "";
   }
@@ -378,6 +420,132 @@ function parseJawaban(data: Record<string, unknown>): JawabanChat | null {
   };
 }
 
+
+/* Riwayat percakapan bertahan lintas halaman: klik rekomendasi
+   produk memuat halaman baru, panel tidak boleh reset. Disimpan
+   di sessionStorage browser per peran (Mentor per blueprint):
+   lintas halaman bertahan, jendela browser ditutup riwayat
+   hilang (penegasan pemilik 2026-12-18),
+   maks 30 pesan terakhir, hanya teks pertanyaan/jawaban +
+   langkah/tautan/saran — tanpa PIN/data sensitif, tanpa saran
+   worksheet/SOP Mentor. "Percakapan baru" menghapusnya. */
+export interface RiwayatChatItem {
+  role: "user" | "assistant";
+  text: string;
+  nextStep?: string;
+  nextStepLink?: TautanChat | null;
+  followUps?: string[];
+  links?: TautanChat[];
+}
+
+const MAKS_RIWAYAT = 30;
+
+/* Deteksi perangkat: id acak lokal tersimpan di browser ini
+   (bukan fingerprint). Riwayat terikat perangkat ini + keadaan
+   akun: tanpa login = anon perangkat ini; login = akun itu di
+   perangkat ini. Ganti akun/logout: kunci berubah, riwayat akun
+   sebelumnya tidak tampil ke orang berikutnya. Perangkat lain
+   tidak menerima riwayat ini (tidak pernah dikirim ke server). */
+export function deviceIdChat(): string {
+  try {
+    let id = sessionStorage.getItem("idebisnis-device-id") ?? "";
+    if (!/^[a-z0-9-]{16,64}$/i.test(id)) {
+      id =
+        typeof crypto !== "undefined" && "randomUUID" in crypto
+          ? crypto.randomUUID()
+          : `dev-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 12)}`;
+      sessionStorage.setItem("idebisnis-device-id", id);
+    }
+    return id;
+  } catch {
+    return "perangkat-ini";
+  }
+}
+
+function identitasChat(): string {
+  const jwt = sessionJwtChat();
+  if (!jwt) return "anon";
+  try {
+    const payload = JSON.parse(
+      atob(jwt.split(".")[1].replace(/-/g, "+").replace(/_/g, "/")),
+    ) as { sub?: unknown };
+    return typeof payload.sub === "string" && payload.sub
+      ? `akun-${payload.sub}`
+      : "anon";
+  } catch {
+    return "anon";
+  }
+}
+
+function kunciRiwayat(peran: PeranChat, blueprintSlug?: string): string {
+  const dasar = `idebisnis-chat-${deviceIdChat()}-${identitasChat()}-${peran}`;
+  return peran === "mentor" && blueprintSlug
+    ? `${dasar}-${blueprintSlug}`
+    : dasar;
+}
+
+export function muatRiwayatChat(
+  peran: PeranChat,
+  blueprintSlug?: string,
+): RiwayatChatItem[] {
+  try {
+    const raw = sessionStorage.getItem(kunciRiwayat(peran, blueprintSlug));
+    if (!raw) return [];
+    const parsed = JSON.parse(raw) as unknown;
+    if (!Array.isArray(parsed)) return [];
+    return parsed
+      .filter(
+        (i): i is RiwayatChatItem =>
+          Boolean(i) &&
+          typeof i === "object" &&
+          ((i as RiwayatChatItem).role === "user" ||
+            (i as RiwayatChatItem).role === "assistant") &&
+          typeof (i as RiwayatChatItem).text === "string" &&
+          (i as RiwayatChatItem).text.trim().length > 0,
+      )
+      .slice(-MAKS_RIWAYAT);
+  } catch {
+    return [];
+  }
+}
+
+export function simpanRiwayatChat(
+  peran: PeranChat,
+  items: RiwayatChatItem[],
+  blueprintSlug?: string,
+): void {
+  try {
+    sessionStorage.setItem(
+      kunciRiwayat(peran, blueprintSlug),
+      JSON.stringify(items.slice(-MAKS_RIWAYAT)),
+    );
+  } catch {
+    /* penyimpanan penuh/ditolak: riwayat sesi ini tetap tampil */
+  }
+}
+
+export function hapusRiwayatChat(
+  peran: PeranChat,
+  blueprintSlug?: string,
+): void {
+  try {
+    sessionStorage.removeItem(kunciRiwayat(peran, blueprintSlug));
+  } catch {
+    /* abaikan */
+  }
+}
+
+export function jawabanKeRiwayat(jawaban: JawabanChat): RiwayatChatItem {
+  return {
+    role: "assistant",
+    text: jawaban.answer,
+    nextStep: jawaban.nextStep,
+    nextStepLink: jawaban.nextStepLink,
+    followUps: jawaban.followUps,
+    links: jawaban.links,
+  };
+}
+
 export interface KirimChatInput {
   peran: PeranChat;
   mode?: ModeChat;
@@ -421,40 +589,58 @@ export async function kirimChat(input: KirimChatInput): Promise<JawabanChat> {
     }
   }
 
-  const controller = new AbortController();
-  let timedOut = false;
-  const timer = setTimeout(() => {
-    timedOut = true;
-    controller.abort();
-  }, 60_000);
-  const onExternalAbort = () => controller.abort();
-  input.signal?.addEventListener("abort", onExternalAbort, { once: true });
+  /* Satu percobaan kirim dengan JWT tertentu. Asisten dengan
+     sesi yang ditolak gateway (401, mis. token dicabut sebelum
+     exp) diulang SEKALI sebagai pengunjung umum anon supaya
+     langsung dijawab, bukan error; Mentor tidak pernah turun. */
+  const cobaKirim = async (jwtPakai: string) => {
+    const controller = new AbortController();
+    let timedOut = false;
+    const timer = setTimeout(() => {
+      timedOut = true;
+      controller.abort();
+    }, 60_000);
+    const onExternalAbort = () => controller.abort();
+    input.signal?.addEventListener("abort", onExternalAbort, { once: true });
+    try {
+      const res = await fetch(`${SUPABASE_URL}/functions/v1/ai-gateway`, {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          ...(SUPABASE_ANON_KEY ? { apikey: SUPABASE_ANON_KEY } : {}),
+          Authorization: `Bearer ${jwtPakai}`,
+        },
+        body: JSON.stringify(body),
+        mode: "cors",
+        credentials: "omit",
+        cache: "no-store",
+        signal: controller.signal,
+      });
+      const data = asRecord(await res.json().catch(() => null));
+      return { res, data };
+    } catch {
+      if (timedOut) throw new ChatError("timeout", peran);
+      throw new ChatError("jaringan", peran);
+    } finally {
+      clearTimeout(timer);
+      input.signal?.removeEventListener("abort", onExternalAbort);
+    }
+  };
 
-  let res: Response;
-  try {
-    res = await fetch(`${SUPABASE_URL}/functions/v1/ai-gateway`, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        ...(SUPABASE_ANON_KEY ? { apikey: SUPABASE_ANON_KEY } : {}),
-        Authorization: `Bearer ${jwt}`,
-      },
-      body: JSON.stringify(body),
-      mode: "cors",
-      credentials: "omit",
-      cache: "no-store",
-      signal: controller.signal,
-    });
-  } catch {
-    if (timedOut) throw new ChatError("timeout", peran);
-    if (input.signal?.aborted) throw new ChatError("jaringan", peran);
-    throw new ChatError("jaringan", peran);
-  } finally {
-    clearTimeout(timer);
-    input.signal?.removeEventListener("abort", onExternalAbort);
+  let { res, data } = await cobaKirim(jwt);
+  if (
+    peran === "asisten" &&
+    sessionJwt &&
+    SUPABASE_ANON_KEY &&
+    res.status === 401
+  ) {
+    ({ res, data } = await cobaKirim(SUPABASE_ANON_KEY));
+    try {
+      window.dispatchEvent(new CustomEvent("idebisnis:session"));
+    } catch {
+      /* label tingkat diperbarui kiriman berikutnya */
+    }
   }
-
-  const data = asRecord(await res.json().catch(() => null));
   if (!res.ok || data.ok === false) {
     const code =
       teks(data.code) ||

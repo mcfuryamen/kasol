@@ -8,11 +8,24 @@ import {
   ASISTEN_TERDAFTAR,
   ChatError,
   PERAN_CHAT,
+  hapusRiwayatChat,
+  jawabanKeRiwayat,
   kirimChat,
+  muatRiwayatChat,
   sessionJwtChat,
+  simpanRiwayatChat,
+  type RiwayatChatItem,
   type JawabanChat,
 } from "../lib/ai-chat";
 
+/* Router Ruang mengganti DOM tanpa memuat ulang dokumen dan
+   bisa menjalankan chunk ini lagi: jangan pasang listener/
+   tombol dobel pada panel yang sama. */
+const panelAwal = document.getElementById("assistant-panel");
+if (panelAwal?.dataset.asistenSiap === "1") {
+  throw new Error("asisten-sudah-siap");
+}
+if (panelAwal) panelAwal.dataset.asistenSiap = "1";
 const peran = PERAN_CHAT.asisten;
 const fab = document.getElementById("assistant-fab");
 const panel = document.getElementById("assistant-panel");
@@ -107,12 +120,12 @@ function addWaiting(): HTMLElement | undefined {
 
 let sending = false;
 
-function addAnswer(jawaban: JawabanChat) {
+function addAnswer(jawaban: JawabanChat | RiwayatChatItem) {
   if (!messages) return;
   const div = document.createElement("div");
   div.className = "mentor-msg mentor";
   const p = document.createElement("p");
-  p.textContent = jawaban.answer;
+  p.textContent = "answer" in jawaban ? jawaban.answer : jawaban.text;
   div.appendChild(p);
   if (jawaban.nextStep) {
     const next = document.createElement("p");
@@ -131,10 +144,10 @@ function addAnswer(jawaban: JawabanChat) {
     }
     div.appendChild(next);
   }
-  if (jawaban.links.length > 0) {
+  if ((jawaban.links ?? []).length > 0) {
     const actions = document.createElement("div");
     actions.className = "mentor-actions";
-    for (const link of jawaban.links) {
+    for (const link of jawaban.links ?? []) {
       const a = document.createElement("a");
       a.className = "mentor-action-btn mentor-link-btn";
       a.href = `/blueprint/${link.slug}/`;
@@ -143,10 +156,10 @@ function addAnswer(jawaban: JawabanChat) {
     }
     div.appendChild(actions);
   }
-  if (jawaban.followUps.length > 0) {
+  if ((jawaban.followUps ?? []).length > 0) {
     const actions = document.createElement("div");
     actions.className = "mentor-actions mentor-followups";
-    for (const followUp of jawaban.followUps) {
+    for (const followUp of jawaban.followUps ?? []) {
       const btn = document.createElement("button");
       btn.type = "button";
       btn.className = "mentor-action-btn";
@@ -176,6 +189,44 @@ function addError(error: unknown) {
   scrollMessages();
 }
 
+/* Riwayat bertahan lintas halaman (klik rekomendasi memuat
+   halaman baru): pulihkan saat panel dibuat, simpan tiap
+   jawaban berhasil, tombol Percakapan baru menghapusnya. */
+let riwayat: RiwayatChatItem[] = [];
+function pulihkanRiwayat() {
+  messages
+    ?.querySelectorAll(".mentor-msg:not(:first-child), .mentor-error")
+    .forEach((el) => el.remove());
+  riwayat = muatRiwayatChat("asisten");
+  for (const item of riwayat) {
+    if (item.role === "user") addUserMessage(item.text);
+    else addAnswer(item);
+  }
+}
+pulihkanRiwayat();
+/* Ganti akun/logout: riwayat terikat perangkat+akun, jadi muat
+   ulang milik identitas sekarang — milik akun sebelumnya tidak
+   tampil ke orang berikutnya di perangkat yang sama. */
+window.addEventListener("idebisnis:session", pulihkanRiwayat);
+const tombolBaru = document.createElement("button");
+tombolBaru.type = "button";
+tombolBaru.className = "mentor-action-btn mentor-new-chat";
+tombolBaru.textContent = "Baru";
+tombolBaru.setAttribute("aria-label", "Mulai percakapan baru");
+tombolBaru.title = "Mulai percakapan baru";
+tombolBaru.addEventListener("click", () => {
+  riwayat = [];
+  hapusRiwayatChat("asisten");
+  messages
+    ?.querySelectorAll(".mentor-msg:not(:first-child), .mentor-error")
+    .forEach((el) => el.remove());
+  if (input) input.value = "";
+  input?.focus();
+});
+document
+  .querySelector("#assistant-panel .mentor-head")
+  ?.insertBefore(tombolBaru, closeBtn);
+
 /* Anti kirim ganda: penanda sibuk + tombol Kirim/follow-up
    nonaktif selama menunggu (timeout 60 detik di ai-chat.ts). */
 async function send(question: string, fromInput: boolean) {
@@ -187,11 +238,17 @@ async function send(question: string, fromInput: boolean) {
     ?.querySelectorAll<HTMLButtonElement>(".mentor-followups button")
     .forEach((btn) => (btn.disabled = true));
   const waiting = addWaiting();
+  /* Simpan pertanyaan sejak dikirim: klik rekomendasi/loading/
+     render ulang di tengah jalan tidak menghapusnya. */
+  riwayat = [...riwayat, { role: "user", text: q }];
+  simpanRiwayatChat("asisten", riwayat);
   try {
     const jawaban = await kirimChat({ peran: "asisten", mode: "tanya", prompt: q });
     waiting?.remove();
     addUserMessage(q);
     addAnswer(jawaban);
+    riwayat = [...riwayat, jawabanKeRiwayat(jawaban)];
+    simpanRiwayatChat("asisten", riwayat);
     /* Berhasil: baru kolom dikosongkan (hanya bila pertanyaan
        memang datang dari kolom dan isinya belum diganti). */
     if (fromInput && input && input.value.trim() === q) input.value = "";

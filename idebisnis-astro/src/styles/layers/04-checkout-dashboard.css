@@ -127,6 +127,9 @@
   font-family: inherit; display: grid; place-items: center;
 }
 .mentor-close:hover { border-color: var(--accent); color: var(--accent-ink); }
+.mentor-new-chat { flex: 0 0 auto; white-space: nowrap; font-size: 12px; padding: 6px 10px; }
+.mentor-head-main { min-width: 0; }
+.mentor-head-main b, .mentor-head-main small { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: block; }
 .mentor-context {
   display: flex; flex-wrap: wrap; gap: 7px;
   padding: 12px 16px 4px;
