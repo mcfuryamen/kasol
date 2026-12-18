@@ -234,6 +234,7 @@ code,pre,kbd,samp{font-family:inherit}
 .owner-photo-main .kv{width:100%}
 .owner-photo-actions{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
 .owner-photo-actions .custom-file-name{display:none}
+.hero-photo-thumb{width:150px;aspect-ratio:16/10}
 .company-contact-kv{margin-bottom:14px}
 .company-address-grid{display:grid;grid-template-columns:1fr 1fr;gap:12px}
 .company-address-panel{border:1px solid var(--line);border-radius:14px;padding:12px 14px;background:var(--surface2);min-width:0}
