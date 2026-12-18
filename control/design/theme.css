@@ -1982,3 +1982,8 @@ input,textarea{caret-color:var(--accent)}
 .modul-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
 .modul-subitem{border-top:1px solid var(--line);padding-top:10px;margin-top:10px}
 .modul-add{margin-top:10px}
+
+.job-opening-row{display:flex;align-items:center;gap:10px}
+.job-opening-main{display:flex;align-items:center;gap:12px;flex:1 1 auto;min-width:0;
+  background:none;border:0;padding:0;text-align:left;cursor:pointer;color:inherit;font:inherit}
+.job-opening-row .custom-switch-row{width:auto;flex:0 0 auto;padding:6px 10px}
