@@ -182,6 +182,10 @@ const TABLES: { name: string; label: string; select: string; limit: number; orde
   { name: "crm_contacts", label: "Kontak klien & mitra", limit: 500, select: "identity_key,nama,wa,kota,provinsi,kinds,client_id,partner_id,status_klien,status_mitra,tier_mitra,kode_referral,app_type,app_types,nilai_klien,last_seen,global_identity_id" },
   { name: "global_identities", label: "Akun Kasol", limit: 500, select: "id,phone_e164,display_name,avatar_url,status,created_at" },
   { name: "licenses", label: "Lisensi", limit: 500, select: "id,global_identity_id,product_id,app_type,outlet_ref,source_client_id,plan,status,expires_at,tx_month,tx_used,transfer_count,created_at" },
+  /* Paket lisensi per produk (tahunan, seumur hidup, dst):
+     satu baris per paket, dibaca Beli Lisensi Mitra. Tabel
+     belum dibuat = error tercatat per tabel, katalog tetap jalan. */
+  { name: "license_packages", label: "Paket lisensi", limit: 500, select: "id,product_id,app_type,label,price_amount,license_months,active,sort_order,created_at,updated_at" },
   { name: "license_devices", label: "Perangkat lisensi", limit: 500, select: "id,license_id,device_code,device_label,status,activated_at,last_seen" },
   { name: "app_memberships", label: "Peran aplikasi", limit: 500, select: "id,global_identity_id,app_key,role,outlet_ref,status,expires_at,created_at" },
   { name: "license_codes", label: "Kode lisensi/diskon", limit: 500, select: "id,kind,app_type,discount_type,discount_value,max_discount,min_purchase,discount_max_uses,discount_used_count,grant_plan,redeem_max_uses,redeem_used_count,status,expires_at,notes,price_paid,created_at" },
@@ -556,6 +560,7 @@ type CrudArgs = { entity: string; externalId: string; origin: string; data: Row 
 const ENTITY_TABLE: Record<string, string> = {
   product: "products",
   license: "licenses",
+  licensePackage: "license_packages",
   promo: "ide_bisnis_promos",
   outreach: "outreach_contacts",
   order: "ide_bisnis_orders",
@@ -583,7 +588,7 @@ const ENTITY_TABLE: Record<string, string> = {
 
 const READ_ONLY_ENTITIES = new Set(["payout"]);
 const DELETE_ENTITIES = new Set([
-  "product", "hardware", "service", "promo", "outreach", "code",
+  "product", "hardware", "service", "promo", "outreach", "code", "licensePackage",
   "agentDraft", "agentTask", "material", "employee", "jobOpening",
   "candidate", "inboxMessage", "socialPost", "finance", "hardwareStock",
   "hardwareUnit", "serviceSchedule", "serviceBooking", "notification",
@@ -693,6 +698,31 @@ function cleanData(entity: string, input: Row): Row {
           .map((x) => String(x ?? "").trim()).filter(Boolean);
       }
     }
+  }
+  if (entity === "licensePackage") {
+    /* Paket lisensi: label wajib, durasi bulan bilangan bulat
+       >= 0 (0 = seumur hidup), harga kosong hanya selama
+       nonaktif. Harga tidak pernah dikarang di kode. */
+    const label = String(input.label ?? "").trim();
+    if (!label) throw new Error("Label paket wajib diisi, mis. Tahunan atau Seumur Hidup.");
+    out.label = label;
+    const months = Number(input.license_months);
+    if (!Number.isInteger(months) || months < 0) {
+      throw new Error("Durasi paket isi jumlah bulan (12 = tahunan, 0 = seumur hidup).");
+    }
+    out.license_months = months;
+    const priceRaw = String(input.price_amount ?? "").trim();
+    const price = priceRaw === "" ? null : Number(priceRaw);
+    if (price !== null && (!Number.isFinite(price) || price <= 0)) {
+      throw new Error("Harga paket harus angka rupiah di atas 0, atau kosongkan selama paket nonaktif.");
+    }
+    out.price_amount = price === null ? null : Math.round(price);
+    out.active = input.active === true;
+    if (out.active && out.price_amount === null) {
+      throw new Error("Paket aktif wajib punya harga. Isi harga dulu, atau matikan saklar Aktif dijual.");
+    }
+    const sort = Number(input.sort_order);
+    out.sort_order = Number.isInteger(sort) && sort > 0 ? sort : 99;
   }
   if (entity === "product") {
     /* Harga kosong/0 = harga katalog belum ditetapkan, bukan
@@ -2927,6 +2957,7 @@ export const api = {
   hardwareOrders: (body: Row) => mesinArtikelCall('/api/hardware-orders', body),
   jobApplications: (body: Row) => mesinArtikelCall('/api/job-applications', body),
   employeeModule: (body: Row) => mesinArtikelCall('/api/employee-module', body),
+  licenseOrders: (body: Row) => mesinArtikelCall('/api/license-orders', body),
   adminLogout,
 };
 
