@@ -7737,7 +7737,7 @@ function openProduct(ctx: Ctx, product: Row) {
       sub: `${licenseOwnerName(l) || "Pemilik belum tercatat"}${serialShort(l) ? ` · Serial …${serialShort(l)}` : ""} · ${expiryLabel(l)}`,
       status: s(l.status),
     })),
-  ].filter((a) => a.at).sort((a, b) => b.at.localeCompare(a.at)).slice(0, 6);
+  ].filter((a) => a.at).sort((a, b) => b.at.localeCompare(a.at));
 
   const aktivitas = (
     <div>
@@ -7746,14 +7746,16 @@ function openProduct(ctx: Ctx, product: Row) {
           <span className="chip grey">{recentActivity.length} aktivitas</span></div>
         {recentActivity.length === 0
           ? <p className="an-empty">Belum ada aktivitas tercatat.</p>
-          : recentActivity.map((a, i) => (
-            <div key={i} className="row-item an-row">
-              <span className={`qico ${a.tone}`}><Icon name={a.icon} /></span>
-              <span className="row-main"><b>{a.title}</b><span>{a.sub}</span></span>
-              {a.status && statusChip(a.status)}
-              <span className="an-time">{fmtDateTime(a.at)}</span>
-            </div>
-          ))}
+          : <Paged items={recentActivity} label="aktivitas">
+              {(pageItems, offset) => pageItems.map((a, i) => (
+                <div key={offset + i} className="row-item an-row">
+                  <span className={`qico ${a.tone}`}><Icon name={a.icon} /></span>
+                  <span className="row-main"><b>{a.title}</b><span>{a.sub}</span></span>
+                  {a.status && statusChip(a.status)}
+                  <span className="an-time">{fmtDateTime(a.at)}</span>
+                </div>
+              ))}
+            </Paged>}
       </section>
     </div>
   );
