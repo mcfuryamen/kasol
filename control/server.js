@@ -602,6 +602,10 @@ async function proxy(req, res) {
     } else if (targetPath.startsWith('/functions/v1/')) {
       const fn = targetPath.slice(14).split('?')[0].split('/')[0];
       if (!allowedFunctions.has(fn)) return json(res, 403, { error: 'forbidden_function' });
+      if (fn === 'account-register') {
+        const pin = String((body.data && (body.data.pin ?? body.data.password ?? body.data.new_pin)) ?? '');
+        if (!/^\d{6}$/.test(pin)) return json(res, 400, { error: 'pin_harus_6_digit', message: 'PIN Akun Kasol harus tepat 6 digit angka.' });
+      }
     } else return json(res, 400, { error: 'forbidden_path' });
     const method = body.method || 'GET';
     if (restTable === 'settings') {

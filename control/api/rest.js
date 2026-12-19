@@ -683,6 +683,14 @@ export default async function handler(req, res) {
     if (!ALLOWED_FUNCTIONS.has(fn)) {
       return res.status(403).json({ error: 'forbidden_function', fn });
     }
+    // PIN Akun Kasol tepat 6 digit untuk daftar/admin (account-register).
+    // Login PIN lama >6 digit tidak lewat sini, tetap bisa masuk.
+    if (fn === 'account-register') {
+      const pin = String((data && (data.pin ?? data.password ?? data.new_pin)) ?? '');
+      if (!/^\d{6}$/.test(pin)) {
+        return res.status(400).json({ error: 'pin_harus_6_digit', message: 'PIN Akun Kasol harus tepat 6 digit angka.' });
+      }
+    }
   } else {
     return res.status(400).json({ error: 'forbidden_path' });
   }
