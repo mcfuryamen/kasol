@@ -7370,8 +7370,8 @@ function PromoReferralTab({ ctx, product }: { ctx: Ctx; product: Row }) {
 /* Kartu Klien katalog software: klik baris klien membuka akordeon
    lisensi milik klien itu di bawahnya (format baris aktivitas,
    paginasi bila banyak). Satu template semua produk aplikasi. */
-function ProductClientsAccordion({ clients, licenses, devices, outlets, identities, onOpenLicense }: {
-  clients: Row[]; licenses: Row[]; devices: Row[]; outlets: Row[]; identities: Row[];
+function ProductClientsAccordion({ clients, allClients: everyClient, licenses, devices, outlets, identities, onOpenLicense }: {
+  clients: Row[]; allClients: Row[]; licenses: Row[]; devices: Row[]; outlets: Row[]; identities: Row[];
   onOpenLicense: (l: Row) => void;
 }) {
   const [openId, setOpenId] = useState("");
@@ -7399,6 +7399,21 @@ function ProductClientsAccordion({ clients, licenses, devices, outlets, identiti
      sebagai klien bernama pemilik lisensinya, bukan grup yatim. */
   const identityOf = (l: Row) => identities.find((x) =>
     s(x.id) === (s(l.global_identity_id) || s(outletOf(l)?.owner_gid)));
+  /* Foto + alamat: identitas global dulu, lalu baris klien aplikasi
+     lain akun yang sama (akun 33366 tak punya baris klien di sini). */
+  const enrich = (c: Row): Row => {
+    const gid = s(c.global_identity_id) || s(c.user_id);
+    const g = identities.find((x) => s(x.id) === gid);
+    const sibling = everyClient.find((x) => s(x.id) !== s(c.id) &&
+      ((gid && (s(x.global_identity_id) === gid || s(x.user_id) === gid)) ||
+       (s(c.no_whatsapp) && s(x.no_whatsapp) === s(c.no_whatsapp))));
+    const pick = (k: string) => s(c[k]) || s(g?.[k]) || s(sibling?.[k]);
+    return { ...c, avatar_url: s(c.avatar_url) || s(g?.avatar_url),
+      provinsi: pick("provinsi"), kabkota: pick("kabkota"),
+      kecamatan: pick("kecamatan"), desa: pick("desa"),
+      alamat_detail: pick("alamat_detail"),
+      nama_usaha: s(c.nama_usaha) || s(sibling?.nama_usaha) };
+  };
   const clientAccounts: Row[] = [];
   for (const l of licenses) {
     if (clients.some((c) => licensesOf(c).includes(l))) continue;
@@ -7411,7 +7426,7 @@ function ProductClientsAccordion({ clients, licenses, devices, outlets, identiti
       license_status: s(l.status), status: s(l.status),
     });
   }
-  const allClients = [...clients, ...clientAccounts];
+  const allClients = [...clients, ...clientAccounts].map(enrich);
   const orphans = licenses.filter((l) => !allClients.some((c) => licensesOf(c).includes(l)));
   const expiry = (l: Row) => s(l.expires_at) ? `berakhir ${fmtDate(l.expires_at)}` : "Seumur hidup";
   const serial = (l: Row) => s(l.current_serial_masked) ? ` · Serial …${s(l.current_serial_masked).slice(-8)}` : "";
@@ -7457,10 +7472,10 @@ function ProductClientsAccordion({ clients, licenses, devices, outlets, identiti
                     aria-expanded={open}
                     aria-label={`${open ? "Tutup" : "Lihat"} lisensi klien ${s(c.nama_pemilik) || s(c.nama_usaha) || "klien"}`}
                     onClick={() => setOpenId(open ? "" : s(c.id))}>
-                    <span className="qico orange"><Icon name="klien" /></span>
+                    <UserAvatar text={initials(s(c.nama_pemilik) || s(c.nama_usaha) || "Klien")} url={s(c.avatar_url)} className="qico orange" />
                     <span className="row-main">
                       <b>{s(c.nama_pemilik) || s(c.nama_usaha) || "Klien"}</b>
-                      <span>{[s(c.nama_usaha), s(c.kabkota) || s(c.provinsi) || "Wilayah belum tercatat"].filter(Boolean).join(" · ")} · {mine.length} lisensi</span>
+                      <span>{[s(c.nama_usaha), [s(c.alamat_detail), s(c.desa), s(c.kecamatan), s(c.kabkota), s(c.provinsi)].filter(Boolean).join(", ") || "Wilayah belum tercatat"].filter(Boolean).join(" · ")} · {mine.length} lisensi</span>
                     </span>
                     {statusChip(s(c.license_status) || s(c.status))}
                     <span className={`chev pa-acc-chev${open ? " open" : ""}`}><Icon name="chev" size={18} /></span>
@@ -7894,7 +7909,7 @@ function openProduct(ctx: Ctx, product: Row) {
   const lisensi = (
     <div>
       {isAplikasi && (
-        <ProductClientsAccordion clients={clients} licenses={licenses} devices={devices} outlets={rows(d, "app_outlets")} identities={rows(d, "global_identities")}
+        <ProductClientsAccordion clients={clients} allClients={rows(d, "clients")} licenses={licenses} devices={devices} outlets={rows(d, "app_outlets")} identities={rows(d, "global_identities")}
           onOpenLicense={(l) => openLicenseDetail(ctx, l, p)} />
       )}
       {!isAplikasi && (

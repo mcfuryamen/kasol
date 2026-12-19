@@ -371,7 +371,7 @@ code,pre,kbd,samp{font-family:inherit}
   border-bottom:1px solid var(--line);padding:13px 2px;color:var(--ink);min-height:56px}
 .row-item:last-child{border-bottom:0}
 .row-item:hover{background:var(--surface2);border-radius:12px}
-.qico{width:40px;height:40px;border-radius:13px;display:grid;place-items:center;flex:0 0 auto}
+.qico{width:40px;height:40px;border-radius:13px;display:grid;place-items:center;flex:0 0 auto;overflow:hidden}
 .qico.orange{background:var(--accent-soft);color:var(--accent-text)}
 .qico.green{background:var(--green-soft);color:var(--green)}
 .qico.amber{background:var(--amber-soft);color:var(--amber)}
@@ -1609,7 +1609,7 @@ textarea{resize:none}
 .footer-delete-confirm>span:first-child{color:var(--red);font-size:13px;font-weight:700}
 .sheet-foot .footer-delete-confirm .btn{min-height:44px}
 /* Foto user Akun Kasol (avatar_url Supabase) mengisi penuh avatar. */
-.km-avatar>img,.sheet-avatar>img,.avatar>img{width:100%;height:100%;object-fit:cover;display:block}
+.km-avatar>img,.sheet-avatar>img,.avatar>img,.qico>img{width:100%;height:100%;object-fit:cover;display:block}
 .sheet-avatar,.avatar{overflow:hidden}
 
 /* ---------- multi API key + picker model ---------- */
