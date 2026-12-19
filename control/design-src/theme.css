@@ -2018,3 +2018,5 @@ input,textarea{caret-color:var(--accent)}
 .lp-add{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
 @media(max-width:760px){.lp-grid{grid-template-columns:1fr 1fr}}
 @media(max-width:430px){.lp-grid{grid-template-columns:1fr}}
+
+.pa-clients-sep{height:1px;background:var(--border);margin:14px 0 6px}

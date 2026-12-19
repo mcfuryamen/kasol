@@ -7377,12 +7377,17 @@ function ProductClientsAccordion({ clients, licenses, devices, onOpenLicense }: 
   const [openId, setOpenId] = useState("");
   const direct = (c: Row, l: Row) =>
     (s(l.source_client_id) && s(l.source_client_id) === s(c.id)) ||
-    (s(l.outlet_ref) && s(c.unit_id) && s(l.outlet_ref) === s(c.unit_id));
+    (s(l.outlet_ref) && ((s(c.unit_id) && s(l.outlet_ref) === s(c.unit_id)) ||
+      (s(c.device_code) && s(l.outlet_ref) === s(c.device_code))));
+  /* source_client_id sering kosong: cocokkan identitas global lisensi
+     ke global_identity_id ATAU user_id klien (akun Kasol yang sama). */
+  const sameIdentity = (c: Row, l: Row) =>
+    !!s(l.global_identity_id) &&
+    (s(l.global_identity_id) === s(c.global_identity_id) ||
+      s(l.global_identity_id) === s(c.user_id));
   const licensesOf = (c: Row) => licenses.filter((l) =>
     direct(c, l) ||
-    (!clients.some((x) => direct(x, l)) &&
-      s(l.global_identity_id) && s(c.global_identity_id) &&
-      s(l.global_identity_id) === s(c.global_identity_id)));
+    (!clients.some((x) => direct(x, l)) && sameIdentity(c, l)));
   const orphans = licenses.filter((l) => !clients.some((c) => licensesOf(c).includes(l)));
   const expiry = (l: Row) => s(l.expires_at) ? `berakhir ${fmtDate(l.expires_at)}` : "Seumur hidup";
   const serial = (l: Row) => s(l.current_serial_masked) ? ` · Serial …${s(l.current_serial_masked).slice(-8)}` : "";
@@ -7415,6 +7420,7 @@ function ProductClientsAccordion({ clients, licenses, devices, onOpenLicense }: 
           <AnBars items={paGroup(clients, (c) => s(c.kabkota) || s(c.provinsi) || "Belum tercatat")}
             total={clients.length} empty="Belum ada klien tercatat." /></div>
       </div>
+      <div className="pa-clients-sep" aria-hidden="true" />
       {clients.length === 0
         ? <p className="an-empty">Belum ada klien tercatat.</p>
         : <Paged items={clients} label="klien">
