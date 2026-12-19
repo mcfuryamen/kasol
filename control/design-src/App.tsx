@@ -17489,7 +17489,6 @@ function Pengaturan({ ctx }: { ctx: Ctx }) {
   ) as Row;
   const siteContent = (rows(d, "site_content").find((r) => s(r.key) === "site")?.value ?? {}) as Row;
   const companyContact = companyContactFrom(settingValue(d, "company_contact"), biz, siteContent);
-  const links = (settingValue(d, "app_links") ?? {}) as Row;
   const providers = arr(settingValue(d, "ai_providers")) as Row[];
   const referral = (settingValue(d, "referral_config") ?? {}) as Row;
   const referralConfig = settingConfig(
@@ -17570,50 +17569,12 @@ function Pengaturan({ ctx }: { ctx: Ctx }) {
           <HeroPhotoCard heroPhoto={heroPhoto} biz={biz} />
           <OwnerPhotoCard ownerPhoto={ownerPhoto} biz={biz} />
           <CompanyContactCard contact={companyContact} biz={biz} />
+         </div>
+         <div className="settings-profile-stack">
           <BankAccountsCard bank={bank} />
           <QrisCard qris={qris} />
           <CloudinaryCard />
          </div>
-         <section className="card company-links-card">
-            <div className="card-head">
-              <div><h2>Tautan aplikasi</h2><div className="card-sub">Alamat aplikasi KasirSolo yang tampil ke klien dan mitra. Langsung diedit di barisnya.</div></div>
-            </div>
-            {Object.keys(links).length === 0
-              ? <p style={{ color: "var(--muted)" }}>Belum ada tautan aplikasi.</p>
-              : <Paged items={Object.entries(links)} label="tautan aplikasi">
-                  {(pageItems) => pageItems.map(([app, url]) => (
-                  <div key={app} className="row-item">
-                    <span className="qico blue"><Icon name="konten" /></span>
-                    <span className="row-main">
-                      <b>{titleCase(app)}</b>
-                      <InlineEditText
-                        value={s(url)}
-                        ariaLabel={`tautan ${titleCase(app)}`}
-                        placeholder="https://…"
-                        inputMode="url"
-                        collapseSpaces={false}
-                        onSave={async (next) => {
-                          const config = settingConfig(
-                            "app_links", "Tautan Aplikasi", "konten", "blue",
-                            [{ key: "value", label: "Daftar tautan aplikasi", type: "textarea", format: "json" }],
-                            { value: JSON.stringify({ ...links, [app]: next }) },
-                            (values) => JSON.parse(s(values.value) || "{}") as unknown,
-                          );
-                          await saveCrudField(
-                            config,
-                            settingRow("app_links") ?? { key: "app_links", _crud_origin: "local" },
-                            config.fields[0]!,
-                            JSON.stringify({ ...links, [app]: next }),
-                          );
-                          await ctx.refresh();
-                          pushToast("success", `Tautan ${titleCase(app)} tersimpan.`);
-                        }}
-                      />
-                    </span>
-                  </div>
-                  ))}
-                </Paged>}
-          </section>
         </div>
       )}
 
