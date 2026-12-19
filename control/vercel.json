@@ -15,6 +15,10 @@
       "destination": "/api/pegawai?modul=pegawai"
     },
     {
+      "source": "/api/license-orders",
+      "destination": "/api/license?modul=pesanan"
+    },
+    {
       "source": "/api/login",
       "destination": "/api/auth?aksi=login"
     },
