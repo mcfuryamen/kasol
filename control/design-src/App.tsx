@@ -10099,7 +10099,7 @@ function contactSearchText(d: Bootstrap, c: Row): string {
   const extras = extraContactsOf(c)
     .map((x) => `${x.nama} ${x.wa} ${x.status}`)
     .join(" ");
-  return `${s(c.nama)} ${s(c.wa)} ${s(c.kota)} ${s(c.provinsi)} ${s(c.kode_referral)} ${s(c.status_kontak_utama)} ${businesses} ${extras}`.toLowerCase();
+  return `${s(c.nama)} ${s(c.wa)} ${s(c.alamat)} ${s(c.kota)} ${s(c.provinsi)} ${s(c.kode_referral)} ${s(c.status_kontak_utama)} ${businesses} ${extras}`.toLowerCase();
 }
 
 function contactSummary(c: Row): string {
@@ -10640,7 +10640,7 @@ function Klien({ ctx }: { ctx: Ctx }) {
                       </span>
                       <span className="km-card-meta">{s(c.wa) || "WhatsApp belum tercatat"}</span>
                       <span className="km-card-meta">
-                        {[s(c.kota), s(c.provinsi)].filter(Boolean).join(", ") || "Kota belum tercatat"}
+                        {s(c.alamat) || [s(c.kota), s(c.provinsi)].filter(Boolean).join(", ") || "Alamat belum tercatat"}
                         {arr(c.app_types).length > 0 ? ` · ${arr(c.app_types).map(s).join(", ")}` : ""}
                       </span>
                       <span className="km-card-foot">

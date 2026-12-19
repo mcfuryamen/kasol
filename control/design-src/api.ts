@@ -388,20 +388,42 @@ function normalize(table: string, rowsIn: Row[]): Row[] {
 
 
 function normalizeContactNames(data: Record<string, Row[]>): void {
-  const contacts = data.crm_contacts ?? [];
-  if (contacts.length === 0) return;
   const text = (v: unknown) => (typeof v === "string" ? v.trim() : "");
+  /* Sumber daftar Klien & Mitra sama dengan kartu klien detail produk:
+     baris clients + referral_partners (view crm_contacts), foto dan
+     alamat dari profil/identitas global Akun Kasol. Dinamis semua. */
+  const contacts = [...(data.crm_contacts ?? [])];
+  const identityById = new Map<string, Row>();
   const identityName = new Map<string, string>();
   const identityAvatar = new Map<string, string>();
   for (const g of data.global_identities ?? []) {
+    if (text(g.id)) identityById.set(text(g.id), g);
     if (text(g.id) && text(g.display_name)) identityName.set(text(g.id), text(g.display_name));
-    /* Foto user Akun Kasol (global_identities.avatar_url) disinkronkan
-       ke kontaknya; hanya foto dari storage Supabase proyek Control
-       yang diteruskan ke tampilan, host lain jatuh ke inisial. */
-    if (text(g.id) && /^https:\/\/hhywrvedlwljawgxzpkq\.supabase\.co\//i.test(text(g.avatar_url))) {
-      identityAvatar.set(text(g.id), text(g.avatar_url));
+    if (text(g.id) && text(g.avatar_url)) identityAvatar.set(text(g.id), text(g.avatar_url));
+  }
+  const profileAvatar = new Map<string, string>();
+  for (const pr of data.profiles ?? []) {
+    if (text(pr.global_identity_id) && text(pr.avatar_url) && !profileAvatar.has(text(pr.global_identity_id))) {
+      profileAvatar.set(text(pr.global_identity_id), text(pr.avatar_url));
     }
   }
+  /* Keputusan pemilik: akun berakhiran 33366 adalah klien. Bila belum
+     ada baris klien/mitranya, tampilkan dari lisensi + profilnya. */
+  for (const l of data.licenses ?? []) {
+    const gid = text(l.global_identity_id);
+    const g = identityById.get(gid);
+    if (!g || !text(g.phone_e164).endsWith("33366")) continue;
+    if (contacts.some((c) => text(c.global_identity_id) === gid)) continue;
+    contacts.push({
+      identity_key: `akun-${gid}`, nama: text(g.display_name), wa: text(g.phone_e164),
+      kinds: ["klien"], client_id: null, partner_id: null,
+      status_klien: text(l.status), status_mitra: null, tier_mitra: null,
+      kode_referral: null, app_type: text(l.app_type),
+      app_types: text(l.app_type) ? [text(l.app_type)] : [],
+      global_identity_id: gid,
+    });
+  }
+  if (contacts.length === 0) { data.crm_contacts = contacts; return; }
   const partnerById = new Map<string, Row>();
   const partnerByIdentity = new Map<string, Row>();
   for (const p of data.referral_partners ?? []) {
@@ -433,9 +455,19 @@ function normalizeContactNames(data: Record<string, Row[]>): void {
       ownClients
         .map((c) => text(c.nama_pemilik))
         .find((name) => name && !businessSet.has(name.toLowerCase())) ?? "";
+    const g = gid ? identityById.get(gid) : undefined;
+    const pickAddr = (k: string) =>
+      ownClients.map((c) => text(c[k])).find(Boolean) || text(g?.[k]);
+    const alamat = [pickAddr("alamat_detail"), pickAddr("desa"), pickAddr("kecamatan"),
+      pickAddr("kabkota") || text(contact.kota) || text(partner?.kota),
+      pickAddr("provinsi") || text(contact.provinsi) || text(partner?.provinsi)]
+      .filter(Boolean).join(", ");
     return {
       ...contact,
-      avatar_url: gid ? identityAvatar.get(gid) ?? "" : "",
+      avatar_url: gid ? identityAvatar.get(gid) || profileAvatar.get(gid) || "" : "",
+      alamat,
+      kota: pickAddr("kabkota") || text(contact.kota) || text(partner?.kota),
+      provinsi: pickAddr("provinsi") || text(contact.provinsi) || text(partner?.provinsi),
       nama: pickContactName({
         identityName: gid ? identityName.get(gid) : "",
         partnerName: partner?.nama,
