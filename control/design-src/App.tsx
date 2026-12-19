@@ -7739,6 +7739,25 @@ function openProduct(ctx: Ctx, product: Row) {
     })),
   ].filter((a) => a.at).sort((a, b) => b.at.localeCompare(a.at)).slice(0, 6);
 
+  const aktivitas = (
+    <div>
+      <section className="card pa-card">
+        <div className="card-head"><div><h2>Aktivitas terbaru</h2><div className="card-sub">Klien dan lisensi terakhir produk ini.</div></div>
+          <span className="chip grey">{recentActivity.length} aktivitas</span></div>
+        {recentActivity.length === 0
+          ? <p className="an-empty">Belum ada aktivitas tercatat.</p>
+          : recentActivity.map((a, i) => (
+            <div key={i} className="row-item an-row">
+              <span className={`qico ${a.tone}`}><Icon name={a.icon} /></span>
+              <span className="row-main"><b>{a.title}</b><span>{a.sub}</span></span>
+              {a.status && statusChip(a.status)}
+              <span className="an-time">{fmtDateTime(a.at)}</span>
+            </div>
+          ))}
+      </section>
+    </div>
+  );
+
   const lisensi = (
     <div>
       {isAplikasi && (
@@ -7762,21 +7781,6 @@ function openProduct(ctx: Ctx, product: Row) {
               <AnBars items={paGroup(clients, (c) => s(c.kabkota) || s(c.provinsi) || "Belum tercatat")}
                 total={clients.length} empty="Belum ada klien tercatat." /></div>
           </div>
-        </section>
-      )}
-      {isAplikasi && (
-        <section className="card pa-card">
-          <div className="card-head"><div><h2>Aktivitas terbaru</h2><div className="card-sub">Klien dan lisensi terakhir produk ini.</div></div></div>
-          {recentActivity.length === 0
-            ? <p className="an-empty">Belum ada aktivitas tercatat.</p>
-            : recentActivity.map((a, i) => (
-              <div key={i} className="row-item an-row">
-                <span className={`qico ${a.tone}`}><Icon name={a.icon} /></span>
-                <span className="row-main"><b>{a.title}</b><span>{a.sub}</span></span>
-                {a.status && statusChip(a.status)}
-                <span className="an-time">{fmtDateTime(a.at)}</span>
-              </div>
-            ))}
         </section>
       )}
       <h3 className="cd-section-title">Lisensi produk ini <span>{licenses.length}</span></h3>
@@ -7920,6 +7924,9 @@ function openProduct(ctx: Ctx, product: Row) {
           id: "lisensi", label: "Lisensi", count: licenses.length, content: lisensi,
           action: { label: "Tambah lisensi", onClick: () => ctx.crud(licenseConfig(p)) },
         }]
+      : []),
+    ...(!isIde && isAplikasi
+      ? [{ id: "aktivitas", label: "Aktivitas", count: recentActivity.length, content: aktivitas }]
       : []),
     ...(!isIde && isAplikasi
       ? [{
