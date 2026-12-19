@@ -1,0 +1,56 @@
+/* Bantuan/Tutorial — tab dashboard: pencarian, topik langkah,
+   FAQ accordion, kontak. Bahasa visual mengikuti kartu dashboard. */
+.dash [data-dpanel='bantuan']:not([hidden]) { display: grid; gap: 10px; }
+.bantuan-cari { margin: 0; max-width: none; min-width: 0; }
+.bantuan-cari input { min-width: 0; }
+.bantuan-judul { margin: 2px 0 0; font-size: 15.5px; }
+.bantuan-list { display: grid; gap: 8px; align-items: start; grid-template-columns: minmax(0, 1fr); min-width: 0; }
+.bantuan-item { min-width: 0; }
+@media (min-width: 901px) {
+  /* Masonry 2 kolom: item terbuka yang tinggi tidak meninggalkan
+     bolong di kolom sebelahnya. */
+  .bantuan-list { display: block; columns: 2; column-gap: 8px; }
+  .bantuan-item { break-inside: avoid; margin-bottom: 8px; }
+}
+.bantuan-item {
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 16px;
+  box-shadow: var(--shadow);
+  overflow: hidden;
+}
+.bantuan-item.open { border-color: var(--accent); }
+html[data-theme='dark'] .bantuan-item.open { border-color: rgba(255, 154, 61, .6); }
+.bantuan-q {
+  width: 100%;
+  display: flex; align-items: center; gap: 10px;
+  padding: 12px 14px;
+  background: transparent; border: 0; cursor: pointer;
+  color: var(--text); text-align: left; font: inherit;
+}
+.bantuan-q-main { flex: 1; min-width: 0; display: grid; gap: 2px; }
+.bantuan-q-main strong { font-size: 15px; }
+.bantuan-q-main small { color: var(--muted); font-size: 12.5px; line-height: 1.4; }
+.bantuan-q .chev {
+  flex: none; width: 26px; height: 26px;
+  display: grid; place-items: center;
+  border-radius: 999px; background: var(--surface-2); color: var(--muted);
+  transition: transform .2s ease;
+}
+.bantuan-q .chev svg { width: 15px; height: 15px; }
+.bantuan-item.open .bantuan-q .chev { transform: rotate(180deg); }
+.bantuan-a { padding: 0 14px 14px; color: var(--muted); font-size: 14.5px; line-height: 1.55; }
+.bantuan-langkah { margin: 0; padding-left: 19px; display: grid; gap: 5px; }
+.bantuan-langkah li::marker { color: var(--accent); font-weight: 800; }
+.bantuan-a .btn { margin-top: 12px; }
+.bantuan-kosong { margin: 0; }
+.bantuan-kontak { display: grid; gap: 10px; }
+.bantuan-kontak .btn { justify-self: start; }
+@media (max-width: 640px) {
+  .bantuan-q { padding: 11px 13px; }
+  .bantuan-a { padding: 0 13px 13px; }
+  .bantuan-kontak .btn { justify-self: stretch; text-align: center; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .bantuan-q .chev { transition: none; }
+}

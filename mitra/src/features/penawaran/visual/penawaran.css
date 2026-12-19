@@ -1,0 +1,22 @@
+/* Penawaran — modal teks siap tempel WhatsApp (tahap 0 keyboard). */
+.penawaran-modal { z-index: 110; }
+.penawaran-panel { max-width: 520px; height: auto; max-height: calc(100dvh - 32px); }
+.penawaran-sub { color: var(--muted); font-size: 13px; margin-top: 2px; }
+.penawaran-body { gap: 10px; }
+.penawaran-notice {
+  font-size: 13.5px; line-height: 1.5; padding: 10px 12px;
+  border: 1px solid var(--border); border-radius: 12px;
+  background: var(--accent-soft); color: var(--text);
+}
+.penawaran-notice a { font-weight: 800; color: var(--accent-soft-text); }
+.penawaran-field textarea {
+  font-size: 14.5px; line-height: 1.55; resize: vertical;
+  min-height: 190px; white-space: pre-wrap;
+}
+.penawaran-status { font-size: 13px; font-weight: 700; color: var(--accent-soft-text); min-height: 18px; }
+.penawaran-footer { grid-template-columns: 1fr 1fr; }
+.penawaran-footer .btn { justify-content: center; text-align: center; }
+@media (max-width: 480px) {
+  .penawaran-footer { grid-template-columns: 1fr; }
+  .penawaran-field textarea { min-height: 170px; }
+}

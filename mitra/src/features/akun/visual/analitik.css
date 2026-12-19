@@ -1,0 +1,94 @@
+/* Analitik Ringkasan — kartu metrik, grafik batang CSS, produk terlaris.
+   Bahasa visual mengikuti dashboard: kartu, chip, gradasi aksen. */
+.ana-judul { margin: 2px 0 0; font-size: 16px; }
+.ana-grid {
+  display: grid;
+  grid-template-columns: repeat(5, minmax(0, 1fr));
+  gap: 10px;
+}
+.ana-card { display: grid; gap: 4px; align-content: start; padding: 13px 14px; }
+@media (max-width: 1100px) {
+  .ana-grid { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .ana-grid .ana-card:nth-child(4) { grid-column: span 1; }
+  .ana-grid .ana-card:nth-child(5) { grid-column: span 2; }
+}
+@media (max-width: 640px) {
+  .ana-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+  .ana-grid .ana-card:nth-child(5) { grid-column: span 2; }
+  .ana-card { padding: 11px 12px; }
+}
+.ana-card .ana-label { font-size: 12.5px; font-weight: 700; color: var(--muted); }
+.ana-card .ana-nilai { font-size: 23px; font-weight: 800; line-height: 1.1; overflow-wrap: anywhere; }
+.ana-card .ana-sub { font-size: 12px; color: var(--muted); line-height: 1.45; }
+.ana-card .progress { margin-top: 4px; }
+.ana-duo { display: grid; grid-template-columns: 1.25fr 1fr; gap: 10px; align-items: start; }
+@media (max-width: 900px) {
+  .ana-duo { grid-template-columns: 1fr; }
+}
+
+/* Grafik batang 6 bulan — CSS murni, tinggi dari logic. */
+.ana-chart {
+  display: grid;
+  grid-template-columns: repeat(6, minmax(0, 1fr));
+  gap: 8px;
+  align-items: end;
+}
+.ana-col { display: grid; gap: 4px; justify-items: center; min-width: 0; }
+.ana-col-nilai { font-size: 13px; font-weight: 800; }
+.ana-col-track {
+  width: min(100%, 44px);
+  height: 96px;
+  display: flex;
+  align-items: flex-end;
+  background: var(--surface-2);
+  border-radius: 8px;
+  overflow: hidden;
+}
+.ana-col-bar {
+  width: 100%;
+  min-height: 3px;
+  background: var(--grad);
+  border-radius: 8px 8px 0 0;
+  transition: height .5s ease;
+}
+.ana-col-bulan { font-size: 12px; font-weight: 700; }
+.ana-col-fee {
+  font-size: 10.5px;
+  color: var(--muted);
+  text-align: center;
+  overflow-wrap: anywhere;
+  line-height: 1.3;
+}
+.ana-chart-note { margin-top: 8px; font-size: 12px; }
+@media (max-width: 480px) {
+  .ana-col-track { height: 80px; }
+  .ana-card .ana-nilai { font-size: 20px; }
+  .ana-col-fee { font-size: 9.5px; letter-spacing: -.02em; }
+  .ana-chart { gap: 5px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ana-col-bar { transition: none; }
+}
+
+/* Produk terlaris */
+.ana-produk-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 0;
+  border-bottom: 1px solid var(--border);
+}
+.ana-produk-row:last-child { border-bottom: 0; }
+.ana-produk-no {
+  flex: none;
+  width: 24px; height: 24px;
+  display: grid; place-items: center;
+  border-radius: 999px;
+  background: var(--accent-soft);
+  color: var(--accent-soft-text);
+  font-size: 12px; font-weight: 800;
+}
+.ana-produk-main { flex: 1; min-width: 0; display: grid; gap: 5px; }
+.ana-produk-main strong { font-size: 13.5px; overflow-wrap: anywhere; }
+.ana-produk-main .progress { margin-top: 0; height: 7px; }
+.ana-produk-angka { flex: none; font-size: 12.5px; font-weight: 700; text-align: right; }

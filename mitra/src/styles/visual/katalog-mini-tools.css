@@ -1,16 +1,18 @@
 /* Katalog mini dashboard: semua produk ekosistem, sesi tayang +
    pengembangan, kartu ringkas siap bagikan. */
 .mini-sesi { margin:16px 0 0; font-size:13px; font-weight:800; letter-spacing:.04em; text-transform:uppercase; color:var(--muted); }
-.katalog-mini { display:grid; grid-template-columns:repeat(auto-fill,minmax(160px,1fr)); gap:12px; margin:10px 0 0; }
-.katalog-mini .mini-card { border:1px solid var(--border); border-radius:14px; padding:10px; display:grid; gap:7px; align-content:start; background:var(--surface); min-width:0; }
+.katalog-mini { display:grid; grid-template-columns:repeat(auto-fill,minmax(160px,1fr)); gap:10px; margin:8px 0 0; }
+.katalog-mini .mini-card { border:1px solid var(--border); border-radius:14px; padding:9px; display:grid; gap:6px; align-content:start; background:var(--surface); min-width:0; }
 .katalog-mini .mini-card strong { font-size:14.5px; line-height:1.3; }
-.katalog-mini img, .katalog-mini .mini-thumb-ph { display:block; width:100%; aspect-ratio:16/10; object-fit:cover; border-radius:9px; }
-.katalog-mini .mini-thumb-ph { display:grid; place-items:center; font-size:30px; }
+/* Thumbnail mini rasio 16/10 via padding-top (anti dibalik Ruang) */
+.katalog-mini .mini-thumb { position:relative; display:block; width:100%; padding-top:62.5%; border-radius:9px; overflow:hidden; }
+.katalog-mini .mini-thumb img { position:absolute; inset:0; width:100%; height:100%; object-fit:cover; display:block; }
+.katalog-mini .mini-thumb-ph { position:relative; display:block; width:100%; padding-top:62.5%; border-radius:9px; font-size:30px; }
+.katalog-mini .mini-thumb-ph > span { position:absolute; inset:0; display:grid; place-items:center; }
 .katalog-mini .mini-harga { font-size:13px; font-weight:700; color:var(--accent); }
 .katalog-mini .btn { width:100%; min-height:40px; justify-content:center; padding-inline:8px; font-size:13.5px; white-space:normal; text-align:center; }
 .katalog-mini .btn:disabled { opacity:.55; cursor:default; }
-@media (max-width:640px) { .katalog-mini { grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; } }
-[data-mseksi][hidden] { display: none !important; }
+@media (max-width:640px) { .katalog-mini { grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; } }
 
 /* Pencarian + filter katalog (publik & mini dashboard): komponen
    custom semua — kolom cari berikon + tombol hapus, filter kategori/
@@ -18,7 +20,7 @@
    satu baris sejajar kolom cari dan tinggi sama (52px):
    "Kategori: Semua" + chevron. Panel chip-nya membuka di bawah
    baris cari. Bukan select/input bawaan browser. */
-.katalog-tools { display:grid; grid-template-columns:minmax(0,1fr); gap:10px; margin:18px 0 4px; }
+.katalog-tools { display:grid; grid-template-columns:minmax(0,1fr); gap:8px; margin:14px 0 2px; }
 .katalog-tools-mini { margin:12px 0 0; }
 /* Baris hasil katalog mini kosong (tanpa pencarian/filter aktif)
    tidak makan tempat: tanpa ini ada gap kosong di bawah baris tab.
@@ -69,7 +71,6 @@ html[data-theme='dark'] .mini-ikon-btn.terpilih { background:var(--accent-soft);
 .katalog-akor-btn svg { width:16px; height:16px; flex:none; color:var(--muted); transition:transform .18s ease; }
 .katalog-akor-btn[aria-expanded='true'] svg { transform:rotate(180deg); }
 .katalog-akor-panel { display:flex; align-items:center; gap:8px; flex-wrap:wrap; min-width:0; padding:10px 12px; border:1px solid var(--border); border-radius:16px; background:var(--surface); }
-.katalog-akor-panel[hidden] { display:none !important; }
 @media (max-width:640px) {
   .katalog-cari-row { gap:6px; }
   /* Dua tombol filter (katalog publik) tidak muat sebaris dengan
@@ -89,7 +90,7 @@ html[data-theme='dark'] .mini-ikon-btn.terpilih { background:var(--accent-soft);
 .katalog-cari svg { width:19px; height:19px; color:var(--muted); flex:none; }
 .katalog-cari input { flex:1; min-width:0; border:0; background:transparent; color:var(--text); font:inherit; font-size:15px; min-height:40px; outline:none; }
 .katalog-cari input::placeholder { color:var(--muted); }
-.katalog-cari:focus-within { border-color:var(--accent); }
+.katalog-cari:focus-within { border-color:var(--accent); box-shadow:0 0 0 3px color-mix(in srgb, var(--accent) 22%, transparent); }
 .katalog-cari-hapus { flex:none; width:36px; height:36px; display:grid; place-items:center; border:0; border-radius:50%; background:var(--surface-2); color:var(--muted); font-size:17px; line-height:1; cursor:pointer; }
 .katalog-cari-hapus:hover { color:var(--text); }
 .chip-filter { min-height:40px; padding:8px 16px; border-radius:999px; border:1px solid var(--border); background:var(--surface); color:var(--muted); font:inherit; font-size:14px; font-weight:700; cursor:pointer; }
@@ -98,7 +99,7 @@ html[data-theme='dark'] .mini-ikon-btn.terpilih { background:var(--accent-soft);
 .katalog-hasil-row { display:flex; align-items:center; gap:10px; flex-wrap:wrap; min-height:22px; }
 .katalog-hasil { font-size:13.5px; color:var(--muted); }
 .katalog-reset { border:0; background:transparent; color:var(--accent-soft-text); font:inherit; font-size:13.5px; font-weight:800; cursor:pointer; padding:4px 2px; text-decoration:underline; text-underline-offset:3px; }
-.katalog-kosong { text-align:center; padding:36px 16px; margin:22px 0 8px; border:1px dashed var(--border); border-radius:var(--radius); background:var(--surface); display:grid; gap:10px; justify-items:center; }
+.katalog-kosong { text-align:center; padding:26px 16px; margin:16px 0 6px; border:1px dashed var(--border); border-radius:var(--radius); background:var(--surface); display:grid; gap:10px; justify-items:center; }
 .katalog-kosong strong { font-size:16.5px; }
 .katalog-kosong p { color:var(--muted); font-size:14px; max-width:420px; }
 html[data-theme='dark'] .katalog-cari { background:linear-gradient(165deg, #1f1f24, #17171b); border-color:rgba(255,255,255,.1); }
@@ -108,5 +109,5 @@ html[data-theme='dark'] .katalog-akor-btn { background:linear-gradient(165deg, #
 html[data-theme='dark'] .katalog-akor-btn:hover, html[data-theme='dark'] .katalog-akor-btn[aria-expanded='true'] { border-color:var(--accent); }
 html[data-theme='dark'] .katalog-akor-btn.terpilih { background:var(--accent-soft); border-color:rgba(255,154,61,.45); }
 html[data-theme='dark'] .katalog-akor-panel { background:#17171b; border-color:rgba(255,255,255,.1); }
-.app-card[hidden], .mini-card[hidden], .katalog-seksi[hidden] { display:none !important; }
+/* [hidden] global di fondasi sudah !important; tidak diulang di sini. */
 

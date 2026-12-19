@@ -10,29 +10,29 @@
    bertumpuk rapat. Hanya tampilan; data tetap dari
    logic/dashboard.ts.
    ============================================================ */
-.dash-main [data-dpanel='aplikasi'] {
+.dash-main .aplikasi-gabung {
   display: grid;
-  gap: 12px;
+  gap: 10px;
   align-items: start;
 }
 @media (min-width: 901px) {
-  .dash-main [data-dpanel='aplikasi']:not([hidden]) {
+  .dash-main .aplikasi-gabung {
     grid-template-columns: minmax(0, 1.62fr) minmax(272px, .92fr);
   }
   .dash .app-device-card { position: sticky; top: 72px; }
 }
 
 .dash .app-list-card .card-head,
-.dash .app-device-card .card-head { align-items: flex-start; flex-wrap: nowrap; margin-bottom: 12px; }
+.dash .app-device-card .card-head { align-items: flex-start; flex-wrap: nowrap; margin-bottom: 9px; }
 .app-sub { margin-top: 2px; color: var(--muted); font-size: 12.5px; line-height: 1.45; }
 .dash .app-count { flex: none; margin-top: 2px; }
 
 /* Kartu mini per aplikasi */
-.app-list { display: grid; gap: 10px; }
+.app-list { display: grid; gap: 8px; }
 .app-item {
   display: grid;
-  gap: 9px;
-  padding: 13px 14px;
+  gap: 7px;
+  padding: 11px 13px;
   border: 1px solid var(--border);
   border-radius: 15px;
   background: linear-gradient(150deg, var(--surface) 52%, var(--surface-2) 100%);
@@ -71,7 +71,7 @@
 /* Jumlah perangkat + tombol Detail sebaris; daftarnya di modal */
 .app-devices {
   display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 6px;
-  border-top: 1px dashed var(--border); padding-top: 9px;
+  border-top: 1px dashed var(--border); padding-top: 7px;
 }
 .app-dev-label {
   color: var(--muted);
@@ -79,7 +79,7 @@
 }
 .app-detail {
   display: inline-flex; align-items: center; gap: 4px;
-  min-height: 32px; padding: 5px 12px; border-radius: 999px;
+  min-height: 36px; padding: 7px 13px; border-radius: 999px;
   border: 1px solid var(--border); background: var(--surface);
   color: var(--accent-soft-text); font-size: 12.5px; font-weight: 700; cursor: pointer;
   transition: background .15s ease, border-color .15s ease;
@@ -119,7 +119,7 @@
 .perangkat-aksi { display: inline-flex; gap: 6px; margin-top: 2px; }
 .perangkat-cabut, .perangkat-batal {
   font: inherit; font-size: 11.5px; font-weight: 700; cursor: pointer;
-  min-height: 30px; padding: 4px 11px; border-radius: 999px;
+  min-height: 34px; padding: 6px 12px; border-radius: 999px;
   transition: background .15s ease, border-color .15s ease;
 }
 .perangkat-cabut {

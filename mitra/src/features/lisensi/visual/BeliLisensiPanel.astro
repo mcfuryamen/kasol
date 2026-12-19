@@ -1,0 +1,61 @@
+---
+/**
+ * Visual Beli Lisensi — tab di Pesananku (keputusan Amin 19 Des
+ * 2026). Markup saja; daftar aplikasi/metode/status diisi
+ * logic/lisensi.ts dari data katalog + RPC pesanan lisensi.
+ */
+import './lisensi.css';
+---
+
+<div class="card">
+  <div class="card-head">
+    <div>
+      <h3>Beli Lisensi</h3>
+      <p class="muted">Pilih aplikasi dan paket lisensinya (tahunan atau seumur hidup), bayar pakai saldo fee atau transfer manual. Lisensinya menempel ke Akun Kasol ini dan langsung terbaca aplikasi terkait.</p>
+    </div>
+    <span class="chip chip-accent" id="lisensiSaldoChip">Saldo fee —</span>
+  </div>
+
+  <div class="lisensi-list" id="lisensiList" role="listbox" aria-label="Pilih aplikasi">
+    <p class="muted">Memuat aplikasi…</p>
+  </div>
+
+  <div class="lisensi-checkout" id="lisensiCheckout" hidden>
+    <div class="lisensi-paket" id="lisensiPaket" role="radiogroup" aria-label="Pilih paket lisensi"></div>
+    <div class="lisensi-ringkasan" id="lisensiRingkasan"></div>
+    <div class="lisensi-metode" role="radiogroup" aria-label="Metode pembayaran">
+      <button class="lisensi-metode-btn" type="button" role="radio" aria-checked="true" data-metode="saldo_fee">
+        <strong>Saldo fee</strong>
+        <span id="lisensiSaldoInfo">—</span>
+      </button>
+      <button class="lisensi-metode-btn" type="button" role="radio" aria-checked="false" data-metode="transfer_manual">
+        <strong>Transfer / QRIS manual</strong>
+        <span>Unggah bukti, diverifikasi admin</span>
+      </button>
+    </div>
+    <label class="field lisensi-kode">
+      <span>Kode referral / promo (opsional)</span>
+      <input id="lisensiKode" type="text" autocomplete="off" placeholder="Kosongkan bila tidak punya" />
+    </label>
+    <p class="lisensi-status" id="lisensiStatus" role="status"></p>
+    <button class="btn btn-primary lisensi-bayar" type="button" id="lisensiBayar">Buat pesanan</button>
+  </div>
+
+  <div class="lisensi-transfer" id="lisensiTransfer" hidden>
+    <h4>Selesaikan pembayaran transfer</h4>
+    <div id="lisensiTransferIsi"></div>
+    <div class="lisensi-bukti">
+      <span>Pilih bukti transfer (JPG/PNG/WEBP, maks 5 MB)</span>
+      <label class="btn btn-ghost lisensi-bukti-pilih" for="lisensiBuktiFile">Pilih gambar bukti</label>
+      <input class="lisensi-bukti-input" id="lisensiBuktiFile" type="file" accept="image/jpeg,image/png,image/webp" />
+    </div>
+    <img class="lisensi-bukti-preview" id="lisensiBuktiPreview" alt="Pratinjau bukti transfer" hidden />
+    <p class="lisensi-status" id="lisensiBuktiStatus" role="status"></p>
+    <button class="btn btn-primary" type="button" id="lisensiBuktiKirim" disabled>Kirim bukti untuk diverifikasi</button>
+  </div>
+
+  <div class="lisensi-orders">
+    <h4>Pesanan lisensiku</h4>
+    <div id="lisensiOrders"><p class="muted">Memuat pesanan…</p></div>
+  </div>
+</div>

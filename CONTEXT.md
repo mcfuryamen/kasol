@@ -119,7 +119,10 @@ DI LUAR REPO (tanpa .git):
 - **Admin `control/` = satu-satunya sumber kebenaran** generate/aktivasi/revoke lisensi.
 - **Jangan commit/push tanpa perintah eksplisit pemilik.** Rilis live butuh perintah eksplisit per rilis.
 - **Akun Kasol (akun universal lintas app) = AKTIF sejak 2026-11-03** (keputusan pemilik).
-  Login **WA + PIN** lewat Supabase Auth; halaman `/akun` di `mitra/` untuk daftar/login,
+  Login **WA + PIN** lewat Supabase Auth; **PIN tepat 6 digit di semua aplikasi**
+  (keputusan Amin 19 Des 2026, menggantikan aturan 6–12 audit keamanan 16 Des;
+  login juga terkunci tepat 6 digit, PIN lama >6 harus reset PIN; input PIN kotak per digit).
+  Halaman `/akun` di `mitra/` untuk daftar/login,
   lihat lisensi lintas app, dan opt-in jadi mitra. Kontrak: `docs/ACCOUNT-KASOL.md`.
   Catatan: dokumen lama menyebut ini "HUB" dan sempat FREEZE (2026-10-21); dinaikkan lagi
   lewat `migration-hub-fase1-jembatan-akun.sql` (28-29/10) + `migration-account-kasol-fase-a1.sql` (03/11).
@@ -379,6 +382,73 @@ bukan kumulatif selamanya dan bukan jumlah pesanan:
    company) — **validasi server belum terhubung**, harga belum dipotong dari
    tebakan client; baris diskon hanya tampil dari respons server.
 10. Nama di akun mitra = **nama lengkap orangnya**, bukan nama usaha.
+
+### Modul Beli Lisensi di Pesananku (keputusan pemilik 2026-12-19)
+
+Dashboard Mitra halaman **Pesananku** mendapat modul **Beli Lisensi**:
+pengguna memilih aplikasi, membayar, dan lisensinya menempel ke Akun
+Kasol yang sama lalu mengalir ke aplikasi terkait. Pembelian lisensi
+bisa dilakukan **di aplikasi itu sendiri** maupun **melalui dashboard
+Mitra** — dua pintu, satu sumber data lisensi per akun (`licenses`),
+aplikasi terkait tinggal membaca lisensi akunnya. Tidak ada lisensi
+terpisah per pintu pembelian.
+
+Status: **UI + draf migrasi dibangun lokal 2026-12-19** (`mitra/src/features/lisensi/`, draf SQL `mitra/docs/beli-lisensi-schema.sql`), **belum aktif di produksi** — metode pembayaran diputuskan pemilik: **keduanya** (potong saldo fee + transfer/QRIS manual unggah bukti diverifikasi admin). Fondasi yang sudah ada: tabel
+`licenses` per `global_identity_id` + `app_type`, dashboard membaca
+aplikasi/lisensi akun (`account_my_apps`, `hub_my_licenses`). Yang
+belum ada dan wajib disiapkan sebelum modul jalan:
+
+1. Tabel pesanan lisensi (pesanan, pembayaran, bukti, status verifikasi).
+2. Paket lisensi per produk di data (harga tidak boleh dihardcode).
+   Format final (`supabase-perbaikan/lisensi-00-audit-dan-desain.md`):
+   **dua paket — tahunan + seumur hidup** — harga di kolom produk
+   `products.license_price_annual` / `license_price_lifetime`
+   (NULL = paket tidak dijual; dua-duanya NULL = belum dijual),
+   kunci paket `tahunan`|`seumur_hidup`, entitlement
+   `licenses.package_key`. Tabel `license_packages` dibuang fase
+   contract, tidak dirujuk lagi. Pesanan snapshot `package_key` +
+   label + harga + durasi, RPC membaca harga dari kolom produk di
+   server sesuai kunci paket, aktivasi menulis
+   `licenses.package_key`. Harga tahunan keputusan pemilik, diisi
+   lewat Control.
+3. Metode pembayaran — **keduanya** (keputusan pemilik 2026-12-19):
+   potong saldo fee mitra, dan transfer/QRIS manual + unggah bukti
+   diverifikasi admin. Sesudah terverifikasi, lisensi dibuat/diperpanjang
+   di akun dan aplikasi terkait membacanya; fee referral pembelian
+   sendiri tetap tidak menghasilkan fee (aturan 7 di atas).
+
+Audit draf 2026-12-19 sore: draf awal tidak aman dijalankan (gid
+uuid+`auth.uid()` padahal `global_identities.id` TEXT dan gid sesi dari
+`current_global_identity_id()`; saldo fee salah sumber ke dompet poin;
+diskon kode tidak mengurangi nominal) — ketiganya sudah diperbaiki di
+draf SQL + UI lokal. Saldo fee yang benar = `balance_for_license`
+(fee siap cair turunan), potongannya dicatat pesanan `saldo_fee` aktif
+yang dikurangkan `account_my_ide_referral`. Celah lokal diselesaikan 2026-12-19 atas perintah pemilik: UI
+transfer menampilkan tujuan bayar dari settings `qris_url`/`bank_info`
+(kosong = jujur hubungi admin), nominal payable + kode unik, unggah
+bukti tersambung ke bucket privat `license-proofs` path
+`<gid>/<order_id>/...` dengan validasi tipe/ukuran + pratinjau, status
+menunggu verifikasi; pesanan menunggu bayar/ditolak bisa dibuka lagi
+dari daftar pesanan. Definisi live `account_my_ide_referral` sudah
+dibandingkan (baca saja): sama persis dengan salinan draf kecuali
+pengurangan `license_orders`, tidak ada bagian live lebih baru.
+Settings tujuan bayar live terisi (QRIS + bank OCBC NISP). Kunci
+anti-dobel beli lisensi disamakan dengan kunci pencairan live
+(`ide_bisnis_payout:<gid>`) di draf — tanpa mengubah fungsi live.
+UI tab Beli Lisensi memilih aplikasi lalu paketnya diturunkan
+dari kolom harga produk (label + harga + durasi tampil; harga
+paket NULL = paket tidak dijual, dua-duanya NULL = jujur belum
+dijual). Satu sumber harga paket = kolom `products`, satu sumber
+lisensi `licenses`; kartu verifikasi pesanan Control sudah ada
+lokal (c43dccd). **Belum siap aktivasi** sebelum: migrasi expand
+lisensi (kolom harga + `package_key`) dijalankan, pemilik mengisi
+harga tahunan dari Control dan memerintahkan draf Mitra
+dijalankan, lalu uji satu pesanan saldo fee + satu transfer.
+
+Terkait: blok **Detail perangkat** di kartu aplikasi Pesananku selalu
+tampil, termasuk aplikasi yang belum punya lisensi (modalnya
+menjelaskan belum ada perangkat tercatat lewat lisensi) — jangan
+disembunyikan diam-diam (pemilik, 2026-12-19, kasus Kasir Laundry).
 
 ### Rencana masa depan (nanti saja, jangan dikerjakan sekarang)
 

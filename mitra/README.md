@@ -144,6 +144,19 @@ Halaman `/r` juga bisa dipanggil langsung dengan `?code=`.
 
 ## Yang belum ada / catatan P0
 
+- **Modul Beli Lisensi di Pesananku** (keputusan pemilik 2026-12-19, detail
+  di `../CONTEXT.md` bagian Program Mitra) — pembelian lisensi bisa dari
+  aplikasi terkait atau dashboard Mitra, lisensinya menempel ke Akun Kasol
+  dan mengalir ke aplikasi itu. UI lokal (termasuk tujuan bayar +
+  unggah bukti transfer) + draf migrasi `docs/beli-lisensi-schema.sql`
+  sudah ada; paketnya **dua — tahunan + seumur hidup** — harga di
+  kolom produk `products.license_price_annual` /
+  `license_price_lifetime` (NULL = tidak dijual), kunci
+  `tahunan`|`seumur_hidup`, lisensi hasil `licenses.package_key`;
+  `license_packages` dibuang fase contract. Belum aktif di
+  produksi: menunggu migrasi expand lisensi, pemilik mengisi harga
+  tahunan dari Control, dan memerintahkan migrasi dijalankan.
+
 - **Redeem kode diskon saat pembelian** (`code_apply_discount`) — belum dipasang
   di app klien (kaki5/rosok). Voucher `DSK-...` dari `/r/<kode>` masih diproses
   manual oleh owner. (Yang **sudah** jalan di kaki5: kode aktivasi perangkat

@@ -6,7 +6,7 @@ export const faqs = [
   },
   {
     q: 'Kapan komisi bisa dicairkan?',
-    a: 'Fee bulan ini dicairkan bulan berikutnya: mitra terdaftar maksimal tanggal 7, pengguna biasa maksimal tanggal 14. Pencairan diajukan dari menu Penghasilan, minimal Rp100.000, ke rekening tujuanmu — atau saldo fee bisa dipakai membeli lisensi.',
+    a: 'Fee bulan ini dicairkan bulan berikutnya: mitra terdaftar maksimal tanggal 7, pengguna biasa maksimal tanggal 14. Pencairan diajukan dari menu Ringkasan, minimal Rp100.000, ke rekening tujuanmu — atau saldo fee bisa dipakai membeli lisensi.',
   },
   {
     q: 'Kalau saya beli pakai kode sendiri?',
@@ -30,7 +30,7 @@ const faqsTambahan = [
   },
   {
     q: 'Di mana saya melihat item dan fee saya?',
-    a: 'Di dashboard sesudah masuk: menu Penghasilan untuk kode referral, tier, riwayat item terverifikasi dari kodemu, saldo fee, fee siap cair, dan riwayat pencairan; menu Katalog untuk membagikan semua produk ekosistem.',
+    a: 'Di dashboard sesudah masuk: menu Ringkasan untuk kode referral, tier, analitik, riwayat item terverifikasi dari kodemu, saldo fee, fee siap cair, dan riwayat pencairan; menu Pesananku untuk aplikasi, hardware, dan layanan jasamu; menu Katalog untuk membagikan semua produk ekosistem.',
   },
   {
     q: 'Kapan fee saya tercatat?',
@@ -42,7 +42,7 @@ const faqsTambahan = [
   },
   {
     q: 'Bisakah mengganti rekening pencairan?',
-    a: 'Bisa. Data rekening tujuan kamu isi setiap mengajukan pencairan dari menu Penghasilan, jadi pastikan nama dan nomor rekeningnya benar sebelum mengirim pengajuan.',
+    a: 'Bisa. Data rekening tujuan kamu isi setiap mengajukan pencairan dari menu Ringkasan, jadi pastikan nama dan nomor rekeningnya benar sebelum mengirim pengajuan.',
   },
   {
     q: 'Saya lupa PIN, bagaimana?',
@@ -54,7 +54,7 @@ const faqsTambahan = [
   },
   {
     q: 'Akun ini bisa dipakai di aplikasi Kasir Solo lain?',
-    a: 'Bisa. Satu Akun Kasol dipakai masuk ke aplikasi-aplikasi Kasir Solo; aplikasi dan lisensi yang kamu miliki tampil di menu Aplikasi pada dashboard. Lisensi menempel ke akun, tanpa batas jumlah perangkat — perangkat terhubung otomatis saat aplikasi dipakai dengan akunmu, tetap tercatat dan bisa kamu pantau di dashboard, dan aksesnya bisa kamu cabut per perangkat.',
+    a: 'Bisa. Satu Akun Kasol dipakai masuk ke aplikasi-aplikasi Kasir Solo; aplikasi dan lisensi yang kamu miliki tampil di menu Pesananku tab Aplikasi pada dashboard. Lisensi menempel ke akun, tanpa batas jumlah perangkat — perangkat terhubung otomatis saat aplikasi dipakai dengan akunmu, tetap tercatat dan bisa kamu pantau di dashboard, dan aksesnya bisa kamu cabut per perangkat.',
   },
   {
     q: 'Bolehkah berhenti jadi mitra?',
