@@ -50,9 +50,11 @@ export function KasolLogin({ onAuth }: { onAuth: (token: string) => void }) {
     if (whatsapp.replace(/\D/g, "").length < 9)
       return setError("Nomor WhatsApp minimal 9 digit.");
     if (tab === "daftar" && !/^\d{6}$/.test(pin))
-      return setError("PIN Akun Kasol 6 digit angka.");
-    if (tab === "masuk" && !/^\d{6,12}$/.test(pin))
-      return setError("PIN Akun Kasol minimal 6 digit angka.");
+      return setError("PIN baru wajib tepat 6 digit angka.");
+    if (tab === "masuk" && !/^\d{6}$/.test(pin))
+      return setError(
+        "PIN wajib tepat 6 digit angka. Kalau PIN lamamu lebih dari 6 digit, PIN itu tidak bisa dipakai masuk lagi — reset PIN lewat chat admin KasirSolo ya.",
+      );
     if (tab === "daftar" && pin !== pin2) return setError("Ulangi PIN-nya belum sama.");
     setError("");
     auth.mutate();
@@ -80,6 +82,7 @@ export function KasolLogin({ onAuth }: { onAuth: (token: string) => void }) {
           className={tab === "daftar" ? "on" : undefined}
           onClick={() => {
             setTab("daftar");
+            setPin((v) => v.slice(0, 6));
             setError("");
           }}
         >
@@ -128,12 +131,14 @@ export function KasolLogin({ onAuth }: { onAuth: (token: string) => void }) {
       />
       <PinField
         id="kasol-pin"
-        label="PIN 6 digit"
+        label={tab === "daftar" ? "PIN baru 6 digit" : "PIN 6 digit"}
         value={pin}
-        onChange={(value) => setPin(digits(value, tab === "masuk" ? 12 : 6))}
+        onChange={(value) => setPin(digits(value))}
         autoComplete={tab === "daftar" ? "new-password" : "current-password"}
-        inputProps={
-          tab === "daftar" ? FIELDS.registerAccount.pin : FIELDS.loginAccount.pin
+        onOverflow={() =>
+          setError(
+            "PIN wajib tepat 6 digit angka. Kalau PIN lamamu lebih dari 6 digit, PIN itu tidak bisa dipakai masuk lagi — reset PIN lewat chat admin KasirSolo ya.",
+          )
         }
       />
       {tab === "daftar" && (
@@ -142,6 +147,7 @@ export function KasolLogin({ onAuth }: { onAuth: (token: string) => void }) {
           label="Ulangi PIN"
           value={pin2}
           onChange={(value) => setPin2(digits(value))}
+          onOverflow={() => setError("PIN baru wajib tepat 6 digit angka.")}
           autoComplete="new-password"
         />
       )}
@@ -165,7 +171,7 @@ export function KasolLogin({ onAuth }: { onAuth: (token: string) => void }) {
       </button>
       <p style={{ color: "var(--muted)", fontSize: 13, lineHeight: 1.65, margin: "12px 0 0" }}>
         {tab === "masuk"
-          ? "Belum punya akun? Pindah ke tab Daftar. Lupa PIN? Hubungi admin KasirSolo."
+          ? "Belum punya akun? Pindah ke tab Daftar. PIN lama lebih dari 6 digit tidak bisa dipakai masuk lagi — reset PIN lewat chat admin KasirSolo. Lupa PIN? Hubungi admin KasirSolo."
           : "Sudah punya Akun Kasol? Pindah ke tab Masuk."}
       </p>
     </form>

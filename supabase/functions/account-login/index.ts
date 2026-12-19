@@ -22,6 +22,8 @@
 //        user, weak_pin}  weak_pin=true -> klien minta ganti PIN
 //   401 {ok:false, code:'invalid_credentials'}  // sama untuk WA tak
 //        dikenal dan PIN salah (anti-enumerasi)
+//   401 {ok:false, code:'pin_reset_required', reason}  // PIN >6 digit:
+//        keputusan pemilik 2026-12-19, PIN lama tidak bisa masuk lagi
 //   429 {ok:false, code:'locked'|'rate_limited', retry_after_sec}
 //   503 {ok:false, code:'login_unavailable'}    // gerbang gagal = tutup
 //
@@ -152,11 +154,21 @@ Deno.serve(async (req) => {
   }
   const wa = normWa(String(body.wa || ''));
   const pin = String(body.pin || '').trim();
-  // Bentuk salah dijawab sama seperti kredensial salah (anti-enumerasi),
-  // tapi tetap dicatat supaya ikut lockout.
-  if (!wa || !/^[0-9]{6,12}$/.test(pin)) {
+  // PIN tepat 6 digit (keputusan pemilik 2026-12-19 20:11 WIB):
+  // PIN lama >6 digit tidak bisa dipakai masuk lagi, harus reset.
+  // Jawaban khusus ini hanya bergantung pada bentuk PIN yang dikirim
+  // pemanggil sendiri, bukan keberadaan akun, jadi tidak membocorkan
+  // enumerasi. Bentuk salah lain tetap sama seperti kredensial salah.
+  if (!wa || !/^[0-9]{6}$/.test(pin)) {
     if (wa) await rpc('auth_login_record', { p_wa: wa, p_ip: ip, p_success: false })
       .catch(() => null);
+    if (/^[0-9]{7,}$/.test(pin)) {
+      return json({
+        ok: false,
+        code: 'pin_reset_required',
+        reason: 'PIN wajib tepat 6 digit angka. Kalau PIN lamamu lebih dari 6 digit, PIN itu tidak bisa dipakai masuk lagi — reset PIN lewat chat admin KasirSolo ya.',
+      }, 401, origin);
+    }
     return json({ ok: false, code: 'invalid_credentials' }, 401, origin);
   }
 
@@ -196,7 +208,7 @@ Deno.serve(async (req) => {
       expires_in: data.expires_in,
       token_type: data.token_type,
       user: data.user,
-      // PIN lama yang lemah tidak mengunci pemiliknya, tapi klien
+      // PIN 6 digit yang lemah tidak mengunci pemiliknya, tapi klien
       // diminta mengarahkan ganti PIN sesudah masuk.
       weak_pin: isWeakPin(pin, wa),
     }, 200, origin);
@@ -223,7 +235,7 @@ const COMMON_WEAK_PINS = new Set([
  * PIN yang sama dengan potongan nomor WA sendiri.
  */
 function isWeakPin(pin: string, wa = ""): boolean {
-  if (!/^[0-9]{6,12}$/.test(pin)) return true;
+  if (!/^[0-9]{6}$/.test(pin)) return true;
   if (COMMON_WEAK_PINS.has(pin)) return true;
   const digits = pin.split("").map(Number);
   if (digits.every((d) => d === digits[0])) return true;
@@ -236,7 +248,7 @@ function isWeakPin(pin: string, wa = ""): boolean {
   const ascending = digits.every((d, i) => i === 0 || d === digits[i - 1] + 1);
   const descending = digits.every((d, i) => i === 0 || d === digits[i - 1] - 1);
   if (ascending || descending) return true;
-  // Deret panjang di dalam PIN lebih panjang, mis. 912345 / 543210.
+  // Deret panjang di dalam PIN, mis. 912345 / 543210.
   let runUp = 1;
   let runDown = 1;
   for (let i = 1; i < digits.length; i += 1) {

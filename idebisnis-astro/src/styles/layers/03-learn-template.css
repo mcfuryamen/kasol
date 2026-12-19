@@ -533,6 +533,22 @@
 .custom-password-toggle svg { display: block; }
 .custom-password-toggle:hover { border-color: var(--accent); color: var(--accent-ink); }
 .custom-password-toggle[aria-pressed="true"] { color: var(--accent-ink); background: var(--soft); }
+/* PIN kotak per digit (pemilik 2026-12-19, seragam tepat
+   6 digit se-ekosistem): selalu 6 kotak sejajar, tombol mata
+   di kanan baris. */
+.pin-boxes-wrap { display: flex; align-items: center; gap: 8px; }
+.pin-boxes { display: flex; gap: 8px; flex: 1 1 auto; min-width: 0; }
+.pin-boxes > .pin-box {
+  flex: 1 1 0; min-width: 0; width: auto; margin-bottom: 0;
+  padding: 12px 0; text-align: center; font-size: 17px; font-weight: 700;
+  letter-spacing: 0;
+}
+.pin-boxes-toggle { position: static; transform: none; flex: 0 0 auto; }
+.pin-value-hidden { display: none !important; }
+@media (max-width: 420px) {
+  .pin-boxes { gap: 6px; }
+  .pin-boxes > .pin-box { padding: 11px 0; font-size: 16px; border-radius: 10px; }
+}
 
 /* Modul perbandingan blueprint (keputusan pemilik 2026-12-11):
    tray melayang di bawah berisi chip pilihan + Hapus semua +

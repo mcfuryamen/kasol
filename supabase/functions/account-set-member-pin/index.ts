@@ -44,7 +44,7 @@ const COMMON_WEAK_PINS = new Set([
   "11223344", "12345678", "87654321", "11111111", "00000000",
 ]);
 function isWeakPin(pin: string, wa = ""): boolean {
-  if (!/^[0-9]{6,12}$/.test(pin)) return true;
+  if (!/^[0-9]{6}$/.test(pin)) return true;
   if (COMMON_WEAK_PINS.has(pin)) return true;
   const digits = pin.split("").map(Number);
   if (digits.every((d) => d === digits[0])) return true;
@@ -278,11 +278,12 @@ Deno.serve(async (req) => {
   if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(memberId)) {
     return json({ ok: false, code: 'invalid_body', reason: 'Data pegawai tidak valid.' }, 400, origin);
   }
-  if (!/^[0-9]{6,}$/.test(pin)) {
-    return json({ ok: false, code: 'invalid_pin', reason: `PIN minimal ${MIN_PIN} digit angka` }, 400, origin);
+  // Seragam se-ekosistem (pemilik 2026-12-19): PIN baru tepat 6 digit.
+  if (!/^[0-9]{6}$/.test(pin)) {
+    return json({ ok: false, code: 'invalid_pin', reason: 'PIN baru wajib tepat 6 digit angka' }, 400, origin);
   }
   if (isWeakPin(pin)) {
-    return json({ ok: false, code: 'weak_pin', reason: 'PIN itu terlalu mudah ditebak. Pilih digit lain yang tidak berurutan atau berulang ya.' }, 400, origin);
+    return json({ ok: false, code: 'weak_pin', reason: 'PIN itu terlalu mudah ditebak. Pilih 6 digit lain yang tidak berurutan atau berulang ya.' }, 400, origin);
   }
 
   try {

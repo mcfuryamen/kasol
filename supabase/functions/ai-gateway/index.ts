@@ -218,9 +218,20 @@ function validateProviderBaseUrl(raw: unknown): string | null {
 }
 
 async function loadProviders(): Promise<Provider[]> {
-  const res = await serviceRest(
-    '/rest/v1/settings?key=eq.ai_providers&select=value&limit=1',
+  /* Format settings terbaru Control: unik (scope, key), baris Kasol
+     scope='global'. Baca scope global dulu; fallback tanpa scope
+     hanya pra-migrasi expand (kolom scope belum ada) / kosong. */
+  let res = await serviceRest(
+    '/rest/v1/settings?scope=eq.global&key=eq.ai_providers&select=value&limit=1',
   );
+  if (res.status !== 200 || !Array.isArray(res.data) || res.data.length === 0) {
+    const unscoped = await serviceRest(
+      '/rest/v1/settings?key=eq.ai_providers&select=value&limit=1',
+    );
+    if (unscoped.status === 200 && Array.isArray(unscoped.data) && unscoped.data.length > 0) {
+      res = unscoped;
+    }
+  }
   if (res.status !== 200 || !Array.isArray(res.data)) {
     throw new Error(`gagal baca ai_providers (HTTP ${res.status})`);
   }

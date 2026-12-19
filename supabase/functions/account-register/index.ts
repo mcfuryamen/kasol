@@ -205,7 +205,7 @@ const COMMON_WEAK_PINS = new Set([
  * PIN yang sama dengan potongan nomor WA sendiri.
  */
 function isWeakPin(pin: string, wa = ""): boolean {
-  if (!/^[0-9]{6,12}$/.test(pin)) return true;
+  if (!/^[0-9]{6}$/.test(pin)) return true;
   if (COMMON_WEAK_PINS.has(pin)) return true;
   const digits = pin.split("").map(Number);
   if (digits.every((d) => d === digits[0])) return true;
@@ -287,8 +287,11 @@ Deno.serve(async (req) => {
 
   if (!wa) return json({ ok: false, code: 'invalid_wa', reason: 'nomor WhatsApp nggak valid' }, 400, origin);
   if (nama.length < 2) return json({ ok: false, code: 'invalid_nama', reason: 'nama minimal 2 huruf' }, 400, origin);
-  if (!/^[0-9]{6,12}$/.test(pin)) {
-    return json({ ok: false, code: 'invalid_pin', reason: `PIN minimal ${MIN_PIN} digit angka` }, 400, origin);
+  // Seragam se-ekosistem (pemilik 2026-12-19 20:11 WIB): PIN
+  // tepat 6 digit untuk daftar, masuk, dan ganti PIN. PIN lama
+  // >6 digit tidak bisa dipakai masuk lagi, harus reset PIN.
+  if (!/^[0-9]{6}$/.test(pin)) {
+    return json({ ok: false, code: 'invalid_pin', reason: 'PIN baru wajib tepat 6 digit angka' }, 400, origin);
   }
   if (isWeakPin(pin, wa)) {
     return json({ ok: false, code: 'weak_pin', reason: 'PIN itu terlalu mudah ditebak. Pilih 6 digit lain yang tidak berurutan atau berulang ya.' }, 400, origin);
