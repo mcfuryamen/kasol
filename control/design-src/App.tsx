@@ -7785,10 +7785,11 @@ function openProduct(ctx: Ctx, product: Row) {
           </div>
         </section>
       )}
-      <h3 className="cd-section-title">Lisensi produk ini <span>{licenses.length}</span></h3>
+      <section className="card pa-card">
+        <div className="card-head"><div><h2>Lisensi produk ini</h2><div className="card-sub">Lisensi yang diterbitkan untuk produk ini.</div></div>
+          <span className="chip grey">{licenses.length} lisensi</span></div>
       {licenses.length === 0
-        ? <CdEmpty icon="key" title="Belum ada lisensi terbit"
-            text="Lisensi yang diterbitkan untuk produk ini akan tampil di sini. Tambah lewat ikon + di ujung tab." />
+        ? <p className="an-empty">Belum ada lisensi terbit. Tambah lewat ikon + di ujung tab.</p>
         : <Paged items={licenses} label="lisensi">
             {(pageItems) => pageItems.map((l) => {
             const ownerClient =
@@ -7804,7 +7805,7 @@ function openProduct(ctx: Ctx, product: Row) {
               ? `Pemilik: ${ownerName}`
               : "Pemilik belum tercatat";
             return (
-            <button key={s(l.id)} type="button" className="cd-item cd-item-btn"
+            <button key={s(l.id)} type="button" className="row-item an-row"
               aria-label={`Lihat detail lisensi ${titleCase(s(l.plan) || "lisensi")}`}
               onClick={() => openLicenseDetail(ctx, l, p)}>
               <span className="qico blue"><Icon name="key" /></span>
@@ -7813,11 +7814,12 @@ function openProduct(ctx: Ctx, product: Row) {
                 <span>{ownerLabel}{serialShort(l) ? ` · Serial …${serialShort(l)}` : ""} · {devices.filter((x) => s(x.license_id) === s(l.id)).length} perangkat · {expiryLabel(l)}</span>
               </span>
               {statusChip(s(l.status))}
-              <span className="chev"><Icon name="chev" size={18} /></span>
+              <span className="an-time">{fmtDateTime(l.created_at)}</span>
             </button>
             );
             })}
           </Paged>}
+      </section>
     </div>
   );
 
@@ -10860,7 +10862,7 @@ function OutletDetailModal({ ctx, outlet: x, contactName, licenses, devices, onC
                     text="Belum ada lisensi aplikasi ini yang terhubung ke akun kontak pemilik usaha." />
                 : <Paged items={licenses} label="lisensi">
                     {(pageItems) => pageItems.map((l) => (
-                    <button key={s(l.id)} type="button" className="cd-item cd-item-btn"
+                    <button key={s(l.id)} type="button" className="row-item an-row"
                       aria-label={`Lihat detail lisensi ${titleCase(s(l.app_type))}`}
                       onClick={() => { onClose(); openLicenseDetail(ctx, l); }}>
                       <span className="qico blue"><Icon name="key" /></span>
