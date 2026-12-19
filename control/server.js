@@ -48,7 +48,7 @@ const allowedTables = new Set([
   // HUB (Phase 0, 2026-10-20) — akun utama + lisensi berbasis akun.
   // Harus PARITY dengan api/rest.js (dipakai di Vercel) — kalau salah satu
   // lupa, dev lokal lolos tapi production 403 (atau sebaliknya).
-  'global_identities', 'licenses',  'license_devices', 'app_memberships',
+  'global_identities', 'licenses',  'license_devices', 'app_memberships', 'app_outlets',
   // Kode diskon & referral (tab "Kode Diskon" katalog) — parity api/rest.js.
   'license_codes', 'code_redemptions', 'referral_partners',
   // Modul Mitra (Fase A3) — parity api/rest.js.

@@ -7370,8 +7370,8 @@ function PromoReferralTab({ ctx, product }: { ctx: Ctx; product: Row }) {
 /* Kartu Klien katalog software: klik baris klien membuka akordeon
    lisensi milik klien itu di bawahnya (format baris aktivitas,
    paginasi bila banyak). Satu template semua produk aplikasi. */
-function ProductClientsAccordion({ clients, licenses, devices, onOpenLicense }: {
-  clients: Row[]; licenses: Row[]; devices: Row[];
+function ProductClientsAccordion({ clients, licenses, devices, outlets, identities, onOpenLicense }: {
+  clients: Row[]; licenses: Row[]; devices: Row[]; outlets: Row[]; identities: Row[];
   onOpenLicense: (l: Row) => void;
 }) {
   const [openId, setOpenId] = useState("");
@@ -7381,10 +7381,16 @@ function ProductClientsAccordion({ clients, licenses, devices, onOpenLicense }: 
       (s(c.device_code) && s(l.outlet_ref) === s(c.device_code))));
   /* source_client_id sering kosong: cocokkan identitas global lisensi
      ke global_identity_id ATAU user_id klien (akun Kasol yang sama). */
-  const sameIdentity = (c: Row, l: Row) =>
-    !!s(l.global_identity_id) &&
-    (s(l.global_identity_id) === s(c.global_identity_id) ||
-      s(l.global_identity_id) === s(c.user_id));
+  const outletOf = (l: Row) => outlets.find((o) => s(o.id) === s(l.outlet_ref));
+  const sameIdentity = (c: Row, l: Row) => {
+    const gid = s(l.global_identity_id) || s(outletOf(l)?.owner_gid);
+    return !!gid && (gid === s(c.global_identity_id) || gid === s(c.user_id));
+  };
+  const ownerName = (l: Row) => {
+    const gid = s(l.global_identity_id) || s(outletOf(l)?.owner_gid);
+    const g = identities.find((x) => s(x.id) === gid);
+    return s(g?.display_name) || s(outletOf(l)?.nama);
+  };
   const licensesOf = (c: Row) => licenses.filter((l) =>
     direct(c, l) ||
     (!clients.some((x) => direct(x, l)) && sameIdentity(c, l)));
@@ -7460,8 +7466,8 @@ function ProductClientsAccordion({ clients, licenses, devices, onOpenLicense }: 
             onClick={() => setOpenId(openId === "__orphan" ? "" : "__orphan")}>
             <span className="qico grey"><Icon name="key" /></span>
             <span className="row-main">
-              <b>Tanpa klien tercatat</b>
-              <span>Lisensi yang belum terhubung ke klien · {orphans.length} lisensi</span>
+              <b>{orphans.map(ownerName).find(Boolean) || "Tanpa klien tercatat"}</b>
+              <span>{orphans.map(ownerName).find(Boolean) ? "Pemilik dikenal, belum ada baris klien" : "Lisensi yang belum terhubung ke klien"} · {orphans.length} lisensi</span>
             </span>
             <span className={`chev pa-acc-chev${openId === "__orphan" ? " open" : ""}`}><Icon name="chev" size={18} /></span>
           </button>
@@ -7870,7 +7876,7 @@ function openProduct(ctx: Ctx, product: Row) {
   const lisensi = (
     <div>
       {isAplikasi && (
-        <ProductClientsAccordion clients={clients} licenses={licenses} devices={devices}
+        <ProductClientsAccordion clients={clients} licenses={licenses} devices={devices} outlets={rows(d, "app_outlets")} identities={rows(d, "global_identities")}
           onOpenLicense={(l) => openLicenseDetail(ctx, l, p)} />
       )}
       {!isAplikasi && (

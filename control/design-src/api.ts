@@ -183,6 +183,7 @@ const TABLES: { name: string; label: string; select: string; limit: number; orde
   { name: "global_identities", label: "Akun Kasol", limit: 500, select: "id,phone_e164,display_name,avatar_url,status,created_at" },
   { name: "licenses", label: "Lisensi", limit: 500, select: "id,global_identity_id,product_id,app_type,outlet_ref,source_client_id,plan,status,expires_at,tx_month,tx_used,transfer_count,created_at" },
   { name: "license_devices", label: "Perangkat lisensi", limit: 500, select: "id,license_id,device_code,device_label,status,activated_at,last_seen" },
+  { name: "app_outlets", label: "Outlet aplikasi", limit: 500, select: "id,nama,owner_gid,status" },
   { name: "app_memberships", label: "Peran aplikasi", limit: 500, select: "id,global_identity_id,app_key,role,outlet_ref,status,expires_at,created_at" },
   { name: "license_codes", label: "Kode lisensi/diskon", limit: 500, select: "id,kind,app_type,discount_type,discount_value,max_discount,min_purchase,discount_max_uses,discount_used_count,grant_plan,redeem_max_uses,redeem_used_count,status,expires_at,notes,price_paid,created_at" },
   { name: "code_redemptions", label: "Pemakaian kode", limit: 500, select: "id,channel,app_type,discount_value,status,created_at,referee_name,referee_city,referrer_partner_id,referrer_client_id" },
