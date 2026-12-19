@@ -10,6 +10,7 @@ import { makeAiArtikelCore } from './api/_ai-artikel-core.js';
 import { makeHardwareOrdersCore } from './api/_hardware-orders-core.js';
 import { makeJobApplicationsCore } from './api/_job-applications-core.js';
 import { makeEmployeeModuleCore } from './api/_employee-module-core.js';
+import { makeLicenseOrdersCore } from './api/_license-orders-core.js';
 import { mesinKeyOk } from './api/ai-artikel.js';
 import { askAssistant, loadAssistantConfig, ASSISTANT_CONFIGS } from './api/_ai-core.js';
 import { maskBankInfo, mergeBankInfo, mergeQrisInfo, validateQrisUpload } from './api/_payment-settings.js';
@@ -47,7 +48,7 @@ const allowedTables = new Set([
   // HUB (Phase 0, 2026-10-20) — akun utama + lisensi berbasis akun.
   // Harus PARITY dengan api/rest.js (dipakai di Vercel) — kalau salah satu
   // lupa, dev lokal lolos tapi production 403 (atau sebaliknya).
-  'global_identities', 'licenses', 'license_devices', 'app_memberships',
+  'global_identities', 'licenses', 'license_packages', 'license_devices', 'app_memberships',
   // Kode diskon & referral (tab "Kode Diskon" katalog) — parity api/rest.js.
   'license_codes', 'code_redemptions', 'referral_partners',
   // Modul Mitra (Fase A3) — parity api/rest.js.
@@ -907,6 +908,20 @@ const server = http.createServer(async (req, res) => {
       let body;
       try { body = await readBody(req); } catch { return json(res, 400, { error: 'bad_json' }); }
       const core = makeEmployeeModuleCore({
+        supabaseUrl: process.env.SUPABASE_URL,
+        serviceKey: process.env.SUPABASE_SERVICE_ROLE_KEY,
+      });
+      const out = await core.handle(body || {});
+      return json(res, out.status, out.json);
+    }
+
+    // POST /api/license-orders — verifikasi pesanan lisensi, admin saja (parity).
+    if (req.method === 'POST' && urlPath === '/api/license-orders') {
+      const gate = checkAdminGate(req);
+      if (!gate.ok) return json(res, gate.code || 401, { error: gate.error || 'unauthorized' });
+      let body;
+      try { body = await readBody(req); } catch { return json(res, 400, { error: 'bad_json' }); }
+      const core = makeLicenseOrdersCore({
         supabaseUrl: process.env.SUPABASE_URL,
         serviceKey: process.env.SUPABASE_SERVICE_ROLE_KEY,
       });
