@@ -7383,8 +7383,26 @@ function ProductClientsAccordion({ clients, licenses, devices, onOpenLicense }: 
     (!clients.some((x) => direct(x, l)) &&
       s(l.global_identity_id) && s(c.global_identity_id) &&
       s(l.global_identity_id) === s(c.global_identity_id)));
+  const orphans = licenses.filter((l) => !clients.some((c) => licensesOf(c).includes(l)));
   const expiry = (l: Row) => s(l.expires_at) ? `berakhir ${fmtDate(l.expires_at)}` : "Seumur hidup";
   const serial = (l: Row) => s(l.current_serial_masked) ? ` · Serial …${s(l.current_serial_masked).slice(-8)}` : "";
+  const licenseRows = (items: Row[]) => (
+    <Paged items={items} label="lisensi klien">
+      {(licItems) => licItems.map((l) => (
+        <button key={s(l.id)} type="button" className="row-item an-row"
+          aria-label={`Lihat detail lisensi ${titleCase(s(l.plan) || "lisensi")}`}
+          onClick={() => onOpenLicense(l)}>
+          <span className="qico blue"><Icon name="key" /></span>
+          <span className="row-main">
+            <b>Lisensi {titleCase(s(l.plan) || "paket")}</b>
+            <span>{serial(l).replace(/^ · /, "")}{serial(l) ? " · " : ""}{devices.filter((x) => s(x.license_id) === s(l.id)).length} perangkat · {expiry(l)}</span>
+          </span>
+          {statusChip(s(l.status))}
+          <span className="an-time">{fmtDateTime(l.created_at)}</span>
+        </button>
+      ))}
+    </Paged>
+  );
   return (
     <section className="card pa-card pa-clients">
       <div className="card-head"><div><h2>Klien</h2><div className="card-sub">Klik klien untuk melihat lisensinya.</div></div>
@@ -7421,27 +7439,29 @@ function ProductClientsAccordion({ clients, licenses, devices, onOpenLicense }: 
                     <div className="pa-acc-body">
                       {mine.length === 0
                         ? <p className="an-empty">Belum ada lisensi untuk klien ini.</p>
-                        : <Paged items={mine} label="lisensi klien">
-                            {(licItems) => licItems.map((l) => (
-                              <button key={s(l.id)} type="button" className="row-item an-row"
-                                aria-label={`Lihat detail lisensi ${titleCase(s(l.plan) || "lisensi")}`}
-                                onClick={() => onOpenLicense(l)}>
-                                <span className="qico blue"><Icon name="key" /></span>
-                                <span className="row-main">
-                                  <b>Lisensi {titleCase(s(l.plan) || "paket")}</b>
-                                  <span>{serial(l).replace(/^ · /, "")}{serial(l) ? " · " : ""}{devices.filter((x) => s(x.license_id) === s(l.id)).length} perangkat · {expiry(l)}</span>
-                                </span>
-                                {statusChip(s(l.status))}
-                                <span className="an-time">{fmtDateTime(l.created_at)}</span>
-                              </button>
-                            ))}
-                          </Paged>}
+                        : licenseRows(mine)}
                     </div>
                   )}
                 </div>
               );
             })}
           </Paged>}
+      {orphans.length > 0 && (
+        <div className="pa-acc">
+          <button type="button" className="row-item an-row pa-acc-head"
+            aria-expanded={openId === "__orphan"}
+            aria-label={`${openId === "__orphan" ? "Tutup" : "Lihat"} lisensi tanpa klien tercatat`}
+            onClick={() => setOpenId(openId === "__orphan" ? "" : "__orphan")}>
+            <span className="qico grey"><Icon name="key" /></span>
+            <span className="row-main">
+              <b>Tanpa klien tercatat</b>
+              <span>Lisensi yang belum terhubung ke klien · {orphans.length} lisensi</span>
+            </span>
+            <span className={`chev pa-acc-chev${openId === "__orphan" ? " open" : ""}`}><Icon name="chev" size={18} /></span>
+          </button>
+          {openId === "__orphan" && <div className="pa-acc-body">{licenseRows(orphans)}</div>}
+        </div>
+      )}
     </section>
   );
 }
@@ -7855,6 +7875,7 @@ function openProduct(ctx: Ctx, product: Row) {
         <ProductClientsAccordion clients={clients} licenses={licenses} devices={devices}
           onOpenLicense={(l) => openLicenseDetail(ctx, l, p)} />
       )}
+      {!isAplikasi && (
       <section className="card pa-card">
         <div className="card-head"><div><h2>Lisensi produk ini</h2><div className="card-sub">Lisensi yang diterbitkan untuk produk ini.</div></div>
           <span className="chip grey">{licenses.length} lisensi</span></div>
@@ -7890,6 +7911,7 @@ function openProduct(ctx: Ctx, product: Row) {
             })}
           </Paged>}
       </section>
+      )}
     </div>
   );
 
