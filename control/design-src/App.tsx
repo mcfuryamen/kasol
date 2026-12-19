@@ -10603,6 +10603,35 @@ function KodeDiskonCard({ ctx, mirror = false }: { ctx: Ctx; mirror?: boolean })
   );
 }
 
+/* Kartu Pencairan mitra. Tempat UTAMA di menu Klien & Mitra
+   (pencairan itu milik mitra); di Laporan kartu yang sama tampil
+   sebagai mirror ringkasan, tanpa tombol tambah. */
+function PencairanMitraCard({ ctx, mirror = false }: { ctx: Ctx; mirror?: boolean }) {
+  const payouts = rows(ctx.data, "payout_requests");
+  return (
+    <section className="card">
+      <div className="card-head">
+        <div><h2>Pencairan mitra ({payouts.length})</h2><div className="card-sub">Permintaan pencairan saldo fee mitra, tunai atau beli lisensi. Mitra maks tanggal 7, user biasa maks tanggal 14 bulan berikutnya.{mirror ? " Cerminan dari Klien & Mitra." : ""}</div></div>
+        {!mirror && <div className="spacer"><AddIconButton label="Tambah pencairan" onClick={() => ctx.crud(payoutConfig())} /></div>}
+      </div>
+      {payouts.length === 0 ? <Empty title="Belum ada pencairan" text="Permintaan pencairan mitra akan tampil di sini." /> :
+        <Paged items={payouts} label="pencairan">
+          {(pageItems) => pageItems.map((p) => (
+          <button key={s(p.id)} type="button" className="row-item"
+            aria-label={`Lihat detail pencairan ${rp(p.amount_rupiah)}`}
+            onClick={() => openPayoutDetail(ctx, p)}>
+            <span className="qico amber"><Icon name="wallet" /></span>
+            <span className="row-main"><b>{rp(p.amount_rupiah)}</b>
+              <span>{s(p.bank_name) || (s(p.payout_type) === "beli_lisensi" ? "Beli lisensi" : titleCase(s(p.payout_type)))} · {fmtDate(p.created_at)}{verifiedSuffix(p.processed_at)}</span></span>
+            {statusChip(s(p.status))}
+            <span className="chev"><Icon name="chev" size={18} /></span>
+          </button>
+          ))}
+        </Paged>}
+    </section>
+  );
+}
+
 function Klien({ ctx }: { ctx: Ctx }) {
   const [tab, setTab] = useState<"daftar" | "outreach">("daftar");
   const [filter, setFilter] = useState<"semua" | "klien" | "mitra" | "hybrid" | "arsip">("semua");
@@ -10683,6 +10712,7 @@ function Klien({ ctx }: { ctx: Ctx }) {
 
       {tab === "daftar" && <LisensiPesananCard />}
       {tab === "daftar" && <KodeDiskonCard ctx={ctx} />}
+      {tab === "daftar" && <PencairanMitraCard ctx={ctx} />}
 
       {tab === "daftar" ? (
         <>
@@ -11986,8 +12016,7 @@ function Laporan({ ctx }: { ctx: Ctx }) {
 
       <section className="card lp-table-card">
         <div className="card-head">
-          <div><h2>Pesanan Ide Bisnis</h2><div className="card-sub">Riwayat pesanan blueprint dan status pembayarannya.</div></div>
-          <div className="spacer"><AddIconButton label="Tambah pesanan" onClick={() => ctx.crud(orderConfig())} /></div>
+          <div><h2>Pesanan Ide Bisnis</h2><div className="card-sub">Riwayat pesanan blueprint dan status pembayarannya · cerminan dari katalog Ide Bisnis</div></div>
         </div>
         {orders.length === 0 ? <Empty title="Belum ada pesanan" text="Pesanan Ide Bisnis yang masuk akan tampil di sini." /> : (
           <Paged items={orders} label="pesanan">
@@ -12017,26 +12046,7 @@ function Laporan({ ctx }: { ctx: Ctx }) {
       </section>
 
       <div className="grid-2">
-        <section className="card">
-          <div className="card-head">
-            <div><h2>Pencairan mitra ({payouts.length})</h2><div className="card-sub">Permintaan pencairan saldo fee mitra, tunai atau beli lisensi. Mitra maks tanggal 7, user biasa maks tanggal 14 bulan berikutnya.</div></div>
-            <div className="spacer"><AddIconButton label="Tambah pencairan" onClick={() => ctx.crud(payoutConfig())} /></div>
-          </div>
-          {payouts.length === 0 ? <Empty title="Belum ada pencairan" text="Permintaan pencairan mitra akan tampil di sini." /> :
-            <Paged items={payouts} label="pencairan">
-              {(pageItems) => pageItems.map((p) => (
-              <button key={s(p.id)} type="button" className="row-item"
-                aria-label={`Lihat detail pencairan ${rp(p.amount_rupiah)}`}
-                onClick={() => openPayoutDetail(ctx, p)}>
-                <span className="qico amber"><Icon name="wallet" /></span>
-                <span className="row-main"><b>{rp(p.amount_rupiah)}</b>
-                  <span>{s(p.bank_name) || (s(p.payout_type) === "beli_lisensi" ? "Beli lisensi" : titleCase(s(p.payout_type)))} · {fmtDate(p.created_at)}{verifiedSuffix(p.processed_at)}</span></span>
-                {statusChip(s(p.status))}
-                <span className="chev"><Icon name="chev" size={18} /></span>
-              </button>
-              ))}
-            </Paged>}
-        </section>
+        <PencairanMitraCard ctx={ctx} mirror />
         <KodeDiskonCard ctx={ctx} mirror />
       </div>
     </div>
