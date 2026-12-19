@@ -96,7 +96,13 @@ body{font-family:"Plus Jakarta Sans",system-ui,sans-serif;background:var(--bg);c
   background-attachment:fixed;
 }
 button{font-family:inherit;cursor:pointer}
-input,select,textarea{font-family:inherit}
+input,select,textarea{font-family:inherit;appearance:none;-webkit-appearance:none;
+  background:var(--surface);color:var(--ink);border:1px solid var(--line);
+  border-radius:12px;padding:11px 13px;font-size:14.5px;line-height:1.5;outline:0}
+input:focus,select:focus,textarea:focus{border-color:var(--accent);
+  box-shadow:0 0 0 3px var(--accent-soft)}
+input::placeholder,textarea::placeholder{color:var(--muted)}
+input:disabled,select:disabled,textarea:disabled{opacity:.55;cursor:default}
 code,pre,kbd,samp{font-family:inherit}
 .mono{font-family:inherit}
 
