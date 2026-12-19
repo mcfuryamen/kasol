@@ -177,7 +177,7 @@ const TABLES: { name: string; label: string; select: string; limit: number; orde
      fallbackSelect tanpa kolom-kolom baru dipakai bila lingkungan
      belum menjalankan migrasinya, supaya katalog tidak kosong
      hanya karena kolomnya belum ada. */
-  { name: "products", label: "Produk", limit: 200, select: "id,app_type,name,tagline,description,price_label,price_before_label,price_status_label,license_price_annual,license_price_lifetime,features,tutorials,icon,color,image_url,card_template,jenis_produk,order_index,visible,status,kode_produk,tx_quota,store_url,vercel_url,active,max_users,gate,created_at,updated_at", fallbackSelect: "id,app_type,name,tagline,description,price_label,price_before_label,features,tutorials,icon,color,order_index,visible,status,kode_produk,tx_quota,store_url,vercel_url,active,max_users,gate,created_at,updated_at" },
+  { name: "products", label: "Produk", limit: 200, select: "id,app_type,name,tagline,description,price_label,price_before_label,price_status_label,license_price_annual,license_price_lifetime,features,tutorials,icon,color,image_url,logo_url,card_template,jenis_produk,order_index,visible,status,kode_produk,tx_quota,store_url,vercel_url,active,max_users,gate,created_at,updated_at", fallbackSelect: "id,app_type,name,tagline,description,price_label,price_before_label,features,tutorials,icon,color,order_index,visible,status,kode_produk,tx_quota,store_url,vercel_url,active,max_users,gate,created_at,updated_at" },
   { name: "clients", label: "Klien", limit: 500, select: "id,app_type,nama_usaha,nama_pemilik,no_whatsapp,provinsi,kabkota,kecamatan,desa,alamat_detail,first_seen,last_seen,created_at,license_status,license_expires_at,lead_source,status,source,email,notes,verified_at,activated_at,device_type,os,tx_month,tx_used,global_identity_id,user_id,purchase_discount,price_paid,referred_by_code,device_code,unit_id,bukti_url,nama_pembayar" },
   { name: "crm_contacts", label: "Kontak klien & mitra", limit: 500, select: "identity_key,nama,wa,kota,provinsi,kinds,client_id,partner_id,status_klien,status_mitra,tier_mitra,kode_referral,app_type,app_types,nilai_klien,last_seen,global_identity_id" },
   { name: "global_identities", label: "Akun Kasol", limit: 500, select: "id,phone_e164,display_name,avatar_url,provinsi,kabkota,kecamatan,desa,alamat_detail,status,created_at" },
@@ -564,7 +564,7 @@ async function controlBootstrap(): Promise<Bootstrap> {
              sebelum migrasi): baca ulang tanpa kolom itu. Error
              lain tetap dilempar apa adanya. */
           const msg = e instanceof Error ? e.message : "";
-          if (!t.fallbackSelect || !/image_url|price_status_label|card_template|jenis_produk|column|schema cache/i.test(msg)) throw e;
+          if (!t.fallbackSelect || !/image_url|logo_url|price_status_label|card_template|jenis_produk|column|schema cache/i.test(msg)) throw e;
           rowsIn = await getRows(
             `/rest/v1/${t.name}?select=${encodeURIComponent(t.fallbackSelect)}${t.order ? `&order=${encodeURIComponent(t.order)}` : ""}&limit=${t.limit}`,
           );
@@ -807,6 +807,19 @@ function cleanData(entity: string, input: Row): Row {
       out.image_url = imageUrl;
     } else if (imageUrl !== null) {
       out.image_url = null;
+    }
+    const logoUrl = "logo_url" in input ? String(input.logo_url ?? "").trim() : null;
+    if (logoUrl) {
+      let parsed: URL;
+      try { parsed = new URL(logoUrl); } catch {
+        throw new Error("Alamat logo tidak valid. Isi URL logo yang lengkap.");
+      }
+      if ((parsed.protocol !== "https:" && parsed.protocol !== "http:") || parsed.username || parsed.password) {
+        throw new Error("Alamat logo harus berupa URL http atau https tanpa kata sandi.");
+      }
+      out.logo_url = logoUrl;
+    } else if (logoUrl !== null) {
+      out.logo_url = null;
     }
     const color = "color" in input ? String(input.color ?? "").trim() : null;
     if (color && !/^#(?:[0-9a-f]{3}|[0-9a-f]{6})$/i.test(color)) {

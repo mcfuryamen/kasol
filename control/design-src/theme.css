@@ -418,6 +418,8 @@ code,pre,kbd,samp{font-family:inherit}
 .prod-thumb-small img{display:block;width:100%;height:100%;object-fit:cover}
 .prod-thumb-small .prod-thumb-placeholder{font-size:19px}
 .product-image-field,.product-color-field{display:flex;align-items:center;gap:11px;min-width:0}
+.product-logo-preview{flex:0 0 auto;width:64px;height:64px;aspect-ratio:1/1;object-fit:contain;border:1px solid var(--line);border-radius:14px;background:var(--surface)}
+.product-logo-empty{display:inline-flex;align-items:center;justify-content:center;font-weight:700;color:var(--muted)}
 .product-image-main{flex:1 1 auto;min-width:0;display:flex;flex-direction:column;gap:5px}
 .product-color-swatch{flex:0 0 auto;width:42px;height:42px;border:1px solid var(--line);
   border-radius:11px;background:var(--surface2)}

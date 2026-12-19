@@ -163,6 +163,9 @@ const productImageUrl = (p: Row): string => {
     return "";
   }
 };
+/* Logo aplikasi satu sumber: products.logo_url (pratinjau 1:1).
+   Terpisah dari gambar/thumbnail katalog image_url. */
+const productLogoUrl = (p: Row): string => productImageUrl({ image_url: p.logo_url });
 const productColor = (p: Row): string => {
   const raw = s(p.color).trim();
   return /^#(?:[0-9a-f]{3}|[0-9a-f]{6})$/i.test(raw) ? raw : "";
@@ -212,11 +215,19 @@ function ProductImageFieldControl({
   product,
   disabled,
   onCommit,
+  label = "Gambar produk",
+  placeholder = "https://…/gambar-produk.webp",
+  emptyHint = "Belum ada gambar — kosongkan untuk placeholder ikon/warna.",
+  square = false,
 }: {
   value: string;
   product: Row;
   disabled?: boolean;
   onCommit: (next: string) => void | Promise<void>;
+  label?: string;
+  placeholder?: string;
+  emptyHint?: string;
+  square?: boolean;
 }) {
   const [draft, setDraft] = useState(value);
   const [error, setError] = useState("");
@@ -231,7 +242,7 @@ function ProductImageFieldControl({
           throw new Error("bad");
         }
       } catch {
-        setError("Alamat gambar harus berupa URL http atau https yang lengkap.");
+        setError(`Alamat ${label.toLowerCase()} harus berupa URL http atau https yang lengkap.`);
         return;
       }
     }
@@ -239,7 +250,7 @@ function ProductImageFieldControl({
     try {
       await onCommit(next);
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Gambar produk belum bisa disimpan.");
+      setError(e instanceof Error ? e.message : `${label} belum bisa disimpan.`);
     }
   };
   const fileName = useMemo(() => {
@@ -253,13 +264,17 @@ function ProductImageFieldControl({
   }, [value]);
   return (
     <span className="product-image-field">
-      <ProductThumb product={{ ...product, image_url: value }} variant="small" />
+      {square
+        ? (value
+          ? <img className="product-logo-preview" src={value} alt={`Pratinjau logo ${s(product.name) || "aplikasi"}`} />
+          : <span className="product-logo-preview product-logo-empty" aria-hidden="true">{initials(s(product.name) || "Produk")}</span>)
+        : <ProductThumb product={{ ...product, image_url: value }} variant="small" />}
       <span className="product-image-main">
         <CustomTextInput
           className="form-input"
-          aria-label="Gambar produk"
+          aria-label={label}
           value={draft}
-          placeholder="https://…/gambar-produk.webp"
+          placeholder={placeholder}
           disabled={disabled}
           onChange={(e) => setDraft(e.target.value)}
           onBlur={() => void commit()}
@@ -269,7 +284,7 @@ function ProductImageFieldControl({
           }}
         />
         <span className="crud-hint">
-          {value ? fileName : "Belum ada gambar — kosongkan untuk placeholder ikon/warna."}
+          {value ? fileName : emptyHint}
         </span>
         {error && <span className="inline-edit-error" role="alert">{error}</span>}
       </span>
@@ -2737,7 +2752,7 @@ const productConfig = (product?: Row | null): CrudConfig => {
         { title: "Video tutorial & tautan", keys: ["tutorials", "store_url", "vercel_url"] },
       ]
     : [
-        { title: "Identitas produk", keys: ["name", "app_type", "image_url", "icon", "color", "kode_produk", "tagline", "description", "features"] },
+        { title: "Identitas produk", keys: ["name", "app_type", ...(jenis === "aplikasi" ? ["logo_url"] : []), "image_url", "icon", "color", "kode_produk", "tagline", "description", "features"] },
         { title: "Harga, status & tampilan", keys: ["price_label", "price_before_label", "price_status_label", "status", "jenis_produk", "card_template", "order_index", "visible", "active"] },
         { title: "Kapasitas", keys: ["tx_quota", "max_users"] },
         { title: "Video tutorial & tautan", keys: ["tutorials", "store_url", "vercel_url"] },
@@ -2758,6 +2773,22 @@ const productConfig = (product?: Row | null): CrudConfig => {
         />
       ),
     },
+    ...(!ide && jenis === "aplikasi" ? [{
+      key: "logo_url", label: "Logo", span: 6,
+      hint: "URL logo aplikasi, pratinjau 1:1. Satu sumber di products.logo_url.",
+      render: ({ values, setValue, disabled }: { values: Row; setValue: (k: string, v: unknown) => void; disabled?: boolean }) => (
+        <ProductImageFieldControl
+          value={s(values.logo_url)}
+          product={values as Row}
+          disabled={disabled}
+          label="Logo"
+          placeholder="https://…/logo-aplikasi.webp"
+          emptyHint="Belum ada logo — tempel URL logo aplikasi."
+          square
+          onCommit={(next) => setValue("logo_url", next)}
+        />
+      ),
+    } as CrudField] : []),
     { key: "icon", label: "Ikon placeholder", span: 2, placeholder: "mis. 🍜" },
     {
       key: "color", label: "Warna placeholder", span: 2,
@@ -7688,6 +7719,22 @@ function openProduct(ctx: Ctx, product: Row) {
           placeholder: "Untuk siapa dan masalah apa yang diselesaikan",
           multiline: true,
         })],
+        /* Logo aplikasi satu sumber products.logo_url, pratinjau
+           1:1, template sama semua katalog software. */
+        ...(isAplikasi ? [["Logo", (
+          <ProductImageFieldControl
+            key={`logo-aplikasi:${productLogoUrl(p)}`}
+            value={productLogoUrl(p)}
+            product={p}
+            label="Logo"
+            placeholder="https://…/logo-aplikasi.webp"
+            emptyHint="Belum ada logo — tempel URL logo aplikasi."
+            square
+            onCommit={async (next) => {
+              await saveField("logo_url", next || null, "Logo");
+            }}
+          />
+        )] as [string, React.ReactNode]] : []),
         /* Thumbnail katalog satu sumber: image_url + icon + color.
            Edit langsung per field, tanpa tombol Ubah terpisah. */
         ["Gambar produk", (
