@@ -407,13 +407,28 @@ function normalizeContactNames(data: Record<string, Row[]>): void {
       profileAvatar.set(text(pr.global_identity_id), text(pr.avatar_url));
     }
   }
-  /* Keputusan pemilik: akun berakhiran 33366 adalah klien. Bila belum
-     ada baris klien/mitranya, tampilkan dari lisensi + profilnya. */
+  /* Semua pemilik lisensi tanpa baris klien tampil sebagai klien dari
+     profilnya, kecuali pemilik platform berakhiran 3336. Pemilik bisa
+     dari identitas lisensi atau pemilik outlet-nya. */
+  const outletOwner = new Map<string, string>();
+  for (const o of data.app_outlets ?? []) {
+    if (text(o.id) && text(o.owner_gid)) outletOwner.set(text(o.id), text(o.owner_gid));
+  }
   for (const l of data.licenses ?? []) {
-    const gid = text(l.global_identity_id);
+    const gid = text(l.global_identity_id) || outletOwner.get(text(l.outlet_ref)) || "";
     const g = identityById.get(gid);
-    if (!g || !text(g.phone_e164).endsWith("33366")) continue;
-    if (contacts.some((c) => text(c.global_identity_id) === gid)) continue;
+    if (!g || text(g.phone_e164).endsWith("3336")) continue;
+    const idx = contacts.findIndex((c) => text(c.global_identity_id) === gid);
+    if (idx >= 0) {
+      const c = contacts[idx];
+      const kinds = Array.isArray(c.kinds) ? [...c.kinds] : [];
+      if (!kinds.includes("klien")) kinds.push("klien");
+      const appTypes = Array.isArray(c.app_types) ? [...c.app_types] : [];
+      if (text(l.app_type) && !appTypes.includes(text(l.app_type))) appTypes.push(text(l.app_type));
+      contacts[idx] = { ...c, kinds, app_types: appTypes,
+        status_klien: text(c.status_klien) || text(l.status) };
+      continue;
+    }
     contacts.push({
       identity_key: `akun-${gid}`, nama: text(g.display_name), wa: text(g.phone_e164),
       kinds: ["klien"], client_id: null, partner_id: null,

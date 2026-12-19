@@ -7394,13 +7394,12 @@ function ProductClientsAccordion({ clients, allClients: everyClient, licenses, d
   const licensesOf = (c: Row) => licenses.filter((l) =>
     direct(c, l) ||
     (!clients.some((x) => direct(x, l)) && sameIdentity(c, l)));
-  /* Keputusan pemilik: akun berakhiran 33366 adalah KLIEN (pemilik
-     platform berakhiran 3336). Bila belum ada baris kliennya, tampilkan
-     sebagai klien bernama pemilik lisensinya, bukan grup yatim. */
+  /* Semua pemilik lisensi tanpa baris klien tampil sebagai klien dari
+     profilnya, kecuali pemilik platform berakhiran 3336. */
   const identityOf = (l: Row) => identities.find((x) =>
     s(x.id) === (s(l.global_identity_id) || s(outletOf(l)?.owner_gid)));
   /* Foto + alamat: identitas global dulu, lalu baris klien aplikasi
-     lain akun yang sama (akun 33366 tak punya baris klien di sini). */
+     lain akun yang sama (pemilik lisensi bisa tak punya baris di sini). */
   const enrich = (c: Row): Row => {
     const gid = s(c.global_identity_id) || s(c.user_id);
     const g = identities.find((x) => s(x.id) === gid);
@@ -7421,7 +7420,7 @@ function ProductClientsAccordion({ clients, allClients: everyClient, licenses, d
   for (const l of licenses) {
     if (clients.some((c) => licensesOf(c).includes(l))) continue;
     const g = identityOf(l);
-    if (!g || !s(g.phone_e164).endsWith("33366")) continue;
+    if (!g || s(g.phone_e164).endsWith("3336")) continue;
     if (clientAccounts.some((c) => s(c.global_identity_id) === s(g.id))) continue;
     clientAccounts.push({
       id: `akun-${s(g.id)}`, nama_pemilik: s(g.display_name) || ownerName(l),
