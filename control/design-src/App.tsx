@@ -7366,6 +7366,86 @@ function PromoReferralTab({ ctx, product }: { ctx: Ctx; product: Row }) {
    terbaru setiap render, jadi kembali dari sub-modal (lisensi, promo,
    pesanan, blueprint, CMS, situs masjid) langsung menampilkan data
    segar tanpa kehilangan tab yang sedang dibuka. */
+
+/* Kartu Klien katalog software: klik baris klien membuka akordeon
+   lisensi milik klien itu di bawahnya (format baris aktivitas,
+   paginasi bila banyak). Satu template semua produk aplikasi. */
+function ProductClientsAccordion({ clients, licenses, devices, onOpenLicense }: {
+  clients: Row[]; licenses: Row[]; devices: Row[];
+  onOpenLicense: (l: Row) => void;
+}) {
+  const [openId, setOpenId] = useState("");
+  const direct = (c: Row, l: Row) =>
+    (s(l.source_client_id) && s(l.source_client_id) === s(c.id)) ||
+    (s(l.outlet_ref) && s(c.unit_id) && s(l.outlet_ref) === s(c.unit_id));
+  const licensesOf = (c: Row) => licenses.filter((l) =>
+    direct(c, l) ||
+    (!clients.some((x) => direct(x, l)) &&
+      s(l.global_identity_id) && s(c.global_identity_id) &&
+      s(l.global_identity_id) === s(c.global_identity_id)));
+  const expiry = (l: Row) => s(l.expires_at) ? `berakhir ${fmtDate(l.expires_at)}` : "Seumur hidup";
+  const serial = (l: Row) => s(l.current_serial_masked) ? ` · Serial …${s(l.current_serial_masked).slice(-8)}` : "";
+  return (
+    <section className="card pa-card pa-clients">
+      <div className="card-head"><div><h2>Klien</h2><div className="card-sub">Klik klien untuk melihat lisensinya.</div></div>
+        <span className="chip grey">{clients.length} klien</span></div>
+      <div className="pa-clients-grid">
+        <div><h3 className="an-subhead">Status klien</h3>
+          <AnBars items={paGroup(clients, (c) => statusLabel(s(c.license_status) || s(c.status)) || "Lainnya")}
+            total={clients.length} empty="Belum ada klien tercatat." /></div>
+        <div><h3 className="an-subhead">Wilayah teratas</h3>
+          <AnBars items={paGroup(clients, (c) => s(c.kabkota) || s(c.provinsi) || "Belum tercatat")}
+            total={clients.length} empty="Belum ada klien tercatat." /></div>
+      </div>
+      {clients.length === 0
+        ? <p className="an-empty">Belum ada klien tercatat.</p>
+        : <Paged items={clients} label="klien">
+            {(pageItems) => pageItems.map((c) => {
+              const mine = licensesOf(c);
+              const open = openId === s(c.id);
+              return (
+                <div key={s(c.id)} className="pa-acc">
+                  <button type="button" className="row-item an-row pa-acc-head"
+                    aria-expanded={open}
+                    aria-label={`${open ? "Tutup" : "Lihat"} lisensi klien ${s(c.nama_pemilik) || s(c.nama_usaha) || "klien"}`}
+                    onClick={() => setOpenId(open ? "" : s(c.id))}>
+                    <span className="qico orange"><Icon name="klien" /></span>
+                    <span className="row-main">
+                      <b>{s(c.nama_pemilik) || s(c.nama_usaha) || "Klien"}</b>
+                      <span>{[s(c.nama_usaha), s(c.kabkota) || s(c.provinsi) || "Wilayah belum tercatat"].filter(Boolean).join(" · ")} · {mine.length} lisensi</span>
+                    </span>
+                    {statusChip(s(c.license_status) || s(c.status))}
+                    <span className={`chev pa-acc-chev${open ? " open" : ""}`}><Icon name="chev" size={18} /></span>
+                  </button>
+                  {open && (
+                    <div className="pa-acc-body">
+                      {mine.length === 0
+                        ? <p className="an-empty">Belum ada lisensi untuk klien ini.</p>
+                        : <Paged items={mine} label="lisensi klien">
+                            {(licItems) => licItems.map((l) => (
+                              <button key={s(l.id)} type="button" className="row-item an-row"
+                                aria-label={`Lihat detail lisensi ${titleCase(s(l.plan) || "lisensi")}`}
+                                onClick={() => onOpenLicense(l)}>
+                                <span className="qico blue"><Icon name="key" /></span>
+                                <span className="row-main">
+                                  <b>Lisensi {titleCase(s(l.plan) || "paket")}</b>
+                                  <span>{serial(l).replace(/^ · /, "")}{serial(l) ? " · " : ""}{devices.filter((x) => s(x.license_id) === s(l.id)).length} perangkat · {expiry(l)}</span>
+                                </span>
+                                {statusChip(s(l.status))}
+                                <span className="an-time">{fmtDateTime(l.created_at)}</span>
+                              </button>
+                            ))}
+                          </Paged>}
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </Paged>}
+    </section>
+  );
+}
+
 function openProduct(ctx: Ctx, product: Row) {
   const build = (ctx: Ctx): SheetRender => {
   const p = freshRow(ctx, "products", product);
@@ -7772,18 +7852,8 @@ function openProduct(ctx: Ctx, product: Row) {
         />
       )}
       {isAplikasi && (
-        <section className="card pa-card pa-clients">
-          <div className="card-head"><div><h2>Klien</h2><div className="card-sub">Status dan wilayah klien produk ini.</div></div>
-            <span className="chip grey">{clients.length} klien</span></div>
-          <div className="pa-clients-grid">
-            <div><h3 className="an-subhead">Status klien</h3>
-              <AnBars items={paGroup(clients, (c) => statusLabel(s(c.license_status) || s(c.status)) || "Lainnya")}
-                total={clients.length} empty="Belum ada klien tercatat." /></div>
-            <div><h3 className="an-subhead">Wilayah teratas</h3>
-              <AnBars items={paGroup(clients, (c) => s(c.kabkota) || s(c.provinsi) || "Belum tercatat")}
-                total={clients.length} empty="Belum ada klien tercatat." /></div>
-          </div>
-        </section>
+        <ProductClientsAccordion clients={clients} licenses={licenses} devices={devices}
+          onOpenLicense={(l) => openLicenseDetail(ctx, l, p)} />
       )}
       <section className="card pa-card">
         <div className="card-head"><div><h2>Lisensi produk ini</h2><div className="card-sub">Lisensi yang diterbitkan untuk produk ini.</div></div>

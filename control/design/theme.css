@@ -1998,6 +1998,11 @@ input,textarea{caret-color:var(--accent)}
 .pa .an-kv dt:last-of-type,.pa .an-kv dd:last-of-type{border-bottom:0}
 .pa-clients{margin-bottom:14px;padding:14px}
 .pa-clients-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px 22px}
+.pa-acc-head{width:100%;text-align:left}
+.pa-acc-chev{transition:transform .18s ease}
+.pa-acc-chev.open{transform:rotate(90deg)}
+.pa-acc-body{margin:2px 0 8px 26px;padding-left:12px;border-left:2px solid var(--line)}
+@media(max-width:760px){.pa-acc-body{margin-left:8px}}
 @media(max-width:760px){.pa-clients-grid{grid-template-columns:1fr}.pa .an-kv dd{white-space:normal}}
 /* Paket lisensi per produk: satu template semua aplikasi */
 .lp-card{margin-bottom:14px;padding:14px}
