@@ -7772,7 +7772,7 @@ function openProduct(ctx: Ctx, product: Row) {
   const fiturList = arr(p.features).map((x) => s(x).trim()).filter(Boolean);
   const fiturText = fiturList.join("\n");
   const fiturKatalog = (
-    <section className="cd-card cd-card-wide">
+    <section className="cd-card">
       <h3>Fitur katalog ({fiturList.length})</h3>
       <InlineEditText
         key={`features:${fiturText}`}
@@ -7791,7 +7791,7 @@ function openProduct(ctx: Ctx, product: Row) {
     </section>
   );
   const videoTutorial = (
-    <section className="cd-card cd-card-wide">
+    <section className="cd-card">
       <h3>Video tutorial YouTube ({tutorials.length})</h3>
       <InlineEditText
         key={`tutorials:${tutorialsText}`}
@@ -7816,7 +7816,8 @@ function openProduct(ctx: Ctx, product: Row) {
   );
 
   const ringkasan = (
-    <div className="cd-info-grid">
+    <div className="cd-info-grid product-summary-grid">
+      {tentang}
       {isIde ? (
         <>
           <CdInfoCard
@@ -7873,6 +7874,7 @@ function openProduct(ctx: Ctx, product: Row) {
               [isAplikasi ? "Kode aplikasi" : "Kode katalog", editText("app_type", isAplikasi ? "Kode aplikasi" : "Kode katalog", { required: true, mono: true })],
             ]}
           />
+          {isAplikasi && <LisensiPaketCard product={p} onRefresh={ctx.refresh} />}
           {isAplikasi ? (
             <CdInfoCard
               title="Kapasitas"
@@ -7899,8 +7901,6 @@ function openProduct(ctx: Ctx, product: Row) {
           )}
         </>
       )}
-      {isAplikasi && <LisensiPaketCard product={p} onRefresh={ctx.refresh} />}
-      {tentang}
       {alamatProyek}
       {fiturKatalog}
       {videoTutorial}
