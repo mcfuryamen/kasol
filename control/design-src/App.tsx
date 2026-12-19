@@ -7207,12 +7207,15 @@ function PromoReferralTab({ ctx, product }: { ctx: Ctx; product: Row }) {
   const ide = isIdeProduct(product);
   const appType = s(product.app_type);
   const promos = ide ? rows(d, "ide_bisnis_promos") : [];
+  /* Tab Promo aplikasi hanya kode khusus aplikasi ini; kode
+     universal mitra (app_type "*" / kosong) tempat utamanya di
+     menu Klien & Mitra, bukan di sini. */
   const codes = rows(d, "license_codes").filter((c) =>
-    (!s(c.app_type) || s(c.app_type) === appType) &&
+    s(c.app_type) === appType &&
     ["discount", "referral", ""].includes(s(c.kind).toLowerCase()),
   );
   const redemptions = rows(d, "code_redemptions").filter((r) =>
-    !s(r.app_type) || s(r.app_type) === appType,
+    s(r.app_type) === appType,
   );
   const partners = rows(d, "referral_partners").filter((r) =>
     !s(r.app_type) || s(r.app_type) === appType,
@@ -7313,7 +7316,7 @@ function PromoReferralTab({ ctx, product }: { ctx: Ctx; product: Row }) {
           <h3 className="cd-section-title">Kode promo &amp; referral <span>{codes.length}</span></h3>
           {codes.length === 0
             ? <CdEmpty icon="key" title="Belum ada kode"
-                text="Kode diskon dan referral untuk aplikasi ini akan tampil di sini." />
+                text="Kode khusus aplikasi ini akan tampil di sini. Kode referral mitra yang berlaku semua aplikasi ada di menu Klien & Mitra." />
             : <Paged items={codes} label="kode">
                 {(pageItems) => pageItems.map((c) => (
                 <button key={s(c.id)} type="button" className="cd-item cd-item-btn"
@@ -10554,6 +10557,52 @@ function openContactForm(ctx: Ctx, contact: Row | null) {
 }
 
 /* ---------- Klien & Mitra + Outreach ---------- */
+/* Kartu Kode diskon & referral. Tempat UTAMA di menu Klien &
+   Mitra (kode itu milik mitra/klien, universal semua aplikasi);
+   di Laporan kartu yang sama tampil sebagai mirror ringkasan
+   data aslinya, tanpa tombol tambah. Satu komponen, satu sumber
+   license_codes ber-pemilik. */
+function KodeDiskonCard({ ctx, mirror = false }: { ctx: Ctx; mirror?: boolean }) {
+  const d = ctx.data;
+  const partners = rows(d, "referral_partners");
+  const clients = rows(d, "clients");
+  const ownerName = (c: Row) => {
+    const partner = partners.find((x) => s(x.id) === s(c.owner_partner_id));
+    if (partner) return s(partner.nama) || "Mitra";
+    const client = clients.find((x) => s(x.id) === s(c.owner_client_id));
+    if (client) return s(client.nama_pemilik) || s(client.nama_usaha) || "Klien";
+    return "";
+  };
+  const codes = rows(d, "license_codes").filter((c) =>
+    s(c.kind) !== "referral" || Boolean(s(c.owner_partner_id) || s(c.owner_client_id) || s(c.owner_unit_id) || s(c.global_identity_id)));
+  const redemptions = rows(d, "code_redemptions");
+  const diskonTerpakai = redemptions.reduce((a, r) => a + n(r.discount_value), 0);
+  return (
+    <section className="card">
+      <div className="card-head">
+        <div><h2>Kode diskon & referral</h2><div className="card-sub">{codes.length} kode · {redemptions.length}× terpakai · diskon terpakai {rp(diskonTerpakai)}{mirror ? " · cerminan dari Klien & Mitra" : ""}</div></div>
+        {!mirror && <div className="spacer"><AddIconButton label="Tambah kode" onClick={() => ctx.crud(universalCodeConfig())} /></div>}
+      </div>
+      {codes.length === 0 ? <Empty title="Belum ada kode" text="Kode diskon dan referral yang dibuat akan tampil di sini." /> :
+        <Paged items={codes} label="kode">
+          {(pageItems) => pageItems.map((c) => (
+          <button key={s(c.id)} type="button" className="row-item"
+            aria-label={`Lihat detail kode ${s(c.code_masked)}`}
+            onClick={() => openCodeDetail(ctx, c)}>
+            <span className="qico orange"><Icon name="key" /></span>
+            <span className="row-main">
+              <b className="mono">{s(c.code_masked)}</b>
+              <span>{ownerName(c) ? `${ownerName(c)} · ` : ""}{titleCase(s(c.kind))} · {s(c.app_type) && s(c.app_type) !== "*" ? titleCase(s(c.app_type)) : "semua aplikasi"} · terpakai {num(n(c.discount_used_count) + n(c.redeem_used_count))}×</span>
+            </span>
+            {statusChip(s(c.status))}
+            <span className="chev"><Icon name="chev" size={18} /></span>
+          </button>
+          ))}
+        </Paged>}
+    </section>
+  );
+}
+
 function Klien({ ctx }: { ctx: Ctx }) {
   const [tab, setTab] = useState<"daftar" | "outreach">("daftar");
   const [filter, setFilter] = useState<"semua" | "klien" | "mitra" | "hybrid" | "arsip">("semua");
@@ -10633,6 +10682,7 @@ function Klien({ ctx }: { ctx: Ctx }) {
       )}
 
       {tab === "daftar" && <LisensiPesananCard />}
+      {tab === "daftar" && <KodeDiskonCard ctx={ctx} />}
 
       {tab === "daftar" ? (
         <>
@@ -11773,19 +11823,6 @@ function Laporan({ ctx }: { ctx: Ctx }) {
   const payoutPending = payouts.filter((p) => ["menunggu", "pending", "menunggu_verifikasi", "diproses"].includes(s(p.status)));
   const payoutPaid = payouts.filter((p) => ["dibayar", "selesai", "paid", "terverifikasi"].includes(s(p.status)));
   const wallets = rows(d, "referral_wallets");
-  /* Kartu kode hanya menampilkan kode ber-pemilik (mitra/klien);
-     kode referral yatim tanpa pemilik dibersihkan 19 Des 2026 dan
-     tidak ditampilkan lagi. Voucher admin tetap tampil. */
-  const codePartners = rows(d, "referral_partners");
-  const codeOwnerName = (c: Row) => {
-    const partner = codePartners.find((p) => s(p.id) === s(c.owner_partner_id));
-    if (partner) return s(partner.nama) || "Mitra";
-    const client = clients.find((x) => s(x.id) === s(c.owner_client_id));
-    if (client) return s(client.nama_pemilik) || s(client.nama_usaha) || "Klien";
-    return "";
-  };
-  const codes = rows(d, "license_codes").filter((c) =>
-    s(c.kind) !== "referral" || Boolean(s(c.owner_partner_id) || s(c.owner_client_id) || s(c.owner_unit_id) || s(c.global_identity_id)));
   const redemptions = rows(d, "code_redemptions");
   const referralItems = rows(d, "referral_items").filter((r) => r.is_test !== true && s(r.status) === "terverifikasi");
   const sum = (list: Row[], key: string) => list.reduce((a, r) => a + n(r[key]), 0);
@@ -11995,28 +12032,7 @@ function Laporan({ ctx }: { ctx: Ctx }) {
               ))}
             </Paged>}
         </section>
-        <section className="card">
-          <div className="card-head">
-            <div><h2>Kode diskon & referral</h2><div className="card-sub">{codes.length} kode · {redemptions.length}× terpakai · diskon terpakai {rp(sum(redemptions, "discount_value"))}</div></div>
-            <div className="spacer"><AddIconButton label="Tambah kode" onClick={() => ctx.crud(universalCodeConfig())} /></div>
-          </div>
-          {codes.length === 0 ? <Empty title="Belum ada kode" text="Kode diskon dan referral yang dibuat akan tampil di sini." /> :
-            <Paged items={codes} label="kode">
-              {(pageItems) => pageItems.map((c) => (
-              <button key={s(c.id)} type="button" className="row-item"
-                aria-label={`Lihat detail kode ${s(c.code_masked)}`}
-                onClick={() => openCodeDetail(ctx, c)}>
-                <span className="qico orange"><Icon name="key" /></span>
-                <span className="row-main">
-                  <b className="mono">{s(c.code_masked)}</b>
-                  <span>{codeOwnerName(c) ? `${codeOwnerName(c)} · ` : ""}{titleCase(s(c.kind))} · {titleCase(s(c.app_type) || "semua")} · terpakai {num(n(c.discount_used_count) + n(c.redeem_used_count))}×</span>
-                </span>
-                {statusChip(s(c.status))}
-                <span className="chev"><Icon name="chev" size={18} /></span>
-              </button>
-              ))}
-            </Paged>}
-        </section>
+        <KodeDiskonCard ctx={ctx} mirror />
       </div>
     </div>
   );
