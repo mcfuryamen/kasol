@@ -181,6 +181,7 @@ const TABLES: { name: string; label: string; select: string; limit: number; orde
   { name: "clients", label: "Klien", limit: 500, select: "id,app_type,nama_usaha,nama_pemilik,no_whatsapp,provinsi,kabkota,kecamatan,desa,alamat_detail,first_seen,last_seen,created_at,license_status,license_expires_at,lead_source,status,source,email,notes,verified_at,activated_at,device_type,os,tx_month,tx_used,global_identity_id,user_id,purchase_discount,price_paid,referred_by_code,device_code,unit_id,bukti_url,nama_pembayar" },
   { name: "crm_contacts", label: "Kontak klien & mitra", limit: 500, select: "identity_key,nama,wa,kota,provinsi,kinds,client_id,partner_id,status_klien,status_mitra,tier_mitra,kode_referral,app_type,app_types,nilai_klien,last_seen,global_identity_id" },
   { name: "global_identities", label: "Akun Kasol", limit: 500, select: "id,phone_e164,display_name,avatar_url,provinsi,kabkota,kecamatan,desa,alamat_detail,status,created_at" },
+  { name: "profiles", label: "Profil", limit: 500, select: "id,name,phone,phone_e164,avatar_url,global_identity_id" },
   { name: "licenses", label: "Lisensi", limit: 500, select: "id,global_identity_id,product_id,app_type,outlet_ref,source_client_id,plan,status,expires_at,tx_month,tx_used,transfer_count,created_at" },
   { name: "license_devices", label: "Perangkat lisensi", limit: 500, select: "id,license_id,device_code,device_label,status,activated_at,last_seen" },
   { name: "app_outlets", label: "Outlet aplikasi", limit: 500, select: "id,nama,owner_gid,status" },

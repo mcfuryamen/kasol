@@ -7370,8 +7370,8 @@ function PromoReferralTab({ ctx, product }: { ctx: Ctx; product: Row }) {
 /* Kartu Klien katalog software: klik baris klien membuka akordeon
    lisensi milik klien itu di bawahnya (format baris aktivitas,
    paginasi bila banyak). Satu template semua produk aplikasi. */
-function ProductClientsAccordion({ clients, allClients: everyClient, licenses, devices, outlets, identities, onOpenLicense }: {
-  clients: Row[]; allClients: Row[]; licenses: Row[]; devices: Row[]; outlets: Row[]; identities: Row[];
+function ProductClientsAccordion({ clients, allClients: everyClient, licenses, devices, outlets, identities, profiles, onOpenLicense }: {
+  clients: Row[]; allClients: Row[]; licenses: Row[]; devices: Row[]; outlets: Row[]; identities: Row[]; profiles: Row[];
   onOpenLicense: (l: Row) => void;
 }) {
   const [openId, setOpenId] = useState("");
@@ -7407,8 +7407,11 @@ function ProductClientsAccordion({ clients, allClients: everyClient, licenses, d
     const sibling = everyClient.find((x) => s(x.id) !== s(c.id) &&
       ((gid && (s(x.global_identity_id) === gid || s(x.user_id) === gid)) ||
        (s(c.no_whatsapp) && s(x.no_whatsapp) === s(c.no_whatsapp))));
+    const profile = profiles.find((x) => (gid && s(x.global_identity_id) === gid) ||
+      (s(g?.phone_e164) && (s(x.phone_e164) === s(g?.phone_e164) || s(x.phone) === s(g?.phone_e164))) ||
+      (s(c.no_whatsapp) && (s(x.phone_e164).endsWith(s(c.no_whatsapp).slice(-9)) || s(x.phone).endsWith(s(c.no_whatsapp).slice(-9)))));
     const pick = (k: string) => s(c[k]) || s(g?.[k]) || s(sibling?.[k]);
-    return { ...c, avatar_url: s(c.avatar_url) || s(g?.avatar_url),
+    return { ...c, avatar_url: s(c.avatar_url) || s(g?.avatar_url) || s(profile?.avatar_url),
       provinsi: pick("provinsi"), kabkota: pick("kabkota"),
       kecamatan: pick("kecamatan"), desa: pick("desa"),
       alamat_detail: pick("alamat_detail"),
@@ -7909,7 +7912,7 @@ function openProduct(ctx: Ctx, product: Row) {
   const lisensi = (
     <div>
       {isAplikasi && (
-        <ProductClientsAccordion clients={clients} allClients={rows(d, "clients")} licenses={licenses} devices={devices} outlets={rows(d, "app_outlets")} identities={rows(d, "global_identities")}
+        <ProductClientsAccordion clients={clients} allClients={rows(d, "clients")} licenses={licenses} devices={devices} outlets={rows(d, "app_outlets")} identities={rows(d, "global_identities")} profiles={rows(d, "profiles")}
           onOpenLicense={(l) => openLicenseDetail(ctx, l, p)} />
       )}
       {!isAplikasi && (
