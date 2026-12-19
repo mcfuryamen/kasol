@@ -11823,6 +11823,11 @@ function Laporan({ ctx }: { ctx: Ctx }) {
   const payoutPending = payouts.filter((p) => ["menunggu", "pending", "menunggu_verifikasi", "diproses"].includes(s(p.status)));
   const payoutPaid = payouts.filter((p) => ["dibayar", "selesai", "paid", "terverifikasi"].includes(s(p.status)));
   const wallets = rows(d, "referral_wallets");
+  /* Hitungan "Kode tersedia" Laporan = mirror definisi kartu
+     utama KodeDiskonCard: kode ber-pemilik saja, kode referral
+     yatim tanpa pemilik tidak dihitung. */
+  const codes = rows(d, "license_codes").filter((c) =>
+    s(c.kind) !== "referral" || Boolean(s(c.owner_partner_id) || s(c.owner_client_id) || s(c.owner_unit_id) || s(c.global_identity_id)));
   const redemptions = rows(d, "code_redemptions");
   const referralItems = rows(d, "referral_items").filter((r) => r.is_test !== true && s(r.status) === "terverifikasi");
   const sum = (list: Row[], key: string) => list.reduce((a, r) => a + n(r[key]), 0);
