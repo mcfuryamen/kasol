@@ -1,6 +1,29 @@
 // ==================== LICENSE UI (ESM) ====================
 // DOM operations only. NO crypto, NO direct DB access.
-import { getLicense, isLicensed, getLicenseStatus, activateSerial, markLicenseRevoked, persistCloudLicense, getDeviceIdentity, getTxQuota } from './license.logic.js';
+import { getLicense, isLicensed, getLicenseStatus, markLicenseRevoked, persistCloudLicense, getDeviceIdentity, getTxQuota } from './license.logic.js';
+import { statusLisensiCloud, pendingUntukAkun, PENDING_PEMBELIAN_KEY } from './quota.offline.js';
+
+/** Cermin pending pembelian milik akun login: pesanan RPC tercatat
+ *  membawa order_id/payable/unique_code dari server; pending lama
+ *  tanpa orderId ditampilkan apa adanya (belum tercatat). */
+async function pendingPembelianSaya() {
+  try {
+    const raw = localStorage.getItem(PENDING_PEMBELIAN_KEY);
+    if (!raw) return null;
+    const pending = JSON.parse(raw);
+    const { akunKlien } = await import('./account.js');
+    const akun = akunKlien();
+    if (!akun) return null;
+    const { data } = await akun.auth.getSession();
+    const user = data && data.session && data.session.user;
+    const accountId = (user && !user.is_anonymous) ? user.id : null;
+    if (!pendingUntukAkun(pending, accountId)) {
+      try { localStorage.removeItem(PENDING_PEMBELIAN_KEY); } catch (_) { /* abaikan */ }
+      return null;
+    }
+    return pending;
+  } catch (_) { return null; }
+}
 import { APP_VERSION } from './version.js';
 import { escapeHtml } from './helpers.js';
 import { rateLimiters } from './helpers.pure.js';
@@ -62,31 +85,31 @@ function licUnitHtml(deviceCode) {
 // Tombol WhatsApp & aktivasi manual DIHAPUS (keputusan pemilik 2026-09-14):
 // semua proses lisensi terpusat di aplikasi Control via Supabase.
 export function licenseStatusHtml(st) {
-  const habis = st.status === 'expired';
+  const habis = st.status === 'expired' || st.status === 'quota-error';
   const quota = Number(st.txQuota) || 0;
   const remaining = habis ? 0 : Math.max(0, Number(st.txRemaining) || 0);
   const used = Math.max(0, quota - remaining);
   const pct = quota > 0 ? Math.min(100, Math.max(4, Math.round((remaining / quota) * 100))) : 0;
   const adj = Number(st.txAdjust) || 0;
-  const badgeHtml = `<span class="badge ${habis ? 'red' : (remaining <= 10 ? 'orange' : 'green')}">${habis ? 'Habis bulan ini' : 'Sisa ' + remaining + ' transaksi'}</span>`;
   // Warna bar kuota dimiliki style.css (.license-progress): v160 (komentar
   // browser #1 & #2) = ISI hijau di atas track oranye. Jangan pasang override
   // inline di sini lagi — v151 pernah begitu dan warnanya jadi tidak konsisten.
   return `
     <div class="card license-card-trial license-state-card">
       ${licenseSteps(1)}
-      <div class="license-header">
-        <div class="license-icon">🎁</div>
-        <div class="license-title">Kuota Transaksi Gratis</div>
+      <div class="lic-quota-head">
+        <div class="lic-quota-ic" aria-hidden="true">🎁</div>
+        <div class="lic-quota-title">Kuota Gratis<div class="lic-quota-sub">Transaksi gratis tiap bulan, tanpa batas waktu</div></div>
       </div>
-      <div class="license-description">Setiap bulan kamu dapat <b>${quota} transaksi</b> gratis tanpa batas waktu — kuota segar lagi di awal bulan. Terpakai <b>${used}</b> bulan ini${adj ? ' · termasuk bonus admin ' + (adj > 0 ? '+' : '') + adj : ''}.</div>
-      <div class="license-progress"><span style="width:${pct}%;animation:none"></span></div>
-      <div class="kmt8">${badgeHtml}</div>
+      <div class="lic-quota-big"><b>${remaining}</b><span>${habis ? 'sisa transaksi — habis bulan ini' : 'sisa transaksi'} · terpakai ${used} dari ${quota} bulan ini${adj ? ' · bonus admin ' + (adj > 0 ? '+' : '') + adj : ''}</span></div>
+      <div class="license-progress" role="progressbar" aria-label="Sisa kuota transaksi gratis" aria-valuemin="0" aria-valuemax="${quota}" aria-valuenow="${remaining}"><span style="width:${pct}%;animation:none"></span></div>
+      ${st.message ? `<div class="license-description" style="margin-bottom:8px">${escapeHtml(st.message)}</div>` : ''}
+      <div class="license-description" style="margin-bottom:0">${st.status === 'quota-error' ? 'Order baru ditahan sampai kuota bisa diperiksa — data lama tetap bisa dibuka.' : 'Kuota segar lagi di awal bulan. Beli lisensi kalau mau order tanpa batas kuota.'}</div>
     </div>
     <div class="license-actions license-actions-row" style="grid-template-columns:1fr">
       <button class="btn btn-primary" data-action="open-purchase-sheet">💳 Beli Lisensi</button>
     </div>
-    ${licUnitHtml(st.deviceCode)}
+    <div class="lic-foot">${licUnitHtml(st.deviceCode)}</div>
   `;
 }
 
@@ -181,18 +204,28 @@ async function renderRevokedLockOverlay() {
 
 /** Enforce revoke: tandai local license revoked + tampilkan lock/kartu revoked. */
 export async function enforceRevoked() {
+  // Dicabut = turun ke kuota gratis, bukan kunci penuh: data lama tetap
+  // bisa dibuka, order baru mengikuti kuota gratis.
   await markLicenseRevoked('admin');
-  await renderRevokedLockOverlay();
+  closeModal('lockOverlay');
+  const st = await getLicenseStatus();
+  if (st.status === 'expired' || st.status === 'quota-error') showQuotaBanner(st);
+  showToast('ℹ️ Lisensi dicabut server — kamu kembali ke kuota gratis. Data lama tetap bisa dibuka.', 'warning', 7000);
   if (_updateTrialChip) _updateTrialChip();
   if (_renderLicenseInfoCard) _renderLicenseInfoCard();
 }
 
-function pendingVerificationHtml() {
+function pendingVerificationHtml(pending) {
+  const rp = (n) => 'Rp' + Number(n || 0).toLocaleString('id-ID');
+  const detail = pending ? `
+      <div class="license-description">Paket <b>${pending.packageKey === 'seumur_hidup' ? 'Seumur Hidup' : 'Tahunan'}</b> · nominal <b>${rp(pending.payable || pending.finalAmount)}</b>${pending.uniqueCode ? ' (termasuk kode unik <b>' + escapeHtml(String(pending.uniqueCode)) + '</b>)' : ''}${(pending.referralCode || pending.promoCode) ? ' · kode <b>' + escapeHtml(pending.referralCode || pending.promoCode) + '</b>' : ''}.<br>
+      ${pending.orderId ? 'Pesanan <b>' + escapeHtml(pending.orderId) + '</b> sudah tercatat di server dan menunggu verifikasi admin. Lisensi aktif otomatis sesudah terverifikasi.' : 'Pembelian lama ini <b>belum tercatat di server</b> — kirim ulang buktinya dari Beli Lisensi supaya tercatat sebagai pesanan.'}</div>` : `
+      <div class="license-description">Bukti pembayaran sudah diterima server. Lisensi akan aktif otomatis setelah verifikasi selesai.</div>`;
   return `
     <div class="card license-card-pending license-state-card">
       ${licenseSteps(3)}
       <div class="license-header"><div class="license-icon">⏳</div><div class="license-title">Aktivasi sedang diproses</div><span class="badge amber">Menunggu admin</span></div>
-      <div class="license-description">Bukti pembayaran sudah diterima. Lisensi akan aktif otomatis setelah verifikasi selesai.</div>
+      ${detail}
       <div class="license-progress"><span></span></div>
       <div class="license-actions license-actions-primary"><button class="btn btn-primary" data-action="check-license-status">🔄 Cek Status Sekarang</button></div>
       <div class="license-hint">Tidak perlu kirim ulang bukti pembayaran.</div>
@@ -210,46 +243,58 @@ function pendingVerificationHtml() {
 export async function renderLicenseStatusArea(targetId) {
   const el = document.getElementById(targetId);
   if (!el) return false;
+  // Lisensi lokal sah (terkonfirmasi server) menang atas kartu pending.
+  const stAwal = await getLicenseStatus();
+  if (stAwal.status === 'active') {
+    try { localStorage.removeItem(PENDING_PEMBELIAN_KEY); } catch (_) { /* abaikan */ }
+    const lic = await getLicense();
+    const expTxt = 'Masa berlaku: ' + escapeHtml(lic.expiryLabel || (lic.lifetime ? 'Seumur Hidup' : '-'));
+    el.innerHTML = activeLicenseCardHtml(lic.serial, expTxt, lic.deviceCode);
+    closeModal('lockOverlay');
+    hideQuotaBanner();
+    if (_updateTrialChip) _updateTrialChip();
+    return true;
+  }
+  // Pending pembelian milik akun login (detail paket/nominal/kode lokal).
+  const pending = await pendingPembelianSaya();
+  if (pending) {
+    el.innerHTML = pendingVerificationHtml(pending);
+    return false;
+  }
+  // Jalur perangkat lama hanya tanpa sesi akun (fetch mengembalikan null
+  // bila ada sesi akun — app_my_license satu-satunya sumber kebenaran).
   const { fetchLicenseStatusFromCloud } = await import('./license.sync.js');
   const cloud = await fetchLicenseStatusFromCloud();
+  const statusCloud = statusLisensiCloud(cloud);
 
-  if (cloud && cloud.license_status === 'aktif') {
-      // Pastikan lisensi (serial dari cloud) tersimpan di local store supaya
-      // chip banner & status konsisten setelah reload / saat offline.
-      const local = await getLicense();
-      if (local?.status !== 'active') {
-        // Persist berbasis cloud (sumber kebenaran server). Dulu activateSerial()
-        // — gagal diam-diam bila serial cloud tidak lolos validasi HMAC/device
-        // lokal, membuat chip & gate selamanya 'trial' sementara kartu status
-        // (yang membaca cloud) menampilkan aktif.
-        const persisted = await persistCloudLicense(cloud);
-        if (!persisted?.valid) {
-          // Audit toast 2026-09-07: kartu akan tampil "✓ Lisensi Aktif"
-          // (membaca cloud) padahal chip/gate lokal tetap trial — divergensi diam.
-          console.warn('[LICENSE] Persist lisensi cloud gagal:', persisted?.message || persisted);
-          showToast('⚠️ Lisensi belum tersimpan di perangkat — muat ulang aplikasi bila chip belum aktif', 'warning', 6000);
-        }
-      }
-      const lic = await getLicense();
-    const expTxt = lic?.expiryLabel ? 'Masa berlaku: ' + escapeHtml(lic.expiryLabel) : 'Berlaku seumur hidup';
-    el.innerHTML = activeLicenseCardHtml(cloud.license_serial || lic?.serial, expTxt, lic?.deviceCode || cloud.device_code);
+  if (cloud && statusCloud === 'aktif') {
+    const persisted = await persistCloudLicense(cloud);
+    if (!persisted.valid) {
+      // Tanggal rusak/kosong dsb: JANGAN tampilkan kartu aktif.
+      showToast('⚠️ ' + (persisted.message || 'Lisensi belum bisa diaktifkan — kamu tetap di kuota gratis.'), 'warning', 7000);
+      const st = await getLicenseStatus();
+      el.innerHTML = licenseStatusHtml(st);
+      return false;
+    }
+    const lic = await getLicense();
+    const expTxt = 'Masa berlaku: ' + escapeHtml(lic.expiryLabel || '-');
+    el.innerHTML = activeLicenseCardHtml(cloud.license_serial || lic.serial, expTxt, lic.deviceCode || cloud.device_code);
     closeModal('lockOverlay');
     hideQuotaBanner();
     if (_updateTrialChip) _updateTrialChip();
     return true;
   }
 
-  // Lisensi dicabut / nonaktif oleh admin -> kunci app (tidak jatuh ke trial).
-  if (cloud && (cloud.license_status === 'batal' || cloud.license_status === 'nonaktif')) {
-    if (targetId === 'lockLicenseStatusArea') renderRevokedLockOverlay();
-    else el.innerHTML = revokedLicenseCardHtml(cloud.device_code);
-    await markLicenseRevoked('admin');
+  if (cloud && (statusCloud === 'batal' || statusCloud === 'nonaktif' || statusCloud === 'revoked')) {
+    await markLicenseRevoked('admin'); // turun ke kuota gratis, bukan kunci penuh
+    const st = await getLicenseStatus();
+    el.innerHTML = licenseStatusHtml(st);
     if (_updateTrialChip) _updateTrialChip();
     return false;
   }
 
-  if (cloud && cloud.license_status === 'menunggu_verifikasi') {
-    el.innerHTML = pendingVerificationHtml();
+  if (cloud && statusCloud === 'menunggu_verifikasi') {
+    el.innerHTML = pendingVerificationHtml(null);
     return false;
   }
 
@@ -265,20 +310,26 @@ export async function checkCloudStatusAndUnlock() {
   const { showToast } = await import('./helpers.js');
   const { fetchLicenseStatusFromCloud } = await import('./license.sync.js');
   const cloud = await fetchLicenseStatusFromCloud();
-  if (cloud && cloud.license_status === 'aktif') {
-    await renderLicenseStatusArea('licenseSheetBody');
+  const statusCloud = statusLisensiCloud(cloud);
+  if (cloud && statusCloud === 'aktif') {
+    await renderLicenseInfoCard();
     closeModal('lockOverlay');
     hideQuotaBanner();
     if (_checkLicenseGate) _checkLicenseGate();
     showToast('🎉 Lisensi berhasil diaktifkan!', 'success', 3000);
     return true;
   }
-    if (cloud && (cloud.license_status === 'batal' || cloud.license_status === 'nonaktif')) {
+    if (cloud && (statusCloud === 'batal' || statusCloud === 'nonaktif' || statusCloud === 'revoked')) {
       await enforceRevoked();
-      showToast('Lisensi telah dinonaktifkan oleh admin.', 'error', 3000);
       return false;
     }
-    showToast('Lisensi belum aktif. Pembayaran menunggu verifikasi admin.', 'info', 3000);
+    const st = await getLicenseStatus();
+    if (st.status === 'active') {
+      closeModal('lockOverlay'); hideQuotaBanner();
+      showToast('🎉 Lisensi aktif!', 'success', 3000);
+      return true;
+    }
+    showToast(st.message || 'Lisensi belum aktif. Pembayaran menunggu verifikasi admin.', 'info', 5000);
     return false;
   }
 
@@ -297,11 +348,8 @@ function showQuotaBanner(st) {
   if (!b) return;
   const txt = document.getElementById('quotaBannerText');
   if (txt) {
-    const paid = st.protocol === 'licensed-expired';
-    txt.innerHTML = (paid
-      ? '🔑 Lisensi berbayar Anda sudah kedaluwarsa — eksplorasi tetap bebas, transaksi terkunci.'
-      : '🚫 Kuota transaksi bulan ini habis — eksplorasi tetap bebas, transaksi terkunci.')
-      + ' <b>ID Perangkat: ' + (st.deviceCode || '—') + '</b>';
+    txt.innerHTML = escapeHtml(st.message || '🚫 Kuota transaksi bulan ini habis — data lama tetap bisa dibuka, order baru terkunci.')
+      + ' <b>ID Perangkat: ' + escapeHtml(st.deviceCode || '—') + '</b>';
   }
   b.classList.remove('hidden');
 }
@@ -311,49 +359,38 @@ export function hideQuotaBanner() {
 }
 
 export async function checkLicenseGate() {
-  // Cloud-first: kalau cloud=aktif tapi lokal=revoked (admin aktivasi ulang
-  // setelah pencabutan), sync cloud → lokal dulu SEBELUM cek status lokal.
-  // Tanpa ini, check berikutnya akan render overlay revoked terus walau
-  // cloud sebenarnya sudah aktif. (Bug aktivasi-ulang setelah cabut 2026-08-26.)
-  if (document.getElementById('lockLicenseStatusArea')) {
-    const active = await renderLicenseStatusArea('lockLicenseStatusArea');
-    if (active) {
-      if (_updateTrialChip) _updateTrialChip();
-      if (_renderLicenseInfoCard) _renderLicenseInfoCard();
-      const lock = document.getElementById('lockOverlay');
-      if (lock) closeModal('lockOverlay');
-      hideQuotaBanner();
-      return;
-    }
+  // Satu sumber kebenaran = getLicenseStatus() (lisensi sah terkonfirmasi
+  // server / kuota gratis). Tidak ada kunci penuh dari state lokal lama:
+  // dicabut/kedaluwarsa/tanggal rusak = kuota gratis + banner, data lama
+  // tetap bisa dibuka.
+  let st;
+  try { st = await getLicenseStatus(); }
+  catch (_) {
+    st = { status: 'quota-error', message: 'Kuota gratis belum bisa diperiksa di perangkat ini, jadi order baru ditahan dulu. Data lama tetap bisa dibuka.' };
   }
-
-  const lic = await getLicense();
-  // Sinkronkan mode lockOverlay: revoked = halaman penuh putih, lainnya kartu
-  // default (supaya bekas mode revoked kembali normal setelah aktivasi/pemulihan).
-  setLockMode(lic.status === 'revoked' ? 'revoked' : 'default');
-  // Revoke lokal (offline-first): tetap terkunci walau tidak ada koneksi cloud.
-  if (lic.status === 'revoked') {
-    renderRevokedLockOverlay();
-    if (_updateTrialChip) _updateTrialChip();
-    return;
-  }
-  if (await isLicensed()) {
-    if (_updateTrialChip) _updateTrialChip();
-    if (_renderLicenseInfoCard) _renderLicenseInfoCard();
-    closeModal('lockOverlay');
-    hideQuotaBanner();
-    return;
-  }
+  setLockMode('default');
+  closeModal('lockOverlay');
   if (_updateTrialChip) _updateTrialChip();
   if (_renderLicenseInfoCard) _renderLicenseInfoCard();
-  // Kuota habis / lisensi kedaluwarsa → banner (bukan lock); transaksi
-  // diblokir di pos.js, sisanya aplikasi tetap bisa dieksplor.
-  const st = await getLicenseStatus();
-  if (st.status === 'expired') showQuotaBanner(st);
+  if (st.status === 'expired' || st.status === 'quota-error') showQuotaBanner(st);
   else hideQuotaBanner();
 }
 
+/** Badge panel Cadangan Cloud di Pengaturan: keadaan jujur dari status
+ *  lisensi existing (isLicensed) — terkunci khusus lisensi aktif, atau
+ *  aktif dan siap dipakai. Teks bawaan HTML = terkunci. */
+export async function refreshCloudBackupBadge() {
+  const badge = document.getElementById('cloudLicBadge');
+  if (!badge) return;
+  try {
+    const aktif = await isLicensed();
+    badge.textContent = aktif ? '✓ Lisensi aktif' : '🔒 Khusus lisensi aktif';
+    badge.classList.toggle('is-active', !!aktif);
+  } catch { /* status belum terbaca → badge terkunci bawaan tetap */ }
+}
+
 export async function updateTrialChip() {
+  refreshCloudBackupBadge().catch(() => {});
   // Chip lisensi compact pojok kanan atas (paritas rosok #trialChip) — satu
   // sumber kebenaran: cermin persis getLicenseStatus() (sama dengan gate boot
   // & cek 60 detik). Logika tampilan info: tier gratis SELALU menampilkan
@@ -369,8 +406,11 @@ export async function updateTrialChip() {
     val.textContent = value;
     mini.classList.toggle('warn', !!warn);
   };
-  const st = await getLicenseStatus();
+  let st;
+  try { st = await getLicenseStatus(); }
+  catch (_) { setMini('KUOTA', 'Cek ulang', true); return; }
   if (st.status === 'active') { setMini('LISENSI', '✓ Aktif', false); return; }
+  if (st.status === 'quota-error') { setMini('KUOTA', 'Cek ulang', true); return; }
   if (st.status === 'trial') {
     setMini('GRATIS', st.txRemaining + ' trx', st.txRemaining <= 10);
     return;
@@ -380,24 +420,27 @@ export async function updateTrialChip() {
     return;
   }
   if (st.status === 'revoked') { setMini('LISENSI', '✕ Dicabut', true); return; }
-  // 'none' (boot belum selesai / auto startTrial belum jalan): tampilkan
-  // kuota gratis default — informasi, bukan placeholder kosong.
-  let quota = 100;
+  // 'none' (boot belum selesai / auto startTrial belum jalan): angka dari
+  // kuota produk existing (getTxQuota = cache products.tx_quota); bila
+  // belum terbaca tampil … — jangan menulis angka kuota di kode tampilan.
+  let quota = null;
   try { quota = await getTxQuota(); } catch (_) { }
-  setMini('GRATIS', (Number(quota) || 100) + ' trx', false);
+  setMini('GRATIS', (Number(quota) > 0 ? Number(quota) : '…') + ' trx', false);
 }
 
 export async function openLicenseSheet() {
-  await renderLicenseStatusArea('licenseSheetBody');
-  openOverlay('sheetLicense');
+  // Alias lama → modal lisensi bersama yang sama (bukan sheet terpisah).
+  await renderLicenseInfoCard();
+  openOverlay('licenseAccountModal');
 }
 
 export async function renderLicenseInfoCard() {
+  refreshCloudBackupBadge().catch(() => {});
   const card = document.getElementById('licenseInfoCard');
   if (!card) return;
   if (await isLicensed()) {
     const lic = await getLicense();
-    const expTxt = lic.expiryLabel ? 'Masa berlaku: ' + escapeHtml(lic.expiryLabel) : 'Berlaku seumur hidup';
+    const expTxt = 'Masa berlaku: ' + escapeHtml(lic.expiryLabel || (lic.lifetime ? 'Seumur Hidup' : '-'));
     card.innerHTML = `
       <div class="card license-card-active">
         <div class="license-icon">✅</div>
@@ -405,7 +448,7 @@ export async function renderLicenseInfoCard() {
         <p class="license-key"><b>${escapeHtml(lic.serial || '-')}</b></p>
         ${licUnitHtml(lic.deviceCode)}
         <p class="license-expiry">${expTxt}</p>
-        <p class="license-desc">Lisensi terikat perangkat ini dan membuka semua fitur tanpa batasan.</p>
+        <p class="license-desc">Lisensi terkonfirmasi server dan membuka semua fitur tanpa batas kuota.</p>
       </div>`;
     return;
   }

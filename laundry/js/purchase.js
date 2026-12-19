@@ -5,9 +5,70 @@
 
 import { getUnitId, getDeviceCode } from './license.js';
 import { showToast, escapeHtml } from './helpers.js';
-import { pullCloudProfileTo } from './sync.js';
+import { pullCloudProfileTo, ensureAuthSession, friendlySyncError } from './sync.js';
 import { rateLimiters } from './helpers.pure.js';
 import { openModal, closeModal } from './modal.js';
+import { akunKlien, aksesMemori, muatAkses } from './account.js';
+import {
+  nilaiLisensiServer, buatPendingPembelian, pendingUntukAkun,
+  hasilReferralUntuk, PENDING_PEMBELIAN_KEY, BUCKET_BUKTI_LISENSI,
+  jalurBuktiLisensi, tentukanKodePembelian,
+  bangunArgumenPembelianLisensi, tafsirHasilPembelianLisensi,
+} from './quota.offline.js';
+
+export { buatPendingPembelian, pendingUntukAkun };
+
+/** Id akun login saat ini (auth user id sesi Akun Kasol), atau null. */
+async function akunIdLogin() {
+  try {
+    const akun = akunKlien();
+    if (!akun) return null;
+    const { data } = await akun.auth.getSession();
+    const user = data && data.session && data.session.user;
+    return (user && !user.is_anonymous) ? user.id : null;
+  } catch (_) { return null; }
+}
+
+function bacaPendingLokal() {
+  try {
+    const raw = localStorage.getItem(PENDING_PEMBELIAN_KEY);
+    return raw ? JSON.parse(raw) : null;
+  } catch (_) { return null; }
+}
+
+/** Pending milik akun login; pending akun lain dibersihkan, tidak ditampilkan. */
+export async function pendingPembelianSaya() {
+  const accountId = await akunIdLogin();
+  const pending = bacaPendingLokal();
+  if (!pending) return null;
+  if (!pendingUntukAkun(pending, accountId)) {
+    try { localStorage.removeItem(PENDING_PEMBELIAN_KEY); } catch (_) { /* abaikan */ }
+    return null;
+  }
+  // Lisensi sudah aktif terkonfirmasi server → pending selesai.
+  try {
+    const { getLicense, lisensiLokalSah } = await import('./license.logic.js');
+    if (lisensiLokalSah(await getLicense()).active) {
+      try { localStorage.removeItem(PENDING_PEMBELIAN_KEY); } catch (_) { /* abaikan */ }
+      return null;
+    }
+  } catch (_) { /* abaikan */ }
+  return pending;
+}
+
+function simpanPendingLokal(pending) {
+  try {
+    localStorage.setItem(PENDING_PEMBELIAN_KEY, JSON.stringify(pending));
+    return true;
+  } catch (_) { return false; }
+}
+
+function bacaJsonLokal(key) {
+  try {
+    const raw = localStorage.getItem(key);
+    return raw ? JSON.parse(raw) : null;
+  } catch (_) { return null; }
+}
 
 // Dev detection helper
 function isDev() {
@@ -15,7 +76,6 @@ function isDev() {
 }
 
 const QRIS_BUCKET_URL = 'https://hhywrvedlwljawgxzpkq.supabase.co/storage/v1/object/public/qris/';
-const BUKTI_BUCKET_URL = 'https://hhywrvedlwljawgxzpkq.supabase.co/storage/v1/object/bukti/';
 const SUPABASE_URL = window.KASIRSOLO_SUPABASE_URL;
 const ANON_KEY = window.KASIRSOLO_SUPABASE_ANON_KEY;
 const APP_TYPE = 'laundry';
@@ -49,15 +109,42 @@ export async function getCloudLicenseStatus() {
   const sb = getSupabaseClient();
   if (!SUPABASE_URL || !ANON_KEY || !sb) return null;
 
-  const { unit_id } = await getUnitIdWithDevice();
-  const { data, error } = await sb
-    .from('clients')
-    .select('license_status, license_serial, license_expires_at')
-    .eq('unit_id', unit_id)
-    .maybeSingle();
-
-  if (error) return null;
-  return data;
+  // Format lisensi terbaru (Control 19 Des 2026): entitlement satu sumber
+  // di `licenses`, dibaca lewat RPC `app_my_license` dengan sesi Akun Kasol.
+  // Kolom lama clients.license_* di-drop fase contract — jangan dibaca lagi.
+  const akun = akunKlien();
+  if (!akun) return null;
+  const { device_code } = await getUnitIdWithDevice();
+  const { data, error } = await akun.rpc('app_my_license', {
+    p_app_key: APP_TYPE,
+    p_device_code: device_code,
+    p_device_label: 'Laundry',
+    p_outlet_id: null
+  });
+  if (error || !data) return null;
+  if (data.ok === true) {
+    // Tanggal kosong/rusak BUKAN seumur hidup: seumur hidup hanya bila
+    // server eksplisit package_key 'seumur_hidup'.
+    const nilai = nilaiLisensiServer({
+      packageKey: data.package_key || null,
+      expiresAt: data.license_expires_at || null
+    });
+    if (!nilai.valid) {
+      return {
+        license_status: 'tanggal_tidak_valid', reason: nilai.reason, source: 'account',
+        message: 'Tanggal lisensi dari server kosong/rusak — lisensi belum bisa diaktifkan dan kamu tetap di kuota gratis. Hubungi admin untuk memperbaiki tanggal/paket lisensi.'
+      };
+    }
+    return {
+      license_status: 'aktif',
+      license_serial: data.license_serial || '',
+      license_expires_at: nilai.expiresAt,
+      package_key: String(data.package_key || (nilai.lifetime ? 'seumur_hidup' : 'tahunan')).toLowerCase(),
+      source: 'account'
+    };
+  }
+  if (data.code === 'license_revoked') return { license_status: 'batal' };
+  return { license_status: 'belum' };
 }
 
 /** Get unit_id and device_code */
@@ -75,7 +162,7 @@ export async function openPurchaseSheet() {
 
   // Get payment info from Supabase `settings` (qris_url + bank_info) & `products` harga
   const sb = getSupabaseClient();
-  let payInfo = { qrisUrl: '', bank: '', accountNumber: '', accountName: '', priceLabel: '', priceBeforeLabel: '', productName: '', kodeProduk: '', isDemo: false };
+  let payInfo = { qrisUrl: '', bank: '', accountNumber: '', accountName: '', priceAnnual: null, priceLifetime: null, priceBefore: null, productName: '', kodeProduk: '', isDemo: false };
   const demoPayment = {
     bank: 'Belum dikonfigurasi',
     accountNumber: '—',
@@ -84,10 +171,24 @@ export async function openPurchaseSheet() {
 
   try {
     if (!sb) throw new Error('Supabase client belum siap');
-    const [qrisRes, bankRes, prodRes] = await Promise.all([
+    // Harga lisensi NUMERIK satu sumber di products (format Control
+    // 19 Des 2026): license_price_annual / license_price_lifetime,
+    // coret price_before_amount. NULL = paket tidak ditawarkan.
+    // price_label TIDAK dibaca/diparsing lagi; license_packages dibuang.
+    let prodRes = await sb.from('products')
+      .select('app_type,kode_produk,name,license_price_annual,license_price_lifetime,price_before_amount,visible')
+      .eq('app_type', APP_TYPE).eq('visible', true).limit(1).maybeSingle();
+    if (prodRes.error) {
+      // Kolom numerik belum ada (migrasi expand belum jalan): ambil nama/kode
+      // saja, harga dianggap belum dijual — jangan parse price_label lama.
+      console.warn('Harga numerik lisensi belum tersedia:', prodRes.error.message);
+      prodRes = await sb.from('products')
+        .select('app_type,kode_produk,name,visible')
+        .eq('app_type', APP_TYPE).eq('visible', true).limit(1).maybeSingle();
+    }
+    const [qrisRes, bankRes] = await Promise.all([
       sb.from('settings').select('value').eq('key', 'qris_url').maybeSingle(),
-      sb.from('settings').select('value').eq('key', 'bank_info').maybeSingle(),
-      sb.from('products').select('app_type,kode_produk,name,price_label,price_before_label,visible').eq('app_type', APP_TYPE).eq('visible', true).limit(1).maybeSingle()
+      sb.from('settings').select('value').eq('key', 'bank_info').maybeSingle()
     ]);
 
     const parseVal = (d) => {
@@ -105,8 +206,9 @@ export async function openPurchaseSheet() {
       bank: bankVal.bank || '',
       accountNumber: bankVal.account_number || '',
       accountName: bankVal.account_name || '',
-      priceLabel: prodRes.data?.price_label || '',
-      priceBeforeLabel: prodRes.data?.price_before_label || '',
+      priceAnnual: numPrice(prodRes.data?.license_price_annual),
+      priceLifetime: numPrice(prodRes.data?.license_price_lifetime),
+      priceBefore: numPrice(prodRes.data?.price_before_amount),
       productName: prodRes.data?.name || 'Kasir Laundry',
       kodeProduk: prodRes.data?.kode_produk || ''
     };
@@ -154,34 +256,60 @@ export async function openPurchaseSheet() {
       </div>`;
 
   const productCode = payInfo.kodeProduk || APP_TYPE.toUpperCase();
-  const priceRow = payInfo.priceLabel
-    ? `
-      <div style="background:var(--bg2);border-radius:12px;padding:12px 14px;margin-bottom:16px">
-        <div class="kflex-between kgap8 kmb8 kfs14">
-          <span class="ktext2">Produk</span><span class="kfw700">Kasir Solo - Laundry | ${productCode}</span>
-        </div>
-        <div style="display:flex;justify-content:space-between;align-items:center">
-          <span class="kfs14 ktext2">Harga Lisensi</span>
-          <!-- Harga lama (opsional) dicoret + oranye; HARGA NORMAL TIDAK dicoret.
-               NB: <s> WAJIB ditutup di sini — kalau tidak, seluruh konten di
-               bawahnya (QRIS, rekening, cara pembayaran) ikut tercoret. -->
-          <span style="display:inline-flex;align-items:baseline;gap:8px">
-            ${payInfo.priceBeforeLabel ? `<s style="font-size:13px;color:var(--primary);font-weight:600">${escapeHtml(payInfo.priceBeforeLabel)}</s>` : ''}
-            <span style="font-size:18px;font-weight:800;color:var(--accent,var(--success,#16a34a))">${escapeHtml(payInfo.priceLabel || '')}</span>
-          </span>
-        </div>
-      </div>`
-    : '';
+  // Paket lisensi format Control: key 'tahunan' (12 bulan) /
+  // 'seumur_hidup'. Hanya paket berharga numerik yang ditawarkan;
+  // dua-duanya kosong = lisensi belum dijual (tampil jujur).
+  const packages = [];
+  if (payInfo.priceAnnual) packages.push({ key: 'tahunan', label: 'Tahunan', desc: '12 bulan', price: payInfo.priceAnnual });
+  if (payInfo.priceLifetime) packages.push({ key: 'seumur_hidup', label: 'Seumur Hidup', desc: 'sekali bayar', price: payInfo.priceLifetime });
+  const belumDijual = packages.length === 0;
+  // Pilihan awal: seumur hidup bila ada (pola harga existing), else tahunan.
+  let selectedPackage = packages.find(x => x.key === 'seumur_hidup') || packages[0] || null;
 
+  const packageHtml = belumDijual
+    ? `<div class="buy-empty">
+         <b>Lisensi belum dijual</b>
+         <p>Harga lisensi Kasir Laundry belum ditetapkan. Paket gratis tetap bisa dipakai — belum perlu transfer apa pun.</p>
+       </div>`
+    : `<div class="buy-pack-title">Pilih paket · Kasir Solo Laundry ${escapeHtml(productCode)}</div>
+        <div id="purchasePackages" class="buy-packs" role="radiogroup" aria-label="Pilih paket lisensi">
+          ${packages.map(x => `
+          <button type="button" role="radio" aria-checked="${selectedPackage && x.key === selectedPackage.key}" data-action="select-license-package" data-package-key="${x.key}" data-price="${x.price}"
+                  class="buy-pack ${selectedPackage && x.key === selectedPackage.key ? 'is-selected' : ''}">
+            <span class="buy-pack-check">✓ Dipilih</span>
+            <span><span class="buy-pack-name">${x.key === 'tahunan' ? '📅' : '♾️'} ${x.label}</span><div class="buy-pack-desc">${x.key === 'tahunan' ? 'Berlaku 12 bulan, order tanpa batas kuota' : 'Sekali bayar, berlaku selamanya'}</div></span>
+            <span class="buy-pack-price">
+              ${x.key === 'seumur_hidup' && payInfo.priceBefore && payInfo.priceBefore > x.price ? `<s>${formatRp(payInfo.priceBefore)}</s>` : ''}
+              <b>${formatRp(x.price)}</b>
+              <div class="buy-pack-per">${x.key === 'tahunan' ? 'per tahun' : 'sekali bayar'}</div>
+            </span>
+          </button>`).join('')}
+        </div>`;
+  // Langkah Gratis-Beli-Proses-Aktif masuk header sticky sheet
+  // (#purchaseSheetSteps di index.html) supaya tetap nempel saat isi
+  // discroll; slot tidak ada → langkah tetap tampil di awal body.
+  const stepsHtml = `
+    <div class="buy-steps" aria-label="Tahapan lisensi: Gratis, Beli, Proses, Aktif">
+      <div class="license-step is-done"><span class="license-step-dot">✓</span><span>Gratis</span></div><span class="license-step-line"></span>
+      <div class="license-step is-current"><span class="license-step-dot">2</span><span>Beli</span></div><span class="license-step-line"></span>
+      <div class="license-step"><span class="license-step-dot">3</span><span>Proses</span></div><span class="license-step-line"></span>
+      <div class="license-step"><span class="license-step-dot">4</span><span>Aktif</span></div>
+    </div>`;
+  const stepsSlot = document.getElementById('purchaseSheetSteps');
+  if (stepsSlot) stepsSlot.innerHTML = stepsHtml;
   // STEP 1 — info pembayaran + tombol "Kirim Bukti Pembayaran"
-  body.innerHTML = `
-    <div class="kmb16">
-      <p class="ktext2 kfs14">
-        Transfer sesuai nominal, lalu kirim bukti pembayaran. Admin akan memverifikasi & mengaktifkan lisensi secara otomatis.
-      </p>
-    </div>
+  const pendingSaya = await pendingPembelianSaya();
+  const pendingHtml = pendingSaya ? `
+    <div class="buy-now" style="margin-bottom:12px"><span aria-hidden="true">⏳</span><span><b>Pembelian sebelumnya menunggu verifikasi:</b> paket ${escapeHtml(pendingSaya.packageKey === 'seumur_hidup' ? 'Seumur Hidup' : 'Tahunan')} · ${formatRp(pendingSaya.payable || pendingSaya.finalAmount)}${pendingSaya.uniqueCode ? ' (termasuk kode unik ' + escapeHtml(String(pendingSaya.uniqueCode)) + ')' : ''}${(pendingSaya.referralCode || pendingSaya.promoCode) ? ' · kode ' + escapeHtml(pendingSaya.referralCode || pendingSaya.promoCode) : ''}. ${pendingSaya.orderId ? 'Pesanan <b>' + escapeHtml(pendingSaya.orderId) + '</b> sudah tercatat di server — tidak perlu kirim ulang, tunggu admin memverifikasi.' : 'Pembelian lama ini detailnya <b>belum tercatat di server</b> — kirim ulang buktinya supaya tercatat sebagai pesanan.'}</span></div>` : '';
+  body.innerHTML = `${stepsSlot ? '' : stepsHtml}
+    ${pendingHtml}
+    <div class="buy-now"><span aria-hidden="true">🎁</span><span><b>Sekarang kamu di paket gratis.</b> Kuota gratis tetap jalan sampai lisensi aktif — transfer sesuai nominal paket terpilih, kirim buktinya, admin memverifikasi dan mengaktifkan lisensimu.</span></div>
 
-    ${priceRow}
+    ${packageHtml}
+    <!-- Form kode referral/promo/diskon universal (shared/kode-referral-form.js,
+         salinan identik di js/). Validator server belum terhubung: form
+         menampilkan keadaan itu apa adanya dan TIDAK memotong harga. -->
+    <div data-kode-referral-form data-app="laundry" data-session-key="ksr_laundry_session" data-amount="${selectedPackage ? selectedPackage.price : ''}" data-package-key="${selectedPackage ? selectedPackage.key : ''}" class="kmb16" style="--krf-text:var(--ink);--krf-surface:var(--surface);--krf-border:var(--border);--krf-accent:var(--brand-orange-dark)"></div>
     <div class="kcenter kmb16">${qrisHtml}</div>
     ${bankHtml}
 
@@ -195,9 +323,11 @@ export async function openPurchaseSheet() {
     <div style="padding:12px;background:rgba(250,204,21,0.15);border-radius:8px;font-size:13px;color:var(--text2)">
       <strong>📋 Cara Pembayaran:</strong><br>
       1. Scan QRIS di atas atau transfer ke rekening yang tertera<br>
-      2. Transfer sesuai nominal (${escapeHtml(payInfo.priceLabel) || 'lihat info harga'})<br>
+      2. Transfer sesuai nominal (<b id="purchaseNominalVal">${selectedPackage ? formatRp(selectedPackage.price) : 'belum dijual'}</b>)<br>
       3. Klik "Lampirkan Bukti Pembayaran" untuk memilih foto, lalu klik "Kirim Sekarang" untuk mengirim<br>
-      4. Admin akan memverifikasi & mengaktifkan lisensi Anda
+      4. Admin akan memverifikasi & mengaktifkan lisensi Anda<br><br>
+      🏷️ Punya kode referral/promo? Isi di form di atas sebelum bayar. Diskon referral 5% untuk pembelian pertama berlaku sesudah kode terverifikasi — sebelum terverifikasi, transfer sesuai nominal yang tampil.<br>
+      ℹ️ Sesudah bukti dikirim, pesananmu tercatat di server lengkap dengan paket dan kode yang dipakai. Kamu akan menerima nomor pesanan dan nominal persisnya (termasuk kode unik) — simpan untuk konfirmasi ke admin bila perlu.
     </div>
 
     <div id="purchaseUploadStep" class="kmt16">
@@ -208,35 +338,69 @@ export async function openPurchaseSheet() {
       <!-- Dua state (permintaan pemilik 2026-08-26): foto belum terpilih → HIJAU
            "Lampirkan Bukti Pembayaran"; foto sudah terpilih → ORANYE "Kirim Sekarang".
            Switch state dilakukan di handleBuktiUpload(). -->
-      <!-- Baris aksi (permintaan pemilik 2026-10-27): tombol tutup bulat merah
-           rasio 1:1 di kiri tombol kirim. X TANPA class .btn (width:100% global
-           laundry akan melarangkannya); submit flex:1 ambil sisanya. Aksi tutup
-           via case 'close-sheet-purchase' (laundry-license.js). -->
-      <div style="display:flex;gap:8px;align-items:center">
-        <button type="button" data-action="close-sheet-purchase" aria-label="Tutup sheet pembelian"
-                style="flex:0 0 auto;width:52px;height:52px;aspect-ratio:1/1;border-radius:50%;border:none;padding:0;background:var(--danger);color:#fff;font-size:20px;font-weight:800;cursor:pointer;display:inline-flex;align-items:center;justify-content:center">✕</button>
-        <button class="btn btn-green kw-full" data-action="trigger-bukti-input" ${payInfo.isDemo ? 'disabled title="Menunggu konfigurasi pembayaran admin"' : ''} id="submitPurchaseBtn" style="flex:1;min-width:0">
-          ${payInfo.isDemo ? 'Pembayaran belum siap' : '📎 Lampirkan Bukti Pembayaran'}
-        </button>
-      </div>
+      <!-- Tombol aksi utama melebar penuh; tombol tutup bulat merah di kaki
+           sheet dihapus (perintah pemilik 19 Des 2026) — penutupan lewat ✕
+           header sticky, klik latar, atau Escape. -->
+      <button class="btn btn-green kw-full" data-action="trigger-bukti-input" ${(payInfo.isDemo || belumDijual) ? 'disabled title="Lisensi belum dijual"' : ''} id="submitPurchaseBtn">
+        ${belumDijual ? 'Lisensi belum dijual' : (payInfo.isDemo ? 'Pembayaran belum siap' : '📎 Lampirkan Bukti Pembayaran')}
+      </button>
+    </div>
+    <div class="lic-foot">
+      ${device_code ? `<span>ID Perangkat: ${escapeHtml(device_code)}</span>` : ''}
+      <button type="button" data-action="contact-wa" style="background:none;border:none;padding:0;font:inherit;font-weight:800;color:var(--success);cursor:pointer">💬 Bantuan via WhatsApp</button>
     </div>
   `;
 
   window._ksr_currentBuktiFile = null;
   window._ksr_purchaseUnitId = unit_id;
   window._ksr_purchaseDeviceCode = device_code;
-  window._ksr_currentPrice = parsePriceToNumber(payInfo.priceLabel) || null;
+  window._ksr_currentPrice = selectedPackage ? selectedPackage.price : null;
+  window._ksr_purchasePackageKey = selectedPackage ? selectedPackage.key : null;
+  // Sheet dirender dinamis: mount form kode referral yang baru masuk DOM
+  // (script komponen dimuat sekali di index.html).
+  if (window.KasolKodeReferralForm) window.KasolKodeReferralForm.init();
 
   // Tampilkan sheet via modal system (focus trap + a11y)
   await openModal('sheetPurchase');
 }
 
-/** Parse "Rp 500.000" / "Rp500.000" menjadi angka 500000. */
-function parsePriceToNumber(label) {
-  if (!label) return 0;
-  const cleaned = String(label).replace(/[^0-9]/g, '');
-  const num = parseInt(cleaned, 10);
-  return isNaN(num) ? 0 : num;
+/** Harga numerik products -> angka positif, selain itu null (belum dijual). */
+function numPrice(v) {
+  const n = Number(v);
+  return Number.isFinite(n) && n > 0 ? n : null;
+}
+
+/** Format rupiah dari angka: 500000 -> "Rp500.000". */
+function formatRp(n) {
+  return 'Rp' + Number(n || 0).toLocaleString('id-ID');
+}
+
+/**
+ * Pilih paket lisensi di sheet pembelian (data-action
+ * "select-license-package", dipasang dispatcher app.js).
+ * package_key format Control: 'tahunan' | 'seumur_hidup'.
+ */
+export function selectLicensePackage(el) {
+  const key = el?.dataset?.packageKey;
+  const price = numPrice(el?.dataset?.price);
+  if (!key || !price) return;
+  window._ksr_purchasePackageKey = key;
+  window._ksr_currentPrice = price;
+  document.querySelectorAll('#purchasePackages [data-package-key]').forEach(btn => {
+    const aktif = btn.dataset.packageKey === key;
+    btn.setAttribute('aria-checked', String(aktif));
+    btn.classList.toggle('is-selected', aktif);
+  });
+  const nominal = document.getElementById('purchaseNominalVal');
+  if (nominal) nominal.textContent = formatRp(price);
+  const form = document.querySelector('[data-kode-referral-form]');
+  if (form) {
+    form.dataset.amount = String(price); form.dataset.packageKey = key;
+    // Hasil validasi referral terikat paket+nominal lama — ganti paket
+    // membatalkannya; harga kembali ke nominal paket, kode wajib dipakai ulang.
+    try { localStorage.removeItem('kasol-kode-referral-hasil'); } catch (_) { /* abaikan */ }
+    form.dispatchEvent(new CustomEvent('kasol-kode-referral-reset', { bubbles: true }));
+  }
 }
 
 /** Pindah dari Step 1 (info) ke Step 2 (form upload bukti). */
@@ -276,100 +440,152 @@ export async function handleBuktiUpload(event) {
   }
 }
 
-/** Submit purchase to Supabase */
+/** Submit purchase lewat RPC app_submit_license_purchase (Control,
+ * 19 Des 2026): bukti diunggah ke bucket `license-proofs` jalur
+ * `<gid>/...` dengan sesi Akun Kasol, lalu RPC mencatat pesanan
+ * menunggu_verifikasi — harga divalidasi server dari products,
+ * balikan order_id + payable + unique_code ditampilkan ke pemilik.
+ * Error spesifik per tahap: sesi, upload bukti, RPC. */
 export async function submitPurchase(unitId, deviceCode) {
-  // Rate limit: 3 calls per minute
   if (!rateLimiters.submitPurchase('submit-purchase')) {
     showToast('Terlalu banyak percobaan kirim bukti. Tunggu sebentar.', 'error');
     return;
   }
-
   const file = window._ksr_currentBuktiFile;
   if (!file) {
     showToast('Pilih foto bukti transfer terlebih dahulu', 'error');
     return;
   }
+  const tipeBukti = { 'image/jpeg': 'jpg', 'image/png': 'png', 'image/webp': 'webp' }[file.type];
+  if (!tipeBukti) {
+    showToast('Bukti harus gambar JPG, PNG, atau WEBP.', 'error', 6000);
+    return;
+  }
+  if (file.size > 5 * 1024 * 1024) {
+    showToast('Bukti maksimal 5 MB. Kecilkan dulu gambarnya ya.', 'error', 6000);
+    return;
+  }
+  const packageKey = window._ksr_purchasePackageKey || null;
+  // Nominal paket SEBELUM diskon: dataset form referral memegangnya;
+  // window._ksr_currentPrice bisa sudah nominal akhir sesudah diskon.
+  // Nominal ini hanya untuk validasi lokal + cermin pending; harga
+  // resmi tetap divalidasi server dari products.
+  const formEl = document.querySelector('[data-kode-referral-form]');
+  const amount = Math.floor(Number(formEl && formEl.dataset.amount) || 0)
+    || Math.floor(Number(window._ksr_currentPrice) || 0);
 
-  showToast('⏳ Mengupload bukti...', 'info', 2000);
-
+  let tahap = 'sesi';
   try {
     const sb = getSupabaseClient();
     if (!sb) throw new Error('Supabase client belum siap (cek anon key)');
 
-    // Upload to storage
-    const timestamp = Date.now();
-    // Anti-enumerasi (port rosok 841ca35, audit keamanan 2026-09-14): bucket
-    // bukti public-read — suffix acak membuat URL tak bisa ditebak meski
-    // unitId & jam upload diketahui.
-    const rnd = Array.from(crypto.getRandomValues(new Uint8Array(6)), b => b.toString(36)).join('').slice(0,8);
-    const fileName = `${unitId}_${timestamp}_${rnd}.jpg`;
-    const { data: uploadData, error: uploadError } = await sb.storage
-      .from('bukti')
-      .upload(fileName, file, { upsert: false });
+    // Pembelian terikat akun login — sesi anonim/tamu tidak diterima,
+    // supaya pesanan & kode tidak menempel ke akun yang salah.
+    const auth = await ensureAuthSession(sb, unitId);
+    if (!auth || !auth.ok || !auth.sb || auth.via !== 'akun' || !auth.userId) {
+      showToast('Masuk Akun Kasol dulu ya — pembelian lisensi terikat akun yang login, bukan perangkat saja.', 'error', 6000);
+      return;
+    }
+    const sbc = auth.sb;
+    const userId = auth.userId;
 
-    if (uploadError) throw uploadError;
-
-    // Get public URL
-    const { data: urlData } = sb.storage
-      .from('bukti')
-      .getPublicUrl(fileName);
-
-    // Insert purchase record — pipeline kini di tabel `clients` (leads/pembelian lama sudah
-    // dikonsolidasi). Update/Upsert baris clients supaya status
-    // pipeline jadi 'menunggu_verifikasi' + simpan bukti_url + harga.
-    // RLS clients: auth.uid() = user_id → pastikan ada session anon & kirim user_id.
-    let { data: sessData } = await sb.auth.getSession();
-    let userId = sessData?.session?.user?.id || null;
-    if (!userId) {
-      const { data: anon, error: auErr } = await sb.auth
-        .signInAnonymously({ options: { data: { unit_id: unitId } } });
-      if (auErr) throw auErr;
-      userId = anon?.user?.id;
+    // gid = folder bukti license-proofs/<gid>/; ambil dari akses akun,
+    // refresh sekali bila cache belum memuatnya.
+    let gid = aksesMemori() && aksesMemori().gid;
+    if (!gid) {
+      const akses = await muatAkses();
+      gid = (akses && akses.gid) || (aksesMemori() && aksesMemori().gid);
+    }
+    if (!gid) {
+      showToast('Sesi Akun Kasol belum terbaca lengkap (identitas akun kosong) — keluar lalu masuk lagi, kemudian kirim ulang buktinya.', 'error', 8000);
+      return;
     }
 
-    // Klaim ulang baris perangkat lama sebelum upsert. RLS mengizinkan update
-    // hanya untuk owner saat ini; device_known memindahkan owner secara aman
-    // setelah sesi anonim tersedia (termasuk saat browser/storage berganti).
-    const { error: claimError } = await sb.rpc('device_known', {
-      p_unit_id: unitId,
-      p_device_code: deviceCode,
-      p_app_type: APP_TYPE
+    // Validasi paket/nominal/akun SEBELUM upload supaya bukti tidak
+    // terunggah yatim untuk pembelian yang pasti ditolak lokal.
+    const cekAwal = buatPendingPembelian({ accountId: userId, unitId, deviceCode, packageKey, amount });
+    if (!cekAwal.ok) { showToast(cekAwal.message, 'error', 6000); return; }
+
+    // Kode referral/promo: hasil validasi terikat akun+paket+nominal
+    // membawa jenisnya; kode akun lain dibuang.
+    const hasilReferral = bacaJsonLokal('kasol-kode-referral-hasil');
+    const kodeTersimpan = bacaJsonLokal('kasol-kode-referral');
+    const kode = tentukanKodePembelian({
+      accountId: userId, packageKey, amount,
+      referralHasil: hasilReferralUntuk(hasilReferral, { accountId: userId, packageKey, amount }) ? hasilReferral : null,
+      referralCode: (kodeTersimpan && typeof kodeTersimpan === 'object') ? kodeTersimpan.code : '',
+      referralCodeAccountId: (kodeTersimpan && typeof kodeTersimpan === 'object') ? kodeTersimpan.accountId : null,
     });
-    // Idempotent: kalau device_known INSERT gagal karena unit_id sudah ada
-    // (Postgres 23505 duplicate key), anggap sukses — baris sudah ada, klaim
-    // owner dianggap done. Update berikutnya akan update baris yang sama.
-    if (claimError && claimError.code !== '23505') throw claimError;
 
-    const { error: insertError } = await sb
-      .from('clients')
-      .update({
-        app_type: APP_TYPE,
-        device_code: deviceCode,
-        user_id: userId,
-        status: 'menunggu_verifikasi',
-        bukti_url: urlData?.publicUrl || '',
-        updated_at: new Date().toISOString()
-      })
-      .eq('unit_id', unitId);
+    tahap = 'upload bukti';
+    showToast('⏳ Mengupload bukti...', 'info', 2000);
+    const rnd = Array.from(crypto.getRandomValues(new Uint8Array(6)), b => b.toString(36)).join('').slice(0, 8);
+    const jalurBukti = jalurBuktiLisensi(gid, `bukti-${Date.now()}-${rnd}.${tipeBukti}`);
+    if (!jalurBukti) {
+      showToast('Identitas akun tidak valid untuk folder bukti — keluar lalu masuk lagi, kemudian kirim ulang.', 'error', 8000);
+      return;
+    }
+    const { error: uploadError } = await sbc.storage
+      .from(BUCKET_BUKTI_LISENSI)
+      .upload(jalurBukti, file, { contentType: file.type, upsert: false });
+    if (uploadError) {
+      showToast('Bukti gagal diunggah: ' + friendlySyncError(uploadError) + ' — periksa internet lalu kirim lagi, pesanan belum tercatat.', 'error', 8000);
+      return;
+    }
 
-    if (insertError) throw insertError;
+    tahap = 'kirim pesanan';
+    const bangun = bangunArgumenPembelianLisensi({
+      packageKey, buktiUrl: jalurBukti,
+      referralCode: kode.referralCode, promoCode: kode.promoCode,
+    });
+    if (!bangun.ok) { showToast(bangun.message, 'error', 6000); return; }
+    const { data, error: rpcError } = await sbc.rpc('app_submit_license_purchase', bangun.args);
+    if (rpcError) {
+      showToast('Bukti sudah terunggah, tapi pesanan gagal tercatat di server: ' + friendlySyncError(rpcError) + ' — kirim lagi sebentar lagi atau hubungi admin.', 'error', 9000);
+      return;
+    }
+    const hasil = tafsirHasilPembelianLisensi(data);
+    if (!hasil.ok) {
+      showToast('Pesanan belum tercatat: ' + hasil.message, 'error', 9000);
+      return;
+    }
 
-    showToast('✅ Bukti pembayaran dikirim! Tunggu verifikasi admin.', 'success', 3000);
+    // Cermin lokal hasil server (order_id/payable/unique_code) untuk
+    // kartu menunggu verifikasi; sumber kebenaran tetap server.
+    const buat = buatPendingPembelian({
+      accountId: userId, unitId, deviceCode, packageKey, amount,
+      buktiUrl: jalurBukti,
+      referralHasil: kode.validated && kode.referralCode ? hasilReferral : null,
+      referralCode: kode.referralCode,
+      referralCodeAccountId: kode.referralCode ? userId : null,
+      promoCode: kode.promoCode,
+      orderId: hasil.orderId, payable: hasil.payable,
+      uniqueCode: hasil.uniqueCode, status: hasil.status,
+      buktiDanStatusTerkirim: true, paketNominalReferralTerkirim: true,
+    });
+    if (buat.ok) simpanPendingLokal(buat.pending);
+    // Kode sudah tercatat di pesanan server — jangan bisa dipakai ulang
+    // untuk pembelian berikutnya tanpa validasi server baru.
+    try {
+      localStorage.removeItem('kasol-kode-referral');
+      localStorage.removeItem('kasol-kode-referral-hasil');
+    } catch (_) { /* abaikan */ }
+    showToast(
+      '✅ Pesanan tercatat, menunggu verifikasi admin. Nomor pesanan ' + hasil.orderId
+      + (hasil.payable ? ' · nominal ' + formatRp(hasil.payable) : '')
+      + (hasil.uniqueCode ? ' (termasuk kode unik ' + hasil.uniqueCode + ')' : '')
+      + '. Lisensi aktif otomatis sesudah admin memverifikasi.',
+      'success', 10000);
     closeModal('sheetPurchase');
-
-    // Refresh status card langsung → jadi "Menunggu Verifikasi Admin"
     try {
       const { renderLicenseStatusArea } = await import('./license.ui.js');
       await renderLicenseStatusArea('licenseInfoCard', 'licenseKeyInputSettings');
       await renderLicenseStatusArea('lockLicenseStatusArea', 'lockLicenseInput');
     } catch (e) { /* UI sudah ditutup — aman */ }
-
-    // Start polling for license activation
     window._ksr_pollLicenseStatus(unitId);
-
   } catch (e) {
-    console.error('Submit purchase error:', e);
-    showToast('Gagal mengirim bukti', 'error', { duration: 3000 });
+    console.error('Submit purchase error tahap ' + tahap + ':', e);
+    showToast('Gagal di tahap ' + tahap + ': ' + friendlySyncError(e) + ' — pesanan belum tercatat, coba lagi ya.', 'error', 8000);
   }
 }
 
@@ -386,6 +602,10 @@ export async function pollLicenseStatus(unitId) {
 
   const check = async () => {
     const status = await getCloudLicenseStatus();
+    if (status?.license_status === 'tanggal_tidak_valid' && !pollLicenseStatus._tglWarned) {
+      pollLicenseStatus._tglWarned = true;
+      showToast('⚠️ ' + status.message, 'warning', 8000);
+    }
     if (status?.license_status === 'aktif') {
       // License activated!
       _pollTimer = null;
@@ -397,7 +617,8 @@ export async function pollLicenseStatus(unitId) {
       // yang membaca cloud. Dulu chip tetap "TRIAL" sampai reload.
       try {
         const { persistCloudLicense } = await import('./license.logic.js');
-        await persistCloudLicense(status);
+        const persisted = await persistCloudLicense(status);
+        if (!persisted.valid) showToast('⚠️ ' + (persisted.message || 'Lisensi belum bisa diaktifkan — kamu tetap di kuota gratis.'), 'warning', 7000);
       } catch (e) {
         // Audit toast 2026-09-07: toast sukses sudah tampil tapi chip tetap
         // "TRIAL" tanpa kabar tambahan.
@@ -433,8 +654,12 @@ export function subscribeToLicenseUpdates(unitId) {
 
   channel.on('postgres_changes',
     { event: 'UPDATE', schema: 'public', table: 'clients', filter: `unit_id=eq.${unitId}` },
-    (payload) => {
-      if (payload.new.license_status === 'aktif') {
+    async (payload) => {
+      // Ada sesi akun → app_my_license satu-satunya sumber kebenaran;
+      // event baris clients lama tidak boleh menghidupkan/mengunci lisensi.
+      if (await akunIdLogin()) return;
+      const statusBaru = String(payload.new.license_status || payload.new.status || '').toLowerCase();
+      if (statusBaru === 'aktif') {
         console.log('License activated via realtime!', payload.new);
         showToast('🎉 Lisensi berhasil diaktifkan!', 'success', 3000);
         unlockGate();
@@ -452,9 +677,9 @@ export function subscribeToLicenseUpdates(unitId) {
         (async () => {
           try {
             const { persistCloudLicense } = await import('./license.logic.js');
-            await persistCloudLicense(payload.new);
+            const persisted = await persistCloudLicense(payload.new);
+            if (!persisted.valid) showToast('⚠️ ' + (persisted.message || 'Lisensi belum bisa diaktifkan — kamu tetap di kuota gratis.'), 'warning', 7000);
           } catch (e) {
-            // Audit toast 2026-09-07: jalur realtime — sama dengan jalur polling.
             console.warn('Persist lisensi lokal gagal:', e);
             showToast('⚠️ Chip status belum terbarui — muat ulang aplikasi untuk aktif penuh', 'warning', 6000);
           }
@@ -462,8 +687,8 @@ export function subscribeToLicenseUpdates(unitId) {
           if (window._ksr_checkLicenseGate) window._ksr_checkLicenseGate();
           if (window._ksr_renderLicenseInfoCard) window._ksr_renderLicenseInfoCard();
         })();
-      } else if (payload.new.license_status === 'batal' || payload.new.license_status === 'nonaktif') {
-        // Realtime revoke: kunci app segera tanpa menunggu reload.
+      } else if (statusBaru === 'batal' || statusBaru === 'nonaktif') {
+        // Realtime revoke jalur perangkat: turun ke kuota gratis.
         console.warn('License revoked via realtime!', payload.new);
         if (window._ksr_enforceRevoked) window._ksr_enforceRevoked();
         else if (window._ksr_checkLicenseGate) window._ksr_checkLicenseGate();

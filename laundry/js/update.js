@@ -187,7 +187,7 @@ export async function performForceUpdate() {
     if (overlay && !overlay.classList.contains('show')) overlay.classList.add('show');
     const btn = document.getElementById('updateOkBtn');
     if (btn) { btn.disabled = false; btn.textContent = 'OKE'; }
-    toast('⏳ Pembaruan belum selesai diunduh — cek koneksi lalu coba lagi');
+    showToast('⏳ Pembaruan belum selesai diunduh — cek koneksi lalu coba lagi', 'info', 15000);
     return;
   }
 
@@ -217,7 +217,9 @@ export function notifyUpdateAvailable(remote) {
     return;
   }
   const verEl = document.getElementById('updateVersionLabel');
-  if (verEl) verEl.textContent = 'Versi ' + (remote.version || remote.cacheBust);
+  // "Narasi beta" disembunyikan (pola kaki5 2026-11-09): versi publik selalu
+  // tampil tanpa suffix -beta.N — label sama dengan APP_VERSION_LABEL.
+  if (verEl) verEl.textContent = 'Versi ' + String(remote.version || remote.cacheBust).replace(/-beta(?:\.\d+)?$/, '');
   const listEl = document.getElementById('updateNotesList');
   if (listEl) {
     const notes = Array.isArray(remote.notes) && remote.notes.length ? remote.notes : DEFAULT_NOTES;
@@ -230,7 +232,15 @@ export function notifyUpdateAvailable(remote) {
     // pending lalu force-update. Bila update belum mendarat (offline),
     // checkForUpdate berikutnya menemukan versi ≠ lokal → pending di-arming
     // ulang → overlay muncul lagi. Tidak pernah hilang tanpa jejak.
-    btn.onclick = () => { clearPendingUpdate(); performForceUpdate(); };
+    btn.onclick = () => {
+      clearPendingUpdate();
+      // Feedback instan: tombol tampak merespons (pola kaki5, audit
+      // "tombol bandel"). Bila force-update batal (SW belum waiting),
+      // performForceUpdate mengembalikan tombol ke OKE + aktif.
+      btn.disabled = true;
+      btn.textContent = 'Memperbarui…';
+      performForceUpdate();
+    };
   }
   // classList langsung, BUKAN openOverlay → tidak ada handler Escape →
   // overlay tidak bisa ditutup selain lewat OKE (pola #mismatchLock).
@@ -261,7 +271,15 @@ export function startUpdateWatcher() {
   // saat boot — APA APUN kondisi versi lokal (termasuk sudah konvergen).
   // Yang menghapus pending hanyalah klik OKE (lihat btn.onclick di atas).
   const pending = readPendingUpdate();
-  if (pending) notifyUpdateAvailable({ ...pending });
+  if (pending) {
+    notifyUpdateAvailable({ ...pending });
+    // Mulai install SW baru di background SEGERA (pola kaki5 — jangan tunggu
+    // timer 3 dtk) — supaya saat OKE diklik, reg.waiting biasanya sudah ada
+    // → aktivasi cepat (install di background, aktivasi saat OKE diklik).
+    if ('serviceWorker' in navigator) {
+      navigator.serviceWorker.getRegistration().then(r => r && r.update()).catch(() => {});
+    }
+  }
   setTimeout(checkForUpdate, 3000);       // sekali setelah app settle
   document.addEventListener('visibilitychange', () => {
     if (document.visibilityState === 'visible') checkForUpdate();

@@ -100,13 +100,33 @@ export function getKabupaten(provId) { return getJson('/regencies/' + provId + '
 export function getKecamatan(kabId)  { return getJson('/districts/' + kabId + '.json'); }
 export function getDesa(kecId)       { return getJson('/villages/' + kecId + '.json'); }
 
-function fill(sel, items, placeholder, selectedId) {
+// Nilai tersimpan/cloud bisa beda format dari opsi emsifa: id bertitik
+// ("33.16.09") atau id kosong tapi nama terisi (baris lama). Cocokkan id
+// digit-saja dulu, lalu nama ternormalisasi — jangan sampai wilayah yang
+// sudah ada di cloud tampil kosong hanya karena formatnya beda.
+function normRegionId(v) { return String(v == null ? '' : v).replace(/\D/g, ''); }
+function normRegionName(v) { return String(v == null ? '' : v).toUpperCase().replace(/[^A-Z0-9]/g, ''); }
+function findRegionItem(items, selectedId, selectedName) {
+  const id = normRegionId(selectedId);
+  if (id) {
+    const byId = items.find(i => normRegionId(i.id) === id);
+    if (byId) return byId;
+  }
+  const name = normRegionName(selectedName);
+  if (name) return items.find(i => normRegionName(i.name) === name) || null;
+  return null;
+}
+
+function fill(sel, items, placeholder, selectedId, selectedName) {
+  const matched = findRegionItem(items, selectedId, selectedName);
   sel.innerHTML =
     '<option value="">' + esc(placeholder) + '</option>' +
     items.map(i =>
-      '<option value="' + esc(i.id) + '"' + (String(i.id) === String(selectedId) ? ' selected' : '') + '>' +
+      '<option value="' + esc(i.id) + '"' + (matched && String(i.id) === String(matched.id) ? ' selected' : '') + '>' +
       esc(i.name) + '</option>'
     ).join('');
+  if (matched) sel.value = String(matched.id);
+  return matched;
 }
 
 /**
@@ -125,14 +145,45 @@ export function setupRegionPicker({ provSel, kabSel, kecSel, desaSel, state }) {
   if (!state) state = {};
 
   // ── Loaders ────────────────────────────────────────────────────────────────
+  // `sel` = snapshot nilai terpilih semua level ({kabId, kabName, kecId,
+  // kecName, desaId, desaName}) yang diteruskan BERJENJANG sampai desa.
+  // Bug 2026-12-19: loadKab memanggil loadKec(selectKab) tanpa meneruskan
+  // kecamatan terpilih, jadi sesudah pull profil cloud yang lengkap,
+  // Kota terisi tapi Kecamatan + Desa tampil kosong ("Pilih Kecamatan").
+  // `gen` menjaga rantai lama (init/pull) tidak menimpa pilihan user yang
+  // lebih baru saat fetch-nya selesai belakangan.
+  // State + generasi rantai disimpan di elemen supaya setup ulang pada
+  // elemen yang sama (listener lama tetap terpasang) tidak menulis ke
+  // objek state basi.
+  pEl._regionState = state;
+  const chain = pEl._regionChain || (pEl._regionChain = { gen: 0 });
+  const curState = () => pEl._regionState || state;
 
-  async function loadKab(provId, selectKab) {
+  function resetBelow(level) {
+    if (level <= 1) { kEl.innerHTML = '<option value="">Pilih Kota / Kabupaten</option>'; kEl.disabled = true; }
+    if (level <= 2) { cEl.innerHTML = '<option value="">Pilih Kecamatan</option>'; cEl.disabled = true; }
+    if (level <= 3 && dEl) { dEl.innerHTML = '<option value="">Pilih Desa / Kelurahan</option>'; dEl.disabled = true; }
+  }
+
+  async function loadKab(provId, sel = {}, gen = chain.gen) {
     try {
       const items = await getKabupaten(provId);
-      fill(kEl, items, 'Pilih Kota / Kabupaten', selectKab);
+      if (gen !== chain.gen) return;
+      const matched = fill(kEl, items, 'Pilih Kota / Kabupaten', sel.kabId, sel.kabName);
       kEl.disabled = false;
-      if (selectKab) await loadKec(selectKab);
+      if (matched) {
+        // Kanonkan state ke id/nama opsi (format cloud bisa beda) supaya
+        // simpan ulang menulis nilai yang sama, bukan mengosongkannya.
+        curState().kabkota_id = String(matched.id);
+        curState().kabkota = matched.name;
+        await loadKec(matched.id, sel, gen);
+      } else {
+        // Belum dipilih / nilai tersimpan tak ketemu di daftar: tampilan
+        // bawah dikosongkan, tapi state tersimpan TIDAK dihapus.
+        resetBelow(2);
+      }
     } catch (e) {
+      if (gen !== chain.gen) return;
       kEl.innerHTML = '<option value="">Kota tidak tersedia</option>';
       // Audit toast 2026-09-07: inline "tidak tersedia" tidak menjelaskan
       // penyebab (offline) & tanpa petunjuk retry.
@@ -140,54 +191,80 @@ export function setupRegionPicker({ provSel, kabSel, kecSel, desaSel, state }) {
     }
   }
 
-  async function loadKec(kabId, selectKec) {
-    if (!kabId) {
-      cEl.innerHTML = '<option value="">Pilih Kecamatan</option>';
-      cEl.disabled = true;
-      if (dEl) { dEl.innerHTML = '<option value="">Pilih Desa / Kelurahan</option>'; dEl.disabled = true; }
-      return;
-    }
+  async function loadKec(kabId, sel = {}, gen = chain.gen) {
+    if (!kabId) { resetBelow(2); return; }
     try {
       const items = await getKecamatan(kabId);
-      fill(cEl, items, 'Pilih Kecamatan', selectKec);
+      if (gen !== chain.gen) return;
+      const matched = fill(cEl, items, 'Pilih Kecamatan', sel.kecId, sel.kecName);
       cEl.disabled = false;
-      if (selectKec && dEl) await loadDesa(selectKec);
+      if (matched) {
+        curState().kecamatan_id = String(matched.id);
+        curState().kecamatan = matched.name;
+        if (dEl) await loadDesa(matched.id, sel, gen);
+      } else {
+        resetBelow(3);
+      }
     } catch (e) {
+      if (gen !== chain.gen) return;
       cEl.innerHTML = '<option value="">Kecamatan tidak tersedia</option>';
     }
   }
 
-  async function loadDesa(kecId) {
-    if (!kecId || !dEl) {
-      if (dEl) { dEl.innerHTML = '<option value="">Pilih Desa / Kelurahan</option>'; dEl.disabled = true; }
-      return;
-    }
+  async function loadDesa(kecId, sel = {}, gen = chain.gen) {
+    if (!kecId || !dEl) { resetBelow(3); return; }
     try {
       const items = await getDesa(kecId);
-      fill(dEl, items, 'Pilih Desa / Kelurahan', state.desa_id);
+      if (gen !== chain.gen) return;
+      const matched = fill(dEl, items, 'Pilih Desa / Kelurahan', sel.desaId, sel.desaName);
       dEl.disabled = false;
+      if (matched) {
+        curState().desa_id = String(matched.id);
+        curState().desa = matched.name;
+      }
     } catch (e) {
+      if (gen !== chain.gen) return;
       dEl.innerHTML = '<option value="">Desa tidak tersedia</option>';
     }
   }
 
-  // ── Inisialisasi: prefill semua level dari state yang tersimpan ────────────
-  (async () => {
+  // ── Inisialisasi / refresh: prefill semua level dari state ────────────────
+  // Dipanggil saat setup DAN tiap fillSettingsForm mendapati state wilayah
+  // berubah (mis. pull profil cloud selesai SESUDAH picker terpasang dengan
+  // state kosong) — tanpa refresh ini, DOM select tidak pernah mengikuti
+  // nilai hasil pull.
+  async function refreshRegionPicker() {
+    const gen = ++chain.gen;
+    const sel = {
+      provId: curState().provinsi_id, provName: curState().provinsi,
+      kabId: curState().kabkota_id, kabName: curState().kabkota,
+      kecId: curState().kecamatan_id, kecName: curState().kecamatan,
+      desaId: curState().desa_id, desaName: curState().desa
+    };
     pEl.innerHTML = '<option value="">Memuat provinsi...</option>';
     try {
       const provs = await getProvinces();
-      fill(pEl, provs, 'Pilih Provinsi', state.provinsi_id);
+      if (gen !== chain.gen) return;
+      const matched = fill(pEl, provs, 'Pilih Provinsi', sel.provId, sel.provName);
       pEl.disabled = false;
-
-      // chain: provinsi → kabupaten → kecamatan → desa
-      if (state.provinsi_id) {
-        await loadKab(state.provinsi_id, state.kabkota_id);
-        // loadDesa dipanggil dari dalam loadKec() setelah kecamatan prefill selesai
+      if (matched) {
+        curState().provinsi_id = String(matched.id);
+        curState().provinsi = matched.name;
+        await loadKab(matched.id, sel, gen);
+      } else {
+        resetBelow(1);
       }
     } catch (e) {
+      if (gen !== chain.gen) return;
       pEl.innerHTML = '<option value="">Gagal memuat wilayah (cek internet)</option>';
     }
-  })();
+  }
+  refreshRegionPicker();
+  try {
+    Object.defineProperty(state, 'refreshRegionPicker', {
+      value: refreshRegionPicker, configurable: true, writable: true
+    });
+  } catch (_){ state.refreshRegionPicker = refreshRegionPicker; }
 
   // ── Event listeners ────────────────────────────────────────────────────────
 
@@ -196,52 +273,49 @@ export function setupRegionPicker({ provSel, kabSel, kecSel, desaSel, state }) {
   if (pEl.dataset.regionWired !== '1') {
     pEl.dataset.regionWired = '1';
     pEl.addEventListener('change', () => {
-      state.provinsi_id = pEl.value;
+      const st = curState();
+      st.provinsi_id = pEl.value;
       const o = pEl.selectedOptions[0];
-      state.provinsi = o ? o.textContent : '';
-      state.kabkota_id = state.kabkota = state.kecamatan_id = state.kecamatan = state.desa_id = state.desa = '';
-      if (pEl.value) loadKab(pEl.value);
-      else {
-        kEl.innerHTML = '<option value="">Pilih Kota / Kabupaten</option>'; kEl.disabled = true;
-        cEl.innerHTML = '<option value="">Pilih Kecamatan</option>'; cEl.disabled = true;
-        if (dEl) { dEl.innerHTML = '<option value="">Pilih Desa / Kelurahan</option>'; dEl.disabled = true; }
-      }
+      st.provinsi = pEl.value && o ? o.textContent : '';
+      st.kabkota_id = st.kabkota = st.kecamatan_id = st.kecamatan = st.desa_id = st.desa = '';
+      if (pEl.value) loadKab(pEl.value, {}, ++chain.gen);
+      else { chain.gen++; resetBelow(1); }
     });
   }
 
   if (kEl.dataset.regionWired !== '1') {
     kEl.dataset.regionWired = '1';
     kEl.addEventListener('change', () => {
-      state.kabkota_id = kEl.value;
+      const st = curState();
+      st.kabkota_id = kEl.value;
       const o = kEl.selectedOptions[0];
-      state.kabkota = o ? o.textContent : '';
-      state.kecamatan_id = state.kecamatan = state.desa_id = state.desa = '';
-      if (kEl.value) loadKec(kEl.value);
-      else {
-        cEl.innerHTML = '<option value="">Pilih Kecamatan</option>'; cEl.disabled = true;
-        if (dEl) { dEl.innerHTML = '<option value="">Pilih Desa / Kelurahan</option>'; dEl.disabled = true; }
-      }
+      st.kabkota = kEl.value && o ? o.textContent : '';
+      st.kecamatan_id = st.kecamatan = st.desa_id = st.desa = '';
+      if (kEl.value) loadKec(kEl.value, {}, ++chain.gen);
+      else { chain.gen++; resetBelow(2); }
     });
   }
 
   if (cEl.dataset.regionWired !== '1') {
     cEl.dataset.regionWired = '1';
     cEl.addEventListener('change', () => {
-      state.kecamatan_id = cEl.value;
+      const st = curState();
+      st.kecamatan_id = cEl.value;
       const o = cEl.selectedOptions[0];
-      state.kecamatan = o ? o.textContent : '';
-      state.desa_id = state.desa = '';
-      if (cEl.value && dEl) loadDesa(cEl.value);
-      else if (dEl) { dEl.innerHTML = '<option value="">Pilih Desa / Kelurahan</option>'; dEl.disabled = true; }
+      st.kecamatan = cEl.value && o ? o.textContent : '';
+      st.desa_id = st.desa = '';
+      if (cEl.value && dEl) loadDesa(cEl.value, {}, ++chain.gen);
+      else { chain.gen++; resetBelow(3); }
     });
   }
 
   if (dEl && dEl.dataset.regionWired !== '1') {
     dEl.dataset.regionWired = '1';
     dEl.addEventListener('change', () => {
-      state.desa_id = dEl.value;
+      const st = curState();
+      st.desa_id = dEl.value;
       const o = dEl.selectedOptions[0];
-      state.desa = o ? o.textContent : '';
+      st.desa = dEl.value && o ? o.textContent : '';
     });
   }
 

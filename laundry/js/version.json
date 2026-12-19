@@ -1,7 +1,7 @@
 {
-  "version": "1.0.1",
-  "cacheBust": "v2",
+  "version": "1.0.3",
+  "cacheBust": "v4",
   "notes": [
-    "Pembaruan aplikasi dan pemulihan backup kini lebih aman dengan verifikasi integritas."
+    "Punya kode referral, promo, atau diskon? Sekarang bisa dimasukkan saat membeli lisensi — kode referral memberi diskon 5% untuk pembelian pertama."
   ]
 }

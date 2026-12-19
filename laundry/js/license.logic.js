@@ -11,9 +11,18 @@ import { clearProductSaltCache } from './license.sync.js';
 // yang tak pernah online (install PWA lalu offline selamanya). Modul PURE —
 // hmac/storage diinjecte; lihat quota.offline.js.
 import {
-  quotaEnsure, quotaTickTx, quotaBudgetStatus,
+  quotaEnsure, quotaTickTx, quotaUntickTx, quotaBudgetStatus,
   OFFLINE_DAYS_LIMIT, OFFLINE_TRX_LIMIT, OFFLINE_MONTH_LIMIT,
+  parseWaktuLisensi, nilaiLisensiServer, lisensiLokalSah,
+  serialKlienBukanBukti, penghitungKuotaBulan, tambahPenghitungKuota, kurangiPenghitungKuota,
+  turunKeGratis, statusLisensiCloud,
 } from './quota.offline.js';
+
+export {
+  parseWaktuLisensi, nilaiLisensiServer, lisensiLokalSah,
+  serialKlienBukanBukti, penghitungKuotaBulan, tambahPenghitungKuota, kurangiPenghitungKuota,
+  turunKeGratis,
+};
 
 const PRODUCT_PREFIX = 'KSL';
 
@@ -350,26 +359,29 @@ export async function hmacSignature(data) {
 }
 
 export function checkExpired(expCode, activationDate, nowMs = Date.now()) {
-  if (expCode === '99') return false;
-  if (expCode.endsWith('D')) {
-    const days = parseInt(expCode);
-    const expiry = new Date(activationDate);
-    expiry.setDate(expiry.getDate() + days);
-    return nowMs > expiry.getTime();
+  // Tanggal/kode rusak = kedaluwarsa, BUKAN seumur hidup (audit 2026-12-19).
+  const mulai = parseWaktuLisensi(activationDate);
+  if (mulai === null) return true;
+  const code = String(expCode || '').trim().toUpperCase();
+  if (code === '99') return false;
+  const hari = code.match(/^(\d{1,3})D$/);
+  if (hari) {
+    const days = parseInt(hari[1], 10);
+    if (!(days > 0)) return true;
+    return nowMs > mulai + days * 86400000;
   }
-  const months = parseInt(expCode);
-  if (!isNaN(months)) {
-    // L2 (audit 2026-08-17): clamp tanggal supaya 31 Jan + 1 bulan = 28/29 Feb
-    // (bukan rollover ke 3 Mar yang memperpanjang lisensi beberapa hari).
-    const expiry = new Date(activationDate);
-    const day = expiry.getDate();
-    expiry.setDate(1);
-    expiry.setMonth(expiry.getMonth() + months);
-    const lastDay = new Date(expiry.getFullYear(), expiry.getMonth() + 1, 0).getDate();
-    expiry.setDate(Math.min(day, lastDay));
-    return nowMs > expiry.getTime();
-  }
-  return false;
+  if (!/^\d{1,2}$/.test(code)) return true;
+  const months = parseInt(code, 10);
+  if (!(months > 0)) return true;
+  // L2 (audit 2026-08-17): clamp tanggal supaya 31 Jan + 1 bulan = 28/29 Feb
+  // (bukan rollover ke 3 Mar yang memperpanjang lisensi beberapa hari).
+  const expiry = new Date(mulai);
+  const day = expiry.getDate();
+  expiry.setDate(1);
+  expiry.setMonth(expiry.getMonth() + months);
+  const lastDay = new Date(expiry.getFullYear(), expiry.getMonth() + 1, 0).getDate();
+  expiry.setDate(Math.min(day, lastDay));
+  return nowMs > expiry.getTime();
 }
 
 // ── Anti-rollback jam (T13, audit 2026-08-17/M3) ──────────────────────────
@@ -398,6 +410,7 @@ export async function bumpClockAnchor() {
 
 export function decodeExpiryLabel(expCode) {
   if (expCode === '99') return 'Seumur Hidup';
+  if (!/^\d{1,3}D$/.test(String(expCode || '')) && !/^\d{1,2}$/.test(String(expCode || ''))) return 'Tanggal lisensi tidak valid';
   if (expCode.endsWith('D')) return `${parseInt(expCode)} Hari`;
   const m = parseInt(expCode);
   if (!isNaN(m)) return `${m} Bulan`;
@@ -405,23 +418,12 @@ export function decodeExpiryLabel(expCode) {
 }
 
 export async function validateSerial(rawSerial, myDeviceCode, activationDate) {
-  const clean = (rawSerial || '').trim().toUpperCase().replace(/\s+/g, '');
-  const re = new RegExp('^' + PRODUCT_PREFIX + '-([A-Z0-9]{4})-([A-Z0-9]{4})-([A-Z0-9]{2})-([A-Z0-9]{6})$');
-  const m = clean.match(re);
-  if (!m) return null;
-  const [, d1, d2, exp, sig] = m;
-  if ((d1 + '-' + d2) !== myDeviceCode) {
-    // Masa tenggang V3/V4 → V5: serial terbitan era fingerprint lama tetap
-    // sah — V3 & V4 deterministik, bisa dihitung ulang di browser mana pun.
-    const legacyV3 = await getLegacyV3DeviceCode();
-    const legacyV4 = await getLegacyV4DeviceCode();
-    if ((!legacyV3 || (d1 + '-' + d2) !== legacyV3) &&
-        (!legacyV4 || (d1 + '-' + d2) !== legacyV4)) return { valid: false, reason: 'device' };
-  }
-  const expected = await hmacSignature(d1 + d2 + exp);
-  if (sig !== expected) return { valid: false, reason: 'Signature HMAC tidak cocok' };
-  if (checkExpired(exp, activationDate || new Date().toISOString())) return { valid: false, reason: 'expired' };
-  return { valid: true, expiry: exp, expiryLabel: decodeExpiryLabel(exp) };
+  // Serial klien BUKAN bukti (audit 2026-12-19): salt HMAC ada di bundle
+  // dan tanda tangannya cuma 6 char, jadi serial bisa ditempa siapa pun.
+  // Fungsi ini tidak pernah lagi menyatakan serial sah — aktivasi hanya
+  // dari konfirmasi server (app_my_license / baris clients dari server).
+  void myDeviceCode; void activationDate;
+  return serialKlienBukanBukti(rawSerial);
 }
 
 // ----- License state (persisted in settings table) -----
@@ -461,19 +463,22 @@ export { getLicense, saveLicense };
 // supaya app terkunci ("Lisensi Dinonaktifkan") walau offline — bukan jatuh ke
 // trial/onboarding lagi.
 export async function markLicenseRevoked(reason) {
+  // Dicabut server = turun ke kuota gratis (data lama tetap bisa dibuka),
+  // bukan kunci penuh dan bukan reset penghitung bulan berjalan.
   const lic = await getLicense();
-  await saveLicense({
-    status: 'revoked',
-    deviceCode: lic.deviceCode || (await getDeviceIdentity()).deviceCode,
-    serial: lic.serial || '',
-    revokedAt: new Date().toISOString(),
-    revokedReason: reason || 'admin'
+  const gratis = turunKeGratis(lic, {
+    month: currentTxMonth(),
+    reason: 'dicabut_' + (reason || 'admin'),
+    deviceCode: lic.deviceCode || (await getDeviceIdentity()).deviceCode
   });
+  await saveLicense({ ...gratis, revokedAt: new Date().toISOString(), revokedReason: reason || 'admin' });
 }
 
 // Cabut lisensi & hapus state lisensi lokal sepenuhnya (fallback ekstrem).
 export async function clearLocalLicense() {
-  await setSetting('license', {});
+  // Bukan wipe {} — itu mereset penghitung kuota bulan berjalan.
+  const lic = await getLicense();
+  await saveLicense(turunKeGratis(lic, { month: currentTxMonth(), reason: 'state_lokal_dibersihkan' }));
 }
 
 // Mulai/lanjutkan tier gratis berbasis kuota transaksi (idempoten). Bulan
@@ -482,17 +487,16 @@ export async function clearLocalLicense() {
 // per bulan, jadi hapus data / ganti browser tidak menurunkan penghitung.
 export async function startTrial() {
   const lic = await getLicense();
-  if (lic.status === 'active') return { status: 'active' };
+  if (lisensiLokalSah(lic).active) return { status: 'active' };
   const month = currentTxMonth();
   if (lic.status === 'trial' && lic.txMonth === month) return lic;
-  const carry = (lic.status === 'trial' && lic.txMonth === month) ? (Number(lic.txUsed) || 0) : 0;
-  const trial = {
-    status: 'trial',
-    txMonth: month,
-    txUsed: carry,
-    txAdjust: Number(lic.txAdjust) || 0,
+  // Penghitung bulan berjalan dipertahankan dari status APA PUN (aktif
+  // tidak sah / dicabut / trial bulan sama) — siklus lisensi bukan reset.
+  const trial = turunKeGratis(lic, {
+    month,
+    reason: lic.status === 'active' ? 'belum_dikonfirmasi_server' : 'mulai_gratis',
     deviceCode: (await getDeviceIdentity()).deviceCode
-  };
+  });
   await saveLicense(trial);
   try {
     const { deviceCode } = await getDeviceIdentity();
@@ -505,33 +509,44 @@ export async function startTrial() {
 // penjualan selesai tersimpan (pos.sync.simpanPenjualanSync). Lisensi aktif
 // tidak dibatasi kuota — penghitung tidak perlu dicatat.
 export async function incrementTxCount() {
+  // Dicatat di SEMUA status, termasuk lisensi aktif: kalau lisensi turun
+  // ke gratis di bulan yang sama, order yang sudah terpakai tidak kembali
+  // jadi kuota segar.
   const lic = await getLicense();
-  if (lic.status !== 'trial') return;
   const month = currentTxMonth();
-  const used = (lic.txMonth === month ? (Number(lic.txUsed) || 0) : 0) + 1;
-  await saveLicense({ ...lic, txMonth: month, txUsed: used });
-  // Jatah offline: counter kumulatif seumur instal ikut naik (tak pernah garis)
+  const c = tambahPenghitungKuota(lic, month);
+  const dasar = (lic && lic.status) ? lic : { status: 'trial', deviceCode: (await getDeviceIdentity()).deviceCode };
+  await saveLicense({ ...dasar, ...c });
   try {
     const { deviceCode } = await getDeviceIdentity();
     await quotaTickTx(getSetting, setSetting, hmacSignature, deviceCode, Date.now());
   } catch (_) { /* jalur non-kritikel */ }
 }
 
+export async function decrementTxCount() {
+  const lic = await getLicense();
+  const month = currentTxMonth();
+  if (!lic || lic.txMonth !== month || !(Number(lic.txUsed) > 0)) return false;
+  const c = kurangiPenghitungKuota(lic, month);
+  await saveLicense({ ...lic, ...c });
+  try {
+    const { deviceCode } = await getDeviceIdentity();
+    await quotaUntickTx(getSetting, setSetting, hmacSignature, deviceCode, Date.now());
+  } catch (_) { /* non-kritikel */ }
+  return true;
+}
+
 // Activate with a paid serial. Returns result object for UI feedback.
 export async function activateSerial(rawSerial) {
-  const { deviceCode } = await getDeviceIdentity();
-  const serial = (rawSerial || '').trim().toUpperCase();
-  const result = await validateSerial(serial, deviceCode, new Date().toISOString());
-  if (!result || !result.valid) {
-    if (result && result.reason === 'device') return { valid: false, message: 'Kode ini bukan untuk perangkat ini.' };
-    if (result && result.reason === 'expired') return { valid: false, message: 'Kode lisensi sudah kedaluwarsa.' };
-    return { valid: false, message: 'Serial tidak valid.' };
+  // Serial ketikan klien tidak mengaktifkan apa pun (bisa ditempa dari
+  // bundle). Bila state lokal mengaku aktif tanpa konfirmasi server,
+  // turunkan ke kuota gratis sekarang juga; penghitung bulan dipertahankan.
+  const hasil = serialKlienBukanBukti(rawSerial);
+  const lic = await getLicense();
+  if (lic.status === 'active' && !lisensiLokalSah(lic).active) {
+    await saveLicense(turunKeGratis(lic, { month: currentTxMonth(), reason: 'serial_tanpa_konfirmasi_server' }));
   }
-  const m = serial.match(/-([A-Z0-9]{2})-[A-Z0-9]{6}$/);
-  const expCode = m ? m[1] : '99';
-  const lic = { status: 'active', startedAt: new Date().toISOString(), serial, deviceCode, expCode, expiryLabel: result.expiryLabel };
-  await saveLicense(lic);
-  return { valid: true, message: '✅ Lisensi aktif! Masa berlaku: ' + result.expiryLabel };
+  return { valid: false, reason: hasil.reason, message: hasil.message };
 }
 
 // Guard tabrakan identitas (port rosok 2026-09-04): fingerprint hardware TIDAK
@@ -542,11 +557,21 @@ export async function activateSerial(rawSerial) {
 // Diekspor — dipakai juga license.sync.js (blok A) & sync.js (pull profil).
 export async function cloudProfileMatchesLocal(cloud) {
   const g = async (k) => { try { return String(await getSetting(k, '') || '').trim().toLowerCase(); } catch (_) { return ''; } };
-  const cloudUsaha = String(cloud.nama_usaha || '').trim().toLowerCase();
-  const cloudWa = String(cloud.no_whatsapp || '').trim().toLowerCase();
+  // Nama usaha DEFAULT bawaan aplikasi bukan profil user — lokal reset
+  // selalu bernama 'Laundry Saya', dan menghitungnya sebagai profil lokal
+  // membuat guard menolak baris cloud milik sendiri ('Laundry Suci')
+  // selamanya: modal Lengkapi Profil balik terus walau cloud lengkap dan
+  // sudah login pemilik (bug 2026-12-19, terbukti harness).
+  const NAMA_DEFAULT = new Set(['laundry saya', 'kasir solo', 'kasir solo - laundry']);
+  const usahaBersih = (v) => { const s = String(v || '').trim().toLowerCase(); return NAMA_DEFAULT.has(s) ? '' : s; };
+  // WA dibandingkan ternormalisasi: cloud bisa '08…', prefill akun '628…'
+  // untuk nomor yang sama — beda format bukan tabrakan identitas.
+  const waBersih = (v) => { let d = String(v || '').replace(/[^0-9]/g, ''); if (d.startsWith('0')) d = '62' + d.slice(1); else if (d.startsWith('8')) d = '62' + d; return d; };
+  const cloudUsaha = usahaBersih(cloud.nama_usaha);
+  const cloudWa = waBersih(cloud.no_whatsapp);
   if (!cloudUsaha && !cloudWa) return true; // baris belum diprofilkan → aman
-  const localUsaha = await g('namaUsaha') || await g('namaWarung');
-  const localWa = await g('noWhatsapp');
+  const localUsaha = usahaBersih(await g('namaUsaha') || await g('namaWarung'));
+  const localWa = waBersih(await g('noWhatsapp'));
   // Lokal kosong (browser baru / install ulang) BUKAN tabrakan — adopsi sah.
   if (!localUsaha && !localWa) return true;
   return (!!cloudUsaha && !!localUsaha && cloudUsaha === localUsaha)
@@ -560,74 +585,133 @@ export async function cloudProfileMatchesLocal(cloud) {
 // dan chip/gate selamanya membaca status 'trial' sementara kartu status
 // (yang membaca cloud) menampilkan aktif (bug sinkron chip 2026-08-25).
 export async function persistCloudLicense(cloud) {
-  if (!cloud || cloud.license_status !== 'aktif') return { valid: false, message: 'Status cloud bukan aktif' };
+  // `cloud` harus berasal dari server (app_my_license / baris clients yang
+  // dibaca dari server) — bukan serial ketikan klien. Tanggal kosong/rusak
+  // tanpa package_key 'seumur_hidup' eksplisit = turun ke kuota gratis.
+  const statusCloud = statusLisensiCloud(cloud);
+  if (!cloud || statusCloud !== 'aktif') return { valid: false, message: 'Status cloud bukan aktif' };
+  const nilai = nilaiLisensiServer({
+    packageKey: cloud.package_key || cloud.packageKey || null,
+    expiresAt: cloud.license_expires_at || cloud.expiresAt || null
+  });
   const local = await getLicense();
-  if (local.status === 'active') return { valid: true, already: true };
+  if (!nilai.valid) {
+    await saveLicense(turunKeGratis(local, {
+      month: currentTxMonth(),
+      reason: 'tanggal_lisensi_' + nilai.reason,
+      deviceCode: local.deviceCode || (await getDeviceIdentity()).deviceCode
+    }));
+    return {
+      valid: false, reason: nilai.reason,
+      message: 'Tanggal lisensi dari server kosong/rusak, jadi lisensi belum bisa diaktifkan — kamu tetap di kuota gratis. Hubungi admin untuk memperbaiki tanggal/paket lisensi.'
+    };
+  }
   if (!(await cloudProfileMatchesLocal(cloud))) {
     console.warn('[LICENSE] adopsi cloud DITOLAK — profil tidak cocok (indikasi tabrakan identitas sesama model perangkat)');
     return { valid: false, message: 'Baris lisensi ini terikat profil usaha lain — hubungi admin' };
   }
-  const serial = (cloud.license_serial || '').trim().toUpperCase();
-  const m = serial.match(/-([A-Z0-9]{2})-[A-Z0-9]{6}$/);
-  const expCode = m ? m[1] : '99';
-  let expiryLabel = decodeExpiryLabel(expCode);
-  if (cloud.license_expires_at) {
-    const d = new Date(cloud.license_expires_at);
-    if (!isNaN(d.getTime())) expiryLabel = d.toLocaleDateString('id-ID', { day: 'numeric', month: 'short', year: 'numeric' });
-  }
+  const serial = String(cloud.license_serial || cloud.serial || local.serial || '').trim().toUpperCase();
+  const expiryLabel = nilai.lifetime
+    ? 'Seumur Hidup'
+    : new Date(nilai.expiresAt).toLocaleDateString('id-ID', { day: 'numeric', month: 'short', year: 'numeric' });
+  const c = penghitungKuotaBulan(local, currentTxMonth());
   const lic = {
     status: 'active',
     startedAt: local.startedAt || new Date().toISOString(),
-    serial: serial || local.serial || '',
+    serial,
     deviceCode: local.deviceCode || (await getDeviceIdentity()).deviceCode,
-    expCode,
+    packageKey: String(cloud.package_key || cloud.packageKey || (nilai.lifetime ? 'seumur_hidup' : 'tahunan')).toLowerCase(),
+    lifetime: nilai.lifetime,
+    expiresAt: nilai.expiresAt,
     expiryLabel,
-    source: 'cloud'
+    source: cloud.source === 'account' ? 'account' : 'cloud-clients',
+    serverConfirmedAt: new Date().toISOString(),
+    ...c
   };
   await saveLicense(lic);
   return { valid: true, lic };
 }
 
 // Check current status (used by the license gate + banner)
+const PESAN_LISENSI_TIDAK_SAH = {
+  belum_dikonfirmasi_server: 'Lisensi di perangkat ini belum terkonfirmasi server, jadi kamu di kuota gratis dulu. Lisensi aktif otomatis setelah pembayaran terverifikasi server.',
+  tanggal_kosong: 'Tanggal lisensi kosong, jadi lisensi belum bisa dianggap seumur hidup — kamu di kuota gratis. Hubungi admin untuk memperbaiki tanggal/paket lisensi.',
+  tanggal_rusak: 'Tanggal lisensi rusak, jadi lisensi belum bisa diaktifkan — kamu di kuota gratis. Hubungi admin untuk memperbaiki tanggal/paket lisensi.',
+  kedaluwarsa: 'Lisensi berbayar sudah kedaluwarsa — kamu kembali ke kuota gratis bulan ini.',
+  paket_tidak_konsisten: 'Data paket dan tanggal lisensi dari server tidak konsisten — kamu di kuota gratis. Hubungi admin untuk merapikannya.'
+};
+
 export async function getLicenseStatus() {
   const lic = await getLicense();
   const deviceCode = (await getDeviceIdentity()).deviceCode;
   const nowMs = await getEffectiveNow();
   if (nowMs === Date.now()) bumpClockAnchor(); // jam sehat → catat jadi anchor
-  // ID Perangkat yang ditampilkan = kode perangkat AKTIF (dari identitas),
-  // BUKAN lic.deviceCode — nilai itu tercemat saat aktivasi dan bisa basi
-  // setelah konvergensi identitas legacy (kasus Chrome: lisensi terlanjur
-  // aktif sebelum kodenya konvergen → kartu Pengaturan menampilkan kode lama
-  // padahal identitas sudah konvergen).
   if (!lic || !lic.status) return { status: 'none', deviceCode };
-  if (lic.status === 'active') {
-    const expired = lic.expCode === '99' ? false : checkExpired(lic.expCode || '99', lic.startedAt, nowMs);
-    if (expired) return { status: 'expired', deviceCode, protocol: 'licensed-expired' };
-    return { status: 'active', deviceCode, serial: lic.serial, expCode: lic.expCode, expiryLabel: lic.expiryLabel };
+
+  const sah = lisensiLokalSah(lic, nowMs);
+  if (sah.active) {
+    return {
+      status: 'active', deviceCode, serial: lic.serial,
+      packageKey: lic.packageKey || null, lifetime: lic.lifetime === true,
+      expiresAt: lic.expiresAt || null, expiryLabel: lic.expiryLabel
+    };
   }
-  if (lic.status === 'revoked') {
-      return { status: 'revoked', deviceCode, revokedAt: lic.revokedAt };
+
+  // Semua selain aktif-sah = tier gratis berbasis kuota (termasuk dicabut,
+  // kedaluwarsa, serial tanpa konfirmasi server, tanggal rusak/kosong).
+  // Data lama tetap bisa dibuka; yang dibatasi hanya order baru.
+  const month = currentTxMonth(nowMs);
+  const c = penghitungKuotaBulan(lic, month);
+  const quota = (await getTxQuota()) + c.txAdjust;
+  const remaining = quota - c.txUsed;
+  let notice = '';
+  if (lic.status === 'active') notice = PESAN_LISENSI_TIDAK_SAH[sah.reason] || PESAN_LISENSI_TIDAK_SAH.belum_dikonfirmasi_server;
+  else if (lic.status === 'revoked' || lic.revokedReason) notice = 'Lisensi dicabut server — kamu kembali ke kuota gratis. Data lama tetap bisa dibuka; hubungi admin bila ini keliru.';
+  else if (lic.downgradedReason && String(lic.downgradedReason).startsWith('dicabut')) notice = 'Lisensi dicabut server — kamu kembali ke kuota gratis. Data lama tetap bisa dibuka; hubungi admin bila ini keliru.';
+  else if (lic.downgradedReason && String(lic.downgradedReason).startsWith('tanggal_lisensi')) notice = PESAN_LISENSI_TIDAK_SAH.tanggal_rusak;
+  else if (lic.downgradedReason && /revoked|dicabut|no_license|no_access|expired/.test(String(lic.downgradedReason))) notice = 'Lisensi akun tidak aktif di server — kamu di kuota gratis. Data lama tetap bisa dibuka; beli lisensi atau hubungi admin bila ini keliru.';
+
+  // Jatah offline + integritas meta kuota: error/tamper = fail-closed
+  // untuk order baru dengan pesan spesifik (bukan fail-open).
+  try {
+    const hasil = await quotaEnsure(getSetting, setSetting, hmacSignature, deviceCode, nowMs);
+    if (hasil.tampered || hasil.error || hasil.persistFailed || !hasil.meta) {
+      return {
+        status: 'quota-error', deviceCode, trialExpired: true, offlineBudget: 'quota_error',
+        txRemaining: 0, txQuota: quota, txUsed: c.txUsed, txAdjust: c.txAdjust,
+        message: 'Kuota gratis belum bisa diperiksa di perangkat ini, jadi order baru ditahan dulu. Data lama tetap bisa dibuka — tutup lalu buka lagi aplikasi, atau hubungi admin bila tetap muncul.'
+      };
     }
-    if (lic.status === 'trial') {
-      // Kuota transaksi per bulan kalender (2026-08-29): bulan lain = kuota
-      // segar, jadi penghitung dari bulan sebelumnya tidak dibawa.
-      const month = currentTxMonth(nowMs);
-      const used = lic.txMonth === month ? (Number(lic.txUsed) || 0) : 0;
-      const quota = (await getTxQuota()) + (Number(lic.txAdjust) || 0);
-      const remaining = quota - used;
-      if (remaining <= 0) return { status: 'expired', deviceCode, trialExpired: true, txRemaining: 0, txQuota: quota, txUsed: used };
-      // Jatah OFFLINE (2026-09-20): offline >= 30 hari JAU (lifetime >= 300 trx
-      // ATAU usia >= 3 bulan) → dikunci; check-in online SATU kali unblocks
-      // (syncLicenseStatus set lastOnlineAt → offlineDays di-below ambang).
-      try {
-        const { meta, tampered } = await quotaEnsure(getSetting, setSetting, hmacSignature, deviceCode, nowMs);
-        if (tampered) return { status: 'expired', deviceCode, trialExpired: true, offlineBudget: 'tampered', txRemaining: Math.max(0, remaining), txQuota: quota, txUsed: used };
-        const bud = quotaBudgetStatus(meta, nowMs);
-        if (bud.block) return { status: 'expired', deviceCode, trialExpired: true, offlineBudget: bud.reason, txRemaining: Math.max(0, remaining), txQuota: quota, txUsed: used };
-      } catch (_) { /* storage gagal → lanjut (gate kuota bulan masih jaga) */ }
-      return { status: 'trial', deviceCode, txRemaining: remaining, txQuota: quota, txUsed: used };
+    const bud = quotaBudgetStatus(hasil.meta, nowMs);
+    if (bud.block) {
+      return {
+        status: 'expired', deviceCode, trialExpired: true, offlineBudget: bud.reason,
+        txRemaining: Math.max(0, remaining), txQuota: quota, txUsed: c.txUsed, txAdjust: c.txAdjust,
+        message: bud.reason === 'quota_meta_rusak'
+          ? 'Data kuota gratis di perangkat ini rusak, jadi order baru ditahan dulu. Data lama tetap bisa dibuka — hubungi admin untuk merapikannya.'
+          : 'Jatah gratis offline habis — sambungkan internet sekali untuk check-in, lalu order bisa lanjut.'
+      };
+    }
+  } catch (_) {
+    return {
+      status: 'quota-error', deviceCode, trialExpired: true, offlineBudget: 'quota_error',
+      txRemaining: 0, txQuota: quota, txUsed: c.txUsed, txAdjust: c.txAdjust,
+      message: 'Kuota gratis belum bisa diperiksa di perangkat ini, jadi order baru ditahan dulu. Data lama tetap bisa dibuka — tutup lalu buka lagi aplikasi, atau hubungi admin bila tetap muncul.'
+    };
   }
-  return { status: 'none', deviceCode };
+
+  if (remaining <= 0) {
+    return {
+      status: 'expired', deviceCode, trialExpired: true,
+      txRemaining: 0, txQuota: quota, txUsed: c.txUsed, txAdjust: c.txAdjust,
+      message: notice || 'Kuota transaksi gratis bulan ini habis. Kuota segar lagi di awal bulan, atau beli lisensi untuk order tanpa batas kuota.'
+    };
+  }
+  return {
+    status: 'trial', deviceCode, txRemaining: remaining, txQuota: quota,
+    txUsed: c.txUsed, txAdjust: c.txAdjust, message: notice || undefined,
+    licenseNotice: notice || undefined
+  };
 }
 
 // (trialEndDate/daysLeft dihapus 2026-08-29 — tier gratis kini berbasis kuota
@@ -636,8 +720,7 @@ export async function getLicenseStatus() {
 
 export async function isLicensed() {
   const lic = await getLicense();
-  if (lic.status !== 'active') return false;
-  return !checkExpired(lic.expCode || '99', lic.startedAt, await getEffectiveNow());
+  return lisensiLokalSah(lic, await getEffectiveNow()).active;
 }
 
 // ----- unitId (global DNA) -----
