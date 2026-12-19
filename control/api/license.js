@@ -66,6 +66,7 @@ async function productSaltFromDb(prefix) {
 }
 
 import { checkAdminGate } from './_gate.js';
+import { makeLicenseOrdersCore } from './_license-orders-core.js';
 
 export default async function handler(req, res) {
   // Hanya POST dari front-end sendiri (same-origin).
@@ -88,6 +89,19 @@ export default async function handler(req, res) {
     body = typeof req.body === 'string' ? JSON.parse(req.body) : (req.body || {});
   } catch {
     return res.status(400).json({ error: 'bad_json' });
+  }
+
+  /* Pesanan lisensi menunggu verifikasi (Modul Beli Lisensi):
+     digabung ke fungsi ini supaya total serverless tetap <= 12.
+     Kontrak: POST /api/license-orders -> rewrite ?modul=pesanan. */
+  const modul = req.query?.modul || new URL(req.url, 'http://x').searchParams.get('modul');
+  if (modul === 'pesanan') {
+    const core = makeLicenseOrdersCore({
+      supabaseUrl: process.env.SUPABASE_URL,
+      serviceKey: process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABASE_SERVICE_KEY,
+    });
+    const out = await core.handle(body || {});
+    return res.status(out.status).json(out.json);
   }
 
   const { action, prefix, deviceCode, expCode, serial, salt } = body || {};
