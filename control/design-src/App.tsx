@@ -11773,7 +11773,19 @@ function Laporan({ ctx }: { ctx: Ctx }) {
   const payoutPending = payouts.filter((p) => ["menunggu", "pending", "menunggu_verifikasi", "diproses"].includes(s(p.status)));
   const payoutPaid = payouts.filter((p) => ["dibayar", "selesai", "paid", "terverifikasi"].includes(s(p.status)));
   const wallets = rows(d, "referral_wallets");
-  const codes = rows(d, "license_codes");
+  /* Kartu kode hanya menampilkan kode ber-pemilik (mitra/klien);
+     kode referral yatim tanpa pemilik dibersihkan 19 Des 2026 dan
+     tidak ditampilkan lagi. Voucher admin tetap tampil. */
+  const codePartners = rows(d, "referral_partners");
+  const codeOwnerName = (c: Row) => {
+    const partner = codePartners.find((p) => s(p.id) === s(c.owner_partner_id));
+    if (partner) return s(partner.nama) || "Mitra";
+    const client = clients.find((x) => s(x.id) === s(c.owner_client_id));
+    if (client) return s(client.nama_pemilik) || s(client.nama_usaha) || "Klien";
+    return "";
+  };
+  const codes = rows(d, "license_codes").filter((c) =>
+    s(c.kind) !== "referral" || Boolean(s(c.owner_partner_id) || s(c.owner_client_id) || s(c.owner_unit_id) || s(c.global_identity_id)));
   const redemptions = rows(d, "code_redemptions");
   const referralItems = rows(d, "referral_items").filter((r) => r.is_test !== true && s(r.status) === "terverifikasi");
   const sum = (list: Row[], key: string) => list.reduce((a, r) => a + n(r[key]), 0);
@@ -11997,7 +12009,7 @@ function Laporan({ ctx }: { ctx: Ctx }) {
                 <span className="qico orange"><Icon name="key" /></span>
                 <span className="row-main">
                   <b className="mono">{s(c.code_masked)}</b>
-                  <span>{titleCase(s(c.kind))} · {titleCase(s(c.app_type) || "semua")} · terpakai {num(n(c.discount_used_count) + n(c.redeem_used_count))}×</span>
+                  <span>{codeOwnerName(c) ? `${codeOwnerName(c)} · ` : ""}{titleCase(s(c.kind))} · {titleCase(s(c.app_type) || "semua")} · terpakai {num(n(c.discount_used_count) + n(c.redeem_used_count))}×</span>
                 </span>
                 {statusChip(s(c.status))}
                 <span className="chev"><Icon name="chev" size={18} /></span>

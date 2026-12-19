@@ -186,7 +186,7 @@ const TABLES: { name: string; label: string; select: string; limit: number; orde
   { name: "license_devices", label: "Perangkat lisensi", limit: 500, select: "id,license_id,device_code,device_label,status,activated_at,last_seen" },
   { name: "app_outlets", label: "Outlet aplikasi", limit: 500, select: "id,nama,owner_gid,status" },
   { name: "app_memberships", label: "Peran aplikasi", limit: 500, select: "id,global_identity_id,app_key,role,outlet_ref,status,expires_at,created_at" },
-  { name: "license_codes", label: "Kode lisensi/diskon", limit: 500, select: "id,kind,app_type,discount_type,discount_value,max_discount,min_purchase,discount_max_uses,discount_used_count,grant_plan,redeem_max_uses,redeem_used_count,status,expires_at,notes,price_paid,created_at" },
+  { name: "license_codes", label: "Kode lisensi/diskon", limit: 500, select: "id,kind,app_type,owner_partner_id,owner_client_id,owner_unit_id,global_identity_id,discount_type,discount_value,max_discount,min_purchase,discount_max_uses,discount_used_count,grant_plan,redeem_max_uses,redeem_used_count,status,expires_at,notes,price_paid,created_at" },
   { name: "code_redemptions", label: "Pemakaian kode", limit: 500, select: "id,channel,app_type,discount_value,status,created_at,referee_name,referee_city,referrer_partner_id,referrer_client_id" },
   { name: "referral_partners", label: "Mitra", limit: 500, select: "id,code,app_type,global_identity_id,client_id,nama,no_whatsapp,email,kota,provinsi,status,tier,notes,approved_at,created_at,produk_interest,registered_via,is_mitra,mitra_since" },
   { name: "referral_items", label: "Item referral", limit: 1000, select: "id,owner_gid,referral_code,buyer_gid,app_type,order_ref,item_ref,item_price,verified_at,period_month,status,is_test" },

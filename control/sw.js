@@ -12,7 +12,7 @@
 // Network-first SEMUA aset — cache lama tak menghalangi update (env-loader.js
 // yang digenerate ulang tiap build).
 
-const CACHE_NAME = 'kasir-control-v139';
+const CACHE_NAME = 'kasir-control-v140';
 const STATIC_ASSETS = [
   '/',
   '/index.html',
