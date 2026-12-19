@@ -16,6 +16,8 @@ CustomTextInput,
 } from "./controls";
 import { pushToast } from "./toast";
 import { AbsensiCard, CutiCard, DokumenCard, GajiCard, KinerjaCard } from "./pegawai-modul";
+import { LisensiPesananCard } from "./lisensi-pesanan";
+import { LisensiPaketCard } from "./lisensi-paket";
 import { SheetFooter, SheetFooterSlotContext } from "./sheet-footer";
 import { LegalEditor } from "./legal";
 import {
@@ -5547,20 +5549,6 @@ function SoftwareAnalyticsTab({ ctx, product }: { ctx: Ctx; product: Row }) {
   const trendLicenses = paTrend14(licenses, (l) => s(l.created_at));
   const referralThis = referralItems.filter((r) =>
     s(r.period_month).slice(0, 7) === thisMonth);
-  const recent = [
-    ...clients.map((c) => ({
-      at: s(c.created_at), icon: "klien", tone: "orange",
-      title: `Klien ${s(c.nama_pemilik) || s(c.nama_usaha) || "baru"}`,
-      sub: `${s(c.kabkota) || s(c.provinsi) || "Wilayah belum tercatat"}${n(c.price_paid) > 0 ? ` · dibayar ${rp(c.price_paid)}` : ""}`,
-      status: s(c.license_status) || s(c.status),
-    })),
-    ...licenses.map((l) => ({
-      at: s(l.created_at), icon: "key", tone: "blue",
-      title: `Lisensi ${titleCase(s(l.plan) || "paket")}`,
-      sub: `${s(l.outlet_ref) || "tanpa outlet"} · berakhir ${fmtDate(l.expires_at)}`,
-      status: s(l.status),
-    })),
-  ].filter((a) => a.at).sort((a, b) => b.at.localeCompare(a.at)).slice(0, 6);
   return (
     <PaShell
       kpis={[
@@ -5593,14 +5581,6 @@ function SoftwareAnalyticsTab({ ctx, product }: { ctx: Ctx; product: Row }) {
         <AnBars items={paGroup(licenses, (l) => titleCase(s(l.plan) || "paket"))}
           total={licenses.length} empty="Belum ada lisensi terbit." />
       </PaCard>
-      <PaCard title="Klien" sub="Status dan wilayah klien produk ini.">
-        <h3 className="an-subhead">Status klien</h3>
-        <AnBars items={paGroup(clients, (c) => statusLabel(s(c.license_status) || s(c.status)) || "Lainnya")}
-          total={clients.length} empty="Belum ada klien tercatat." />
-        <h3 className="an-subhead">Wilayah teratas</h3>
-        <AnBars items={paGroup(clients, (c) => s(c.kabkota) || s(c.provinsi) || "Belum tercatat")}
-          total={clients.length} empty="Belum ada klien tercatat." />
-      </PaCard>
       <PaCard title="Referral & kode" sub="Item TES tidak dihitung.">
         <PaKv rows={[
           ["Item referral sah", `${num(referralItems.length)} item`],
@@ -5620,18 +5600,6 @@ function SoftwareAnalyticsTab({ ctx, product }: { ctx: Ctx; product: Row }) {
           ["Kuota transaksi", product.tx_quota === null || product.tx_quota === undefined ? "Belum tercatat" : num(n(product.tx_quota))],
           ["Perangkat terpantau", `${num(devices.length)} perangkat · tanpa batas`],
         ]} />
-      </PaCard>
-      <PaCard title="Aktivitas terbaru" sub="Klien dan lisensi terakhir produk ini." wide>
-        {recent.length === 0
-          ? <p className="an-empty">Belum ada aktivitas tercatat.</p>
-          : recent.map((a, i) => (
-            <div key={i} className="row-item an-row">
-              <span className={`qico ${a.tone}`}><Icon name={a.icon} /></span>
-              <span className="row-main"><b>{a.title}</b><span>{a.sub}</span></span>
-              {a.status && statusChip(a.status)}
-              <span className="an-time">{fmtDateTime(a.at)}</span>
-            </div>
-          ))}
       </PaCard>
     </PaShell>
   );
@@ -7744,8 +7712,61 @@ function openProduct(ctx: Ctx, product: Row) {
     </div>
   );
 
+  const recentActivity = [
+    ...clients.map((c) => ({
+      at: s(c.created_at), icon: "klien", tone: "orange",
+      title: `Klien ${s(c.nama_pemilik) || s(c.nama_usaha) || "baru"}`,
+      sub: `${s(c.kabkota) || s(c.provinsi) || "Wilayah belum tercatat"}${n(c.price_paid) > 0 ? ` · dibayar ${rp(c.price_paid)}` : ""}`,
+      status: s(c.license_status) || s(c.status),
+    })),
+    ...licenses.map((l) => ({
+      at: s(l.created_at), icon: "key", tone: "blue",
+      title: `Lisensi ${titleCase(s(l.plan) || "paket")}`,
+      sub: `${s(l.outlet_ref) || "tanpa outlet"} · berakhir ${fmtDate(l.expires_at)}`,
+      status: s(l.status),
+    })),
+  ].filter((a) => a.at).sort((a, b) => b.at.localeCompare(a.at)).slice(0, 6);
+
   const lisensi = (
     <div>
+      {isAplikasi && (
+        <LisensiPaketCard
+          product={p}
+          packages={rows(d, "license_packages").filter((x) =>
+            s(x.product_id) === s(p.id) || (!s(x.product_id) && s(x.app_type) === s(p.app_type)))}
+          tableError={d.tables.find((x) => x.name === "license_packages" && !x.ok)?.error ?? null}
+          onRefresh={ctx.refresh}
+        />
+      )}
+      {isAplikasi && (
+        <section className="card pa-card pa-clients">
+          <div className="card-head"><div><h2>Klien</h2><div className="card-sub">Status dan wilayah klien produk ini.</div></div>
+            <span className="chip grey">{clients.length} klien</span></div>
+          <div className="pa-clients-grid">
+            <div><h3 className="an-subhead">Status klien</h3>
+              <AnBars items={paGroup(clients, (c) => statusLabel(s(c.license_status) || s(c.status)) || "Lainnya")}
+                total={clients.length} empty="Belum ada klien tercatat." /></div>
+            <div><h3 className="an-subhead">Wilayah teratas</h3>
+              <AnBars items={paGroup(clients, (c) => s(c.kabkota) || s(c.provinsi) || "Belum tercatat")}
+                total={clients.length} empty="Belum ada klien tercatat." /></div>
+          </div>
+        </section>
+      )}
+      {isAplikasi && (
+        <section className="card pa-card">
+          <div className="card-head"><div><h2>Aktivitas terbaru</h2><div className="card-sub">Klien dan lisensi terakhir produk ini.</div></div></div>
+          {recentActivity.length === 0
+            ? <p className="an-empty">Belum ada aktivitas tercatat.</p>
+            : recentActivity.map((a, i) => (
+              <div key={i} className="row-item an-row">
+                <span className={`qico ${a.tone}`}><Icon name={a.icon} /></span>
+                <span className="row-main"><b>{a.title}</b><span>{a.sub}</span></span>
+                {a.status && statusChip(a.status)}
+                <span className="an-time">{fmtDateTime(a.at)}</span>
+              </div>
+            ))}
+        </section>
+      )}
       <h3 className="cd-section-title">Lisensi produk ini <span>{licenses.length}</span></h3>
       {licenses.length === 0
         ? <CdEmpty icon="key" title="Belum ada lisensi terbit"
@@ -10409,6 +10430,8 @@ function Klien({ ctx }: { ctx: Ctx }) {
         </section>
       )}
 
+      {tab === "daftar" && <LisensiPesananCard />}
+
       {tab === "daftar" ? (
         <>
           <SearchAddActions
@@ -12252,7 +12275,7 @@ function PelamarCvCard({ jobs }: { jobs: Row[] }) {
           <span className="row-main">
             <b>{s(a.nama)}</b>
             <span>{s(a.posisi)}{jobTitle(a) ? ` · ${jobTitle(a)}` : ""} · {fmtDateTime(a.created_at)}</span>
-            <span>{[s(a.wa), s(a.email)].filter(Boolean).join(" · ")}</span>
+            <span>{[s(a.kode_singkat) ? `Kode ${s(a.kode_singkat).slice(0, 4)}-${s(a.kode_singkat).slice(4)}` : "", s(a.wa), s(a.email)].filter(Boolean).join(" · ")}</span>
           </span>
           {statusChip(s(a.status) || "baru")}
           <span className="chev"><Icon name="chev" size={18} /></span>
@@ -12262,7 +12285,7 @@ function PelamarCvCard({ jobs }: { jobs: Row[] }) {
         <div className="mesin-box" style={{ marginTop: 12 }}>
           <h3 className="mesin-section-title">{s(selected.nama)} — {s(selected.posisi)}</h3>
           <span className="card-sub">
-            {[s(selected.wa), s(selected.email)].filter(Boolean).join(" · ")}
+            {[s(selected.kode_singkat) ? `Kode lamaran ${s(selected.kode_singkat).slice(0, 4)}-${s(selected.kode_singkat).slice(4)}` : "", s(selected.wa), s(selected.email)].filter(Boolean).join(" · ")}
             {" · masuk "}{fmtDateTime(selected.created_at)}
             {selected.employee_id ? " · sudah jadi pegawai" : ""}
           </span>
