@@ -7394,7 +7394,25 @@ function ProductClientsAccordion({ clients, licenses, devices, outlets, identiti
   const licensesOf = (c: Row) => licenses.filter((l) =>
     direct(c, l) ||
     (!clients.some((x) => direct(x, l)) && sameIdentity(c, l)));
-  const orphans = licenses.filter((l) => !clients.some((c) => licensesOf(c).includes(l)));
+  /* Keputusan pemilik: akun berakhiran 33366 adalah KLIEN (pemilik
+     platform berakhiran 3336). Bila belum ada baris kliennya, tampilkan
+     sebagai klien bernama pemilik lisensinya, bukan grup yatim. */
+  const identityOf = (l: Row) => identities.find((x) =>
+    s(x.id) === (s(l.global_identity_id) || s(outletOf(l)?.owner_gid)));
+  const clientAccounts: Row[] = [];
+  for (const l of licenses) {
+    if (clients.some((c) => licensesOf(c).includes(l))) continue;
+    const g = identityOf(l);
+    if (!g || !s(g.phone_e164).endsWith("33366")) continue;
+    if (clientAccounts.some((c) => s(c.global_identity_id) === s(g.id))) continue;
+    clientAccounts.push({
+      id: `akun-${s(g.id)}`, nama_pemilik: s(g.display_name) || ownerName(l),
+      nama_usaha: s(outletOf(l)?.nama), global_identity_id: s(g.id),
+      license_status: s(l.status), status: s(l.status),
+    });
+  }
+  const allClients = [...clients, ...clientAccounts];
+  const orphans = licenses.filter((l) => !allClients.some((c) => licensesOf(c).includes(l)));
   const expiry = (l: Row) => s(l.expires_at) ? `berakhir ${fmtDate(l.expires_at)}` : "Seumur hidup";
   const serial = (l: Row) => s(l.current_serial_masked) ? ` · Serial …${s(l.current_serial_masked).slice(-8)}` : "";
   const licenseRows = (items: Row[]) => (
@@ -7417,19 +7435,19 @@ function ProductClientsAccordion({ clients, licenses, devices, outlets, identiti
   return (
     <section className="card pa-card pa-clients">
       <div className="card-head"><div><h2>Klien</h2><div className="card-sub">Klik klien untuk melihat lisensinya.</div></div>
-        <span className="chip grey">{clients.length} klien</span></div>
+        <span className="chip grey">{allClients.length} klien</span></div>
       <div className="pa-clients-grid">
         <div><h3 className="an-subhead">Status klien</h3>
-          <AnBars items={paGroup(clients, (c) => statusLabel(s(c.license_status) || s(c.status)) || "Lainnya")}
-            total={clients.length} empty="Belum ada klien tercatat." /></div>
+          <AnBars items={paGroup(allClients, (c) => statusLabel(s(c.license_status) || s(c.status)) || "Lainnya")}
+            total={allClients.length} empty="Belum ada klien tercatat." /></div>
         <div><h3 className="an-subhead">Wilayah teratas</h3>
-          <AnBars items={paGroup(clients, (c) => s(c.kabkota) || s(c.provinsi) || "Belum tercatat")}
-            total={clients.length} empty="Belum ada klien tercatat." /></div>
+          <AnBars items={paGroup(allClients, (c) => s(c.kabkota) || s(c.provinsi) || "Belum tercatat")}
+            total={allClients.length} empty="Belum ada klien tercatat." /></div>
       </div>
       <div className="pa-clients-sep" aria-hidden="true" />
-      {clients.length === 0
+      {allClients.length === 0
         ? <p className="an-empty">Belum ada klien tercatat.</p>
-        : <Paged items={clients} label="klien">
+        : <Paged items={allClients} label="klien">
             {(pageItems) => pageItems.map((c) => {
               const mine = licensesOf(c);
               const open = openId === s(c.id);
