@@ -1127,6 +1127,8 @@ button.cd-item-btn .chev{flex:0 0 auto}
    keadaan kosong rapi, form tambah/ubah per bagian berjudul. */
 .sheet-avatar.orange{background:linear-gradient(145deg,var(--accent2),var(--accent));
   box-shadow:0 8px 16px -12px color-mix(in srgb,var(--accent) 45%,transparent)}
+.sheet-avatar.product-logo-avatar{background:var(--surface);border:1px solid var(--line)}
+.sheet-avatar.product-logo-avatar>img{object-fit:contain}
 .sheet-avatar.amber{background:linear-gradient(145deg,#f2b04e,#d97706);
   box-shadow:0 10px 20px -12px rgba(217,119,6,.8)}
 .sheet-avatar.green{background:linear-gradient(145deg,#34c98e,#0e7a55);

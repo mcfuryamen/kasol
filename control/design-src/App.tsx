@@ -8130,7 +8130,8 @@ function openProduct(ctx: Ctx, product: Row) {
     title: s(p.name),
     sub: s(p.tagline) || titleCase(s(p.app_type)) || "Produk Software",
     avatarText: initials(s(p.name) || "Produk"),
-    avatarTone: "orange",
+    avatarTone: isAplikasi && productLogoUrl(p) ? "product-logo-avatar" : "orange",
+    avatarUrl: isAplikasi ? productLogoUrl(p) : undefined,
     body: (
       <div className="cd">
         <DetailSummary
