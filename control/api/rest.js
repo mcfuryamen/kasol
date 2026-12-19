@@ -31,7 +31,7 @@ const ALLOWED_REST_TABLES = new Set([
   // HUB (Phase 0, 2026-10-20) — akun utama + lisensi berbasis akun.
   // Semua hanyaVia service_role dari proxy ini (admin-gated), bukan diekspos
   // ke browser sebagai anon key.
-  'global_identities', 'licenses', 'license_packages', 'license_devices', 'app_memberships',
+  'global_identities', 'licenses',  'license_devices', 'app_memberships',
   // Kode diskon & referral (ADR-VOUCHER-REFERRAL) — tab "Kode Diskon" katalog:
   // master kode + ledger pemakaian + nama pemilik kode (read-only di UI).
   'license_codes', 'code_redemptions', 'referral_partners',

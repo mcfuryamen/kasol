@@ -7869,13 +7869,7 @@ function openProduct(ctx: Ctx, product: Row) {
   const lisensi = (
     <div>
       {isAplikasi && (
-        <LisensiPaketCard
-          product={p}
-          packages={rows(d, "license_packages").filter((x) =>
-            s(x.product_id) === s(p.id) || (!s(x.product_id) && s(x.app_type) === s(p.app_type)))}
-          tableError={d.tables.find((x) => x.name === "license_packages" && !x.ok)?.error ?? null}
-          onRefresh={ctx.refresh}
-        />
+        <LisensiPaketCard product={p} onRefresh={ctx.refresh} />
       )}
       {isAplikasi && (
         <ProductClientsAccordion clients={clients} licenses={licenses} devices={devices}
