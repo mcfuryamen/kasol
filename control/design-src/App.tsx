@@ -7712,6 +7712,18 @@ function openProduct(ctx: Ctx, product: Row) {
     </div>
   );
 
+  const licenseOwnerName = (l: Row) => {
+    const c = rows(d, "clients").find((x) => s(x.id) === s(l.source_client_id))
+      ?? rows(d, "clients").find((x) => s(x.unit_id) && s(x.unit_id) === s(l.outlet_ref))
+      ?? rows(d, "clients").find((x) => s(x.global_identity_id) && s(x.global_identity_id) === s(l.global_identity_id));
+    const idn = rows(d, "global_identities").find((x) => s(x.id) === s(l.global_identity_id));
+    return s(c?.nama_pemilik) || s(c?.nama_usaha) || s(idn?.display_name);
+  };
+  const expiryLabel = (l: Row) => s(l.expires_at) ? `berakhir ${fmtDate(l.expires_at)}` : "Seumur hidup";
+  const serialShort = (l: Row) => {
+    const raw = s(l.current_serial_masked);
+    return raw ? raw.slice(-8) : "";
+  };
   const recentActivity = [
     ...clients.map((c) => ({
       at: s(c.created_at), icon: "klien", tone: "orange",
@@ -7722,7 +7734,7 @@ function openProduct(ctx: Ctx, product: Row) {
     ...licenses.map((l) => ({
       at: s(l.created_at), icon: "key", tone: "blue",
       title: `Lisensi ${titleCase(s(l.plan) || "paket")}`,
-      sub: `${s(l.outlet_ref) || "tanpa outlet"} · berakhir ${fmtDate(l.expires_at)}`,
+      sub: `${licenseOwnerName(l) || "Pemilik belum tercatat"}${serialShort(l) ? ` · Serial …${serialShort(l)}` : ""} · ${expiryLabel(l)}`,
       status: s(l.status),
     })),
   ].filter((a) => a.at).sort((a, b) => b.at.localeCompare(a.at)).slice(0, 6);
@@ -7791,8 +7803,8 @@ function openProduct(ctx: Ctx, product: Row) {
               onClick={() => openLicenseDetail(ctx, l, p)}>
               <span className="qico blue"><Icon name="key" /></span>
               <span className="row-main">
-                <b>{titleCase(s(l.plan) || "Lisensi")} · {s(l.outlet_ref) || "tanpa outlet"}</b>
-                <span>{ownerLabel} · Serial {s(l.current_serial_masked) || "—"} · {devices.filter((x) => s(x.license_id) === s(l.id)).length} perangkat · berakhir {fmtDate(l.expires_at)}</span>
+                <b>{titleCase(s(l.plan) || "Lisensi")}{ownerName ? ` · ${ownerName}` : ""}</b>
+                <span>{ownerLabel}{serialShort(l) ? ` · Serial …${serialShort(l)}` : ""} · {devices.filter((x) => s(x.license_id) === s(l.id)).length} perangkat · {expiryLabel(l)}</span>
               </span>
               {statusChip(s(l.status))}
               <span className="chev"><Icon name="chev" size={18} /></span>
