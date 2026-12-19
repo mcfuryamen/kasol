@@ -7811,6 +7811,7 @@ function openProduct(ctx: Ctx, product: Row) {
           )}
         </>
       )}
+      {isAplikasi && <LisensiPaketCard product={p} onRefresh={ctx.refresh} />}
       {tentang}
       {alamatProyek}
       {fiturKatalog}
@@ -7868,9 +7869,6 @@ function openProduct(ctx: Ctx, product: Row) {
 
   const lisensi = (
     <div>
-      {isAplikasi && (
-        <LisensiPaketCard product={p} onRefresh={ctx.refresh} />
-      )}
       {isAplikasi && (
         <ProductClientsAccordion clients={clients} licenses={licenses} devices={devices}
           onOpenLicense={(l) => openLicenseDetail(ctx, l, p)} />

@@ -19,12 +19,15 @@ export function LisensiPaketCard({product,onRefresh}:{product:Row;onRefresh:()=>
   pushToast("success","Harga paket lisensi tersimpan.");await onRefresh();
  }catch(e){pushToast("error",e instanceof Error?e.message:"Harga paket belum bisa disimpan.");}finally{setBusy(false);}};
  const row=(label:string,sub:string,value:string,set:(v:string)=>void)=>(
-  <div className="lp-row"><div className="lp-row-head"><b>{label}</b><span className="lp-row-meta">{sub} · {rp(value)}</span>
-  <span className={`chip ${Number(value)>0?"green":"grey"}`}>{Number(value)>0?"Dijual":"Belum ditawarkan"}</span></div>
-  <div className="lp-grid"><label className="field"><span>Harga (Rp)</span>
-  <CustomNumberInput ariaLabel={`Harga ${label}`} value={value} placeholder="Kosong = belum ditawarkan" onChange={set}/></label></div></div>);
+  <div className="lp-row">
+   <div className="lp-row-head"><div className="lp-row-title"><b>{label}</b><span>{sub}</span></div>
+   <span className={`chip ${Number(value)>0?"green":"grey"}`}>{Number(value)>0?"Dijual":"Belum ditawarkan"}</span></div>
+   <div className="lp-price"><span className="lp-price-now">{rp(value)}</span>
+   <label className="field lp-field"><span>Harga (Rp)</span>
+   <CustomNumberInput ariaLabel={`Harga ${label}`} value={value} placeholder="Kosong = belum ditawarkan" onChange={set}/></label></div>
+  </div>);
  return <section className="card pa-card lp-card"><div className="card-head"><div><h2>Paket lisensi</h2>
- <div className="card-sub">Harga yang dijual di modul Beli Lisensi Mitra, dibaca dari data produk ini. Kosong berarti belum ditawarkan.</div></div>
+ <div className="card-sub">Harga jual Beli Lisensi Mitra dari data produk ini. Kosong berarti belum ditawarkan.</div></div>
  <span className={`chip ${sold>0?"green":"grey"}`}>{sold} paket dijual</span></div>
  <div className="lp-list">{row("Tahunan","1 tahun",annual,setAnnual)}{row("Seumur Hidup","Sekali bayar",lifetime,setLifetime)}</div>
  <div className="lp-add"><button type="button" className="btn primary small" disabled={busy} onClick={()=>void save()}>{busy?"Menyimpan…":"Simpan harga paket"}</button></div></section>;

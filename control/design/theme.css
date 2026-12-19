@@ -2004,18 +2004,19 @@ input,textarea{caret-color:var(--accent)}
 .pa-acc-body{margin:2px 0 8px 26px;padding-left:12px;border-left:2px solid var(--line)}
 @media(max-width:760px){.pa-acc-body{margin-left:8px}}
 @media(max-width:760px){.pa-clients-grid{grid-template-columns:1fr}.pa .an-kv dd{white-space:normal}}
-/* Paket lisensi per produk: satu template semua aplikasi */
-.lp-card{margin-bottom:14px;padding:14px}
-.lp-list{display:grid;gap:10px;margin-top:10px}
-.lp-row{border:1px solid var(--border);border-radius:12px;padding:12px}
-.lp-row-head{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
-.lp-row-head b{font-size:14px}
-.lp-row-meta{color:var(--muted);font-size:12.5px;margin-right:auto}
-.lp-grid{display:grid;grid-template-columns:2fr 1.4fr 1.2fr .8fr;gap:10px;margin-top:10px}
-.lp-row-foot{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-top:10px}
-.lp-actions{display:flex;gap:8px;flex-wrap:wrap}
-.lp-add{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
-@media(max-width:760px){.lp-grid{grid-template-columns:1fr 1fr}}
-@media(max-width:430px){.lp-grid{grid-template-columns:1fr}}
+/* Paket lisensi per produk: satu template semua aplikasi, padat sejajar */
+.lp-card{margin:0;padding:14px;align-self:start}
+.lp-list{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:12px}
+.lp-row{border:1px solid var(--border);border-radius:12px;padding:11px 12px;display:flex;flex-direction:column;gap:9px;min-width:0}
+.lp-row-head{display:flex;align-items:flex-start;justify-content:space-between;gap:8px}
+.lp-row-title{display:flex;flex-direction:column;gap:1px;min-width:0}
+.lp-row-title b{font-size:14px;line-height:1.25}
+.lp-row-title span{color:var(--muted);font-size:12px;line-height:1.3}
+.lp-row-head .chip{flex:0 0 auto}
+.lp-price{display:flex;flex-direction:column;gap:7px;margin-top:auto}
+.lp-price-now{font-size:17px;font-weight:800;line-height:1.2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.lp-field{margin:0}
+.lp-add{display:flex;justify-content:flex-end;margin-top:12px}
+@media(max-width:560px){.lp-list{grid-template-columns:1fr}.lp-add .btn{width:100%}}
 
 .pa-clients-sep{height:1px;background:var(--border);margin:14px 0 6px}
