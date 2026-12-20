@@ -1,5 +1,5 @@
--- Langganan artikel Company — BUTUH IJIN AMIN sebelum jalan produksi.
--- Satu sumber: tabel public.langganan_artikel (belum ada, dicek 20 Des 2026).
+-- Langganan artikel Company — SUDAH JALAN di produksi 20 Des 2026 atas ijin Amin.
+-- Satu sumber: tabel public.langganan_artikel. File ini cermin skema produksi.
 -- Publik hanya bisa INSERT (RLS), daftar email tidak terbuka ke publik.
 create table if not exists public.langganan_artikel (
   id uuid primary key default gen_random_uuid(),
@@ -17,7 +17,7 @@ create policy langganan_insert_publik on public.langganan_artikel
 revoke all on public.langganan_artikel from anon, authenticated;
 grant insert on public.langganan_artikel to anon, authenticated;
 
--- Tahap 6 berhenti langganan (20 Des 2026) — tetap BUTUH IJIN AMIN.
+-- Tahap 6 berhenti langganan (20 Des 2026) — sudah jalan di produksi.
 -- Token mentah hanya hidup di tautan email; database menyimpan
 -- hash SHA-256-nya saja. Pengirim (service_role) membuat token
 -- lewat langganan_buat_token; publik berhenti lewat RPC
@@ -33,7 +33,7 @@ create or replace function public.langganan_buat_token(p_email text, p_token tex
 returns boolean
 language plpgsql
 security definer
-set search_path = public
+set search_path = public, extensions
 as $$
 begin
   update public.langganan_artikel
@@ -51,7 +51,7 @@ create or replace function public.berhenti_langganan_artikel(p_token text)
 returns boolean
 language plpgsql
 security definer
-set search_path = public
+set search_path = public, extensions
 as $$
 begin
   if p_token is null or length(p_token) < 16 then
