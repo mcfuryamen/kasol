@@ -1,0 +1,144 @@
+---
+/** Modal klaim garansi + cek status — dua modal terpisah sesuai tombol pemicu.
+ *  Form existing /api/klaim-garansi tetap jalan. Buka via [data-buka-klaim] /
+ *  [data-buka-cek], atau hash #klaim / #cek. Esc, klik latar, tombol tutup. */
+---
+<div class="mk-latar" data-mk-latar hidden>
+  <div class="mk-modal" role="dialog" aria-modal="true" aria-labelledby="mk-judul-klaim" data-mk-modal="klaim" hidden>
+    <button type="button" class="mk-tutup" data-mk-tutup aria-label="Tutup" data-art-en-aria="Close">
+      <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>
+    </button>
+    <span class="kicker-pill" data-art-en="Warranty">Garansi</span>
+    <h2 id="mk-judul-klaim" data-art-en="Submit a Warranty Claim">Ajukan Klaim Garansi</h2>
+    <p data-art-en="Tell us the device + the problem. After submitting you get a claim code to check the status — keep it safe.">Ceritakan perangkat + keluhannya. Sesudah terkirim kamu dapat kode klaim buat cek status — simpan baik-baik.</p>
+    <form class="mk-form" data-lp-form novalidate>
+      <span aria-hidden="true" style="position:absolute;left:-9999px;top:auto;width:1px;height:1px;overflow:hidden"><label>Website<input name="website" type="text" tabindex="-1" autocomplete="off" /></label></span>
+      <label class="mk-field"><span data-art-en="Name">Nama</span><input name="nama" maxlength="160" required /></label>
+      <label class="mk-field"><span data-art-en="WhatsApp number">Nomor WhatsApp</span><input name="wa" maxlength="160" required /></label>
+      <label class="mk-field"><span data-art-en="Product/device">Produk/perangkat</span><input name="produk" maxlength="160" required /></label>
+      <label class="mk-field"><span data-art-en="Problem description">Keluhan</span><textarea name="keluhan" rows="4" maxlength="4000" required></textarea></label>
+      <button type="submit" class="mk-btn"><span data-art-en="Send claim">Kirim Klaim</span></button>
+      <p class="mk-pesan" data-lp-pesan role="status" aria-live="polite"></p>
+    </form>
+  </div>
+
+  <div class="mk-modal" role="dialog" aria-modal="true" aria-labelledby="mk-judul-cek" data-mk-modal="cek" hidden>
+    <button type="button" class="mk-tutup" data-mk-tutup aria-label="Tutup" data-art-en-aria="Close">
+      <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>
+    </button>
+    <span class="kicker-pill" data-art-en="Warranty">Garansi</span>
+    <h2 id="mk-judul-cek" data-art-en="Check Claim Status">Cek Status Klaim</h2>
+    <p data-art-en="Enter the code you received + the last 4 digits of your WhatsApp number.">Isi kode yang kamu terima + 4 digit terakhir nomor WhatsApp.</p>
+    <form class="mk-form" data-lp-cek novalidate>
+      <label class="mk-field"><span data-art-en="Claim code">Kode klaim</span><input name="kode" maxlength="64" required /></label>
+      <label class="mk-field"><span data-art-en="Last 4 digits of WhatsApp">4 digit terakhir WhatsApp</span><input name="wa_akhir" maxlength="4" inputmode="numeric" required /></label>
+      <button type="submit" class="mk-btn"><span data-art-en="Check status">Cek Status</span></button>
+      <p class="mk-pesan" data-lp-cek-pesan role="status" aria-live="polite"></p>
+    </form>
+  </div>
+</div>
+
+<script>
+  // Handler delegasi di document: tombol/modal tetap berfungsi walau halaman
+  // disuntikkan router (Ruang) sesudah script jalan. Guard sekali pasang.
+  if (!window.__mkGaransi) {
+    window.__mkGaransi = true;
+    const api = '/api/klaim-garansi';
+    let pemicu = null;
+    const en = () => document.documentElement.lang === 'en' || localStorage.getItem('kasol-lang') === 'en';
+    const latar = () => document.querySelector('[data-mk-latar]');
+    const modals = () => [...document.querySelectorAll('[data-mk-modal]')];
+    function buka(nama, dari) {
+      const l = latar(); if (!l) return;
+      pemicu = dari || null;
+      modals().forEach((m) => { m.hidden = m.dataset.mkModal !== nama; });
+      l.hidden = false;
+      document.body.style.overflow = 'hidden';
+      modals().find((m) => !m.hidden)?.querySelector('input, textarea, button')?.focus();
+    }
+    function tutup() {
+      const l = latar(); if (!l) return;
+      l.hidden = true;
+      modals().forEach((m) => { m.hidden = true; });
+      document.body.style.overflow = '';
+      pemicu?.focus?.();
+    }
+    document.addEventListener('click', (e) => {
+      const klaim = e.target.closest('[data-buka-klaim]');
+      if (klaim) { e.preventDefault(); buka('klaim', klaim); return; }
+      const cek = e.target.closest('[data-buka-cek]');
+      if (cek) { e.preventDefault(); buka('cek', cek); return; }
+      if (e.target.closest('[data-mk-tutup]')) { tutup(); return; }
+      if (e.target === latar()) tutup();
+    });
+    document.addEventListener('keydown', (e) => {
+      const l = latar(); if (!l || l.hidden) return;
+      if (e.key === 'Escape') tutup();
+      if (e.key === 'Tab') {
+        const aktif = modals().find((m) => !m.hidden); if (!aktif) return;
+        const fokus = [...aktif.querySelectorAll('button, input, textarea, a[href]')].filter((el) => !el.disabled && el.offsetParent !== null);
+        if (!fokus.length) return;
+        const pertama = fokus[0], terakhir = fokus[fokus.length - 1];
+        if (e.shiftKey && document.activeElement === pertama) { e.preventDefault(); terakhir.focus(); }
+        else if (!e.shiftKey && document.activeElement === terakhir) { e.preventDefault(); pertama.focus(); }
+      }
+    });
+    if (location.hash === '#klaim') buka('klaim');
+    if (location.hash === '#cek') buka('cek');
+    const mulai = Date.now();
+    document.addEventListener('submit', async (e) => {
+      const form = e.target.closest('[data-lp-form]');
+      const cek = e.target.closest('[data-lp-cek]');
+      if (form) {
+        e.preventDefault();
+        const pesan = form.querySelector('[data-lp-pesan]');
+        const data = Object.fromEntries(new FormData(form).entries());
+        data.mulai = mulai;
+        pesan.textContent = en() ? 'Sending…' : 'Mengirim…'; pesan.className = 'mk-pesan';
+        try {
+          const res = await fetch(api, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(data) });
+          const j = await res.json().catch(() => ({}));
+          if (res.ok && j.ok) { pesan.textContent = j.message + (j.kode ? (en() ? ' Your code: ' : ' Kode kamu: ') + j.kode : ''); pesan.className = 'mk-pesan sukses'; form.reset(); }
+          else { pesan.textContent = j.message || (en() ? 'Failed to send, try again.' : 'Gagal terkirim, coba lagi.'); pesan.className = 'mk-pesan gagal'; }
+        } catch { pesan.textContent = en() ? 'Connection failed, try again.' : 'Koneksi gagal, coba lagi.'; pesan.className = 'mk-pesan gagal'; }
+      } else if (cek) {
+        e.preventDefault();
+        const cekPesan = cek.querySelector('[data-lp-cek-pesan]');
+        const d = new FormData(cek);
+        cekPesan.textContent = en() ? 'Checking…' : 'Memeriksa…'; cekPesan.className = 'mk-pesan';
+        try {
+          const res = await fetch(api + '?kode=' + encodeURIComponent(d.get('kode')) + '&wa_akhir=' + encodeURIComponent(d.get('wa_akhir')));
+          const j = await res.json().catch(() => ({}));
+          if (res.ok && j.ok) {
+            const rincian = [j.produk || j.topik || '', j.kurir ? 'Kurir ' + j.kurir : '', j.resi ? 'Resi ' + j.resi : ''].filter(Boolean).join(' · ');
+            cekPesan.textContent = 'Status: ' + j.status + (rincian ? ' — ' + rincian : '');
+            cekPesan.className = 'mk-pesan sukses';
+          } else { cekPesan.textContent = j.message || (en() ? 'Not found.' : 'Tidak ditemukan.'); cekPesan.className = 'mk-pesan gagal'; }
+        } catch { cekPesan.textContent = en() ? 'Connection failed, try again.' : 'Koneksi gagal, coba lagi.'; cekPesan.className = 'mk-pesan gagal'; }
+      }
+    });
+  }
+</script>
+
+<style>
+  .mk-latar { position: fixed; inset: 0; z-index: 120; display: grid; place-items: center; padding: 18px; background: rgba(28, 14, 6, .55); backdrop-filter: blur(4px); overflow-y: auto; }
+  .mk-latar[hidden] { display: none; }
+  .mk-modal { position: relative; width: min(560px, 100%); max-height: calc(100dvh - 36px); overflow-y: auto; background: var(--card); border: 1px solid var(--line); border-radius: 22px; padding: clamp(24px, 5vw, 38px); box-shadow: 0 24px 60px rgba(0,0,0,.35); animation: mk-masuk .22s ease; }
+  .mk-modal[hidden] { display: none; }
+  @keyframes mk-masuk { from { opacity: 0; transform: translateY(14px) scale(.98); } to { opacity: 1; transform: none; } }
+  .mk-tutup { position: absolute; top: 14px; right: 14px; display: grid; place-items: center; width: 38px; height: 38px; border-radius: 50%; border: 1px solid var(--line); background: var(--surface-soft); color: var(--heading); cursor: pointer; }
+  .mk-tutup:hover { border-color: var(--orange); color: var(--orange); }
+  .mk-modal h2 { margin: 12px 0 8px; color: var(--heading); font-size: clamp(24px, 4vw, 32px); line-height: 1.15; }
+  .mk-modal > p { margin: 0; color: var(--text-2); font-size: 15px; line-height: 1.65; }
+  .mk-form { position: relative; display: grid; gap: 14px; margin-top: 22px; }
+  .mk-field { display: grid; gap: 6px; font-size: 13px; font-weight: 700; color: var(--heading); }
+  .mk-field input, .mk-field textarea { font: inherit; font-weight: 400; padding: 12px 14px; border: 1px solid var(--line-2, #e7d5c4); border-radius: 12px; background: var(--surface, #fff); color: var(--text); width: 100%; box-sizing: border-box; }
+  html[data-theme="dark"] .mk-field input, html[data-theme="dark"] .mk-field textarea { background: #171310; }
+  .mk-field input:focus, .mk-field textarea:focus { outline: 2px solid var(--orange); outline-offset: 1px; border-color: var(--orange); }
+  .mk-btn { display: inline-flex; align-items: center; justify-content: center; height: 50px; padding: 0 28px; border-radius: 999px; border: none; cursor: pointer; background: linear-gradient(135deg, #c2410c, #9a3412); color: #fff; font: inherit; font-size: 14.5px; font-weight: 800; justify-self: start; }
+  html[data-theme="dark"] .mk-btn { background: linear-gradient(135deg, #d94a02, #9a3412); }
+  .mk-btn:focus-visible, .mk-tutup:focus-visible { outline: 3px solid var(--orange); outline-offset: 2px; }
+  .mk-pesan { min-height: 22px; margin: 0; font-size: 14px; font-weight: 700; color: var(--text-2); overflow-wrap: anywhere; }
+  .mk-pesan.sukses { color: #15803d; } html[data-theme="dark"] .mk-pesan.sukses { color: #86efac; }
+  .mk-pesan.gagal { color: #b91c1c; } html[data-theme="dark"] .mk-pesan.gagal { color: #fca5a5; }
+</style>

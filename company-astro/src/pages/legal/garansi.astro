@@ -1,0 +1,180 @@
+---
+export const prerender = false;
+/**
+ * /legal/garansi — kebijakan garansi visual.
+ * Masa garansi per produk dari data hardware (garansiBulan, Control),
+ * bukan hardcoded. Garansi ikut produk terkait (keputusan Amin).
+ */
+import Base from '../../layouts/Base.astro';
+import { site } from '../../data/portfolio';
+import { legalBySlug } from '../../data/legal';
+import { ambilProdukTokoSegar } from '../../data/toko-hardware-live';
+import { pathHardware } from '../../data/toko-hardware';
+import ModalKlaimGaransi from '../../components/ModalKlaimGaransi.astro';
+
+const halaman = legalBySlug('garansi');
+const produk = (await ambilProdukTokoSegar().catch(() => []))
+  .slice()
+  .sort((a, b) => (b.garansiBulan ?? 0) - (a.garansiBulan ?? 0));
+const waHref = `https://wa.me/${site.whatsapp}?text=${encodeURIComponent('Halo, saya mau tanya soal garansi produk Kasol.')}`;
+const waHrefEn = `https://wa.me/${site.whatsapp}?text=${encodeURIComponent('Hello, I have a question about a Kasol product warranty.')}`;
+
+const langkah = [
+  { id: 'Isi form klaim', en: 'Fill in the claim form', dId: 'Nama, nomor WhatsApp, produk/perangkat, dan keluhannya di form klaim garansi.', dEn: 'Your name, WhatsApp number, product/device, and the problem in the warranty claim form.' },
+  { id: 'Simpan kode klaim', en: 'Keep your claim code', dId: 'Sesudah terkirim kamu dapat kode klaim. Simpan baik-baik buat cek status.', dEn: 'After submitting you get a claim code. Keep it safe to check the status.' },
+  { id: 'Kami periksa unitnya', en: 'We inspect the unit', dId: 'Kami cocokkan nomor seri + tanggal pembelian, lalu periksa kerusakannya termasuk garansi atau tidak.', dEn: 'We match the serial number + purchase date, then inspect whether the damage is covered.' },
+  { id: 'Servis / ganti, kabar jelas', en: 'Repair / replace, clear updates', dId: 'Yang termasuk garansi kami servis atau ganti. Di luar garansi, estimasi biaya kami sampaikan dulu sebelum pengerjaan.', dEn: 'Covered units are repaired or replaced. Outside warranty, we give a cost estimate before any work.' },
+];
+const termasuk = [
+  { id: 'Cacat produksi / bawaan pabrik', en: 'Manufacturing defects' },
+  { id: 'Kerusakan pemakaian normal sesuai petunjuk', en: 'Failures from normal use following the guidance' },
+  { id: 'Unit mati / error bukan karena kelalaian pemakaian', en: 'Dead / erroring units not caused by misuse' },
+];
+const tidakTermasuk = [
+  { id: 'Jatuh, terbentur, atau layar pecah', en: 'Drops, impacts, or cracked screens' },
+  { id: 'Terkena cairan / kemasukan air', en: 'Liquid damage / water ingress' },
+  { id: 'Tegangan listrik tidak stabil / petir', en: 'Unstable power / lightning' },
+  { id: 'Bongkar sendiri di luar petunjuk, segel rusak', en: 'Self-disassembly outside guidance, broken seals' },
+];
+---
+<Base title={halaman.metaJudul.id} description={halaman.metaDeskripsi.id} titleEn={halaman.metaJudul.en} descriptionEn={halaman.metaDeskripsi.en}>
+  <section class="block dense gar-hero">
+    <div class="container">
+      <nav class="kota-crumb" aria-label="Breadcrumb">
+        <a href="/" data-i18n="kota.crumbHome">Beranda</a><span aria-hidden="true">›</span>
+        <a href="/legal">Legal</a><span aria-hidden="true">›</span>
+        <em aria-current="page" data-art-en="Warranty">Garansi</em>
+      </nav>
+      <div class="gar-hero-grid">
+        <div>
+          <span class="dense-kicker">Legal · <span data-art-en="Warranty">Garansi</span></span>
+          <h1 data-art-en={halaman.judul.en} set:html={halaman.judul.id} />
+          <p data-art-en={halaman.sub.en}>{halaman.sub.id}</p>
+          <div class="gar-cta">
+            <button type="button" class="btn btn-primary" data-buka-klaim><span data-art-en="Submit a Claim">Ajukan Klaim</span><span class="shine"></span></button>
+            <button type="button" class="btn btn-ghost" data-buka-cek><span data-art-en="Check Claim Status">Cek Status Klaim</span></button>
+            <a class="btn btn-ghost" href={waHref} data-art-en-href={waHrefEn} target="_blank" rel="noopener noreferrer" data-art-en="Ask on WhatsApp">Tanya via WhatsApp</a>
+          </div>
+        </div>
+        <ul class="gar-inti">
+          {halaman.intinya.map((t) => (
+            <li>
+              <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>
+              <span data-art-en={t.en}>{t.id}</span>
+            </li>
+          ))}
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <section class="block dense">
+    <div class="container">
+      <div class="gar-kepala">
+        <h2 data-art-en="Warranty period per product">Masa garansi per produk</h2>
+        <p data-art-en="Straight from the product data — when the data in Control changes, this page follows. Warranty runs per unit from that unit’s purchase date.">Langsung dari data produk — data di Control berubah, halaman ini ikut. Garansi berjalan per unit dari tanggal pembelian unit itu.</p>
+      </div>
+      {produk.length > 0 ? (
+        <div class="gar-grid">
+          {produk.map((p) => (
+            <a class="gar-kartu" href={pathHardware(p)}>
+              {p.image && <img src={p.image} alt={p.name} loading="lazy" />}
+              <div class="gar-kartu-isi">
+                <strong data-art-en={p.en?.name || p.name}>{p.name}</strong>
+                {p.garansiBulan ? (
+                  <span class="gar-badge"><b>{p.garansiBulan}</b><small data-art-en="months warranty">bulan garansi</small></span>
+                ) : (
+                  <span class="gar-badge gar-badge-soft"><small data-art-en="Per product terms at purchase">Ikut keterangan produk saat pembelian</small></span>
+                )}
+              </div>
+            </a>
+          ))}
+        </div>
+      ) : (
+        <p class="gar-kosong" data-art-en="Product warranty data is being prepared — the warranty period follows each product’s terms at purchase.">Data garansi produk sedang disiapkan — masa garansi mengikuti keterangan tiap produk saat pembelian.</p>
+      )}
+    </div>
+  </section>
+
+  <section class="block dense tint">
+    <div class="container">
+      <div class="gar-kepala">
+        <h2 data-art-en="How to claim — 4 steps">Cara klaim — 4 langkah</h2>
+      </div>
+      <ol class="gar-langkah">
+        {langkah.map((l, i) => (
+          <li>
+            <span class="gar-nomor">{i + 1}</span>
+            <strong data-art-en={l.en}>{l.id}</strong>
+            <p data-art-en={l.dEn}>{l.dId}</p>
+          </li>
+        ))}
+      </ol>
+      <div class="gar-dua">
+        <div class="gar-panel gar-panel-ya">
+          <h3 data-art-en="Covered">Termasuk garansi</h3>
+          <ul>{termasuk.map((t) => <li data-art-en={t.en}>{t.id}</li>)}</ul>
+        </div>
+        <div class="gar-panel gar-panel-tidak">
+          <h3 data-art-en="Not covered">Tidak termasuk</h3>
+          <ul>{tidakTermasuk.map((t) => <li data-art-en={t.en}>{t.id}</li>)}</ul>
+          <p data-art-en="Still tell us — we help find a way out, with a cost estimate before any work.">Tetap ceritakan saja — kami bantu carikan jalan keluarnya, estimasi biaya disampaikan sebelum pengerjaan.</p>
+        </div>
+      </div>
+      <div class="gar-jam">
+        <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 6v6l4 2"/></svg>
+        <p><strong data-art-en="Support during working hours.">Dukungan pada jam kerja.</strong> <span data-art-en="Claims submitted outside working hours are processed the next working day.">Klaim yang masuk di luar jam kerja kami proses hari kerja berikutnya.</span></p>
+        <div class="gar-jam-tombol">
+          <button type="button" class="btn btn-primary" data-buka-klaim><span data-art-en="Claim">Klaim</span><span class="shine"></span></button>
+          <button type="button" class="btn btn-ghost" data-buka-cek><span data-art-en="Check">Cek</span></button>
+        </div>
+      </div>
+    </div>
+  </section>
+  <ModalKlaimGaransi />
+</Base>
+
+<style>
+  .gar-hero-grid { display: grid; grid-template-columns: 1.2fr .8fr; gap: 28px; align-items: start; margin-top: 14px; }
+  .gar-hero h1 { font-size: clamp(30px, 4.6vw, 46px); line-height: 1.12; color: var(--heading); margin: 10px 0 12px; }
+  .gar-hero p { color: var(--text-2); line-height: 1.65; max-width: 56ch; }
+  .gar-cta { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 20px; }
+  .gar-inti { list-style: none; margin: 0; padding: 18px; display: grid; gap: 12px; background: var(--card); border: 1px solid var(--line); border-radius: 18px; box-shadow: var(--shadow-card); }
+  .gar-inti li { display: flex; gap: 10px; align-items: flex-start; color: var(--text-2); font-size: 14.5px; line-height: 1.55; }
+  .gar-inti svg { color: var(--orange); flex: none; margin-top: 2px; }
+  .gar-kepala { margin-bottom: 18px; }
+  .gar-kepala h2 { font-size: clamp(22px, 3vw, 30px); color: var(--heading); margin: 0 0 6px; }
+  .gar-kepala p { color: var(--text-2); line-height: 1.6; max-width: 70ch; margin: 0; }
+  .gar-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 14px; }
+  .gar-kartu { display: flex; gap: 14px; align-items: center; padding: 14px; background: var(--card); border: 1px solid var(--line); border-radius: 16px; text-decoration: none; transition: transform .18s ease, border-color .18s ease; }
+  .gar-kartu:hover, .gar-kartu:focus-visible { transform: translateY(-3px); border-color: var(--orange); }
+  .gar-kartu img { width: 64px; height: 64px; object-fit: cover; border-radius: 12px; flex: none; background: var(--surface-soft); }
+  .gar-kartu-isi { display: grid; gap: 8px; min-width: 0; }
+  .gar-kartu-isi strong { color: var(--heading); font-size: 15px; line-height: 1.35; }
+  .gar-badge { display: inline-flex; align-items: baseline; gap: 6px; width: fit-content; padding: 5px 11px; border-radius: 999px; background: linear-gradient(135deg, var(--orange), #ff8a3d); color: #fff; }
+  .gar-badge b { font-size: 19px; line-height: 1; }
+  .gar-badge small { font-size: 11.5px; font-weight: 700; }
+  .gar-badge-soft { background: var(--surface-soft); color: var(--text-2); border: 1px dashed var(--line-2); }
+  .gar-kosong { color: var(--text-2); background: var(--card); border: 1px dashed var(--line-2); border-radius: 16px; padding: 18px; }
+  .gar-langkah { list-style: none; margin: 0 0 22px; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 14px; }
+  .gar-langkah li { position: relative; background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 20px 16px 16px; }
+  .gar-nomor { display: grid; place-items: center; width: 34px; height: 34px; border-radius: 50%; background: linear-gradient(135deg, var(--orange), #ff8a3d); color: #fff; font-weight: 800; margin-bottom: 12px; }
+  .gar-langkah strong { color: var(--heading); display: block; margin-bottom: 6px; }
+  .gar-langkah p { color: var(--text-2); font-size: 14px; line-height: 1.6; margin: 0; }
+  .gar-dua { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-bottom: 22px; }
+  .gar-panel { border-radius: 16px; padding: 18px; border: 1px solid var(--line); background: var(--card); }
+  .gar-panel h3 { margin: 0 0 12px; color: var(--heading); font-size: 17px; }
+  .gar-panel ul { margin: 0; padding-left: 20px; display: grid; gap: 8px; color: var(--text-2); line-height: 1.55; font-size: 14.5px; }
+  .gar-panel-ya { border-top: 4px solid #22a06b; }
+  .gar-panel-tidak { border-top: 4px solid #d64545; }
+  .gar-panel p { color: var(--text-2); font-size: 14px; line-height: 1.6; margin: 12px 0 0; }
+  .gar-jam { display: flex; flex-wrap: wrap; align-items: center; gap: 14px; background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 16px 18px; }
+  .gar-jam svg { color: var(--orange); flex: none; }
+  .gar-jam p { flex: 1 1 260px; margin: 0; color: var(--text-2); line-height: 1.55; }
+  .gar-jam strong { color: var(--heading); }
+  .gar-jam-tombol { display: flex; flex-wrap: wrap; gap: 10px; }
+  @media (max-width: 760px) {
+    .gar-hero-grid, .gar-dua { grid-template-columns: 1fr; }
+    .gar-grid { grid-template-columns: 1fr; }
+  }
+</style>
