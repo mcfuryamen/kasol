@@ -1,0 +1,174 @@
+/**
+ * Uji mesin artikel bertahap (run-tahap) dengan mock Supabase +
+ * mock provider AI lokal: rantai riset→editorial→qa→tayang dalam
+ * 4 invocation terpisah, state nyambung lewat settings.mesin_artikel.jobs,
+ * dedupe slot, dan gate cron 401 tanpa secret.
+ * Jalankan: node scripts/test-mesin-artikel-tahap.mjs
+ */
+import http from 'node:http';
+import assert from 'node:assert/strict';
+import { makeAiArtikelCore, mesinSlotDue, normalizeMesinArtikelConfig } from '../api/_ai-artikel-core.js';
+
+const blocksId = [
+  { type: 'paragraph', text: 'Pembuka masalah kasir warung yang sering selisih.' },
+  { type: 'paragraph', text: 'Artikel ini membahas cara membereskannya langkah demi langkah.' },
+  { type: 'heading', level: 2, text: 'Kenapa Selisih Sering Tidak Ketahuan' },
+  { type: 'paragraph', text: 'Karena catatan manual dan uang tunai tidak pernah dicocokkan.' },
+  { type: 'heading', level: 2, text: 'Aturan Dasar yang Wajib Jalan' },
+  { type: 'numbered', items: ['Catat semua transaksi', 'Cocokkan uang tiap tutup'] },
+  { type: 'heading', level: 2, text: 'SOP Langkah demi Langkah' },
+  { type: 'checklist', items: [{ text: 'Buka kasir pagi', checked: false }, { text: 'Tutup dan cocokkan', checked: false }] },
+  { type: 'heading', level: 2, text: 'Kesimpulan' },
+  { type: 'paragraph', text: 'Mulai minggu ini, cocokkan kas tiap hari. Lihat induknya di [pilar](/artikel/aplikasi-kasir-umkm).' },
+];
+const blocksEn = blocksId.map((b) => (b.items
+  ? { ...b, items: b.items.map((x) => (typeof x === 'object' ? { ...x, text: `EN ${x.text}` } : `EN ${x}`)) }
+  : { ...b, text: `EN ${b.text}` }));
+
+let risetCount = 0;
+const aiReply = (system) => {
+  if (system.includes('Riset Kata Kunci')) {
+    return JSON.stringify({ keywords: [{
+      keyword: `cara mengatasi kasir selisih di warung ${++risetCount}`, role: 'cluster',
+      parentSlug: 'aplikasi-kasir-umkm', brief: 'Sudut selisih kas harian.',
+      score: { volume: 70, persaingan: 60, tren: 50, jembatanProduk: 80, alasan: 'estimasi' },
+    }] });
+  }
+  if (system.includes('Agent QA')) {
+    const aspek = { skor: 95, catatan: 'ok' };
+    return JSON.stringify({
+      aspects: { visual: aspek, tipografi: aspek, narasi: aspek, fakta: { skor: 100, catatan: 'ok' }, seo: aspek, teknis: aspek },
+      catatan: [],
+    });
+  }
+  return JSON.stringify({
+    title: 'Cara Mengatasi Kasir Selisih di Warung: Cocokkan Tiap Hari',
+    excerpt: 'Selisih kas warung beres dengan pencocokan harian.',
+    category: 'Operasional', tags: ['kasir', 'warung'],
+    role: 'cluster', parentSlug: 'aplikasi-kasir-umkm',
+    tone: 'to-the-point', toneReason: 'Cluster spesifik.',
+    blocks: blocksId,
+    en: {
+      title: 'How to Fix Cash Register Shortages', excerpt: 'Daily reconciliation fixes shortages.',
+      category: 'Operations', tags: ['cashier'], blocks: blocksEn,
+    },
+  });
+};
+
+// --- Mock server: Supabase REST + provider AI dalam satu port ---
+const store = {
+  settings: {
+    mesin_artikel: {
+      enabled: true, frequency: 'harian', jumlahPerHari: 3, pilarPerMinggu: 1,
+      categories: [], topics: [], keywords: [], runs: [], history: [], jobs: [],
+    },
+    ai_providers: [], // diisi sesudah port diketahui
+  },
+  site_content: {
+    artikel: { items: [{
+      slug: 'aplikasi-kasir-umkm', title: 'Aplikasi Kasir UMKM', role: 'pilar',
+      status: 'published', published: true, blocks: blocksId,
+    }] },
+    ide_bisnis_catalog: [],
+  },
+};
+
+const server = http.createServer(async (req, res) => {
+  const url = new URL(req.url, 'http://localhost');
+  const chunks = [];
+  for await (const c of req) chunks.push(c);
+  const body = chunks.length ? JSON.parse(Buffer.concat(chunks).toString()) : null;
+  const json = (code, data) => {
+    res.writeHead(code, { 'Content-Type': 'application/json' });
+    res.end(JSON.stringify(data));
+  };
+  if (url.pathname.endsWith('/chat/completions')) {
+    const system = body.messages.find((m) => m.role === 'system')?.content || '';
+    return json(200, { choices: [{ message: { content: aiReply(system) } }], usage: {} });
+  }
+  const m = url.pathname.match(/^\/rest\/v1\/(settings|site_content|products)$/);
+  if (!m) return json(404, { message: 'not found' });
+  const table = m[1];
+  if (table === 'products') return json(200, []);
+  const key = (url.searchParams.get('key') || '').replace('eq.', '');
+  if (req.method === 'GET') {
+    const value = store[table][key];
+    return json(200, value === undefined ? [] : [{ key, value, updated_at: '2026-12-20T00:00:00Z' }]);
+  }
+  if (req.method === 'POST') { // upsert settings/site_content
+    for (const row of Array.isArray(body) ? body : [body]) store[table][row.key] = row.value;
+    return json(201, []);
+  }
+  if (req.method === 'PATCH') {
+    if (key) store[table][key] = body.value;
+    return json(200, []);
+  }
+  return json(405, {});
+});
+await new Promise((r) => server.listen(0, '127.0.0.1', r));
+const base = `http://127.0.0.1:${server.address().port}`;
+store.settings.ai_providers = [{
+  id: 'mock', nama: 'Mock', aktif: true, baseUrl: `${base}/v1`,
+  models: ['mock-model'], apiKeys: [{ id: 'k1', key: 'mock-key-123456' }],
+}];
+
+const core = makeAiArtikelCore({ supabaseUrl: base, serviceKey: 'mock-service' });
+const tahap = async (extra = {}) => {
+  const t0 = Date.now();
+  const out = await core.handle({ action: 'run-tahap', force: true, peran: 'cluster', slot: 1, source: 'uji-mock', ...extra });
+  return { ...out, durasiMs: Date.now() - t0 };
+};
+
+// 4 invocation terpisah, satu tahap tiap invocation
+const r1 = await tahap();
+assert.equal(r1.json.tahap, 'riset', JSON.stringify(r1.json));
+assert.equal(r1.json.tahapBerikut, 'editorial');
+const r2 = await tahap();
+assert.equal(r2.json.tahap, 'editorial', JSON.stringify(r2.json));
+assert.equal(r2.json.tahapBerikut, 'qa');
+const r3 = await tahap();
+assert.equal(r3.json.tahap, 'qa', JSON.stringify(r3.json));
+assert.equal(r3.json.tahapBerikut, 'tayang');
+const r4 = await tahap();
+assert.equal(r4.json.tahap, 'tayang', JSON.stringify(r4.json));
+assert.equal(r4.json.selesai, true);
+assert.ok(r4.json.slug, 'slug artikel tayang ada');
+for (const r of [r1, r2, r3, r4]) assert.ok(r.durasiMs < 240_000, `tahap ${r.json.tahap} <240 dtk`);
+
+// State nyambung + artikel tayang di mock site_content
+const job = store.settings.mesin_artikel.jobs[0];
+assert.equal(job.status, 'selesai');
+assert.equal(job.tahapLog.length, 4);
+assert.deepEqual(job.tahapLog.map((l) => l.tahap), ['riset', 'editorial', 'qa', 'tayang']);
+assert.ok(store.site_content.artikel.items.some((x) => x.slug === r4.json.slug));
+assert.equal(store.settings.mesin_artikel.runs[0].status, 'ok');
+assert.equal(store.settings.mesin_artikel.runs[0].slot, 1);
+
+// Dedupe slot: slot 1 hari ini sudah sukses -> slot due berikutnya bukan 1
+const cfg = normalizeMesinArtikelConfig(store.settings.mesin_artikel);
+const due = mesinSlotDue(cfg, new Date());
+assert.ok(!due || due.slot !== 1 || due.slotDate !== job.slotDate, 'slot 1 tidak diulang hari yang sama');
+
+// Gate cron: GET tanpa secret 401, dengan CRON_SECRET jalan (skipped/due)
+process.env.SUPABASE_URL = base;
+process.env.SUPABASE_SERVICE_ROLE_KEY = 'mock-service';
+process.env.CRON_SECRET = 'uji-cron-secret';
+process.env.MESIN_ARTIKEL_KEY = 'uji-mesin-key';
+const { default: handler } = await import('../api/ai-artikel.js');
+const callHandler = async (headers) => {
+  let status = 0; let payload = null;
+  await handler(
+    { method: 'GET', url: '/api/ai-artikel', headers },
+    { status: (c) => ({ json: (j) => { status = c; payload = j; } }) },
+  );
+  return { status, payload };
+};
+assert.equal((await callHandler({})).status, 401);
+assert.equal((await callHandler({ authorization: 'Bearer salah' })).status, 401);
+const okGate = await callHandler({ authorization: 'Bearer uji-cron-secret' });
+assert.equal(okGate.status, 200, JSON.stringify(okGate.payload));
+
+server.close();
+console.log('OK mesin artikel bertahap: riset→editorial→qa→tayang, dedupe slot, gate 401');
+console.log('durasi per tahap (mock):', [r1, r2, r3, r4].map((r) => `${r.json.tahap}=${r.durasiMs}ms`).join(' '));
+console.log('slug tayang (mock):', r4.json.slug);

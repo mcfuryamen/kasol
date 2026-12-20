@@ -853,8 +853,8 @@ const server = http.createServer(async (req, res) => {
     // POST /api/ai-artikel — mesin otak AI artikel (dev local; SATU
     // SUMBER logika dgn api/ai-artikel.js via _ai-artikel-core.js).
     // Gate sesi admin atau x-mesin-key (env MESIN_ARTIKEL_KEY).
-    // GET /api/ai-artikel?slot=&jumlah=&peran= — jalur Vercel
-    // Cron (parity lokal): wajib secret mesin/cron, tanpa sesi.
+    // GET /api/ai-artikel — jalur Vercel Cron run-tahap (parity
+    // lokal): wajib secret mesin/cron, tanpa sesi.
     if (req.method === 'GET' && urlPath === '/api/ai-artikel') {
       if (!mesinKeyOk(req) && !cronKeyOk(req)) {
         return json(res, 401, { error: 'unauthorized' });
@@ -865,8 +865,7 @@ const server = http.createServer(async (req, res) => {
         serviceKey: process.env.SUPABASE_SERVICE_ROLE_KEY,
       });
       const out = await core.handle({
-        action: 'run-batch',
-        jumlah: Math.min(3, Math.max(1, Number(q.get('jumlah')) || 1)),
+        action: 'run-tahap',
         slot: Math.min(4, Math.max(0, Number(q.get('slot')) || 0)),
         peran: ['pilar', 'cluster'].includes(q.get('peran')) ? q.get('peran') : '',
         source: 'vercel-cron',

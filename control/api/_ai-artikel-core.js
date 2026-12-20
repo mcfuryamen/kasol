@@ -30,10 +30,17 @@
  *                                       → draf artikel {title,excerpt,
  *                                         category,tags,blocks,content}
  *                                         TIDAK tayang, tidak disimpan
+ *   { action:'run-tahap', slot?, peran?, force?, source? }
+ *                                       → SATU tahap satu artikel
+ *                                         (riset|editorial|qa|tayang)
+ *                                         per invocation cron; state
+ *                                         pekerjaan di config.jobs
+ *                                         (settings.mesin_artikel),
+ *                                         muat batas fungsi 300 dtk
  *   { action:'run-batch', jumlah?, slot?, force?, source? }
- *                                       → batch cron: sampai 3 artikel
- *                                         berurutan, kuota harian +
- *                                         dedupe slot, penjaga waktu
+ *                                       → batch manual lama: sampai 3
+ *                                         artikel berurutan (cron
+ *                                         sekarang memakai run-tahap)
  *   { action:'run', force?, source? }   → generate + langsung tayang
  *                                         ke site_content.artikel;
  *                                         tanpa force menghormati
@@ -81,7 +88,109 @@ export function normalizeMesinArtikelConfig(raw) {
     seoAudits: normalizeSeoAudits(c.seoAudits),
     updateSchedule: normalizeUpdateSchedule(c.updateSchedule),
     roleModels: normalizeRoleModels(c.roleModels),
+    jobs: normalizeMesinJobs(c.jobs),
   };
+}
+
+export const MESIN_JOB_TAHAP = ['riset', 'editorial', 'qa', 'tayang'];
+export const MESIN_JOB_STATUS = ['aktif', 'berjalan', 'selesai', 'gagal'];
+
+/**
+ * Antrean pekerjaan bertahap Mesin Artikel
+ * (settings.mesin_artikel.jobs — satu sumber, tanpa tabel baru):
+ * [{ id, peran:'cluster'|'pilar', slot, slotDate (tanggal WIB),
+ *    tahap:'riset'|'editorial'|'qa'|'tayang',
+ *    status:'aktif'|'berjalan'|'selesai'|'gagal',
+ *    percobaanTahap, qaRound, keywordId, keyword (snapshot),
+ *    generated (draf editorial), qaVerdict, qaRounds,
+ *    articleSlug, articleTitle, error, mulaiTahapAt,
+ *    tahapLog:[{tahap,at,durasiMs,ok,error}],
+ *    createdAt, updatedAt }]
+ * Satu invocation cron hanya menjalankan satu tahap satu job;
+ * job selesai/gagal drafnya dibuang, riwayat dibatasi 12 job.
+ */
+export function normalizeMesinJobs(raw) {
+  return (Array.isArray(raw) ? raw : []).slice(0, 12).map((entry) => {
+    const row = asRow(entry);
+    if (!text(row.id).trim()) return null;
+    const status = MESIN_JOB_STATUS.includes(row.status) ? row.status : 'aktif';
+    return {
+      id: text(row.id).trim(),
+      peran: row.peran === 'pilar' ? 'pilar' : 'cluster',
+      slot: Math.min(4, Math.max(0, Number(row.slot) || 0)),
+      slotDate: text(row.slotDate).trim(),
+      tahap: MESIN_JOB_TAHAP.includes(row.tahap) ? row.tahap : 'riset',
+      status,
+      percobaanTahap: Math.max(0, Number(row.percobaanTahap) || 0),
+      qaRound: Math.min(3, Math.max(0, Number(row.qaRound) || 0)),
+      keywordId: text(row.keywordId).trim(),
+      keyword: row.keyword && typeof row.keyword === 'object' ? row.keyword : null,
+      generated: status === 'selesai' || status === 'gagal' ? null
+        : (row.generated && typeof row.generated === 'object' ? row.generated : null),
+      qaVerdict: row.qaVerdict && typeof row.qaVerdict === 'object' ? row.qaVerdict : null,
+      qaRounds: Array.isArray(row.qaRounds) ? row.qaRounds.slice(0, 3) : [],
+      articleSlug: text(row.articleSlug).trim(),
+      articleTitle: text(row.articleTitle).trim(),
+      error: text(row.error).trim().slice(0, 500),
+      mulaiTahapAt: text(row.mulaiTahapAt),
+      tahapLog: (Array.isArray(row.tahapLog) ? row.tahapLog : []).slice(-12).map((log) => {
+        const l = asRow(log);
+        return {
+          tahap: text(l.tahap).trim(), at: text(l.at),
+          durasiMs: Math.max(0, Number(l.durasiMs) || 0),
+          ok: l.ok === true, error: text(l.error).trim().slice(0, 300),
+        };
+      }),
+      createdAt: text(row.createdAt),
+      updatedAt: text(row.updatedAt),
+    };
+  }).filter(Boolean);
+}
+
+/** Slot artikel: cluster 3x/hari 07/12/17 WIB, pilar Senin 09 WIB. */
+export const MESIN_SLOTS = [
+  { slot: 1, peran: 'cluster', jamWib: '07:00' },
+  { slot: 4, peran: 'pilar', jamWib: '09:00', hariWib: 1 },
+  { slot: 2, peran: 'cluster', jamWib: '12:00' },
+  { slot: 3, peran: 'cluster', jamWib: '17:00' },
+];
+
+/**
+ * Slot berikutnya yang jatuh tempo dan belum punya job/run sukses:
+ * kuota cluster jumlahPerHari/hari + pilar pilarPerMinggu/minggu
+ * (Senin-Senin WIB) dan dedupe slot tetap dihormati. Murni fungsi
+ * config+jam supaya bisa diuji tanpa AI/Supabase.
+ */
+export function mesinSlotDue(config, now = new Date()) {
+  if (!config.enabled) return null;
+  const wib = wibNow(now);
+  const jobs = config.jobs || [];
+  const runs = config.runs || [];
+  const suksesClusterHariIni = runs.filter((r) => r?.status === 'ok'
+    && r?.role === 'cluster' && r?.at && wibNow(new Date(r.at)).date === wib.date).length
+    + jobs.filter((j) => j.status === 'selesai' && j.peran === 'cluster'
+      && j.slotDate === wib.date
+      && !runs.some((r) => r?.status === 'ok' && Number(r.slot) === j.slot
+        && r?.at && wibNow(new Date(r.at)).date === wib.date)).length;
+  const senin = new Date(now.getTime() - ((wib.dayOfWeek + 6) % 7) * 86_400_000);
+  const tanggalSenin = wibNow(senin).date;
+  const pilarMingguIni = runs.filter((r) => r?.status === 'ok' && r?.role === 'pilar'
+    && r?.at && wibNow(new Date(r.at)).date >= tanggalSenin).length;
+  for (const def of MESIN_SLOTS) {
+    if (wib.time < def.jamWib) continue;
+    if (def.peran === 'pilar') {
+      if (wib.dayOfWeek !== def.hariWib) continue;
+      if (pilarMingguIni >= (config.pilarPerMinggu ?? 1)) continue;
+      if (jobs.some((j) => j.peran === 'pilar' && j.slotDate >= tanggalSenin)) continue;
+    } else {
+      if (suksesClusterHariIni >= (config.jumlahPerHari || 1)) continue;
+      if (jobs.some((j) => j.slot === def.slot && j.slotDate === wib.date)) continue;
+      if (runs.some((r) => r?.status === 'ok' && Number(r.slot) === def.slot
+        && r?.at && wibNow(new Date(r.at)).date === wib.date)) continue;
+    }
+    return { ...def, slotDate: wib.date };
+  }
+  return null;
 }
 
 
@@ -791,7 +900,7 @@ export function makeAiArtikelCore({ supabaseUrl, serviceKey }) {
     prompt,
     temperature,
     maxTokens,
-    timeoutMs: 120_000,
+    timeoutMs: Math.min(120_000, Math.max(10_000, Number(body.__timeoutMs) || 120_000)),
     });
     return { ...out, role, requestedProviderId: providerId, requestedModel: modelId };
   };
@@ -1241,6 +1350,221 @@ Tambahkan field di JSON keluaran: "role":"pilar|cluster","parentSlug":"slug indu
 
 
 
+  /**
+   * Flow bertahap cron: SATU invocation = SATU tahap satu job
+   * (riset|editorial|qa|tayang), state di config.jobs. Run utuh
+   * terukur 548 dtk > batas fungsi Hobby 300 dtk, jadi tiap tahap
+   * (satu panggilan AI, timeout 75 dtk) jalan sendiri dan cron
+   * berikutnya melanjutkan dari state tersimpan. Job diklaim
+   * (status berjalan + mulaiTahapAt) sebelum tahap jalan: fungsi
+   * kepotong di tengah tidak menghilangkan pekerjaan — klaim basi
+   * >12 menit diambil alih invocation berikutnya, percobaan per
+   * tahap maks 3, sesudah itu job gagal tercatat, tidak tayang
+   * setengah. QA fakta 100 + total >=85 + revisi maks 3 tetap.
+   */
+  const TAHAP_TIMEOUT_MS = 75_000;
+  const TAHAP_MAX_PERCOBAAN = 3;
+  const TAHAP_KLAIM_BASI_MS = 12 * 60_000;
+
+  const simpanJob = async (config, job) => {
+    job.updatedAt = new Date().toISOString();
+    config.jobs = [job, ...(config.jobs || []).filter((j) => j.id !== job.id)].slice(0, 12);
+    await saveConfig(config).catch(() => null);
+    return job;
+  };
+
+  const runTahap = async (config, body) => {
+    const now = new Date();
+    if (!config.enabled && body.force !== true) {
+      return { ok: true, skipped: true, reason: 'Mesin Artikel nonaktif.' };
+    }
+    let job = (config.jobs || [])
+      .filter((j) => j.status === 'aktif' || j.status === 'berjalan')
+      .sort((a, b) => String(a.createdAt).localeCompare(String(b.createdAt)))[0] || null;
+    if (job?.status === 'berjalan'
+      && now.getTime() - Date.parse(job.mulaiTahapAt || 0) < TAHAP_KLAIM_BASI_MS) {
+      return { ok: true, skipped: true, reason: `Job ${job.id} tahap ${job.tahap} sedang berjalan.`, job: ringkasJob(job) };
+    }
+    if (!job) {
+      const peranWanted = body.peran === 'pilar' || body.peran === 'cluster' ? body.peran : '';
+      const slotWanted = Math.min(4, Math.max(0, Number(body.slot) || 0));
+      let due = mesinSlotDue(config, now);
+      if (body.force === true) {
+        due = { slot: slotWanted, peran: peranWanted || 'cluster', slotDate: wibNow(now).date };
+      } else if (peranWanted || slotWanted) {
+        // Jalur cron lama ?slot=&peran=: hanya buat job slot itu
+        // bila memang jatuh tempo; selain itu tunggu slotnya.
+        if (!due || (peranWanted && due.peran !== peranWanted)
+          || (slotWanted && due.slot !== slotWanted)) {
+          return { ok: true, skipped: true, reason: 'Belum jatuh tempo slot artikel.' };
+        }
+      }
+      if (!due) return { ok: true, skipped: true, reason: 'Tidak ada slot artikel jatuh tempo.' };
+      job = {
+        id: `job-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`,
+        peran: due.peran, slot: due.slot, slotDate: due.slotDate,
+        tahap: 'riset', status: 'aktif', percobaanTahap: 0, qaRound: 0,
+        keywordId: '', keyword: null, generated: null, qaVerdict: null,
+        qaRounds: [], articleSlug: '', articleTitle: '', error: '',
+        mulaiTahapAt: '', tahapLog: [],
+        createdAt: now.toISOString(), updatedAt: now.toISOString(),
+      };
+      await simpanJob(config, job);
+    }
+    if (job.percobaanTahap >= TAHAP_MAX_PERCOBAAN) {
+      job.status = 'gagal';
+      job.error = job.error || `Tahap ${job.tahap} gagal ${TAHAP_MAX_PERCOBAAN}x; job dihentikan, tidak tayang.`;
+      await simpanJob(config, job);
+      await recordRun(config, {
+        at: new Date().toISOString(), status: 'error', slot: job.slot, role: job.peran,
+        error: job.error, source: text(body.source).trim() || 'vercel-cron-tahap',
+      });
+      return { ok: false, stage: job.tahap, error: 'tahap_gagal', message: job.error, job: ringkasJob(job) };
+    }
+    // Klaim tahap sebelum kerja: kepotong di tengah = klaim basi
+    // diambil alih cron berikutnya, percobaan tetap terhitung.
+    const tahap = job.tahap;
+    job.status = 'berjalan';
+    job.mulaiTahapAt = new Date().toISOString();
+    job.percobaanTahap += 1;
+    await simpanJob(config, job);
+    const mulai = Date.now();
+    const tahapBody = { ...body, peran: job.peran, __timeoutMs: TAHAP_TIMEOUT_MS };
+    let hasil;
+    try {
+      hasil = await jalankanTahap(config, tahapBody, job);
+    } catch (e) {
+      hasil = { ok: false, message: text(e?.message || e).slice(0, 400) };
+    }
+    const durasiMs = Date.now() - mulai;
+    job.tahapLog = [...(job.tahapLog || []), {
+      tahap, at: new Date().toISOString(), durasiMs,
+      ok: hasil.ok === true, error: hasil.ok ? '' : text(hasil.message).slice(0, 300),
+    }].slice(-12);
+    if (!hasil.ok) {
+      job.error = text(hasil.message).slice(0, 500);
+      job.status = hasil.final || job.percobaanTahap >= TAHAP_MAX_PERCOBAAN ? 'gagal' : 'aktif';
+      if (job.status === 'gagal' && job.keywordId && !hasil.final) {
+        await updateKeyword(config, job.keywordId, { status: 'antre', error: job.error }).catch(() => null);
+      }
+      await simpanJob(config, job);
+      if (job.status === 'gagal') {
+        await recordRun(config, {
+          at: new Date().toISOString(), status: 'error', slot: job.slot, role: job.peran,
+          error: job.error, source: text(body.source).trim() || 'vercel-cron-tahap',
+        });
+      }
+      return { ok: false, stage: tahap, error: hasil.error || 'tahap_failed', message: job.error, durasiMs, job: ringkasJob(job) };
+    }
+    job.error = '';
+    job.status = hasil.selesai ? 'selesai' : 'aktif';
+    if (hasil.tahapBerikut && hasil.tahapBerikut !== tahap) {
+      job.tahap = hasil.tahapBerikut;
+      job.percobaanTahap = 0;
+    }
+    await simpanJob(config, job);
+    if (hasil.selesai) {
+      await recordRun(config, {
+        at: new Date().toISOString(), status: 'ok', slot: job.slot, role: job.peran,
+        articleSlug: job.articleSlug, articleTitle: job.articleTitle,
+        provider: hasil.provider || '', model: hasil.model || '',
+        topic: job.keyword?.keyword || '', category: hasil.category || '',
+        source: text(body.source).trim() || 'vercel-cron-tahap',
+      });
+    }
+    return {
+      ok: true, tahap, tahapBerikut: job.tahap, selesai: hasil.selesai === true,
+      published: hasil.selesai === true, slug: job.articleSlug || undefined,
+      title: job.articleTitle || undefined, durasiMs, job: ringkasJob(job),
+    };
+  };
+
+  const ringkasJob = (job) => ({
+    id: job.id, peran: job.peran, slot: job.slot, slotDate: job.slotDate,
+    tahap: job.tahap, status: job.status, percobaanTahap: job.percobaanTahap,
+    qaRound: job.qaRound, keyword: job.keyword?.keyword || '',
+    articleSlug: job.articleSlug, error: job.error,
+    tahapLog: job.tahapLog,
+  });
+
+  /** Satu tahap job; mengubah job di tempat, simpan oleh runTahap. */
+  const jalankanTahap = async (config, body, job) => {
+    const { items } = await loadArtikel();
+    if (job.tahap === 'riset') {
+      const cocok = (kw) => kw.status === 'antre' && (!kw.role || kw.role === job.peran);
+      let keyword = (config.keywords || []).find((kw) => cocok(kw) && kw.source === 'manual')
+        || (config.keywords || []).find(cocok) || null;
+      if (!keyword) {
+        const riset = await risetKeywords(config, body, items);
+        if (!riset.ok) return riset;
+        keyword = (config.keywords || []).find((kw) => cocok(kw) && kw.source === 'manual')
+          || (config.keywords || []).find(cocok) || null;
+        if (!keyword) return { ok: false, error: 'invalid_output', message: 'Tahap riset: antrean tetap kosong; tidak tayang.' };
+      }
+      job.keywordId = keyword.id;
+      job.keyword = keyword;
+      await updateKeyword(config, keyword.id, { status: 'editorial', error: '' });
+      return { ok: true, tahapBerikut: 'editorial' };
+    }
+    const keyword = (config.keywords || []).find((kw) => kw.id === job.keywordId)
+      || job.keyword;
+    if (!keyword) return { ok: false, error: 'keyword_hilang', message: 'Kata kunci job tidak ditemukan; tidak tayang.' };
+    job.keyword = keyword;
+    if (job.tahap === 'editorial') {
+      const revision = job.qaVerdict && job.generated
+        ? { ...job.qaVerdict, article: job.generated.article } : null;
+      const generated = await editorialGenerate(config, body, keyword, items, revision);
+      if (!generated.ok) return generated;
+      job.generated = generated;
+      await updateKeyword(config, keyword.id, {
+        role: generated.role, parentSlug: generated.parentSlug,
+        parentTitle: generated.parentTitle, tone: generated.tone,
+        toneReason: generated.toneReason, status: 'qa',
+      });
+      return { ok: true, tahapBerikut: 'qa' };
+    }
+    if (job.tahap === 'qa') {
+      if (!job.generated) return { ok: false, error: 'draf_hilang', message: 'Draf editorial job kosong; tidak tayang.' };
+      const qa = await qaReview(config, body, keyword, job.generated);
+      if (!qa.ok) return qa;
+      job.qaRound += 1;
+      job.qaRounds = [...(job.qaRounds || []),
+        { round: job.qaRound, at: new Date().toISOString(), ...qa.verdict }].slice(0, 3);
+      job.qaVerdict = qa.verdict;
+      await updateKeyword(config, keyword.id, { qaRounds: job.qaRounds });
+      if (qa.verdict.lolos) return { ok: true, tahapBerikut: 'tayang' };
+      if (job.qaRound >= 3) {
+        const message = `QA belum lolos sesudah 3 putaran untuk kata kunci "${keyword.keyword}"; tidak tayang.`;
+        await updateKeyword(config, keyword.id, { status: 'gagal', error: message, qaRounds: job.qaRounds });
+        job.status = 'gagal';
+        job.error = message;
+        // ok:true + selesai:false + status gagal: runTahap mencatat
+        // run error lewat jalur gagal di bawah.
+        return { ok: false, error: 'qa_failed', message, final: true };
+      }
+      await updateKeyword(config, keyword.id, { status: 'revisi' });
+      return { ok: true, tahapBerikut: 'editorial' };
+    }
+    if (job.tahap === 'tayang') {
+      if (!job.generated || !job.qaVerdict?.lolos) {
+        return { ok: false, error: 'belum_lolos_qa', message: 'Artikel belum lolos QA; tidak tayang.' };
+      }
+      const item = await publish(config, job.generated, keyword, job.qaVerdict.total, body);
+      job.articleSlug = item.slug;
+      job.articleTitle = item.title;
+      await updateKeyword(config, keyword.id, {
+        status: 'terbit', articleSlug: item.slug, articleTitle: item.title, error: '',
+      });
+      const provider = job.generated.provider || '';
+      const model = job.generated.model || '';
+      const category = job.generated.category || '';
+      job.generated = null;
+      job.qaVerdict = null;
+      return { ok: true, selesai: true, provider, model, category };
+    }
+    return { ok: false, error: 'tahap_tidak_dikenal', message: `Tahap ${job.tahap} tidak dikenal.` };
+  };
+
   /** Tim Update: nilai SEO artikel tayang per komponen. */
   const auditSeo = async (config, body, item) => {
     const slug = text(item.slug).trim() || slugify(item.title);
@@ -1466,7 +1790,7 @@ Tambahkan field di JSON keluaran: "role":"pilar|cluster","parentSlug":"slug indu
         return { status: 200, json: { ok: true, weeklySummary: mesinWeeklySummary(config) } };
       }
       if (action === 'save-config') {
-        const next = normalizeMesinArtikelConfig({ ...config, ...asRow(body.config), lastRun: config.lastRun, runs: config.runs, keywords: config.keywords, history: config.history, seoAudits: config.seoAudits });
+        const next = normalizeMesinArtikelConfig({ ...config, ...asRow(body.config), lastRun: config.lastRun, runs: config.runs, keywords: config.keywords, history: config.history, seoAudits: config.seoAudits, jobs: config.jobs });
         await saveConfig(next);
         return { status: 200, json: { ok: true, config: next, due: mesinArtikelDue(next) } };
       }
@@ -1506,6 +1830,14 @@ Tambahkan field di JSON keluaran: "role":"pilar|cluster","parentSlug":"slug indu
       if (action === 'generate') {
         const generated = await runTeam(config, body);
         return { status: generated.ok ? 200 : 502, json: generated };
+      }
+      if (action === 'run-tahap') {
+        const hasil = await runTahap(config, body);
+        const cfg = await loadConfig().catch(() => config);
+        return {
+          status: hasil.ok || hasil.skipped ? 200 : 502,
+          json: { ...hasil, jobs: (cfg.jobs || []).map(ringkasJob), config: cfg },
+        };
       }
       if (action === 'run-batch') {
         // Batch cron Vercel: proses berurutan sampai `jumlah`
