@@ -1,0 +1,13 @@
+---
+export const prerender = false;
+import HalamanLegal from '../../components/HalamanLegal.astro';
+import { legalBySlug } from '../../data/legal';
+import { site } from '../../data/portfolio';
+const email = site.email || 'owner@kasirsolo.com';
+---
+<HalamanLegal halaman={legalBySlug('dmca')} />
+<section class="block dense" aria-label="Kontak DMCA">
+  <div class="container">
+    <p><span data-art-en="Official DMCA report email:">Email resmi laporan DMCA:</span> <a href={`mailto:${email}?subject=Laporan%20DMCA`}>{email}</a></p>
+  </div>
+</section>

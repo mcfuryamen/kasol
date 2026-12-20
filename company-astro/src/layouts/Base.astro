@@ -109,6 +109,11 @@ const hrefSosmed = (platform: string, nilai: string): string => {
     case 'threads': return `https://www.threads.net/@${handle}`;
     case 'linkedin': return `https://www.linkedin.com/company/${handle}`;
     case 'youtube': return `https://www.youtube.com/@${handle}`;
+    case 'freelancer': return `https://www.freelancer.com/u/${handle}`;
+    case 'fastwork': return `https://fastwork.id/user/${handle}`;
+    case 'projects': return `https://projects.co.id/public/browse_users/view/${handle}`;
+    case 'fiverr': return `https://www.fiverr.com/${handle}`;
+    case 'upwork': return `https://www.upwork.com/freelancers/${handle}`;
     default: return '';
   }
 };
@@ -140,6 +145,20 @@ const daftarSosmed = ([
     ikon: ikonSosmed[platform],
   }))
   .filter((s) => s.href);
+// Barisan platform freelance di bawah sosmed (sumber sama site.sosmed).
+const daftarFreelance = ([
+  ['freelancer', 'Freelancer'],
+  ['fastwork', 'Fastwork'],
+  ['projects', 'Projects.co.id'],
+  ['fiverr', 'Fiverr'],
+  ['upwork', 'Upwork'],
+] as const)
+  .map(([platform, nama]) => ({
+    platform,
+    nama,
+    href: hrefSosmed(platform, (site as any).sosmed?.[platform] ?? ''),
+  }))
+  .filter((s) => s.href);
 
 // --- LocalBusiness JSON-LD (pin alamat legal Sukoharjo) ---
 const localBusiness = {
@@ -163,7 +182,7 @@ const localBusiness = {
     'Surakarta', 'Sukoharjo', 'Karanganyar', 'Sragen', 'Klaten', 'Boyolali',
     'Wonogiri', 'Semarang', 'Yogyakarta', 'Blora', 'Rembang', 'Sidoarjo',
   ].map((c) => ({ '@type': 'City', name: c })),
-  sameAs: daftarSosmed.map((s) => s.href),
+  sameAs: [...daftarSosmed, ...daftarFreelance].map((s) => s.href),
 };
 ---
 <!doctype html>
@@ -433,6 +452,7 @@ const localBusiness = {
                     <a class="mega-chip" href="/legal/layanan" data-i18n="footer.layanan">Layanan &amp; Dukungan</a>
                     <a class="mega-chip" href="/legal/faq" data-i18n="footer.faq">Tanya Jawab</a>
                     <a class="mega-chip" href="/legal/refund">Refund</a>
+                    <a class="mega-chip" href="/legal/dmca">DMCA</a>
                   </div>
                   <p class="mega-support-catatan" data-i18n="mega.support.legalCatatan">Refund &amp; garansi mengikuti ketentuan produk terkait. Dukungan dilayani pada jam kerja.</p>
                 </div>
@@ -515,6 +535,7 @@ const localBusiness = {
             <a href="/legal/layanan" data-i18n="footer.layanan">Layanan &amp; Dukungan</a>
             <a href="/legal/faq" data-i18n="footer.faq">Tanya Jawab</a>
             <a href="/legal/refund">Refund</a>
+            <a href="/legal/dmca">DMCA</a>
             <a href="/rss.xml" data-i18n="footer.rss">RSS Artikel</a>
           </div>
         </div>
@@ -543,6 +564,11 @@ const localBusiness = {
               <a href="/rss.xml" aria-label="RSS Kasir Solo" title="RSS Kasir Solo">
                 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M6.503 20.752c0 1.794-1.456 3.248-3.251 3.248-1.796 0-3.252-1.454-3.252-3.248 0-1.794 1.456-3.248 3.252-3.248 1.795.001 3.251 1.454 3.251 3.248zm-6.503-12.572v4.811c6.05.062 10.96 4.966 11.022 11.009h4.817c-.062-8.71-7.118-15.758-15.839-15.82zm0-3.368c10.58.046 19.152 8.594 19.183 19.188h4.817c-.03-13.231-10.755-23.954-24-24v4.812z"/></svg>
               </a>
+            </div>
+            <div class="f-freelance" aria-label="Platform freelance Kasir Solo">
+              {daftarFreelance.map((s) => (
+                <a href={s.href} target="_blank" rel="noopener noreferrer" aria-label={`${s.nama} Kasir Solo`} title={`${s.nama} Kasir Solo`}>{s.nama}</a>
+              ))}
             </div>
           </div>
 
@@ -604,6 +630,7 @@ const localBusiness = {
             <a href="/legal/layanan" data-i18n="footer.layanan">Layanan &amp; Dukungan</a>
             <a href="/legal/faq" data-i18n="footer.faq">Tanya Jawab</a>
             <a href="/legal/refund">Refund</a>
+            <a href="/legal/dmca">DMCA</a>
             <a href="/rss.xml" data-i18n="footer.rss">RSS Artikel</a>
           </div>
         </div>
