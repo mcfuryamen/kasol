@@ -136,12 +136,15 @@ const jsonLd: unknown[] = [
     sku: e.key ?? e.slug,
     image: ogImageUrl(e.imageUrl) ?? undefined,
     brand: { "@type": "Brand", name: "Ide Bisnis by KasirSolo" },
+    /* Offer gratis eksplisit (free=true, harga kosong) masuk
+       sebagai price 0 (SEO P0 2026-12-21); harga kosong tanpa
+       free = belum diatur, tetap tidak ditawarkan. */
     offers: pkgOptions
-      .filter((p) => p.price !== null)
+      .filter((p) => p.price !== null || p.free)
       .map((p) => ({
         "@type": "Offer",
         name: p.label,
-        price: p.price,
+        price: p.free ? 0 : p.price,
         priceCurrency: "IDR",
         availability: "https://schema.org/InStock",
         url: pageUrl,

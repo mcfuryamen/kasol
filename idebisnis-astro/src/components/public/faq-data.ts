@@ -83,7 +83,7 @@ export const FAQ_CATEGORIES: FaqCategory[] = [
       },
       {
         id: "faq-template",
-        question: "Apa isi paket + Template SOP?",
+        question: "Apa isi paket +SOP?",
         answer: [
           "Template SOP dan dokumen operasional di luar aplikasi, disesuaikan dengan konteks tiap blueprint — bukan satu template umum. Isi dokumen tiap blueprint tampil di tab Template halaman detailnya, jadi kamu bisa melihat daftarnya sebelum memilih paket.",
           "Tiap blueprint juga dapat dokumen SDM khusus usahanya — uraian tugas, jadwal & upah, pelatihan–penilaian–serah terima — yang dibahas dan dirujuk dari bab manajemennya, karena blueprint ini sistem panduan menjalankan bisnis: materi bab menjelaskan urutannya, dokumennya alat kerjanya.",
