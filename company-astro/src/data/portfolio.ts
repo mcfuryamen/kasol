@@ -569,8 +569,29 @@ function bangunKonten([rows, productRows, settingRows, blueprintRows, lowonganRo
   };
   const kontakCompany = settingMap.company_contact ?? {};
   const whatsappCompany = normalWa(kontakCompany.whatsapp) || normalWa(siteDasar.whatsapp);
+  /** Sosmed footer: satu sumber site_content.site.sosmed
+   *  {whatsapp,instagram,tiktok,facebook,x,threads,youtube} —
+   *  diisi Control nanti tanpa deploy. Kunci belum ada = fallback
+   *  handle terverifikasi; kunci ada tapi kosong = ikon disembunyikan
+   *  sengaja. Facebook/YouTube tanpa fallback (URL belum terverifikasi),
+   *  tampil hanya bila datanya diisi. Nilai boleh handle (@nama),
+   *  nama polos, atau URL penuh — href dirakit di Base.astro. */
+  const sosmedMentah: Record<string, unknown> =
+    siteDasar.sosmed && typeof siteDasar.sosmed === 'object' ? siteDasar.sosmed : {};
+  const sosmedField = (kunci: string, fallback: string): string =>
+    kunci in sosmedMentah ? teks(sosmedMentah[kunci]) : fallback;
+  const sosmed = {
+    whatsapp: normalWa(sosmedField('whatsapp', whatsappCompany)),
+    instagram: sosmedField('instagram', 'ptmesinkasirsolo'),
+    tiktok: sosmedField('tiktok', 'ptmesinkasirsolo'),
+    facebook: sosmedField('facebook', ''),
+    x: sosmedField('x', 'mesinkasirsolo'),
+    threads: sosmedField('threads', 'ptmesinkasirsolo'),
+    youtube: sosmedField('youtube', ''),
+  };
   const site = {
     ...siteDasar,
+    sosmed,
     email: teks(kontakCompany.email) || teks(siteDasar.email),
     whatsapp: whatsappCompany,
     phoneDisplay: teks(kontakCompany.phone_display) || teks(siteDasar.phoneDisplay) || (whatsappCompany ? `+${whatsappCompany}` : ''),
