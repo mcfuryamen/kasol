@@ -68,7 +68,7 @@ function kartu(p: ProdukKatalog): string {
     : p.url
       ? p.cardTemplate === 'etalase'
         ? `<div class="app-aksi"><a class="btn btn-ghost btn-lihat" href="${esc(kode ? p.url + (p.url.includes('?') ? '&' : '?') + 'ref=' + encodeURIComponent(kode) : p.url)}" target="_blank" rel="noopener">Lihat blueprint</a>${tombolPenawaran}</div>`
-        : `<div class="app-aksi"><a class="btn btn-ghost btn-lihat" href="${esc(kode ? p.url + (p.url.includes('?') ? '&' : '?') + 'ref=' + encodeURIComponent(kode) : p.url)}" target="_blank" rel="noopener">Lihat &amp; beli</a>${tombolPenawaran}</div>`
+        : `<div class="app-aksi"><a class="btn btn-ghost btn-lihat" href="${esc(kode ? p.url + (p.url.includes('?') ? '&' : '?') + 'ref=' + encodeURIComponent(kode) : p.url)}" target="_blank" rel="noopener">Buka</a>${tombolPenawaran}</div>`
       : `<button class="btn btn-ghost btn-block" type="button" disabled>Belum tersedia</button>`;
   const thumb = p.imageUrl
     ? `<div class="app-thumb"><img src="${esc(p.imageUrl)}" alt="${esc(p.name)}" loading="lazy" />${badgeHarga}</div>`
