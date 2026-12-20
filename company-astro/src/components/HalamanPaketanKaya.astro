@@ -76,7 +76,7 @@ const foto = paket.gambarUrl;
       {/* Foto kartu paket dari Control (gambarUrl, sama kartu Mitra),
           tinggi pendek 21/11 seperti hasil akhir Sistem Booking. */}
       <figure class="ky-mock">
-        {foto && <img class="ky-foto" src={foto} alt={paket.judul} width="800" height="450" loading="eager" />}
+        {foto && <img class="ky-foto foto-hero-layanan" src={foto} alt={paket.judul} width="800" height="450" loading="eager" />}
         <div class="ky-mock-bawah" aria-hidden="true">
           {c.fotoChips.map((chip) => <span data-art-en={chip.en}>{chip.id}</span>)}
         </div>
@@ -251,7 +251,7 @@ const foto = paket.gambarUrl;
 
   /* Foto hero pendek + chip + caption */
   .ky-mock { margin: 0; background: var(--card); border: 1.5px solid rgba(194,65,12,.55); border-radius: 20px; box-shadow: 0 24px 52px rgba(120,53,15,.24), 0 5px 16px rgba(120,53,15,.15); overflow: hidden; min-width: 0; }
-  .ky-foto { display: block; width: 100%; height: auto; aspect-ratio: 16/9; object-fit: cover; object-position: center 32%; }
+  .ky-foto { object-position: center 32%; } /* ukuran: .foto-hero-layanan global */
   .ky-mock-bawah { display: flex; flex-wrap: wrap; gap: 8px; padding: 14px 16px 15px; }
   .ky-mock-bawah span { font-size: 12px; font-weight: 800; color: var(--orange); background: rgba(255,122,26,.16); border: 1.5px solid rgba(194,65,12,.5); border-radius: 999px; padding: 6px 12px; }
   .ky-mock-order { border-top: 1.5px dashed rgba(194,65,12,.5); padding: 13px 16px 15px; }
