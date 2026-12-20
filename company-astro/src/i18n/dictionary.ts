@@ -934,6 +934,18 @@ export const EN: Record<string, string> = {
   'bk.waLabel': 'WhatsApp number',
   'bk.kebutuhan': 'Your business needs',
   'bk.kirim': 'Send & confirm on WhatsApp',
+  'kh.kicker': 'Business Calculator',
+  'kh.title': 'COGS & startup capital calculator',
+  'kh.sub': 'Fill in your production batch numbers. Cost per portion = (ingredients + packaging + gas/electricity + labour) ÷ portions yielded. Suggested price = cost ÷ (1 − target margin). Everything is calculated in your browser, no data is sent.',
+  'kh.hppTitle': 'Cost per portion',
+  'kh.hppPorsi': 'Cost per portion',
+  'kh.hargaSaran': 'Suggested selling price',
+  'kh.labaPorsi': 'Profit per portion',
+  'kh.modalTitle': 'Startup capital',
+  'kh.totalModal': 'Total capital needed',
+  'kh.balikModal': 'Portions to sell to break even*',
+  'kh.catatan': '*Rough estimate from the profit per portion beside it, excluding unexpected costs. Read the full guide in the COGS article.',
+  'kh.bacaArtikel': 'Read: How to Calculate Food COGS',
 };
 
 /** Label data persis dari Supabase yang diterjemahkan saat EN aktif. */

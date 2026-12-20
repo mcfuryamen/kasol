@@ -1,0 +1,137 @@
+---
+/**
+ * /kalkulator-hpp — kalkulator HPP per porsi + modal usaha
+ * (antrean 9). Rumus transparan ditampilkan apa adanya, hitung
+ * di browser saja (tidak ada data dikirim). Tautan artikel HPP.
+ */
+import Base from '../layouts/Base.astro';
+export const prerender = false;
+const isian = [
+  { id: 'bahan', label: 'Biaya bahan per batch (Rp)', en: 'Ingredient cost per batch (Rp)', nilai: 150000 },
+  { id: 'kemasan', label: 'Kemasan per batch (Rp)', en: 'Packaging per batch (Rp)', nilai: 20000 },
+  { id: 'energi', label: 'Gas/listrik per batch (Rp)', en: 'Gas/electricity per batch (Rp)', nilai: 15000 },
+  { id: 'tenaga', label: 'Tenaga kerja per batch (Rp)', en: 'Labour per batch (Rp)', nilai: 50000 },
+  { id: 'porsi', label: 'Hasil per batch (porsi)', en: 'Yield per batch (portions)', nilai: 50 },
+  { id: 'margin', label: 'Margin target (%)', en: 'Target margin (%)', nilai: 40 },
+];
+const modal = [
+  { id: 'peralatan', label: 'Peralatan awal (Rp)', en: 'Initial equipment (Rp)', nilai: 3000000 },
+  { id: 'stok', label: 'Stok bahan awal (Rp)', en: 'Initial ingredient stock (Rp)', nilai: 1000000 },
+  { id: 'sewa', label: 'Sewa + deposit tempat (Rp)', en: 'Rent + place deposit (Rp)', nilai: 2000000 },
+  { id: 'operasional', label: 'Operasional per bulan (Rp)', en: 'Monthly operating cost (Rp)', nilai: 1500000 },
+  { id: 'cadangan', label: 'Cadangan operasional (bulan)', en: 'Operating reserve (months)', nilai: 3 },
+];
+---
+
+<Base
+  title="Kalkulator HPP & Modal Usaha | PT Mesin Kasir Solo"
+  description="Hitung HPP per porsi, harga jual saran dari margin target, dan kebutuhan modal awal usaha kuliner. Rumus transparan, gratis."
+  titleEn="COGS & Startup Capital Calculator | PT Mesin Kasir Solo"
+  descriptionEn="Calculate cost per portion, suggested selling price from your target margin, and startup capital for a food business. Transparent formulas, free."
+>
+  <section class="block dense kh-section">
+    <div class="container">
+      <span class="kicker-pill" data-i18n="kh.kicker">Kalkulator Usaha</span>
+      <h1 class="kh-judul" data-i18n="kh.title">Kalkulator HPP & modal usaha</h1>
+      <p class="kh-sub" data-i18n="kh.sub">Isi angka batch produksimu. HPP per porsi = (bahan + kemasan + gas/listrik + tenaga) ÷ porsi hasil. Harga jual saran = HPP ÷ (1 − margin target). Semua dihitung di browsermu, tidak ada data dikirim.</p>
+
+      <div class="kh-grid">
+        <div class="kh-kartu">
+          <h2 data-i18n="kh.hppTitle">HPP per porsi</h2>
+          {isian.map((f) => (
+            <label class="kh-field">
+              <span data-art-en={f.en}>{f.label}</span>
+              <input type="number" min="0" inputmode="numeric" value={f.nilai} data-kh={f.id} />
+            </label>
+          ))}
+          <div class="kh-hasil">
+            <div><small data-i18n="kh.hppPorsi">HPP per porsi</small><b data-kh-hpp>-</b></div>
+            <div><small data-i18n="kh.hargaSaran">Harga jual saran</small><b data-kh-harga>-</b></div>
+            <div><small data-i18n="kh.labaPorsi">Laba per porsi</small><b data-kh-laba>-</b></div>
+          </div>
+          <p class="kh-rumus" data-kh-rumus></p>
+        </div>
+
+        <div class="kh-kartu">
+          <h2 data-i18n="kh.modalTitle">Modal awal usaha</h2>
+          {modal.map((f) => (
+            <label class="kh-field">
+              <span data-art-en={f.en}>{f.label}</span>
+              <input type="number" min="0" inputmode="numeric" value={f.nilai} data-kh={f.id} />
+            </label>
+          ))}
+          <div class="kh-hasil">
+            <div><small data-i18n="kh.totalModal">Total modal dibutuhkan</small><b data-kh-modal>-</b></div>
+            <div><small data-i18n="kh.balikModal">Porsi terjual buat balik modal*</small><b data-kh-balik>-</b></div>
+          </div>
+          <p class="kh-rumus" data-i18n="kh.catatan">*Perkiraan kasar dari laba per porsi di sebelah, belum termasuk biaya tak terduga. Baca panduan lengkapnya di artikel HPP.</p>
+          <a class="kh-artikel" href="/artikel/cara-menghitung-hpp-makanan">
+            <span data-i18n="kh.bacaArtikel">Baca: Cara Menghitung HPP Makanan</span> →
+          </a>
+        </div>
+      </div>
+    </div>
+  </section>
+</Base>
+
+<script>
+  const rp = (n: number) =>
+    Number.isFinite(n) ? 'Rp' + Math.round(n).toLocaleString('id-ID') : '-';
+  const nilai = (id: string) =>
+    Math.max(0, Number(document.querySelector<HTMLInputElement>(`[data-kh="${id}"]`)?.value) || 0);
+  const hitung = () => {
+    const totalBatch = nilai('bahan') + nilai('kemasan') + nilai('energi') + nilai('tenaga');
+    const porsi = nilai('porsi');
+    const margin = Math.min(95, nilai('margin')) / 100;
+    const hpp = porsi > 0 ? totalBatch / porsi : NaN;
+    const harga = Number.isFinite(hpp) && margin < 1 ? hpp / (1 - margin) : NaN;
+    const laba = Number.isFinite(harga) ? harga - hpp : NaN;
+    const modalTotal =
+      nilai('peralatan') + nilai('stok') + nilai('sewa') +
+      nilai('operasional') * nilai('cadangan');
+    const set = (sel: string, teks: string) => {
+      const el = document.querySelector(sel);
+      if (el) el.textContent = teks;
+    };
+    set('[data-kh-hpp]', rp(hpp));
+    set('[data-kh-harga]', rp(harga));
+    set('[data-kh-laba]', rp(laba));
+    set('[data-kh-modal]', rp(modalTotal));
+    set('[data-kh-balik]', Number.isFinite(laba) && laba > 0
+      ? Math.ceil(modalTotal / laba).toLocaleString('id-ID') + ' porsi'
+      : '-');
+    const en = document.documentElement.getAttribute('data-lang') === 'en';
+    set('[data-kh-rumus]', Number.isFinite(hpp)
+      ? en
+        ? `(${rp(totalBatch)} per batch ÷ ${porsi} portions = ${rp(hpp)}; price = ${rp(hpp)} ÷ (1 − ${Math.round(margin * 100)}%) = ${rp(harga)})`
+        : `(${rp(totalBatch)} per batch ÷ ${porsi} porsi = ${rp(hpp)}; harga = ${rp(hpp)} ÷ (1 − ${Math.round(margin * 100)}%) = ${rp(harga)})`
+      : '');
+  };
+  document.querySelectorAll('[data-kh]').forEach((i) => i.addEventListener('input', hitung));
+  window.addEventListener('mks:lang', hitung);
+  hitung();
+</script>
+
+<style>
+  .kh-section { padding-bottom: clamp(40px,6vw,64px); }
+  .kh-judul { margin: 12px 0 8px; color: var(--heading); font-size: clamp(28px,4.6vw,44px); font-weight: 800; line-height: 1.12; }
+  .kh-sub { margin: 0 0 24px; color: var(--text-2); font-size: 15px; line-height: 1.65; max-width: 72ch; }
+  .kh-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 16px; align-items: start; }
+  .kh-kartu { background: var(--card); border-radius: 24px; padding: clamp(22px,4vw,34px); box-shadow: 0 16px 42px rgba(154,52,18,.13); display: grid; gap: 14px; }
+  html[data-theme="dark"] .kh-kartu { box-shadow: 0 18px 44px rgba(0,0,0,.42); }
+  .kh-kartu h2 { margin: 0; color: var(--heading); font-size: 22px; }
+  .kh-field { display: grid; gap: 6px; font-size: 13px; font-weight: 700; color: var(--heading); }
+  .kh-field input { font: inherit; font-weight: 600; padding: 12px 14px; border: 1px solid var(--line-2,#e7d5c4); border-radius: 12px; background: var(--surface,#fff); color: var(--text); width: 100%; box-sizing: border-box; }
+  html[data-theme="dark"] .kh-field input { background: #171310; }
+  .kh-field input:focus-visible { outline: 3px solid var(--orange); outline-offset: 1px; }
+  .kh-hasil { display: grid; gap: 10px; background: var(--dim); border-radius: 16px; padding: 16px; }
+  html[data-theme="dark"] .kh-hasil { background: #2a1a0c; }
+  .kh-hasil div { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; }
+  .kh-hasil small { color: var(--text-2); font-size: 13px; font-weight: 700; }
+  html[data-theme="dark"] .kh-hasil small { color: #fdba74; }
+  .kh-hasil b { color: var(--heading); font-size: 19px; font-weight: 800; white-space: nowrap; }
+  .kh-rumus { margin: 0; color: var(--text-2); font-size: 13px; line-height: 1.6; }
+  .kh-artikel { color: var(--orange); font-weight: 800; font-size: 14.5px; text-decoration: none; }
+  .kh-artikel:hover { text-decoration: underline; }
+  @media (max-width: 820px) { .kh-grid { grid-template-columns: 1fr; } }
+</style>
