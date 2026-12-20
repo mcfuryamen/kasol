@@ -137,6 +137,53 @@ export function withBlueprintStartTime<T extends BlueprintRow>(
   return next as T;
 }
 
+/** SEO per blueprint yang dibaca web Ide Bisnis dari terbitan
+    publik `value.seo` (fallback entri katalog `seo`): title,
+    description, keywords, faq [{q,a}]. Kanonis di meta.seo dokumen
+    CMS; katalog + terbitan menyimpan salinan `seo` yang sama. */
+export type BlueprintSeo = {
+  title: string;
+  description: string;
+  keywords: string[];
+  faq: { q: string; a: string }[];
+};
+export const EMPTY_BLUEPRINT_SEO: BlueprintSeo = {
+  title: "", description: "", keywords: [], faq: [],
+};
+export function normalizeBlueprintSeo(value: unknown): BlueprintSeo {
+  const r = row(value);
+  return {
+    title: text(r.title),
+    description: text(r.description),
+    keywords: arr(r.keywords).map(text).filter(Boolean),
+    faq: arr(r.faq).map((item) => {
+      const f = row(item);
+      return { q: text(f.q ?? f.question), a: text(f.a ?? f.answer) };
+    }).filter((f) => f.q || f.a),
+  };
+}
+export function blueprintSeo(...sources: unknown[]): BlueprintSeo {
+  for (const source of sources) {
+    const seo = normalizeBlueprintSeo(row(source).seo);
+    if (seo.title || seo.description || seo.keywords.length || seo.faq.length) return seo;
+  }
+  return { ...EMPTY_BLUEPRINT_SEO, keywords: [], faq: [] };
+}
+/** Tulis seo ke entri; semua kosong menghapus field-nya (web
+    memakai judul/deskripsi turunan), bukan menyimpan objek kosong. */
+export function withBlueprintSeo<T extends BlueprintRow>(entry: T, seo: BlueprintSeo): T {
+  const next = { ...entry } as BlueprintRow;
+  const clean = normalizeBlueprintSeo(seo);
+  const out: BlueprintRow = {};
+  if (clean.title) out.title = clean.title;
+  if (clean.description) out.description = clean.description;
+  if (clean.keywords.length) out.keywords = clean.keywords;
+  if (clean.faq.length) out.faq = clean.faq;
+  if (Object.keys(out).length) next.seo = out;
+  else delete next.seo;
+  return next as T;
+}
+
 /** Harga paket blueprint: kosong/null/0 berarti GRATIS, bukan
     "belum diatur". Paket Blueprint Saja yang gratis membuka akses
     materi; paket aplikasi/template boleh tetap berbayar sebagai
