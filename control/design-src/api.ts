@@ -20,6 +20,9 @@ import {
   blueprintCategory,
   blueprintEstimate,
   blueprintImageUrl,
+  blueprintSeo,
+  normalizeBlueprintSeo,
+  type BlueprintSeo,
   blueprintStartTime,
   blueprintPublicKey,
   normalizeBlueprintPackagesForSave,
@@ -38,6 +41,7 @@ import {
   withBlueprintEstimate,
   type BlueprintEstimate,
   withBlueprintImage,
+  withBlueprintSeo,
   withBlueprintStartTime,
 } from "./blueprint-sync";
 import {
@@ -1874,20 +1878,23 @@ async function saveBlueprintCms(args: {
   const estimate = blueprintEstimate(oldMeta);
   const startTime = blueprintStartTime(oldMeta);
   const pubs = await getRows(`/rest/v1/site_content?select=key,value&key=eq.${publicKey}`);
+  /* SEO per blueprint tidak boleh hilang saat simpan CMS membangun
+     ulang terbitan publik: meta.seo menang, terbitan lama fallback. */
+  const seo = blueprintSeo(oldMeta, (pubs[0]?.value ?? {}) as Row);
   if (tayang) {
-    const value = withBlueprintStartTime(withBlueprintEstimate(withBlueprintCategory(withBlueprintImage(
+    const value = withBlueprintSeo(withBlueprintStartTime(withBlueprintEstimate(withBlueprintCategory(withBlueprintImage(
       { status: "tayang", slug, title: args.title, content: args.content, updatedAt: now },
       imageUrl,
-    ), category), estimate), startTime);
+    ), category), estimate), startTime), seo);
     if (pubs.length) await rest("PATCH", `/rest/v1/site_content?key=eq.${publicKey}`, { value });
     else await rest("POST", "/rest/v1/site_content", [{ key: publicKey, value }]);
   } else if (pubs.length) {
     const old = (pubs[0]?.value ?? {}) as Row;
     await rest("PATCH", `/rest/v1/site_content?key=eq.${publicKey}`, {
-      value: withBlueprintStartTime(withBlueprintEstimate(withBlueprintCategory(
+      value: withBlueprintSeo(withBlueprintStartTime(withBlueprintEstimate(withBlueprintCategory(
         withBlueprintImage({ ...old, status: "draf", updatedAt: now }, imageUrl || blueprintImageUrl(old)),
         category || blueprintCategory(old),
-      ), blueprintEstimate(oldMeta, old)), startTime || blueprintStartTime(old)),
+      ), blueprintEstimate(oldMeta, old)), startTime || blueprintStartTime(old)), seo),
     });
   }
   /* Entri katalog jualan mengikuti status editor. Web Ide Bisnis
@@ -1953,7 +1960,7 @@ async function saveBlueprintCms(args: {
         (m, e) => Math.max(m, Number((e as Row)?.orderIndex ?? 0) || 0), 0,
       );
       const deleted = normalizeDeletedBlueprintPackages(oldMeta);
-      return withDeletedBlueprintPackages(withBlueprintStartTime(withBlueprintEstimate(withBlueprintCategory(withBlueprintImage({
+      return withDeletedBlueprintPackages(withBlueprintSeo(withBlueprintStartTime(withBlueprintEstimate(withBlueprintCategory(withBlueprintImage({
         key: catalogKey,
         slug,
         name: args.title.trim() || slug,
@@ -1965,7 +1972,7 @@ async function saveBlueprintCms(args: {
           pricing.bundleApp || oldMeta.bundleApp,
         ),
         orderIndex: maxOrder + 1,
-      }, imageUrl), category), estimate), startTime), deleted);
+      }, imageUrl), category), estimate), startTime), seo), deleted);
     },
   });
   /* Entri katalog revisi optimasi blueprint ini juga disembunyikan:
@@ -2411,6 +2418,66 @@ async function saveBlueprintStartTime(args: {
     });
   }
   return { ok: true as const, startTime, updatedAt: now };
+}
+
+/** SEO blueprint: kanonis di meta.seo dokumen CMS, disalin ke
+    `seo` entri katalog dan terbitan publik (yang dibaca web:
+    title/description/keywords/faq). Harga/paket/status tidak
+    disentuh. Semua kosong menghapus seo dari ketiganya. */
+async function saveBlueprintSeo(args: {
+  slug: string;
+  key?: string;
+  seo: BlueprintSeo;
+}) {
+  const slug = args.slug.trim().toLowerCase();
+  if (!/^[a-z0-9][a-z0-9-]*$/.test(slug)) throw new Error("Alamat blueprint tidak valid.");
+  const seo = normalizeBlueprintSeo(args.seo);
+  if (seo.title.length > 120) throw new Error("Judul SEO terlalu panjang. Maksimal 120 karakter.");
+  if (seo.description.length > 320) throw new Error("Deskripsi SEO terlalu panjang. Maksimal 320 karakter.");
+  if (seo.faq.some((f) => !f.q || !f.a)) {
+    throw new Error("FAQ SEO belum lengkap: tiap FAQ wajib pertanyaan dan jawaban.");
+  }
+  const now = new Date().toISOString();
+  const docs = await getRows(
+    `/rest/v1/ide_bisnis_cms_documents?select=slug,meta&slug=eq.${encodeURIComponent(slug)}&order=updated_at.desc`,
+  );
+  const catalogRows = await getRows(
+    "/rest/v1/site_content?select=key,value&key=eq.ide_bisnis_catalog",
+  );
+  const catalog = Array.isArray(catalogRows[0]?.value) ? catalogRows[0].value : [];
+  const key = String(args.key ?? "").trim().toUpperCase();
+  const matchesCatalog = (entry: unknown) => {
+    const e = (entry ?? {}) as Row;
+    return String(e.slug ?? "").toLowerCase() === slug
+      || (key !== "" && String(e.key ?? "").toUpperCase() === key);
+  };
+  if (!docs.length && !catalog.some(matchesCatalog)) {
+    throw new Error("Blueprint tidak ditemukan. Muat ulang data lalu coba lagi.");
+  }
+  if (docs.length) {
+    const oldMeta = (docs[0]?.meta ?? {}) as Row;
+    const meta = withBlueprintSeo({ ...oldMeta }, seo);
+    await rest(
+      "PATCH",
+      `/rest/v1/ide_bisnis_cms_documents?slug=eq.${encodeURIComponent(slug)}`,
+      { meta, updated_at: now },
+    );
+  }
+  if (catalog.some(matchesCatalog)) {
+    const next = catalog.map((entry) => matchesCatalog(entry)
+      ? { ...withBlueprintSeo((entry ?? {}) as Row, seo), updatedAt: now }
+      : entry);
+    await rest("PATCH", "/rest/v1/site_content?key=eq.ide_bisnis_catalog", { value: next });
+  }
+  const publicKey = cmsPublicKey(slug);
+  const pubs = await getRows(`/rest/v1/site_content?select=key,value&key=eq.${publicKey}`);
+  if (pubs.length) {
+    const old = (pubs[0]?.value ?? {}) as Row;
+    await rest("PATCH", `/rest/v1/site_content?key=eq.${publicKey}`, {
+      value: { ...withBlueprintSeo(old, seo), updatedAt: now },
+    });
+  }
+  return { ok: true as const, seo, updatedAt: now };
 }
 
 /** Estimasi blueprint: kanonis di meta.estimate dokumen CMS,
@@ -2982,6 +3049,7 @@ export const api = {
   saveBlueprintImage,
   saveBlueprintCategory,
   saveBlueprintStartTime,
+  saveBlueprintSeo,
   saveBlueprintEstimate,
   saveBlueprintFeatured,
   saveLegalDocuments,
