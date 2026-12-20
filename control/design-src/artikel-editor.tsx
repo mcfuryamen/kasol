@@ -24,7 +24,7 @@ import { SheetFooter } from "./sheet-footer";
 import { pushToast } from "./toast";
 import {
   artikelAuthor, artikelCategory, artikelDate, artikelExcerpt, artikelId,
-  artikelImage, artikelPublished, artikelSlug, artikelTags, artikelTitle,
+  artikelImage, artikelImageForSave, artikelPublished, artikelSlug, artikelTags, artikelTitle,
   patchArtikelItem, slugifyArtikel, uniqueArtikelSlug, validArtikelDate,
   validArtikelImageUrl, type ArtikelContent, type Row,
 } from "./artikel-company";
@@ -567,7 +567,7 @@ export function ArtikelNotionEditor({
         author: draft.author.trim(),
         date: draft.date,
         tags: [...new Set(draft.tags.split(",").map((v) => v.trim()).filter(Boolean))],
-        image: draft.image.trim(),
+        image: artikelImageForSave(item, draft.image, draft.coverSource),
         image_alt: draft.imageAlt.trim(),
         coverSource: draft.coverSource || undefined,
         image_public_id: draft.imagePublicId,
