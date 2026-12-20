@@ -30,17 +30,6 @@
  *                                       → draf artikel {title,excerpt,
  *                                         category,tags,blocks,content}
  *                                         TIDAK tayang, tidak disimpan
- *   { action:'run-tahap', slot?, peran?, force?, source? }
- *                                       → SATU tahap satu artikel
- *                                         (riset|editorial|qa|cover|tayang)
- *                                         per invocation cron; state
- *                                         pekerjaan di config.jobs
- *                                         (settings.mesin_artikel),
- *                                         muat batas fungsi 300 dtk
- *   { action:'run-batch', jumlah?, slot?, force?, source? }
- *                                       → batch manual lama: sampai 3
- *                                         artikel berurutan (cron
- *                                         sekarang memakai run-tahap)
  *   { action:'run', force?, source? }   → generate + langsung tayang
  *                                         ke site_content.artikel;
  *                                         tanpa force menghormati
@@ -49,8 +38,7 @@
  *                                         tayang, error dicatat jujur
  */
 
-import { chatOnce, generateCoverImage } from './_ai-core.js';
-import { cloudinaryCloudName, cloudinaryUploadPreset } from './_cloudinary-core.js';
+import { chatOnce } from './_ai-core.js';
 
 export const MESIN_ARTIKEL_SETTING_KEY = 'mesin_artikel';
 
@@ -75,127 +63,19 @@ export function normalizeMesinArtikelConfig(raw) {
     frequency: c.frequency === 'mingguan' ? 'mingguan' : 'harian',
     timeWib: time,
     dayOfWeek: Number.isInteger(day) && day >= 0 && day <= 6 ? day : 1,
-    jumlahPerHari: Math.min(3, Math.max(1, Number(c.jumlahPerHari) || 1)),
-    pilarPerMinggu: Math.min(1, Math.max(0, Number(c.pilarPerMinggu ?? 1))),
     categories: cleanList(c.categories),
     topics: cleanList(c.topics, 60),
     providerId: text(c.providerId).trim(),
     model: text(c.model).trim(),
     author: text(c.author).trim().slice(0, 120) || DEFAULT_ARTIKEL_AUTHOR,
     lastRun: c.lastRun && typeof c.lastRun === 'object' ? c.lastRun : null,
-    runs: Array.isArray(c.runs) ? c.runs.slice(0, 30) : [],
+    runs: Array.isArray(c.runs) ? c.runs.slice(0, 10) : [],
     keywords: normalizeKeywordQueue(c.keywords),
     history: normalizeMesinHistory(c.history),
     seoAudits: normalizeSeoAudits(c.seoAudits),
     updateSchedule: normalizeUpdateSchedule(c.updateSchedule),
     roleModels: normalizeRoleModels(c.roleModels),
-    jobs: normalizeMesinJobs(c.jobs),
   };
-}
-
-export const MESIN_JOB_TAHAP = ['riset', 'editorial', 'qa', 'cover', 'tayang'];
-export const MESIN_JOB_STATUS = ['aktif', 'berjalan', 'selesai', 'gagal'];
-
-/**
- * Antrean pekerjaan bertahap Mesin Artikel
- * (settings.mesin_artikel.jobs — satu sumber, tanpa tabel baru):
- * [{ id, peran:'cluster'|'pilar', slot, slotDate (tanggal WIB),
- *    tahap:'riset'|'editorial'|'qa'|'cover'|'tayang',
- *    status:'aktif'|'berjalan'|'selesai'|'gagal',
- *    percobaanTahap, qaRound, keywordId, keyword (snapshot),
- *    generated (draf editorial), qaVerdict, qaRounds,
- *    sudut:'lapangan'|'generik', sudutReason, author,
- *    articleSlug, articleTitle, error, mulaiTahapAt,
- *    tahapLog:[{tahap,at,durasiMs,ok,error}],
- *    createdAt, updatedAt }]
- * Satu invocation cron hanya menjalankan satu tahap satu job;
- * job selesai/gagal drafnya dibuang, riwayat dibatasi 12 job.
- */
-export function normalizeMesinJobs(raw) {
-  return (Array.isArray(raw) ? raw : []).slice(0, 12).map((entry) => {
-    const row = asRow(entry);
-    if (!text(row.id).trim()) return null;
-    const status = MESIN_JOB_STATUS.includes(row.status) ? row.status : 'aktif';
-    return {
-      id: text(row.id).trim(),
-      peran: row.peran === 'pilar' ? 'pilar' : 'cluster',
-      slot: Math.min(4, Math.max(0, Number(row.slot) || 0)),
-      slotDate: text(row.slotDate).trim(),
-      tahap: MESIN_JOB_TAHAP.includes(row.tahap) ? row.tahap : 'riset',
-      status,
-      percobaanTahap: Math.max(0, Number(row.percobaanTahap) || 0),
-      qaRound: Math.min(3, Math.max(0, Number(row.qaRound) || 0)),
-      keywordId: text(row.keywordId).trim(),
-      keyword: row.keyword && typeof row.keyword === 'object' ? row.keyword : null,
-      generated: status === 'selesai' || status === 'gagal' ? null
-        : (row.generated && typeof row.generated === 'object' ? row.generated : null),
-      qaVerdict: row.qaVerdict && typeof row.qaVerdict === 'object' ? row.qaVerdict : null,
-      sudut: row.sudut === 'lapangan' || row.sudut === 'generik' ? row.sudut : '',
-      sudutReason: text(row.sudutReason).trim().slice(0, 300),
-      author: text(row.author).trim().slice(0, 120),
-      qaRounds: Array.isArray(row.qaRounds) ? row.qaRounds.slice(0, 3) : [],
-      articleSlug: text(row.articleSlug).trim(),
-      articleTitle: text(row.articleTitle).trim(),
-      error: text(row.error).trim().slice(0, 500),
-      mulaiTahapAt: text(row.mulaiTahapAt),
-      tahapLog: (Array.isArray(row.tahapLog) ? row.tahapLog : []).slice(-12).map((log) => {
-        const l = asRow(log);
-        return {
-          tahap: text(l.tahap).trim(), at: text(l.at),
-          durasiMs: Math.max(0, Number(l.durasiMs) || 0),
-          ok: l.ok === true, error: text(l.error).trim().slice(0, 300),
-        };
-      }),
-      createdAt: text(row.createdAt),
-      updatedAt: text(row.updatedAt),
-    };
-  }).filter(Boolean);
-}
-
-/** Slot artikel: cluster 3x/hari 07/12/17 WIB, pilar Senin 09 WIB. */
-export const MESIN_SLOTS = [
-  { slot: 1, peran: 'cluster', jamWib: '07:00' },
-  { slot: 4, peran: 'pilar', jamWib: '09:00', hariWib: 1 },
-  { slot: 2, peran: 'cluster', jamWib: '12:00' },
-  { slot: 3, peran: 'cluster', jamWib: '17:00' },
-];
-
-/**
- * Slot berikutnya yang jatuh tempo dan belum punya job/run sukses:
- * kuota cluster jumlahPerHari/hari + pilar pilarPerMinggu/minggu
- * (Senin-Senin WIB) dan dedupe slot tetap dihormati. Murni fungsi
- * config+jam supaya bisa diuji tanpa AI/Supabase.
- */
-export function mesinSlotDue(config, now = new Date()) {
-  if (!config.enabled) return null;
-  const wib = wibNow(now);
-  const jobs = config.jobs || [];
-  const runs = config.runs || [];
-  const suksesClusterHariIni = runs.filter((r) => r?.status === 'ok'
-    && r?.role === 'cluster' && r?.at && wibNow(new Date(r.at)).date === wib.date).length
-    + jobs.filter((j) => j.status === 'selesai' && j.peran === 'cluster'
-      && j.slotDate === wib.date
-      && !runs.some((r) => r?.status === 'ok' && Number(r.slot) === j.slot
-        && r?.at && wibNow(new Date(r.at)).date === wib.date)).length;
-  const senin = new Date(now.getTime() - ((wib.dayOfWeek + 6) % 7) * 86_400_000);
-  const tanggalSenin = wibNow(senin).date;
-  const pilarMingguIni = runs.filter((r) => r?.status === 'ok' && r?.role === 'pilar'
-    && r?.at && wibNow(new Date(r.at)).date >= tanggalSenin).length;
-  for (const def of MESIN_SLOTS) {
-    if (wib.time < def.jamWib) continue;
-    if (def.peran === 'pilar') {
-      if (wib.dayOfWeek !== def.hariWib) continue;
-      if (pilarMingguIni >= (config.pilarPerMinggu ?? 1)) continue;
-      if (jobs.some((j) => j.peran === 'pilar' && j.slotDate >= tanggalSenin)) continue;
-    } else {
-      if (suksesClusterHariIni >= (config.jumlahPerHari || 1)) continue;
-      if (jobs.some((j) => j.slot === def.slot && j.slotDate === wib.date)) continue;
-      if (runs.some((r) => r?.status === 'ok' && Number(r.slot) === def.slot
-        && r?.at && wibNow(new Date(r.at)).date === wib.date)) continue;
-    }
-    return { ...def, slotDate: wib.date };
-  }
-  return null;
 }
 
 
@@ -263,39 +143,6 @@ export function suggestArtikelTone(keyword = '', role = '') {
     return { tone: 'to-the-point', toneReason: 'Cluster spesifik, pembaca mencari jawaban langsung.' };
   }
   return { tone: 'santai', toneReason: 'Topik umum pemilik usaha, nada santai profesional.' };
-}
-
-export const ARTIKEL_AUTHOR_LAPANGAN = 'Amin Maghfuri';
-export const ARTIKEL_AUTHOR_TIM = ['Editorial Mesin Kasir Solo', 'Tim MKS'];
-export const ARTIKEL_SUDUT = ['lapangan', 'generik'];
-
-/**
- * Aturan penulis (Amin, 20 Des 2026): artikel sudut PENGALAMAN
- * LAPANGAN atas nama Amin Maghfuri, artikel GENERIK atas nama tim
- * (dua nama tim nyata dari data lama, dipilih deterministik dari
- * kata kunci supaya dua-duanya terpakai, bukan acak). Klasifikasi
- * ditentukan riset/editorial dari topik+sudut dan dikunci di
- * keyword + job state; heuristik ini cadangan konservatif —
- * hanya sinyal lapangan yang kuat yang masuk lapangan, selebihnya
- * generik, supaya pengalaman atas nama Amin tidak dikarang.
- */
-export function classifyArtikelAuthor({ keyword = '', brief = '', title = '', sudut = '', sudutReason = '' } = {}) {
-  const gabungan = `${keyword} ${brief} ${title}`.toLowerCase();
-  const sinyalLapangan = /pengalaman (lapangan|saya|gue|pasang|instalasi|training|pelatihan|kunjungan|survei)|kisah nyata|cerita lapangan|di lapangan|pasang (kasir|aplikasi|sistem)[^.]{0,40}(di|ke) (warung|toko|kafe|klien|pelanggan)|instalasi di (warung|toko|kafe|klien)|kunjungan (ke|survei)|survei lokasi|training (karyawan|kasir) di|pelatihan (karyawan|kasir) di|yang saya temui|yang gue temui|kejadian di (warung|toko|kafe) (klien|pelanggan)/.test(gabungan);
-  const sudutFinal = ARTIKEL_SUDUT.includes(sudut)
-    ? sudut
-    : sinyalLapangan ? 'lapangan' : 'generik';
-  const alasan = text(sudutReason).trim().slice(0, 300)
-    || (sudutFinal === 'lapangan'
-      ? 'Sudut pengalaman lapangan, atas nama Amin Maghfuri.'
-      : 'Artikel generik/panduan umum, atas nama tim.');
-  if (sudutFinal === 'lapangan') {
-    return { sudut: sudutFinal, sudutReason: alasan, author: ARTIKEL_AUTHOR_LAPANGAN };
-  }
-  const benih = `${keyword}|${title}`;
-  let hash = 0;
-  for (let i = 0; i < benih.length; i += 1) hash = (hash * 31 + benih.charCodeAt(i)) >>> 0;
-  return { sudut: sudutFinal, sudutReason: alasan, author: ARTIKEL_AUTHOR_TIM[hash % ARTIKEL_AUTHOR_TIM.length] };
 }
 
 /** Riwayat artikel terbit mesin untuk umpan balik riset + ringkasan
@@ -394,9 +241,6 @@ export function normalizeKeywordQueue(raw) {
       action: row.action === 'refresh' ? 'refresh' : 'baru',
       tone: ARTIKEL_TONES.includes(row.tone) ? row.tone : '',
       toneReason: text(row.toneReason).trim().slice(0, 300),
-      sudut: row.sudut === 'lapangan' || row.sudut === 'generik' ? row.sudut : '',
-      sudutReason: text(row.sudutReason).trim().slice(0, 300),
-      author: text(row.author).trim().slice(0, 120),
       refreshSlug: text(row.refreshSlug).trim(),
       articleSlug: text(row.articleSlug).trim(),
       articleTitle: text(row.articleTitle).trim(),
@@ -733,44 +577,6 @@ export function mesinArtikelDue(config, now = new Date()) {
   return { due: true, reason: '' };
 }
 
-/**
- * Jatuh tempo batch cron: enabled + hari jadwal + kuota artikel
- * sukses hari ini (jumlahPerHari, maks 3) belum penuh + slot cron
- * yang sama belum sukses hari ini (anti dobel saat retry/drift).
- */
-export function mesinBatchDue(config, now = new Date(), slot = 0, peran = '') {
-  if (!config.enabled) return { due: false, reason: 'Mesin Artikel nonaktif.' };
-  const wib = wibNow(now);
-  if (config.frequency === 'mingguan' && wib.dayOfWeek !== config.dayOfWeek) {
-    return { due: false, reason: 'Belum hari jadwal mingguan.' };
-  }
-  const suksesHariIni = (config.runs || []).filter((r) =>
-    r?.status === 'ok' && r?.at && wibNow(new Date(r.at)).date === wib.date);
-  if (peran === 'pilar') {
-    // Pilar 1x/minggu (Senin-Senin WIB): hitung sukses pilar
-    // sejak Senin minggu ini dari runs tercatat.
-    const senin = new Date(now.getTime() - ((wib.dayOfWeek + 6) % 7) * 86_400_000);
-    const tanggalSenin = wibNow(senin).date;
-    const pilarMingguIni = (config.runs || []).filter((r) =>
-      r?.status === 'ok' && r?.role === 'pilar' && r?.at
-      && wibNow(new Date(r.at)).date >= tanggalSenin);
-    if (pilarMingguIni.length >= (config.pilarPerMinggu ?? 1)) {
-      return { due: false, reason: 'Kuota pilar minggu ini sudah penuh.' };
-    }
-    return { due: true, reason: '', suksesHariIni: suksesHariIni.length };
-  }
-  if (slot && suksesHariIni.some((r) => Number(r.slot) === Number(slot))) {
-    return { due: false, reason: `Slot cron ${slot} sudah jalan hari ini.` };
-  }
-  const suksesPeranHariIni = peran
-    ? suksesHariIni.filter((r) => r.role === peran)
-    : suksesHariIni;
-  if (suksesPeranHariIni.length >= (config.jumlahPerHari || 1)) {
-    return { due: false, reason: `Kuota ${config.jumlahPerHari || 1} artikel hari ini sudah penuh.` };
-  }
-  return { due: true, reason: '', suksesHariIni: suksesHariIni.length };
-}
-
 
 /**
  * Dual bahasa penuh: en.blocks sejajar persis blocks Indonesia —
@@ -867,7 +673,7 @@ export function makeAiArtikelCore({ supabaseUrl, serviceKey }) {
     return config;
   };
   const recordRun = async (config, run) => {
-    const next = { ...config, lastRun: run, runs: [run, ...(config.runs || [])].slice(0, 30) };
+    const next = { ...config, lastRun: run, runs: [run, ...(config.runs || [])].slice(0, 10) };
     await saveConfig(next).catch(() => null);
     return next;
   };
@@ -941,7 +747,7 @@ export function makeAiArtikelCore({ supabaseUrl, serviceKey }) {
     prompt,
     temperature,
     maxTokens,
-    timeoutMs: Math.min(120_000, Math.max(10_000, Number(body.__timeoutMs) || 120_000)),
+    timeoutMs: 120_000,
     });
     return { ...out, role, requestedProviderId: providerId, requestedModel: modelId };
   };
@@ -981,15 +787,9 @@ export function makeAiArtikelCore({ supabaseUrl, serviceKey }) {
         (config.history || []).length
           ? `Riwayat artikel mesin (umpan balik: dahulukan sudut yang terbukti, hindari pengulangan): ${config.history.slice(0, 15).map((h) => `${h.title} [${h.role}, QA ${h.qaTotal}${h.kinerja.views !== null ? `, ${h.kinerja.views} tayangan` : ''}]`).join(' | ')}`
           : '',
-        body.peran === 'pilar'
-          ? 'PERAN WAJIB RUN INI: PILAR. Semua usulan role="pilar", parentSlug kosong: topik besar induk yang belum ada artikelnya, berpotensi jadi induk banyak cluster.'
-          : body.peran === 'cluster'
-            ? 'PERAN WAJIB RUN INI: CLUSTER. Semua usulan role="cluster" turunan spesifik, parentSlug WAJIB slug artikel pilar yang sudah ada dari daftar artikel; jangan usulkan pilar baru.'
-            : '',
         'Usulkan 5 kata kunci potensial: prioritas volume pencarian terbesar dengan persaingan rendah/medium, termasuk topik trending pemilik usaha dan topik membuka usaha dari katalog blueprint Ide Bisnis (46 blueprint: kuliner, jasa, ritel, dll) sebagai materi improvisasi konten. Utamakan cluster rutin (turunan spesifik menaut pilar yang sudah ada), pilar baru hanya bila topik besarnya belum ada — kira-kira 4 cluster : 1 pilar.',
         'Skor transparan 0-100 per komponen: volume (besar pencarian), persaingan (100 = persaingan paling rendah/mudah menang), tren (sedang naik), jembatanProduk (seberapa alami topik dijembatani ke produk Kasol sebagai alat). Skor volume/tren adalah ESTIMASI AI beralasan — dilarang mengarang angka volume pencarian; tulis alasannya.',
-        'Tentukan sudut tiap usulan secara jujur: "lapangan" HANYA bila sudutnya pengalaman lapangan nyata (pasang/instalasi/training/kunjungan/kejadian di tempat klien) — artikel itu atas nama Amin Maghfuri; panduan/cara/hitungan/topik umum = "generik" atas nama tim. Jangan mengarang pengalaman lapangan untuk topik generik.',
-        'Skema: {"keywords":[{"keyword":"...","role":"pilar|cluster","parentSlug":"slug artikel induk atau kosong","brief":"sudut bahasan + maksud pencarian pembaca, 1-2 kalimat","sudut":"lapangan|generik","sudutReason":"alasan klasifikasi sudut, 1 kalimat","score":{"volume":0,"persaingan":0,"tren":0,"jembatanProduk":0,"alasan":"..."}}]}',
+        'Skema: {"keywords":[{"keyword":"...","role":"pilar|cluster","parentSlug":"slug artikel induk atau kosong","brief":"sudut bahasan + maksud pencarian pembaca, 1-2 kalimat","score":{"volume":0,"persaingan":0,"tren":0,"jembatanProduk":0,"alasan":"..."}}]}',
       ].filter(Boolean).join('\n'),
     });
     if (!out.ok) return aiFailure(out, 'riset');
@@ -999,15 +799,9 @@ export function makeAiArtikelCore({ supabaseUrl, serviceKey }) {
         const row = asRow(entry);
         return {
           keyword: text(row.keyword).trim().slice(0, 200),
-          role: body.peran === 'pilar' || body.peran === 'cluster'
-            ? body.peran
-            : row.role === 'cluster' ? 'cluster' : 'pilar',
+          role: row.role === 'cluster' ? 'cluster' : 'pilar',
           parentSlug: text(row.parentSlug).trim(),
           brief: text(row.brief).trim().slice(0, 2000),
-          ...classifyArtikelAuthor({
-            keyword: text(row.keyword).trim(), brief: text(row.brief).trim(),
-            sudut: text(row.sudut).trim(), sudutReason: text(row.sudutReason).trim(),
-          }),
       score: normalizeKeywordScore(row.score),
       action: row.action === 'refresh' ? 'refresh' : 'baru',
       tone: ARTIKEL_TONES.includes(row.tone) ? row.tone : '',
@@ -1033,7 +827,6 @@ export function makeAiArtikelCore({ supabaseUrl, serviceKey }) {
       parentSlug: entry.parentSlug,
       parentTitle: '',
       brief: entry.brief,
-      sudut: entry.sudut, sudutReason: entry.sudutReason, author: entry.author,
       score: entry.score,
       action: cannibal ? 'refresh' : 'baru',
       refreshSlug: cannibal?.slug || '',
@@ -1054,7 +847,6 @@ export function makeAiArtikelCore({ supabaseUrl, serviceKey }) {
     const existing = items.map((x) => ({
       slug: text(x.slug).trim() || slugify(x.title),
       title: text(x.title ?? x.judul).trim(),
-      role: text(x.role).trim(), parentSlug: text(x.parentSlug).trim(),
     })).filter((x) => x.title);
     const { system, prompt } = artikelPrompt({
       topic: keyword.keyword,
@@ -1062,9 +854,7 @@ export function makeAiArtikelCore({ supabaseUrl, serviceKey }) {
       existingTitles: existing.map((x) => x.title),
       extraPrompt: [
         keyword.brief ? `Brief riset: ${keyword.brief}` : '',
-        body.peran === 'pilar' || body.peran === 'cluster'
-          ? `PERAN WAJIB RUN INI: ${body.peran.toUpperCase()}. Field role keluaran wajib "${body.peran}"${body.peran === 'cluster' ? ', parentSlug wajib slug pilar yang sudah ada dan isi artikel wajib menaut ke pilar induk itu' : ', parentSlug kosong, bahas topik besar sebagai induk cluster berikutnya'}.`
-          : keyword.role ? `Peran dari riset: ${keyword.role}${keyword.parentSlug ? `, induk /artikel/${keyword.parentSlug}` : ''}. Pertahankan kecuali jelas keliru.` : '',
+        keyword.role ? `Peran dari riset: ${keyword.role}${keyword.parentSlug ? `, induk /artikel/${keyword.parentSlug}` : ''}. Pertahankan kecuali jelas keliru.` : '',
         'Tentukan peran artikel: "pilar" (topik besar, lebih dalam 1400-2000 kata) atau "cluster" (turunan spesifik rutin, 800-1200 kata). Peta internal link wajib: cluster menaut ke pilar induknya [teks](/artikel/parentSlug) dan boleh ke cluster saudara seinduk; pilar menaut ke cluster-cluster anaknya yang sudah ada dari daftar berikut. Bila cluster, parentSlug wajib slug artikel pilar yang sudah ada.',
         keyword.action === 'refresh' && keyword.refreshSlug
           ? `Ini REFRESH artikel lama /artikel/${keyword.refreshSlug} (kanibalisasi terdeteksi): tulis ulang lebih baik dan mutakhir, pertahankan topik dan alamatnya, jangan membuat artikel saingan.`
@@ -1099,7 +889,6 @@ Nada artikel TIDAK diacak — pilih dari konteksnya (topik, maksud pencarian pem
 DUAL BAHASA PENUH wajib: field "en" berisi {title,excerpt,category,tags,blocks} — en.blocks sejajar persis blocks Indonesia: jumlah, urutan, dan type sama, teks/item diterjemahkan alami ke Bahasa Inggris (bukan terjemahan kaku kata per kata), blok kartu product/hardware/portfolio ikut di posisi yang sama.
 Jembatan produk wajib alami: jawab topiknya dulu sampai pembaca dapat manfaat, baru produk Kasol masuk sebagai alat menyelesaikan masalah di bagian peran aplikasi + kartu terkait + internal link. Bukan iklan paksa, jangan memaksa produk di topik yang tidak nyambung, jangan mengarang fitur/harga.
 Tulis seperti manusia berpengalaman, bukan pola khas AI. DILARANG: pembuka generik ("Di era digital ini", "Penting untuk diketahui"), frasa klise ("tidak dapat dipungkiri", "solusi terbaik", "dalam dunia bisnis yang kompetitif"), daftar yang terlalu simetris, paragraf seragam panjangnya, kesimpulan yang sekadar mengulang isi. WAJIB: kalimat bervariasi panjangnya, contoh lapangan konkret (angka/situasi warung-toko yang masuk akal sebagai ilustrasi, bukan klaim data), opini pengalaman yang jelas sikapnya, transisi alami antar-bagian.
-Penulis ditentukan sudut artikel, bukan diacak: sudut "lapangan" (pengalaman lapangan nyata: pasang/instalasi/training/kunjungan/kejadian di tempat klien) atas nama Amin Maghfuri, boleh suara orang pertama pengalaman praktik umum TANPA mengarang nama klien/tanggal/kejadian spesifik yang tidak diberikan; sudut "generik" (panduan/cara/hitungan/topik umum) atas nama tim dan DILARANG mengklaim pengalaman lapangan atas nama Amin. Klasifikasikan jujur dari topik+brief${keyword.sudut ? `; klasifikasi riset sudah dikunci: sudut "${keyword.sudut}" (${keyword.sudutReason || 'dari riset'}), pertahankan` : ''}. Tambahkan field "sudut":"lapangan|generik" dan "sudutReason".
 Tambahkan field di JSON keluaran: "role":"pilar|cluster","parentSlug":"slug induk bila cluster, kosong bila pilar","en":{"title":"judul Inggris","excerpt":"ringkasan Inggris","category":"kategori Inggris","tags":["..."],"blocks":[blok Inggris sejajar]}.${revisionPrompt}`,
     });
     if (!out.ok) return { ...aiFailure(out, revision ? 'revisi' : 'editorial'), topic: keyword.keyword, category };
@@ -1112,38 +901,18 @@ Tambahkan field di JSON keluaran: "role":"pilar|cluster","parentSlug":"slug indu
     if (!title || blocks.length < 8) {
       return { ok: false, stage: 'editorial', error: 'invalid_output', message: 'Tahap editorial: artikel belum lengkap (judul/blok kurang); tidak tayang.', provider: out.provider, model: out.model, topic: keyword.keyword, category };
     }
-    let role = body.peran === 'pilar' || body.peran === 'cluster'
-      ? body.peran
-      : parsed.role === 'cluster' ? 'cluster' : 'pilar';
-    let parentSlug = role === 'cluster'
-      ? text(parsed.parentSlug).trim() || text(keyword.parentSlug).trim()
-      : '';
+    let role = parsed.role === 'cluster' ? 'cluster' : 'pilar';
+    let parentSlug = role === 'cluster' ? text(parsed.parentSlug).trim() : '';
     const parent = existing.find((x) => x.slug === parentSlug);
-    if (role === 'cluster' && !parent) {
-      // Induk karangan/tidak ada: tautkan ke pilar tayang terbaru
-      // yang nyata; belum ada pilar sama sekali = jadi pilar.
-      const pilarAda = [...existing].reverse().find((x) => x.role === 'pilar' || !x.parentSlug);
-      if (pilarAda?.slug) parentSlug = pilarAda.slug;
-      else { role = 'pilar'; parentSlug = ''; }
-    }
+    if (role === 'cluster' && !parent) { role = 'pilar'; parentSlug = ''; }
     const en = asRow(parsed.en);
     const tone = ARTIKEL_TONES.includes(text(parsed.tone).trim())
       ? text(parsed.tone).trim() : suggested.tone;
     const toneReason = text(parsed.toneReason).trim().slice(0, 300)
       || (tone === suggested.tone ? suggested.toneReason : 'Dipilih editorial dari konteks artikel.');
-    // Penulis dikunci klasifikasi riset bila ada; selain itu
-    // editorial yang menentukan, heuristik jadi cadangan.
-    const penulis = classifyArtikelAuthor({
-      keyword: keyword.keyword, brief: keyword.brief, title,
-      sudut: keyword.sudut || text(parsed.sudut).trim(),
-      sudutReason: keyword.sudutReason || text(parsed.sudutReason).trim(),
-    });
     return {
       tone,
       toneReason,
-      sudut: penulis.sudut,
-      sudutReason: penulis.sudutReason,
-      author: penulis.author,
       ok: true,
       provider: out.provider,
       model: out.model,
@@ -1251,92 +1020,6 @@ Tambahkan field di JSON keluaran: "role":"pilar|cluster","parentSlug":"slug indu
     return editorialGenerate(config, body, keyword, items);
   };
 
-
-  /**
-   * Tahap cover — GERBANG sebelum tayang (Amin, 20 Des 2026):
-   * cover dibuat OTOMATIS sebelum artikel tayang. Urutan: cover yang
-   * sudah ada dipertahankan; generate gambar AI provider Otak AI
-   * Global → upload Cloudinary company/artikel → image terisi;
-   * generate tidak ada/gagal → cover cadangan jujur dari artikel
-   * terkait yang sudah tayang (induk pilar dulu, lalu kemiripan
-   * kata judul/tag/kategori). Tidak ada cadangan sama sekali =
-   * gagal, artikel TIDAK tayang (publish juga menolak image kosong).
-   */
-  const coverArticle = async (config, body, keyword, generated, items) => {
-    const article = generated.article;
-    if (text(article.image).trim()) return { ok: true, sumber: 'sudah-ada' };
-    const altId = `Ilustrasi ${article.title}`;
-    const altEn = `Illustration for ${text(article.en?.title).trim() || article.title}`;
-    const pasang = (image, imageAlt, coverSource, enAlt) => {
-      article.image = image;
-      article.image_alt = imageAlt;
-      article.coverSource = coverSource;
-      if (article.en) article.en = { ...article.en, image_alt: enAlt || altEn };
-    };
-    const prompt = [
-      'Wide 16:9 photorealistic editorial cover photo for an Indonesian small-business article.',
-      `Topic: ${article.title}. Category: ${article.category}. Keyword: ${keyword?.keyword || generated.topic || ''}.`,
-      'Scene: Indonesian warung/small shop owner at a cashier counter in context of the topic, warm natural light, orange accent tones.',
-      'No brand logos, no readable text, no fake bank or e-wallet logos, no watermark.',
-    ].join(' ');
-    const img = await generateCoverImage({
-      supabaseUrl: base, serviceKey, prompt,
-      timeoutMs: Number(body.__timeoutMs) || 75_000,
-    }).catch((e) => ({ ok: false, message: String(e?.message || e) }));
-    if (img.ok) {
-      try {
-        const form = new FormData();
-        if (img.base64) {
-          const bytes = Buffer.from(img.base64, 'base64');
-          form.append('file', new Blob([bytes], { type: img.contentType || 'image/png' }), 'cover.png');
-        } else {
-          form.append('file', img.url);
-        }
-        form.append('upload_preset', cloudinaryUploadPreset());
-        form.append('folder', 'company/artikel');
-        form.append('public_id', slugify(article.title).slice(0, 80) || 'artikel');
-        form.append('context', `alt=${altId}|caption=${article.title}`);
-        const res = await fetch(`https://api.cloudinary.com/v1_1/${cloudinaryCloudName()}/image/upload`, {
-          method: 'POST', body: form, signal: AbortSignal.timeout(60_000),
-        });
-        const data = await res.json().catch(() => null);
-        if (res.ok && data?.secure_url) {
-          pasang(data.secure_url, altId, 'ai', altEn);
-          return { ok: true, sumber: 'generate-ai', provider: img.provider, model: img.model, image: data.secure_url };
-        }
-        img.message = `Upload cover Cloudinary gagal (HTTP ${res.status}).`;
-      } catch (e) {
-        img.message = `Upload cover Cloudinary gagal: ${String(e?.message || e).slice(0, 200)}`;
-      }
-    }
-    // Cadangan jujur: cover artikel tayang terkait, bukan karangan.
-    const kata = new Set(`${article.title} ${article.category} ${(article.tags || []).join(' ')} ${keyword?.keyword || ''}`
-      .toLowerCase().split(/[^a-z0-9]+/).filter((w) => w.length > 3));
-    const kandidat = (items || []).filter((x) => text(x.image).trim())
-      .map((x) => {
-        const slug = text(x.slug).trim() || slugify(x.title);
-        const teksX = `${text(x.title)} ${text(x.category)} ${(Array.isArray(x.tags) ? x.tags : []).join(' ')}`.toLowerCase();
-        let skor = [...kata].filter((w) => teksX.includes(w)).length;
-        if (generated.parentSlug && slug === generated.parentSlug) skor += 100;
-        return { x, skor };
-      }).sort((a, b) => b.skor - a.skor);
-    const cadangan = kandidat[0]?.x;
-    if (cadangan) {
-      pasang(text(cadangan.image).trim(),
-        text(cadangan.image_alt).trim() || text(cadangan.title).trim(),
-        'cadangan',
-        text(cadangan.en?.image_alt).trim() || text(cadangan.en?.title).trim() || altEn);
-      return {
-        ok: true, sumber: 'cadangan', image: article.image,
-        message: `${img.message || 'Generate cover tidak tersedia.'} Memakai cover cadangan artikel terkait.`,
-      };
-    }
-    return {
-      ok: false, stage: 'cover', error: 'cover_kosong',
-      message: `Cover belum ada (${img.message || 'generate gagal'}) dan tidak ada cover cadangan terkait; artikel tidak tayang.`,
-    };
-  };
-
   const publish = async (config, generated, keyword, qaTotal = 0, body = {}) => {
     const { content, items } = await loadArtikel();
     const refreshIndex = keyword?.action === 'refresh' && keyword.refreshSlug
@@ -1357,18 +1040,13 @@ Tambahkan field di JSON keluaran: "role":"pilar|cluster","parentSlug":"slug indu
       category: generated.article.category,
       image: text(generated.article.image).trim(),
       image_alt: text(generated.article.image_alt).trim(),
-      coverSource: text(generated.article.coverSource).trim() || 'ai',
-      author: text(body.author).trim().slice(0, 120)
-        || text(generated.author).trim().slice(0, 120)
-        || classifyArtikelAuthor({ keyword: keyword?.keyword || generated.topic || '', brief: keyword?.brief || '', title: generated.article.title, sudut: generated.sudut || keyword?.sudut || '', sudutReason: generated.sudutReason || keyword?.sudutReason || '' }).author
-        || config.author || DEFAULT_ARTIKEL_AUTHOR,
-      sudut: generated.sudut || keyword?.sudut || '',
-      sudutReason: generated.sudutReason || keyword?.sudutReason || '',
+      coverSource: 'ai',
+      author: text(body.author).trim().slice(0, 120) || config.author || DEFAULT_ARTIKEL_AUTHOR,
       date: wibNow().date,
       tags: generated.article.tags,
       blocks: generated.article.blocks,
       content: generated.article.content,
-      ...(generated.article.en ? { en: { ...generated.article.en, author: text(body.author).trim().slice(0, 120) || text(generated.author).trim().slice(0, 120) || classifyArtikelAuthor({ keyword: keyword?.keyword || generated.topic || '', title: generated.article.title, sudut: generated.sudut || keyword?.sudut || '' }).author } } : {}),
+      ...(generated.article.en ? { en: generated.article.en } : {}),
       status: 'published',
       published: true,
       source: 'mesin-artikel-ai',
@@ -1384,10 +1062,7 @@ Tambahkan field di JSON keluaran: "role":"pilar|cluster","parentSlug":"slug indu
       item.slug = keyword.refreshSlug;
       item.date = text(old.date) || item.date;
       item.dateModified = wibNow().date;
-      if (!text(body.author).trim() && !text(generated.author).trim() && text(old.author).trim()) {
-        item.author = text(old.author).trim();
-        if (item.en) item.en = { ...item.en, author: item.author };
-      }
+      if (!text(body.author).trim() && text(old.author).trim()) item.author = text(old.author).trim();
       // Cover manual (foto asli pilihan Amin) tidak pernah ditimpa
       // mesin; generate AI hanya untuk coverSource bukan manual.
       if (text(old.coverSource) === 'manual') {
@@ -1398,13 +1073,6 @@ Tambahkan field di JSON keluaran: "role":"pilar|cluster","parentSlug":"slug indu
         item.coverSource = text(old.coverSource) || 'ai';
       }
     }
-    // GERBANG COVER (Amin, 20 Des 2026): artikel tidak boleh tayang
-    // sebelum cover ada. Tahap cover mengisi image sebelum tayang;
-    // publish menolak image kosong apa pun jalurnya.
-    if (!text(item.image).trim()) {
-      throw new Error('Cover artikel kosong; tidak tayang sebelum cover dibuat.');
-    }
-    if (!text(item.image_alt).trim()) item.image_alt = item.title;
     const nextItems = refreshIndex >= 0
       ? items.map((x, i) => (i === refreshIndex ? { ...x, ...item } : x))
       : [...items, item];
@@ -1437,14 +1105,13 @@ Tambahkan field di JSON keluaran: "role":"pilar|cluster","parentSlug":"slug indu
   /** Flow tim penuh: riset → editorial → QA (loop revisi maks 3) → terbit. */
   const runTeam = async (config, body) => {
     const { items } = await loadArtikel();
-    const antre = (config.keywords || []).filter((kw) => kw.status === 'antre'
-      && (!body.peran || !kw.role || kw.role === body.peran));
+    const antre = (config.keywords || []).filter((kw) => kw.status === 'antre');
     let keyword = antre.find((kw) => kw.source === 'manual') || antre[0] || null;
     if (!keyword) {
       const riset = await risetKeywords(config, body, items);
       if (!riset.ok) return riset;
-      keyword = config.keywords.find((kw) => kw.status === 'antre' && kw.source === 'manual' && (!body.peran || !kw.role || kw.role === body.peran))
-        || config.keywords.find((kw) => kw.status === 'antre' && (!body.peran || !kw.role || kw.role === body.peran)) || null;
+      keyword = config.keywords.find((kw) => kw.status === 'antre' && kw.source === 'manual')
+        || config.keywords.find((kw) => kw.status === 'antre') || null;
       if (!keyword) {
         return { ok: false, stage: 'riset', error: 'invalid_output', message: 'Tahap riset: antrean tetap kosong; tidak tayang.' };
       }
@@ -1458,7 +1125,6 @@ Tambahkan field di JSON keluaran: "role":"pilar|cluster","parentSlug":"slug indu
     keyword = await updateKeyword(config, keyword.id, {
       role: generated.role, parentSlug: generated.parentSlug, parentTitle: generated.parentTitle,
       tone: generated.tone, toneReason: generated.toneReason,
-      sudut: generated.sudut, sudutReason: generated.sudutReason, author: generated.author,
     });
     const qaRounds = [];
     for (let round = 1; round <= 3; round += 1) {
@@ -1471,11 +1137,6 @@ Tambahkan field di JSON keluaran: "role":"pilar|cluster","parentSlug":"slug indu
       qaRounds.push({ round, at: new Date().toISOString(), ...qa.verdict });
       keyword = await updateKeyword(config, keyword.id, { qaRounds });
       if (qa.verdict.lolos) {
-        const cover = await coverArticle(config, body, keyword, generated, items);
-        if (!cover.ok) {
-          await updateKeyword(config, keyword.id, { status: 'antre', error: cover.message, qaRounds });
-          return { ...cover, keyword: keyword.keyword, qaRounds };
-        }
         const item = await publish(config, generated, keyword, qa.verdict.total, body);
         keyword = await updateKeyword(config, keyword.id, {
           status: 'terbit', articleSlug: item.slug, articleTitle: item.title, error: '',
@@ -1501,7 +1162,6 @@ Tambahkan field di JSON keluaran: "role":"pilar|cluster","parentSlug":"slug indu
       keyword = await updateKeyword(config, keyword.id, {
         role: generated.role, parentSlug: generated.parentSlug, parentTitle: generated.parentTitle,
         tone: generated.tone, toneReason: generated.toneReason,
-        sudut: generated.sudut, sudutReason: generated.sudutReason, author: generated.author,
       });
     }
     const message = `QA belum lolos sesudah 3 putaran untuk kata kunci "${keyword.keyword}"; tidak tayang.`;
@@ -1515,247 +1175,6 @@ Tambahkan field di JSON keluaran: "role":"pilar|cluster","parentSlug":"slug indu
   };
 
 
-
-  /**
-   * Flow bertahap cron: SATU invocation = SATU tahap satu job
-   * (riset|editorial|qa|cover|tayang), state di config.jobs. Run utuh
-   * terukur 548 dtk > batas fungsi Hobby 300 dtk, jadi tiap tahap
-   * (satu panggilan AI, timeout 75 dtk) jalan sendiri dan cron
-   * berikutnya melanjutkan dari state tersimpan. Job diklaim
-   * (status berjalan + mulaiTahapAt) sebelum tahap jalan: fungsi
-   * kepotong di tengah tidak menghilangkan pekerjaan — klaim basi
-   * >12 menit diambil alih invocation berikutnya, percobaan per
-   * tahap maks 3, sesudah itu job gagal tercatat, tidak tayang
-   * setengah. QA fakta 100 + total >=85 + revisi maks 3 tetap.
-   */
-  const TAHAP_TIMEOUT_MS = 75_000;
-  const TAHAP_MAX_PERCOBAAN = 3;
-  const TAHAP_KLAIM_BASI_MS = 12 * 60_000;
-
-  const simpanJob = async (config, job) => {
-    job.updatedAt = new Date().toISOString();
-    config.jobs = [job, ...(config.jobs || []).filter((j) => j.id !== job.id)].slice(0, 12);
-    await saveConfig(config).catch(() => null);
-    return job;
-  };
-
-  const runTahap = async (config, body) => {
-    const now = new Date();
-    if (!config.enabled && body.force !== true) {
-      return { ok: true, skipped: true, reason: 'Mesin Artikel nonaktif.' };
-    }
-    let job = (config.jobs || [])
-      .filter((j) => j.status === 'aktif' || j.status === 'berjalan')
-      .sort((a, b) => String(a.createdAt).localeCompare(String(b.createdAt)))[0] || null;
-    if (job?.status === 'berjalan'
-      && now.getTime() - Date.parse(job.mulaiTahapAt || 0) < TAHAP_KLAIM_BASI_MS) {
-      return { ok: true, skipped: true, reason: `Job ${job.id} tahap ${job.tahap} sedang berjalan.`, job: ringkasJob(job) };
-    }
-    if (!job) {
-      const peranWanted = body.peran === 'pilar' || body.peran === 'cluster' ? body.peran : '';
-      const slotWanted = Math.min(4, Math.max(0, Number(body.slot) || 0));
-      let due = mesinSlotDue(config, now);
-      if (body.force === true) {
-        due = { slot: slotWanted, peran: peranWanted || 'cluster', slotDate: wibNow(now).date };
-      } else if (peranWanted || slotWanted) {
-        // Jalur cron lama ?slot=&peran=: hanya buat job slot itu
-        // bila memang jatuh tempo; selain itu tunggu slotnya.
-        if (!due || (peranWanted && due.peran !== peranWanted)
-          || (slotWanted && due.slot !== slotWanted)) {
-          return { ok: true, skipped: true, reason: 'Belum jatuh tempo slot artikel.' };
-        }
-      }
-      if (!due) return { ok: true, skipped: true, reason: 'Tidak ada slot artikel jatuh tempo.' };
-      job = {
-        id: `job-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`,
-        peran: due.peran, slot: due.slot, slotDate: due.slotDate,
-        tahap: 'riset', status: 'aktif', percobaanTahap: 0, qaRound: 0,
-        keywordId: '', keyword: null, generated: null, qaVerdict: null,
-        sudut: '', sudutReason: '', author: '',
-        qaRounds: [], articleSlug: '', articleTitle: '', error: '',
-        mulaiTahapAt: '', tahapLog: [],
-        createdAt: now.toISOString(), updatedAt: now.toISOString(),
-      };
-      await simpanJob(config, job);
-    }
-    if (job.percobaanTahap >= TAHAP_MAX_PERCOBAAN) {
-      job.status = 'gagal';
-      job.error = job.error || `Tahap ${job.tahap} gagal ${TAHAP_MAX_PERCOBAAN}x; job dihentikan, tidak tayang.`;
-      await simpanJob(config, job);
-      await recordRun(config, {
-        at: new Date().toISOString(), status: 'error', slot: job.slot, role: job.peran,
-        error: job.error, source: text(body.source).trim() || 'vercel-cron-tahap',
-      });
-      return { ok: false, stage: job.tahap, error: 'tahap_gagal', message: job.error, job: ringkasJob(job) };
-    }
-    // Klaim tahap sebelum kerja: kepotong di tengah = klaim basi
-    // diambil alih cron berikutnya, percobaan tetap terhitung.
-    const tahap = job.tahap;
-    job.status = 'berjalan';
-    job.mulaiTahapAt = new Date().toISOString();
-    job.percobaanTahap += 1;
-    await simpanJob(config, job);
-    const mulai = Date.now();
-    const tahapBody = { ...body, peran: job.peran, __timeoutMs: TAHAP_TIMEOUT_MS };
-    let hasil;
-    try {
-      hasil = await jalankanTahap(config, tahapBody, job);
-    } catch (e) {
-      hasil = { ok: false, message: text(e?.message || e).slice(0, 400) };
-    }
-    const durasiMs = Date.now() - mulai;
-    job.tahapLog = [...(job.tahapLog || []), {
-      tahap, at: new Date().toISOString(), durasiMs,
-      ok: hasil.ok === true, error: hasil.ok ? '' : text(hasil.message).slice(0, 300),
-    }].slice(-12);
-    if (!hasil.ok) {
-      job.error = text(hasil.message).slice(0, 500);
-      job.status = hasil.final || job.percobaanTahap >= TAHAP_MAX_PERCOBAAN ? 'gagal' : 'aktif';
-      if (job.status === 'gagal' && job.keywordId && !hasil.final) {
-        await updateKeyword(config, job.keywordId, { status: 'antre', error: job.error }).catch(() => null);
-      }
-      await simpanJob(config, job);
-      if (job.status === 'gagal') {
-        await recordRun(config, {
-          at: new Date().toISOString(), status: 'error', slot: job.slot, role: job.peran,
-          error: job.error, source: text(body.source).trim() || 'vercel-cron-tahap',
-        });
-      }
-      return { ok: false, stage: tahap, error: hasil.error || 'tahap_failed', message: job.error, durasiMs, job: ringkasJob(job) };
-    }
-    job.error = '';
-    job.status = hasil.selesai ? 'selesai' : 'aktif';
-    if (hasil.tahapBerikut && hasil.tahapBerikut !== tahap) {
-      job.tahap = hasil.tahapBerikut;
-      job.percobaanTahap = 0;
-    }
-    await simpanJob(config, job);
-    if (hasil.selesai) {
-      await recordRun(config, {
-        at: new Date().toISOString(), status: 'ok', slot: job.slot, role: job.peran,
-        articleSlug: job.articleSlug, articleTitle: job.articleTitle,
-        provider: hasil.provider || '', model: hasil.model || '',
-        topic: job.keyword?.keyword || '', category: hasil.category || '',
-        source: text(body.source).trim() || 'vercel-cron-tahap',
-      });
-    }
-    return {
-      ok: true, tahap, tahapBerikut: job.tahap, selesai: hasil.selesai === true,
-      published: hasil.selesai === true, slug: job.articleSlug || undefined,
-      title: job.articleTitle || undefined, durasiMs, job: ringkasJob(job),
-    };
-  };
-
-  const ringkasJob = (job) => ({
-    id: job.id, peran: job.peran, slot: job.slot, slotDate: job.slotDate,
-    tahap: job.tahap, status: job.status, percobaanTahap: job.percobaanTahap,
-    qaRound: job.qaRound, keyword: job.keyword?.keyword || '',
-    sudut: job.sudut || '', author: job.author || '',
-    articleSlug: job.articleSlug, error: job.error,
-    tahapLog: job.tahapLog,
-  });
-
-  /** Satu tahap job; mengubah job di tempat, simpan oleh runTahap. */
-  const jalankanTahap = async (config, body, job) => {
-    const { items } = await loadArtikel();
-    if (job.tahap === 'riset') {
-      const cocok = (kw) => kw.status === 'antre' && (!kw.role || kw.role === job.peran);
-      let keyword = (config.keywords || []).find((kw) => cocok(kw) && kw.source === 'manual')
-        || (config.keywords || []).find(cocok) || null;
-      if (!keyword) {
-        const riset = await risetKeywords(config, body, items);
-        if (!riset.ok) return riset;
-        keyword = (config.keywords || []).find((kw) => cocok(kw) && kw.source === 'manual')
-          || (config.keywords || []).find(cocok) || null;
-        if (!keyword) return { ok: false, error: 'invalid_output', message: 'Tahap riset: antrean tetap kosong; tidak tayang.' };
-      }
-      job.keywordId = keyword.id;
-      job.keyword = keyword;
-      const penulisRiset = classifyArtikelAuthor({
-        keyword: keyword.keyword, brief: keyword.brief,
-        sudut: keyword.sudut, sudutReason: keyword.sudutReason,
-      });
-      job.sudut = penulisRiset.sudut;
-      job.sudutReason = penulisRiset.sudutReason;
-      job.author = penulisRiset.author;
-      await updateKeyword(config, keyword.id, { status: 'editorial', error: '' });
-      return { ok: true, tahapBerikut: 'editorial' };
-    }
-    const keyword = (config.keywords || []).find((kw) => kw.id === job.keywordId)
-      || job.keyword;
-    if (!keyword) return { ok: false, error: 'keyword_hilang', message: 'Kata kunci job tidak ditemukan; tidak tayang.' };
-    job.keyword = keyword;
-    if (job.tahap === 'editorial') {
-      const revision = job.qaVerdict && job.generated
-        ? { ...job.qaVerdict, article: job.generated.article } : null;
-      const generated = await editorialGenerate(config, body, keyword, items, revision);
-      if (!generated.ok) return generated;
-      job.generated = generated;
-      job.sudut = generated.sudut;
-      job.sudutReason = generated.sudutReason;
-      job.author = generated.author;
-      await updateKeyword(config, keyword.id, {
-        role: generated.role, parentSlug: generated.parentSlug,
-        parentTitle: generated.parentTitle, tone: generated.tone,
-        toneReason: generated.toneReason,
-        sudut: generated.sudut, sudutReason: generated.sudutReason, author: generated.author,
-        status: 'qa',
-      });
-      return { ok: true, tahapBerikut: 'qa' };
-    }
-    if (job.tahap === 'qa') {
-      if (!job.generated) return { ok: false, error: 'draf_hilang', message: 'Draf editorial job kosong; tidak tayang.' };
-      const qa = await qaReview(config, body, keyword, job.generated);
-      if (!qa.ok) return qa;
-      job.qaRound += 1;
-      job.qaRounds = [...(job.qaRounds || []),
-        { round: job.qaRound, at: new Date().toISOString(), ...qa.verdict }].slice(0, 3);
-      job.qaVerdict = qa.verdict;
-      await updateKeyword(config, keyword.id, { qaRounds: job.qaRounds });
-      if (qa.verdict.lolos) return { ok: true, tahapBerikut: 'cover' };
-      if (job.qaRound >= 3) {
-        const message = `QA belum lolos sesudah 3 putaran untuk kata kunci "${keyword.keyword}"; tidak tayang.`;
-        await updateKeyword(config, keyword.id, { status: 'gagal', error: message, qaRounds: job.qaRounds });
-        job.status = 'gagal';
-        job.error = message;
-        // ok:true + selesai:false + status gagal: runTahap mencatat
-        // run error lewat jalur gagal di bawah.
-        return { ok: false, error: 'qa_failed', message, final: true };
-      }
-      await updateKeyword(config, keyword.id, { status: 'revisi' });
-      return { ok: true, tahapBerikut: 'editorial' };
-    }
-    if (job.tahap === 'cover') {
-      if (!job.generated || !job.qaVerdict?.lolos) {
-        return { ok: false, error: 'belum_lolos_qa', message: 'Cover hanya sesudah QA lolos; tidak tayang.' };
-      }
-      const cover = await coverArticle(config, body, keyword, job.generated, items);
-      if (!cover.ok) return cover;
-      job.coverSumber = cover.sumber;
-      return { ok: true, tahapBerikut: 'tayang' };
-    }
-    if (job.tahap === 'tayang') {
-      if (!job.generated || !job.qaVerdict?.lolos) {
-        return { ok: false, error: 'belum_lolos_qa', message: 'Artikel belum lolos QA; tidak tayang.' };
-      }
-      if (!text(job.generated.article?.image).trim()) {
-        return { ok: true, tahapBerikut: 'cover' }; // gerbang: balik ke tahap cover, belum tayang
-      }
-      const item = await publish(config, job.generated, keyword, job.qaVerdict.total, body);
-      job.articleSlug = item.slug;
-      job.articleTitle = item.title;
-      await updateKeyword(config, keyword.id, {
-        status: 'terbit', articleSlug: item.slug, articleTitle: item.title, error: '',
-      });
-      const provider = job.generated.provider || '';
-      const model = job.generated.model || '';
-      const category = job.generated.category || '';
-      job.generated = null;
-      job.qaVerdict = null;
-      return { ok: true, selesai: true, provider, model, category };
-    }
-    return { ok: false, error: 'tahap_tidak_dikenal', message: `Tahap ${job.tahap} tidak dikenal.` };
-  };
 
   /** Tim Update: nilai SEO artikel tayang per komponen. */
   const auditSeo = async (config, body, item) => {
@@ -1856,8 +1275,6 @@ Tambahkan field di JSON keluaran: "role":"pilar|cluster","parentSlug":"slug indu
       if (!qa.ok) return { ...qa, slug, seoBefore: audit.score, qaRounds };
       qaRounds.push({ round, at: new Date().toISOString(), ...qa.verdict });
       if (qa.verdict.lolos) {
-        const cover = await coverArticle(config, body, keyword, generated, items);
-        if (!cover.ok) return { ...cover, slug, seoBefore: audit.score, qaRounds };
         const publishedItem = await publish(config, generated, keyword, qa.verdict.total, body);
         // Skor sesudah: audit ulang versi baru, jujur apa adanya.
         const after = await auditSeo(config, body, publishedItem);
@@ -1984,7 +1401,7 @@ Tambahkan field di JSON keluaran: "role":"pilar|cluster","parentSlug":"slug indu
         return { status: 200, json: { ok: true, weeklySummary: mesinWeeklySummary(config) } };
       }
       if (action === 'save-config') {
-        const next = normalizeMesinArtikelConfig({ ...config, ...asRow(body.config), lastRun: config.lastRun, runs: config.runs, keywords: config.keywords, history: config.history, seoAudits: config.seoAudits, jobs: config.jobs });
+        const next = normalizeMesinArtikelConfig({ ...config, ...asRow(body.config), lastRun: config.lastRun, runs: config.runs, keywords: config.keywords, history: config.history, seoAudits: config.seoAudits });
         await saveConfig(next);
         return { status: 200, json: { ok: true, config: next, due: mesinArtikelDue(next) } };
       }
@@ -2021,69 +1438,22 @@ Tambahkan field di JSON keluaran: "role":"pilar|cluster","parentSlug":"slug indu
         await saveConfig(config);
         return { status: 200, json: { ok: true, config } };
       }
+      if (action === 'move-keyword') {
+        // Urut antrean keyword (antrean 23): geser satu posisi.
+        const list = config.keywords || [];
+        const i = list.findIndex((kw) => kw.id === text(body.id));
+        const j = i + (body.arah === 'turun' ? 1 : -1);
+        if (i < 0 || j < 0 || j >= list.length) {
+          return { status: 400, json: { ok: false, error: 'keyword_tidak_bisa_digeser', config } };
+        }
+        [list[i], list[j]] = [list[j], list[i]];
+        config.keywords = list;
+        await saveConfig(config);
+        return { status: 200, json: { ok: true, config } };
+      }
       if (action === 'generate') {
         const generated = await runTeam(config, body);
         return { status: generated.ok ? 200 : 502, json: generated };
-      }
-      if (action === 'run-tahap') {
-        const hasil = await runTahap(config, body);
-        const cfg = await loadConfig().catch(() => config);
-        return {
-          status: hasil.ok || hasil.skipped ? 200 : 502,
-          json: { ...hasil, jobs: (cfg.jobs || []).map(ringkasJob), config: cfg },
-        };
-      }
-      if (action === 'run-batch') {
-        // Batch cron Vercel: proses berurutan sampai `jumlah`
-        // (maks 3) artikel; gagal satu tidak menggagalkan yang
-        // lain. Penjaga waktu: berhenti sebelum batas fungsi
-        // 300 detik Hobby, sisa tercatat skipped, bukan kepotong.
-        const jumlah = Math.min(3, Math.max(1, Number(body.jumlah) || 1));
-        const slot = Math.min(4, Math.max(0, Number(body.slot) || 0));
-        const peran = body.peran === 'pilar' || body.peran === 'cluster' ? body.peran : '';
-        const mulai = Date.now();
-        const hasil = [];
-        let cfg = config;
-        for (let i = 0; i < jumlah; i += 1) {
-          if (i > 0 && Date.now() - mulai > 200_000) {
-            hasil.push({ ok: false, skipped: true, error: 'timeout_guard', message: 'Dilewati penjaga waktu fungsi; jalan di slot cron berikutnya.' });
-            break;
-          }
-          if (body.force !== true) {
-            const dueBatch = mesinBatchDue(cfg, new Date(), i === 0 ? slot : 0, peran);
-            if (!dueBatch.due) {
-              if (i === 0) return { status: 200, json: { ok: true, skipped: true, reason: dueBatch.reason, hasil, config: cfg } };
-              break;
-            }
-          }
-          const generated = await runTeam(cfg, body);
-          const at = new Date().toISOString();
-          const run = generated.ok
-            ? {
-              at, status: 'ok', slot, role: generated.role || peran, articleSlug: generated.item.slug, articleTitle: generated.item.title,
-              provider: generated.provider, model: generated.model,
-              topic: generated.topic || '', category: generated.category || '',
-              source: text(body.source).trim() || 'vercel-cron',
-            }
-            : {
-              at, status: 'error', slot, role: peran, error: generated.message,
-              provider: generated.provider || '', model: generated.model || '',
-              topic: generated.topic || '', category: generated.category || '',
-              source: text(body.source).trim() || 'vercel-cron',
-            };
-          cfg = await recordRun(cfg, run);
-          hasil.push(generated.ok
-            ? { ok: true, published: true, slug: generated.item.slug, title: generated.item.title, provider: generated.provider, model: generated.model }
-            : { ok: false, error: generated.error || 'run_failed', message: generated.message, stage: generated.stage || '' });
-          // Config segar untuk artikel berikutnya (antrean/history
-          // berubah tiap run); gagal baca ulang pakai cfg terakhir.
-          cfg = await loadConfig().catch(() => cfg);
-        }
-        const terbit = hasil.filter((h) => h.ok).length;
-        return {
-          status: terbit > 0 || hasil.every((h) => h.skipped) ? 200 : 502,
-          json: { ok: terbit > 0, terbit, diminta: jumlah, hasil, config: cfg },
-        };
       }
       if (action === 'run') {
         const force = body.force === true;
