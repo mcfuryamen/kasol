@@ -570,10 +570,10 @@ function bangunKonten([rows, productRows, settingRows, blueprintRows, lowonganRo
   const kontakCompany = settingMap.company_contact ?? {};
   const whatsappCompany = normalWa(kontakCompany.whatsapp) || normalWa(siteDasar.whatsapp);
   /** Sosmed footer: satu sumber site_content.site.sosmed
-   *  {whatsapp,instagram,tiktok,facebook,x,threads,youtube} —
+   *  {whatsapp,instagram,tiktok,facebook,x,threads,linkedin,youtube} —
    *  diisi Control nanti tanpa deploy. Kunci belum ada = fallback
    *  handle terverifikasi; kunci ada tapi kosong = ikon disembunyikan
-   *  sengaja. Facebook/YouTube tanpa fallback (URL belum terverifikasi),
+   *  sengaja. YouTube tanpa fallback (URL belum terverifikasi),
    *  tampil hanya bila datanya diisi. Nilai boleh handle (@nama),
    *  nama polos, atau URL penuh — href dirakit di Base.astro. */
   const sosmedMentah: Record<string, unknown> =
@@ -584,9 +584,10 @@ function bangunKonten([rows, productRows, settingRows, blueprintRows, lowonganRo
     whatsapp: normalWa(sosmedField('whatsapp', whatsappCompany)),
     instagram: sosmedField('instagram', 'ptmesinkasirsolo'),
     tiktok: sosmedField('tiktok', 'ptmesinkasirsolo'),
-    facebook: sosmedField('facebook', ''),
+    facebook: sosmedField('facebook', 'https://www.facebook.com/100064095252250'),
     x: sosmedField('x', 'mesinkasirsolo'),
     threads: sosmedField('threads', 'ptmesinkasirsolo'),
+    linkedin: sosmedField('linkedin', 'https://www.linkedin.com/company/mesin-kasir-solo'),
     youtube: sosmedField('youtube', ''),
   };
   const site = {
