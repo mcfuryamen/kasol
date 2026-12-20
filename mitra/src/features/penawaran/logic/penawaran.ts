@@ -75,7 +75,12 @@ function kataKonsultasi(p: ProdukPenawaran): string {
 const $ = (id: string) => document.getElementById(id);
 
 export function tautanRef(url: string, kode: string): string {
-  return kode ? url + (url.includes('?') ? '&' : '?') + 'ref=' + encodeURIComponent(kode) : url;
+  if (!kode) return url;
+  // Query sebelum anchor: tautan ber-# (mis. paketan jasa
+  // ...#paket-<slug>) tetap membawa ref yang terbaca server.
+  const [dasar, ...anchor] = url.split('#');
+  const berRef = dasar + (dasar.includes('?') ? '&' : '?') + 'ref=' + encodeURIComponent(kode);
+  return anchor.length ? `${berRef}#${anchor.join('#')}` : berRef;
 }
 
 /**

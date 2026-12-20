@@ -4,6 +4,8 @@
 import { ambilKatalog, type ProdukKatalog } from '../../../lib/katalog';
 import { kirimRequestProduk } from '../../../lib/account';
 import { bukaPenawaran } from '../../penawaran/logic/penawaran';
+import { ambilPaketanJasa, type PaketJasaKatalog } from '../data/paketan-jasa';
+import { currentLang } from '../../../i18n/client';
 
 const stateEl = document.getElementById('katalogState')!;
 const gridEl = document.getElementById('katalogGrid')!;
@@ -80,52 +82,126 @@ function kartu(p: ProdukKatalog): string {
   </article>`;
 }
 
+// Paketan Jasa — satu sumber site_content.paketanJasa (data/
+// paketan-jasa.ts), sama dengan Company /layanan/paketan-jasa.
+// Kartu mengikuti pola kartu produk: badge harga mulai (tier
+// termurah dari data), tautan ke halaman paket Company membawa
+// ?ref= kode terbawa link bila ada (query sebelum anchor), dan
+// tombol Kirim Penawaran seperti kartu lain. Koleksi kosong/
+// gagal = seksi tidak dirender sama sekali.
+const IKON_PAKET: Record<string, string> = {
+  'company-profile': '🏢',
+  'toko-online': '🛒',
+  'sistem-kasir': '🧾',
+  'sistem-booking': '📅',
+  'perbaikan-bug': '🛠️',
+  'katalog-whatsapp': '💬',
+  'jasa-ai': '🤖',
+};
+const rupiah = (n: number, en: boolean) =>
+  'Rp ' + n.toLocaleString(en ? 'en-US' : 'id-ID');
+
+function kartuPaket(p: PaketJasaKatalog): string {
+  const en = currentLang() === 'en';
+  const judul = en ? p.judulEn : p.judul;
+  const ringkas = en ? p.ringkasEn : p.ringkas;
+  const hargaMulai = `${en ? 'From' : 'Mulai'} ${rupiah(p.hargaMulai, en)}`;
+  // Tiap kategori punya halaman sendiri di Company (keputusan
+  // Amin 20 Des 2026); kategori berhalaman kaya (Company Profile,
+  // Toko Online, Sistem Kasir) menunjuk langsung ke sana supaya
+  // ?ref= tidak lewat redirect alamat lama, sisanya
+  // /layanan/paketan-jasa/<slug>.
+  const HALAMAN_KAYA: Record<string, string> = {
+    'company-profile': '/layanan/webapp/company-profile',
+    'toko-online': '/layanan/webapp/toko-online',
+    'sistem-kasir': '/layanan/webapp/sistem-kasir',
+  };
+  const url = 'https://www.kasirsolo.com' + (HALAMAN_KAYA[p.slug]
+    ?? `/layanan/paketan-jasa/${encodeURIComponent(p.slug)}`);
+  const urlRef = kode
+    ? `${url}?ref=${encodeURIComponent(kode)}`
+    : url;
+  const fitur = p.tiers
+    .map((t) => `${t.nama} — ${rupiah(t.harga, en)}${t.hari ? (en ? ` (${t.hari} days)` : ` (${t.hari} hari)`) : ''}`)
+    .join('||');
+  const teksCari = [p.judul, p.judulEn, p.ringkas, p.ringkasEn,
+    'paketan jasa layanan jasa service package', hargaMulai,
+    ...p.tiers.map((t) => t.nama)].join(' ').toLowerCase();
+  const thumbPaket = p.gambarUrl
+    ? `<div class="app-thumb"><img src="${esc(p.gambarUrl)}" alt="${esc(judul)}" loading="lazy" /><span class="harga-badge">${esc(hargaMulai)}</span></div>`
+    : `<div class="app-thumb" style="background:#f5821f22"><span aria-hidden="true">${IKON_PAKET[p.slug] || '🧰'}</span><span class="harga-badge">${esc(hargaMulai)}</span></div>`;
+  return `<article class="app-card paket-card" data-cari="${esc(teksCari)}" data-jenis="layanan" data-status="live">${thumbPaket}<div class="app-card-isi">
+    <div class="app-card-top"><h3>${esc(judul)}</h3></div>
+    <p class="app-desc">${esc(ringkas)}</p>
+    <p class="paket-meta"><span>${p.tiers.length} ${en ? 'package options' : 'pilihan paket'}</span></p>
+    <div class="app-aksi"><a class="btn btn-ghost btn-lihat" href="${esc(urlRef)}" target="_blank" rel="noopener">${en ? 'View package' : 'Lihat paket'}</a><button class="btn btn-primary btn-bagikan" type="button" data-penawaran="${esc(url)}" data-nama="${esc(judul)}" data-tagline="${esc(ringkas)}" data-deskripsi="${esc(ringkas)}" data-harga="${esc(hargaMulai)}" data-harga-status="" data-apptype="" data-jenis="layanan" data-fitur="${esc(fitur)}">Kirim Penawaran</button></div></div>
+  </article>`;
+}
+
+// Data terakhir yang ter-render, supaya ganti bahasa ID⇄EN
+// me-render ulang kartu paket (judul/ringkas Inggris dari data)
+// tanpa fetch ulang; kartu produk memang satu bahasa dari data.
+let dataTerakhir: { produk: ProdukKatalog[]; paket: PaketJasaKatalog[] } | null = null;
+
+function renderGrid(produk: ProdukKatalog[], paket: PaketJasaKatalog[]) {
+  const en = currentLang() === 'en';
+  const tayang = produk.filter((p) => p.status === 'live' && p.jenisProduk === 'aplikasi');
+  const hardware = produk.filter((p) => p.jenisProduk === 'hardware');
+  const layanan = produk.filter((p) => p.jenisProduk === 'layanan');
+  const pengembangan = produk.filter((p) => p.status !== 'live' && p.jenisProduk === 'aplikasi');
+  const seksi = (judul: string, isi: string, jenis: string, kelas = '') => isi
+    ? `<div class="katalog-seksi${kelas ? ` ${kelas}` : ''}" data-seksi-jenis="${jenis}"><h3 class="katalog-kategori">${judul}</h3><div class="katalog-grid">${isi}</div></div>` : '';
+  // Kategori yang kosong / nonaktif semua di Supabase
+  // (keputusan pemilik 2026-12-16): seksinya ikut sembunyi,
+  // tidak tampil sebagai seksi kosong. Chip filter kategori
+  // yang isinya kosong juga disembunyikan supaya tidak
+  // mengarah ke hasil kosong. Begitu ada produk aktif lagi
+  // di kategori itu, seksi + chip-nya tampil sendiri. Paketan
+  // Jasa ikut kategori layanan untuk chip/filter/pencarian.
+  gridEl.innerHTML = seksi('Aplikasi sudah tayang', tayang.map(kartu).join(''), 'aplikasi')
+    + seksi('Hardware', hardware.map(kartu).join(''), 'hardware')
+    + seksi('Layanan & jasa', layanan.map(kartu).join(''), 'layanan')
+    + seksi(en ? 'Service Packages' : 'Paketan Jasa', paket.map(kartuPaket).join(''), 'layanan')
+    + seksi('Aplikasi dalam pengembangan', pengembangan.map(kartu).join(''), 'aplikasi', 'katalog-grid-dev');
+  document.querySelectorAll<HTMLElement>('[data-filter-jenis]').forEach((chip) => {
+    const jenis = chip.dataset.filterJenis || '';
+    if (jenis) chip.hidden = !produk.some((p) => p.jenisProduk === jenis)
+      && !(jenis === 'layanan' && paket.length > 0);
+  });
+  stateEl.hidden = true;
+  gridEl.hidden = false;
+  saringKatalog();
+}
+window.addEventListener('mks:lang', () => {
+  if (dataTerakhir) renderGrid(dataTerakhir.produk, dataTerakhir.paket);
+});
+
 // Katalog publik tanpa tab: semua seksi (aplikasi tayang,
-// hardware, layanan, pengembangan) tampil berurutan. Tab
-// kategori hanya di katalog mini dashboard profil mitra.
+// hardware, layanan, paketan jasa, pengembangan) tampil
+// berurutan. Tab kategori hanya di katalog mini dashboard
+// profil mitra.
 async function muat() {
   stateEl.hidden = false;
   gridEl.hidden = true;
   document.getElementById('katalogTools')!.hidden = false;
   document.getElementById('katalogKosong')!.hidden = true;
   stateEl.innerHTML = '<p>Memuat katalog…</p>';
-  try {
-    const { produk } = await ambilKatalog(false);
-    if (!produk.length) {
-      document.getElementById('katalogTools')!.hidden = true;
-      stateEl.innerHTML =
-        '<p>Belum ada aplikasi yang tayang saat ini.</p><button class="btn btn-ghost" type="button" id="katalogRetry">Coba lagi</button>';
-    } else {
-      const tayang = produk.filter((p) => p.status === 'live' && p.jenisProduk === 'aplikasi');
-      const hardware = produk.filter((p) => p.jenisProduk === 'hardware');
-      const layanan = produk.filter((p) => p.jenisProduk === 'layanan');
-      const pengembangan = produk.filter((p) => p.status !== 'live' && p.jenisProduk === 'aplikasi');
-      const seksi = (judul: string, daftar: ProdukKatalog[], jenis: string, kelas = '') => daftar.length
-        ? `<div class="katalog-seksi${kelas ? ` ${kelas}` : ''}" data-seksi-jenis="${jenis}"><h3 class="katalog-kategori">${judul}</h3><div class="katalog-grid">${daftar.map(kartu).join('')}</div></div>` : '';
-      // Kategori yang kosong / nonaktif semua di Supabase
-      // (keputusan pemilik 2026-12-16): seksinya ikut sembunyi,
-      // tidak tampil sebagai seksi kosong. Chip filter kategori
-      // yang isinya kosong juga disembunyikan supaya tidak
-      // mengarah ke hasil kosong. Begitu ada produk aktif lagi
-      // di kategori itu, seksi + chip-nya tampil sendiri.
-      gridEl.innerHTML = seksi('Aplikasi sudah tayang', tayang, 'aplikasi')
-        + seksi('Hardware', hardware, 'hardware')
-        + seksi('Layanan & jasa', layanan, 'layanan')
-        + seksi('Aplikasi dalam pengembangan', pengembangan, 'aplikasi', 'katalog-grid-dev');
-      document.querySelectorAll<HTMLElement>('[data-filter-jenis]').forEach((chip) => {
-        const jenis = chip.dataset.filterJenis || '';
-        if (jenis) chip.hidden = !produk.some((p) => p.jenisProduk === jenis);
-      });
-      stateEl.hidden = true;
-      gridEl.hidden = false;
-      saringKatalog();
-      return;
-    }
-  } catch {
-    document.getElementById('katalogTools')!.hidden = true;
-    stateEl.innerHTML =
-      '<p>Katalog belum bisa dimuat. Periksa koneksimu lalu coba lagi.</p><button class="btn btn-ghost" type="button" id="katalogRetry">Coba lagi</button>';
+  // Produk dan paketan jasa dimuat bareng; salah satu gagal
+  // tidak menjatuhkan yang lain (paketan gagal = seksi sembunyi).
+  const [hasilProduk, paket] = await Promise.all([
+    ambilKatalog(false).then((r) => r.produk).catch(() => null),
+    ambilPaketanJasa(),
+  ]);
+  const produk = hasilProduk ?? [];
+  if (produk.length || paket.length) {
+    dataTerakhir = { produk, paket };
+    renderGrid(produk, paket);
+    return;
   }
+  document.getElementById('katalogTools')!.hidden = true;
+  stateEl.innerHTML = hasilProduk === null
+    ? '<p>Katalog belum bisa dimuat. Periksa koneksimu lalu coba lagi.</p><button class="btn btn-ghost" type="button" id="katalogRetry">Coba lagi</button>'
+    : '<p>Belum ada aplikasi yang tayang saat ini.</p><button class="btn btn-ghost" type="button" id="katalogRetry">Coba lagi</button>';
   document.getElementById('katalogRetry')?.addEventListener('click', muat);
 }
 // Pencarian + filter katalog publik (komponen custom: tombol
