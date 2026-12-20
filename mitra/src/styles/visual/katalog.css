@@ -38,3 +38,12 @@
 .app-card .btn { margin-top: auto; }
 .katalog-state { text-align: center; padding: 44px 16px; color: var(--muted); display: grid; gap: 14px; justify-items: center; }
 
+/* Paketan Jasa: meta jumlah + nama tier di bawah ringkas kartu.
+   Warna dari variabel tema, ikut gelap/terang pola katalog. */
+.paket-meta { display: flex; flex-wrap: wrap; gap: 6px; margin: 2px 0 4px; }
+.paket-meta span {
+  font-size: 12px; font-weight: 700; color: var(--muted);
+  background: var(--surface-2); border: 1px solid var(--border);
+  border-radius: 999px; padding: 3px 9px; line-height: 1.35;
+}
+.paket-meta span:first-child { color: var(--accent); }
