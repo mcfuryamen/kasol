@@ -5,7 +5,7 @@
  * Data artikel dari Supabase site_content.artikel lewat data/portfolio.ts.
  */
 import type { Artikel, BlokArtikel } from '../data/artikel';
-import { ambilKomentarArtikel, kirimKomentarArtikel } from '../lib/komentar';
+import { ambilKomentarArtikel, kirimKomentarArtikel, komentarTerlihatSpam } from '../lib/komentar';
 
 export const PATH_ARTIKEL = '/artikel';
 
@@ -864,6 +864,10 @@ export function pasangKomentarArtikel(): void {
   form.addEventListener('submit', (event) => {
     event.preventDefault();
     if (jebakan?.value) return; // jebakan bot terisi: diamkan
+    if (komentarTerlihatSpam(inputNama.value, inputIsi.value)) {
+      setStatus(teksKomentar('spam', 'Komentar belum bisa dikirim. Coba tulis dengan cara lain.', 'Your comment could not be sent. Please rephrase it.'), 'gagal');
+      return;
+    }
     const nama = inputNama.value.trim();
     const isi = inputIsi.value.trim();
     if (nama.length < 2 || isi.length < 3) {
