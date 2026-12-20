@@ -13,6 +13,7 @@
  * Tidak ada fallback melepas gid/kode diam-diam.
  */
 import type { APIRoute } from 'astro';
+import { cekAntiSpam } from '../../logic/anti-spam';
 export const prerender = false;
 const env = (n: string) => (typeof process !== 'undefined' ? process.env?.[n] : '') || '';
 const URL_SB = (env('PUBLIC_SUPABASE_URL') || env('SUPABASE_URL')).replace(/\/$/, '');
@@ -42,6 +43,11 @@ export const POST: APIRoute = async ({ request }) => {
   if (!URL_SB || !ANON) return json(503, { ok: false, error: 'cv_belum_aktif', message: 'Penerimaan CV online belum aktif.' });
   let form: FormData;
   try { form = await request.formData(); } catch { return json(400, { ok: false, message: 'Form tidak terbaca.' }); }
+  const spam = await cekAntiSpam(request, 'kirim-cv', {
+    website: form.get('website'),
+    mulai: form.get('mulai'),
+  });
+  if (!spam.ok) return json(429, { ok: false, error: 'terlalu_cepat', message: 'Tunggu sebentar lalu coba lagi.' });
   const nama = teks(form.get('nama'), 120);
   const wa = teks(form.get('wa'), 20);
   const email = teks(form.get('email'), 160);

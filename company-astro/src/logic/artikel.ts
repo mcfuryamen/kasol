@@ -450,6 +450,7 @@ export function pasangLanggananArtikel(): void {
   const btn = form.querySelector<HTMLButtonElement>('[data-art-langganan-btn]');
   const pesan = form.querySelector<HTMLElement>('[data-art-langganan-pesan]');
   const en = () => document.documentElement.getAttribute('data-lang') === 'en';
+  const mulaiForm = Date.now();
   const tampilPesan = (teks: string, ok: boolean) => {
     if (!pesan) return;
     pesan.textContent = teks;
@@ -478,7 +479,7 @@ export function pasangLanggananArtikel(): void {
       const res = await fetch('/api/langganan-artikel', {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ email, bahasa: en() ? 'en' : 'id' }),
+        body: JSON.stringify({ email, bahasa: en() ? 'en' : 'id', website: form.querySelector<HTMLInputElement>('[data-art-langganan-website]')?.value || '', mulai: mulaiForm }),
       });
       const data = await res.json().catch(() => ({}));
       if (res.ok && data.ok) {

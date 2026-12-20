@@ -10,6 +10,7 @@ const { posisi = '', spontan = false, lowonganId = '' } = Astro.props;
 const id = spontan ? 'spontan' : 'lowongan';
 ---
 <form class="form-cv" data-form-cv data-lowongan-id={lowonganId || undefined} data-spontan={spontan ? '1' : undefined} novalidate>
+  <span aria-hidden="true" style="position:absolute;left:-9999px;top:auto;width:1px;height:1px;overflow:hidden"><label>Website<input name="website" type="text" tabindex="-1" autocomplete="off" /></label></span>
   <div class="fc-grid">
     <label>Nama lengkap<input name="nama" required maxlength="120" autocomplete="name" placeholder="Nama sesuai KTP" /></label>
     <label>Nomor WhatsApp<input name="wa" required maxlength="20" inputmode="tel" autocomplete="tel" placeholder="08xxxxxxxxxx" /></label>
@@ -99,9 +100,11 @@ const id = spontan ? 'spontan' : 'lowongan';
     file?.addEventListener('change', () => {
       namaBerkas.textContent = file.files?.[0]?.name || 'Belum ada berkas dipilih';
     });
+    const mulaiForm = Date.now();
     form.addEventListener('submit', async (e) => {
       e.preventDefault();
       const data = new FormData(form);
+      data.set('mulai', String(mulaiForm));
       if (form.dataset.lowonganId) data.set('job_opening_id', form.dataset.lowonganId);
       const berkas = data.get('cv');
       const gagal = (m) => { status.textContent = m; status.className = 'fc-status err'; };

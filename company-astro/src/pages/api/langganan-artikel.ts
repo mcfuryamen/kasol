@@ -7,6 +7,7 @@
  * Tidak mengirim email apa pun.
  */
 import type { APIRoute } from 'astro';
+import { cekAntiSpam } from '../../logic/anti-spam';
 export const prerender = false;
 const env = (n: string) => (typeof process !== 'undefined' ? process.env?.[n] : '') || '';
 const URL_SB = (env('PUBLIC_SUPABASE_URL') || env('SUPABASE_URL')).replace(/\/$/, '');
@@ -15,10 +16,12 @@ const json = (status: number, body: unknown) =>
   new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json', 'cache-control': 'no-store' } });
 
 export const POST: APIRoute = async ({ request }) => {
-  let body: { email?: unknown; bahasa?: unknown };
+  let body: { email?: unknown; bahasa?: unknown; website?: unknown; mulai?: unknown };
   try { body = await request.json(); } catch { return json(400, { ok: false, error: 'body', message: 'Data tidak terbaca.' }); }
   const email = typeof body.email === 'string' ? body.email.trim().toLowerCase().slice(0, 160) : '';
   const bahasa = body.bahasa === 'en' ? 'en' : 'id';
+  const spam = await cekAntiSpam(request, 'langganan-artikel', body);
+  if (!spam.ok) return json(429, { ok: false, error: 'terlalu_cepat', message: 'Tunggu sebentar lalu coba lagi.' });
   if (!email) return json(400, { ok: false, error: 'email_kosong', message: 'Email wajib diisi.' });
   if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email))
     return json(400, { ok: false, error: 'email_invalid', message: 'Format email belum benar, contoh: nama@email.com.' });
