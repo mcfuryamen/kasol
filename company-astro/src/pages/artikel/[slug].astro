@@ -425,7 +425,7 @@ let paragrafPertama = true;
               <div class="ad-bagian-kontrol">
                 <button type="button" class="ad-bagian-nav" data-art-bagian-prev>
                   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg>
-                  <span data-i18n="art.bagianPrev">Halaman sebelumnya</span>
+                  <span class="ad-label-penuh" data-i18n="art.bagianPrev">Halaman sebelumnya</span><span class="ad-label-pendek" data-i18n="art.bagianPrevShort">Balik</span>
                 </button>
                 <div class="ad-bagian-nomor">
                   {halamanBagian.map((isiHalaman, h) => (
@@ -441,7 +441,7 @@ let paragrafPertama = true;
                   ))}
                 </div>
                 <button type="button" class="ad-bagian-nav ad-bagian-next" data-art-bagian-next>
-                  <span data-i18n="art.bagianNext">Halaman berikutnya</span>
+                  <span class="ad-label-penuh" data-i18n="art.bagianNext">Halaman berikutnya</span><span class="ad-label-pendek" data-i18n="art.bagianNextShort">Lanjut</span>
                   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg>
                 </button>
               </div>
@@ -708,6 +708,7 @@ let paragrafPertama = true;
   html[data-theme="dark"] .ad-bagian-nav,
   html[data-theme="dark"] .ad-bagian-btn { box-shadow: 0 8px 22px rgba(0, 0, 0, .35); }
   .ad-bagian-nav { padding: 0 18px; }
+  .ad-label-pendek { display: none; }
   .ad-bagian-nav svg { width: 16px; height: 16px; flex: 0 0 auto; }
   .ad-bagian-next {
     background: linear-gradient(135deg, #ea580c, #c2410c); color: #fff;
@@ -732,11 +733,22 @@ let paragrafPertama = true;
   .ad-bagian-nav:focus-visible, .ad-bagian-btn:focus-visible {
     outline: 3px solid var(--orange); outline-offset: 2px;
   }
-  @media (max-width: 560px) {
-    .ad-bagian-nav {
-      flex: 1 1 0; padding: 0 8px; font-size: 13px; white-space: nowrap;
+  @media (max-width: 640px) {
+    /* HP: satu baris sejajar Balik | nomor | Lanjut (pola sama
+       paginasi portofolio/artikel), nomor banyak digeser menyamping. */
+    .ad-bagian-kontrol {
+      display: grid; grid-template-columns: auto minmax(0, 1fr) auto;
+      align-items: center; gap: 6px; width: 100%;
     }
-    .ad-bagian-nomor { order: -1; flex-basis: 100%; }
+    .ad-bagian-nomor {
+      flex-wrap: nowrap; justify-content: center; gap: 5px;
+      min-width: 0; overflow-x: auto; scrollbar-width: none; padding: 2px;
+    }
+    .ad-bagian-nomor::-webkit-scrollbar { display: none; }
+    .ad-bagian-nav { height: 44px; padding: 0 12px; gap: 4px; font-size: 13px; white-space: nowrap; }
+    .ad-bagian-btn { width: 40px; min-width: 40px; height: 44px; flex: 0 0 auto; }
+    .ad-label-penuh { display: none; }
+    .ad-label-pendek { display: inline; }
   }
   /* Pemisah antar bagian artikel panjang: garis tipis + titik oranye. */
   .ad-pemisah {

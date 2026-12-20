@@ -1,0 +1,105 @@
+---
+export const prerender = false;
+/**
+ * /layanan/jasa-digital/google-bisnis — halaman kaya Google
+ * Bisnis (Google Business Profile), pola HalamanPaketanKaya
+ * seperti Sistem Booking: hero foto pendek gambarUrl → yang
+ * dibereskan → fitur per tahap → paketan → cara kerja + slot
+ * → bukti maks 4 → kategori lain. Editorial config
+ * data/layanan-paketan-kaya.ts; harga/tier/foto sumber tunggal
+ * paketanJasa slug google-bisnis (keputusan Amin 20 Des 2026:
+ * Rp750rb/Rp1,5jt/Rp3jt). Bukti portofolio umum saja — profil
+ * Google Bisnis Kasol sendiri tidak dijadikan bukti/testimoni.
+ */
+import Base from '../../../layouts/Base.astro';
+import HalamanPaketanKaya from '../../../components/HalamanPaketanKaya.astro';
+import PaketanKategori from '../../../components/PaketanKategori.astro';
+import { ambilPaketan, formatRupiah } from '../../../data/paketan-jasa';
+import { konfigPaketanKaya } from '../../../data/layanan-paketan-kaya';
+import { projects, site } from '../../../data/portfolio';
+import { buktiSeoWebsite, PATH_GOOGLE_BISNIS } from '../../../logic/layanan-jasa-digital';
+import { tautanKonsultasi } from '../../../logic/layanan-webapp';
+
+const config = konfigPaketanKaya['google-bisnis'];
+const koleksiPaketan = await ambilPaketan();
+const paket = koleksiPaketan.paket.find((p) => p.slug === 'google-bisnis');
+if (!paket) return new Response(null, { status: 404 });
+const mulai = Math.min(...paket.tiers.map((t) => t.harga));
+const bukti = buktiSeoWebsite(projects, 4);
+const waKonsultasi = tautanKonsultasi(site.whatsapp, config.waMessage);
+const lain = koleksiPaketan.paket.filter((p) => p.slug !== 'google-bisnis');
+
+const title = `${config.seoTitle.id} — Jasa Digital | ${site.legalName}`;
+const description = `${config.seoDesc.id}`;
+const breadcrumb = {
+  '@context': 'https://schema.org',
+  '@type': 'BreadcrumbList',
+  itemListElement: [
+    { '@type': 'ListItem', position: 1, name: 'Beranda', item: `${Astro.site}` },
+    { '@type': 'ListItem', position: 2, name: 'Layanan', item: new URL('/layanan/paketan-jasa', Astro.site).toString() },
+    { '@type': 'ListItem', position: 3, name: 'Jasa Digital', item: new URL('/#jasa', Astro.site).toString() },
+    { '@type': 'ListItem', position: 4, name: 'Google Bisnis', item: new URL(PATH_GOOGLE_BISNIS, Astro.site).toString() },
+  ],
+};
+const serviceLd = {
+  '@context': 'https://schema.org',
+  '@type': 'Service',
+  name: paket.judul,
+  serviceType: 'Optimasi Google Business Profile',
+  description,
+  provider: { '@type': 'Organization', name: site.legalName, url: `${Astro.site}` },
+  areaServed: 'ID',
+  url: new URL(PATH_GOOGLE_BISNIS, Astro.site).toString(),
+  offers: paket.tiers.map((t) => ({
+    '@type': 'Offer',
+    name: `${paket.judul} ${t.nama}`,
+    price: t.harga,
+    priceCurrency: 'IDR',
+    url: new URL(`${PATH_GOOGLE_BISNIS}#paket-google-bisnis`, Astro.site).toString(),
+  })),
+};
+---
+<Base title={title} description={description} ogImage={paket.gambarUrl} ogImageAlt={paket.judul} titleEn={`${config.seoTitle.en} — Digital Services | ${site.legalName}`} descriptionEn={config.seoDesc.en}>
+  <script type="application/ld+json" set:html={JSON.stringify(breadcrumb)} />
+  <script type="application/ld+json" set:html={JSON.stringify(serviceLd)} />
+  <HalamanPaketanKaya
+    config={config}
+    paket={paket}
+    crumbs={[
+      { label: 'Beranda', href: '/', labelEn: 'Home' },
+      { label: 'Layanan', href: '/layanan/paketan-jasa', labelEn: 'Services' },
+      { label: 'Jasa Digital', labelEn: 'Digital Services' },
+      { label: 'Google Bisnis', labelEn: 'Google Business Profile' },
+    ]}
+    hargaMulai={{
+      label: `Paket mulai ${formatRupiah(mulai)} — lihat paketnya`,
+      labelEn: `Packages from ${formatRupiah(mulai)} — see the packages`,
+      href: '#paket-google-bisnis',
+    }}
+    waKonsultasi={waKonsultasi}
+    bukti={bukti}
+    buktiKosong="Portofolio digital belum tampil saat ini. Tanya langsung ke founder, nanti dikirimkan contoh yang paling mirip usahamu."
+    buktiKosongEn="The digital portfolio is not showing right now. Ask the founder directly and we will send the example closest to your business."
+    stickySub={`Mulai ${formatRupiah(mulai)} · dibalas founder`}
+    stickySubEn={`From ${formatRupiah(mulai)} · answered by the founder`}
+  >
+    <PaketanKategori
+      slot="paketan"
+      paket={paket}
+      ketentuan={koleksiPaketan.ketentuan}
+      linkFreelancer={koleksiPaketan.linkFreelancer}
+      linkFastwork={koleksiPaketan.linkFastwork}
+      lain={lain}
+      lainTerpisah
+    />
+    <PaketanKategori
+      slot="sesudah-bukti"
+      hanyaLain
+      paket={paket}
+      ketentuan={koleksiPaketan.ketentuan}
+      linkFreelancer={koleksiPaketan.linkFreelancer}
+      linkFastwork={koleksiPaketan.linkFastwork}
+      lain={lain}
+    />
+  </HalamanPaketanKaya>
+</Base>

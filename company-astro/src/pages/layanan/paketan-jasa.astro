@@ -1,0 +1,84 @@
+---
+export const prerender = false;
+/**
+ * /layanan/paketan-jasa — direktori kategori layanan.
+ * Tiap kategori punya halaman sendiri
+ * (/layanan/paketan-jasa/[slug]; company-profile ke halaman
+ * kayanya) dan submenu navigasi sendiri — halaman ini hanya
+ * pintu masuknya, bukan tumpukan semua paket.
+ * Data sumber tunggal site_content.paketanJasa.
+ */
+import Base from '../../layouts/Base.astro';
+import { site } from '../../data/portfolio';
+import { ambilPaketan, formatRupiah } from '../../data/paketan-jasa';
+import { hrefKategoriPaket } from '../../logic/layanan-webapp';
+
+const koleksi = await ambilPaketan();
+const paketanJasa = koleksi.paket;
+Astro.response.headers.set('Cache-Control', 'public, s-maxage=30, stale-while-revalidate=300');
+
+const wa = (text: string) => `https://wa.me/${site.whatsapp}?text=${encodeURIComponent(text)}`;
+const hrefKategori = hrefKategoriPaket;
+const title = `Paketan Jasa Website & Sistem Usaha — Layanan | ${site.legalName}`;
+const description =
+  'Kategori paketan jasa: website company profile, toko online, sistem kasir POS dan stok, booking, perbaikan bug, katalog WhatsApp, dan AI untuk usaha — tiap kategori halaman sendiri, harga jelas.';
+---
+<Base title={title} description={description} titleEn={`Website & Business System Service Packages — Services | ${site.legalName}`} descriptionEn="Service package categories: company profile websites, online stores, POS and stock systems, booking, bug fixes, WhatsApp catalogues, and AI for business — each category has its own page with clear pricing.">
+  <section class="block dense">
+    <div class="container">
+      <nav class="kota-crumb" aria-label="Breadcrumb">
+        <a href="/" data-i18n="kota.crumbHome">Beranda</a>
+        <span aria-hidden="true">›</span>
+        <a href="/#jasa"><span data-art-en="Services">Layanan</span></a>
+        <span aria-hidden="true">›</span>
+        <em aria-current="page"><span data-art-en="Service Packages">Paketan Jasa</span></em>
+      </nav>
+      <span class="dense-kicker"><span data-art-en="Service Packages">Paketan Jasa</span></span>
+      <h1><span data-art-en="Pick a service category.">Pilih <span class="hl">kategori layananmu.</span></span></h1>
+      <p class="pj-sub" data-art-en="Each category has its own page with clear packages, prices, turnaround, and revisions. Chat first — we help pick the one that fits your needs and budget.">
+        Tiap kategori punya halaman sendiri dengan paket, harga, waktu, dan revisi yang jelas. Chat dulu — dibantu pilihkan yang pas dengan kebutuhan dan anggaranmu.
+      </p>
+      <div class="pj-cta-row">
+        <a class="pj-btn pj-btn-utama" href={wa('Halo, gue mau tanya paketan jasa. Usaha gue butuh: ')} target="_blank" rel="noopener"><span data-art-en="Chat with Me">Ngobrol sama Gue</span></a>
+        <a class="pj-btn" href={koleksi.linkFreelancer} target="_blank" rel="noopener">Freelancer @mesinkasirsolo</a>
+        <a class="pj-btn" href={koleksi.linkFastwork} target="_blank" rel="noopener">Fastwork</a>
+      </div>
+      <div class="pj-grid">
+        {paketanJasa.map((p) => (
+          <a class="pj-card" id={`paket-${p.slug}`} href={hrefKategori(p.slug)}>
+            <strong data-art-en={p.judulEn}>{p.judul}</strong>
+            <span class="pj-ringkas" data-art-en={p.ringkasEn}>{p.ringkas}</span>
+            <span class="pj-mulai"><span data-art-en="From">Mulai</span> {formatRupiah(Math.min(...p.tiers.map((t) => t.harga)))} · {p.tiers.length} <span data-art-en="packages">paket</span></span>
+          </a>
+        ))}
+      </div>
+    </div>
+  </section>
+</Base>
+
+<style>
+  .pj-sub { max-width: 62ch; color: var(--text-2); }
+  .pj-cta-row { display: flex; flex-wrap: wrap; gap: 10px; margin: 18px 0 22px; }
+  .pj-btn {
+    display: inline-flex; align-items: center; gap: 8px; padding: 11px 18px;
+    border: 1px solid var(--line-2); border-radius: 999px; color: var(--text);
+    background: var(--card); font-weight: 600; text-decoration: none;
+  }
+  .pj-btn:hover { border-color: var(--glow); color: var(--glow); }
+  .pj-btn-utama { background: var(--grad); border-color: transparent; color: #fff; }
+  .pj-btn-utama:hover { background: var(--grad-hover); color: #fff; }
+  .pj-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; }
+  .pj-card {
+    display: grid; gap: 6px; align-content: start; padding: 18px;
+    background: var(--card); border: 1px solid var(--line); border-radius: 16px;
+    text-decoration: none; scroll-margin-top: calc(var(--header-h) + 14px);
+  }
+  .pj-card:hover { border-color: var(--glow); }
+  .pj-card strong { color: var(--heading); font-size: 1.05rem; }
+  .pj-ringkas { color: var(--text-2); font-size: .92rem; }
+  .pj-mulai { color: var(--orange); font-weight: 800; }
+  @media (max-width: 860px) {
+    .pj-grid { grid-template-columns: 1fr; }
+    .pj-btn { flex: 1 1 auto; justify-content: center; }
+  }
+</style>

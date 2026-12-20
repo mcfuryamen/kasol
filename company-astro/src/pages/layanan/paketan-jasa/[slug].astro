@@ -1,0 +1,162 @@
+---
+export const prerender = false;
+/**
+ * /layanan/paketan-jasa/[slug] — halaman sendiri per kategori
+ * layanan (keputusan Amin 20 Des 2026: tiap kategori submenu
+ * navigasi sendiri, bukan satu halaman ditumpuk). Data sumber
+ * tunggal site_content.paketanJasa; slug asing 404 jujur.
+ * Kategori yang sudah punya halaman kaya di /layanan/webapp/*
+ * diarahkan ke sana. Perbaikan Bug, Katalog WhatsApp, dan
+ * Jasa AI dirender kaya di alamat ini juga (link Mitra + ?ref=
+ * kode mitra mengarah ke sini, jangan pindah alamat) lewat
+ * satu komponen HalamanPaketanKaya + config per konteks
+ * (data/layanan-paketan-kaya.ts). Slug lain tetap generik.
+ */
+import Base from '../../../layouts/Base.astro';
+import PaketanKategori from '../../../components/PaketanKategori.astro';
+import HalamanPaketanKaya from '../../../components/HalamanPaketanKaya.astro';
+import { projects, site } from '../../../data/portfolio';
+import { ambilPaketan, formatRupiah } from '../../../data/paketan-jasa';
+import { konfigPaketanKaya } from '../../../data/layanan-paketan-kaya';
+import {
+  PATH_COMPANY_PROFILE, PATH_TOKO_ONLINE, PATH_SISTEM_KASIR, PATH_SISTEM_BOOKING, PATH_OPTIMASI_SEO_PAKET, PATH_GOOGLE_BISNIS_PAKET,
+  buktiPerbaikanBug, buktiKatalogWhatsapp, tautanKonsultasi,
+} from '../../../logic/layanan-webapp';
+
+const { slug } = Astro.params;
+// Query diteruskan (mis. ?ref= kode mitra dari link lama) supaya
+// atribusi tidak hilang di redirect.
+const q = Astro.url.search;
+if (slug === 'company-profile') return Astro.redirect(PATH_COMPANY_PROFILE + q, 301);
+if (slug === 'toko-online') return Astro.redirect(PATH_TOKO_ONLINE + q, 301);
+if (slug === 'sistem-kasir') return Astro.redirect(PATH_SISTEM_KASIR + q, 301);
+if (slug === 'sistem-booking') return Astro.redirect(PATH_SISTEM_BOOKING + q, 301);
+if (slug === 'optimasi-seo') return Astro.redirect(PATH_OPTIMASI_SEO_PAKET + q, 301);
+if (slug === 'google-bisnis') return Astro.redirect(PATH_GOOGLE_BISNIS_PAKET + q, 301);
+
+const koleksi = await ambilPaketan();
+const paket = koleksi.paket.find((p) => p.slug === slug);
+if (!paket) return new Response(null, { status: 404 });
+
+Astro.response.headers.set('Cache-Control', 'public, s-maxage=30, stale-while-revalidate=300');
+
+const config = slug ? konfigPaketanKaya[slug] : undefined;
+const mulai = Math.min(...paket.tiers.map((t) => t.harga));
+const title = config
+  ? `${config.seoTitle.id} — Paketan Jasa | ${site.legalName}`
+  : `${paket.judul} — Paketan Jasa | ${site.legalName}`;
+const description = config
+  ? `${config.seoDesc.id} Mulai ${formatRupiah(mulai)}.`
+  : `${paket.ringkas} Mulai ${formatRupiah(mulai)}, harga, waktu, dan revisi jelas per paket.`;
+const serviceLd = {
+  '@context': 'https://schema.org',
+  '@type': 'Service',
+  name: paket.judul,
+  description,
+  provider: { '@type': 'Organization', name: site.legalName, url: `${Astro.site}` },
+  areaServed: 'ID',
+  url: new URL(`/layanan/paketan-jasa/${paket.slug}`, Astro.site).toString(),
+  hasOfferCatalog: {
+    '@type': 'OfferCatalog',
+    name: paket.judul,
+    itemListElement: paket.tiers.map((t) => ({
+      '@type': 'Offer', name: `${paket.judul} ${t.nama}`,
+      priceCurrency: 'IDR', price: t.harga,
+    })),
+  },
+};
+const bukti = slug === 'perbaikan-bug'
+  ? buktiPerbaikanBug(projects, 4)
+  : slug === 'katalog-whatsapp'
+    ? buktiKatalogWhatsapp(projects, 4)
+    : [];
+const waKonsultasi = config ? tautanKonsultasi(site.whatsapp, config.waMessage) : '';
+const lain = koleksi.paket.filter((p) => p.slug !== paket.slug);
+---
+<Base title={title} description={description} titleEn={config ? `${config.seoTitle.en} — Service Packages | ${site.legalName}` : `${paket.judulEn} — Service Packages | ${site.legalName}`} descriptionEn={config ? config.seoDesc.en : paket.ringkasEn}>
+  <script type="application/ld+json" set:html={JSON.stringify(serviceLd)} />
+  {config ? (
+    <HalamanPaketanKaya
+      config={config}
+      paket={paket}
+      crumbs={[
+        { label: 'Beranda', href: '/', labelEn: 'Home' },
+        { label: 'Layanan', href: '/layanan/paketan-jasa', labelEn: 'Services' },
+        { label: paket.judul, labelEn: paket.judulEn },
+      ]}
+      hargaMulai={{
+        label: `Paket mulai ${formatRupiah(mulai)} — lihat paketnya`,
+        labelEn: `Packages from ${formatRupiah(mulai)} — see the packages`,
+        href: `#paket-${paket.slug}`,
+      }}
+      waKonsultasi={waKonsultasi}
+      bukti={bukti}
+      buktiKosong="Portofolio digital belum tampil saat ini. Tanya langsung ke founder, nanti dikirimkan contoh yang paling mirip usahamu."
+      buktiKosongEn="The digital portfolio is not showing right now. Ask the founder directly and we will send the example closest to your business."
+      stickySub={`Mulai ${formatRupiah(mulai)} · dibalas founder`}
+      stickySubEn={`From ${formatRupiah(mulai)} · answered by the founder`}
+    >
+      <PaketanKategori
+        slot="paketan"
+        paket={paket}
+        ketentuan={koleksi.ketentuan}
+        linkFreelancer={koleksi.linkFreelancer}
+        linkFastwork={koleksi.linkFastwork}
+        lain={lain}
+        lainTerpisah
+      />
+      <PaketanKategori
+        slot="sesudah-bukti"
+        hanyaLain
+        paket={paket}
+        ketentuan={koleksi.ketentuan}
+        linkFreelancer={koleksi.linkFreelancer}
+        linkFastwork={koleksi.linkFastwork}
+        lain={lain}
+      />
+    </HalamanPaketanKaya>
+  ) : (
+    <>
+      <section class="block dense pk-hero">
+        <div class="container">
+          <nav class="kota-crumb" aria-label="Breadcrumb">
+            <a href="/" data-i18n="kota.crumbHome">Beranda</a>
+            <span aria-hidden="true">›</span>
+            <a href="/layanan/paketan-jasa"><span data-art-en="Services">Layanan</span></a>
+            <span aria-hidden="true">›</span>
+            <em aria-current="page" data-art-en={paket.judulEn}>{paket.judul}</em>
+          </nav>
+          <span class="dense-kicker"><span data-art-en="Service Packages">Paketan Jasa</span></span>
+          <h1 class="pk-hero-judul" data-art-en={paket.judulEn}>{paket.judul}</h1>
+          <p class="pk-hero-sub" data-art-en={paket.ringkasEn}>{paket.ringkas}</p>
+          {paket.cocok && <p class="pk-hero-cocok" data-art-en={paket.cocokEn}>{paket.cocok}</p>}
+          <a class="pk-hero-chip" href={`#paket-${paket.slug}`}>
+            <span data-art-en={`Packages from ${formatRupiah(mulai)} — see packages`}>Paket mulai {formatRupiah(mulai)} — lihat paketnya</span>
+            <span aria-hidden="true">↓</span>
+          </a>
+        </div>
+      </section>
+      <PaketanKategori
+        paket={paket}
+        ketentuan={koleksi.ketentuan}
+        linkFreelancer={koleksi.linkFreelancer}
+        linkFastwork={koleksi.linkFastwork}
+        lain={lain}
+        tanpaJudul
+      />
+    </>
+  )}
+</Base>
+
+<style>
+  .pk-hero { padding-top: calc(var(--header-h) + 28px); padding-bottom: 0; }
+  .pk-hero-judul { margin: 8px 0 10px; color: var(--heading); font-size: clamp(2rem, 4.6vw, 3.1rem); line-height: 1.08; letter-spacing: -.02em; max-width: 22ch; }
+  .pk-hero-sub { margin: 0; color: var(--text-2); font-size: 1.06rem; line-height: 1.6; max-width: 68ch; }
+  .pk-hero-cocok { margin: 10px 0 0; color: var(--orange); font-weight: 650; }
+  .pk-hero-chip {
+    display: inline-flex; gap: 8px; align-items: center; margin-top: 18px;
+    padding: 9px 16px; border-radius: 999px; text-decoration: none; font-weight: 800;
+    color: var(--orange); background: rgba(255,122,26,.12); border: 1px solid rgba(255,122,26,.35);
+  }
+  .pk-hero-chip:hover { background: rgba(255,122,26,.2); }
+</style>

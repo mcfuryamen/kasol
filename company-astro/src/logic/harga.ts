@@ -1,9 +1,30 @@
 /**
  * harga.ts — lapisan LOGIC label harga katalog.
- * Label datang dari database Supabase (`price_label` /
- * `price_before_label`); di sini hanya format tampil dan hitung
+ * Harga numerik dari database Supabase (kolom `*_amount` /
+ * `license_price_*` di products); label diformat di sini, tidak
+ * disimpan sebagai teks. Hanya format tampil dan hitung
  * persen diskon. Tidak ada markup/visual di file ini.
  */
+
+/** Label dari harga numerik database: 150000 → "Rp150.000". Null bila kosong/nol. */
+export function labelDariAngka(nilai: unknown): string | null {
+  const n = typeof nilai === 'string' ? Number(nilai) : (nilai as number);
+  if (!Number.isFinite(n) || n <= 0) return null;
+  return 'Rp' + Math.round(n).toLocaleString('id-ID');
+}
+
+/**
+ * Harga tampil produk format tabel terbaru: lisensi seumur hidup,
+ * lalu tahunan, lalu harga sekali beli hardware. Null = tidak
+ * ditawarkan / harga per status (price_status_label).
+ */
+export function labelHargaProduk(r: Record<string, unknown>): string | null {
+  return (
+    labelDariAngka(r.license_price_lifetime) ??
+    labelDariAngka(r.license_price_annual) ??
+    labelDariAngka(r.price_amount)
+  );
+}
 
 /** Label harga tampil ringkas: "Rp 150.000" → "Rp150.000". */
 export function formatLabelHarga(label: string | null): string | null {

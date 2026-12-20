@@ -28,7 +28,7 @@ const nomorAwal = daftarNomorHalaman(awal.totalHalaman, awal.halaman);
   <div class="pf-page-kontrol">
     <button type="button" class="pf-page-nav pf-page-prev" disabled={awal.halaman <= 1}>
       <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg>
-      <span data-i18n="por.prev">Sebelumnya</span>
+      <span class="pf-label-penuh" data-i18n="por.prev">Sebelumnya</span><span class="pf-label-pendek" data-i18n="por.prevShort">Balik</span>
     </button>
     <div class="pf-page-nomor">
       {nomorAwal.map((n) =>
@@ -47,7 +47,7 @@ const nomorAwal = daftarNomorHalaman(awal.totalHalaman, awal.halaman);
       )}
     </div>
     <button type="button" class="pf-page-nav pf-page-next" disabled={awal.halaman >= awal.totalHalaman}>
-      <span data-i18n="por.next">Berikutnya</span>
+      <span class="pf-label-penuh" data-i18n="por.next">Berikutnya</span><span class="pf-label-pendek" data-i18n="por.nextShort">Lanjut</span>
       <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg>
     </button>
   </div>
@@ -82,6 +82,7 @@ const nomorAwal = daftarNomorHalaman(awal.totalHalaman, awal.halaman);
     box-shadow: 0 8px 22px rgba(0, 0, 0, .35);
   }
   :global(.pf-page-nav) { padding: 0 17px; }
+  :global(.pf-label-pendek) { display: none; }
   :global(.pf-page-btn) { min-width: 42px; padding: 0 10px; }
   :global(.pf-page-nav:hover:not(:disabled)),
   :global(.pf-page-btn:hover:not(.aktif)) {
@@ -102,8 +103,23 @@ const nomorAwal = daftarNomorHalaman(awal.totalHalaman, awal.halaman);
     color: var(--text-2); font-weight: 800; padding: 0 2px; line-height: 1.4;
   }
   @media (max-width: 640px) {
-    :global(.pf-paginasi) { flex-direction: column; justify-content: center; text-align: center; }
-    :global(.pf-page-kontrol) { justify-content: center; }
+    /* HP: satu baris sejajar Balik | nomor | Lanjut, tidak jatuh
+       ke baris bawah. Nomor banyak digeser menyamping di kotaknya,
+       target sentuh tetap >=40px. */
+    :global(.pf-paginasi) { flex-direction: column; align-items: stretch; gap: 10px; text-align: center; }
+    :global(.pf-page-kontrol) {
+      display: grid; grid-template-columns: auto minmax(0, 1fr) auto;
+      align-items: center; gap: 6px; width: 100%;
+    }
+    :global(.pf-page-nomor) {
+      flex-wrap: nowrap; justify-content: center; gap: 5px;
+      min-width: 0; overflow-x: auto; scrollbar-width: none; padding: 2px;
+    }
+    :global(.pf-page-nomor::-webkit-scrollbar) { display: none; }
+    :global(.pf-page-nav) { height: 44px; padding: 0 12px; gap: 4px; font-size: 13px; white-space: nowrap; }
+    :global(.pf-page-btn) { min-width: 40px; height: 44px; padding: 0 6px; flex: 0 0 auto; }
+    :global(.pf-label-penuh) { display: none; }
+    :global(.pf-label-pendek) { display: inline; }
   }
   @media (prefers-reduced-motion: reduce) {
     :global(.pf-page-nav), :global(.pf-page-btn) { transition: none; }

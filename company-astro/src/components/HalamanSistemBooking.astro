@@ -1,0 +1,411 @@
+---
+/**
+ * HalamanSistemBooking — visual KHUSUS konteks booking/reservasi
+ * (singkat, padat, jelas; bukan pola generik). Alur: hero + mock
+ * jadwal/slot → masalah manual yang dibereskan → fitur per tahap
+ * (jadwal/konfirmasi/kelola) → paketan (slot) → cara pasang +
+ * slot konsultasi → bukti maks 4 → kategori lain (slot).
+ * Editorial hero/cara/bukti/CTA dari Supabase
+ * site_content.layananWebapp.sistemBooking (data/layanan-webapp.ts);
+ * label struktur di komponen ini (ID + EN). Fitur jujur per tier
+ * paketanJasa: dashboard admin, pengingat, DP online mulai
+ * Standard; multi-staf/ruangan, laporan, promo di Premium.
+ * Tema halaman oranye situs; ijo-navy hanya kartu paketan.
+ */
+import KartuProyek from './KartuProyek.astro';
+import KartuCtaLayanan from './KartuCtaLayanan.astro';
+import type { CompanyProfile } from '../data/layanan-webapp';
+import type { Project } from '../data/local';
+
+interface Crumb { label: string; href?: string; labelEn?: string }
+interface Props {
+  data: CompanyProfile;
+  crumbs: Crumb[];
+  waKonsultasi: string;
+  bukti: Project[];
+  buktiKosong: string;
+  buktiKosongEn?: string;
+  hargaMulai?: { label: string; labelEn?: string; href: string };
+  /** Foto kartu paket dari Control (gambarUrl paketanJasa, sama kartu Mitra). */
+  foto?: string;
+  fotoAlt?: string;
+  stickySub: string;
+  stickySubEn?: string;
+}
+const { data, crumbs, waKonsultasi, bukti, buktiKosong, buktiKosongEn, hargaMulai, foto, fotoAlt, stickySub, stickySubEn } = Astro.props;
+const en = data.en;
+
+/* Masalah manual → yang dibereskan sistem. */
+const beres = [
+  { masalah: 'Jadwal kosong ditanya ulang satu-satu di chat', solusi: 'Pelanggan lihat slot tersedia dan booking sendiri.', masalahEn: 'Empty slots asked about one by one in chat', solusiEn: 'Customers see available slots and book themselves.' },
+  { masalah: 'Dua pelanggan kebooking di jam yang sama', solusi: 'Slot terisi terkunci, tidak bisa diambil orang lain.', masalahEn: 'Two customers booked into the same hour', solusiEn: 'Taken slots lock automatically, nobody else can grab them.' },
+  { masalah: 'Pelanggan lupa jadwal, slot jadi kosong', solusi: 'Konfirmasi WhatsApp + pengingat sebelum jadwal (Standard).', masalahEn: 'Customers forget, slots sit empty', solusiEn: 'WhatsApp confirmation plus a reminder before the slot (Standard).' },
+];
+/* Fitur dikelompokkan per tahap jualan, tier disebut jujur. */
+const tahap = [
+  {
+    nama: 'Jadwal', namaEn: 'Schedule', tier: 'Semua paket', tierEn: 'All packages',
+    items: [
+      ['Halaman layanan + jadwal', 'Service + schedule pages'],
+      ['Slot tersedia jelas', 'Available slots shown clearly'],
+      ['Formulir booking', 'Booking form'],
+      ['Pencatatan booking rapi', 'Tidy booking records'],
+    ],
+  },
+  {
+    nama: 'Konfirmasi', namaEn: 'Confirmation', tier: 'Mulai Standard', tierEn: 'From Standard',
+    items: [
+      ['Konfirmasi WhatsApp', 'WhatsApp confirmation'],
+      ['Pengingat booking', 'Booking reminders'],
+      ['Pembayaran DP online', 'Online down-payment'],
+      ['Data pelanggan tercatat', 'Customer data recorded'],
+    ],
+  },
+  {
+    nama: 'Kelola', namaEn: 'Manage', tier: 'Mulai Standard', tierEn: 'From Standard',
+    items: [
+      ['Dashboard admin jadwal', 'Schedule admin dashboard'],
+      ['Multi-staf/ruangan (Premium)', 'Multi-staff/rooms (Premium)'],
+      ['Laporan booking & pendapatan (Premium)', 'Booking & revenue reports (Premium)'],
+      ['Promo + paket layanan (Premium)', 'Promos + service packages (Premium)'],
+    ],
+  },
+];
+---
+<section class="bk-hero">
+  <div class="container">
+    <nav class="bk-crumbs" aria-label="Breadcrumb">
+      {crumbs.map((c, i) => (
+        <>
+          {i > 0 && <span aria-hidden="true">/</span>}
+          {i === crumbs.length - 1 ? (
+            <em aria-current="page" data-art-en={c.labelEn || undefined}>{c.label}</em>
+          ) : c.href ? (
+            <a href={c.href} data-art-en={c.labelEn || undefined}>{c.label}</a>
+          ) : (
+            <span data-art-en={c.labelEn || undefined}>{c.label}</span>
+          )}
+        </>
+      ))}
+    </nav>
+    <div class="bk-hero-grid">
+      <div class="bk-hero-copy">
+        <span class="bk-tag" data-art-en={en?.heroBadge || undefined}>{data.heroBadge}</span>
+        <h1 data-art-en={en?.heroTitle || undefined} set:html={data.heroTitle} />
+        <p class="bk-lead" data-art-en={en?.heroSub || undefined}>{data.heroSub}</p>
+        <div class="bk-cta">
+          <a class="btn btn-primary bk-btn" href={waKonsultasi} target="_blank" rel="noopener">
+            <span data-art-en={en?.heroPrimary || undefined}>{data.heroPrimary}</span><span class="shine"></span>
+          </a>
+          <a class="btn btn-outline bk-btn" href="#paket-sistem-booking">
+            <span data-i18n="bk.lihatPaket">Lihat Paket</span>
+          </a>
+        </div>
+        {hargaMulai && (
+          <a class="bk-harga" href={hargaMulai.href}>
+            <span data-art-en={hargaMulai.labelEn || undefined}>{hargaMulai.label}</span>
+            <svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12l7 7 7-7"/></svg>
+          </a>
+        )}
+        <ul class="bk-proof">
+          {data.heroProof.map((item, i) => <li data-art-en={en?.heroProof?.[i] || undefined}>{item}</li>)}
+        </ul>
+      </div>
+
+      {/* Foto kartu paket dari Control (gambarUrl, sama dengan kartu
+          Mitra); mock jadwal hanya cadangan bila foto kosong. */}
+      <figure class="bk-mock" aria-label="Contoh alur booking dan jadwal" data-i18n-aria="bk.mockAria">
+        {foto ? (
+          <img class="bk-foto" src={foto} alt={fotoAlt || 'Sistem booking'} width="800" height="420" loading="eager" />
+        ) : (
+          <>
+            <div class="bk-mock-bar" aria-hidden="true">
+              <span></span><span></span><span></span>
+              <em data-i18n="bk.mockLabel">booking usaha kamu</em>
+            </div>
+            <div class="bk-mock-layar" aria-hidden="true">
+              <div class="bk-mock-produk-grid">
+                <small data-i18n="bk.mockLayanan">Pilih layanan</small>
+                <div class="bk-mock-grid">
+                  <span></span><span></span><span></span>
+                  <span></span><span></span><span></span>
+                </div>
+              </div>
+              <div class="bk-mock-struk">
+                <small data-i18n="bk.mockJam">Pilih jam</small>
+                <i></i><i></i><i class="pendek"></i>
+                <strong data-i18n="bk.mockBooking">Booking sekarang</strong>
+              </div>
+            </div>
+          </>
+        )}
+        <div class="bk-mock-bawah" aria-hidden="true">
+          <span data-i18n="bk.mockKonfirmasi">Konfirmasi WhatsApp</span>
+          <span data-i18n="bk.mockPengingat">Pengingat sebelum jadwal</span>
+        </div>
+        <figcaption class="bk-mock-order">
+          <p data-i18n="bk.mockIsi">Pelanggan booking sendiri — jadwal tercatat rapi, tidak bentrok.</p>
+        </figcaption>
+      </figure>
+    </div>
+
+  </div>
+</section>
+
+{/* Masalah chat manual → dibereskan */}
+<section class="block dense bk-section">
+  <div class="container">
+    <div class="dense-head">
+      <div>
+        <span class="dense-kicker" data-i18n="bk.beresKicker">Yang Dibereskan</span>
+        <h2 data-art-en="Booking over chat is exhausting. <span class=&quot;hl&quot;>Let the schedule do the work.</span>">Booking lewat chat itu capek. <span class="hl">Jadwalnya yang kerja.</span></h2>
+      </div>
+    </div>
+    <div class="bk-beres">
+      {beres.map((b) => (
+        <div class="bk-beres-row">
+          <p class="bk-masalah" data-art-en={b.masalahEn}>{b.masalah}</p>
+          <span class="bk-panah" aria-hidden="true">→</span>
+          <p class="bk-solusi" data-art-en={b.solusiEn}>{b.solusi}</p>
+        </div>
+      ))}
+    </div>
+  </div>
+</section>
+
+{/* Fitur per tahap jualan */}
+<section class="block dense bk-section">
+  <div class="container">
+    <div class="dense-head">
+      <div>
+        <span class="dense-kicker" data-art-en={en?.dapatKicker || undefined}>{data.dapatKicker}</span>
+        <h2 data-art-en={en?.dapatTitle || undefined} set:html={data.dapatTitle} />
+        <p class="bk-sub" data-art-en={en?.dapatSub || undefined}>{data.dapatSub}</p>
+      </div>
+    </div>
+    <div class="bk-tahap">
+      {tahap.map((t) => (
+        <article class="bk-tahap-kartu">
+          <header>
+            <h3 data-art-en={t.namaEn}>{t.nama}</h3>
+            <small data-art-en={t.tierEn}>{t.tier}</small>
+          </header>
+          <ul>
+            {t.items.map(([id, enItem]) => <li data-art-en={enItem}>{id}</li>)}
+          </ul>
+        </article>
+      ))}
+    </div>
+  </div>
+</section>
+
+{/* Paketan harga (slot halaman) */}
+<slot name="paketan" />
+
+{/* Cara pasang sistemnya + slot konsultasi */}
+<section class="block dense bk-section">
+  <div class="container">
+    <div class="dense-head">
+      <div>
+        <span class="dense-kicker" data-art-en={en?.caraKicker || undefined}>{data.caraKicker}</span>
+        <h2 data-art-en={en?.caraTitle || undefined} set:html={data.caraTitle} />
+        <p class="bk-sub" data-art-en={en?.caraSub || undefined}>{data.caraSub}</p>
+      </div>
+    </div>
+    <ol class="bk-langkah">
+      {data.cara.map((item, i) => (
+        <li>
+          <span class="bk-langkah-num" aria-hidden="true">{i + 1}</span>
+          <h3 data-art-en={en?.cara?.[i]?.title || undefined}>{item.title}</h3>
+          <p data-art-en={en?.cara?.[i]?.desc || undefined}>{item.desc}</p>
+        </li>
+      ))}
+    </ol>
+    <KartuCtaLayanan
+      slotChip={data.slotChip}
+      title={data.ctaTitle}
+      sub={data.ctaSub}
+      note={data.ctaNote}
+      button={data.ctaButton}
+      href={waKonsultasi}
+      slotChipEn={en?.slotChip}
+      titleEn={en?.ctaTitle}
+      subEn={en?.ctaSub}
+      noteEn={en?.ctaNote}
+      buttonEn={en?.ctaButton}
+    />
+  </div>
+</section>
+
+{/* Bukti maks 4, pola kartu SEO */}
+<section class="block dense bk-section" id="bukti">
+  <div class="container">
+    <div class="dense-head">
+      <div>
+        <span class="dense-kicker" data-art-en={en?.buktiKicker || undefined}>{data.buktiKicker}</span>
+        <h2 data-art-en={en?.buktiTitle || undefined} set:html={data.buktiTitle} />
+        <p class="bk-sub" data-art-en={en?.buktiSub || undefined}>{data.buktiSub}</p>
+      </div>
+      <a class="dense-more" href="/portfolio" data-i18n="por.kembaliArrow">Semua Proyek →</a>
+    </div>
+    {bukti.length > 0 ? (
+      <div class="bk-bukti">
+        <h3 class="bk-bukti-judul" data-i18n="lw.proyekSelesai">Proyek selesai</h3>
+        <div class="bk-kartu-bukti" role="region" aria-label="Kartu proyek selesai, geser untuk melihat lainnya" data-i18n-aria="lw.proyekAria" tabindex="0">
+          {bukti.slice(0, 4).map((p) => <KartuProyek project={p} />)}
+        </div>
+      </div>
+    ) : (
+      <div class="bk-kosong">
+        <p data-art-en={buktiKosongEn || undefined}>{buktiKosong}</p>
+        <a href={waKonsultasi} target="_blank" rel="noopener" data-i18n="lw.mintaContoh">Minta Contoh ke Gue →</a>
+      </div>
+    )}
+  </div>
+</section>
+
+<slot name="sesudah-bukti" />
+
+<div class="bk-sticky">
+  <div>
+    <strong data-i18n="lw.konsultasiGratis">Konsultasi gratis</strong>
+    <small data-art-en={stickySubEn || undefined}>{stickySub}</small>
+  </div>
+  <a href={waKonsultasi} target="_blank" rel="noopener" class="btn btn-primary bk-sticky-btn">
+    <span data-art-en={en?.ctaButton || undefined}>{data.ctaButton}</span><span class="shine"></span>
+  </a>
+</div>
+
+<script>
+  import { pasangCtaNempel } from '../logic/layanan-webapp';
+  pasangCtaNempel();
+</script>
+
+<style>
+  /* Tema halaman oranye situs; ijo-navy hanya kartu paketan. */
+  .bk-hero, .bk-section { --to: var(--orange); --to2: #f04e00; --bk-grad: var(--grad); }
+  .bk-hero .container { padding-top: calc(var(--header-h) + clamp(18px, 3vw, 30px)); }
+  .bk-crumbs { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; font-size: 13px; font-weight: 600; color: var(--text-2); margin-bottom: 18px; }
+  .bk-crumbs a { color: var(--text-2); text-decoration: none; }
+  .bk-crumbs a:hover { color: var(--orange); }
+  .bk-crumbs em { font-style: normal; color: var(--heading); font-weight: 800; }
+  .bk-hero-grid { display: grid; grid-template-columns: 1.02fr .98fr; gap: clamp(18px, 3vw, 36px); align-items: center; }
+  .bk-hero-copy { display: flex; flex-direction: column; align-items: flex-start; min-width: 0; }
+  .bk-tag { background: var(--dim); color: var(--orange); font-size: 11.5px; font-weight: 800; letter-spacing: .04em; text-transform: uppercase; line-height: 1.4; padding: 5px 12px; border-radius: 999px; margin-bottom: 15px; }
+  .bk-hero-copy h1 { font-size: clamp(30px, 4.2vw, 48px); font-weight: 700; line-height: 1.12; letter-spacing: -.02em; color: var(--heading); }
+  .bk-hero-copy h1 :global(.hl) { color: var(--to); }
+  .bk-lead { margin-top: 13px; max-width: 560px; color: var(--text-2); font-size: 15.5px; line-height: 1.55; }
+  .bk-cta { margin-top: 20px; display: flex; gap: 12px; flex-wrap: wrap; }
+  .bk-btn { height: 50px; padding: 0 26px; border-radius: 999px; text-transform: none; letter-spacing: 0; font-size: 14.5px; }
+  .bk-harga { margin-top: 16px; display: inline-flex; align-items: center; gap: 8px; font-size: 14.5px; font-weight: 800; color: var(--to); text-decoration: none; background: var(--surface-soft); border: 1px solid var(--line); border-radius: 999px; padding: 10px 18px; line-height: 1.4; }
+  .bk-proof { list-style: none; margin-top: 14px; display: flex; flex-wrap: wrap; gap: 6px 18px; font-size: 13.5px; font-weight: 700; color: var(--text-2); }
+  .bk-proof li::before { content: '✓ '; color: var(--to); font-weight: 800; }
+
+  /* Mock jadwal booking */
+  .bk-mock { margin: 0; background: var(--card); border: 1.5px solid rgba(194,65,12,.55); border-radius: 20px; box-shadow: 0 24px 52px rgba(120,53,15,.24), 0 5px 16px rgba(120,53,15,.15); overflow: hidden; min-width: 0; }
+  .bk-foto { display: block; width: 100%; aspect-ratio: 21/11; object-fit: cover; object-position: center 32%; }
+  .bk-mock-bar { display: flex; align-items: center; gap: 6px; padding: 10px 14px; border-bottom: 1.5px solid rgba(194,65,12,.4); background: rgba(255,122,26,.14); }
+  .bk-mock-bar span { width: 10px; height: 10px; border-radius: 999px; background: #f87171; }
+  .bk-mock-bar span:nth-child(2) { background: #f59e0b; }
+  .bk-mock-bar span:nth-child(3) { background: #22c55e; }
+  .bk-mock-bar em { font-style: normal; margin-left: 8px; flex: 1; text-align: center; font-size: 12.5px; font-weight: 800; color: var(--heading); background: var(--card); border: 1px solid rgba(194,65,12,.45); border-radius: 999px; padding: 4px 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .bk-mock-layar { padding: 16px; display: grid; grid-template-columns: 1.15fr .85fr; gap: 14px; }
+  .bk-mock-produk-grid small, .bk-mock-struk small { display: block; font-size: 11.5px; font-weight: 800; letter-spacing: .04em; text-transform: uppercase; color: var(--orange); margin-bottom: 10px; }
+  .bk-mock-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 9px; }
+  .bk-mock-grid span { display: block; aspect-ratio: 1/.78; border-radius: 11px; background: linear-gradient(150deg, rgba(255,122,26,.55), rgba(240,78,0,.32)); border: 1px solid rgba(240,78,0,.55); }
+  .bk-mock-struk { background: var(--card); border: 1.5px dashed rgba(240,78,0,.55); border-radius: 14px; padding: 13px; display: grid; align-content: start; gap: 8px; }
+  .bk-mock-struk i { display: block; height: 9px; border-radius: 99px; background: rgba(240,78,0,.38); }
+  .bk-mock-struk i.pendek { width: 55%; }
+  .bk-mock-struk strong { margin-top: 4px; background: var(--grad); color: #fff; font-size: 12.5px; text-align: center; border-radius: 999px; padding: 8px 10px; }
+  .bk-mock-bawah { display: flex; flex-wrap: wrap; gap: 8px; padding: 14px 16px 15px; }
+  .bk-mock-bawah span { font-size: 12px; font-weight: 800; color: var(--orange); background: rgba(255,122,26,.16); border: 1.5px solid rgba(194,65,12,.5); border-radius: 999px; padding: 6px 12px; }
+  .bk-mock-order { border-top: 1.5px dashed rgba(194,65,12,.5); padding: 13px 16px 15px; }
+  .bk-mock-order small { font-size: 11.5px; font-weight: 800; letter-spacing: .04em; text-transform: uppercase; color: var(--to); }
+  .bk-mock-order p { margin-top: 4px; font-size: 14px; font-weight: 600; line-height: 1.5; color: var(--heading); }
+
+  .bk-section { padding-bottom: clamp(18px, 2.4vw, 28px); }
+  .bk-section .dense-head h2 :global(.hl) { color: var(--to); }
+  .bk-sub { margin-top: 7px; max-width: 680px; color: var(--text-2); font-size: 14.5px; line-height: 1.55; }
+
+  /* Masalah → solusi, baris sejajar */
+  .bk-beres { display: grid; gap: 10px; }
+  .bk-beres-row { display: grid; grid-template-columns: 1fr auto 1.15fr; gap: 14px; align-items: center; background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 12px 18px; }
+  .bk-masalah { color: var(--text-2); font-size: 14.5px; font-weight: 600; line-height: 1.5; }
+  .bk-panah { width: 34px; height: 34px; border-radius: 999px; display: grid; place-items: center; background: var(--bk-grad); color: #fff; font-weight: 800; }
+  .bk-solusi { color: var(--heading); font-size: 14.5px; font-weight: 700; line-height: 1.5; }
+
+  /* Fitur per tahap */
+  .bk-tahap { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; }
+  .bk-tahap-kartu { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 16px 18px; box-shadow: var(--shadow-card); }
+  .bk-tahap-kartu header { padding-bottom: 13px; border-bottom: 1px dashed var(--line); }
+  .bk-tahap-kartu h3 { font-size: 18px; line-height: 1.3; color: var(--heading); }
+  .bk-tahap-kartu small { display: block; margin-top: 4px; font-size: 12px; font-weight: 800; color: var(--to); line-height: 1.45; }
+  .bk-tahap-kartu ul { list-style: none; margin-top: 13px; display: grid; gap: 10px; }
+  .bk-tahap-kartu li { display: flex; gap: 10px; align-items: flex-start; font-size: 14px; font-weight: 600; line-height: 1.45; color: var(--text-2); }
+  .bk-tahap-kartu li::before { content: '✓'; flex: 0 0 auto; width: 21px; height: 21px; border-radius: 999px; display: grid; place-items: center; background: rgba(255,122,26,.14); color: var(--to); font-size: 11.5px; font-weight: 800; line-height: 1; }
+
+  /* Cara bikin */
+  .bk-langkah { list-style: none; display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; }
+  .bk-langkah li { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 14px 16px; }
+  .bk-langkah-num { width: 34px; height: 34px; border-radius: 999px; display: grid; place-items: center; background: var(--bk-grad); color: #fff; font-size: 15px; font-weight: 800; line-height: 1; }
+  .bk-langkah h3 { margin-top: 13px; font-size: 17px; line-height: 1.35; color: var(--heading); }
+  .bk-langkah p { margin-top: 6px; color: var(--text-2); font-size: 14px; line-height: 1.55; }
+
+  /* Bukti */
+  .bk-bukti-judul { font-size: 16px; line-height: 1.35; color: var(--heading); margin-bottom: 13px; }
+  .bk-kartu-bukti { display: grid; grid-template-columns: repeat(2, 1fr); gap: 12px; }
+  .bk-kartu-bukti :global(.kp-card) { flex-direction: row; align-items: stretch; }
+  .bk-kartu-bukti :global(.kp-thumb) { flex: 0 0 38%; min-width: 0; }
+  .bk-kartu-bukti :global(.kp-thumb img) { height: 100%; min-height: 0; aspect-ratio: auto; }
+  .bk-kartu-bukti :global(.kp-city) { left: 8px; bottom: 8px; padding: 3px 8px; }
+  .bk-kartu-bukti :global(.kp-body) { padding: 9px 13px 10px; gap: 2px; justify-content: center; min-width: 0; }
+  .bk-kartu-bukti :global(.kp-tag) { display: none; }
+  .bk-kartu-bukti :global(.kp-title) { font-size: 14px; -webkit-line-clamp: 1; }
+  .bk-kartu-bukti :global(.kp-desc) { display: none; }
+  .bk-kartu-bukti :global(.kp-more) { margin-top: 1px; padding-top: 0; font-size: 12.5px; }
+  .bk-kosong { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 20px; }
+  .bk-kosong p { color: var(--text-2); font-size: 14.5px; line-height: 1.55; max-width: 640px; }
+  .bk-kosong a { display: inline-block; margin-top: 10px; color: var(--orange); font-size: 14px; font-weight: 800; text-decoration: none; }
+
+  .bk-sticky { display: none; }
+  @media (max-width: 1023px) {
+    .bk-langkah { grid-template-columns: repeat(2, 1fr); }
+  }
+  @media (max-width: 860px) {
+    .bk-hero-grid { grid-template-columns: 1fr; }
+    .bk-tahap { grid-template-columns: 1fr; }
+    .bk-kartu-bukti { grid-template-columns: 1fr; }
+  }
+  @media (max-width: 760px) {
+    .bk-sticky {
+      display: flex; align-items: center; justify-content: space-between; gap: 12px;
+      position: fixed; left: 12px; right: 12px; z-index: 60;
+      bottom: calc(var(--tabbar-h, 64px) + var(--bottom-padding, 0px) + 10px);
+      background: var(--card); border-radius: 18px; padding: 10px 10px 10px 16px;
+      box-shadow: 0 18px 42px rgba(240,78,0,.28);
+      transform: translateY(140%); opacity: 0; pointer-events: none;
+      transition: transform .3s ease, opacity .3s ease;
+    }
+    .bk-sticky.tampil { transform: translateY(0); opacity: 1; pointer-events: auto; }
+    .bk-sticky strong { display: block; font-size: 14.5px; line-height: 1.3; color: var(--heading); }
+    .bk-sticky small { font-size: 12px; font-weight: 700; color: var(--text-2); }
+    .bk-sticky-btn { flex: 0 0 auto; height: 46px; padding: 0 20px; border-radius: 999px; text-transform: none; letter-spacing: 0; font-size: 14px; }
+    .bk-beres-row { grid-template-columns: 1fr; gap: 9px; }
+    .bk-panah { transform: rotate(90deg); width: 28px; height: 28px; }
+    .bk-kartu-bukti {
+      display: flex; gap: 14px; overflow-x: auto; overscroll-behavior-x: contain;
+      scroll-snap-type: x mandatory; scroll-padding-left: 18px;
+      margin: 0 -18px; padding: 4px 18px 18px; scrollbar-width: none;
+    }
+    .bk-kartu-bukti::-webkit-scrollbar { display: none; }
+    .bk-kartu-bukti :global(.kp-card) { flex: 0 0 min(86vw, 340px); scroll-snap-align: start; }
+    .bk-kartu-bukti :global(.kp-thumb) { flex-basis: 36%; }
+    .bk-kartu-bukti :global(.kp-thumb img) { min-height: 96px; }
+  }
+  @media (max-width: 560px) {
+    .bk-langkah { grid-template-columns: 1fr; }
+    .bk-cta .bk-btn { flex: 1 1 auto; }
+    .bk-mock-layar { grid-template-columns: 1fr; }
+  }
+  @media (prefers-reduced-motion: reduce) { .bk-sticky { transition: none; } }
+</style>

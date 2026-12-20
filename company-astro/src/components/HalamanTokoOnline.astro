@@ -1,0 +1,443 @@
+---
+/**
+ * HalamanTokoOnline — visual KHUSUS konteks toko online (bukan pola
+ * generik Company Profile). Alur halaman mengikuti alur jualan:
+ * hero + mock etalase/order → alur pelanggan order → masalah chat
+ * manual yang dibereskan → fitur per tahap (etalase/transaksi/
+ * operasional) → paketan (slot) → cara bikin tokonya + slot
+ * konsultasi → bukti maks 4 → kategori lain (slot).
+ * Editorial hero/cara/bukti/CTA dari Supabase
+ * site_content.layananWebapp.tokoOnline (data/layanan-webapp.ts);
+ * label struktur alur/fitur di komponen ini (ID + EN).
+ * Fitur disebut sesuai isi tier paketanJasa: checkout + dashboard
+ * mulai Standard, akun pelanggan/kupon/laporan di Premium.
+ */
+import KartuProyek from './KartuProyek.astro';
+import KartuCtaLayanan from './KartuCtaLayanan.astro';
+import type { CompanyProfile } from '../data/layanan-webapp';
+import type { Project } from '../data/local';
+
+interface Crumb { label: string; href?: string; labelEn?: string }
+interface Props {
+  data: CompanyProfile;
+  crumbs: Crumb[];
+  waKonsultasi: string;
+  bukti: Project[];
+  buktiKosong: string;
+  buktiKosongEn?: string;
+  hargaMulai?: { label: string; labelEn?: string; href: string };
+  /** Foto kartu paket dari Control (gambarUrl paketanJasa, sama kartu Mitra). */
+  foto?: string;
+  fotoAlt?: string;
+  stickySub: string;
+  stickySubEn?: string;
+}
+const { data, crumbs, waKonsultasi, bukti, buktiKosong, buktiKosongEn, hargaMulai, foto, fotoAlt, stickySub, stickySubEn } = Astro.props;
+const en = data.en;
+
+/* Alur pelanggan — inti konteks toko online. */
+const alur = [
+  { judul: 'Lihat katalog', desc: 'Produk per kategori, foto dan harga tampil jelas.', judulEn: 'Browse the catalogue', descEn: 'Products by category, photos and prices clearly shown.' },
+  { judul: 'Pilih & keranjang', desc: 'Pelanggan kumpulkan belanjaan sendiri dari HP.', judulEn: 'Pick & cart', descEn: 'Customers gather their items themselves, from their phone.' },
+  { judul: 'Order / checkout', desc: 'Masuk WhatsApp berformat, atau bayar QRIS/transfer.', judulEn: 'Order / checkout', descEn: 'Lands in WhatsApp formatted, or paid via QRIS/transfer.' },
+  { judul: 'Kamu proses', desc: 'Pesanan rapi, tinggal siapkan dan kirim.', judulEn: 'You fulfil it', descEn: 'Orders arrive tidy — just prepare and ship.' },
+];
+/* Masalah jualan via chat manual → yang dibereskan toko. */
+const beres = [
+  { masalah: '“Harga berapa? Stok ada?” ditanya berulang di chat', solusi: 'Harga dan katalog tampil di etalase, pelanggan cek sendiri.', masalahEn: '“How much? In stock?” asked over and over in chat', solusiEn: 'Prices and catalogue sit in the storefront; customers check themselves.' },
+  { masalah: 'Order masuk acak, rawan salah catat', solusi: 'Order WhatsApp berformat: produk, jumlah, nama, alamat.', masalahEn: 'Orders come in messy, easy to mis-record', solusiEn: 'WhatsApp orders arrive formatted: product, quantity, name, address.' },
+  { masalah: 'Promo tenggelam di status dan galeri', solusi: 'Halaman promo dan produk unggulan punya tempat sendiri.', masalahEn: 'Promos drown in statuses and galleries', solusiEn: 'Promos and featured products get their own place.' },
+];
+/* Fitur dikelompokkan per tahap jualan, tier disebut jujur. */
+const tahap = [
+  {
+    nama: 'Etalase', namaEn: 'Storefront', tier: 'Semua paket', tierEn: 'All packages',
+    items: [
+      ['Katalog per kategori', 'Catalogue by category'],
+      ['Halaman detail produk', 'Product detail pages'],
+      ['Halaman promo', 'Promo page'],
+      ['Responsif HP', 'Mobile responsive'],
+    ],
+  },
+  {
+    nama: 'Transaksi', namaEn: 'Transactions', tier: 'Basic: order WhatsApp · Standard+: checkout', tierEn: 'Basic: WhatsApp orders · Standard+: checkout',
+    items: [
+      ['Keranjang belanja', 'Shopping cart'],
+      ['Order WhatsApp berformat', 'Formatted WhatsApp orders'],
+      ['Checkout QRIS/transfer (Standard+)', 'QRIS/transfer checkout (Standard+)'],
+      ['Kupon/promo (Premium)', 'Coupons/promos (Premium)'],
+    ],
+  },
+  {
+    nama: 'Operasional', namaEn: 'Operations', tier: 'Mulai Standard', tierEn: 'From Standard',
+    items: [
+      ['Dashboard produk & pesanan', 'Product & order dashboard'],
+      ['Stok sederhana', 'Simple stock'],
+      ['Akun pelanggan (Premium)', 'Customer accounts (Premium)'],
+      ['Laporan penjualan (Premium)', 'Sales reports (Premium)'],
+    ],
+  },
+];
+---
+<section class="to-hero">
+  <div class="container">
+    <nav class="to-crumbs" aria-label="Breadcrumb">
+      {crumbs.map((c, i) => (
+        <>
+          {i > 0 && <span aria-hidden="true">/</span>}
+          {i === crumbs.length - 1 ? (
+            <em aria-current="page" data-art-en={c.labelEn || undefined}>{c.label}</em>
+          ) : c.href ? (
+            <a href={c.href} data-art-en={c.labelEn || undefined}>{c.label}</a>
+          ) : (
+            <span data-art-en={c.labelEn || undefined}>{c.label}</span>
+          )}
+        </>
+      ))}
+    </nav>
+    <div class="to-hero-grid">
+      <div class="to-hero-copy">
+        <span class="to-tag" data-art-en={en?.heroBadge || undefined}>{data.heroBadge}</span>
+        <h1 data-art-en={en?.heroTitle || undefined} set:html={data.heroTitle} />
+        <p class="to-lead" data-art-en={en?.heroSub || undefined}>{data.heroSub}</p>
+        <div class="to-cta">
+          <a class="btn btn-primary to-btn" href={waKonsultasi} target="_blank" rel="noopener">
+            <span data-art-en={en?.heroPrimary || undefined}>{data.heroPrimary}</span><span class="shine"></span>
+          </a>
+          <a class="btn btn-outline to-btn" href="#paket-toko-online">
+            <span data-i18n="to.lihatPaket">Lihat Paket</span>
+          </a>
+        </div>
+        {hargaMulai && (
+          <a class="to-harga" href={hargaMulai.href}>
+            <span data-art-en={hargaMulai.labelEn || undefined}>{hargaMulai.label}</span>
+            <svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12l7 7 7-7"/></svg>
+          </a>
+        )}
+        <ul class="to-proof">
+          {data.heroProof.map((item, i) => <li data-art-en={en?.heroProof?.[i] || undefined}>{item}</li>)}
+        </ul>
+      </div>
+
+      {/* Foto kartu paket dari Control (gambarUrl, sama dengan kartu
+          Mitra); mock etalase hanya cadangan bila foto kosong. */}
+      <figure class="to-mock" aria-label="Contoh alur order toko online" data-i18n-aria="to.mockAria">
+        {foto ? (
+          <img class="to-foto" src={foto} alt={fotoAlt || 'Toko online'} width="800" height="450" loading="eager" />
+        ) : (
+          <>
+        <div class="to-mock-bar" aria-hidden="true">
+          <span></span><span></span><span></span>
+          <em data-i18n="to.mockLabel">toko online usaha kamu</em>
+        </div>
+        <div class="to-mock-etalase" aria-hidden="true">
+          <div class="to-mock-kategori">
+            <span class="aktif" data-i18n="to.mockSemua">Semua</span>
+            <span data-i18n="to.mockKategori">Kategori</span>
+            <span>Promo</span>
+          </div>
+          <div class="to-mock-grid">
+            <div class="to-mock-produk"><i></i><b></b><small></small></div>
+            <div class="to-mock-produk"><i></i><b></b><small></small></div>
+            <div class="to-mock-produk"><i></i><b></b><small></small></div>
+          </div>
+          <div class="to-mock-keranjang">
+            <span data-i18n="to.mockKeranjang">Keranjang · 2 produk</span>
+            <strong data-i18n="to.mockOrder">Order via WhatsApp</strong>
+          </div>
+        </div>
+          </>
+        )}
+        <div class="to-mock-bawah" aria-hidden="true">
+          <span>Order WhatsApp berformat</span>
+          <span>Checkout QRIS/transfer</span>
+        </div>
+        <figcaption class="to-mock-order">
+          <small data-i18n="to.mockMasuk">Order masuk WhatsApp</small>
+          <p data-i18n="to.mockIsi">2× produk pilihan · nama · alamat — sudah berformat, tinggal proses.</p>
+        </figcaption>
+      </figure>
+    </div>
+
+    {/* Alur pelanggan, satu strip rapi */}
+    <ol class="to-alur">
+      {alur.map((a, i) => (
+        <li>
+          <span class="to-alur-num" aria-hidden="true">{i + 1}</span>
+          <div>
+            <strong data-art-en={a.judulEn}>{a.judul}</strong>
+            <p data-art-en={a.descEn}>{a.desc}</p>
+          </div>
+        </li>
+      ))}
+    </ol>
+  </div>
+</section>
+
+{/* Masalah chat manual → dibereskan */}
+<section class="block dense to-section">
+  <div class="container">
+    <div class="dense-head">
+      <div>
+        <span class="dense-kicker" data-i18n="to.beresKicker">Yang Dibereskan</span>
+        <h2 data-art-en="Selling over chat is exhausting. <span class=&quot;hl&quot;>Let the store do the work.</span>">Jualan via chat itu capek. <span class="hl">Tokonya yang kerja.</span></h2>
+      </div>
+    </div>
+    <div class="to-beres">
+      {beres.map((b) => (
+        <div class="to-beres-row">
+          <p class="to-masalah" data-art-en={b.masalahEn}>{b.masalah}</p>
+          <span class="to-panah" aria-hidden="true">→</span>
+          <p class="to-solusi" data-art-en={b.solusiEn}>{b.solusi}</p>
+        </div>
+      ))}
+    </div>
+  </div>
+</section>
+
+{/* Fitur per tahap jualan */}
+<section class="block dense to-section">
+  <div class="container">
+    <div class="dense-head">
+      <div>
+        <span class="dense-kicker" data-art-en={en?.dapatKicker || undefined}>{data.dapatKicker}</span>
+        <h2 data-art-en={en?.dapatTitle || undefined} set:html={data.dapatTitle} />
+        <p class="to-sub" data-art-en={en?.dapatSub || undefined}>{data.dapatSub}</p>
+      </div>
+    </div>
+    <div class="to-tahap">
+      {tahap.map((t) => (
+        <article class="to-tahap-kartu">
+          <header>
+            <h3 data-art-en={t.namaEn}>{t.nama}</h3>
+            <small data-art-en={t.tierEn}>{t.tier}</small>
+          </header>
+          <ul>
+            {t.items.map(([id, enItem]) => <li data-art-en={enItem}>{id}</li>)}
+          </ul>
+        </article>
+      ))}
+    </div>
+  </div>
+</section>
+
+{/* Paketan harga (slot halaman) */}
+<slot name="paketan" />
+
+{/* Cara bikin tokonya + slot konsultasi */}
+<section class="block dense to-section">
+  <div class="container">
+    <div class="dense-head">
+      <div>
+        <span class="dense-kicker" data-art-en={en?.caraKicker || undefined}>{data.caraKicker}</span>
+        <h2 data-art-en={en?.caraTitle || undefined} set:html={data.caraTitle} />
+        <p class="to-sub" data-art-en={en?.caraSub || undefined}>{data.caraSub}</p>
+      </div>
+    </div>
+    <ol class="to-langkah">
+      {data.cara.map((item, i) => (
+        <li>
+          <span class="to-langkah-num" aria-hidden="true">{i + 1}</span>
+          <h3 data-art-en={en?.cara?.[i]?.title || undefined}>{item.title}</h3>
+          <p data-art-en={en?.cara?.[i]?.desc || undefined}>{item.desc}</p>
+        </li>
+      ))}
+    </ol>
+    <KartuCtaLayanan
+      slotChip={data.slotChip}
+      title={data.ctaTitle}
+      sub={data.ctaSub}
+      note={data.ctaNote}
+      button={data.ctaButton}
+      href={waKonsultasi}
+      slotChipEn={en?.slotChip}
+      titleEn={en?.ctaTitle}
+      subEn={en?.ctaSub}
+      noteEn={en?.ctaNote}
+      buttonEn={en?.ctaButton}
+    />
+  </div>
+</section>
+
+{/* Bukti maks 4, pola kartu SEO */}
+<section class="block dense to-section" id="bukti">
+  <div class="container">
+    <div class="dense-head">
+      <div>
+        <span class="dense-kicker" data-art-en={en?.buktiKicker || undefined}>{data.buktiKicker}</span>
+        <h2 data-art-en={en?.buktiTitle || undefined} set:html={data.buktiTitle} />
+        <p class="to-sub" data-art-en={en?.buktiSub || undefined}>{data.buktiSub}</p>
+      </div>
+      <a class="dense-more" href="/portfolio" data-i18n="por.kembaliArrow">Semua Proyek →</a>
+    </div>
+    {bukti.length > 0 ? (
+      <div class="to-bukti">
+        <h3 class="to-bukti-judul" data-i18n="lw.proyekSelesai">Proyek selesai</h3>
+        <div class="to-kartu-bukti" role="region" aria-label="Kartu proyek selesai, geser untuk melihat lainnya" data-i18n-aria="lw.proyekAria" tabindex="0">
+          {bukti.slice(0, 4).map((p) => <KartuProyek project={p} />)}
+        </div>
+      </div>
+    ) : (
+      <div class="to-kosong">
+        <p data-art-en={buktiKosongEn || undefined}>{buktiKosong}</p>
+        <a href={waKonsultasi} target="_blank" rel="noopener" data-i18n="lw.mintaContoh">Minta Contoh ke Gue →</a>
+      </div>
+    )}
+  </div>
+</section>
+
+<slot name="sesudah-bukti" />
+
+<div class="to-sticky">
+  <div>
+    <strong data-i18n="lw.konsultasiGratis">Konsultasi gratis</strong>
+    <small data-art-en={stickySubEn || undefined}>{stickySub}</small>
+  </div>
+  <a href={waKonsultasi} target="_blank" rel="noopener" class="btn btn-primary to-sticky-btn">
+    <span data-art-en={en?.ctaButton || undefined}>{data.ctaButton}</span><span class="shine"></span>
+  </a>
+</div>
+
+<script>
+  import { pasangCtaNempel } from '../logic/layanan-webapp';
+  pasangCtaNempel();
+</script>
+
+<style>
+  /* Tema halaman oranye situs; ijo-navy hanya kartu paketan. */
+  .to-hero, .to-section { --to: var(--orange); --to2: #f04e00; --to-grad: var(--grad); }
+  .to-hero .container { padding-top: calc(var(--header-h) + clamp(18px, 3vw, 30px)); }
+  .to-crumbs { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; font-size: 13px; font-weight: 600; color: var(--text-2); margin-bottom: 18px; }
+  .to-crumbs a { color: var(--text-2); text-decoration: none; }
+  .to-crumbs a:hover { color: var(--orange); }
+  .to-crumbs em { font-style: normal; color: var(--heading); font-weight: 800; }
+  .to-hero-grid { display: grid; grid-template-columns: 1.02fr .98fr; gap: clamp(20px, 3.5vw, 44px); align-items: center; }
+  .to-hero-copy { display: flex; flex-direction: column; align-items: flex-start; min-width: 0; }
+  .to-tag { background: var(--dim); color: var(--orange); font-size: 11.5px; font-weight: 800; letter-spacing: .04em; text-transform: uppercase; line-height: 1.4; padding: 5px 12px; border-radius: 999px; margin-bottom: 15px; }
+  .to-hero-copy h1 { font-size: clamp(30px, 4.2vw, 48px); font-weight: 700; line-height: 1.12; letter-spacing: -.02em; color: var(--heading); }
+  .to-hero-copy h1 :global(.hl) { color: var(--to); }
+  .to-lead { margin-top: 13px; max-width: 560px; color: var(--text-2); font-size: 15.5px; line-height: 1.55; }
+  .to-cta { margin-top: 20px; display: flex; gap: 12px; flex-wrap: wrap; }
+  .to-btn { height: 50px; padding: 0 26px; border-radius: 999px; text-transform: none; letter-spacing: 0; font-size: 14.5px; }
+  .to-harga { margin-top: 16px; display: inline-flex; align-items: center; gap: 8px; font-size: 14.5px; font-weight: 800; color: var(--to); text-decoration: none; background: var(--surface-soft); border: 1px solid var(--line); border-radius: 999px; padding: 10px 18px; line-height: 1.4; }
+  .to-proof { list-style: none; margin-top: 14px; display: flex; flex-wrap: wrap; gap: 6px 18px; font-size: 13.5px; font-weight: 700; color: var(--text-2); }
+  .to-proof li::before { content: '✓ '; color: var(--to); font-weight: 800; }
+
+  /* Mock etalase */
+  .to-foto { display: block; width: 100%; aspect-ratio: 16/9; object-fit: cover; object-position: center; }
+  .to-mock-bawah { display: flex; flex-wrap: wrap; gap: 8px; padding: 12px 16px 0; }
+  .to-mock-bawah span { font-size: 12px; font-weight: 800; color: var(--to); border: 1px solid var(--line); background: var(--surface-soft); border-radius: 999px; padding: 5px 12px; }
+  .to-mock { margin: 0; background: var(--card); border: 1px solid var(--line); border-radius: 20px; box-shadow: var(--shadow-card); overflow: hidden; min-width: 0; }
+  .to-mock-bar { display: flex; align-items: center; gap: 6px; padding: 11px 14px; border-bottom: 1px solid var(--line); }
+  .to-mock-bar span { width: 10px; height: 10px; border-radius: 999px; background: #fca5a5; }
+  .to-mock-bar span:nth-child(2) { background: #fcd34d; }
+  .to-mock-bar span:nth-child(3) { background: #86efac; }
+  .to-mock-bar em { font-style: normal; margin-left: 8px; flex: 1; text-align: center; font-size: 12.5px; font-weight: 700; color: var(--text-2); background: var(--surface-soft); border-radius: 999px; padding: 4px 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .to-mock-etalase { padding: 16px; display: grid; gap: 14px; }
+  .to-mock-kategori { display: flex; gap: 8px; flex-wrap: wrap; }
+  .to-mock-kategori span { font-size: 12px; font-weight: 800; color: var(--text-2); border: 1px solid var(--line); border-radius: 999px; padding: 5px 12px; }
+  .to-mock-kategori span.aktif { background: var(--to-grad); color: #fff; border-color: transparent; }
+  .to-mock-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
+  .to-mock-produk { display: grid; gap: 7px; }
+  .to-mock-produk i { display: block; aspect-ratio: 1/.82; border-radius: 12px; background: linear-gradient(150deg, rgba(255,122,26,.22), rgba(240,78,0,.12)); }
+  .to-mock-produk b { display: block; height: 9px; border-radius: 99px; background: var(--line); }
+  .to-mock-produk small { display: block; height: 9px; width: 55%; border-radius: 99px; background: rgba(255,122,26,.45); }
+  .to-mock-keranjang { display: flex; align-items: center; justify-content: space-between; gap: 12px; background: var(--surface-soft); border: 1px solid var(--line); border-radius: 14px; padding: 11px 14px; font-size: 13px; font-weight: 700; color: var(--text-2); }
+  .to-mock-keranjang strong { background: var(--grad); color: #fff; font-size: 12.5px; border-radius: 999px; padding: 7px 13px; white-space: nowrap; }
+  .to-mock-order { border-top: 1px dashed var(--line); padding: 13px 16px 15px; }
+  .to-mock-order small { font-size: 11.5px; font-weight: 800; letter-spacing: .04em; text-transform: uppercase; color: var(--to); }
+  .to-mock-order p { margin-top: 4px; font-size: 14px; font-weight: 600; line-height: 1.5; color: var(--heading); }
+
+  /* Strip alur */
+  .to-alur { list-style: none; margin-top: clamp(20px, 3vw, 30px); display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; }
+  .to-alur li { display: flex; gap: 11px; align-items: flex-start; background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 15px 16px; }
+  .to-alur-num { flex: 0 0 auto; width: 28px; height: 28px; border-radius: 999px; display: grid; place-items: center; background: var(--to-grad); color: #fff; font-size: 13.5px; font-weight: 800; line-height: 1; }
+  .to-alur strong { display: block; font-size: 14.5px; line-height: 1.35; color: var(--heading); }
+  .to-alur p { margin-top: 3px; font-size: 13px; line-height: 1.5; color: var(--text-2); }
+
+  .to-section { padding-bottom: clamp(24px, 3.2vw, 38px); }
+  .to-section .dense-head h2 :global(.hl) { color: var(--to); }
+  .to-sub { margin-top: 7px; max-width: 680px; color: var(--text-2); font-size: 14.5px; line-height: 1.55; }
+
+  /* Masalah → solusi, baris sejajar */
+  .to-beres { display: grid; gap: 10px; }
+  .to-beres-row { display: grid; grid-template-columns: 1fr auto 1.15fr; gap: 16px; align-items: center; background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 16px 20px; }
+  .to-masalah { color: var(--text-2); font-size: 14.5px; font-weight: 600; line-height: 1.5; }
+  .to-panah { width: 34px; height: 34px; border-radius: 999px; display: grid; place-items: center; background: var(--to-grad); color: #fff; font-weight: 800; }
+  .to-solusi { color: var(--heading); font-size: 14.5px; font-weight: 700; line-height: 1.5; }
+
+  /* Fitur per tahap */
+  .to-tahap { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; }
+  .to-tahap-kartu { background: var(--card); border: 1px solid var(--line); border-radius: 18px; padding: 20px; box-shadow: var(--shadow-card); }
+  .to-tahap-kartu header { padding-bottom: 13px; border-bottom: 1px dashed var(--line); }
+  .to-tahap-kartu h3 { font-size: 18px; line-height: 1.3; color: var(--heading); }
+  .to-tahap-kartu small { display: block; margin-top: 4px; font-size: 12px; font-weight: 800; color: var(--to); line-height: 1.45; }
+  .to-tahap-kartu ul { list-style: none; margin-top: 13px; display: grid; gap: 10px; }
+  .to-tahap-kartu li { display: flex; gap: 10px; align-items: flex-start; font-size: 14px; font-weight: 600; line-height: 1.45; color: var(--text-2); }
+  .to-tahap-kartu li::before { content: '✓'; flex: 0 0 auto; width: 21px; height: 21px; border-radius: 999px; display: grid; place-items: center; background: rgba(255,122,26,.14); color: var(--to); font-size: 11.5px; font-weight: 800; line-height: 1; }
+
+  /* Cara bikin */
+  .to-langkah { list-style: none; display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; }
+  .to-langkah li { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 18px; }
+  .to-langkah-num { width: 34px; height: 34px; border-radius: 999px; display: grid; place-items: center; background: var(--to-grad); color: #fff; font-size: 15px; font-weight: 800; line-height: 1; }
+  .to-langkah h3 { margin-top: 13px; font-size: 17px; line-height: 1.35; color: var(--heading); }
+  .to-langkah p { margin-top: 6px; color: var(--text-2); font-size: 14px; line-height: 1.55; }
+
+  /* Bukti */
+  .to-bukti-judul { font-size: 16px; line-height: 1.35; color: var(--heading); margin-bottom: 13px; }
+  .to-kartu-bukti { display: grid; grid-template-columns: repeat(2, 1fr); gap: 12px; }
+  .to-kartu-bukti :global(.kp-card) { flex-direction: row; align-items: stretch; }
+  .to-kartu-bukti :global(.kp-thumb) { flex: 0 0 38%; min-width: 0; }
+  .to-kartu-bukti :global(.kp-thumb img) { height: 100%; min-height: 0; aspect-ratio: auto; }
+  .to-kartu-bukti :global(.kp-city) { left: 8px; bottom: 8px; padding: 3px 8px; }
+  .to-kartu-bukti :global(.kp-body) { padding: 9px 13px 10px; gap: 2px; justify-content: center; min-width: 0; }
+  .to-kartu-bukti :global(.kp-tag) { display: none; }
+  .to-kartu-bukti :global(.kp-title) { font-size: 14px; -webkit-line-clamp: 1; }
+  .to-kartu-bukti :global(.kp-desc) { display: none; }
+  .to-kartu-bukti :global(.kp-more) { margin-top: 1px; padding-top: 0; font-size: 12.5px; }
+  .to-kosong { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 20px; }
+  .to-kosong p { color: var(--text-2); font-size: 14.5px; line-height: 1.55; max-width: 640px; }
+  .to-kosong a { display: inline-block; margin-top: 10px; color: var(--orange); font-size: 14px; font-weight: 800; text-decoration: none; }
+
+  .to-sticky { display: none; }
+  @media (max-width: 1023px) {
+    .to-alur, .to-langkah { grid-template-columns: repeat(2, 1fr); }
+  }
+  @media (max-width: 860px) {
+    .to-hero-grid { grid-template-columns: 1fr; }
+    .to-tahap { grid-template-columns: 1fr; }
+    .to-kartu-bukti { grid-template-columns: 1fr; }
+  }
+  @media (max-width: 760px) {
+    .to-sticky {
+      display: flex; align-items: center; justify-content: space-between; gap: 12px;
+      position: fixed; left: 12px; right: 12px; z-index: 60;
+      bottom: calc(var(--tabbar-h, 64px) + var(--bottom-padding, 0px) + 10px);
+      background: var(--card); border-radius: 18px; padding: 10px 10px 10px 16px;
+      box-shadow: 0 18px 42px rgba(240,78,0,.28);
+      transform: translateY(140%); opacity: 0; pointer-events: none;
+      transition: transform .3s ease, opacity .3s ease;
+    }
+    .to-sticky.tampil { transform: translateY(0); opacity: 1; pointer-events: auto; }
+    .to-sticky strong { display: block; font-size: 14.5px; line-height: 1.3; color: var(--heading); }
+    .to-sticky small { font-size: 12px; font-weight: 700; color: var(--text-2); }
+    .to-sticky-btn { flex: 0 0 auto; height: 46px; padding: 0 20px; border-radius: 999px; text-transform: none; letter-spacing: 0; font-size: 14px; }
+    .to-beres-row { grid-template-columns: 1fr; gap: 9px; }
+    .to-panah { transform: rotate(90deg); width: 28px; height: 28px; }
+    .to-kartu-bukti {
+      display: flex; gap: 14px; overflow-x: auto; overscroll-behavior-x: contain;
+      scroll-snap-type: x mandatory; scroll-padding-left: 18px;
+      margin: 0 -18px; padding: 4px 18px 18px; scrollbar-width: none;
+    }
+    .to-kartu-bukti::-webkit-scrollbar { display: none; }
+    .to-kartu-bukti :global(.kp-card) { flex: 0 0 min(86vw, 340px); scroll-snap-align: start; }
+    .to-kartu-bukti :global(.kp-thumb) { flex-basis: 36%; }
+    .to-kartu-bukti :global(.kp-thumb img) { min-height: 96px; }
+  }
+  @media (max-width: 560px) {
+    .to-alur, .to-langkah { grid-template-columns: 1fr; }
+    .to-cta .to-btn { flex: 1 1 auto; }
+    .to-mock-keranjang { flex-direction: column; align-items: stretch; text-align: center; }
+  }
+  @media (prefers-reduced-motion: reduce) { .to-sticky { transition: none; } }
+</style>

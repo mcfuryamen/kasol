@@ -1,0 +1,109 @@
+---
+export const prerender = false;
+/**
+ * /layanan/webapp/toko-online — halaman hanya merakit (atomic).
+ * Visual: components/HalamanTokoOnline.astro (konsep alur jualan:
+ * etalase → keranjang → order/checkout → operasional).
+ * Editorial dari Supabase site_content.layananWebapp
+ * (data/layanan-webapp.ts + portfolio.ts, cadangan per field);
+ * bukti portofolio + tautan konsultasi: logic/layanan-webapp.ts.
+ * WhatsApp dari settings.company_contact. Harga paket dari
+ * sumber tunggal paketanJasa, chip hero dari tier termurah.
+ */
+import Base from '../../../layouts/Base.astro';
+import HalamanTokoOnline from '../../../components/HalamanTokoOnline.astro';
+import PaketanKategori from '../../../components/PaketanKategori.astro';
+import { ambilPaketan, formatRupiah } from '../../../data/paketan-jasa';
+import { tokoOnline as cp, projects, site } from '../../../data/portfolio';
+import { buktiTokoOnline, tautanKonsultasi, PATH_TOKO_ONLINE } from '../../../logic/layanan-webapp';
+
+const koleksiPaketan = await ambilPaketan();
+const paketTokoOnline = koleksiPaketan.paket.find((p) => p.slug === 'toko-online');
+const hargaTermurah = paketTokoOnline
+  ? Math.min(...paketTokoOnline.tiers.map((t) => t.harga))
+  : null;
+const bukti = buktiTokoOnline(projects, 4);
+const waKonsultasi = tautanKonsultasi(site.whatsapp, cp.waMessage);
+
+const title = `Jasa Pembuatan Toko Online — Layanan Webapp | ${site.legalName}`;
+const description =
+  'Jasa pembuatan toko online buat usaha: katalog rapi per kategori, keranjang, order WhatsApp berformat, checkout QRIS/transfer, dashboard admin. Konsultasi gratis langsung dengan founder.';
+const breadcrumb = {
+  '@context': 'https://schema.org',
+  '@type': 'BreadcrumbList',
+  itemListElement: [
+    { '@type': 'ListItem', position: 1, name: 'Beranda', item: `${Astro.site}` },
+    { '@type': 'ListItem', position: 2, name: 'Layanan', item: new URL('/layanan/paketan-jasa', Astro.site).toString() },
+    { '@type': 'ListItem', position: 3, name: 'Toko Online', item: new URL(PATH_TOKO_ONLINE, Astro.site).toString() },
+  ],
+};
+const serviceLd = {
+  '@context': 'https://schema.org',
+  '@type': 'Service',
+  name: 'Jasa Pembuatan Toko Online',
+  serviceType: 'Pembuatan toko online dan katalog produk',
+  description,
+  provider: { '@type': 'Organization', name: site.legalName, url: `${Astro.site}` },
+  areaServed: 'ID',
+  url: new URL(PATH_TOKO_ONLINE, Astro.site).toString(),
+  ...(paketTokoOnline
+    ? {
+        offers: paketTokoOnline.tiers.map((t) => ({
+          '@type': 'Offer',
+          name: `${paketTokoOnline.judul} ${t.nama}`,
+          price: t.harga,
+          priceCurrency: 'IDR',
+          url: new URL(`${PATH_TOKO_ONLINE}#paket-toko-online`, Astro.site).toString(),
+        })),
+      }
+    : {}),
+};
+---
+<Base title={title} description={description} titleEn={`Online Store Website Service — Webapp Services | ${site.legalName}`} descriptionEn="Online stores for your business: tidy catalogue by category, cart, formatted WhatsApp orders, QRIS/transfer checkout, admin dashboard. Free consultation directly with the founder.">
+  <script type="application/ld+json" set:html={JSON.stringify(breadcrumb)} />
+  <script type="application/ld+json" set:html={JSON.stringify(serviceLd)} />
+  <HalamanTokoOnline
+    data={cp}
+    crumbs={[
+      { label: 'Beranda', href: '/', labelEn: 'Home' },
+      { label: 'Layanan', href: '/layanan/paketan-jasa', labelEn: 'Services' },
+      { label: 'Toko Online', labelEn: 'Online Store' },
+    ]}
+    hargaMulai={hargaTermurah ? {
+      label: `Paket mulai ${formatRupiah(hargaTermurah)} — lihat paketnya`,
+      labelEn: `Packages from ${formatRupiah(hargaTermurah)} — see the packages`,
+      href: '#paket-toko-online',
+    } : undefined}
+    waKonsultasi={waKonsultasi}
+    foto={paketTokoOnline?.gambarUrl}
+    fotoAlt={paketTokoOnline?.judul}
+    bukti={bukti}
+    buktiKosong="Portofolio digital belum tampil saat ini. Tanya langsung ke founder, nanti dikirimkan contoh yang paling mirip usahamu."
+    buktiKosongEn="The digital portfolio is not showing right now. Ask the founder directly and we will send the example closest to your business."
+    stickySub={hargaTermurah ? `Mulai ${formatRupiah(hargaTermurah)} · dibalas founder` : 'Slot terbatas, dibalas founder'}
+    stickySubEn={hargaTermurah ? `From ${formatRupiah(hargaTermurah)} · answered by the founder` : 'Limited slots, answered by the founder'}
+  >
+    {paketTokoOnline && (
+      <PaketanKategori
+        slot="paketan"
+        paket={paketTokoOnline}
+        ketentuan={koleksiPaketan.ketentuan}
+        linkFreelancer={koleksiPaketan.linkFreelancer}
+        linkFastwork={koleksiPaketan.linkFastwork}
+        lain={koleksiPaketan.paket.filter((p) => p.slug !== 'toko-online')}
+        lainTerpisah
+      />
+    )}
+    {paketTokoOnline && (
+      <PaketanKategori
+        slot="sesudah-bukti"
+        hanyaLain
+        paket={paketTokoOnline}
+        ketentuan={koleksiPaketan.ketentuan}
+        linkFreelancer={koleksiPaketan.linkFreelancer}
+        linkFastwork={koleksiPaketan.linkFastwork}
+        lain={koleksiPaketan.paket.filter((p) => p.slug !== 'toko-online')}
+      />
+    )}
+  </HalamanTokoOnline>
+</Base>
