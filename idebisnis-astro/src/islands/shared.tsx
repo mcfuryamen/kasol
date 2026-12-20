@@ -8,7 +8,6 @@ import {
   useRef,
   useState,
   type DragEvent as ReactDragEvent,
-  type InputHTMLAttributes,
 } from "react";
 import {
   useQuery,
@@ -32,7 +31,7 @@ import {
 export { isShown, recommendCatalogEntry };
 
 /* Batas kolom form, sama persis dengan skema server website
-   (nama 2–80, WA maks 20, PIN daftar 6 / masuk 6–12 digit, kode
+   (nama 2–80, WA maks 20, PIN tepat 6 digit untuk masuk, daftar, dan ganti PIN, kode
    promo maks 32, referral maks 40, catatan maks 300, dokumen
    template judul/bagian maks 200, Tujuan/Kapan maks 1.000, poin
    maks 2.000 huruf). */
@@ -43,7 +42,7 @@ export const FIELDS = {
   },
   loginAccount: {
     whatsapp: { maxLength: 20, required: true },
-    pin: { maxLength: 12, required: true },
+    pin: { maxLength: 6, required: true },
   },
   validatePromo: { promoCode: { maxLength: 32 } },
   createOrder: {
@@ -668,78 +667,139 @@ export async function proofPayload(file: File) {
    pembaca, daftar tab Template detail, rujukan dokumen bab
    materi, salin teks, dan PDF. */
 
+/* PIN kotak per digit (keputusan pemilik 2026-12-19 20:11 WIB,
+   seragam se-ekosistem): masuk, daftar, dan ganti PIN tepat
+   6 digit = selalu 6 kotak, tidak memanjang. PIN lama >6 digit
+   tidak bisa dipakai masuk lagi dan harus reset PIN; percobaan
+   digit ke-7 dilaporkan lewat onOverflow supaya form bisa
+   menampilkan arahan reset yang spesifik. */
 export function PinField({
   id,
   label,
   value,
   onChange,
   autoComplete,
-  inputProps,
+  onOverflow,
 }: {
   id: string;
   label: string;
   value: string;
   onChange: (value: string) => void;
   autoComplete: string;
-  inputProps?: InputHTMLAttributes<HTMLInputElement>;
+  onOverflow?: () => void;
 }) {
   const [visible, setVisible] = useState(false);
+  const boxesRef = useRef<Array<HTMLInputElement | null>>([]);
+  const pendingFocus = useRef<number | null>(null);
+  useEffect(() => {
+    if (pendingFocus.current === null) return;
+    const i = pendingFocus.current;
+    pendingFocus.current = null;
+    focusBox(i);
+  });
+  const boxCount = 6;
+  const focusBox = (i: number) => {
+    const el = boxesRef.current[Math.max(0, Math.min(i, boxCount - 1))];
+    el?.focus();
+    // Kursor di akhir kotak (bukan seleksi), supaya ketikan
+    // berikutnya terbaca sebagai digit baru di kotak ini.
+    try {
+      el?.setSelectionRange(el.value.length, el.value.length);
+    } catch {
+      /* tipe input tanpa seleksi: abaikan */
+    }
+  };
+  const setFrom = (index: number, raw: string) => {
+    const digits = raw.replace(/\D/g, "");
+    if (!digits) return;
+    if (index + digits.length > 6) onOverflow?.();
+    const chars = value.split("");
+    for (let k = 0; k < digits.length && index + k < 6; k += 1) {
+      chars[index + k] = digits[k];
+    }
+    const next = chars.join("").slice(0, 6);
+    pendingFocus.current = Math.min(
+      index + digits.length,
+      5,
+      Math.max(5, next.length - 1),
+    );
+    onChange(next);
+  };
   return (
     <>
       <label className="field-label" htmlFor={id}>
         {label}
       </label>
-      <div className="custom-password">
-        <input
-          {...inputProps}
-          id={id}
-          className="input custom-password-input"
-          type={visible ? "text" : "password"}
-          inputMode="numeric"
-          autoComplete={autoComplete}
-          autoCorrect="off"
-          autoCapitalize="none"
-          spellCheck={false}
-          placeholder="••••••"
-          value={value}
-          onChange={(e) => onChange(e.target.value)}
-        />
+      <div className="custom-password pin-boxes-wrap">
+        <div className="pin-boxes" role="group" aria-label={label}>
+          {Array.from({ length: boxCount }, (_, i) => (
+            <input
+              key={i}
+              ref={(el) => {
+                boxesRef.current[i] = el;
+              }}
+              id={i === 0 ? id : `${id}-${i + 1}`}
+              className="input pin-box"
+              type={visible ? "text" : "password"}
+              inputMode="numeric"
+              autoComplete={i === 0 ? autoComplete : "off"}
+              autoCorrect="off"
+              autoCapitalize="none"
+              spellCheck={false}
+              aria-label={`${label} digit ${i + 1}`}
+              value={value[i] ?? ""}
+              onChange={(e) => setFrom(i, e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Backspace") {
+                  e.preventDefault();
+                  if (value[i]) {
+                    pendingFocus.current = i;
+                    onChange(value.slice(0, i) + value.slice(i + 1));
+                  } else if (i > 0) {
+                    pendingFocus.current = i - 1;
+                    onChange(value.slice(0, i - 1) + value.slice(i));
+                  }
+                } else if (e.key === "ArrowLeft" && i > 0) {
+                  e.preventDefault();
+                  focusBox(i - 1);
+                } else if (e.key === "ArrowRight" && i < boxCount - 1) {
+                  e.preventDefault();
+                  focusBox(i + 1);
+                }
+              }}
+              onPaste={(e) => {
+                e.preventDefault();
+                setFrom(i, e.clipboardData.getData("text"));
+              }}
+              onFocus={(e) => {
+                try {
+                  e.target.setSelectionRange(
+                    e.target.value.length,
+                    e.target.value.length,
+                  );
+                } catch {
+                  /* abaikan */
+                }
+              }}
+            />
+          ))}
+        </div>
         <button
           type="button"
-          className="custom-password-toggle"
+          className="custom-password-toggle pin-boxes-toggle"
           aria-label={visible ? `Sembunyikan ${label}` : `Tampilkan ${label}`}
           aria-pressed={visible}
           data-tooltip={visible ? "Sembunyikan" : "Tampilkan"}
           onClick={() => setVisible((current) => !current)}
         >
           {visible ? (
-            <svg
-              width="19"
-              height="19"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              aria-hidden="true"
-            >
+            <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
               <path d="M3 3l18 18" />
               <path d="M10.6 5.1A9.8 9.8 0 0 1 12 5c5 0 8.7 4.2 10 7a13.6 13.6 0 0 1-3.1 3.7M6.6 6.9A13.3 13.3 0 0 0 2 12c1.3 2.8 5 7 10 7 1.5 0 2.9-.4 4.1-1" />
               <path d="M9.9 9.9a3 3 0 0 0 4.2 4.2" />
             </svg>
           ) : (
-            <svg
-              width="19"
-              height="19"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="2"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              aria-hidden="true"
-            >
+            <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
               <path d="M2 12c1.3-2.8 5-7 10-7s8.7 4.2 10 7c-1.3 2.8-5 7-10 7S3.3 14.8 2 12Z" />
               <circle cx="12" cy="12" r="3" />
             </svg>
@@ -749,7 +809,6 @@ export function PinField({
     </>
   );
 }
-
 
 /* Navigasi URL bersih Astro pengganti hash routing lama. Rute publik
    (tim C): / /katalog /blueprint/[slug] /syarat /refund /privasi.

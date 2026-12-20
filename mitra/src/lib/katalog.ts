@@ -25,6 +25,9 @@ export interface ProdukKatalog {
   priceLabel: string | null;
   priceStatusLabel: string | null;
   priceBeforeLabel: string | null;
+  licensePriceAnnual: number | null;
+  licensePriceLifetime: number | null;
+  txQuota: number | null;
   features: string[];
   icon: string | null;
   color: string | null;
@@ -40,8 +43,21 @@ export interface ProdukKatalog {
   url: string | null;
 }
 
-const KOLOM_AMAN =
+const KOLOM_DASAR =
   'id,app_type,name,tagline,description,price_label,price_before_label,price_status_label,features,icon,color,order_index,visible,store_url,vercel_url,status,kode_produk,active,image_url,card_template,jenis_produk';
+// Format final lisensi: harga paket di kolom produk, bukan tabel
+// license_packages. Kolomnya lahir di migrasi expand; sebelum itu
+// select-nya gagal, jadi ambilKatalog jatuh ke KOLOM_DASAR dan
+// harga paket null (belum dijual jujur), katalog tetap tampil.
+const KOLOM_AMAN = KOLOM_DASAR + ',license_price_annual,license_price_lifetime,tx_quota';
+
+// Label harga di data kadang angka mentah ("500000", Laundry);
+// tampilkan sebagai rupiah. Label yang sudah berformat dibiarkan.
+function labelHarga(v: unknown): string | null {
+  const t = typeof v === 'string' ? v.trim() : '';
+  if (!t) return null;
+  return /^\d+$/.test(t) ? 'Rp ' + Number(t).toLocaleString('id-ID') : t;
+}
 
 async function ambilJson(path: string): Promise<unknown> {
   if (!accountUrl || !accountAnonKey) throw new Error('katalog_belum_siap');
@@ -76,10 +92,10 @@ export async function ambilKatalog(
   hanyaLive: boolean
 ): Promise<{ produk: ProdukKatalog[]; appLinks: Record<string, string> }> {
   const filterStatus = hanyaLive ? '&status=eq.live' : '';
+  const ambilProduk = (kolom: string) => ambilJson(
+    `/rest/v1/products?select=${kolom}&visible=eq.true&active=eq.true${filterStatus}&order=order_index.asc`);
   const [rows, settings] = await Promise.all([
-    ambilJson(
-      `/rest/v1/products?select=${KOLOM_AMAN}&visible=eq.true&active=eq.true${filterStatus}&order=order_index.asc`
-    ),
+    ambilProduk(KOLOM_AMAN).catch(() => ambilProduk(KOLOM_DASAR)),
     ambilJson('/rest/v1/settings?select=key,value&key=eq.app_links').catch(() => []),
   ]);
 
@@ -115,9 +131,12 @@ export async function ambilKatalog(
         name: String(r.name || ''),
         tagline: String(r.tagline || ''),
         description: String(r.description || ''),
-        priceLabel: (r.price_label as string) || null,
+        priceLabel: labelHarga(r.price_label),
         priceStatusLabel: (r.price_status_label as string) || null,
-        priceBeforeLabel: (r.price_before_label as string) || null,
+        priceBeforeLabel: labelHarga(r.price_before_label),
+        licensePriceAnnual: r.license_price_annual == null ? null : Number(r.license_price_annual),
+        licensePriceLifetime: r.license_price_lifetime == null ? null : Number(r.license_price_lifetime),
+        txQuota: r.tx_quota == null ? null : Number(r.tx_quota),
         features: Array.isArray(r.features) ? r.features.map(String) : [],
         icon: (r.icon as string) || null,
         color: warnaAman(r.color),

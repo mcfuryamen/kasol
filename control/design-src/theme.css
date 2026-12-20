@@ -97,7 +97,13 @@ body{font-family:"Plus Jakarta Sans",system-ui,sans-serif;background:var(--bg);c
   background-attachment:fixed;
 }
 button{font-family:inherit;cursor:pointer}
-input,select,textarea{font-family:inherit}
+input,select,textarea{font-family:inherit;appearance:none;-webkit-appearance:none;
+  background:var(--surface);color:var(--ink);border:1px solid var(--line);
+  border-radius:12px;padding:11px 13px;font-size:14.5px;line-height:1.5;outline:0}
+input:focus,select:focus,textarea:focus{border-color:var(--accent);
+  box-shadow:0 0 0 3px var(--accent-soft)}
+input::placeholder,textarea::placeholder{color:var(--muted)}
+input:disabled,select:disabled,textarea:disabled{opacity:.55;cursor:default}
 code,pre,kbd,samp{font-family:inherit}
 .mono{font-family:inherit}
 
@@ -196,8 +202,7 @@ code,pre,kbd,samp{font-family:inherit}
 .grid-2{display:grid;grid-template-columns:minmax(0,1.65fr) minmax(0,1fr);gap:16px;align-items:start}
 .settings-profile-grid{align-items:start}
 .settings-profile-stack{display:flex;flex-direction:column;gap:16px;min-width:0}
-.settings-profile-stack>.card,.company-links-card{margin-bottom:0}
-.company-links-card{min-width:0}
+.settings-profile-stack>.card{margin-bottom:0}
 .company-profile-layout{display:grid;grid-template-columns:132px minmax(0,1fr);gap:18px;align-items:start}
 .company-logo-panel{display:flex;flex-direction:column;align-items:center;gap:8px;text-align:center}
 .company-logo{width:80px;height:80px;object-fit:contain;border-radius:18px;background:var(--surface);
@@ -371,7 +376,7 @@ code,pre,kbd,samp{font-family:inherit}
   border-bottom:1px solid var(--line);padding:13px 2px;color:var(--ink);min-height:56px}
 .row-item:last-child{border-bottom:0}
 .row-item:hover{background:var(--surface2);border-radius:12px}
-.qico{width:40px;height:40px;border-radius:13px;display:grid;place-items:center;flex:0 0 auto}
+.qico{width:40px;height:40px;border-radius:13px;display:grid;place-items:center;flex:0 0 auto;overflow:hidden}
 .qico.orange{background:var(--accent-soft);color:var(--accent-text)}
 .qico.green{background:var(--green-soft);color:var(--green)}
 .qico.amber{background:var(--amber-soft);color:var(--amber)}
@@ -419,6 +424,8 @@ code,pre,kbd,samp{font-family:inherit}
 .prod-thumb-small img{display:block;width:100%;height:100%;object-fit:cover}
 .prod-thumb-small .prod-thumb-placeholder{font-size:19px}
 .product-image-field,.product-color-field{display:flex;align-items:center;gap:11px;min-width:0}
+.product-logo-preview{flex:0 0 auto;width:64px;height:64px;aspect-ratio:1/1;object-fit:contain;border:1px solid var(--line);border-radius:14px;background:var(--surface)}
+.product-logo-empty{display:inline-flex;align-items:center;justify-content:center;font-weight:700;color:var(--muted)}
 .product-image-main{flex:1 1 auto;min-width:0;display:flex;flex-direction:column;gap:5px}
 .product-color-swatch{flex:0 0 auto;width:42px;height:42px;border:1px solid var(--line);
   border-radius:11px;background:var(--surface2)}
@@ -1120,6 +1127,8 @@ button.cd-item-btn .chev{flex:0 0 auto}
    keadaan kosong rapi, form tambah/ubah per bagian berjudul. */
 .sheet-avatar.orange{background:linear-gradient(145deg,var(--accent2),var(--accent));
   box-shadow:0 8px 16px -12px color-mix(in srgb,var(--accent) 45%,transparent)}
+.sheet-avatar.product-logo-avatar{background:var(--surface);border:1px solid var(--line)}
+.sheet-avatar.product-logo-avatar>img{object-fit:contain}
 .sheet-avatar.amber{background:linear-gradient(145deg,#f2b04e,#d97706);
   box-shadow:0 10px 20px -12px rgba(217,119,6,.8)}
 .sheet-avatar.green{background:linear-gradient(145deg,#34c98e,#0e7a55);
@@ -1609,7 +1618,7 @@ textarea{resize:none}
 .footer-delete-confirm>span:first-child{color:var(--red);font-size:13px;font-weight:700}
 .sheet-foot .footer-delete-confirm .btn{min-height:44px}
 /* Foto user Akun Kasol (avatar_url Supabase) mengisi penuh avatar. */
-.km-avatar>img,.sheet-avatar>img,.avatar>img{width:100%;height:100%;object-fit:cover;display:block}
+.km-avatar>img,.sheet-avatar>img,.avatar>img,.qico>img{width:100%;height:100%;object-fit:cover;display:block}
 .sheet-avatar,.avatar{overflow:hidden}
 
 /* ---------- multi API key + picker model ---------- */
@@ -1999,17 +2008,36 @@ input,textarea{caret-color:var(--accent)}
 .pa .an-kv dt:last-of-type,.pa .an-kv dd:last-of-type{border-bottom:0}
 .pa-clients{margin-bottom:14px;padding:14px}
 .pa-clients-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px 22px}
+.pa-acc-head{width:100%;text-align:left}
+.pa-acc-chev{transition:transform .18s ease}
+.pa-acc-chev.open{transform:rotate(90deg)}
+.pa-acc-body{margin:2px 0 8px 26px;padding-left:12px;border-left:2px solid var(--line)}
+@media(max-width:760px){.pa-acc-body{margin-left:8px}}
 @media(max-width:760px){.pa-clients-grid{grid-template-columns:1fr}.pa .an-kv dd{white-space:normal}}
-/* Paket lisensi per produk: satu template semua aplikasi */
-.lp-card{margin-bottom:14px;padding:14px}
-.lp-list{display:grid;gap:10px;margin-top:10px}
-.lp-row{border:1px solid var(--border);border-radius:12px;padding:12px}
-.lp-row-head{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
-.lp-row-head b{font-size:14px}
-.lp-row-meta{color:var(--muted);font-size:12.5px;margin-right:auto}
-.lp-grid{display:grid;grid-template-columns:2fr 1.4fr 1.2fr .8fr;gap:10px;margin-top:10px}
-.lp-row-foot{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;margin-top:10px}
-.lp-actions{display:flex;gap:8px;flex-wrap:wrap}
-.lp-add{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}
-@media(max-width:760px){.lp-grid{grid-template-columns:1fr 1fr}}
-@media(max-width:430px){.lp-grid{grid-template-columns:1fr}}
+/* Paket lisensi per produk: satu template semua aplikasi, padat sejajar */
+.lp-card{margin:0;padding:14px;align-self:start}
+.lp-list{display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:12px}
+.lp-row{border:1px solid var(--border);border-radius:12px;padding:11px 12px;display:flex;flex-direction:column;gap:9px;min-width:0}
+.lp-row-head{display:flex;align-items:flex-start;justify-content:space-between;gap:8px}
+.lp-row-title{display:flex;flex-direction:column;gap:1px;min-width:0}
+.lp-row-title b{font-size:14px;line-height:1.25}
+.lp-row-title span{color:var(--muted);font-size:12px;line-height:1.3}
+.lp-row-head .chip{flex:0 0 auto}
+.lp-price{display:flex;flex-direction:column;gap:7px;margin-top:auto}
+.lp-price-now{font-size:17px;font-weight:800;line-height:1.2;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.lp-field{margin:0}
+.lp-add{display:flex;justify-content:flex-end;margin-top:12px}
+@media(max-width:560px){.lp-list{grid-template-columns:1fr}.lp-add .btn{width:100%}}
+
+.pa-clients-sep{height:1px;background:var(--border);margin:14px 0 6px}
+
+/* Tab Ringkasan kartu katalog: pasangan kartu sejajar seimbang,
+   padat, satu template semua katalog. */
+.product-summary-grid{align-items:stretch;gap:12px}
+.product-summary-grid>*{height:100%;box-sizing:border-box;min-width:0}
+.product-summary-grid .cd-card{padding:14px 16px}
+.product-summary-grid .cd-card h3{margin-bottom:4px}
+.product-summary-grid .cd-row{grid-template-columns:118px minmax(0,1fr);gap:12px;padding:7px 0}
+.product-summary-grid .cd-row:last-child{padding-bottom:0}
+.product-summary-grid .lp-card{grid-column:1/-1;align-self:stretch}
+@media(max-width:560px){.product-summary-grid .cd-row{grid-template-columns:104px minmax(0,1fr)}}

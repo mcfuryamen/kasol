@@ -1,0 +1,37 @@
+---
+/**
+ * Visual Penawaran — modal pratinjau teks penawaran siap tempel
+ * WhatsApp (tahap 0 validasi keyboard Kasol, 19 Des 2026). Markup
+ * saja; teks + aksi diisi logic/penawaran.ts. Dipakai katalog
+ * publik dan katalog mini dashboard.
+ */
+import './penawaran.css';
+---
+
+<div class="modal penawaran-modal" id="penawaranModal" hidden>
+  <div class="modal-backdrop" data-penawaran-tutup></div>
+  <div class="modal-panel penawaran-panel" role="dialog" aria-modal="true" aria-labelledby="penawaranJudul">
+    <div class="modal-head">
+      <div>
+        <h3 id="penawaranJudul">Kirim Penawaran</h3>
+        <p class="penawaran-sub" id="penawaranSub">Teks siap tempel ke WhatsApp pembeli.</p>
+      </div>
+      <button class="modal-close" type="button" data-penawaran-tutup aria-label="Tutup">✕</button>
+    </div>
+    <div class="modal-body penawaran-body">
+      <p class="penawaran-notice" id="penawaranNotice" hidden>
+        Kamu belum masuk, jadi teks ini belum menempel kode referralmu.
+        <a href="/akun">Masuk dulu</a> supaya pembeli dapat diskon 5% dan fee tercatat untukmu.
+      </p>
+      <label class="field penawaran-field">
+        <span>Teks penawaran (boleh diubah sebelum dikirim)</span>
+        <textarea id="penawaranTeks" rows="9" spellcheck="false"></textarea>
+      </label>
+      <p class="penawaran-status" id="penawaranStatus" role="status" aria-live="polite"></p>
+    </div>
+    <div class="modal-footer penawaran-footer">
+      <button class="btn btn-ghost" type="button" id="penawaranSalin">Salin teks</button>
+      <a class="btn btn-wa" id="penawaranWa" href="#" target="_blank" rel="noopener">Kirim ke WhatsApp</a>
+    </div>
+  </div>
+</div>

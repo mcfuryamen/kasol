@@ -2,7 +2,8 @@
  * Logic Katalog publik — muat/saring/bagikan produk + form request. Markup di pages/katalog.astro, data lewat lib/katalog + lib/account (Supabase).
  */
 import { ambilKatalog, type ProdukKatalog } from '../../../lib/katalog';
-import { catatBagikanProduk, kirimRequestProduk } from '../../../lib/account';
+import { kirimRequestProduk } from '../../../lib/account';
+import { bukaPenawaran } from '../../penawaran/logic/penawaran';
 
 const stateEl = document.getElementById('katalogState')!;
 const gridEl = document.getElementById('katalogGrid')!;
@@ -47,17 +48,25 @@ function kartu(p: ProdukKatalog): string {
   // "Harga per blueprint") -> badge menampilkan label itu apa
   // adanya. Keduanya kosong -> tanpa badge, tanpa label
   // "Belum dijual".
-  const badgeHarga = p.priceLabel
-    ? `<span class="harga-badge">${p.priceBeforeLabel ? `<s>${esc(p.priceBeforeLabel)}</s>` : ''}${esc(p.priceLabel)}</span>`
-    : p.priceStatusLabel
-      ? `<span class="harga-badge">${esc(p.priceStatusLabel)}</span>`
-      : '';
+  // Kuota gratis jadi badge utama (Amin, 19 Des 2026): yang
+  // ditampilkan GRATIS 100 trx/bulan, harga lisensi tidak
+  // ditampilkan di kartu.
+  const badgeHarga = p.txQuota
+    ? `<span class="harga-badge">GRATIS ${p.txQuota} trx/bulan</span>`
+    : p.priceLabel
+      ? `<span class="harga-badge">${p.priceBeforeLabel ? `<s>${esc(p.priceBeforeLabel)}</s>` : ''}${esc(p.priceLabel)}</span>`
+      : p.priceStatusLabel
+        ? `<span class="harga-badge">${esc(p.priceStatusLabel)}</span>`
+        : '';
+  const tombolPenawaran = p.url
+    ? `<button class="btn btn-primary btn-bagikan" type="button" data-penawaran="${esc(p.url)}" data-nama="${esc(p.name)}" data-tagline="${esc(p.tagline || '')}" data-deskripsi="${esc(p.description || '')}" data-harga="${esc(p.priceLabel || '')}" data-harga-status="${esc(p.priceStatusLabel || '')}" data-apptype="${esc(p.appType)}" data-jenis="${esc(p.jenisProduk||'')}" data-fitur="${esc((p.features||[]).slice(0,3).join('||'))}">Kirim Penawaran</button>`
+    : '';
   const tombol = !dijual
     ? `<button class="btn btn-ghost btn-block" type="button" disabled>${p.status === 'live' ? 'Segera dijual' : 'Dalam pengembangan'}</button>`
     : p.url
       ? p.cardTemplate === 'etalase'
-        ? `<div class="app-aksi"><a class="btn btn-primary btn-block" href="${esc(kode ? p.url + (p.url.includes('?') ? '&' : '?') + 'ref=' + encodeURIComponent(kode) : p.url)}" target="_blank" rel="noopener">Lihat blueprint</a></div>`
-        : `<div class="app-aksi"><a class="btn btn-ghost btn-lihat" href="${esc(kode ? p.url + (p.url.includes('?') ? '&' : '?') + 'ref=' + encodeURIComponent(kode) : p.url)}" target="_blank" rel="noopener">Lihat &amp; beli</a><button class="btn btn-primary btn-bagikan" type="button" data-bagikan="${esc(p.url)}" data-nama="${esc(p.name)}" data-apptype="${esc(p.appType)}">Bagikan</button></div>`
+        ? `<div class="app-aksi"><a class="btn btn-ghost btn-lihat" href="${esc(kode ? p.url + (p.url.includes('?') ? '&' : '?') + 'ref=' + encodeURIComponent(kode) : p.url)}" target="_blank" rel="noopener">Lihat blueprint</a>${tombolPenawaran}</div>`
+        : `<div class="app-aksi"><a class="btn btn-ghost btn-lihat" href="${esc(kode ? p.url + (p.url.includes('?') ? '&' : '?') + 'ref=' + encodeURIComponent(kode) : p.url)}" target="_blank" rel="noopener">Lihat &amp; beli</a>${tombolPenawaran}</div>`
       : `<button class="btn btn-ghost btn-block" type="button" disabled>Belum tersedia</button>`;
   const thumb = p.imageUrl
     ? `<div class="app-thumb"><img src="${esc(p.imageUrl)}" alt="${esc(p.name)}" loading="lazy" />${badgeHarga}</div>`
@@ -231,19 +240,23 @@ document.querySelectorAll<HTMLElement>('[data-filter-status]').forEach((chip) =>
 document.getElementById('katalogReset')?.addEventListener('click', aturUlangKatalog);
 document.getElementById('katalogKosongReset')?.addEventListener('click', aturUlangKatalog);
 gridEl.addEventListener('click', async (e) => {
-  const b = (e.target as HTMLElement).closest('[data-bagikan]') as HTMLElement | null;
+  const b = (e.target as HTMLElement).closest('[data-penawaran]') as HTMLElement | null;
   if (!b) return;
-  let kodeBagikan = kode;
-  if (!kodeBagikan) {
-    try { const { ideReferral } = await import('../../../lib/account'); kodeBagikan = (await ideReferral())?.code || ''; } catch { /* belum login */ }
-  }
-  const dasar = b.dataset.bagikan!; const tautan = kodeBagikan ? dasar + (dasar.includes('?') ? '&' : '?') + 'ref=' + encodeURIComponent(kodeBagikan) : dasar;
-  const teks = `${b.dataset.nama} dari Kasir Solo${kodeBagikan ? ' — pakai kode referral ' + kodeBagikan + ' untuk diskon 5% pembelian pertama' : ''}`;
-  try {
-    if (navigator.share) await navigator.share({ title: b.dataset.nama, text: teks, url: tautan });
-    else { await navigator.clipboard.writeText(teks + ' ' + tautan); tampilToast('Tautan disalin, tinggal tempel untuk dibagikan.'); }
-    try { await catatBagikanProduk({ appType: b.dataset.apptype || '', channel: navigator.share ? 'perangkat' : 'salin', deviceType: innerWidth < 640 ? 'hp' : 'desktop' }); } catch {}
-  } catch { /* dibatalkan pengguna */ }
+  // Kode penawaran HANYA kode mitra yang login — kode dari URL
+  // /r/<kode> adalah kode orang lain, tidak boleh ditempel.
+  let kodeSaya = '';
+  try { const { ideReferral } = await import('../../../lib/account'); kodeSaya = (await ideReferral())?.code || ''; } catch { /* belum login */ }
+  bukaPenawaran({
+    name: b.dataset.nama || '',
+    tagline: b.dataset.tagline || '',
+    description: b.dataset.deskripsi || '',
+    priceLabel: b.dataset.harga || null,
+    priceStatusLabel: b.dataset.hargaStatus || null,
+    url: b.dataset.penawaran!,
+    appType: b.dataset.apptype || '',
+    features: (b.dataset.fitur || '').split('||').filter(Boolean),
+    jenisProduk: b.dataset.jenis || '',
+  }, kodeSaya);
 });
 // Modul request produk/layanan
 let reqJenis = 'produk';

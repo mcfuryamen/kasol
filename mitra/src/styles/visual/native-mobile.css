@@ -1,0 +1,173 @@
+/* Responsivitas mobile konsep native app (Amin, 19 Des 2026):
+   terasa seperti aplikasi asli di HP — sentuhan instan, umpan
+   balik tekan, navigasi bawah nempel, transisi panel halus,
+   tanpa zoom paksa, tanpa pantulan gulir berantai. Lapisan
+   terakhir, hanya menyentuh perilaku mobile. */
+
+html {
+  -webkit-tap-highlight-color: transparent;
+  overscroll-behavior-y: none;
+  scroll-behavior: smooth;
+}
+body { overscroll-behavior-y: none; }
+
+/* Sentuhan: tidak ada jeda 300ms, tidak ada seleksi teks tak
+   sengaja di tombol/kartu aksi. */
+button, a, .btn, .tab-btn, .dash-nav-btn, .mini-card, .app-card {
+  touch-action: manipulation;
+}
+button, .btn, .tab-btn, .dash-nav-btn {
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+/* Umpan balik tekan ala native: menyusut halus saat disentuh. */
+@media (hover: none) {
+  .btn:active, .tab-btn:active, .dash-nav-btn:active,
+  .mini-ikon-btn:active, .eye-btn:active {
+    transform: scale(.97);
+  }
+  .btn, .tab-btn, .dash-nav-btn, .mini-ikon-btn, .eye-btn {
+    transition: transform .08s ease, background-color .15s ease, color .15s ease;
+  }
+}
+
+/* Input 16px di HP: browser tidak zoom paksa saat fokus. */
+@media (max-width: 900px) {
+  input, textarea, select { font-size: 16px; }
+  .pin-kotak input { font-size: 20px; }
+
+  /* Panel dashboard berganti dengan transisi masuk halus. */
+  .dash [data-dpanel]:not([hidden]) {
+    animation: panel-masuk .18s ease both;
+  }
+  @keyframes panel-masuk {
+    from { opacity: 0; transform: translateY(6px); }
+    to { opacity: 1; transform: none; }
+  }
+
+  /* Navigasi bawah: indikator aktif lebih tegas ala native. */
+  .dash-nav-btn[aria-selected='true'] svg { transform: translateY(-1px); }
+  .dash-nav-btn svg { transition: transform .15s ease; }
+
+  /* Modal jadi lembar bawah ala native di HP. */
+  .modal-panel {
+    border-radius: 20px 20px 0 0;
+    max-height: calc(100dvh - 24px);
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  /* Daftar/katalog: gulir momentum, tanpa pantulan rantai. */
+  .katalog-area, .dash-body, .asisten-panel {
+    overscroll-behavior: contain;
+    -webkit-overflow-scrolling: touch;
+  }
+
+  /* Target sentuh minimum 44px untuk aksi utama. */
+  .btn { min-height: 44px; }
+  .tab-btn { min-height: 44px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  .dash [data-dpanel]:not([hidden]) { animation: none; }
+  .btn, .tab-btn, .dash-nav-btn { transition: none; }
+}
+
+/* Beranda mobile padat ala native: hero tidak raksasa, isi
+   langsung kelihatan tanpa gulir panjang (layar Amin 22:06). */
+@media (max-width: 640px) {
+  .hero { padding: 18px 0 16px; }
+  .hero h1 { font-size: 27px; line-height: 1.18; margin-top: 10px; letter-spacing: -.3px; }
+  .hero p { font-size: 14.5px; line-height: 1.55; margin-top: 10px; }
+  .hero-cta { margin-top: 16px; gap: 8px; flex-wrap: nowrap; }
+  .hero-cta .btn { flex: 1 1 0; min-height: 46px; padding: 10px 8px; font-size: 14.5px; white-space: nowrap; }
+  .kicker { font-size: 11px; padding: 5px 10px; }
+}
+@media (max-width: 640px) {
+  .header-inner { min-height: 54px; }
+  .asisten-btn { right: 12px; bottom: calc(12px + env(safe-area-inset-bottom)); min-height: 48px; width: 48px; padding: 0; justify-content: center; }
+  .asisten-btn span { display: none; }
+  body.logged-in .asisten-btn { bottom: calc(76px + env(safe-area-inset-bottom)); }
+}
+
+/* Navigasi bawah publik ala native app (Amin, 19 Des 2026):
+   Beranda, Katalog, Kalkulator, Masuk — hanya mobile.
+   Bantuan/Profil adalah menu dashboard, bukan publik. */
+.nav-bawah { display: none; }
+@media (max-width: 900px) {
+  .nav-bawah {
+    position: fixed; left: 0; right: 0; bottom: 0; z-index: 60;
+    display: flex; gap: 4px;
+    padding: 6px 8px calc(6px + env(safe-area-inset-bottom));
+    background: var(--surface);
+    border-top: 1px solid rgba(234, 82, 42, .22);
+    border-radius: 18px 18px 0 0;
+    box-shadow: 0 -8px 26px rgba(194, 65, 12, .14);
+  }
+  .nav-bawah a {
+    flex: 1 1 0; display: flex; flex-direction: column; align-items: center; gap: 2px;
+    min-height: 52px; padding: 6px 2px; border-radius: 12px;
+    font-size: 11px; font-weight: 700; color: var(--muted); text-decoration: none;
+    touch-action: manipulation; -webkit-user-select: none; user-select: none;
+  }
+  .nav-bawah a svg { width: 20px; height: 20px; }
+  .nav-bawah a.aktif { background: var(--grad-soft, var(--surface-2)); color: var(--accent); }
+  .nav-bawah a:active { transform: scale(.97); }
+  body { padding-bottom: calc(70px + env(safe-area-inset-bottom)); }
+  .asisten-btn { bottom: calc(82px + env(safe-area-inset-bottom)); }
+  .to-top { bottom: calc(142px + env(safe-area-inset-bottom)) !important; }
+}
+@media (max-width: 900px) {
+  body.logged-in .nav-bawah { display: none; }
+  body.logged-in { padding-bottom: 0; }
+}
+@media (max-width: 900px) {
+  /* Menu header pindah ke navigasi bawah; header tinggal brand
+     + tema (layar Amin 22:12). */
+  .site-header .nav-link, .site-header .nav .btn { display: none; }
+}
+@media (max-width: 900px) {
+  /* Tombol asisten di tengah navigasi bawah, menonjol ke atas
+     ala tombol tengah native app (Amin, 19 Des 2026). */
+  .asisten-btn {
+    left: 50%; right: auto; transform: translateX(-50%);
+    bottom: calc(30px + env(safe-area-inset-bottom));
+    width: 58px; height: 58px; min-height: 58px;
+    border: 4px solid var(--surface);
+    box-shadow: 0 10px 24px rgba(194, 65, 12, .38);
+    z-index: 61;
+  }
+  .asisten-btn svg { width: 28px; height: 28px; }
+  .asisten-panel { bottom: calc(100px + env(safe-area-inset-bottom)); }
+  body.logged-in .asisten-btn { bottom: calc(30px + env(safe-area-inset-bottom)); }
+}
+@media (max-width: 900px) {
+  /* Dashboard beda dari publik: navigasi bawah dashboard 5 tab
+     milik dashboard, tombol asisten tidak di tengah menimpa tab,
+     kembali ke pojok kanan di atas navigasi dashboard. */
+  body.logged-in .asisten-btn {
+    left: auto; right: 12px; transform: none;
+    bottom: calc(82px + env(safe-area-inset-bottom));
+    width: 48px; height: 48px; min-height: 48px; border: 0;
+  }
+  body.logged-in .asisten-btn svg { width: 24px; height: 24px; }
+}
+@media (max-width: 900px) {
+  /* Jarak proporsional: slot tengah khusus tombol asisten,
+     dua menu kiri dan dua menu kanan sama rata. */
+  .nav-bawah a:nth-child(2) { margin-right: 34px; }
+  .nav-bawah a:nth-child(3) { margin-left: 34px; }
+}
+@media (max-width: 900px) {
+  /* Teks branding logo tetap tampil di HP (Amin, 19 Des 2026). */
+  .site-header .brand-text { display: flex; }
+  .site-header .brand-text strong { font-size: 15px; }
+  .site-header .brand-text small { display: block; font-size: 9.5px; }
+}
+@media (max-width: 900px) {
+  /* Tombol Masuk/Daftar tetap di header HP (Amin, 19 Des 2026). */
+  .site-header .nav .btn { display: inline-flex; min-height: 40px; padding: 8px 14px; font-size: 13.5px; white-space: nowrap; }
+}

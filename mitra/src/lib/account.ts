@@ -63,6 +63,119 @@ export function emailForWa(wa: string): string | null {
 /** Pesan login SELALU generik — jangan bocorkan nomor terdaftar/tidak. */
 export const LOGIN_ERROR = 'Nomor WhatsApp atau PIN tidak valid.';
 
+/**
+ * Login transport fetch langsung (pola Ide Bisnis kasolLogin yang
+ * terbukti jalan di Ruang Muse): supabase-js signInWithPassword
+ * gagal generik di iframe Ruang, sehingga PIN benar pun ditolak
+ * "tidak valid". Fetch header minimal + credentials omit; sesi
+ * disimpan manual ke storageKey yang sama (ksr_account_session)
+ * lalu setSession dicoba supaya getSession/auto-refresh hidup.
+ * Hanya invalid_credentials yang jadi LOGIN_ERROR; kegagalan
+ * jaringan/server dibedakan supaya tidak menuduh PIN salah.
+ */
+async function loginLangsung(
+  email: string,
+  pin: string
+): Promise<{ ok: boolean; reason?: string }> {
+  const sb = accountClient();
+  if (!sb || !accountReady) return { ok: false, reason: 'Akun belum tersedia di server ini.' };
+  // Adopsi Ide Bisnis: URL + anon dibaca dari data attribute dokumen
+  // awal (data-supabase-url/data-supabase-anon), fallback env build.
+  const penanda = document.querySelector<HTMLElement>('[data-kasol-supabase]');
+  const urlLogin = (penanda?.dataset.supabaseUrl || accountUrl).replace(/\/$/, '');
+  const anonLogin = penanda?.dataset.supabaseAnon || anonKey;
+  let status = 0;
+  let galatTerakhir = '';
+  for (let attempt = 0; attempt < 3; attempt++) {
+    try {
+      const res = await fetch(`${urlLogin}/auth/v1/token?grant_type=password`, {
+        method: 'POST',
+        headers: {
+          apikey: anonLogin,
+          Authorization: `Bearer ${anonLogin}`,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({ email, password: pin }),
+        mode: 'cors',
+        credentials: 'omit',
+        cache: 'no-store',
+        signal: (() => {
+          try {
+            return AbortSignal.timeout(15000);
+          } catch {
+            return undefined;
+          }
+        })(),
+      });
+      status = res.status;
+      const data = (await res.json().catch(() => ({}))) as Record<string, unknown>;
+      if (res.ok && typeof data.access_token === 'string') {
+        const expiresIn = typeof data.expires_in === 'number' ? data.expires_in : 3600;
+        const stored = {
+          access_token: data.access_token,
+          refresh_token: data.refresh_token,
+          token_type: typeof data.token_type === 'string' ? data.token_type : 'bearer',
+          expires_in: expiresIn,
+          expires_at:
+            typeof data.expires_at === 'number'
+              ? data.expires_at
+              : Math.floor(Date.now() / 1000) + expiresIn,
+          user: data.user,
+        };
+        try {
+          localStorage.setItem('ksr_account_session', JSON.stringify(stored));
+        } catch {
+          /* storage tak tersedia: setSession di bawah tetap dicoba */
+        }
+        try {
+          await sb.auth.setSession({
+            access_token: data.access_token,
+            refresh_token: String(data.refresh_token || ''),
+          });
+        } catch {
+          /* sesi manual di atas sudah cukup untuk getSession */
+        }
+        return { ok: true };
+      }
+      // Pesan spesifik per error server (perintah Amin 17 Des 2026:
+      // jangan generik) — kode + status ikut ditampilkan supaya
+      // penyebabnya langsung terbaca, bukan ditebak.
+      const kode = String(data.error_code || data.code || '');
+      const pesanServer = String(data.msg || data.message || '');
+      if (kode === 'invalid_credentials') {
+        return {
+          ok: false,
+          reason: `PIN tidak cocok untuk nomor WhatsApp itu (server: invalid_credentials, HTTP ${status}). Kalau nomor ini belum pernah daftar, daftar dulu di tab Daftar.`,
+        };
+      }
+      if (kode === 'over_request_rate_limit' || status === 429) {
+        return { ok: false, reason: `Terlalu banyak percobaan masuk (HTTP 429). Tunggu beberapa menit lalu coba lagi.` };
+      }
+      if (kode === 'user_banned') {
+        return { ok: false, reason: `Akun nomor ini sedang diblokir server (user_banned). Hubungi admin.` };
+      }
+      if (kode === 'email_not_confirmed') {
+        return { ok: false, reason: `Akun nomor ini belum terkonfirmasi di server (email_not_confirmed). Hubungi admin.` };
+      }
+      if (status < 500) {
+        return {
+          ok: false,
+          reason: `Login ditolak server${kode ? ` (${kode})` : ''} HTTP ${status}${pesanServer ? `: ${pesanServer}` : ''}.`,
+        };
+      }
+    } catch (e) {
+      galatTerakhir = e instanceof Error ? `${e.name}: ${e.message}` : String(e);
+      await new Promise((resolve) => setTimeout(resolve, 800 * (attempt + 1)));
+    }
+  }
+  return {
+    ok: false,
+    reason: status
+      ? `Server akun membalas HTTP ${status} sesudah 3 percobaan. Coba lagi sebentar.`
+      : `Tidak bisa menghubungi server akun sesudah 3 percobaan (${galatTerakhir || 'jaringan/CORS'}, origin: ${location.origin}). Periksa koneksi lalu coba lagi.`,
+  };
+}
+
 export interface HasilDaftar {
   ok: boolean;
   code?: string;
@@ -110,8 +223,8 @@ export async function daftar(input: { wa: string; pin: string; nama: string }): 
       };
     }
 
-    const login = await sb.auth.signInWithPassword({ email, password: input.pin });
-    if (login.error) {
+    const login = await loginLangsung(email, input.pin);
+    if (!login.ok) {
       // Akun sudah terbuat; user tinggal masuk manual.
       return { ok: false, code: 'created_login_failed', reason: 'Akun dibuat, tapi login otomatis gagal. Coba masuk manual.' };
     }
@@ -123,13 +236,11 @@ export async function daftar(input: { wa: string; pin: string; nama: string }): 
 }
 
 export async function masuk(wa: string, pin: string): Promise<{ ok: boolean; reason?: string }> {
-  const sb = accountClient();
-  if (!sb) return { ok: false, reason: 'Akun belum tersedia di server ini.' };
   const email = emailForWa(wa);
-  if (!email) return { ok: false, reason: LOGIN_ERROR };
-  const { error } = await sb.auth.signInWithPassword({ email, password: pin });
-  if (error) return { ok: false, reason: LOGIN_ERROR };
-  return { ok: true };
+  if (!email) return { ok: false, reason: 'Nomor WhatsApp tidak valid: isi 9–15 digit, contoh 08xxxxxxxxxx.' };
+  if (!pin) return { ok: false, reason: 'PIN masih kosong.' };
+  if (!/^[0-9]{6}$/.test(pin)) return { ok: false, reason: 'PIN harus tepat 6 digit angka. PIN lama yang lebih panjang harus direset, chat admin.' };
+  return loginLangsung(email, pin);
 }
 
 export async function keluar(): Promise<void> {
@@ -137,7 +248,16 @@ export async function keluar(): Promise<void> {
   // "Keluar" di halaman ini ikut mencabut sesi Akun Kasol di HP pelanggan
   // (app klien). Keluar-lokal cukup mengakhiri sesi browser ini; untuk
   // mencabut semua perangkat ada tombol khusus `keluarSemuaPerangkat`.
-  await accountClient()?.auth.signOut({ scope: 'local' }).catch(() => {});
+  // signOut bisa menggantung di jembatan Ruang (tombol Keluar
+  // loading terus, 19 Des 2026): beri batas 1,5 detik, sesudah itu
+  // sesi lokal tetap dibersihkan dan halaman dimuat ulang.
+  await Promise.race([
+    accountClient()?.auth.signOut({ scope: 'local' }).catch(() => {}),
+    new Promise((r) => setTimeout(r, 1500)),
+  ]);
+  // Pastikan sesi lokal benar-benar hilang walau signOut server
+  // gagal/lambat (tombol Keluar terasa tidak berfungsi, 19 Des 2026).
+  try { localStorage.removeItem('ksr_account_session'); } catch { /* abaikan */ }
 }
 
 export async function sesiSekarang(): Promise<Session | null> {

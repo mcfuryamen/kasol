@@ -392,6 +392,22 @@ async function supabasePost(
   return { status: res.status, data };
 }
 
+/* Format settings terbaru Control (19 Des 2026): unik (scope, key),
+   baris Kasol global scope='global' (outlet POS scope='outlet:<id>').
+   Baca scope global dulu supaya key sama antar-scope tidak tertukar;
+   fallback tanpa scope hanya bila kolom scope belum ada di produksi
+   (pra-migrasi expand) atau baris global kosong. */
+async function settingsGetRows(keys: string): Promise<unknown[] | null> {
+  const scoped = await supabaseGetRows(
+    `/rest/v1/settings?scope=eq.global&key=in.(${keys})&select=key,value`,
+  );
+  if (scoped && scoped.length > 0) return scoped;
+  const unscoped = await supabaseGetRows(
+    `/rest/v1/settings?key=in.(${keys})&select=key,value`,
+  );
+  return unscoped ?? scoped;
+}
+
 async function supabaseGetRows(path: string): Promise<unknown[] | null> {
   if (!supabaseConfigured) return null;
   let res: Response;
@@ -575,9 +591,7 @@ async function fetchAdminWhatsapp(): Promise<string | null> {
 
 async function fetchPaymentConfig(): Promise<PaymentConfig> {
   const adminWhatsappPromise = fetchAdminWhatsapp();
-  const rows = await supabaseGetRows(
-    "/rest/v1/settings?key=in.(qris_url,bank_info,app_links)&select=key,value",
-  );
+  const rows = await settingsGetRows("qris_url,bank_info,app_links");
   if (!rows) return { ...emptyPayment(false), adminWhatsapp: await adminWhatsappPromise };
   const byKey = new Map<string, Record<string, unknown>>();
   for (const row of rows) {
@@ -623,9 +637,7 @@ async function fetchPaymentConfig(): Promise<PaymentConfig> {
    SELECT seperti katalog. Kosong/gagal -> null, pemanggil memakai
    fallback lokal utuh /logo-kasirsolo.png. */
 async function fetchBizLogo(): Promise<{ url: string; alt: string } | null> {
-  const rows = await supabaseGetRows(
-    "/rest/v1/settings?select=key,value&key=in.(biz_logo,biz_info)",
-  );
+  const rows = await settingsGetRows("biz_logo,biz_info");
   if (!rows) return null;
   const byKey = new Map<string, Record<string, unknown>>();
   for (const row of rows) {
@@ -2502,7 +2514,7 @@ export const api = {
     const wa = normWa(args.whatsapp);
     if (!wa) throw new Error("Nomor WhatsApp nggak valid.");
     if (!/^\d{6}$/.test(args.pin.trim())) {
-      throw new Error("PIN Akun Kasol 6 digit angka.");
+      throw new Error("PIN baru wajib tepat 6 digit angka.");
     }
     const registered = await supabasePost("/functions/v1/account-register", {
       wa,
@@ -2522,7 +2534,12 @@ export const api = {
       }
       if (code === "invalid_wa") throw new Error("Nomor WhatsApp nggak valid.");
       if (code === "invalid_nama") throw new Error("Nama minimal 2 huruf.");
-      if (code === "invalid_pin") throw new Error("PIN Akun Kasol 6 digit angka.");
+      if (code === "invalid_pin")
+        throw new Error("PIN baru wajib tepat 6 digit angka.");
+      if (code === "weak_pin")
+        throw new Error(
+          "PIN itu terlalu mudah ditebak. Pilih 6 digit lain yang tidak berurutan atau berulang ya.",
+        );
       throw new Error("Pendaftaran gagal. Coba lagi sebentar.");
     }
     let profile: KasolProfile;
@@ -2545,8 +2562,10 @@ export const api = {
   }): Promise<{ token: string; account: PublicAccount }> {
     const wa = normWa(args.whatsapp);
     if (!wa) throw new Error(LOGIN_ERROR);
-    if (!/^\d{6,12}$/.test(args.pin.trim())) {
-      throw new Error("PIN Akun Kasol minimal 6 digit angka.");
+    if (!/^\d{6}$/.test(args.pin.trim())) {
+      throw new Error(
+        "PIN wajib tepat 6 digit angka. Kalau PIN lamamu lebih dari 6 digit, PIN itu tidak bisa dipakai masuk lagi — reset PIN lewat chat admin KasirSolo ya.",
+      );
     }
     const profile = await kasolLogin(wa, args.pin.trim());
     return { token: SESSION_MARKER, account: publicAccount(profile) };

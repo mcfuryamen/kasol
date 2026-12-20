@@ -68,19 +68,30 @@ async function ambilLogoKasol(): Promise<LogoKasol> {
   };
   if (!SUPABASE_URL || !SUPABASE_ANON) return fallback;
   try {
-    const res = await fetch(
-      `${SUPABASE_URL}/rest/v1/settings?select=key,value&key=in.(biz_logo,biz_info)`,
-      {
+    /* Format settings terbaru Control: unik (scope, key), baris Kasol
+       scope='global'. Baca scope global dulu; fallback tanpa scope
+       hanya pra-migrasi expand (kolom scope belum ada) / kosong. */
+    const ambil = async (query: string): Promise<unknown[] | null> => {
+      const res = await fetch(`${SUPABASE_URL}/rest/v1/settings?${query}`, {
         headers: {
           apikey: SUPABASE_ANON,
           Authorization: `Bearer ${SUPABASE_ANON}`,
         },
         signal: AbortSignal.timeout(8000),
-      },
+      });
+      if (!res.ok) return null;
+      const rows = (await res.json().catch(() => null)) as unknown;
+      return Array.isArray(rows) ? rows : null;
+    };
+    const scoped = await ambil(
+      "scope=eq.global&select=key,value&key=in.(biz_logo,biz_info)",
     );
-    if (!res.ok) return fallback;
-    const rows = (await res.json().catch(() => null)) as unknown;
-    if (!Array.isArray(rows)) return fallback;
+    const rows =
+      scoped && scoped.length > 0
+        ? scoped
+        : ((await ambil("select=key,value&key=in.(biz_logo,biz_info)")) ??
+          scoped);
+    if (!rows) return fallback;
     const byKey = new Map<string, Record<string, unknown>>();
     for (const row of rows) {
       const rec = parseValue(row);

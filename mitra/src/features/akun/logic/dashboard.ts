@@ -1,5 +1,5 @@
 /**
- * Logic Akun — auth, tab dashboard, render Ringkasan/Penghasilan/Aplikasi/
+ * Logic Akun — auth, tab dashboard, render Ringkasan/Aplikasi/
  * Katalog mini, modal, dan perakitan kontrol Profil. Markup ada di
  * visual/*.astro + features/profil/visual; data hanya lewat layer data
  * (lib/account, lib/katalog, features/profil/data).
@@ -8,11 +8,16 @@ import {
   accountReady, sesiSekarang, masuk, daftar, keluar, profil, ringkasan,
   ideReferral, aplikasiSaya, lisensiSaya, riwayatReferral,
   ajukanPencairanFee, riwayatPencairanFee, pastikanReferral, jadiMitra,
-  cabutAksesPerangkat, keluarSemuaPerangkat, catatBagikanProduk,
+  cabutAksesPerangkat, keluarSemuaPerangkat,
   type ProfilAkun, type IdeReferral, type LisensiAkun,
 } from '../../../lib/account';
+import { renderAnalitik } from './analitik';
 import { ambilKatalog, petaKatalog, type ProdukKatalog } from '../../../lib/katalog';
 import { buatKontrolProfil } from '../../profil/logic/profil';
+import { renderPesanan } from '../../pesanan/logic/pesanan';
+import { renderBeliLisensi } from '../../lisensi/logic/lisensi';
+import { initBantuan } from '../../bantuan/logic/bantuan';
+import { bukaPenawaran } from '../../penawaran/logic/penawaran';
 import { formatRupiah } from '../../../data/site';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) =>
@@ -45,11 +50,57 @@ function setMsg(id: string, pesan: string, ok = false) {
   el.hidden = !pesan;
 }
 
-// Mata PIN custom
-document.querySelectorAll<HTMLButtonElement>('[data-eye]').forEach((btn) => {
-  btn.addEventListener('click', () => {
-    const input = $<HTMLInputElement>(btn.dataset.eye || '');
-    if (input) input.type = input.type === 'password' ? 'text' : 'password';
+// PIN kotak per digit (Amin, 19 Des 2026): ketik pindah sendiri,
+// backspace mundur, paste terisi semua, Enter tetap submit form.
+// Nilai gabungan ditulis ke input tersembunyi yang dibaca handler
+// Masuk/Daftar. Tepat 6 kotak, PIN maksimal 6 digit (Amin, 19 Des 2026).
+document.querySelectorAll<HTMLElement>('[data-pin-kotak]').forEach((wadah) => {
+  const target = $<HTMLInputElement>(wadah.dataset.pinKotak || '');
+  if (!target) return;
+  let tampil = false;
+  const kotak = () => [...wadah.querySelectorAll<HTMLInputElement>('input')];
+  const sinkron = () => { target.value = kotak().map((k) => k.value).join(''); };
+  const buatKotak = () => {
+    const k = document.createElement('input');
+    k.type = tampil ? 'text' : 'password';
+    k.inputMode = 'numeric';
+    k.autocomplete = 'one-time-code';
+    k.maxLength = 1;
+    k.setAttribute('aria-label', 'Digit PIN');
+    k.addEventListener('input', () => {
+      k.value = k.value.replace(/\D/g, '').slice(-1);
+      sinkron();
+      const daftar = kotak();
+      const i = daftar.indexOf(k);
+      if (k.value) kotak()[i + 1]?.focus();
+    });
+    k.addEventListener('keydown', (e) => {
+      const daftar = kotak();
+      const i = daftar.indexOf(k);
+      if (e.key === 'Backspace' && !k.value && i > 0) {
+        e.preventDefault();
+        daftar[i - 1].focus();
+        daftar[i - 1].value = '';
+        sinkron();
+      }
+      if (e.key === 'ArrowLeft') daftar[i - 1]?.focus();
+      if (e.key === 'ArrowRight') daftar[i + 1]?.focus();
+    });
+    k.addEventListener('paste', (e) => {
+      e.preventDefault();
+      const teks = (e.clipboardData?.getData('text') || '').replace(/\D/g, '').slice(0, 6);
+      if (!teks) return;
+      kotak().forEach((b, i) => { b.value = teks[i] || ''; });
+      sinkron();
+      kotak()[Math.min(teks.length, kotak().length - 1)]?.focus();
+    });
+    return k;
+  };
+  for (let i = 0; i < 6; i++) wadah.appendChild(buatKotak());
+  const mata = document.querySelector<HTMLButtonElement>(`[data-eye="${target.id}"]`);
+  mata?.addEventListener('click', () => {
+    tampil = !tampil;
+    kotak().forEach((k) => { k.type = tampil ? 'text' : 'password'; });
   });
 });
 
@@ -94,8 +145,16 @@ document.querySelectorAll('[data-dtab]').forEach((b) =>
     });
     window.scrollTo({ top: 0 });
   }));
-$('btnKeDompet')?.addEventListener('click', () =>
-  document.querySelector<HTMLElement>('[data-dtab="penghasilan"]')?.click());
+// Bantuan statis: pasang accordion/pencarian sejak script dimuat
+// (idempoten; dipanggil lagi sesudah login tidak menggandakan).
+initBantuan();
+// Penghasilan sudah digabung ke Ringkasan: tombol hero membuka
+// modal pencairan langsung.
+$('btnKeDompet')?.addEventListener('click', () => {
+  setMsg('payoutMsg', '');
+  renderTier();
+  bukaModal('modalPayout');
+});
 
 // ── Keadaan dashboard ──────────────────────────────────────────────────
 let profilData: ProfilAkun | null = null;
@@ -134,16 +193,13 @@ function renderTier() {
   if (!ideData) {
     // RPC fee gagal: tampilkan belum terbaca, jangan mengarang
     // tier Bronze / fee Rp0 seolah data asli.
-    for (const id of ['idTier', 'dompetTier']) $(id)!.textContent = 'Tier —';
-    for (const id of ['miniTierChip', 'tierBadge']) $(id)!.textContent = '—';
-    const pesan = 'Data fee belum terbaca dari server. Muat ulang halaman ini untuk mencoba lagi.';
-    $('miniTierNote')!.textContent = pesan;
-    $('tierProgress')!.textContent = pesan;
-    $('dompetCatatan')!.textContent = pesan;
-    for (const id of ['tierSales', 'statSales', 'tierFeeTotal', 'tierFeeReady', 'statFeeReady', 'dompetReady', 'dompetTotal', 'payoutAmount'])
+    $('idTier')!.textContent = 'Tier —';
+    $('miniTierChip')!.textContent = '—';
+    $('miniTierNote')!.textContent =
+      'Data fee belum terbaca dari server. Muat ulang halaman ini untuk mencoba lagi.';
+    for (const id of ['statSales', 'statFeeReady', 'payoutAmount'])
       $(id)!.textContent = '—';
     $('miniTierBar')!.style.width = '0%';
-    $('tierBar')!.style.width = '0%';
     return;
   }
   // Skema bulanan per item: pakai field RPC baru bila server sudah
@@ -158,10 +214,7 @@ function renderTier() {
   const label = `${tier.name} · ${tier.pct}%`;
   $('idTier')!.textContent = 'Tier ' + label;
   $('miniTierChip')!.textContent = label;
-  $('tierBadge')!.textContent = label;
-  $('dompetTier')!.textContent = 'Tier ' + label;
   renderTierChips('miniTierChips', tier.name);
-  renderTierChips('tierChips', tier.name);
   const cair = ideData?.payoutDueDate
     ? ` Cair bulan berikutnya maksimal ${tgl(ideData.payoutDueDate)}.`
     : isMitra === false
@@ -178,34 +231,19 @@ function renderTier() {
     ? `${catatan} Termasuk fee TES ${rp(ideData!.feeTestThisMonth)} yang tidak bisa dicairkan.`
     : catatan;
   $('miniTierNote')!.textContent = catatanTes;
-  $('tierProgress')!.textContent = catatanTes;
   const persen = !tier.nextAt ? 100 : Math.min(100, Math.round((items / (tier.nextAt as number)) * 100));
   $('miniTierBar')!.style.width = persen + '%';
-  $('tierBar')!.style.width = persen + '%';
-  $('tierSales')!.textContent = String(items);
-  $('tierFeeTotal')!.textContent = rp(ideData?.feeEstimateThisMonth ?? ideData?.feeTotal ?? 0);
-  $('tierFeeReady')!.textContent = rp(ideData?.feeReady ?? 0);
   $('statSales')!.textContent = String(items);
   $('statFeeReady')!.textContent = rp(ideData?.feeReady ?? 0);
-  $('dompetReady')!.textContent = rp(ideData?.feeReady ?? 0);
-  $('dompetTotal')!.textContent = rp(ideData?.feeEstimateThisMonth ?? ideData?.feeTotal ?? 0);
-  const feeTes = ideData?.feeTestThisMonth ?? 0;
-  const feeBulan = ideData?.feeEstimateThisMonth ?? 0;
-  const jadwal = ideData?.payoutDueDate ? tgl(ideData.payoutDueDate) : (isMitra === false ? 'tanggal 14 bulan berikutnya' : 'tanggal 7 bulan berikutnya');
-  $('dompetCatatan')!.textContent = feeTes > 0 && (ideData?.feeReady ?? 0) === 0
-    ? `Fee bulan ini ${rp(feeBulan)} seluruhnya fee TES, jadi siap dicairkan Rp0 — fee TES tidak bisa dicairkan. Fee asli bulan ini cair maksimal ${jadwal}, pengajuan minimal Rp100.000 atau saldo dipakai membeli lisensi.`
-    : `Fee bulan ini ${rp(feeBulan)} cair maksimal ${jadwal}. Pengajuan minimal Rp100.000 ke rekening tujuanmu, atau saldo fee dipakai membeli lisensi.`;
   $('payoutAmount')!.textContent = rp(ideData?.feeReady ?? 0);
 }
 
 function renderKode() {
   const link = kodeSaya ? `https://mitra.kasirsolo.com/r/${encodeURIComponent(kodeSaya)}` : '';
-  for (const id of ['ringKode', 'refKode']) $(id)!.textContent = kodeSaya || '—';
-  for (const id of ['ringLink', 'refLink']) {
-    const a = $<HTMLAnchorElement>(id)!;
-    a.textContent = link || 'Kode referral belum aktif';
-    a.href = link || '#';
-  }
+  $('ringKode')!.textContent = kodeSaya || '—';
+  const a = $<HTMLAnchorElement>('ringLink')!;
+  a.textContent = link || 'Kode referral belum aktif';
+  a.href = link || '#';
   const share = $<HTMLAnchorElement>('refShareWa')!;
   share.href = link
     ? `https://wa.me/?text=${encodeURIComponent(
@@ -250,27 +288,6 @@ function renderOrders() {
     .join('');
 }
 
-async function renderReferralTerakhir() {
-  const rows = await riwayatReferral(10);
-  const el = $('refList')!;
-  if (!rows) {
-    el.innerHTML = '<p class="muted">Riwayat referral belum bisa dimuat dari server. Muat ulang halaman ini.</p>';
-    return;
-  }
-  el.innerHTML = rows.length
-    ? rows
-        .map(
-          (r) => `<div class="row-item">
-            <div class="row-main">
-              <strong>${esc(r.name || 'Temanmu')}</strong>
-              <span>${esc([r.city, r.product].filter(Boolean).join(' · '))}${r.date ? ' · ' + tgl(r.date) : ''}</span>
-            </div>
-            <span class="chip">${esc(r.status || 'Tercatat')}</span>
-          </div>`
-        )
-        .join('')
-    : '<p class="muted">Belum ada referral tercatat.</p>';
-}
 
 async function renderPayouts() {
   const rows = await riwayatPencairanFee();
@@ -439,20 +456,25 @@ function renderKatalogMini() {
   }
   const kartu = (x: ProdukKatalog) => {
     const tayang = x.status === 'live';
-    const harga = x.priceLabel || x.priceStatusLabel || '';
+    // Keterangan harga hanya saat sudah tayang (Amin, 19 Des 2026).
+    const harga = tayang ? (x.txQuota ? `GRATIS ${x.txQuota} trx/bulan` : x.priceLabel || x.priceStatusLabel || '') : '';
+    const namaBersih = x.name.replace(/\s*\(Kasir Solo\)\s*$/i, '');
     const thumb = x.imageUrl
-      ? `<img src="${esc(x.imageUrl)}" alt="${esc(x.name)}" loading="lazy" />`
-      : `<span class="mini-thumb-ph" aria-hidden="true" style="background:${esc(x.color || '#ea522a')}22">${esc(x.icon || x.name.slice(0, 1))}</span>`;
+      ? `<span class="mini-thumb"><img src="${esc(x.imageUrl)}" alt="${esc(x.name)}" loading="lazy" /></span>`
+      : `<span class="mini-thumb-ph" aria-hidden="true" style="background:${esc(x.color || '#ea522a')}22"><span>${esc(x.icon || x.name.slice(0, 1))}</span></span>`;
+    const tombolPenawaran = x.url
+      ? `<button class="btn btn-primary" type="button" data-penawaran-mini="${esc(x.url)}" data-nama="${esc(x.name)}" data-tagline="${esc(x.tagline || '')}" data-deskripsi="${esc(x.description || '')}" data-harga="${esc(x.priceLabel || '')}" data-harga-status="${esc(x.priceStatusLabel || '')}" data-apptype="${esc(x.appType)}" data-jenis="${esc(x.jenisProduk||'')}" data-fitur="${esc((x.features||[]).slice(0,3).join('||'))}">Kirim Penawaran</button>`
+      : '';
     const aksi = !tayang
       ? '<button class="btn btn-ghost" type="button" disabled>Dalam pengembangan</button>'
       : x.cardTemplate === 'etalase'
-        ? `<a class="btn btn-primary" href="${esc(x.url ? (kodeSaya ? x.url + (x.url.includes('?') ? '&' : '?') + 'ref=' + encodeURIComponent(kodeSaya) : x.url) : '/katalog')}" target="_blank" rel="noopener">Lihat blueprint</a>`
+        ? `<a class="btn btn-ghost" href="${esc(x.url ? (kodeSaya ? x.url + (x.url.includes('?') ? '&' : '?') + 'ref=' + encodeURIComponent(kodeSaya) : x.url) : '/katalog')}" target="_blank" rel="noopener">Lihat blueprint</a>${tombolPenawaran}`
         : x.url
-          ? `<button class="btn btn-primary" type="button" data-bagikan-mini="${esc(x.url)}" data-nama="${esc(x.name)}" data-apptype="${esc(x.appType)}">Bagikan</button>`
+          ? `<a class="btn btn-ghost" href="${esc(kodeSaya ? x.url + (x.url.includes('?') ? '&' : '?') + 'ref=' + encodeURIComponent(kodeSaya) : x.url)}" target="_blank" rel="noopener">Buka aplikasi</a>${tombolPenawaran}`
           : '<button class="btn btn-ghost" type="button" disabled>Belum ada tautan</button>';
     const labelJenis = x.jenisProduk === 'hardware' ? 'hardware' : x.jenisProduk === 'layanan' ? 'layanan jasa' : 'software aplikasi';
     const teksCari = [x.name, x.tagline, x.description, ...(x.features || []), labelJenis, tayang ? 'sudah tayang' : 'dalam pengembangan', harga].join(' ').toLowerCase();
-    return `<div class="mini-card" data-cari="${esc(teksCari)}" data-jenis="${esc(x.jenisProduk)}" data-status="${tayang ? 'live' : 'pengembangan'}">${thumb}<strong>${esc(x.name)}</strong>${harga ? `<span class="mini-harga">${esc(harga)}</span>` : ''}${aksi}</div>`;
+    return `<div class="mini-card" data-cari="${esc(teksCari)}" data-jenis="${esc(x.jenisProduk)}" data-status="${tayang ? 'live' : 'pengembangan'}">${thumb}<strong>${esc(namaBersih)}</strong>${harga ? `<span class="mini-harga">${esc(harga)}</span>` : ''}${aksi}</div>`;
   };
   const sesi = (judul: string, daftar: ProdukKatalog[], tab: string) =>
     daftar.length
@@ -479,17 +501,20 @@ function renderKatalogMini() {
   $('katalogMiniCount')!.textContent = `${el.querySelectorAll('.mini-card').length} produk`;
   saringKatalogMini();
 }
-$('katalogMini')?.addEventListener('click', async (e) => {
-  const b = (e.target as HTMLElement).closest('[data-bagikan-mini]') as HTMLElement | null;
+$('katalogMini')?.addEventListener('click', (e) => {
+  const b = (e.target as HTMLElement).closest('[data-penawaran-mini]') as HTMLElement | null;
   if (!b) return;
-  const dasar = b.dataset.bagikanMini!;
-  const tautan = kodeSaya ? dasar + (dasar.includes('?') ? '&' : '?') + 'ref=' + encodeURIComponent(kodeSaya) : dasar;
-  const teks = `${b.dataset.nama} dari Kasir Solo${kodeSaya ? ' — pakai kode referral ' + kodeSaya + ' untuk diskon 5% pembelian pertama' : ''}`;
-  try {
-    if (navigator.share) await navigator.share({ title: b.dataset.nama, text: teks, url: tautan });
-    else { await navigator.clipboard.writeText(teks + ' ' + tautan); toast('Tautan disalin, tinggal tempel untuk dibagikan.'); }
-    try { await catatBagikanProduk({ appType: b.dataset.apptype || '', channel: navigator.share ? 'perangkat' : 'salin', deviceType: innerWidth < 640 ? 'hp' : 'desktop' }); } catch {}
-  } catch { /* share dibatalkan pengguna */ }
+  bukaPenawaran({
+    name: b.dataset.nama || '',
+    tagline: b.dataset.tagline || '',
+    description: b.dataset.deskripsi || '',
+    priceLabel: b.dataset.harga || null,
+    priceStatusLabel: b.dataset.hargaStatus || null,
+    url: b.dataset.penawaranMini!,
+    appType: b.dataset.apptype || '',
+    features: (b.dataset.fitur || '').split('||').filter(Boolean),
+    jenisProduk: b.dataset.jenis || '',
+  }, kodeSaya);
 });
 
 const labelFallback = (key: string) =>
@@ -597,7 +622,7 @@ function bukaDetailPerangkat(seksi: SeksiPerangkat[], sub: string) {
     isi.innerHTML = seksi.map((s) => `
       <section class="perangkat-seksi">
         ${seksi.length > 1 ? `<h4 class="perangkat-app">${esc(s.nama)}</h4>` : ''}
-        ${s.lisensi.map((l) => `
+        ${s.lisensi.length ? s.lisensi.map((l) => `
           <div class="perangkat-lisensi">
             ${l.devices.length ? l.devices.map((d) => {
               const aktif = perangkatAktif(d.status);
@@ -616,7 +641,7 @@ function bukaDetailPerangkat(seksi: SeksiPerangkat[], sub: string) {
                 </div>
               </div>`;
             }).join('') : '<p class="app-dev-kosong">Belum ada perangkat terhubung. Perangkat terhubung otomatis saat aplikasi dipakai dengan akun ini.</p>'}
-          </div>`).join('')}
+          </div>`).join('') : '<p class="app-dev-kosong">Belum ada lisensi untuk aplikasi ini, jadi belum ada perangkat yang tercatat lewat lisensi. Perangkat terhubung otomatis saat aplikasi dipakai dengan akun ini sesudah lisensinya aktif.</p>'}
       </section>`).join('');
   }
   // Cabut akses per perangkat: konfirmasi sebaris di baris yang sama
@@ -675,7 +700,9 @@ async function renderAplikasi() {
   // Kartu hanya jumlah perangkat + tombol Detail; daftar perangkat
   // dan tombol cabut akses tampil di modal (bukaDetailPerangkat).
   const blokPerangkat = (nama: string, lisensiApp: typeof licenses) => {
-    if (!lisensiApp.length) return '';
+    // Selalu tampil walau belum ada lisensi (mis. laundry baru
+    // terikat akun): Detail membuka penjelasan jujur, bukan hilang
+    // diam-diam (Amin, 19 Des 2026).
     const idx = seksiPerangkat.push({ nama, lisensi: lisensiApp }) - 1;
     const total = jumlahTerhubung(lisensiApp);
     return `<div class="app-devices">
@@ -783,11 +810,12 @@ async function muatDashboard() {
   $('dash')!.hidden = false;
 
   await pastikanReferral().catch(() => null);
-  const [p, ring, ide, katalog] = await Promise.all([
+  const [p, ring, ide, katalog, riwayat] = await Promise.all([
     profil(),
     ringkasan(),
     ideReferral(),
     ambilKatalog(false).catch(() => null),
+    riwayatReferral(10),
   ]);
   profilData = p;
   ideData = ide;
@@ -799,15 +827,28 @@ async function muatDashboard() {
     if (gabung.ok && gabung.code) kodeSaya = gabung.code;
   }
   $('statReferral')!.textContent = String(Math.max(ring?.referrals ?? 0, ide?.orders?.length ?? 0, ide?.itemsThisMonth ?? 0));
-  $('dompetSaldo')!.textContent = ring ? rp(ring.rupiahBalance) : '—';
+  $('heroSaldo')!.textContent = ring ? rp(ring.rupiahBalance) : '—';
   renderProfil();
   renderKatalogMini();
   renderKode();
   renderTier();
   renderOrders();
-  void renderReferralTerakhir();
+  renderAnalitik(ide, ring, riwayat);
   void renderPayouts();
   void renderAplikasi();
+  void renderPesanan();
+  void renderBeliLisensi();
+  initBantuan();
+  // Tautan dalam dari toko hardware Company: /akun?tab=pesanan membuka
+  // langsung riwayat pesanan sesudah sesi login terbaca.
+  const tabMentah = new URLSearchParams(location.search).get('tab');
+  // Aplikasiku sudah digabung ke Pesananku dan Penghasilan ke
+  // Ringkasan; tautan lama tetap mendarat.
+  const tabDiminta = tabMentah === 'aplikasi' ? 'pesanan'
+    : tabMentah === 'penghasilan' ? 'ringkasan' : tabMentah;
+  if (tabDiminta && tabDiminta !== 'ringkasan') {
+    document.querySelector<HTMLElement>(`[data-dtab="${tabDiminta}"]`)?.click();
+  }
 }
 
 // Penyimpanan sesi: nomor terakhir diingat, sesi login tetap tersimpan sampai Keluar.
@@ -854,17 +895,20 @@ $('formDaftar')?.addEventListener('submit', async (e) => {
   await muatDashboard();
 });
 
-$('btnKeluar')?.addEventListener('click', async () => {
-  await keluar();
-  location.href = '/akun';
+$('btnKeluar')?.addEventListener('click', () => {
+  // Keluar tidak boleh menggantung (19 Des 2026, dua kali loading
+  // terus di Ruang): tampilkan form Masuk SEKARANG, signOut jalan
+  // di belakang. Reload/navigasi di Ruang bisa tertahan penjaga.
+  try { localStorage.removeItem('ksr_account_session'); } catch { /* abaikan */ }
+  void keluar();
+  document.body.classList.remove('logged-in');
+  $('dash')!.hidden = true;
+  $('authWrap')!.hidden = false;
+  window.scrollTo({ top: 0 });
+  toast('Sudah keluar. Sampai jumpa!');
 });
 
 // ── Pencairan fee ──────────────────────────────────────────────────────
-$('btnBukaPayout')?.addEventListener('click', () => {
-  setMsg('payoutMsg', '');
-  renderTier();
-  bukaModal('modalPayout');
-});
 $('btnAjukanPayout')?.addEventListener('click', async () => {
   const btn = $('btnAjukanPayout') as HTMLButtonElement;
   btn.disabled = true;
@@ -896,7 +940,11 @@ $('btnKonfirmasiKeluarSemua')?.addEventListener('click', async () => {
     setMsg('keluarSemuaMsg', hasil.reason || 'Gagal keluar dari semua perangkat.');
     return;
   }
-  location.href = '/akun';
+  try { localStorage.removeItem('ksr_account_session'); } catch { /* abaikan */ }
+  document.body.classList.remove('logged-in');
+  $('dash')!.hidden = true;
+  $('authWrap')!.hidden = false;
+  window.scrollTo({ top: 0 });
 });
 
 // ── Mulai ──────────────────────────────────────────────────────────────

@@ -41,10 +41,7 @@ const { waAdmin, eyeSvg } = Astro.props;
       </label>
       <label class="field">
         <span>PIN</span>
-        <span class="input-wrap">
-          <input id="masukPin" type="password" inputmode="numeric" autocomplete="current-password" placeholder="6 digit" maxlength="12" required />
-          <button class="eye-btn" type="button" data-eye="masukPin" aria-label="Lihat PIN" set:html={eyeSvg} />
-        </span>
+        <span class="pin-wrap"><span class="pin-kotak" data-pin-kotak="masukPin"></span><input id="masukPin" type="hidden" autocomplete="current-password" /><button class="eye-btn pin-eye" type="button" data-eye="masukPin" aria-label="Lihat PIN" set:html={eyeSvg} /></span>
       </label>
       <button class="btn btn-primary btn-block" type="submit" style="min-height:46px">Masuk</button>
       <p class="field-help" style="text-align:center">
@@ -61,20 +58,14 @@ const { waAdmin, eyeSvg } = Astro.props;
         <span>Nomor WhatsApp</span>
         <input id="daftarWa" type="tel" inputmode="numeric" autocomplete="username" placeholder="0812xxxxxxx" required />
       </label>
-      <div class="form-grid-2">
+      <div class="form-grid">
         <label class="field">
           <span>Buat PIN (6 digit angka)</span>
-          <span class="input-wrap">
-            <input id="daftarPin" type="password" inputmode="numeric" autocomplete="new-password" placeholder="6 digit" maxlength="12" required />
-            <button class="eye-btn" type="button" data-eye="daftarPin" aria-label="Lihat PIN" set:html={eyeSvg} />
-          </span>
+          <span class="pin-wrap"><span class="pin-kotak" data-pin-kotak="daftarPin"></span><input id="daftarPin" type="hidden" autocomplete="new-password" /><button class="eye-btn pin-eye" type="button" data-eye="daftarPin" aria-label="Lihat PIN" set:html={eyeSvg} /></span>
         </label>
         <label class="field">
           <span>Ulangi PIN</span>
-          <span class="input-wrap">
-            <input id="daftarPin2" type="password" inputmode="numeric" autocomplete="new-password" placeholder="Ulangi PIN" maxlength="12" required />
-            <button class="eye-btn" type="button" data-eye="daftarPin2" aria-label="Lihat PIN" set:html={eyeSvg} />
-          </span>
+          <span class="pin-wrap"><span class="pin-kotak" data-pin-kotak="daftarPin2"></span><input id="daftarPin2" type="hidden" autocomplete="new-password" /><button class="eye-btn pin-eye" type="button" data-eye="daftarPin2" aria-label="Lihat PIN" set:html={eyeSvg} /></span>
         </label>
       </div>
       <button class="btn btn-primary btn-block" type="submit" style="min-height:46px">Buat akun</button>

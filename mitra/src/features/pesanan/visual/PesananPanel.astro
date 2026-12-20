@@ -1,0 +1,59 @@
+---
+/**
+ * Visual Pesananku — tiga tab dalam: Aplikasi, Hardware, Layanan
+ * Jasa (keputusan Amin 17 Des 2026). Aplikasi = modul Aplikasi Saya
+ * + Perangkat; Hardware = riwayat pesanan + garansi; Layanan Jasa =
+ * pesanan jasa (belum ada jalur datanya, tampil jujur). Markup saja,
+ * tanpa akses data; diisi logic/pesanan.ts + logic/dashboard.
+ */
+import './pesanan.css';
+import AplikasiPanel from '../../akun/visual/AplikasiPanel.astro';
+import BeliLisensiPanel from '../../lisensi/visual/BeliLisensiPanel.astro';
+---
+
+<!-- PESANANKU -->
+<div data-dpanel="pesanan" hidden>
+  <div class="tabs pesanan-tabs" role="tablist" aria-label="Jenis pesananku">
+    <button class="tab-btn" type="button" role="tab" data-ptab="aplikasi" aria-selected="true">Aplikasi</button>
+    <button class="tab-btn" type="button" role="tab" data-ptab="hardware" aria-selected="false">Hardware</button>
+    <button class="tab-btn" type="button" role="tab" data-ptab="layanan" aria-selected="false">Layanan Jasa</button>
+    <button class="tab-btn" type="button" role="tab" data-ptab="lisensi" aria-selected="false">Beli Lisensi</button>
+  </div>
+
+  <div data-ppanel="aplikasi">
+    <AplikasiPanel />
+  </div>
+
+  <div data-ppanel="hardware" hidden>
+    <div class="card">
+      <div class="card-head">
+        <div>
+          <h3>Pesanan Hardware</h3>
+          <p class="muted">Pesanan dari toko hardware Kasir Solo yang tercatat di akun ini, beserta garansinya.</p>
+        </div>
+        <span class="chip chip-accent" id="pesananCount">—</span>
+      </div>
+      <div class="pesanan-list" id="pesananList">
+        <p class="muted">Memuat pesanan…</p>
+      </div>
+    </div>
+  </div>
+
+  <div data-ppanel="lisensi" hidden>
+    <BeliLisensiPanel />
+  </div>
+
+  <div data-ppanel="layanan" hidden>
+    <div class="card">
+      <div class="card-head">
+        <div>
+          <h3>Layanan Jasa</h3>
+          <p class="muted">Layanan jasa Kasir Solo yang kamu pesan dan tercatat di akun ini.</p>
+        </div>
+        <span class="chip chip-accent">0 pesanan</span>
+      </div>
+      <p class="muted">Belum ada pesanan layanan jasa di akun ini. Layanan jasa yang kamu pesan akan tercatat di sini.</p>
+      <p style="margin-top:12px"><a class="btn btn-ghost" href="/katalog">Lihat layanan di katalog</a></p>
+    </div>
+  </div>
+</div>

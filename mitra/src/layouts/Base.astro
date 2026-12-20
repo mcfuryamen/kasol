@@ -22,6 +22,25 @@ const {
 } = Astro.props;
 
 const canonical = new URL(Astro.url.pathname, Astro.site);
+// Origin Supabase di dokumen awal (preconnect): selain mempercepat
+// login/katalog, kemasan Ruang membaca host yang boleh dihubungi
+// dari dokumen awal — tanpa ini fetch ke Supabase terblokir di
+// webview Ruang walau chunk lazy-nya memuat URL-nya.
+const supabaseOrigin = (
+  import.meta.env.PUBLIC_SUPABASE_URL ||
+  process.env.PUBLIC_SUPABASE_URL ||
+  process.env.SUPABASE_URL ||
+  ''
+).replace(/\/$/, '');
+// Anon key publik (RLS) — pola Ide Bisnis LiveCatalog/CardActions:
+// URL + anon ditaruh sebagai data attribute di dokumen awal, login
+// membacanya dari sana. Bukan secret; service-role tidak pernah di sini.
+const supabaseAnon =
+  import.meta.env.PUBLIC_SUPABASE_ANON_KEY ||
+  process.env.PUBLIC_SUPABASE_ANON_KEY ||
+  process.env.SUPABASE_ANON_KEY ||
+  process.env.SUPABASE_PUBLISHABLE_KEY ||
+  '';
 const ogImage = new URL('/icon-512.png', Astro.site);
 ---
 
@@ -53,6 +72,8 @@ const ogImage = new URL('/icon-512.png', Astro.site);
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
     <link rel="manifest" href="/manifest.json" />
     <meta name="theme-color" content="#b23a0c" />
+    {supabaseOrigin && <link rel="preconnect" href={supabaseOrigin} crossorigin />}
+    {supabaseOrigin && <link rel="dns-prefetch" href={supabaseOrigin} />}
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
@@ -72,6 +93,7 @@ const ogImage = new URL('/icon-512.png', Astro.site);
     <Analytics />
   </head>
   <body>
+    <div hidden data-kasol-supabase data-supabase-url={supabaseOrigin} data-supabase-anon={supabaseAnon}></div>
     {!bare && (
       <header class="site-header">
         <div class="header-inner">
@@ -140,9 +162,28 @@ const ogImage = new URL('/icon-512.png', Astro.site);
             <a href="/privasi">Privasi</a>
             <a href="/refund">Refund</a>
             <a class="footer-faq" href="/faq">FAQ</a>
+            <a href="/akun?tab=bantuan">Bantuan</a>
           </nav>
           </div>
         </footer>
+        <nav class="nav-bawah" aria-label="Navigasi bawah">
+          <a href="/" class={Astro.url.pathname === '/' ? 'aktif' : ''} aria-current={Astro.url.pathname === '/' ? 'page' : undefined}>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m3 10 9-7 9 7v10a1 1 0 0 1-1 1h-5v-6h-6v6H4a1 1 0 0 1-1-1z"/></svg>
+            <span>Beranda</span>
+          </a>
+          <a href="/katalog" class={Astro.url.pathname.startsWith('/katalog') ? 'aktif' : ''} aria-current={Astro.url.pathname.startsWith('/katalog') ? 'page' : undefined}>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>
+            <span>Katalog</span>
+          </a>
+          <a href="/#kalkulator">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="3" width="14" height="18" rx="2"/><path d="M8.5 7.5h7M8.5 12h.01M12 12h.01M15.5 12h.01M8.5 15.5h.01M12 15.5h.01M15.5 15.5h.01"/></svg>
+            <span>Kalkulator</span>
+          </a>
+          <a href="/akun" class={Astro.url.pathname.startsWith('/akun') ? 'aktif' : ''} aria-current={Astro.url.pathname.startsWith('/akun') ? 'page' : undefined}>
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-3.6 4.5-5.4 8-5.4s6.5 1.8 8 5.4"/></svg>
+            <span>Masuk</span>
+          </a>
+        </nav>
         <button class="to-top" id="toTop" type="button" aria-label="Kembali ke atas" hidden>
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="18 15 12 9 6 15"/></svg>
         </button>

@@ -45,7 +45,7 @@ export const optimasiSeoWebsiteCadangan: OptimasiSeoWebsite = {
   heroTitle: 'Website kamu dicari di Google. <span class="hl">Yang muncul jangan pesaing.</span>',
   heroSub:
     'Pelanggan nyari jasa dan produk dari HP, lalu klik yang tampil duluan. Kami rapikan website kamu — judul, isi, struktur, kecepatan — supaya Google paham usahamu dan pelanggan gampang menemukan kamu.',
-  heroPrimary: 'Konsultasi WhatsApp',
+  heroPrimary: 'Ngobrol sama Gue',
   heroSecondary: 'Lihat Bukti',
   heroProof: ['Audit dulu, baru eksekusi', 'Tanpa janji manis peringkat', 'Dibalas founder langsung'],
   slotChip: 'Slot audit terbatas — dikerjakan founder langsung',
@@ -161,7 +161,7 @@ export const optimasiSeoWebsiteCadangan: OptimasiSeoWebsite = {
   ctaTitle: 'Mau website kamu yang ketemu duluan?',
   ctaSub:
     'Konsultasi gratis langsung dengan founder. Ceritakan websitemu, kami cek apa yang bikin dia susah ditemukan. Harga dibahas sesudah kebutuhanmu jelas.',
-  ctaButton: 'Chat Founder',
+  ctaButton: 'Chat Gue',
   ctaNote:
     'Slot audit tiap pekan terbatas karena dikerjakan founder langsung. Setiap hari website kamu tidak ketemu, calon pelanggan yang nyari di Google klik pesaing duluan.',
   waMessage: 'Halo founder, saya mau konsultasi optimasi SEO website buat usaha saya.',

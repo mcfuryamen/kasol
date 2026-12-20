@@ -2,12 +2,14 @@
 /**
  * Visual Akun — panel Ringkasan dashboard. Markup saja, tanpa akses data;
  * nilai diisi logic/dashboard.ts dari layer data (lib/account,
- * lib/katalog, features/profil/data).
+ * lib/katalog, features/profil/data). Seksi analitik diisi
+ * logic/analitik.ts dari data RPC yang sama.
  */
+import './analitik.css';
 ---
 
 <!-- RINGKASAN -->
-<div data-dpanel="ringkasan" style="display:grid;gap:12px">
+<div data-dpanel="ringkasan">
   <div class="dash-hero">
     <div class="identity">
       <div class="avatar" id="avaBox"><span id="avaInisial">A</span><img id="avaFoto" alt="" hidden /></div>
@@ -21,17 +23,18 @@
     <div class="hero-fee">
       <span class="hero-fee-l">Fee siap dicairkan</span>
       <span class="hero-fee-n" id="statFeeReady">—</span>
+      <span class="hero-fee-sub">Saldo rupiah <strong id="heroSaldo">—</strong></span>
       <button class="btn hero-fee-btn" type="button" id="btnKeDompet">Ajukan pencairan</button>
     </div>
   </div>
   <div class="stat-grid">
     <div class="card stat-card">
       <span class="stat-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 11.1V12a10 10 0 1 1-5.9-9.1"/><polyline points="22 4 12 14 9 11"/></svg></span>
-      <span class="n" id="statSales">—</span><span class="l">Item terverifikasi bulan ini</span>
+      <span class="n" id="statSales">—</span><span class="l">Item bulan ini</span>
     </div>
     <div class="card stat-card">
       <span class="stat-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.9M16 3.1a4 4 0 0 1 0 7.8"/></svg></span>
-      <span class="n" id="statReferral">—</span><span class="l">Referral tercatat</span>
+      <span class="n" id="statReferral">—</span><span class="l">Referral</span>
     </div>
     <div class="card stat-card">
       <span class="stat-ico" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/></svg></span>
@@ -49,7 +52,7 @@
         <span class="tier-chip" data-tier="Silver">Silver</span>
         <span class="tier-chip" data-tier="Gold">Gold</span>
       </div>
-      <p class="muted" id="miniTierNote" style="margin-top:12px">Memuat tier kamu…</p>
+      <p class="muted" id="miniTierNote" style="margin-top:9px">Memuat tier kamu…</p>
       <div class="progress" aria-hidden="true"><div id="miniTierBar" style="width:0%"></div></div>
     </div>
     <div class="card kode-card">
@@ -57,9 +60,71 @@
       <div class="code-row">
         <code class="mono" id="ringKode">—</code>
         <button class="btn btn-primary" type="button" data-copy-kode>Salin kode</button>
+        <a class="btn btn-ghost" id="refShareWa" href="#" target="_blank" rel="noopener">Bagikan ke WhatsApp</a>
       </div>
       <a class="reflink" id="ringLink" href="#" target="_blank" rel="noopener">—</a>
       <p class="muted kode-note">Temanmu diskon 5% pembelian pertama, kamu dapat fee tunai.</p>
+    </div>
+  </div>
+
+  <h3 class="ana-judul">Analitik mitra</h3>
+  <div class="ana-grid">
+    <div class="card ana-card">
+      <span class="ana-label">Konversi referral</span>
+      <span class="ana-nilai" id="anaKonversi">—</span>
+      <span class="ana-sub" id="anaKonversiSub">Memuat…</span>
+    </div>
+    <div class="card ana-card">
+      <span class="ana-label">Fee estimasi bulan ini</span>
+      <span class="ana-nilai" id="anaFeeBulan">—</span>
+      <span class="ana-sub" id="anaFeeBulanSub">Memuat…</span>
+    </div>
+    <div class="card ana-card">
+      <span class="ana-label">Fee siap cair</span>
+      <span class="ana-nilai" id="anaFeeSiap">—</span>
+      <div class="progress" aria-hidden="true"><div id="anaFeeSiapBar" style="width:0%"></div></div>
+      <span class="ana-sub" id="anaFeeSiapSub">Memuat…</span>
+    </div>
+    <div class="card ana-card">
+      <span class="ana-label">Rata-rata fee per item</span>
+      <span class="ana-nilai" id="anaRataFee">—</span>
+      <span class="ana-sub" id="anaRataFeeSub">Memuat…</span>
+    </div>
+    <div class="card ana-card">
+      <span class="ana-label">Item bulan ini / target tier</span>
+      <span class="ana-nilai" id="anaItemTarget">—</span>
+      <div class="progress" aria-hidden="true"><div id="anaItemTargetBar" style="width:0%"></div></div>
+      <span class="ana-sub" id="anaItemTargetSub">Memuat…</span>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-head">
+      <h3>Item &amp; fee 6 bulan terakhir</h3>
+      <span class="chip chip-accent">Per bulan</span>
+    </div>
+    <div id="anaGrafik"><p class="muted">Memuat…</p></div>
+  </div>
+
+  <div class="ana-duo">
+    <div class="card">
+      <div class="card-head"><h3>Produk terlaris dari kodemu</h3></div>
+      <div id="anaProduk"><p class="muted">Memuat…</p></div>
+    </div>
+    <div class="card">
+      <div class="card-head"><h3>Aktivitas referral terakhir</h3></div>
+      <div id="anaAktivitas"><p class="muted">Memuat…</p></div>
+    </div>
+  </div>
+
+  <div class="ana-duo">
+    <div class="card">
+      <div class="card-head"><h3>Riwayat pencairan</h3></div>
+      <div class="row-list" id="payoutList"><p class="muted">Memuat…</p></div>
+    </div>
+    <div class="card">
+      <div class="card-head"><h3>Item dari kodemu</h3></div>
+      <div class="row-list" id="orderList"><p class="muted">Memuat…</p></div>
     </div>
   </div>
 </div>

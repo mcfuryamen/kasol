@@ -333,6 +333,119 @@ function setLoginError(message: string) {
   el.textContent = message;
   el.hidden = !message;
 }
+
+/* PIN kotak per digit (pemilik 2026-12-19 20:11 WIB, seragam
+   tepat 6 digit se-ekosistem): input lama jadi penampung nilai
+   tersembunyi, selalu 6 kotak digit dibangun di atasnya saat
+   modal dibuka — markup halaman/Ruang lama tetap cocok. Masuk,
+   daftar, dan ulangi PIN tepat 6; PIN lama >6 digit tidak bisa
+   dipakai masuk lagi dan harus reset PIN. */
+function pinMaxDigits(_id: string) {
+  return 6;
+}
+function pinBoxList(id: string) {
+  return Array.from(
+    document.querySelectorAll<HTMLInputElement>(`[data-pin-box="${id}"]`),
+  );
+}
+function syncPinBoxes(id: string) {
+  const input = loginInput(id);
+  const wrap = input?.closest(".custom-password");
+  if (!input || !wrap) return;
+  let row = wrap.querySelector<HTMLElement>(".pin-boxes");
+  if (!row) {
+    row = document.createElement("div");
+    row.className = "pin-boxes";
+    row.setAttribute("role", "group");
+    row.setAttribute(
+      "aria-label",
+      id === "login-modal-pin2" ? "Ulangi PIN" : "PIN Akun Kasol",
+    );
+    const toggle = wrap.querySelector(".custom-password-toggle");
+    wrap.insertBefore(row, toggle);
+    wrap.classList.add("pin-boxes-wrap");
+    toggle?.classList.add("pin-boxes-toggle");
+    input.classList.add("pin-value-hidden");
+    input.setAttribute("aria-hidden", "true");
+    input.tabIndex = -1;
+  }
+  const count = Math.min(
+    pinMaxDigits(id),
+    Math.max(6, input.value.length),
+  );
+  let boxes = pinBoxList(id);
+  while (boxes.length < count) {
+    const i = boxes.length;
+    const box = document.createElement("input");
+    box.className = "input pin-box";
+    box.type = input.type;
+    box.inputMode = "numeric";
+    box.autocomplete = "off";
+    box.setAttribute("autocorrect", "off");
+    box.setAttribute("autocapitalize", "none");
+    box.spellcheck = false;
+    box.dataset.pinBox = id;
+    box.dataset.pinIndex = String(i);
+    box.id = `${id}-box-${i + 1}`;
+    box.setAttribute(
+      "aria-label",
+      `${id === "login-modal-pin2" ? "Ulangi PIN" : "PIN"} digit ${i + 1}`,
+    );
+    row.appendChild(box);
+    boxes = pinBoxList(id);
+  }
+  while (boxes.length > count) {
+    boxes[boxes.length - 1].remove();
+    boxes = pinBoxList(id);
+  }
+  boxes.forEach((box, i) => {
+    box.value = input.value[i] ?? "";
+    box.type = input.type;
+  });
+  const label = document.querySelector<HTMLLabelElement>(
+    `label[for="${id}"]`,
+  );
+  if (label && boxes[0]) label.htmlFor = boxes[0].id;
+}
+function focusPinBox(id: string, index: number) {
+  const boxes = pinBoxList(id);
+  const box = boxes[Math.max(0, Math.min(index, boxes.length - 1))];
+  box?.focus({ preventScroll: true });
+  // Kursor di akhir kotak, supaya ketikan berikutnya terbaca
+  // sebagai digit baru di kotak ini.
+  try {
+    box?.setSelectionRange(box.value.length, box.value.length);
+  } catch {
+    /* abaikan */
+  }
+}
+function writePinFrom(id: string, index: number, raw: string) {
+  const input = loginInput(id);
+  if (!input) return;
+  const digits = raw.replace(/\D/g, "");
+  if (!digits) {
+    syncPinBoxes(id);
+    return;
+  }
+  const max = pinMaxDigits(id);
+  if (index + digits.length > max) {
+    setLoginError(
+      id === "login-modal-pin" && state.loginTab === "masuk"
+        ? "PIN wajib tepat 6 digit angka. Kalau PIN lamamu lebih dari 6 digit, PIN itu tidak bisa dipakai masuk lagi — reset PIN lewat chat admin KasirSolo ya."
+        : "PIN baru wajib tepat 6 digit angka.",
+    );
+  }
+  const chars = input.value.split("");
+  for (let k = 0; k < digits.length && index + k < max; k += 1) {
+    chars[index + k] = digits[k];
+  }
+  input.value = chars.join("").slice(0, max);
+  syncPinBoxes(id);
+  focusPinBox(
+    id,
+    Math.min(index + digits.length, max - 1, Math.max(5, input.value.length - 1)),
+  );
+}
 /* Klausul legal tab Daftar modal tampil hanya di tab Daftar. */
 function refreshLoginConsent() {
   const wrap = document.getElementById("login-modal-consent-wrap");
@@ -355,10 +468,19 @@ function setLoginTab(tab: "masuk" | "daftar") {
   if (pin2Wrap) pin2Wrap.hidden = tab !== "daftar";
   const pin = loginInput("login-modal-pin");
   if (pin) {
-    pin.maxLength = tab === "daftar" ? 6 : 12;
+    pin.maxLength = 6;
     pin.autocomplete = tab === "daftar" ? "new-password" : "current-password";
     pin.value = pin.value.replace(/\D/g, "").slice(0, pin.maxLength);
   }
+  const pinLabel = document.querySelector<HTMLLabelElement>(
+    'label[for="login-modal-pin"], label[for="login-modal-pin-box-1"]',
+  );
+  if (pinLabel) {
+    pinLabel.textContent =
+      tab === "daftar" ? "PIN baru 6 digit" : "PIN 6 digit";
+  }
+  syncPinBoxes("login-modal-pin");
+  syncPinBoxes("login-modal-pin2");
   const submit = document.getElementById(
     "login-modal-submit",
   ) as HTMLButtonElement | null;
@@ -369,7 +491,7 @@ function setLoginTab(tab: "masuk" | "daftar") {
   if (hint) {
     hint.textContent =
       tab === "masuk"
-        ? "Belum punya akun? Pindah ke tab Daftar. Lupa PIN? Hubungi admin KasirSolo."
+        ? "Belum punya akun? Pindah ke tab Daftar. PIN lama lebih dari 6 digit tidak bisa dipakai masuk lagi — reset PIN lewat chat admin KasirSolo. Lupa PIN? Hubungi admin KasirSolo."
         : "Sudah punya Akun Kasol? Pindah ke tab Masuk.";
   }
   setLoginError("");
@@ -411,6 +533,8 @@ function closeLoginModal(clearPending = true) {
   if (pin) pin.value = "";
   const pin2 = loginInput("login-modal-pin2");
   if (pin2) pin2.value = "";
+  syncPinBoxes("login-modal-pin");
+  syncPinBoxes("login-modal-pin2");
   setLoginError("");
   if (state.lastFocused && document.contains(state.lastFocused)) {
     state.lastFocused.focus({ preventScroll: true });
@@ -529,10 +653,12 @@ async function submitLoginModal() {
   const wa = normWa(waRaw);
   if (!wa) return setLoginError("Nomor WhatsApp nggak valid.");
   if (tab === "daftar" && !/^\d{6}$/.test(pin)) {
-    return setLoginError("PIN Akun Kasol 6 digit angka.");
+    return setLoginError("PIN baru wajib tepat 6 digit angka.");
   }
-  if (tab === "masuk" && !/^\d{6,12}$/.test(pin)) {
-    return setLoginError("PIN Akun Kasol minimal 6 digit angka.");
+  if (tab === "masuk" && !/^\d{6}$/.test(pin)) {
+    return setLoginError(
+      "PIN wajib tepat 6 digit angka. Kalau PIN lamamu lebih dari 6 digit, PIN itu tidak bisa dipakai masuk lagi — reset PIN lewat chat admin KasirSolo ya.",
+    );
   }
   if (tab === "daftar" && pin !== pin2) {
     return setLoginError("Ulangi PIN-nya belum sama.");
@@ -576,7 +702,12 @@ async function submitLoginModal() {
           throw new Error("Nama minimal 2 huruf.");
         }
         if (code === "invalid_pin") {
-          throw new Error("PIN Akun Kasol 6 digit angka.");
+          throw new Error("PIN baru wajib tepat 6 digit angka.");
+        }
+        if (code === "weak_pin") {
+          throw new Error(
+            "PIN itu terlalu mudah ditebak. Pilih 6 digit lain yang tidak berurutan atau berulang ya.",
+          );
         }
         throw new Error("Pendaftaran gagal. Coba lagi sebentar.");
       }
@@ -888,7 +1019,18 @@ if (!alreadyRegistered) {
           "aria-label",
           visible ? `Sembunyikan ${label}` : `Tampilkan ${label}`,
         );
-        input.focus({ preventScroll: true });
+        pinBoxList(input.id).forEach((box) => {
+          box.type = input.type;
+        });
+        const boxes = pinBoxList(input.id);
+        if (boxes.length) {
+          focusPinBox(
+            input.id,
+            Math.min(input.value.length, boxes.length - 1),
+          );
+        } else {
+          input.focus({ preventScroll: true });
+        }
       }
       return;
     }
@@ -944,6 +1086,37 @@ if (!alreadyRegistered) {
     }
   });
   document.addEventListener("keydown", (e) => {
+    const box = e.target as HTMLInputElement;
+    if (box.dataset?.pinBox) {
+      const id = box.dataset.pinBox;
+      const index = Number(box.dataset.pinIndex ?? 0);
+      const input = loginInput(id);
+      if (e.key === "Backspace" && input) {
+        e.preventDefault();
+        if (input.value[index]) {
+          input.value =
+            input.value.slice(0, index) + input.value.slice(index + 1);
+          syncPinBoxes(id);
+          focusPinBox(id, index);
+        } else if (index > 0) {
+          input.value =
+            input.value.slice(0, index - 1) + input.value.slice(index);
+          syncPinBoxes(id);
+          focusPinBox(id, index - 1);
+        }
+        return;
+      }
+      if (e.key === "ArrowLeft" && index > 0) {
+        e.preventDefault();
+        focusPinBox(id, index - 1);
+        return;
+      }
+      if (e.key === "ArrowRight") {
+        e.preventDefault();
+        focusPinBox(id, index + 1);
+        return;
+      }
+    }
     if (e.key !== "Escape") return;
     const login = loginBackdrop();
     if (login && !login.hidden) {
@@ -961,12 +1134,37 @@ if (!alreadyRegistered) {
     e.preventDefault();
     void submitLoginModal();
   });
+  document.addEventListener("paste", (e) => {
+    const box = e.target as HTMLInputElement;
+    if (!box.dataset?.pinBox) return;
+    e.preventDefault();
+    writePinFrom(
+      box.dataset.pinBox,
+      Number(box.dataset.pinIndex ?? 0),
+      e.clipboardData?.getData("text") ?? "",
+    );
+  });
   document.addEventListener("input", (e) => {
     const input = e.target as HTMLInputElement;
+    if (input.dataset?.pinBox) {
+      writePinFrom(
+        input.dataset.pinBox,
+        Number(input.dataset.pinIndex ?? 0),
+        input.value,
+      );
+      return;
+    }
     if (input.id !== "login-modal-pin" && input.id !== "login-modal-pin2") {
       return;
     }
-    const max = input.id === "login-modal-pin2" ? 6 : input.maxLength || 12;
+    const max = 6;
+    if (input.value.replace(/\D/g, "").length > max) {
+      setLoginError(
+        input.id === "login-modal-pin" && state.loginTab === "masuk"
+          ? "PIN wajib tepat 6 digit angka. Kalau PIN lamamu lebih dari 6 digit, PIN itu tidak bisa dipakai masuk lagi — reset PIN lewat chat admin KasirSolo ya."
+          : "PIN baru wajib tepat 6 digit angka.",
+      );
+    }
     const digits = input.value.replace(/\D/g, "").slice(0, max);
     if (input.value !== digits) input.value = digits;
   });

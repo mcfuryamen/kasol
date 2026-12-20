@@ -3,7 +3,8 @@
  * Akun Kasol + dashboard mitra (v14).
  * Masuk/Daftar WA+PIN memakai header publik; sesudah login header/footer
  * publik hilang total dan dashboard tanpa header sendiri — langsung
- * navigasi 5 tab, tombol Keluar ada di tab Profil.
+ * navigasi 5 tab, tombol Keluar ada di tab Profil. Penghasilan sudah
+ * digabung ke Ringkasan (keputusan Amin 17 Des 2026).
  * Data: src/lib/account.ts + katalog Supabase src/lib/katalog.ts.
  * Atomic: visual panel di src/features/akun/visual + profil/visual,
  * logic di src/features/akun/logic + profil/logic, data di lib +
@@ -14,10 +15,11 @@ import ProfilPanel from '../features/profil/visual/ProfilPanel.astro';
 import AuthPanel from '../features/akun/visual/AuthPanel.astro';
 import DashboardNav from '../features/akun/visual/DashboardNav.astro';
 import RingkasanPanel from '../features/akun/visual/RingkasanPanel.astro';
-import PenghasilanPanel from '../features/akun/visual/PenghasilanPanel.astro';
-import AplikasiPanel from '../features/akun/visual/AplikasiPanel.astro';
 import KatalogMiniPanel from '../features/akun/visual/KatalogMiniPanel.astro';
+import PesananPanel from '../features/pesanan/visual/PesananPanel.astro';
+import BantuanPanel from '../features/bantuan/visual/BantuanPanel.astro';
 import ModalAkun from '../features/akun/visual/ModalAkun.astro';
+import PenawaranModal from '../features/penawaran/visual/PenawaranModal.astro';
 import { site } from '../data/site';
 
 const waAdmin = `https://wa.me/${site.whatsapp}?text=${encodeURIComponent('Halo, saya butuh bantuan Akun Kasol (lupa PIN).')}`;
@@ -38,11 +40,11 @@ const eyeSvg = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strok
       <div class="dash-main">
         <RingkasanPanel />
 
-        <PenghasilanPanel />
-
-        <AplikasiPanel />
+        <PesananPanel />
 
         <KatalogMiniPanel />
+
+        <BantuanPanel />
 
         <ProfilPanel waAdmin={waAdmin} eyeSvg={eyeSvg} />
       </div>
@@ -50,6 +52,8 @@ const eyeSvg = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strok
   </section>
 
   <ModalAkun />
+
+  <PenawaranModal />
 
   <div class="toast" id="toast" hidden></div>
 

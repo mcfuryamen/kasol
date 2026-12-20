@@ -258,5 +258,5 @@ export const artikelEditorialCadangan: ArtikelEditorial = {
   ctaTitle: 'Masih bingung milih yang pas?',
   ctaSub:
     'Ceritakan kebutuhan usahamu, kami bantu pilihkan yang paling pas — tanpa maksa.',
-  ctaButton: 'Chat Founder',
+  ctaButton: 'Chat Gue',
 };

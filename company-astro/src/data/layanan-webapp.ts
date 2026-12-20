@@ -80,7 +80,7 @@ export const companyProfileCadangan: CompanyProfile = {
   heroTitle: 'Company profile yang bikin usaha <span class="hl">kelihatan serius.</span>',
   heroSub:
     'Calon pelanggan ngecek usaha kamu dari HP. Kami bangun halaman profil yang cepat dibuka, jelas layanannya, dan langsung nyambung ke WhatsApp — dibangun founder langsung, tanpa makelar.',
-  heroPrimary: 'Konsultasi WhatsApp',
+  heroPrimary: 'Ngobrol sama Gue',
   heroSecondary: 'Lihat Bukti',
   heroProof: ['Konsultasi gratis', 'Tanpa makelar', 'Dibalas founder langsung'],
   slotChip: 'Slot konsultasi terbatas — dikerjakan founder langsung',
@@ -181,7 +181,7 @@ export const companyProfileCadangan: CompanyProfile = {
   ],
   ctaTitle: 'Ceritakan usahamu, kami bantu susun halamannya.',
   ctaSub: 'Konsultasi gratis langsung dengan founder. Harga dibahas sesudah kebutuhanmu jelas — tiap usaha beda isinya.',
-  ctaButton: 'Chat Founder',
+  ctaButton: 'Chat Gue',
   ctaNote:
     'Slot konsultasi tiap pekan terbatas karena yang mengerjakan founder langsung. Setiap hari tanpa halaman profil, calon pelanggan yang mencari di Google ketemu pesaing duluan.',
   waMessage: 'Halo founder, saya mau konsultasi pembuatan company profile buat usaha saya.',

@@ -6,10 +6,10 @@
    supaya field berikutnya tidak bergeser mengikuti panjang
    bantuan. Alamat detail full-width setinggi tetap.
    ============================================================ */
-.dash .profil-form { gap: 12px; }
+.dash .profil-form { gap: 10px; }
 .dash .profil-grid {
   grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 12px;
+  gap: 10px;
   align-items: start;
 }
 .dash .profil-field { min-width: 0; gap: 6px; align-content: start; }

@@ -48,7 +48,7 @@ const allowedTables = new Set([
   // HUB (Phase 0, 2026-10-20) — akun utama + lisensi berbasis akun.
   // Harus PARITY dengan api/rest.js (dipakai di Vercel) — kalau salah satu
   // lupa, dev lokal lolos tapi production 403 (atau sebaliknya).
-  'global_identities', 'licenses', 'license_packages', 'license_devices', 'app_memberships',
+  'global_identities', 'profiles', 'licenses',  'license_devices', 'app_memberships', 'app_outlets',
   // Kode diskon & referral (tab "Kode Diskon" katalog) — parity api/rest.js.
   'license_codes', 'code_redemptions', 'referral_partners',
   // Modul Mitra (Fase A3) — parity api/rest.js.
@@ -85,6 +85,7 @@ const allowedFunctions = new Set([
   // Daftar akun kasol (WA + PIN) — tombol "Siapkan Login" di tab Klien.
   // Parity dengan ALLOWED_FUNCTIONS di api/rest.js.
   'account-register',
+  'account-login',
 ]);
 // RPC Postgres (parity dengan ALLOWED_RPCS di api/rest.js)
 const allowedRpcs = new Set([
@@ -602,6 +603,10 @@ async function proxy(req, res) {
     } else if (targetPath.startsWith('/functions/v1/')) {
       const fn = targetPath.slice(14).split('?')[0].split('/')[0];
       if (!allowedFunctions.has(fn)) return json(res, 403, { error: 'forbidden_function' });
+      if (fn === 'account-register' || fn === 'account-login') {
+        const pin = String((body.data && (body.data.pin ?? body.data.password ?? body.data.new_pin)) ?? '');
+        if (!/^\d{6}$/.test(pin)) return json(res, 400, { error: 'pin_reset_required', code: 'pin_reset_required', message: 'PIN wajib tepat 6 digit angka. Kalau PIN lamamu lebih dari 6 digit, PIN itu tidak bisa dipakai masuk lagi — reset PIN lewat chat admin KasirSolo ya.' });
+      }
     } else return json(res, 400, { error: 'forbidden_path' });
     const method = body.method || 'GET';
     if (restTable === 'settings') {

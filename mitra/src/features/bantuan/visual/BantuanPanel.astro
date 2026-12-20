@@ -1,0 +1,78 @@
+---
+/**
+ * Visual Bantuan — tab dashboard tutorial + FAQ + kontak. Markup
+ * saja; isi dari data/tutorial.ts dan src/data/faq.ts (satu sumber,
+ * sama dengan halaman /faq), perilaku di logic/bantuan.ts.
+ */
+import './bantuan.css';
+import { topikTutorial, kontakBantuan } from '../data/tutorial';
+import { faqs } from '../../../data/faq';
+
+const chev = `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>`;
+---
+
+<!-- BANTUAN / TUTORIAL -->
+<div data-dpanel="bantuan" hidden>
+  <div class="card">
+    <div class="card-head">
+      <div>
+        <h3>Bantuan &amp; tutorial</h3>
+        <p class="muted">Panduan langkah demi langkah memakai dashboard mitra. Cari topiknya, atau buka satu per satu.</p>
+      </div>
+    </div>
+    <label class="faq-search bantuan-cari">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><line x1="21" y1="21" x2="16.5" y2="16.5"/></svg>
+      <input id="bantuanCari" type="search" aria-label="Cari bantuan" placeholder="Cari bantuan… mis. pencairan, tier, garansi, PIN" autocomplete="off" />
+    </label>
+  </div>
+
+  <h3 class="bantuan-judul" data-bantuan-seksi>Tutorial</h3>
+  <div class="bantuan-list" id="bantuanTutorial">
+    {topikTutorial.map((t, i) => (
+      <div class={i === 0 ? 'bantuan-item open' : 'bantuan-item'} data-bantuan-item>
+        <button class="bantuan-q" type="button" aria-expanded={i === 0 ? 'true' : 'false'}>
+          <span class="bantuan-q-main">
+            <strong>{t.judul}</strong>
+            <small>{t.ringkas}</small>
+          </span>
+          <span class="chev" aria-hidden="true" set:html={chev} />
+        </button>
+        <div class="bantuan-a" hidden={i !== 0}>
+          <ol class="bantuan-langkah">
+            {t.langkah.map((l) => <li>{l}</li>)}
+          </ol>
+          {t.tab && (
+            <button class="btn btn-ghost" type="button" data-bantuan-tab={t.tab}>{t.tabLabel}</button>
+          )}
+        </div>
+      </div>
+    ))}
+  </div>
+
+  <h3 class="bantuan-judul" data-bantuan-seksi>Sering ditanyakan</h3>
+  <div class="bantuan-list" id="bantuanFaq">
+    {faqs.map((f) => (
+      <div class="bantuan-item" data-bantuan-item>
+        <button class="bantuan-q" type="button" aria-expanded="false">
+          <span class="bantuan-q-main"><strong>{f.q}</strong></span>
+          <span class="chev" aria-hidden="true" set:html={chev} />
+        </button>
+        <div class="bantuan-a" hidden>{f.a}</div>
+      </div>
+    ))}
+  </div>
+
+  <p class="muted bantuan-kosong" id="bantuanKosong" hidden>
+    Tidak ada topik yang cocok. Coba kata lain, tanya Asisten Mitra di pojok kanan bawah, atau chat admin di bawah ini.
+  </p>
+
+  <div class="card bantuan-kontak">
+    <div class="card-head">
+      <div>
+        <h3>Masih butuh bantuan?</h3>
+        <p class="muted">Chat admin Kasir Solo di WhatsApp {kontakBantuan.phoneDisplay}. Sertakan nomor WhatsApp akunmu dan ceritakan kendalanya supaya cepat dibantu. PIN tidak pernah kami minta lewat chat.</p>
+      </div>
+    </div>
+    <a class="btn btn-wa" href={kontakBantuan.waLink} target="_blank" rel="noopener">Chat admin di WhatsApp</a>
+  </div>
+</div>

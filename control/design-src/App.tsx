@@ -163,6 +163,9 @@ const productImageUrl = (p: Row): string => {
     return "";
   }
 };
+/* Logo aplikasi satu sumber: products.logo_url (pratinjau 1:1).
+   Terpisah dari gambar/thumbnail katalog image_url. */
+const productLogoUrl = (p: Row): string => productImageUrl({ image_url: p.logo_url });
 const productColor = (p: Row): string => {
   const raw = s(p.color).trim();
   return /^#(?:[0-9a-f]{3}|[0-9a-f]{6})$/i.test(raw) ? raw : "";
@@ -212,11 +215,19 @@ function ProductImageFieldControl({
   product,
   disabled,
   onCommit,
+  label = "Gambar produk",
+  placeholder = "https://…/gambar-produk.webp",
+  emptyHint = "Belum ada gambar — kosongkan untuk placeholder ikon/warna.",
+  square = false,
 }: {
   value: string;
   product: Row;
   disabled?: boolean;
   onCommit: (next: string) => void | Promise<void>;
+  label?: string;
+  placeholder?: string;
+  emptyHint?: string;
+  square?: boolean;
 }) {
   const [draft, setDraft] = useState(value);
   const [error, setError] = useState("");
@@ -231,7 +242,7 @@ function ProductImageFieldControl({
           throw new Error("bad");
         }
       } catch {
-        setError("Alamat gambar harus berupa URL http atau https yang lengkap.");
+        setError(`Alamat ${label.toLowerCase()} harus berupa URL http atau https yang lengkap.`);
         return;
       }
     }
@@ -239,7 +250,7 @@ function ProductImageFieldControl({
     try {
       await onCommit(next);
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Gambar produk belum bisa disimpan.");
+      setError(e instanceof Error ? e.message : `${label} belum bisa disimpan.`);
     }
   };
   const fileName = useMemo(() => {
@@ -253,13 +264,17 @@ function ProductImageFieldControl({
   }, [value]);
   return (
     <span className="product-image-field">
-      <ProductThumb product={{ ...product, image_url: value }} variant="small" />
+      {square
+        ? (value
+          ? <img className="product-logo-preview" src={value} alt={`Pratinjau logo ${s(product.name) || "aplikasi"}`} />
+          : <span className="product-logo-preview product-logo-empty" aria-hidden="true">{initials(s(product.name) || "Produk")}</span>)
+        : <ProductThumb product={{ ...product, image_url: value }} variant="small" />}
       <span className="product-image-main">
         <CustomTextInput
           className="form-input"
-          aria-label="Gambar produk"
+          aria-label={label}
           value={draft}
-          placeholder="https://…/gambar-produk.webp"
+          placeholder={placeholder}
           disabled={disabled}
           onChange={(e) => setDraft(e.target.value)}
           onBlur={() => void commit()}
@@ -269,7 +284,7 @@ function ProductImageFieldControl({
           }}
         />
         <span className="crud-hint">
-          {value ? fileName : "Belum ada gambar — kosongkan untuk placeholder ikon/warna."}
+          {value ? fileName : emptyHint}
         </span>
         {error && <span className="inline-edit-error" role="alert">{error}</span>}
       </span>
@@ -2737,7 +2752,7 @@ const productConfig = (product?: Row | null): CrudConfig => {
         { title: "Video tutorial & tautan", keys: ["tutorials", "store_url", "vercel_url"] },
       ]
     : [
-        { title: "Identitas produk", keys: ["name", "app_type", "image_url", "icon", "color", "kode_produk", "tagline", "description", "features"] },
+        { title: "Identitas produk", keys: ["name", "app_type", ...(jenis === "aplikasi" ? ["logo_url"] : []), "image_url", "icon", "color", "kode_produk", "tagline", "description", "features"] },
         { title: "Harga, status & tampilan", keys: ["price_label", "price_before_label", "price_status_label", "status", "jenis_produk", "card_template", "order_index", "visible", "active"] },
         { title: "Kapasitas", keys: ["tx_quota", "max_users"] },
         { title: "Video tutorial & tautan", keys: ["tutorials", "store_url", "vercel_url"] },
@@ -2758,6 +2773,22 @@ const productConfig = (product?: Row | null): CrudConfig => {
         />
       ),
     },
+    ...(!ide && jenis === "aplikasi" ? [{
+      key: "logo_url", label: "Logo", span: 6,
+      hint: "URL logo aplikasi, pratinjau 1:1. Satu sumber di products.logo_url.",
+      render: ({ values, setValue, disabled }: { values: Row; setValue: (k: string, v: unknown) => void; disabled?: boolean }) => (
+        <ProductImageFieldControl
+          value={s(values.logo_url)}
+          product={values as Row}
+          disabled={disabled}
+          label="Logo"
+          placeholder="https://…/logo-aplikasi.webp"
+          emptyHint="Belum ada logo — tempel URL logo aplikasi."
+          square
+          onCommit={(next) => setValue("logo_url", next)}
+        />
+      ),
+    } as CrudField] : []),
     { key: "icon", label: "Ikon placeholder", span: 2, placeholder: "mis. 🍜" },
     {
       key: "color", label: "Warna placeholder", span: 2,
@@ -7176,12 +7207,15 @@ function PromoReferralTab({ ctx, product }: { ctx: Ctx; product: Row }) {
   const ide = isIdeProduct(product);
   const appType = s(product.app_type);
   const promos = ide ? rows(d, "ide_bisnis_promos") : [];
+  /* Tab Promo aplikasi hanya kode khusus aplikasi ini; kode
+     universal mitra (app_type "*" / kosong) tempat utamanya di
+     menu Klien & Mitra, bukan di sini. */
   const codes = rows(d, "license_codes").filter((c) =>
-    (!s(c.app_type) || s(c.app_type) === appType) &&
+    s(c.app_type) === appType &&
     ["discount", "referral", ""].includes(s(c.kind).toLowerCase()),
   );
   const redemptions = rows(d, "code_redemptions").filter((r) =>
-    !s(r.app_type) || s(r.app_type) === appType,
+    s(r.app_type) === appType,
   );
   const partners = rows(d, "referral_partners").filter((r) =>
     !s(r.app_type) || s(r.app_type) === appType,
@@ -7282,7 +7316,7 @@ function PromoReferralTab({ ctx, product }: { ctx: Ctx; product: Row }) {
           <h3 className="cd-section-title">Kode promo &amp; referral <span>{codes.length}</span></h3>
           {codes.length === 0
             ? <CdEmpty icon="key" title="Belum ada kode"
-                text="Kode diskon dan referral untuk aplikasi ini akan tampil di sini." />
+                text="Kode khusus aplikasi ini akan tampil di sini. Kode referral mitra yang berlaku semua aplikasi ada di menu Klien & Mitra." />
             : <Paged items={codes} label="kode">
                 {(pageItems) => pageItems.map((c) => (
                 <button key={s(c.id)} type="button" className="cd-item cd-item-btn"
@@ -7366,6 +7400,153 @@ function PromoReferralTab({ ctx, product }: { ctx: Ctx; product: Row }) {
    terbaru setiap render, jadi kembali dari sub-modal (lisensi, promo,
    pesanan, blueprint, CMS, situs masjid) langsung menampilkan data
    segar tanpa kehilangan tab yang sedang dibuka. */
+
+/* Kartu Klien katalog software: klik baris klien membuka akordeon
+   lisensi milik klien itu di bawahnya (format baris aktivitas,
+   paginasi bila banyak). Satu template semua produk aplikasi. */
+function ProductClientsAccordion({ clients, allClients: everyClient, licenses, devices, outlets, identities, profiles, onOpenLicense }: {
+  clients: Row[]; allClients: Row[]; licenses: Row[]; devices: Row[]; outlets: Row[]; identities: Row[]; profiles: Row[];
+  onOpenLicense: (l: Row) => void;
+}) {
+  const [openId, setOpenId] = useState("");
+  const direct = (c: Row, l: Row) =>
+    (s(l.source_client_id) && s(l.source_client_id) === s(c.id)) ||
+    (s(l.outlet_ref) && ((s(c.unit_id) && s(l.outlet_ref) === s(c.unit_id)) ||
+      (s(c.device_code) && s(l.outlet_ref) === s(c.device_code))));
+  /* source_client_id sering kosong: cocokkan identitas global lisensi
+     ke global_identity_id ATAU user_id klien (akun Kasol yang sama). */
+  const outletOf = (l: Row) => outlets.find((o) => s(o.id) === s(l.outlet_ref));
+  const sameIdentity = (c: Row, l: Row) => {
+    const gid = s(l.global_identity_id) || s(outletOf(l)?.owner_gid);
+    return !!gid && (gid === s(c.global_identity_id) || gid === s(c.user_id));
+  };
+  const ownerName = (l: Row) => {
+    const gid = s(l.global_identity_id) || s(outletOf(l)?.owner_gid);
+    const g = identities.find((x) => s(x.id) === gid);
+    return s(g?.display_name) || s(outletOf(l)?.nama);
+  };
+  const licensesOf = (c: Row) => licenses.filter((l) =>
+    direct(c, l) ||
+    (!clients.some((x) => direct(x, l)) && sameIdentity(c, l)));
+  /* Semua pemilik lisensi tanpa baris klien tampil sebagai klien dari
+     profilnya, kecuali pemilik platform berakhiran 3336. */
+  const identityOf = (l: Row) => identities.find((x) =>
+    s(x.id) === (s(l.global_identity_id) || s(outletOf(l)?.owner_gid)));
+  /* Foto + alamat: identitas global dulu, lalu baris klien aplikasi
+     lain akun yang sama (pemilik lisensi bisa tak punya baris di sini). */
+  const enrich = (c: Row): Row => {
+    const gid = s(c.global_identity_id) || s(c.user_id);
+    const g = identities.find((x) => s(x.id) === gid);
+    const sibling = everyClient.find((x) => s(x.id) !== s(c.id) &&
+      ((gid && (s(x.global_identity_id) === gid || s(x.user_id) === gid)) ||
+       (s(c.no_whatsapp) && s(x.no_whatsapp) === s(c.no_whatsapp))));
+    const profile = profiles.find((x) => (gid && s(x.global_identity_id) === gid) ||
+      (s(g?.phone_e164) && (s(x.phone_e164) === s(g?.phone_e164) || s(x.phone) === s(g?.phone_e164))) ||
+      (s(c.no_whatsapp) && (s(x.phone_e164).endsWith(s(c.no_whatsapp).slice(-9)) || s(x.phone).endsWith(s(c.no_whatsapp).slice(-9)))));
+    const pick = (k: string) => s(c[k]) || s(g?.[k]) || s(sibling?.[k]);
+    return { ...c, avatar_url: s(c.avatar_url) || s(g?.avatar_url) || s(profile?.avatar_url),
+      provinsi: pick("provinsi"), kabkota: pick("kabkota"),
+      kecamatan: pick("kecamatan"), desa: pick("desa"),
+      alamat_detail: pick("alamat_detail"),
+      nama_usaha: s(c.nama_usaha) || s(sibling?.nama_usaha) };
+  };
+  const clientAccounts: Row[] = [];
+  for (const l of licenses) {
+    if (clients.some((c) => licensesOf(c).includes(l))) continue;
+    const g = identityOf(l);
+    if (!g || s(g.phone_e164).endsWith("3336")) continue;
+    if (clientAccounts.some((c) => s(c.global_identity_id) === s(g.id))) continue;
+    clientAccounts.push({
+      id: `akun-${s(g.id)}`, nama_pemilik: s(g.display_name) || ownerName(l),
+      nama_usaha: s(outletOf(l)?.nama), global_identity_id: s(g.id),
+      license_status: s(l.status), status: s(l.status),
+    });
+  }
+  const allClients = [...clients, ...clientAccounts].map(enrich);
+  const orphans = licenses.filter((l) => !allClients.some((c) => licensesOf(c).includes(l)));
+  const expiry = (l: Row) => s(l.expires_at) ? `berakhir ${fmtDate(l.expires_at)}` : "Seumur hidup";
+  const serial = (l: Row) => s(l.current_serial_masked) ? ` · Serial …${s(l.current_serial_masked).slice(-8)}` : "";
+  const licenseRows = (items: Row[]) => (
+    <Paged items={items} label="lisensi klien">
+      {(licItems) => licItems.map((l) => (
+        <button key={s(l.id)} type="button" className="row-item an-row"
+          aria-label={`Lihat detail lisensi ${titleCase(s(l.plan) || "lisensi")}`}
+          onClick={() => onOpenLicense(l)}>
+          <span className="qico blue"><Icon name="key" /></span>
+          <span className="row-main">
+            <b>Lisensi {titleCase(s(l.plan) || "paket")}</b>
+            <span>{serial(l).replace(/^ · /, "")}{serial(l) ? " · " : ""}{devices.filter((x) => s(x.license_id) === s(l.id)).length} perangkat · {expiry(l)}</span>
+          </span>
+          {statusChip(s(l.status))}
+          <span className="an-time">{fmtDateTime(l.created_at)}</span>
+        </button>
+      ))}
+    </Paged>
+  );
+  return (
+    <section className="card pa-card pa-clients">
+      <div className="card-head"><div><h2>Klien</h2><div className="card-sub">Klik klien untuk melihat lisensinya.</div></div>
+        <span className="chip grey">{allClients.length} klien</span></div>
+      <div className="pa-clients-grid">
+        <div><h3 className="an-subhead">Status klien</h3>
+          <AnBars items={paGroup(allClients, (c) => statusLabel(s(c.license_status) || s(c.status)) || "Lainnya")}
+            total={allClients.length} empty="Belum ada klien tercatat." /></div>
+        <div><h3 className="an-subhead">Wilayah teratas</h3>
+          <AnBars items={paGroup(allClients, (c) => s(c.kabkota) || s(c.provinsi) || "Belum tercatat")}
+            total={allClients.length} empty="Belum ada klien tercatat." /></div>
+      </div>
+      <div className="pa-clients-sep" aria-hidden="true" />
+      {allClients.length === 0
+        ? <p className="an-empty">Belum ada klien tercatat.</p>
+        : <Paged items={allClients} label="klien">
+            {(pageItems) => pageItems.map((c) => {
+              const mine = licensesOf(c);
+              const open = openId === s(c.id);
+              return (
+                <div key={s(c.id)} className="pa-acc">
+                  <button type="button" className="row-item an-row pa-acc-head"
+                    aria-expanded={open}
+                    aria-label={`${open ? "Tutup" : "Lihat"} lisensi klien ${s(c.nama_pemilik) || s(c.nama_usaha) || "klien"}`}
+                    onClick={() => setOpenId(open ? "" : s(c.id))}>
+                    <UserAvatar text={initials(s(c.nama_pemilik) || s(c.nama_usaha) || "Klien")} url={s(c.avatar_url)} className="qico orange" />
+                    <span className="row-main">
+                      <b>{s(c.nama_pemilik) || s(c.nama_usaha) || "Klien"}</b>
+                      <span>{[s(c.nama_usaha), [s(c.alamat_detail), s(c.desa), s(c.kecamatan), s(c.kabkota), s(c.provinsi)].filter(Boolean).join(", ") || "Wilayah belum tercatat"].filter(Boolean).join(" · ")} · {mine.length} lisensi</span>
+                    </span>
+                    {statusChip(s(c.license_status) || s(c.status))}
+                    <span className={`chev pa-acc-chev${open ? " open" : ""}`}><Icon name="chev" size={18} /></span>
+                  </button>
+                  {open && (
+                    <div className="pa-acc-body">
+                      {mine.length === 0
+                        ? <p className="an-empty">Belum ada lisensi untuk klien ini.</p>
+                        : licenseRows(mine)}
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </Paged>}
+      {orphans.length > 0 && (
+        <div className="pa-acc">
+          <button type="button" className="row-item an-row pa-acc-head"
+            aria-expanded={openId === "__orphan"}
+            aria-label={`${openId === "__orphan" ? "Tutup" : "Lihat"} lisensi tanpa klien tercatat`}
+            onClick={() => setOpenId(openId === "__orphan" ? "" : "__orphan")}>
+            <span className="qico grey"><Icon name="key" /></span>
+            <span className="row-main">
+              <b>{orphans.map(ownerName).find(Boolean) || "Tanpa klien tercatat"}</b>
+              <span>{orphans.map(ownerName).find(Boolean) ? "Pemilik dikenal, belum ada baris klien" : "Lisensi yang belum terhubung ke klien"} · {orphans.length} lisensi</span>
+            </span>
+            <span className={`chev pa-acc-chev${openId === "__orphan" ? " open" : ""}`}><Icon name="chev" size={18} /></span>
+          </button>
+          {openId === "__orphan" && <div className="pa-acc-body">{licenseRows(orphans)}</div>}
+        </div>
+      )}
+    </section>
+  );
+}
+
 function openProduct(ctx: Ctx, product: Row) {
   const build = (ctx: Ctx): SheetRender => {
   const p = freshRow(ctx, "products", product);
@@ -7541,6 +7722,22 @@ function openProduct(ctx: Ctx, product: Row) {
           placeholder: "Untuk siapa dan masalah apa yang diselesaikan",
           multiline: true,
         })],
+        /* Logo aplikasi satu sumber products.logo_url, pratinjau
+           1:1, template sama semua katalog software. */
+        ...(isAplikasi ? [["Logo", (
+          <ProductImageFieldControl
+            key={`logo-aplikasi:${productLogoUrl(p)}`}
+            value={productLogoUrl(p)}
+            product={p}
+            label="Logo"
+            placeholder="https://…/logo-aplikasi.webp"
+            emptyHint="Belum ada logo — tempel URL logo aplikasi."
+            square
+            onCommit={async (next) => {
+              await saveField("logo_url", next || null, "Logo");
+            }}
+          />
+        )] as [string, React.ReactNode]] : []),
         /* Thumbnail katalog satu sumber: image_url + icon + color.
            Edit langsung per field, tanpa tombol Ubah terpisah. */
         ["Gambar produk", (
@@ -7578,7 +7775,7 @@ function openProduct(ctx: Ctx, product: Row) {
   const fiturList = arr(p.features).map((x) => s(x).trim()).filter(Boolean);
   const fiturText = fiturList.join("\n");
   const fiturKatalog = (
-    <section className="cd-card cd-card-wide">
+    <section className="cd-card">
       <h3>Fitur katalog ({fiturList.length})</h3>
       <InlineEditText
         key={`features:${fiturText}`}
@@ -7597,7 +7794,7 @@ function openProduct(ctx: Ctx, product: Row) {
     </section>
   );
   const videoTutorial = (
-    <section className="cd-card cd-card-wide">
+    <section className="cd-card">
       <h3>Video tutorial YouTube ({tutorials.length})</h3>
       <InlineEditText
         key={`tutorials:${tutorialsText}`}
@@ -7622,7 +7819,8 @@ function openProduct(ctx: Ctx, product: Row) {
   );
 
   const ringkasan = (
-    <div className="cd-info-grid">
+    <div className="cd-info-grid product-summary-grid">
+      {tentang}
       {isIde ? (
         <>
           <CdInfoCard
@@ -7679,6 +7877,7 @@ function openProduct(ctx: Ctx, product: Row) {
               [isAplikasi ? "Kode aplikasi" : "Kode katalog", editText("app_type", isAplikasi ? "Kode aplikasi" : "Kode katalog", { required: true, mono: true })],
             ]}
           />
+          {isAplikasi && <LisensiPaketCard product={p} onRefresh={ctx.refresh} />}
           {isAplikasi ? (
             <CdInfoCard
               title="Kapasitas"
@@ -7705,13 +7904,24 @@ function openProduct(ctx: Ctx, product: Row) {
           )}
         </>
       )}
-      {tentang}
       {alamatProyek}
       {fiturKatalog}
       {videoTutorial}
     </div>
   );
 
+  const licenseOwnerName = (l: Row) => {
+    const c = rows(d, "clients").find((x) => s(x.id) === s(l.source_client_id))
+      ?? rows(d, "clients").find((x) => s(x.unit_id) && s(x.unit_id) === s(l.outlet_ref))
+      ?? rows(d, "clients").find((x) => s(x.global_identity_id) && s(x.global_identity_id) === s(l.global_identity_id));
+    const idn = rows(d, "global_identities").find((x) => s(x.id) === s(l.global_identity_id));
+    return s(c?.nama_pemilik) || s(c?.nama_usaha) || s(idn?.display_name);
+  };
+  const expiryLabel = (l: Row) => s(l.expires_at) ? `berakhir ${fmtDate(l.expires_at)}` : "Seumur hidup";
+  const serialShort = (l: Row) => {
+    const raw = s(l.current_serial_masked);
+    return raw ? raw.slice(-8) : "";
+  };
   const recentActivity = [
     ...clients.map((c) => ({
       at: s(c.created_at), icon: "klien", tone: "orange",
@@ -7722,55 +7932,44 @@ function openProduct(ctx: Ctx, product: Row) {
     ...licenses.map((l) => ({
       at: s(l.created_at), icon: "key", tone: "blue",
       title: `Lisensi ${titleCase(s(l.plan) || "paket")}`,
-      sub: `${s(l.outlet_ref) || "tanpa outlet"} · berakhir ${fmtDate(l.expires_at)}`,
+      sub: `${licenseOwnerName(l) || "Pemilik belum tercatat"}${serialShort(l) ? ` · Serial …${serialShort(l)}` : ""} · ${expiryLabel(l)}`,
       status: s(l.status),
     })),
-  ].filter((a) => a.at).sort((a, b) => b.at.localeCompare(a.at)).slice(0, 6);
+  ].filter((a) => a.at).sort((a, b) => b.at.localeCompare(a.at));
+
+  const aktivitas = (
+    <div>
+      <section className="card pa-card">
+        <div className="card-head"><div><h2>Aktivitas terbaru</h2><div className="card-sub">Klien dan lisensi terakhir produk ini.</div></div>
+          <span className="chip grey">{recentActivity.length} aktivitas</span></div>
+        {recentActivity.length === 0
+          ? <p className="an-empty">Belum ada aktivitas tercatat.</p>
+          : <Paged items={recentActivity} label="aktivitas">
+              {(pageItems, offset) => pageItems.map((a, i) => (
+                <div key={offset + i} className="row-item an-row">
+                  <span className={`qico ${a.tone}`}><Icon name={a.icon} /></span>
+                  <span className="row-main"><b>{a.title}</b><span>{a.sub}</span></span>
+                  {a.status && statusChip(a.status)}
+                  <span className="an-time">{fmtDateTime(a.at)}</span>
+                </div>
+              ))}
+            </Paged>}
+      </section>
+    </div>
+  );
 
   const lisensi = (
     <div>
       {isAplikasi && (
-        <LisensiPaketCard
-          product={p}
-          packages={rows(d, "license_packages").filter((x) =>
-            s(x.product_id) === s(p.id) || (!s(x.product_id) && s(x.app_type) === s(p.app_type)))}
-          tableError={d.tables.find((x) => x.name === "license_packages" && !x.ok)?.error ?? null}
-          onRefresh={ctx.refresh}
-        />
+        <ProductClientsAccordion clients={clients} allClients={rows(d, "clients")} licenses={licenses} devices={devices} outlets={rows(d, "app_outlets")} identities={rows(d, "global_identities")} profiles={rows(d, "profiles")}
+          onOpenLicense={(l) => openLicenseDetail(ctx, l, p)} />
       )}
-      {isAplikasi && (
-        <section className="card pa-card pa-clients">
-          <div className="card-head"><div><h2>Klien</h2><div className="card-sub">Status dan wilayah klien produk ini.</div></div>
-            <span className="chip grey">{clients.length} klien</span></div>
-          <div className="pa-clients-grid">
-            <div><h3 className="an-subhead">Status klien</h3>
-              <AnBars items={paGroup(clients, (c) => statusLabel(s(c.license_status) || s(c.status)) || "Lainnya")}
-                total={clients.length} empty="Belum ada klien tercatat." /></div>
-            <div><h3 className="an-subhead">Wilayah teratas</h3>
-              <AnBars items={paGroup(clients, (c) => s(c.kabkota) || s(c.provinsi) || "Belum tercatat")}
-                total={clients.length} empty="Belum ada klien tercatat." /></div>
-          </div>
-        </section>
-      )}
-      {isAplikasi && (
-        <section className="card pa-card">
-          <div className="card-head"><div><h2>Aktivitas terbaru</h2><div className="card-sub">Klien dan lisensi terakhir produk ini.</div></div></div>
-          {recentActivity.length === 0
-            ? <p className="an-empty">Belum ada aktivitas tercatat.</p>
-            : recentActivity.map((a, i) => (
-              <div key={i} className="row-item an-row">
-                <span className={`qico ${a.tone}`}><Icon name={a.icon} /></span>
-                <span className="row-main"><b>{a.title}</b><span>{a.sub}</span></span>
-                {a.status && statusChip(a.status)}
-                <span className="an-time">{fmtDateTime(a.at)}</span>
-              </div>
-            ))}
-        </section>
-      )}
-      <h3 className="cd-section-title">Lisensi produk ini <span>{licenses.length}</span></h3>
+      {!isAplikasi && (
+      <section className="card pa-card">
+        <div className="card-head"><div><h2>Lisensi produk ini</h2><div className="card-sub">Lisensi yang diterbitkan untuk produk ini.</div></div>
+          <span className="chip grey">{licenses.length} lisensi</span></div>
       {licenses.length === 0
-        ? <CdEmpty icon="key" title="Belum ada lisensi terbit"
-            text="Lisensi yang diterbitkan untuk produk ini akan tampil di sini. Tambah lewat ikon + di ujung tab." />
+        ? <p className="an-empty">Belum ada lisensi terbit. Tambah lewat ikon + di ujung tab.</p>
         : <Paged items={licenses} label="lisensi">
             {(pageItems) => pageItems.map((l) => {
             const ownerClient =
@@ -7786,20 +7985,22 @@ function openProduct(ctx: Ctx, product: Row) {
               ? `Pemilik: ${ownerName}`
               : "Pemilik belum tercatat";
             return (
-            <button key={s(l.id)} type="button" className="cd-item cd-item-btn"
+            <button key={s(l.id)} type="button" className="row-item an-row"
               aria-label={`Lihat detail lisensi ${titleCase(s(l.plan) || "lisensi")}`}
               onClick={() => openLicenseDetail(ctx, l, p)}>
               <span className="qico blue"><Icon name="key" /></span>
               <span className="row-main">
-                <b>{titleCase(s(l.plan) || "Lisensi")} · {s(l.outlet_ref) || "tanpa outlet"}</b>
-                <span>{ownerLabel} · Serial {s(l.current_serial_masked) || "—"} · {devices.filter((x) => s(x.license_id) === s(l.id)).length} perangkat · berakhir {fmtDate(l.expires_at)}</span>
+                <b>{titleCase(s(l.plan) || "Lisensi")}{ownerName ? ` · ${ownerName}` : ""}</b>
+                <span>{ownerLabel}{serialShort(l) ? ` · Serial …${serialShort(l)}` : ""} · {devices.filter((x) => s(x.license_id) === s(l.id)).length} perangkat · {expiryLabel(l)}</span>
               </span>
               {statusChip(s(l.status))}
-              <span className="chev"><Icon name="chev" size={18} /></span>
+              <span className="an-time">{fmtDateTime(l.created_at)}</span>
             </button>
             );
             })}
           </Paged>}
+      </section>
+      )}
     </div>
   );
 
@@ -7910,6 +8111,9 @@ function openProduct(ctx: Ctx, product: Row) {
         }]
       : []),
     ...(!isIde && isAplikasi
+      ? [{ id: "aktivitas", label: "Aktivitas", count: recentActivity.length, content: aktivitas }]
+      : []),
+    ...(!isIde && isAplikasi
       ? [{
           id: "promo-referral",
           label: "Promo & Referral",
@@ -7929,7 +8133,8 @@ function openProduct(ctx: Ctx, product: Row) {
     title: s(p.name),
     sub: s(p.tagline) || titleCase(s(p.app_type)) || "Produk Software",
     avatarText: initials(s(p.name) || "Produk"),
-    avatarTone: "orange",
+    avatarTone: isAplikasi && productLogoUrl(p) ? "product-logo-avatar" : "orange",
+    avatarUrl: isAplikasi ? productLogoUrl(p) : undefined,
     body: (
       <div className="cd">
         <DetailSummary
@@ -9944,7 +10149,7 @@ function contactSearchText(d: Bootstrap, c: Row): string {
   const extras = extraContactsOf(c)
     .map((x) => `${x.nama} ${x.wa} ${x.status}`)
     .join(" ");
-  return `${s(c.nama)} ${s(c.wa)} ${s(c.kota)} ${s(c.provinsi)} ${s(c.kode_referral)} ${s(c.status_kontak_utama)} ${businesses} ${extras}`.toLowerCase();
+  return `${s(c.nama)} ${s(c.wa)} ${s(c.alamat)} ${s(c.kota)} ${s(c.provinsi)} ${s(c.kode_referral)} ${s(c.status_kontak_utama)} ${businesses} ${extras}`.toLowerCase();
 }
 
 function contactSummary(c: Row): string {
@@ -10352,6 +10557,81 @@ function openContactForm(ctx: Ctx, contact: Row | null) {
 }
 
 /* ---------- Klien & Mitra + Outreach ---------- */
+/* Kartu Kode diskon & referral. Tempat UTAMA di menu Klien &
+   Mitra (kode itu milik mitra/klien, universal semua aplikasi);
+   di Laporan kartu yang sama tampil sebagai mirror ringkasan
+   data aslinya, tanpa tombol tambah. Satu komponen, satu sumber
+   license_codes ber-pemilik. */
+function KodeDiskonCard({ ctx, mirror = false }: { ctx: Ctx; mirror?: boolean }) {
+  const d = ctx.data;
+  const partners = rows(d, "referral_partners");
+  const clients = rows(d, "clients");
+  const ownerName = (c: Row) => {
+    const partner = partners.find((x) => s(x.id) === s(c.owner_partner_id));
+    if (partner) return s(partner.nama) || "Mitra";
+    const client = clients.find((x) => s(x.id) === s(c.owner_client_id));
+    if (client) return s(client.nama_pemilik) || s(client.nama_usaha) || "Klien";
+    return "";
+  };
+  const codes = rows(d, "license_codes").filter((c) =>
+    s(c.kind) !== "referral" || Boolean(s(c.owner_partner_id) || s(c.owner_client_id) || s(c.owner_unit_id) || s(c.global_identity_id)));
+  const redemptions = rows(d, "code_redemptions");
+  const diskonTerpakai = redemptions.reduce((a, r) => a + n(r.discount_value), 0);
+  return (
+    <section className="card">
+      <div className="card-head">
+        <div><h2>Kode diskon & referral</h2><div className="card-sub">{codes.length} kode · {redemptions.length}× terpakai · diskon terpakai {rp(diskonTerpakai)}{mirror ? " · cerminan dari Klien & Mitra" : ""}</div></div>
+        {!mirror && <div className="spacer"><AddIconButton label="Tambah kode" onClick={() => ctx.crud(universalCodeConfig())} /></div>}
+      </div>
+      {codes.length === 0 ? <Empty title="Belum ada kode" text="Kode diskon dan referral yang dibuat akan tampil di sini." /> :
+        <Paged items={codes} label="kode">
+          {(pageItems) => pageItems.map((c) => (
+          <button key={s(c.id)} type="button" className="row-item"
+            aria-label={`Lihat detail kode ${s(c.code_masked)}`}
+            onClick={() => openCodeDetail(ctx, c)}>
+            <span className="qico orange"><Icon name="key" /></span>
+            <span className="row-main">
+              <b className="mono">{s(c.code_masked)}</b>
+              <span>{ownerName(c) ? `${ownerName(c)} · ` : ""}{titleCase(s(c.kind))} · {s(c.app_type) && s(c.app_type) !== "*" ? titleCase(s(c.app_type)) : "semua aplikasi"} · terpakai {num(n(c.discount_used_count) + n(c.redeem_used_count))}×</span>
+            </span>
+            {statusChip(s(c.status))}
+            <span className="chev"><Icon name="chev" size={18} /></span>
+          </button>
+          ))}
+        </Paged>}
+    </section>
+  );
+}
+
+/* Kartu Pencairan mitra. Tempat UTAMA di menu Klien & Mitra
+   (pencairan itu milik mitra); di Laporan kartu yang sama tampil
+   sebagai mirror ringkasan, tanpa tombol tambah. */
+function PencairanMitraCard({ ctx, mirror = false }: { ctx: Ctx; mirror?: boolean }) {
+  const payouts = rows(ctx.data, "payout_requests");
+  return (
+    <section className="card">
+      <div className="card-head">
+        <div><h2>Pencairan mitra ({payouts.length})</h2><div className="card-sub">Permintaan pencairan saldo fee mitra, tunai atau beli lisensi. Mitra maks tanggal 7, user biasa maks tanggal 14 bulan berikutnya.{mirror ? " Cerminan dari Klien & Mitra." : ""}</div></div>
+        {!mirror && <div className="spacer"><AddIconButton label="Tambah pencairan" onClick={() => ctx.crud(payoutConfig())} /></div>}
+      </div>
+      {payouts.length === 0 ? <Empty title="Belum ada pencairan" text="Permintaan pencairan mitra akan tampil di sini." /> :
+        <Paged items={payouts} label="pencairan">
+          {(pageItems) => pageItems.map((p) => (
+          <button key={s(p.id)} type="button" className="row-item"
+            aria-label={`Lihat detail pencairan ${rp(p.amount_rupiah)}`}
+            onClick={() => openPayoutDetail(ctx, p)}>
+            <span className="qico amber"><Icon name="wallet" /></span>
+            <span className="row-main"><b>{rp(p.amount_rupiah)}</b>
+              <span>{s(p.bank_name) || (s(p.payout_type) === "beli_lisensi" ? "Beli lisensi" : titleCase(s(p.payout_type)))} · {fmtDate(p.created_at)}{verifiedSuffix(p.processed_at)}</span></span>
+            {statusChip(s(p.status))}
+            <span className="chev"><Icon name="chev" size={18} /></span>
+          </button>
+          ))}
+        </Paged>}
+    </section>
+  );
+}
+
 function Klien({ ctx }: { ctx: Ctx }) {
   const [tab, setTab] = useState<"daftar" | "outreach">("daftar");
   const [filter, setFilter] = useState<"semua" | "klien" | "mitra" | "hybrid" | "arsip">("semua");
@@ -10431,6 +10711,8 @@ function Klien({ ctx }: { ctx: Ctx }) {
       )}
 
       {tab === "daftar" && <LisensiPesananCard />}
+      {tab === "daftar" && <KodeDiskonCard ctx={ctx} />}
+      {tab === "daftar" && <PencairanMitraCard ctx={ctx} />}
 
       {tab === "daftar" ? (
         <>
@@ -10485,7 +10767,7 @@ function Klien({ ctx }: { ctx: Ctx }) {
                       </span>
                       <span className="km-card-meta">{s(c.wa) || "WhatsApp belum tercatat"}</span>
                       <span className="km-card-meta">
-                        {[s(c.kota), s(c.provinsi)].filter(Boolean).join(", ") || "Kota belum tercatat"}
+                        {s(c.alamat) || [s(c.kota), s(c.provinsi)].filter(Boolean).join(", ") || "Alamat belum tercatat"}
                         {arr(c.app_types).length > 0 ? ` · ${arr(c.app_types).map(s).join(", ")}` : ""}
                       </span>
                       <span className="km-card-foot">
@@ -10839,7 +11121,7 @@ function OutletDetailModal({ ctx, outlet: x, contactName, licenses, devices, onC
                     text="Belum ada lisensi aplikasi ini yang terhubung ke akun kontak pemilik usaha." />
                 : <Paged items={licenses} label="lisensi">
                     {(pageItems) => pageItems.map((l) => (
-                    <button key={s(l.id)} type="button" className="cd-item cd-item-btn"
+                    <button key={s(l.id)} type="button" className="row-item an-row"
                       aria-label={`Lihat detail lisensi ${titleCase(s(l.app_type))}`}
                       onClick={() => { onClose(); openLicenseDetail(ctx, l); }}>
                       <span className="qico blue"><Icon name="key" /></span>
@@ -11571,7 +11853,11 @@ function Laporan({ ctx }: { ctx: Ctx }) {
   const payoutPending = payouts.filter((p) => ["menunggu", "pending", "menunggu_verifikasi", "diproses"].includes(s(p.status)));
   const payoutPaid = payouts.filter((p) => ["dibayar", "selesai", "paid", "terverifikasi"].includes(s(p.status)));
   const wallets = rows(d, "referral_wallets");
-  const codes = rows(d, "license_codes");
+  /* Hitungan "Kode tersedia" Laporan = mirror definisi kartu
+     utama KodeDiskonCard: kode ber-pemilik saja, kode referral
+     yatim tanpa pemilik tidak dihitung. */
+  const codes = rows(d, "license_codes").filter((c) =>
+    s(c.kind) !== "referral" || Boolean(s(c.owner_partner_id) || s(c.owner_client_id) || s(c.owner_unit_id) || s(c.global_identity_id)));
   const redemptions = rows(d, "code_redemptions");
   const referralItems = rows(d, "referral_items").filter((r) => r.is_test !== true && s(r.status) === "terverifikasi");
   const sum = (list: Row[], key: string) => list.reduce((a, r) => a + n(r[key]), 0);
@@ -11730,8 +12016,7 @@ function Laporan({ ctx }: { ctx: Ctx }) {
 
       <section className="card lp-table-card">
         <div className="card-head">
-          <div><h2>Pesanan Ide Bisnis</h2><div className="card-sub">Riwayat pesanan blueprint dan status pembayarannya.</div></div>
-          <div className="spacer"><AddIconButton label="Tambah pesanan" onClick={() => ctx.crud(orderConfig())} /></div>
+          <div><h2>Pesanan Ide Bisnis</h2><div className="card-sub">Riwayat pesanan blueprint dan status pembayarannya · cerminan dari katalog Ide Bisnis</div></div>
         </div>
         {orders.length === 0 ? <Empty title="Belum ada pesanan" text="Pesanan Ide Bisnis yang masuk akan tampil di sini." /> : (
           <Paged items={orders} label="pesanan">
@@ -11761,48 +12046,8 @@ function Laporan({ ctx }: { ctx: Ctx }) {
       </section>
 
       <div className="grid-2">
-        <section className="card">
-          <div className="card-head">
-            <div><h2>Pencairan mitra ({payouts.length})</h2><div className="card-sub">Permintaan pencairan saldo fee mitra, tunai atau beli lisensi. Mitra maks tanggal 7, user biasa maks tanggal 14 bulan berikutnya.</div></div>
-            <div className="spacer"><AddIconButton label="Tambah pencairan" onClick={() => ctx.crud(payoutConfig())} /></div>
-          </div>
-          {payouts.length === 0 ? <Empty title="Belum ada pencairan" text="Permintaan pencairan mitra akan tampil di sini." /> :
-            <Paged items={payouts} label="pencairan">
-              {(pageItems) => pageItems.map((p) => (
-              <button key={s(p.id)} type="button" className="row-item"
-                aria-label={`Lihat detail pencairan ${rp(p.amount_rupiah)}`}
-                onClick={() => openPayoutDetail(ctx, p)}>
-                <span className="qico amber"><Icon name="wallet" /></span>
-                <span className="row-main"><b>{rp(p.amount_rupiah)}</b>
-                  <span>{s(p.bank_name) || (s(p.payout_type) === "beli_lisensi" ? "Beli lisensi" : titleCase(s(p.payout_type)))} · {fmtDate(p.created_at)}{verifiedSuffix(p.processed_at)}</span></span>
-                {statusChip(s(p.status))}
-                <span className="chev"><Icon name="chev" size={18} /></span>
-              </button>
-              ))}
-            </Paged>}
-        </section>
-        <section className="card">
-          <div className="card-head">
-            <div><h2>Kode diskon & referral</h2><div className="card-sub">{codes.length} kode · {redemptions.length}× terpakai · diskon terpakai {rp(sum(redemptions, "discount_value"))}</div></div>
-            <div className="spacer"><AddIconButton label="Tambah kode" onClick={() => ctx.crud(universalCodeConfig())} /></div>
-          </div>
-          {codes.length === 0 ? <Empty title="Belum ada kode" text="Kode diskon dan referral yang dibuat akan tampil di sini." /> :
-            <Paged items={codes} label="kode">
-              {(pageItems) => pageItems.map((c) => (
-              <button key={s(c.id)} type="button" className="row-item"
-                aria-label={`Lihat detail kode ${s(c.code_masked)}`}
-                onClick={() => openCodeDetail(ctx, c)}>
-                <span className="qico orange"><Icon name="key" /></span>
-                <span className="row-main">
-                  <b className="mono">{s(c.code_masked)}</b>
-                  <span>{titleCase(s(c.kind))} · {titleCase(s(c.app_type) || "semua")} · terpakai {num(n(c.discount_used_count) + n(c.redeem_used_count))}×</span>
-                </span>
-                {statusChip(s(c.status))}
-                <span className="chev"><Icon name="chev" size={18} /></span>
-              </button>
-              ))}
-            </Paged>}
-        </section>
+        <PencairanMitraCard ctx={ctx} mirror />
+        <KodeDiskonCard ctx={ctx} mirror />
       </div>
     </div>
   );
@@ -17335,7 +17580,6 @@ function Pengaturan({ ctx }: { ctx: Ctx }) {
   ) as Row;
   const siteContent = (rows(d, "site_content").find((r) => s(r.key) === "site")?.value ?? {}) as Row;
   const companyContact = companyContactFrom(settingValue(d, "company_contact"), biz, siteContent);
-  const links = (settingValue(d, "app_links") ?? {}) as Row;
   const providers = arr(settingValue(d, "ai_providers")) as Row[];
   const referral = (settingValue(d, "referral_config") ?? {}) as Row;
   const referralConfig = settingConfig(
@@ -17416,50 +17660,12 @@ function Pengaturan({ ctx }: { ctx: Ctx }) {
           <HeroPhotoCard heroPhoto={heroPhoto} biz={biz} />
           <OwnerPhotoCard ownerPhoto={ownerPhoto} biz={biz} />
           <CompanyContactCard contact={companyContact} biz={biz} />
+         </div>
+         <div className="settings-profile-stack">
           <BankAccountsCard bank={bank} />
           <QrisCard qris={qris} />
           <CloudinaryCard />
          </div>
-         <section className="card company-links-card">
-            <div className="card-head">
-              <div><h2>Tautan aplikasi</h2><div className="card-sub">Alamat aplikasi KasirSolo yang tampil ke klien dan mitra. Langsung diedit di barisnya.</div></div>
-            </div>
-            {Object.keys(links).length === 0
-              ? <p style={{ color: "var(--muted)" }}>Belum ada tautan aplikasi.</p>
-              : <Paged items={Object.entries(links)} label="tautan aplikasi">
-                  {(pageItems) => pageItems.map(([app, url]) => (
-                  <div key={app} className="row-item">
-                    <span className="qico blue"><Icon name="konten" /></span>
-                    <span className="row-main">
-                      <b>{titleCase(app)}</b>
-                      <InlineEditText
-                        value={s(url)}
-                        ariaLabel={`tautan ${titleCase(app)}`}
-                        placeholder="https://…"
-                        inputMode="url"
-                        collapseSpaces={false}
-                        onSave={async (next) => {
-                          const config = settingConfig(
-                            "app_links", "Tautan Aplikasi", "konten", "blue",
-                            [{ key: "value", label: "Daftar tautan aplikasi", type: "textarea", format: "json" }],
-                            { value: JSON.stringify({ ...links, [app]: next }) },
-                            (values) => JSON.parse(s(values.value) || "{}") as unknown,
-                          );
-                          await saveCrudField(
-                            config,
-                            settingRow("app_links") ?? { key: "app_links", _crud_origin: "local" },
-                            config.fields[0]!,
-                            JSON.stringify({ ...links, [app]: next }),
-                          );
-                          await ctx.refresh();
-                          pushToast("success", `Tautan ${titleCase(app)} tersimpan.`);
-                        }}
-                      />
-                    </span>
-                  </div>
-                  ))}
-                </Paged>}
-          </section>
         </div>
       )}
 

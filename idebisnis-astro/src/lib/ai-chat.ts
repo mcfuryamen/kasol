@@ -440,6 +440,60 @@ export interface RiwayatChatItem {
 
 const MAKS_RIWAYAT = 30;
 
+/* Cermin memori jendela: sessionStorage adalah penyimpanan utama
+   (bertahan lintas halaman, hilang saat jendela ditutup), tapi
+   webview/iframe bisa menolak sessionStorage. Cermin di window
+   menjaga riwayat tetap hidup selama dokumen/jendela ini terbuka
+   (di Ruang, navigasi mengganti DOM tanpa memuat ulang dokumen)
+   dan ikut hilang saat jendela ditutup — batas umurnya sama. */
+function memoriJendela(): Map<string, string> {
+  const w = window as unknown as {
+    __idebisnisChatMemori?: Map<string, string>;
+  };
+  if (!w.__idebisnisChatMemori) w.__idebisnisChatMemori = new Map();
+  return w.__idebisnisChatMemori;
+}
+
+function bacaSesi(kunci: string): string | null {
+  try {
+    const raw = sessionStorage.getItem(kunci);
+    if (raw !== null) return raw;
+  } catch {
+    /* sessionStorage ditolak: pakai cermin memori jendela */
+  }
+  try {
+    return memoriJendela().get(kunci) ?? null;
+  } catch {
+    return null;
+  }
+}
+
+function tulisSesi(kunci: string, nilai: string): void {
+  try {
+    memoriJendela().set(kunci, nilai);
+  } catch {
+    /* abaikan */
+  }
+  try {
+    sessionStorage.setItem(kunci, nilai);
+  } catch {
+    /* penyimpanan ditolak: cermin memori jendela tetap memegangnya */
+  }
+}
+
+function hapusSesi(kunci: string): void {
+  try {
+    memoriJendela().delete(kunci);
+  } catch {
+    /* abaikan */
+  }
+  try {
+    sessionStorage.removeItem(kunci);
+  } catch {
+    /* abaikan */
+  }
+}
+
 /* Deteksi perangkat: id acak lokal tersimpan di browser ini
    (bukan fingerprint). Riwayat terikat perangkat ini + keadaan
    akun: tanpa login = anon perangkat ini; login = akun itu di
@@ -447,19 +501,15 @@ const MAKS_RIWAYAT = 30;
    sebelumnya tidak tampil ke orang berikutnya. Perangkat lain
    tidak menerima riwayat ini (tidak pernah dikirim ke server). */
 export function deviceIdChat(): string {
-  try {
-    let id = sessionStorage.getItem("idebisnis-device-id") ?? "";
-    if (!/^[a-z0-9-]{16,64}$/i.test(id)) {
-      id =
-        typeof crypto !== "undefined" && "randomUUID" in crypto
-          ? crypto.randomUUID()
-          : `dev-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 12)}`;
-      sessionStorage.setItem("idebisnis-device-id", id);
-    }
-    return id;
-  } catch {
-    return "perangkat-ini";
+  let id = bacaSesi("idebisnis-device-id") ?? "";
+  if (!/^[a-z0-9-]{16,64}$/i.test(id)) {
+    id =
+      typeof crypto !== "undefined" && "randomUUID" in crypto
+        ? crypto.randomUUID()
+        : `dev-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 12)}`;
+    tulisSesi("idebisnis-device-id", id);
   }
+  return id;
 }
 
 function identitasChat(): string {
@@ -477,7 +527,15 @@ function identitasChat(): string {
   }
 }
 
-function kunciRiwayat(peran: PeranChat, blueprintSlug?: string): string {
+/* Kunci riwayat perangkat ini + identitas sekarang. Pemanggil
+   yang mengirim pertanyaan menangkap kunci ini SEKALI saat kirim
+   dan memakainya untuk simpan jawaban, supaya jawaban tidak
+   nyasar ke kunci akun lain bila pengguna logout/ganti akun
+   selagi menunggu jawaban. */
+export function kunciRiwayatChat(
+  peran: PeranChat,
+  blueprintSlug?: string,
+): string {
   const dasar = `idebisnis-chat-${deviceIdChat()}-${identitasChat()}-${peran}`;
   return peran === "mentor" && blueprintSlug
     ? `${dasar}-${blueprintSlug}`
@@ -489,7 +547,7 @@ export function muatRiwayatChat(
   blueprintSlug?: string,
 ): RiwayatChatItem[] {
   try {
-    const raw = sessionStorage.getItem(kunciRiwayat(peran, blueprintSlug));
+    const raw = bacaSesi(kunciRiwayatChat(peran, blueprintSlug));
     if (!raw) return [];
     const parsed = JSON.parse(raw) as unknown;
     if (!Array.isArray(parsed)) return [];
@@ -513,26 +571,19 @@ export function simpanRiwayatChat(
   peran: PeranChat,
   items: RiwayatChatItem[],
   blueprintSlug?: string,
+  kunciTertangkap?: string,
 ): void {
-  try {
-    sessionStorage.setItem(
-      kunciRiwayat(peran, blueprintSlug),
-      JSON.stringify(items.slice(-MAKS_RIWAYAT)),
-    );
-  } catch {
-    /* penyimpanan penuh/ditolak: riwayat sesi ini tetap tampil */
-  }
+  tulisSesi(
+    kunciTertangkap ?? kunciRiwayatChat(peran, blueprintSlug),
+    JSON.stringify(items.slice(-MAKS_RIWAYAT)),
+  );
 }
 
 export function hapusRiwayatChat(
   peran: PeranChat,
   blueprintSlug?: string,
 ): void {
-  try {
-    sessionStorage.removeItem(kunciRiwayat(peran, blueprintSlug));
-  } catch {
-    /* abaikan */
-  }
+  hapusSesi(kunciRiwayatChat(peran, blueprintSlug));
 }
 
 export function jawabanKeRiwayat(jawaban: JawabanChat): RiwayatChatItem {

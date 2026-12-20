@@ -31,7 +31,7 @@ const ALLOWED_REST_TABLES = new Set([
   // HUB (Phase 0, 2026-10-20) — akun utama + lisensi berbasis akun.
   // Semua hanyaVia service_role dari proxy ini (admin-gated), bukan diekspos
   // ke browser sebagai anon key.
-  'global_identities', 'licenses', 'license_packages', 'license_devices', 'app_memberships',
+  'global_identities', 'profiles', 'licenses',  'license_devices', 'app_memberships', 'app_outlets',
   // Kode diskon & referral (ADR-VOUCHER-REFERRAL) — tab "Kode Diskon" katalog:
   // master kode + ledger pemakaian + nama pemilik kode (read-only di UI).
   'license_codes', 'code_redemptions', 'referral_partners',
@@ -81,6 +81,7 @@ const ALLOWED_FUNCTIONS = new Set([
   // Memakai backend yang SAMA dengan app klien (mitra/kaki5), jadi identitas
   // & auth user konsisten. Server-ke-server (tanpa header Origin) → boleh.
   'account-register',
+  'account-login',
 ]);
 // RPC Postgres yang boleh dipanggil lewat /rest/v1/rpc/*.
 // license_claim_identity  → klaim lisensi ke akun (dengan bukti profil)
@@ -682,6 +683,14 @@ export default async function handler(req, res) {
     }
     if (!ALLOWED_FUNCTIONS.has(fn)) {
       return res.status(403).json({ error: 'forbidden_function', fn });
+    }
+    // PIN tepat 6 digit untuk semua (keputusan Amin 19 Des 2026):
+    // daftar/admin DAN login. PIN lama >6 digit wajib reset.
+    if (fn === 'account-register' || fn === 'account-login') {
+      const pin = String((data && (data.pin ?? data.password ?? data.new_pin)) ?? '');
+      if (!/^\d{6}$/.test(pin)) {
+        return res.status(400).json({ error: 'pin_reset_required', code: 'pin_reset_required', message: 'PIN wajib tepat 6 digit angka. Kalau PIN lamamu lebih dari 6 digit, PIN itu tidak bisa dipakai masuk lagi — reset PIN lewat chat admin KasirSolo ya.' });
+      }
     }
   } else {
     return res.status(400).json({ error: 'forbidden_path' });

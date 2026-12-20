@@ -10,12 +10,12 @@
 .btn { line-height: 1.55; }
 
 /* Beranda: hero sejajar atas dengan kartu tier, jarak section rata */
-.hero { padding: 40px 0 34px; }
+.hero { padding: 32px 0 26px; }
 .hero-grid { align-items: start; }
 .section-head p { margin-top: 10px; }
-.steps { gap: 14px; }
-.hero-tier .tier-strip { gap: 14px; }
-.faq-list { gap: 12px; }
+.steps { gap: 12px; }
+.hero-tier .tier-strip { gap: 10px; }
+.faq-list { gap: 8px; }
 .calc-narasi { margin-top: 0; }
 .earn-list { margin-top: 12px; }
 @media (max-width: 860px) {
@@ -27,13 +27,13 @@
 }
 
 /* Katalog: jarak judul-kategori-grid-request tidak bertumpuk */
-.katalog-head { padding: 40px 0 0; }
-.katalog-area > h2 { margin-top: 28px; }
-.katalog-kategori { margin: 28px 0 0; padding-top: 28px; }
+.katalog-head { padding: 30px 0 0; }
+.katalog-area > h2 { margin-top: 22px; }
+.katalog-kategori { margin: 22px 0 0; padding-top: 22px; }
 .katalog-kategori:first-of-type { margin-top: 24px; padding-top: 0; }
-.katalog-area .katalog-grid { padding: 20px 0 0; }
-.request-blok { margin-top: 36px; margin-bottom: 36px; }
-@media (max-width: 640px) { .request-blok { margin-top: 28px; margin-bottom: 28px; } }
+.katalog-area .katalog-grid { padding: 16px 0 0; }
+.request-blok { margin-top: 26px; margin-bottom: 26px; }
+@media (max-width: 640px) { .request-blok { margin-top: 20px; margin-bottom: 20px; } }
 .app-thumb { margin-bottom: 4px; }
 .app-card-dev .app-thumb { margin-bottom: 0; }
 .app-card-isi { gap: 8px; }
@@ -41,36 +41,35 @@
 .app-aksi .btn { min-height: 42px; }
 
 /* FAQ + legal: jarak hero/CTA dan catatan penutup rata section */
-.faq-hero { margin-bottom: 34px; }
-.faq-search { margin-top: 20px; }
-.legal-note { margin-top: 22px; }
+.faq-hero { margin-bottom: 24px; }
+.faq-search { margin-top: 16px; }
 
 /* Dashboard: satu ritme 12px antar blok dan isi kartu */
-.dash-body { padding-top: 12px; }
-.dash-nav { margin-bottom: 12px; }
-.dash .card-head { margin-bottom: 12px; }
-.dash .progress { margin-top: 12px; }
-.dash .reflink { margin-top: 12px; }
+.dash-body { padding-top: 10px; }
+.dash-nav { margin-bottom: 10px; }
+.dash .card-head { margin-bottom: 9px; }
+.dash .progress { margin-top: 9px; }
+.dash .reflink { margin-top: 9px; }
 .kode-note { margin-top: 8px; }
-.dash .balance-grid { gap: 12px; }
 .dash .foto-row { gap: 12px; }
 .hero-fee-btn { margin-top: 10px; }
 .dash .row-list:empty { display: none; }
 @media (max-width: 640px) {
-  .dash .stat-grid { gap: 12px; }
+  .dash .stat-grid { gap: 8px; }
   .hero-fee-btn { margin-top: 0; }
 }
 /* Tab dashboard desktop: kolom masonry seperti FAQ, kartu pendek
    tidak meninggalkan bolong di bawahnya (sebelumnya grid 2 kolom
-   menyisakan celah 46px di Referral dan 108px di Profil). */
+   menyisakan celah 108px di Profil). */
 @media (min-width: 901px) {
-  .dash [data-dpanel='penghasilan']:not([hidden]),
-  .dash [data-dpanel='aplikasi']:not([hidden]),
   .dash [data-dpanel='profil']:not([hidden]) {
-    display: block !important; columns: 2; column-gap: 12px;
+    display: block; columns: 2; column-gap: 10px;
   }
+  /* Pesananku sengaja 1 kolom: isinya kartu hardware + modul
+     Aplikasi Saya yang grid internalnya 2 kolom; masuk masonry
+     membuatnya menyusut separuh (terukur 1052 -> 508px). */
   .dash [data-dpanel] > .card {
-    break-inside: avoid; margin-bottom: 12px;
+    break-inside: avoid; margin-bottom: 10px;
   }
   .dash [data-dpanel='ringkasan'] > .card { margin-bottom: 0; }
 }

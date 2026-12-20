@@ -177,18 +177,16 @@ const TABLES: { name: string; label: string; select: string; limit: number; orde
      fallbackSelect tanpa kolom-kolom baru dipakai bila lingkungan
      belum menjalankan migrasinya, supaya katalog tidak kosong
      hanya karena kolomnya belum ada. */
-  { name: "products", label: "Produk", limit: 200, select: "id,app_type,name,tagline,description,price_label,price_before_label,price_status_label,features,tutorials,icon,color,image_url,card_template,jenis_produk,order_index,visible,status,kode_produk,tx_quota,store_url,vercel_url,active,max_users,gate,created_at,updated_at", fallbackSelect: "id,app_type,name,tagline,description,price_label,price_before_label,features,tutorials,icon,color,order_index,visible,status,kode_produk,tx_quota,store_url,vercel_url,active,max_users,gate,created_at,updated_at" },
-  { name: "clients", label: "Klien", limit: 500, select: "id,app_type,nama_usaha,nama_pemilik,no_whatsapp,provinsi,kabkota,kecamatan,desa,alamat_detail,first_seen,last_seen,created_at,license_status,license_expires_at,lead_source,status,source,email,notes,verified_at,activated_at,device_type,os,tx_month,tx_used,global_identity_id,purchase_discount,price_paid,referred_by_code,device_code,unit_id,bukti_url,nama_pembayar" },
+  { name: "products", label: "Produk", limit: 200, select: "id,app_type,name,tagline,description,price_label,price_before_label,price_status_label,license_price_annual,license_price_lifetime,features,tutorials,icon,color,image_url,logo_url,card_template,jenis_produk,order_index,visible,status,kode_produk,tx_quota,store_url,vercel_url,active,max_users,gate,created_at,updated_at", fallbackSelect: "id,app_type,name,tagline,description,price_label,price_before_label,features,tutorials,icon,color,order_index,visible,status,kode_produk,tx_quota,store_url,vercel_url,active,max_users,gate,created_at,updated_at" },
+  { name: "clients", label: "Klien", limit: 500, select: "id,app_type,nama_usaha,nama_pemilik,no_whatsapp,provinsi,kabkota,kecamatan,desa,alamat_detail,first_seen,last_seen,created_at,license_status,license_expires_at,lead_source,status,source,email,notes,verified_at,activated_at,device_type,os,tx_month,tx_used,global_identity_id,user_id,purchase_discount,price_paid,referred_by_code,device_code,unit_id,bukti_url,nama_pembayar" },
   { name: "crm_contacts", label: "Kontak klien & mitra", limit: 500, select: "identity_key,nama,wa,kota,provinsi,kinds,client_id,partner_id,status_klien,status_mitra,tier_mitra,kode_referral,app_type,app_types,nilai_klien,last_seen,global_identity_id" },
-  { name: "global_identities", label: "Akun Kasol", limit: 500, select: "id,phone_e164,display_name,avatar_url,status,created_at" },
+  { name: "global_identities", label: "Akun Kasol", limit: 500, select: "id,phone_e164,display_name,avatar_url,provinsi,kabkota,kecamatan,desa,alamat_detail,status,created_at" },
+  { name: "profiles", label: "Profil", limit: 500, select: "id,name,phone,phone_e164,avatar_url,global_identity_id" },
   { name: "licenses", label: "Lisensi", limit: 500, select: "id,global_identity_id,product_id,app_type,outlet_ref,source_client_id,plan,status,expires_at,tx_month,tx_used,transfer_count,created_at" },
-  /* Paket lisensi per produk (tahunan, seumur hidup, dst):
-     satu baris per paket, dibaca Beli Lisensi Mitra. Tabel
-     belum dibuat = error tercatat per tabel, katalog tetap jalan. */
-  { name: "license_packages", label: "Paket lisensi", limit: 500, select: "id,product_id,app_type,label,price_amount,license_months,active,sort_order,created_at,updated_at" },
   { name: "license_devices", label: "Perangkat lisensi", limit: 500, select: "id,license_id,device_code,device_label,status,activated_at,last_seen" },
+  { name: "app_outlets", label: "Outlet aplikasi", limit: 500, select: "id,nama,owner_gid,status" },
   { name: "app_memberships", label: "Peran aplikasi", limit: 500, select: "id,global_identity_id,app_key,role,outlet_ref,status,expires_at,created_at" },
-  { name: "license_codes", label: "Kode lisensi/diskon", limit: 500, select: "id,kind,app_type,discount_type,discount_value,max_discount,min_purchase,discount_max_uses,discount_used_count,grant_plan,redeem_max_uses,redeem_used_count,status,expires_at,notes,price_paid,created_at" },
+  { name: "license_codes", label: "Kode lisensi/diskon", limit: 500, select: "id,kind,app_type,owner_partner_id,owner_client_id,owner_unit_id,global_identity_id,discount_type,discount_value,max_discount,min_purchase,discount_max_uses,discount_used_count,grant_plan,redeem_max_uses,redeem_used_count,status,expires_at,notes,price_paid,created_at" },
   { name: "code_redemptions", label: "Pemakaian kode", limit: 500, select: "id,channel,app_type,discount_value,status,created_at,referee_name,referee_city,referrer_partner_id,referrer_client_id" },
   { name: "referral_partners", label: "Mitra", limit: 500, select: "id,code,app_type,global_identity_id,client_id,nama,no_whatsapp,email,kota,provinsi,status,tier,notes,approved_at,created_at,produk_interest,registered_via,is_mitra,mitra_since" },
   { name: "referral_items", label: "Item referral", limit: 1000, select: "id,owner_gid,referral_code,buyer_gid,app_type,order_ref,item_ref,item_price,verified_at,period_month,status,is_test" },
@@ -390,20 +388,57 @@ function normalize(table: string, rowsIn: Row[]): Row[] {
 
 
 function normalizeContactNames(data: Record<string, Row[]>): void {
-  const contacts = data.crm_contacts ?? [];
-  if (contacts.length === 0) return;
   const text = (v: unknown) => (typeof v === "string" ? v.trim() : "");
+  /* Sumber daftar Klien & Mitra sama dengan kartu klien detail produk:
+     baris clients + referral_partners (view crm_contacts), foto dan
+     alamat dari profil/identitas global Akun Kasol. Dinamis semua. */
+  const contacts = [...(data.crm_contacts ?? [])];
+  const identityById = new Map<string, Row>();
   const identityName = new Map<string, string>();
   const identityAvatar = new Map<string, string>();
   for (const g of data.global_identities ?? []) {
+    if (text(g.id)) identityById.set(text(g.id), g);
     if (text(g.id) && text(g.display_name)) identityName.set(text(g.id), text(g.display_name));
-    /* Foto user Akun Kasol (global_identities.avatar_url) disinkronkan
-       ke kontaknya; hanya foto dari storage Supabase proyek Control
-       yang diteruskan ke tampilan, host lain jatuh ke inisial. */
-    if (text(g.id) && /^https:\/\/hhywrvedlwljawgxzpkq\.supabase\.co\//i.test(text(g.avatar_url))) {
-      identityAvatar.set(text(g.id), text(g.avatar_url));
+    if (text(g.id) && text(g.avatar_url)) identityAvatar.set(text(g.id), text(g.avatar_url));
+  }
+  const profileAvatar = new Map<string, string>();
+  for (const pr of data.profiles ?? []) {
+    if (text(pr.global_identity_id) && text(pr.avatar_url) && !profileAvatar.has(text(pr.global_identity_id))) {
+      profileAvatar.set(text(pr.global_identity_id), text(pr.avatar_url));
     }
   }
+  /* Semua pemilik lisensi tanpa baris klien tampil sebagai klien dari
+     profilnya, kecuali pemilik platform berakhiran 3336. Pemilik bisa
+     dari identitas lisensi atau pemilik outlet-nya. */
+  const outletOwner = new Map<string, string>();
+  for (const o of data.app_outlets ?? []) {
+    if (text(o.id) && text(o.owner_gid)) outletOwner.set(text(o.id), text(o.owner_gid));
+  }
+  for (const l of data.licenses ?? []) {
+    const gid = text(l.global_identity_id) || outletOwner.get(text(l.outlet_ref)) || "";
+    const g = identityById.get(gid);
+    if (!g || text(g.phone_e164).endsWith("3336")) continue;
+    const idx = contacts.findIndex((c) => text(c.global_identity_id) === gid);
+    if (idx >= 0) {
+      const c = contacts[idx];
+      const kinds = Array.isArray(c.kinds) ? [...c.kinds] : [];
+      if (!kinds.includes("klien")) kinds.push("klien");
+      const appTypes = Array.isArray(c.app_types) ? [...c.app_types] : [];
+      if (text(l.app_type) && !appTypes.includes(text(l.app_type))) appTypes.push(text(l.app_type));
+      contacts[idx] = { ...c, kinds, app_types: appTypes,
+        status_klien: text(c.status_klien) || text(l.status) };
+      continue;
+    }
+    contacts.push({
+      identity_key: `akun-${gid}`, nama: text(g.display_name), wa: text(g.phone_e164),
+      kinds: ["klien"], client_id: null, partner_id: null,
+      status_klien: text(l.status), status_mitra: null, tier_mitra: null,
+      kode_referral: null, app_type: text(l.app_type),
+      app_types: text(l.app_type) ? [text(l.app_type)] : [],
+      global_identity_id: gid,
+    });
+  }
+  if (contacts.length === 0) { data.crm_contacts = contacts; return; }
   const partnerById = new Map<string, Row>();
   const partnerByIdentity = new Map<string, Row>();
   for (const p of data.referral_partners ?? []) {
@@ -435,9 +470,19 @@ function normalizeContactNames(data: Record<string, Row[]>): void {
       ownClients
         .map((c) => text(c.nama_pemilik))
         .find((name) => name && !businessSet.has(name.toLowerCase())) ?? "";
+    const g = gid ? identityById.get(gid) : undefined;
+    const pickAddr = (k: string) =>
+      ownClients.map((c) => text(c[k])).find(Boolean) || text(g?.[k]);
+    const alamat = [pickAddr("alamat_detail"), pickAddr("desa"), pickAddr("kecamatan"),
+      pickAddr("kabkota") || text(contact.kota) || text(partner?.kota),
+      pickAddr("provinsi") || text(contact.provinsi) || text(partner?.provinsi)]
+      .filter(Boolean).join(", ");
     return {
       ...contact,
-      avatar_url: gid ? identityAvatar.get(gid) ?? "" : "",
+      avatar_url: gid ? identityAvatar.get(gid) || profileAvatar.get(gid) || "" : "",
+      alamat,
+      kota: pickAddr("kabkota") || text(contact.kota) || text(partner?.kota),
+      provinsi: pickAddr("provinsi") || text(contact.provinsi) || text(partner?.provinsi),
       nama: pickContactName({
         identityName: gid ? identityName.get(gid) : "",
         partnerName: partner?.nama,
@@ -519,7 +564,7 @@ async function controlBootstrap(): Promise<Bootstrap> {
              sebelum migrasi): baca ulang tanpa kolom itu. Error
              lain tetap dilempar apa adanya. */
           const msg = e instanceof Error ? e.message : "";
-          if (!t.fallbackSelect || !/image_url|price_status_label|card_template|jenis_produk|column|schema cache/i.test(msg)) throw e;
+          if (!t.fallbackSelect || !/image_url|logo_url|price_status_label|card_template|jenis_produk|column|schema cache/i.test(msg)) throw e;
           rowsIn = await getRows(
             `/rest/v1/${t.name}?select=${encodeURIComponent(t.fallbackSelect)}${t.order ? `&order=${encodeURIComponent(t.order)}` : ""}&limit=${t.limit}`,
           );
@@ -560,7 +605,6 @@ type CrudArgs = { entity: string; externalId: string; origin: string; data: Row 
 const ENTITY_TABLE: Record<string, string> = {
   product: "products",
   license: "licenses",
-  licensePackage: "license_packages",
   promo: "ide_bisnis_promos",
   outreach: "outreach_contacts",
   order: "ide_bisnis_orders",
@@ -588,7 +632,7 @@ const ENTITY_TABLE: Record<string, string> = {
 
 const READ_ONLY_ENTITIES = new Set(["payout"]);
 const DELETE_ENTITIES = new Set([
-  "product", "hardware", "service", "promo", "outreach", "code", "licensePackage",
+  "product", "hardware", "service", "promo", "outreach", "code",
   "agentDraft", "agentTask", "material", "employee", "jobOpening",
   "candidate", "inboxMessage", "socialPost", "finance", "hardwareStock",
   "hardwareUnit", "serviceSchedule", "serviceBooking", "notification",
@@ -699,31 +743,6 @@ function cleanData(entity: string, input: Row): Row {
       }
     }
   }
-  if (entity === "licensePackage") {
-    /* Paket lisensi: label wajib, durasi bulan bilangan bulat
-       >= 0 (0 = seumur hidup), harga kosong hanya selama
-       nonaktif. Harga tidak pernah dikarang di kode. */
-    const label = String(input.label ?? "").trim();
-    if (!label) throw new Error("Label paket wajib diisi, mis. Tahunan atau Seumur Hidup.");
-    out.label = label;
-    const months = Number(input.license_months);
-    if (!Number.isInteger(months) || months < 0) {
-      throw new Error("Durasi paket isi jumlah bulan (12 = tahunan, 0 = seumur hidup).");
-    }
-    out.license_months = months;
-    const priceRaw = String(input.price_amount ?? "").trim();
-    const price = priceRaw === "" ? null : Number(priceRaw);
-    if (price !== null && (!Number.isFinite(price) || price <= 0)) {
-      throw new Error("Harga paket harus angka rupiah di atas 0, atau kosongkan selama paket nonaktif.");
-    }
-    out.price_amount = price === null ? null : Math.round(price);
-    out.active = input.active === true;
-    if (out.active && out.price_amount === null) {
-      throw new Error("Paket aktif wajib punya harga. Isi harga dulu, atau matikan saklar Aktif dijual.");
-    }
-    const sort = Number(input.sort_order);
-    out.sort_order = Number.isInteger(sort) && sort > 0 ? sort : 99;
-  }
   if (entity === "product") {
     /* Harga kosong/0 = harga katalog belum ditetapkan, bukan
        gratis dan bukan penentu status jual: simpan null, harga
@@ -788,6 +807,19 @@ function cleanData(entity: string, input: Row): Row {
       out.image_url = imageUrl;
     } else if (imageUrl !== null) {
       out.image_url = null;
+    }
+    const logoUrl = "logo_url" in input ? String(input.logo_url ?? "").trim() : null;
+    if (logoUrl) {
+      let parsed: URL;
+      try { parsed = new URL(logoUrl); } catch {
+        throw new Error("Alamat logo tidak valid. Isi URL logo yang lengkap.");
+      }
+      if ((parsed.protocol !== "https:" && parsed.protocol !== "http:") || parsed.username || parsed.password) {
+        throw new Error("Alamat logo harus berupa URL http atau https tanpa kata sandi.");
+      }
+      out.logo_url = logoUrl;
+    } else if (logoUrl !== null) {
+      out.logo_url = null;
     }
     const color = "color" in input ? String(input.color ?? "").trim() : null;
     if (color && !/^#(?:[0-9a-f]{3}|[0-9a-f]{6})$/i.test(color)) {
