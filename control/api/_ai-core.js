@@ -619,3 +619,83 @@ export function extractJson(text) {
   }
   return null;
 }
+
+/**
+ * Generate gambar cover lewat provider Otak AI Global yang mampu gambar:
+ * model terdaftar berbau image/imagen/flux/dall-e (jalur OpenAI-compatible
+ * /images/generations), atau provider Gemini (model gambar native
+ * gemini-2.5-flash-image, key yang sama). Tidak ada provider gambar /
+ * semua gagal = { ok:false } jujur; pemanggil memakai cover cadangan.
+ * API key tidak pernah keluar di hasil/log.
+ */
+export async function generateCoverImage({ supabaseUrl, serviceKey, prompt, timeoutMs = 75_000 }) {
+  let providers;
+  try {
+    ({ providers } = await loadProviderConfig(supabaseUrl, serviceKey));
+  } catch (e) {
+    return { ok: false, error: 'providers_unavailable', message: `Gagal baca ai_providers: ${String(e?.message || e).slice(0, 200)}` };
+  }
+  const aktif = (providers || []).filter((p) => p.aktif !== false);
+  const imageModelOf = (p) => (Array.isArray(p.models) ? p.models.map(String) : [])
+    .find((m) => /image|imagen|flux|dall-?e|stable-diffusion|sdxl/i.test(m));
+  const attempts = [];
+  for (const provider of aktif) {
+    const keys = providerKeysInRotation(provider);
+    if (!keys.length) continue;
+    const baseUrl = validateProviderBaseUrl(provider.baseUrl);
+    const model = imageModelOf(provider);
+    const isGemini = /generativelanguage\.googleapis\.com/i.test(String(provider.baseUrl || ''));
+    if (!model && !isGemini) continue;
+    for (const entry of keys) {
+      try {
+        if (isGemini && !model) {
+          const res = await fetch('https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-image:generateContent', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json', 'x-goog-api-key': entry.key },
+            body: JSON.stringify({
+              contents: [{ parts: [{ text: prompt }] }],
+              generationConfig: { responseModalities: ['IMAGE'] },
+            }),
+            signal: AbortSignal.timeout(timeoutMs),
+          });
+          const data = await res.json().catch(() => null);
+          const part = data?.candidates?.[0]?.content?.parts?.find((x) => x.inlineData?.data);
+          if (res.ok && part) {
+            return {
+              ok: true, provider: provider.id, model: 'gemini-2.5-flash-image',
+              base64: part.inlineData.data,
+              contentType: part.inlineData.mimeType || 'image/png',
+            };
+          }
+          attempts.push(`${provider.id}: HTTP ${res.status}`);
+          continue;
+        }
+        if (!baseUrl) continue;
+        const res = await fetch(`${baseUrl}/images/generations`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${entry.key}` },
+          body: JSON.stringify({ model, prompt, size: '1536x1024', response_format: 'b64_json' }),
+          signal: AbortSignal.timeout(timeoutMs),
+        });
+        const data = await res.json().catch(() => null);
+        const first = data?.data?.[0];
+        if (res.ok && (first?.b64_json || first?.url)) {
+          return {
+            ok: true, provider: provider.id, model,
+            base64: first.b64_json || '', url: first.url || '',
+            contentType: 'image/png',
+          };
+        }
+        attempts.push(`${provider.id}: HTTP ${res.status}`);
+      } catch (e) {
+        attempts.push(`${provider.id}: ${String(e?.message || e).slice(0, 120)}`);
+      }
+    }
+  }
+  return {
+    ok: false, error: 'no_image_provider',
+    message: attempts.length
+      ? `Generate cover gagal (${attempts.join('; ')}).`
+      : 'Tidak ada provider gambar aktif di Otak AI Global.',
+  };
+}

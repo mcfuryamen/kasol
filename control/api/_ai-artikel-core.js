@@ -32,7 +32,7 @@
  *                                         TIDAK tayang, tidak disimpan
  *   { action:'run-tahap', slot?, peran?, force?, source? }
  *                                       → SATU tahap satu artikel
- *                                         (riset|editorial|qa|tayang)
+ *                                         (riset|editorial|qa|cover|tayang)
  *                                         per invocation cron; state
  *                                         pekerjaan di config.jobs
  *                                         (settings.mesin_artikel),
@@ -49,7 +49,8 @@
  *                                         tayang, error dicatat jujur
  */
 
-import { chatOnce } from './_ai-core.js';
+import { chatOnce, generateCoverImage } from './_ai-core.js';
+import { cloudinaryCloudName, cloudinaryUploadPreset } from './_cloudinary-core.js';
 
 export const MESIN_ARTIKEL_SETTING_KEY = 'mesin_artikel';
 
@@ -92,14 +93,14 @@ export function normalizeMesinArtikelConfig(raw) {
   };
 }
 
-export const MESIN_JOB_TAHAP = ['riset', 'editorial', 'qa', 'tayang'];
+export const MESIN_JOB_TAHAP = ['riset', 'editorial', 'qa', 'cover', 'tayang'];
 export const MESIN_JOB_STATUS = ['aktif', 'berjalan', 'selesai', 'gagal'];
 
 /**
  * Antrean pekerjaan bertahap Mesin Artikel
  * (settings.mesin_artikel.jobs — satu sumber, tanpa tabel baru):
  * [{ id, peran:'cluster'|'pilar', slot, slotDate (tanggal WIB),
- *    tahap:'riset'|'editorial'|'qa'|'tayang',
+ *    tahap:'riset'|'editorial'|'qa'|'cover'|'tayang',
  *    status:'aktif'|'berjalan'|'selesai'|'gagal',
  *    percobaanTahap, qaRound, keywordId, keyword (snapshot),
  *    generated (draf editorial), qaVerdict, qaRounds,
@@ -1193,6 +1194,92 @@ Tambahkan field di JSON keluaran: "role":"pilar|cluster","parentSlug":"slug indu
     return editorialGenerate(config, body, keyword, items);
   };
 
+
+  /**
+   * Tahap cover — GERBANG sebelum tayang (Amin, 20 Des 2026):
+   * cover dibuat OTOMATIS sebelum artikel tayang. Urutan: cover yang
+   * sudah ada dipertahankan; generate gambar AI provider Otak AI
+   * Global → upload Cloudinary company/artikel → image terisi;
+   * generate tidak ada/gagal → cover cadangan jujur dari artikel
+   * terkait yang sudah tayang (induk pilar dulu, lalu kemiripan
+   * kata judul/tag/kategori). Tidak ada cadangan sama sekali =
+   * gagal, artikel TIDAK tayang (publish juga menolak image kosong).
+   */
+  const coverArticle = async (config, body, keyword, generated, items) => {
+    const article = generated.article;
+    if (text(article.image).trim()) return { ok: true, sumber: 'sudah-ada' };
+    const altId = `Ilustrasi ${article.title}`;
+    const altEn = `Illustration for ${text(article.en?.title).trim() || article.title}`;
+    const pasang = (image, imageAlt, coverSource, enAlt) => {
+      article.image = image;
+      article.image_alt = imageAlt;
+      article.coverSource = coverSource;
+      if (article.en) article.en = { ...article.en, image_alt: enAlt || altEn };
+    };
+    const prompt = [
+      'Wide 16:9 photorealistic editorial cover photo for an Indonesian small-business article.',
+      `Topic: ${article.title}. Category: ${article.category}. Keyword: ${keyword?.keyword || generated.topic || ''}.`,
+      'Scene: Indonesian warung/small shop owner at a cashier counter in context of the topic, warm natural light, orange accent tones.',
+      'No brand logos, no readable text, no fake bank or e-wallet logos, no watermark.',
+    ].join(' ');
+    const img = await generateCoverImage({
+      supabaseUrl: base, serviceKey, prompt,
+      timeoutMs: Number(body.__timeoutMs) || 75_000,
+    }).catch((e) => ({ ok: false, message: String(e?.message || e) }));
+    if (img.ok) {
+      try {
+        const form = new FormData();
+        if (img.base64) {
+          const bytes = Buffer.from(img.base64, 'base64');
+          form.append('file', new Blob([bytes], { type: img.contentType || 'image/png' }), 'cover.png');
+        } else {
+          form.append('file', img.url);
+        }
+        form.append('upload_preset', cloudinaryUploadPreset());
+        form.append('folder', 'company/artikel');
+        form.append('public_id', slugify(article.title).slice(0, 80) || 'artikel');
+        form.append('context', `alt=${altId}|caption=${article.title}`);
+        const res = await fetch(`https://api.cloudinary.com/v1_1/${cloudinaryCloudName()}/image/upload`, {
+          method: 'POST', body: form, signal: AbortSignal.timeout(60_000),
+        });
+        const data = await res.json().catch(() => null);
+        if (res.ok && data?.secure_url) {
+          pasang(data.secure_url, altId, 'ai', altEn);
+          return { ok: true, sumber: 'generate-ai', provider: img.provider, model: img.model, image: data.secure_url };
+        }
+        img.message = `Upload cover Cloudinary gagal (HTTP ${res.status}).`;
+      } catch (e) {
+        img.message = `Upload cover Cloudinary gagal: ${String(e?.message || e).slice(0, 200)}`;
+      }
+    }
+    // Cadangan jujur: cover artikel tayang terkait, bukan karangan.
+    const kata = new Set(`${article.title} ${article.category} ${(article.tags || []).join(' ')} ${keyword?.keyword || ''}`
+      .toLowerCase().split(/[^a-z0-9]+/).filter((w) => w.length > 3));
+    const kandidat = (items || []).filter((x) => text(x.image).trim())
+      .map((x) => {
+        const slug = text(x.slug).trim() || slugify(x.title);
+        const teksX = `${text(x.title)} ${text(x.category)} ${(Array.isArray(x.tags) ? x.tags : []).join(' ')}`.toLowerCase();
+        let skor = [...kata].filter((w) => teksX.includes(w)).length;
+        if (generated.parentSlug && slug === generated.parentSlug) skor += 100;
+        return { x, skor };
+      }).sort((a, b) => b.skor - a.skor);
+    const cadangan = kandidat[0]?.x;
+    if (cadangan) {
+      pasang(text(cadangan.image).trim(),
+        text(cadangan.image_alt).trim() || text(cadangan.title).trim(),
+        'cadangan',
+        text(cadangan.en?.image_alt).trim() || text(cadangan.en?.title).trim() || altEn);
+      return {
+        ok: true, sumber: 'cadangan', image: article.image,
+        message: `${img.message || 'Generate cover tidak tersedia.'} Memakai cover cadangan artikel terkait.`,
+      };
+    }
+    return {
+      ok: false, stage: 'cover', error: 'cover_kosong',
+      message: `Cover belum ada (${img.message || 'generate gagal'}) dan tidak ada cover cadangan terkait; artikel tidak tayang.`,
+    };
+  };
+
   const publish = async (config, generated, keyword, qaTotal = 0, body = {}) => {
     const { content, items } = await loadArtikel();
     const refreshIndex = keyword?.action === 'refresh' && keyword.refreshSlug
@@ -1213,7 +1300,7 @@ Tambahkan field di JSON keluaran: "role":"pilar|cluster","parentSlug":"slug indu
       category: generated.article.category,
       image: text(generated.article.image).trim(),
       image_alt: text(generated.article.image_alt).trim(),
-      coverSource: 'ai',
+      coverSource: text(generated.article.coverSource).trim() || 'ai',
       author: text(body.author).trim().slice(0, 120) || config.author || DEFAULT_ARTIKEL_AUTHOR,
       date: wibNow().date,
       tags: generated.article.tags,
@@ -1246,6 +1333,13 @@ Tambahkan field di JSON keluaran: "role":"pilar|cluster","parentSlug":"slug indu
         item.coverSource = text(old.coverSource) || 'ai';
       }
     }
+    // GERBANG COVER (Amin, 20 Des 2026): artikel tidak boleh tayang
+    // sebelum cover ada. Tahap cover mengisi image sebelum tayang;
+    // publish menolak image kosong apa pun jalurnya.
+    if (!text(item.image).trim()) {
+      throw new Error('Cover artikel kosong; tidak tayang sebelum cover dibuat.');
+    }
+    if (!text(item.image_alt).trim()) item.image_alt = item.title;
     const nextItems = refreshIndex >= 0
       ? items.map((x, i) => (i === refreshIndex ? { ...x, ...item } : x))
       : [...items, item];
@@ -1311,6 +1405,11 @@ Tambahkan field di JSON keluaran: "role":"pilar|cluster","parentSlug":"slug indu
       qaRounds.push({ round, at: new Date().toISOString(), ...qa.verdict });
       keyword = await updateKeyword(config, keyword.id, { qaRounds });
       if (qa.verdict.lolos) {
+        const cover = await coverArticle(config, body, keyword, generated, items);
+        if (!cover.ok) {
+          await updateKeyword(config, keyword.id, { status: 'antre', error: cover.message, qaRounds });
+          return { ...cover, keyword: keyword.keyword, qaRounds };
+        }
         const item = await publish(config, generated, keyword, qa.verdict.total, body);
         keyword = await updateKeyword(config, keyword.id, {
           status: 'terbit', articleSlug: item.slug, articleTitle: item.title, error: '',
@@ -1352,7 +1451,7 @@ Tambahkan field di JSON keluaran: "role":"pilar|cluster","parentSlug":"slug indu
 
   /**
    * Flow bertahap cron: SATU invocation = SATU tahap satu job
-   * (riset|editorial|qa|tayang), state di config.jobs. Run utuh
+   * (riset|editorial|qa|cover|tayang), state di config.jobs. Run utuh
    * terukur 548 dtk > batas fungsi Hobby 300 dtk, jadi tiap tahap
    * (satu panggilan AI, timeout 75 dtk) jalan sendiri dan cron
    * berikutnya melanjutkan dari state tersimpan. Job diklaim
@@ -1532,7 +1631,7 @@ Tambahkan field di JSON keluaran: "role":"pilar|cluster","parentSlug":"slug indu
         { round: job.qaRound, at: new Date().toISOString(), ...qa.verdict }].slice(0, 3);
       job.qaVerdict = qa.verdict;
       await updateKeyword(config, keyword.id, { qaRounds: job.qaRounds });
-      if (qa.verdict.lolos) return { ok: true, tahapBerikut: 'tayang' };
+      if (qa.verdict.lolos) return { ok: true, tahapBerikut: 'cover' };
       if (job.qaRound >= 3) {
         const message = `QA belum lolos sesudah 3 putaran untuk kata kunci "${keyword.keyword}"; tidak tayang.`;
         await updateKeyword(config, keyword.id, { status: 'gagal', error: message, qaRounds: job.qaRounds });
@@ -1545,9 +1644,21 @@ Tambahkan field di JSON keluaran: "role":"pilar|cluster","parentSlug":"slug indu
       await updateKeyword(config, keyword.id, { status: 'revisi' });
       return { ok: true, tahapBerikut: 'editorial' };
     }
+    if (job.tahap === 'cover') {
+      if (!job.generated || !job.qaVerdict?.lolos) {
+        return { ok: false, error: 'belum_lolos_qa', message: 'Cover hanya sesudah QA lolos; tidak tayang.' };
+      }
+      const cover = await coverArticle(config, body, keyword, job.generated, items);
+      if (!cover.ok) return cover;
+      job.coverSumber = cover.sumber;
+      return { ok: true, tahapBerikut: 'tayang' };
+    }
     if (job.tahap === 'tayang') {
       if (!job.generated || !job.qaVerdict?.lolos) {
         return { ok: false, error: 'belum_lolos_qa', message: 'Artikel belum lolos QA; tidak tayang.' };
+      }
+      if (!text(job.generated.article?.image).trim()) {
+        return { ok: true, tahapBerikut: 'cover' }; // gerbang: balik ke tahap cover, belum tayang
       }
       const item = await publish(config, job.generated, keyword, job.qaVerdict.total, body);
       job.articleSlug = item.slug;
@@ -1664,6 +1775,8 @@ Tambahkan field di JSON keluaran: "role":"pilar|cluster","parentSlug":"slug indu
       if (!qa.ok) return { ...qa, slug, seoBefore: audit.score, qaRounds };
       qaRounds.push({ round, at: new Date().toISOString(), ...qa.verdict });
       if (qa.verdict.lolos) {
+        const cover = await coverArticle(config, body, keyword, generated, items);
+        if (!cover.ok) return { ...cover, slug, seoBefore: audit.score, qaRounds };
         const publishedItem = await publish(config, generated, keyword, qa.verdict.total, body);
         // Skor sesudah: audit ulang versi baru, jujur apa adanya.
         const after = await auditSeo(config, body, publishedItem);

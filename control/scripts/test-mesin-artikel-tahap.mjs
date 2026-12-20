@@ -1,7 +1,7 @@
 /**
  * Uji mesin artikel bertahap (run-tahap) dengan mock Supabase +
- * mock provider AI lokal: rantai riset→editorial→qa→tayang dalam
- * 4 invocation terpisah, state nyambung lewat settings.mesin_artikel.jobs,
+ * mock provider AI lokal: rantai riset→editorial→qa→cover→tayang dalam
+ * 5 invocation terpisah, state nyambung lewat settings.mesin_artikel.jobs,
  * dedupe slot, dan gate cron 401 tanpa secret.
  * Jalankan: node scripts/test-mesin-artikel-tahap.mjs
  */
@@ -68,6 +68,8 @@ const store = {
     artikel: { items: [{
       slug: 'aplikasi-kasir-umkm', title: 'Aplikasi Kasir UMKM', role: 'pilar',
       status: 'published', published: true, blocks: blocksId,
+      image: 'https://res.cloudinary.com/khljyz4o/image/upload/company/artikel/aplikasi-kasir-umkm.webp',
+      image_alt: 'Kasir warung memakai aplikasi kasir',
     }] },
     ide_bisnis_catalog: [],
   },
@@ -128,18 +130,29 @@ assert.equal(r2.json.tahap, 'editorial', JSON.stringify(r2.json));
 assert.equal(r2.json.tahapBerikut, 'qa');
 const r3 = await tahap();
 assert.equal(r3.json.tahap, 'qa', JSON.stringify(r3.json));
-assert.equal(r3.json.tahapBerikut, 'tayang');
+assert.equal(r3.json.tahapBerikut, 'cover');
+// Gerbang cover: artikel belum tayang sebelum tahap cover jalan
+assert.equal(store.site_content.artikel.items.length, 1, 'belum tayang sebelum cover');
+const rCover = await tahap();
+assert.equal(rCover.json.tahap, 'cover', JSON.stringify(rCover.json));
+assert.equal(rCover.json.tahapBerikut, 'tayang');
+assert.equal(store.site_content.artikel.items.length, 1, 'cover selesai, belum tayang');
 const r4 = await tahap();
 assert.equal(r4.json.tahap, 'tayang', JSON.stringify(r4.json));
 assert.equal(r4.json.selesai, true);
 assert.ok(r4.json.slug, 'slug artikel tayang ada');
-for (const r of [r1, r2, r3, r4]) assert.ok(r.durasiMs < 240_000, `tahap ${r.json.tahap} <240 dtk`);
+for (const r of [r1, r2, r3, rCover, r4]) assert.ok(r.durasiMs < 240_000, `tahap ${r.json.tahap} <240 dtk`);
+// Cover terisi (mock tanpa provider gambar -> cadangan induk pilar)
+const tayang = store.site_content.artikel.items.find((x) => x.slug === r4.json.slug);
+assert.ok(tayang.image, 'cover artikel tayang tidak kosong');
+assert.equal(tayang.coverSource, 'cadangan');
+assert.ok(tayang.image_alt, 'alt cover terisi');
 
 // State nyambung + artikel tayang di mock site_content
 const job = store.settings.mesin_artikel.jobs[0];
 assert.equal(job.status, 'selesai');
-assert.equal(job.tahapLog.length, 4);
-assert.deepEqual(job.tahapLog.map((l) => l.tahap), ['riset', 'editorial', 'qa', 'tayang']);
+assert.equal(job.tahapLog.length, 5);
+assert.deepEqual(job.tahapLog.map((l) => l.tahap), ['riset', 'editorial', 'qa', 'cover', 'tayang']);
 assert.ok(store.site_content.artikel.items.some((x) => x.slug === r4.json.slug));
 assert.equal(store.settings.mesin_artikel.runs[0].status, 'ok');
 assert.equal(store.settings.mesin_artikel.runs[0].slot, 1);
@@ -169,6 +182,6 @@ const okGate = await callHandler({ authorization: 'Bearer uji-cron-secret' });
 assert.equal(okGate.status, 200, JSON.stringify(okGate.payload));
 
 server.close();
-console.log('OK mesin artikel bertahap: riset→editorial→qa→tayang, dedupe slot, gate 401');
-console.log('durasi per tahap (mock):', [r1, r2, r3, r4].map((r) => `${r.json.tahap}=${r.durasiMs}ms`).join(' '));
+console.log('OK mesin artikel bertahap: riset→editorial→qa→cover→tayang, gerbang cover, dedupe slot, gate 401');
+console.log('durasi per tahap (mock):', [r1, r2, r3, rCover, r4].map((r) => `${r.json.tahap}=${r.durasiMs}ms`).join(' '));
 console.log('slug tayang (mock):', r4.json.slug);
