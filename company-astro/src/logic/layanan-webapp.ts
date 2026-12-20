@@ -8,8 +8,32 @@ import type { FotoProyek, Project } from '../data/local';
 
 /** Alamat halaman contoh sub-layanan Webapp pertama. */
 export const PATH_COMPANY_PROFILE = '/layanan/webapp/company-profile';
+export const PATH_TOKO_ONLINE = '/layanan/webapp/toko-online';
+export const PATH_SISTEM_KASIR = '/layanan/webapp/sistem-kasir';
+export const PATH_SISTEM_BOOKING = '/layanan/webapp/sistem-booking';
+export const PATH_OPTIMASI_SEO_PAKET = '/layanan/jasa-digital/optimasi-seo-website';
+export const PATH_GOOGLE_BISNIS_PAKET = '/layanan/jasa-digital/google-bisnis';
+
+/**
+ * Alamat halaman satu kategori paketan jasa. Kategori yang sudah
+ * punya halaman kaya sendiri menunjuk ke sana; sisanya halaman
+ * kategori /layanan/paketan-jasa/<slug>. Satu pemetaan supaya
+ * menu, direktori, dan nav kategori lain tidak beda alamat.
+ */
+export function hrefKategoriPaket(slug: string): string {
+  if (slug === 'company-profile') return PATH_COMPANY_PROFILE;
+  if (slug === 'toko-online') return PATH_TOKO_ONLINE;
+  if (slug === 'sistem-kasir') return PATH_SISTEM_KASIR;
+  if (slug === 'sistem-booking') return PATH_SISTEM_BOOKING;
+  if (slug === 'optimasi-seo') return PATH_OPTIMASI_SEO_PAKET;
+  if (slug === 'google-bisnis') return PATH_GOOGLE_BISNIS_PAKET;
+  return `/layanan/paketan-jasa/${slug}`;
+}
 
 const KATA_BUKTI = ['company profile', 'website', 'web company', 'web profile'];
+const KATA_BUKTI_KASIR = ['kasir', 'pos', 'stok', 'dashboard', 'laundry', 'rosok', 'kaki5'];
+const KATA_BUKTI_BOOKING = ['booking', 'reservasi', 'jadwal', 'klinik', 'salon', 'rental', 'kelas', 'studio', 'tpa'];
+const KATA_BUKTI_TOKO = ['toko online', 'katalog', 'ecommerce', 'e-commerce', 'online shop', 'toko'];
 
 /**
  * Bukti portofolio halaman Company Profile: proyek digital yang
@@ -59,8 +83,8 @@ export function tautanKonsultasi(whatsapp: string, pesan: string): string {
  * .lw-sticky + .tampil); di sini hanya kapan tampilnya.
  */
 export function pasangCtaNempel(): void {
-  const bar = document.querySelector<HTMLElement>('.lw-sticky');
-  const hero = document.querySelector<HTMLElement>('.lw-hero');
+  const bar = document.querySelector<HTMLElement>('.lw-sticky, .to-sticky, .sk-sticky, .bk-sticky, .ky-sticky');
+  const hero = document.querySelector<HTMLElement>('.lw-hero, .to-hero, .sk-hero, .bk-hero, .ky-hero');
   if (!bar || !hero || !('IntersectionObserver' in window)) return;
   let lewatHero = false;
   let diAkhir = false;
@@ -102,4 +126,68 @@ export function pasangCtaNempel(): void {
       }
     });
   }
+}
+
+/** Bukti portofolio halaman Toko Online: proyek digital yang
+ *  menyebut toko/katalog dulu, dilengkapi digital lain. */
+export function buktiTokoOnline(projects: Project[], maks = 4): Project[] {
+  const digital = projects.filter((p) => p.category === 'DIGITAL');
+  const relevan = digital.filter((p) => {
+    const teks = `${p.title} ${p.tag} ${p.desc}`.toLowerCase();
+    return KATA_BUKTI_TOKO.some((kata) => teks.includes(kata));
+  });
+  const sisa = digital.filter((p) => !relevan.includes(p));
+  return [...relevan, ...sisa].slice(0, maks);
+}
+
+/** Bukti portofolio halaman Sistem Kasir: proyek digital yang
+ *  menyebut kasir/stok/dashboard dulu, dilengkapi digital lain. */
+export function buktiSistemKasir(projects: Project[], maks = 4): Project[] {
+  const digital = projects.filter((p) => p.category === 'DIGITAL');
+  const relevan = digital.filter((p) => {
+    const teks = `${p.title} ${p.tag} ${p.desc}`.toLowerCase();
+    return KATA_BUKTI_KASIR.some((kata) => teks.includes(kata));
+  });
+  const sisa = digital.filter((p) => !relevan.includes(p));
+  return [...relevan, ...sisa].slice(0, maks);
+}
+
+/** Bukti portofolio halaman Sistem Booking: proyek digital yang
+ *  menyebut booking/jadwal dulu, dilengkapi digital lain. */
+export function buktiSistemBooking(projects: Project[], maks = 4): Project[] {
+  const digital = projects.filter((p) => p.category === 'DIGITAL');
+  const relevan = digital.filter((p) => {
+    const teks = `${p.title} ${p.tag} ${p.desc}`.toLowerCase();
+    return KATA_BUKTI_BOOKING.some((kata) => teks.includes(kata));
+  });
+  const sisa = digital.filter((p) => !relevan.includes(p));
+  return [...relevan, ...sisa].slice(0, maks);
+}
+
+const KATA_BUKTI_BUG = ['website', 'web company', 'company profile', 'sistem', 'dashboard'];
+const KATA_BUKTI_KATALOG_WA = ['e-commerce', 'ecommerce', 'toko online', 'katalog', 'online shop'];
+
+/** Bukti portofolio halaman Perbaikan Bug: proyek digital
+ *  website/sistem dulu (founder yang sama yang membangunnya),
+ *  dilengkapi digital lain. Bukan klaim proyek itu perbaikan bug. */
+export function buktiPerbaikanBug(projects: Project[], maks = 4): Project[] {
+  const digital = projects.filter((p) => p.category === 'DIGITAL');
+  const relevan = digital.filter((p) => {
+    const teks = `${p.title} ${p.tag} ${p.desc}`.toLowerCase();
+    return KATA_BUKTI_BUG.some((kata) => teks.includes(kata));
+  });
+  const sisa = digital.filter((p) => !relevan.includes(p));
+  return [...relevan, ...sisa].slice(0, maks);
+}
+
+/** Bukti portofolio halaman Katalog + Order WhatsApp: proyek
+ *  digital e-commerce/katalog dulu, dilengkapi digital lain. */
+export function buktiKatalogWhatsapp(projects: Project[], maks = 4): Project[] {
+  const digital = projects.filter((p) => p.category === 'DIGITAL');
+  const relevan = digital.filter((p) => {
+    const teks = `${p.title} ${p.tag} ${p.desc}`.toLowerCase();
+    return KATA_BUKTI_KATALOG_WA.some((kata) => teks.includes(kata));
+  });
+  const sisa = digital.filter((p) => !relevan.includes(p));
+  return [...relevan, ...sisa].slice(0, maks);
 }

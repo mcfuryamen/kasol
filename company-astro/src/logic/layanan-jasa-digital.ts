@@ -10,6 +10,7 @@ import type { Project } from '../data/local';
 
 /** Alamat halaman sub-layanan Jasa Digital pertama. */
 export const PATH_OPTIMASI_SEO = '/layanan/jasa-digital/optimasi-seo-website';
+export const PATH_GOOGLE_BISNIS = '/layanan/jasa-digital/google-bisnis';
 
 const KATA_BUKTI = ['seo', 'google', 'company profile', 'website', 'web company', 'web profile'];
 

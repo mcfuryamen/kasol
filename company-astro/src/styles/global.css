@@ -1064,6 +1064,9 @@ html[data-theme="dark"] .cta-banner { background: linear-gradient(120deg, #2a1a0
 .site-footer { background: #2b1608; border-top: none; padding: 44px 0 30px; margin-top: clamp(36px, 5vw, 56px); }
 .site-footer .f-brand h3, .site-footer .f-col h4 { color: #fff; }
 .site-footer .f-brand p, .site-footer .f-col ul a, .site-footer .footer-bottom p { color: #d8c3b2; }
+/* Nama PT di copyright: jangan var(--text) — di tema terang warnanya sama
+   dengan latar footer #2b1608 sehingga tenggelam. */
+.site-footer .footer-bottom strong { color: #fff3e4; }
 .site-footer .f-contact p { color: #f3e7db; }
 .site-footer .footer-bottom { border-top-color: rgba(255,255,255,.14); margin-top: 36px; padding-top: 20px; }
 .site-footer .f-legal a { color: #d8c3b2; }
@@ -1217,7 +1220,7 @@ section.block.dense#etalase { padding-top: clamp(18px, 2.5vw, 30px); }
 @media (max-width: 900px) { .hero-float-stat, .hero-float-price { left: 10px; } }
 
 /* Sama persis konsep 1 (audit visual 16 Des): judul 2 baris, badge kapital,
-   bintang oranye, tombol Tanya Owner putih, garis aksen miring tipis */
+   bintang oranye, tombol Chat Gue putih, garis aksen miring tipis */
 .hero-split { grid-template-columns: 1.12fr .88fr; gap: clamp(22px, 3.2vw, 44px); }
 .hero-split h1 { font-size: clamp(34px, 4.4vw, 54px); line-height: 1.12; }
 .hero-badge { text-transform: uppercase; letter-spacing: 0.04em; font-size: 12.5px; font-weight: 700; }
@@ -1533,6 +1536,7 @@ html[data-theme="dark"] .mega-ikon-hijau { color: #86efac; }
 /* Kartu landscape: ikon di kiri, isi di kanan, panah affordance */
 .mega-baris-kartu { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; }
 .mega-baris-dua { grid-template-columns: repeat(2, 1fr); }
+.mega-baris-empat { grid-template-columns: repeat(2, 1fr); }
 .mega-daftar { display: grid; gap: 10px; align-content: start; }
 .mega-daftar-dua { grid-template-columns: 1fr 1fr; }
 .mega-daftar-dua .mega-judul { grid-column: 1 / -1; }

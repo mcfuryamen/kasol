@@ -11,6 +11,7 @@ import {
   hapusRiwayatChat,
   jawabanKeRiwayat,
   kirimChat,
+  kunciRiwayatChat,
   muatRiwayatChat,
   sessionJwtChat,
   simpanRiwayatChat,
@@ -119,6 +120,7 @@ function addWaiting(): HTMLElement | undefined {
 }
 
 let sending = false;
+let waitingEl: HTMLElement | undefined;
 
 function addAnswer(jawaban: JawabanChat | RiwayatChatItem) {
   if (!messages) return;
@@ -202,6 +204,11 @@ function pulihkanRiwayat() {
     if (item.role === "user") addUserMessage(item.text);
     else addAnswer(item);
   }
+  /* Peristiwa sesi bisa datang selagi menunggu jawaban (mis.
+     sesi basi ditolak lalu diulang anon): titik tunggu yang
+     ikut terhapus dipasang lagi, pertanyaan tidak dobel karena
+     sudah tampil dari riwayat. */
+  if (sending) waitingEl = addWaiting();
 }
 pulihkanRiwayat();
 /* Ganti akun/logout: riwayat terikat perangkat+akun, jadi muat
@@ -234,31 +241,40 @@ async function send(question: string, fromInput: boolean) {
   if (!q || sending) return;
   sending = true;
   if (sendBtn) sendBtn.disabled = true;
+  tombolBaru.disabled = true;
   messages
     ?.querySelectorAll<HTMLButtonElement>(".mentor-followups button")
     .forEach((btn) => (btn.disabled = true));
-  const waiting = addWaiting();
-  /* Simpan pertanyaan sejak dikirim: klik rekomendasi/loading/
-     render ulang di tengah jalan tidak menghapusnya. */
+  /* Kunci perangkat+akun ditangkap sekali saat kirim: jawaban
+     disimpan ke kunci yang sama walau pengguna logout/ganti
+     akun selagi menunggu, tidak nyasar ke orang berikutnya. */
+  const kunci = kunciRiwayatChat("asisten");
+  /* Simpan + tampilkan pertanyaan sejak dikirim: klik
+     rekomendasi/loading/render ulang di tengah jalan tidak
+     menghapusnya, dan peristiwa sesi tidak mendobelkannya. */
   riwayat = [...riwayat, { role: "user", text: q }];
-  simpanRiwayatChat("asisten", riwayat);
+  simpanRiwayatChat("asisten", riwayat, undefined, kunci);
+  addUserMessage(q);
+  waitingEl = addWaiting();
   try {
     const jawaban = await kirimChat({ peran: "asisten", mode: "tanya", prompt: q });
-    waiting?.remove();
-    addUserMessage(q);
+    waitingEl?.remove();
+    waitingEl = undefined;
     addAnswer(jawaban);
     riwayat = [...riwayat, jawabanKeRiwayat(jawaban)];
-    simpanRiwayatChat("asisten", riwayat);
+    simpanRiwayatChat("asisten", riwayat, undefined, kunci);
     /* Berhasil: baru kolom dikosongkan (hanya bila pertanyaan
        memang datang dari kolom dan isinya belum diganti). */
     if (fromInput && input && input.value.trim() === q) input.value = "";
   } catch (error) {
-    waiting?.remove();
+    waitingEl?.remove();
+    waitingEl = undefined;
     addError(error);
-    /* Gagal: pertanyaan tetap di kolom (tidak hilang). */
+    /* Gagal: pertanyaan tetap tampil + tetap di kolom. */
   } finally {
     sending = false;
     if (sendBtn) sendBtn.disabled = false;
+    tombolBaru.disabled = false;
     messages
       ?.querySelectorAll<HTMLButtonElement>(".mentor-followups button")
       .forEach((btn) => (btn.disabled = false));

@@ -3,8 +3,8 @@
  * HalamanSeo — komponen VISUAL halaman Optimasi SEO Website.
  * Formatnya sengaja BEDA dari Company Profile
  * (components/HalamanLayanan.astro): hero mock pencarian Google,
- * sebelum–sesudah berpasangan, checklist audit, panel Google
- * Bisnis dijual terpisah, bukti portofolio database (kartu proyek
+ * sebelum–sesudah berpasangan, checklist audit, paketan harga,
+ * bukti portofolio database (kartu proyek
  * landscape, tanpa galeri capture), timeline hasil bertahap, kenapa di sini,
  * CTA WhatsApp + CTA nempel HP. Padat high-density dua tema
  * terang konsep 1 / gelap konsep 2 (kontras label oranye kecil,
@@ -36,13 +36,15 @@ interface Props {
   data: OptimasiSeoWebsite;
   crumbs: Crumb[];
   waKonsultasi: string;
-  waTerpisah: string;
   bukti: Project[];
   statistik: { value: string; label: string }[];
   buktiKosong: string;
+  buktiKosongEn?: string;
+  hargaMulai?: { label: string; labelEn?: string; href: string };
   stickySub: string;
+  stickySubEn?: string;
 }
-const { data, crumbs, waKonsultasi, waTerpisah, bukti, statistik, buktiKosong, stickySub } = Astro.props;
+const { data, crumbs, waKonsultasi, bukti, statistik, buktiKosong, buktiKosongEn, hargaMulai, stickySub, stickySubEn } = Astro.props;
 const pasangan = data.tanpaItems.map((sebelum, i) => ({
   sebelum,
   sesudah: data.denganItems[i] ?? '',
@@ -54,7 +56,6 @@ type FieldTeks =
   | 'heroBadge' | 'heroTitle' | 'heroSub' | 'heroPrimary' | 'slotChip'
   | 'panelLabel' | 'panelTitle' | 'bandingTitle' | 'bandingSub'
   | 'tanpaTitle' | 'denganTitle' | 'dapatTitle' | 'dapatSub'
-  | 'terpisahLabel' | 'terpisahTitle' | 'terpisahDesc' | 'terpisahButton'
   | 'buktiKicker' | 'buktiTitle' | 'buktiSub' | 'caraTitle'
   | 'kenapaKicker' | 'kenapaTitle' | 'ctaTitle' | 'ctaSub'
   | 'ctaButton' | 'ctaNote';
@@ -108,6 +109,12 @@ const KUNCI_STAT: Record<string, string> = {
             <span data-i18n="seo.lihatChecklist">Lihat Checklist Audit</span>
           </a>
         </div>
+        {hargaMulai && (
+          <a class="seo-harga anim-fade anim-d3" href={hargaMulai.href}>
+            <span data-art-en={hargaMulai.labelEn || undefined}>{hargaMulai.label}</span>
+            <svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12l7 7 7-7"/></svg>
+          </a>
+        )}
         <p class="seo-slot anim-fade anim-d3"><span class="seo-dot" aria-hidden="true"></span><span data-i18n={kunciTeks('slotChip')}>{data.slotChip}</span></p>
         <ul class="seo-proof anim-fade anim-d3">
           {data.heroProof.map((item, i) => (
@@ -243,26 +250,8 @@ const KUNCI_STAT: Record<string, string> = {
   </div>
 </section>
 
-{/* ============ GOOGLE BISNIS DIJUAL TERPISAH ============ */}
-<section class="block dense seo-section">
-  <div class="container">
-    <div class="seo-terpisah">
-      <div class="seo-terpisah-copy">
-        <span class="seo-terpisah-badge" data-i18n={kunciTeks('terpisahLabel')}>{data.terpisahLabel}</span>
-        <h2 data-i18n={kunciTeks('terpisahTitle')}>{data.terpisahTitle}</h2>
-        <p data-i18n={kunciTeks('terpisahDesc')}>{data.terpisahDesc}</p>
-        <a class="btn btn-outline seo-btn" href={waTerpisah} target="_blank" rel="noopener">
-          <span data-i18n={kunciTeks('terpisahButton')}>{data.terpisahButton}</span>
-        </a>
-      </div>
-      <ul class="seo-terpisah-items">
-        {data.terpisahItems.map((item, i) => (
-          <li data-i18n={kunciItem(`seo.terpisahItems${i}`, item, cadangan.terpisahItems[i])}>{item}</li>
-        ))}
-      </ul>
-    </div>
-  </div>
-</section>
+{/* Paketan harga (slot halaman, data paketanJasa) */}
+<slot name="paketan" />
 
 {/* ============ BUKTI PORTOFOLIO DATABASE ============ */}
 <section class="block dense seo-section" id="bukti">
@@ -284,12 +273,15 @@ const KUNCI_STAT: Record<string, string> = {
       </div>
     ) : (
       <div class="seo-kosong">
-        <p data-i18n={kunciItem('seo.buktiKosong', buktiKosong, 'Portofolio website belum tampil saat ini. Tanya langsung ke founder, nanti dikirimkan contoh yang paling mirip usahamu.')}>{buktiKosong}</p>
-        <a href={waKonsultasi} target="_blank" rel="noopener" data-i18n="seo.mintaContoh">Minta Contohnya →</a>
+        <p data-art-en={buktiKosongEn || undefined}>{buktiKosong}</p>
+        <a href={waKonsultasi} target="_blank" rel="noopener" data-i18n="seo.mintaContoh">Minta Contoh ke Gue →</a>
       </div>
     )}
   </div>
 </section>
+
+{/* Kategori layanan lain (slot halaman, sesudah Bukti) */}
+<slot name="sesudah-bukti" />
 
 {/* ============ TIMELINE HASIL + KENAPA DI SINI ============ */}
 <section class="block dense seo-section seo-last">
@@ -344,7 +336,7 @@ const KUNCI_STAT: Record<string, string> = {
 <div class="lw-sticky seo-sticky">
   <div>
     <strong data-i18n="seo.stickyJudul">Konsultasi gratis</strong>
-    <small data-i18n={kunciItem('seo.stickySub', stickySub, 'Slot audit terbatas, dibalas founder')}>{stickySub}</small>
+    <small data-art-en={stickySubEn || undefined}>{stickySub}</small>
   </div>
   <a href={waKonsultasi} target="_blank" rel="noopener" class="btn btn-primary seo-sticky-btn">
     <span data-i18n={kunciTeks('ctaButton')}>{data.ctaButton}</span><span class="shine"></span>
@@ -397,6 +389,8 @@ const KUNCI_STAT: Record<string, string> = {
     0%, 100% { box-shadow: 0 10px 26px rgba(194,65,12,.35), 0 0 0 0 rgba(217,74,2,.35); }
     50% { box-shadow: 0 12px 30px rgba(194,65,12,.45), 0 0 0 9px rgba(217,74,2,0); }
   }
+  .seo-harga { margin-top: 16px; display: inline-flex; align-items: center; gap: 8px; font-size: 14.5px; font-weight: 800; color: var(--orange); text-decoration: none; background: var(--surface-soft); border: 1px solid var(--line); border-radius: 999px; padding: 10px 18px; line-height: 1.4; }
+  .seo-harga:hover { border-color: var(--orange); }
   .seo-slot {
     margin-top: 16px; display: inline-flex; align-items: center; gap: 8px;
     font-size: 13px; font-weight: 800; color: #9a3412;
@@ -584,51 +578,6 @@ const KUNCI_STAT: Record<string, string> = {
   }
   .seo-checklist p { margin-top: 5px; color: var(--text-2); font-size: 14px; line-height: 1.55; }
 
-  /* ── Panel Google Bisnis dijual terpisah ── */
-  .seo-terpisah {
-    display: grid; grid-template-columns: 1.1fr .9fr;
-    gap: clamp(18px, 3vw, 36px); align-items: center;
-    background: var(--card); border-radius: 20px;
-    padding: clamp(20px, 3vw, 30px);
-    box-shadow: 0 14px 38px rgba(154, 52, 18, .13);
-  }
-  html[data-theme="dark"] .seo-terpisah { box-shadow: 0 14px 38px rgba(0, 0, 0, .42); }
-  .seo-terpisah-badge {
-    display: inline-block; background: var(--dim); color: var(--orange);
-    font-size: 11.5px; font-weight: 800; letter-spacing: 0.04em;
-    text-transform: uppercase; line-height: 1.4;
-    padding: 5px 12px; border-radius: 999px;
-  }
-  .seo-terpisah-copy h2 {
-    margin-top: 12px; font-size: clamp(21px, 2.6vw, 27px);
-    line-height: 1.25; color: var(--heading);
-  }
-  .seo-terpisah-copy p {
-    margin-top: 9px; color: var(--text-2);
-    font-size: 14.5px; line-height: 1.55; max-width: 560px;
-  }
-  .seo-terpisah-copy .seo-btn { margin-top: 16px; }
-  .seo-terpisah-items {
-    list-style: none; display: grid; gap: 12px;
-    background: var(--dim); border-radius: 16px; padding: 18px 20px;
-  }
-  .seo-terpisah-items li {
-    display: flex; align-items: flex-start; gap: 11px;
-    font-size: 14px; font-weight: 700; line-height: 1.45; color: var(--heading);
-  }
-  .seo-terpisah-items li::before {
-    content: '✓'; flex: 0 0 auto;
-    width: 24px; height: 24px; border-radius: 999px;
-    display: grid; place-items: center;
-    background: #fff; color: #c2410c;
-    font-size: 13px; font-weight: 800; line-height: 1;
-    box-shadow: 0 6px 14px rgba(154, 52, 18, .22);
-  }
-  html[data-theme="dark"] .seo-terpisah-items li::before {
-    background: #d94a02; color: #fff;
-    box-shadow: 0 6px 14px rgba(0, 0, 0, .4);
-  }
-
   /* ── Bukti: kartu proyek landscape (tanpa galeri capture) ── */
   .seo-kosong {
     background: var(--card); border-radius: 16px; padding: 20px;
@@ -717,7 +666,7 @@ const KUNCI_STAT: Record<string, string> = {
   /* ── CTA nempel HP (kelas lw-sticky dibaca logic bersama) ── */
   .seo-sticky { display: none; }
   @media (max-width: 860px) {
-    .seo-hero-grid, .seo-terpisah, .seo-timeline-grid { grid-template-columns: 1fr; }
+    .seo-hero-grid, .seo-timeline-grid { grid-template-columns: 1fr; }
     .seo-kartu-landscape { grid-template-columns: 1fr; }
   }
   @media (max-width: 760px) {
@@ -770,8 +719,7 @@ const KUNCI_STAT: Record<string, string> = {
      Oranye tema gelap (#d94a02) cukup buat aksen besar, tapi
      label kecil di atas cokelat gelap diganti oranye muda. */
   html[data-theme="dark"] .seo-tag,
-  html[data-theme="dark"] .seo-count,
-  html[data-theme="dark"] .seo-terpisah-badge {
+  html[data-theme="dark"] .seo-count {
     color: #fdba74;
   }
   html[data-theme="dark"] .seo-section .dense-kicker,
@@ -801,7 +749,6 @@ const KUNCI_STAT: Record<string, string> = {
   html[data-theme="dark"] .seo-tl-dot {
     background: linear-gradient(135deg, #c2410c, #9a3412);
   }
-  html[data-theme="dark"] .seo-terpisah-items,
   html[data-theme="dark"] .seo-kenapa article {
     background: var(--dark);
   }

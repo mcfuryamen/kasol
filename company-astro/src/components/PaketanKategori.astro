@@ -1,0 +1,246 @@
+---
+/**
+ * Seksi paket satu kategori layanan: 3 tier + ketentuan +
+ * tautan platform. Dipakai halaman kategori sendiri
+ * (/layanan/paketan-jasa/[slug]) dan halaman Company Profile
+ * yang sudah ada. Data dari sumber tunggal paketanJasa.
+ */
+import { site } from '../data/portfolio';
+import { formatRupiah, type PaketJasa } from '../data/paketan-jasa';
+import { hrefKategoriPaket } from '../logic/layanan-webapp';
+
+interface Props {
+  paket: PaketJasa;
+  ketentuan: { id: string; en: string }[];
+  linkFreelancer: string;
+  linkFastwork: string;
+  /** Kategori lain buat navigasi silang. */
+  lain?: PaketJasa[];
+  /** true = nav kategori lain dirender terpisah oleh halaman (sesudah Bukti). */
+  lainTerpisah?: boolean;
+  /** true = hanya render nav kategori lain. */
+  hanyaLain?: boolean;
+  /** true = judul/ringkas sudah dirender hero halaman, jangan dobel. */
+  tanpaJudul?: boolean;
+}
+const { paket: p, ketentuan, linkFreelancer, linkFastwork, lain = [], lainTerpisah = false, hanyaLain = false, tanpaJudul = false } = Astro.props;
+const wa = (text: string) => `https://wa.me/${site.whatsapp}?text=${encodeURIComponent(text)}`;
+
+/** Pecah isi tier jadi item checklist: koma di luar kurung jadi pemisah. */
+const itemIsi = (teks: string): string[] => {
+  const hasil: string[] = [];
+  let buf = '';
+  let kurung = 0;
+  for (const c of teks) {
+    if (c === '(') kurung++;
+    if (c === ')') kurung = Math.max(0, kurung - 1);
+    if (c === ',' && kurung === 0) { hasil.push(buf); buf = ''; continue; }
+    buf += c;
+  }
+  if (buf.trim()) hasil.push(buf);
+  return hasil
+    .map((s) => s.trim().replace(/\.$/, ''))
+    .filter(Boolean)
+    .map((s) => s.charAt(0).toUpperCase() + s.slice(1));
+};
+---
+{hanyaLain ? (
+<section class="block dense"><div class="container">
+      <nav class="pk-lain" aria-label="Kategori layanan lain">
+        <p class="pk-lain-judul" data-art-en="Other service categories">Kategori layanan lain</p>
+        <div class="pk-lain-grid">
+          {lain.map((q) => (
+            <a href={hrefKategoriPaket(q.slug)} class:list={[{ 'ada-foto': !!q.gambarUrl, 'tanpa-foto': !q.gambarUrl }]}>
+              {q.gambarUrl && <img class="pk-lain-foto" src={q.gambarUrl.replace('w_800', 'w_400')} alt={q.judul} width="400" height="300" loading="lazy" />}
+              <strong data-art-en={q.judulEn}>{q.judul}</strong>
+              <small><span data-art-en="From">Mulai</span> {formatRupiah(Math.min(...q.tiers.map((t) => t.harga)))}</small>
+            </a>
+          ))}
+        </div>
+      </nav>
+</div></section>
+) : (
+<section class="block dense" id={`paket-${p.slug}`}>
+  <div class="container">
+    {!tanpaJudul && (<>
+    <span class="dense-kicker"><span data-art-en="Service Packages">Paketan Jasa</span></span>
+    <h2 class="pk-judul" data-art-en={p.judulEn}>{p.judul}</h2>
+    <p class="pk-sub" data-art-en={p.ringkasEn}>{p.ringkas}</p>
+    {p.cocok && <p class="pk-cocok" data-art-en={p.cocokEn}>{p.cocok}</p>}
+    </>)}
+    <div class="pk-tiers">
+      {p.tiers.map((t, i) => {
+        const items = itemIsi(t.isi);
+        const itemsEn = itemIsi(t.isiEn);
+        return (
+        <article class:list={['pk-tier', { unggulan: i === 1 }]}>
+          {i === 1 && <em class="pk-badge"><span data-art-en="Most popular">Paling populer</span></em>}
+          <div class="pk-tier-head">
+            <strong>{t.nama}</strong>
+          </div>
+          <p class="pk-harga">{formatRupiah(t.harga)}</p>
+          <p class="pk-meta">
+            <span class="pk-pill">
+              <svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
+              <span data-art-en={`${t.hari} days`}>{t.hari} hari</span>
+            </span>
+            <span class="pk-pill">
+              <svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12a9 9 0 1 1-2.64-6.36"/><path d="M21 3v6h-6"/></svg>
+              <span data-art-en={`${t.revisi}x revisions`}>revisi {t.revisi}x</span>
+            </span>
+          </p>
+          {t.cocok && <p class="pk-cocok-tier" data-art-en={t.cocokEn}>{t.cocok}</p>}
+          <ul class="pk-isi">
+            {items.map((item, j) => (
+              <li>
+                <span class="pk-cek" aria-hidden="true">
+                  <svg xmlns="http://www.w3.org/2000/svg" width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>
+                </span>
+                <span data-art-en={itemsEn[j] ?? item}>{item}</span>
+              </li>
+            ))}
+          </ul>
+          <a class="pk-pesan" href={wa(`Halo, gue mau paket ${p.judul} ${t.nama} (${formatRupiah(t.harga)}). Usaha gue: `)} target="_blank" rel="noopener">
+            <span data-art-en={`Ask about ${t.nama}`}>Tanya paket {t.nama}</span>
+            <svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>
+          </a>
+          <div class="pk-platform-kartu">
+            <span data-art-en="or order via">atau pesan lewat</span>
+            <div class="pk-platform-tombol">
+              <a class="pk-btn" href={p.linkFreelancer || linkFreelancer} target="_blank" rel="noopener" aria-label="Freelancer @mesinkasirsolo">Freelancer</a>
+              <a class="pk-btn" href={p.linkFastwork || linkFastwork} target="_blank" rel="noopener">Fastwork</a>
+            </div>
+          </div>
+        </article>
+        );
+      })}
+    </div>
+    <div class="pk-ketentuan">
+      <h3 data-art-en="General terms for all packages">Ketentuan umum semua paket</h3>
+      <ul>{ketentuan.map((k) => <li data-art-en={k.en}>{k.id}</li>)}</ul>
+    </div>
+    {!lainTerpisah && lain.length > 0 && (
+      <nav class="pk-lain" aria-label="Kategori layanan lain">
+        <p class="pk-lain-judul" data-art-en="Other service categories">Kategori layanan lain</p>
+        <div class="pk-lain-grid">
+          {lain.map((q) => (
+            <a href={hrefKategoriPaket(q.slug)} class:list={[{ 'ada-foto': !!q.gambarUrl, 'tanpa-foto': !q.gambarUrl }]}>
+              {q.gambarUrl && <img class="pk-lain-foto" src={q.gambarUrl.replace('w_800', 'w_400')} alt={q.judul} width="400" height="300" loading="lazy" />}
+              <strong data-art-en={q.judulEn}>{q.judul}</strong>
+              <small><span data-art-en="From">Mulai</span> {formatRupiah(Math.min(...q.tiers.map((t) => t.harga)))}</small>
+            </a>
+          ))}
+        </div>
+      </nav>
+    )}
+  </div>
+</section>
+)}
+
+<style>
+  /* Kartu paketan: warna situs, bentuk rapi dan tenang. */
+  .pk-judul { margin: 6px 0; color: var(--heading); }
+  .pk-sub { margin: 0; color: var(--text-2); max-width: 70ch; }
+  .pk-cocok { margin: 6px 0 0; color: var(--orange); font-size: .92rem; }
+  .pk-tiers { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; margin-top: 30px; align-items: stretch; }
+  .pk-tier {
+    position: relative; display: flex; flex-direction: column; gap: 8px; padding: 24px 22px 20px;
+    border: 1px solid var(--line-2); border-radius: 16px; background: var(--card);
+    box-shadow: 0 8px 24px rgba(120,53,15,.07);
+    scroll-margin-top: calc(var(--header-h) + 14px);
+    transition: transform .18s ease, border-color .18s ease, box-shadow .18s ease;
+  }
+  .pk-tier:hover { transform: translateY(-3px); border-color: rgba(255,95,31,.45); box-shadow: 0 14px 32px rgba(120,53,15,.11); }
+  .pk-tier.unggulan {
+    border: 2px solid var(--orange); z-index: 1;
+    background: linear-gradient(180deg, rgba(255,122,26,.09), var(--card) 46%);
+    box-shadow: 0 16px 36px rgba(194,65,12,.16);
+  }
+  @media (min-width: 861px) {
+    .pk-tier.unggulan { transform: translateY(-6px); }
+    .pk-tier.unggulan:hover { transform: translateY(-8px); }
+  }
+  html[data-theme="dark"] .pk-tier { box-shadow: 0 14px 32px rgba(0,0,0,.38); }
+  html[data-theme="dark"] .pk-tier.unggulan { background: linear-gradient(180deg, rgba(255,122,26,.13), var(--card) 48%); }
+  .pk-tier-head strong { color: var(--text-3); font-size: .86rem; font-weight: 800; text-transform: uppercase; letter-spacing: .08em; }
+  .pk-tier.unggulan .pk-tier-head strong { color: var(--orange); }
+  .pk-badge {
+    position: absolute; top: -13px; left: 50%; transform: translateX(-50%); z-index: 2;
+    white-space: nowrap; font-style: normal; font-size: .7rem; font-weight: 800;
+    letter-spacing: .08em; text-transform: uppercase; color: #fff; background: var(--grad);
+    padding: 5px 15px; border-radius: 999px; box-shadow: 0 8px 18px rgba(194,65,12,.28);
+  }
+  .pk-harga { margin: 2px 0 0; font-size: 1.72rem; line-height: 1.1; font-weight: 800; letter-spacing: -.015em; color: var(--orange); }
+  .pk-tier.unggulan .pk-harga { font-size: 1.9rem; }
+  .pk-meta { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; }
+  .pk-pill {
+    display: inline-flex; align-items: center; gap: 5px; font-size: .8rem; font-weight: 700; color: var(--heading);
+    background: var(--surface-soft); border: 1px solid var(--line-2); padding: 3px 10px; border-radius: 999px;
+  }
+  .pk-cocok-tier { margin: 2px 0 0; color: var(--text-2); font-size: .92rem; line-height: 1.45; }
+  .pk-isi {
+    list-style: none; margin: 6px 0 0; padding: 14px 0 0; flex: 1; border-top: 1px solid var(--line);
+    display: grid; gap: 10px; align-content: start; font-size: .94rem; line-height: 1.45; color: var(--text-2);
+  }
+  .pk-isi li { display: flex; gap: 9px; align-items: flex-start; }
+  /* Ikon centang: grid place-items center + padding/border 0 +
+     line-height 0 supaya glyph persis di tengah bulatan.
+     padding-top warisan gaya lama ul.pk-cek di kemasan Ruang
+     pernah mendorong centang 7,5px ke bawah (20 Des 2026). */
+  .pk-cek {
+    flex: none; display: grid; place-items: center;
+    width: 20px; height: 20px; margin-top: 1px; padding: 0; border: 0; line-height: 0;
+    border-radius: 50%; color: var(--orange); background: rgba(255,95,31,.12);
+  }
+  .pk-cek svg { display: block; }
+  .pk-tier.unggulan .pk-cek { color: #fff; background: var(--grad); }
+  .pk-pesan {
+    display: flex; align-items: center; justify-content: center; gap: 5px; margin-top: 16px; padding: 12px 16px;
+    border-radius: 12px; font-weight: 800; text-decoration: none; text-align: center;
+    color: var(--orange); border: 1.5px solid rgba(255,95,31,.55); background: var(--card);
+    transition: background .18s ease, color .18s ease, box-shadow .18s ease, transform .18s ease;
+  }
+  .pk-pesan:hover { background: var(--grad); border-color: transparent; color: #fff; box-shadow: 0 10px 22px rgba(194,65,12,.25); transform: translateY(-1px); }
+  .pk-pesan:focus-visible, .pk-btn:focus-visible { outline: 2px solid var(--orange); outline-offset: 3px; }
+  .pk-tier.unggulan .pk-pesan { background: var(--grad); border-color: transparent; color: #fff; box-shadow: 0 10px 24px rgba(194,65,12,.3); }
+  .pk-tier.unggulan .pk-pesan:hover { background: var(--grad-hover); }
+  .pk-ketentuan { margin-top: 18px; background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: clamp(16px, 3vw, 24px); }
+  .pk-ketentuan h3 { margin-top: 0; color: var(--heading); }
+  .pk-ketentuan ul { margin: 0; padding-left: 1.15em; color: var(--text-2); display: grid; gap: 6px; }
+  .pk-platform-kartu { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--line); display: grid; gap: 8px; text-align: center; }
+  .pk-platform-kartu > span { font-size: .76rem; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; color: var(--text-3); }
+  .pk-platform-tombol { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .pk-btn {
+    display: inline-flex; align-items: center; justify-content: center; padding: 9px 10px; font-size: .86rem;
+    border: 1px solid var(--line-2); border-radius: 10px; color: var(--heading); background: var(--surface-soft);
+    font-weight: 700; text-decoration: none; transition: background .18s ease, border-color .18s ease, transform .18s ease;
+  }
+  .pk-btn:hover { border-color: rgba(255,95,31,.55); color: var(--orange); transform: translateY(-1px); }
+  .pk-lain { margin-top: 22px; }
+  .pk-lain-judul { font-size: 11.5px; font-weight: 800; text-transform: uppercase; letter-spacing: .09em; color: var(--text-3); margin: 0 0 10px; }
+  /* Kartu kategori lain: satu kolom eksplisit di dalam kartu.
+     grid-template-columns wajib ditulis (bukan mengandalkan
+     default) supaya slot CSS halaman lain di Ruang tidak bisa
+     mewariskan kolom sempit yang menjepit judul di kiri dan
+     memaksa harga sejajar di kanan (cacat Bug/Katalog WA/Jasa AI
+     20 Des 2026). Judul utuh di atas, harga rapi di bawahnya. */
+  .pk-lain-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+  .pk-lain-grid a { display: grid; grid-template-columns: minmax(0, 1fr); grid-auto-flow: row; align-content: center; gap: 3px; min-width: 0; padding: 12px 14px; text-decoration: none; border: 1px solid var(--line); border-radius: 14px; background: var(--card); }
+  /* Pola acuan Booking: thumbnail foto kecil kiri, judul utuh,
+     harga oranye di bawah judul. Kelas ada-foto eksplisit supaya
+     kartu tanpa foto tidak terjepit kolom thumbnail. */
+  .pk-lain-grid a.ada-foto { grid-template-columns: 64px minmax(0, 1fr); column-gap: 12px; align-items: center; }
+  .pk-lain-grid a.tanpa-foto { grid-template-columns: minmax(0, 1fr); }
+  .pk-lain-foto { grid-row: span 2; width: 64px; height: 52px; object-fit: cover; border-radius: 10px; display: block; }
+  .pk-lain-grid a:hover { border-color: var(--orange); }
+  .pk-lain-grid strong { min-width: 0; color: var(--heading); font-size: .95rem; line-height: 1.35; overflow-wrap: normal; word-break: normal; hyphens: none; }
+  .pk-lain-grid small { min-width: 0; color: var(--orange); font-weight: 700; line-height: 1.35; white-space: nowrap; }
+  @media (max-width: 860px) {
+    .pk-tiers, .pk-lain-grid { grid-template-columns: 1fr; }
+    .pk-tiers { margin-top: 28px; gap: 20px; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .pk-tier, .pk-pesan, .pk-btn { transition: none; }
+    .pk-tier:hover, .pk-tier.unggulan, .pk-tier.unggulan:hover, .pk-pesan:hover, .pk-btn:hover { transform: none; }
+  }
+</style>

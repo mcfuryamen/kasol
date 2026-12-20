@@ -29,14 +29,14 @@ export function normWa(input: string): string | null {
   return v.length >= 9 && v.length <= 15 ? v : null;
 }
 export const emailForWa = (wa: string) => { const n = normWa(wa); return n ? `${n}@accounts.kasirsolo.local` : null; };
-export const LOGIN_ERROR = 'Nomor WhatsApp atau PIN tidak valid.';
+export const LOGIN_ERROR = 'Nomor WhatsApp atau PIN tidak valid. Periksa lagi nomornya — kalau lupa PIN, reset PIN lewat tautan di bawah ini.';
 
 export async function daftar(input: { wa: string; pin: string; nama: string }) {
   const sb = accountClient();
   if (!sb) return { ok: false, reason: 'Akun belum tersedia. Coba lagi sebentar.' };
   const email = emailForWa(input.wa);
   if (!email) return { ok: false, reason: 'Nomor WhatsApp tidak valid.' };
-  if (!/^[0-9]{6,}$/.test(input.pin)) return { ok: false, reason: 'PIN minimal 6 digit angka.' };
+  if (!/^[0-9]{6}$/.test(input.pin)) return { ok: false, reason: 'PIN harus tepat 6 digit angka.' };
   if (input.nama.trim().length < 2) return { ok: false, reason: 'Isi nama lengkap kamu.' };
   try {
     const res = await fetch(`${accountUrl}/functions/v1/account-register`, { method: 'POST', headers: { apikey: anonKey, Authorization: `Bearer ${anonKey}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ wa: input.wa, pin: input.pin, nama: input.nama.trim() }) });

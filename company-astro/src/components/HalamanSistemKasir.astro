@@ -1,0 +1,412 @@
+---
+/**
+ * HalamanSistemKasir — visual KHUSUS konteks kasir/stok/dashboard
+ * (bukan pola generik Company Profile / Toko Online). Alur halaman
+ * mengikuti alur operasional: hero + mock layar kasir → alur
+ * transaksi tercatat → masalah manual yang dibereskan → fitur per
+ * peran (kasir/stok/dashboard) → paketan (slot) → cara pasang +
+ * slot konsultasi → bukti maks 4 → kategori lain (slot).
+ * Editorial hero/cara/bukti/CTA dari Supabase
+ * site_content.layananWebapp.sistemKasir (data/layanan-webapp.ts);
+ * label struktur alur/fitur di komponen ini (ID + EN).
+ * Fitur disebut sesuai isi tier paketanJasa: stok, pelanggan,
+ * multi-akun, dashboard mulai Standard; multi-outlet, transfer
+ * stok, shift, laba sederhana di Premium.
+ */
+import KartuProyek from './KartuProyek.astro';
+import KartuCtaLayanan from './KartuCtaLayanan.astro';
+import type { CompanyProfile } from '../data/layanan-webapp';
+import type { Project } from '../data/local';
+
+interface Crumb { label: string; href?: string; labelEn?: string }
+interface Props {
+  data: CompanyProfile;
+  crumbs: Crumb[];
+  waKonsultasi: string;
+  bukti: Project[];
+  buktiKosong: string;
+  buktiKosongEn?: string;
+  hargaMulai?: { label: string; labelEn?: string; href: string };
+  /** Foto kartu paket dari Control (gambarUrl paketanJasa, sama kartu Mitra). */
+  foto?: string;
+  fotoAlt?: string;
+  stickySub: string;
+  stickySubEn?: string;
+}
+const { data, crumbs, waKonsultasi, bukti, buktiKosong, buktiKosongEn, hargaMulai, foto, fotoAlt, stickySub, stickySubEn } = Astro.props;
+const en = data.en;
+
+/* Masalah manual → yang dibereskan sistem. */
+const beres = [
+  { masalah: 'Rekap penjualan manual tiap malam, rawan salah', solusi: 'Laporan harian terbentuk sendiri dari transaksi kasir.', masalahEn: 'Manual sales recap every night, error-prone', solusiEn: 'Daily reports build themselves from till transactions.' },
+  { masalah: 'Stok di catatan beda dengan stok di rak', solusi: 'Stok berkurang otomatis tiap penjualan, mutasi jelas.', masalahEn: 'Stock on paper differs from stock on the shelf', solusiEn: 'Stock decreases automatically with each sale; movements are clear.' },
+  { masalah: 'Selisih kas tidak ketahuan sumbernya', solusi: 'Hak akses per peran + riwayat transaksi bisa ditelusuri.', masalahEn: 'Cash gaps with no known source', solusiEn: 'Role-based access plus traceable transaction history.' },
+];
+/* Fitur dikelompokkan per tahap jualan, tier disebut jujur. */
+const tahap = [
+  {
+    nama: 'Kasir', namaEn: 'Till', tier: 'Semua paket', tierEn: 'All packages',
+    items: [
+      ['Data produk/layanan', 'Product/service data'],
+      ['Transaksi + struk', 'Transactions + receipts'],
+      ['Riwayat transaksi', 'Transaction history'],
+      ['Laporan harian', 'Daily reports'],
+    ],
+  },
+  {
+    nama: 'Stok', namaEn: 'Stock', tier: 'Mulai Standard', tierEn: 'From Standard',
+    items: [
+      ['Stok + mutasi keluar-masuk', 'Stock + in/out movements'],
+      ['Data pelanggan', 'Customer data'],
+      ['Multi-akun hak akses', 'Multi-account access rights'],
+      ['Transfer antar outlet (Premium)', 'Inter-outlet transfers (Premium)'],
+    ],
+  },
+  {
+    nama: 'Dashboard Owner', namaEn: 'Owner Dashboard', tier: 'Mulai Standard', tierEn: 'From Standard',
+    items: [
+      ['Ringkasan penjualan', 'Sales summary'],
+      ['Laporan mingguan/bulanan', 'Weekly/monthly reports'],
+      ['Shift kasir (Premium)', 'Cashier shifts (Premium)'],
+      ['Laporan laba sederhana (Premium)', 'Simple profit reports (Premium)'],
+    ],
+  },
+];
+---
+<section class="sk-hero">
+  <div class="container">
+    <nav class="sk-crumbs" aria-label="Breadcrumb">
+      {crumbs.map((c, i) => (
+        <>
+          {i > 0 && <span aria-hidden="true">/</span>}
+          {i === crumbs.length - 1 ? (
+            <em aria-current="page" data-art-en={c.labelEn || undefined}>{c.label}</em>
+          ) : c.href ? (
+            <a href={c.href} data-art-en={c.labelEn || undefined}>{c.label}</a>
+          ) : (
+            <span data-art-en={c.labelEn || undefined}>{c.label}</span>
+          )}
+        </>
+      ))}
+    </nav>
+    <div class="sk-hero-grid">
+      <div class="sk-hero-copy">
+        <span class="sk-tag" data-art-en={en?.heroBadge || undefined}>{data.heroBadge}</span>
+        <h1 data-art-en={en?.heroTitle || undefined} set:html={data.heroTitle} />
+        <p class="sk-lead" data-art-en={en?.heroSub || undefined}>{data.heroSub}</p>
+        <div class="sk-cta">
+          <a class="btn btn-primary sk-btn" href={waKonsultasi} target="_blank" rel="noopener">
+            <span data-art-en={en?.heroPrimary || undefined}>{data.heroPrimary}</span><span class="shine"></span>
+          </a>
+          <a class="btn btn-outline sk-btn" href="#paket-sistem-kasir">
+            <span data-i18n="sk.lihatPaket">Lihat Paket</span>
+          </a>
+        </div>
+        {hargaMulai && (
+          <a class="sk-harga" href={hargaMulai.href}>
+            <span data-art-en={hargaMulai.labelEn || undefined}>{hargaMulai.label}</span>
+            <svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14M5 12l7 7 7-7"/></svg>
+          </a>
+        )}
+        <ul class="sk-proof">
+          {data.heroProof.map((item, i) => <li data-art-en={en?.heroProof?.[i] || undefined}>{item}</li>)}
+        </ul>
+      </div>
+
+      {/* Foto kartu paket dari Control (gambarUrl, sama dengan kartu
+          Mitra); mock layar kasir hanya cadangan bila foto kosong. */}
+      <figure class="sk-mock" aria-label="Contoh alur kasir, stok, dan dashboard" data-i18n-aria="sk.mockAria">
+        {foto ? (
+          <img class="sk-foto" src={foto} alt={fotoAlt || 'Sistem kasir, stok, dan dashboard'} width="800" height="450" loading="eager" />
+        ) : (
+          <>
+        <div class="sk-mock-bar" aria-hidden="true">
+          <span></span><span></span><span></span>
+          <em data-i18n="sk.mockLabel">kasir usaha kamu</em>
+        </div>
+        <div class="sk-mock-layar" aria-hidden="true">
+          <div class="sk-mock-produk-grid">
+            <small data-i18n="sk.mockProduk">Produk / layanan</small>
+            <div class="sk-mock-grid">
+              <span></span><span></span><span></span>
+              <span></span><span></span><span></span>
+            </div>
+          </div>
+          <div class="sk-mock-struk">
+            <small data-i18n="sk.mockTransaksi">Transaksi berjalan</small>
+            <i></i><i></i><i class="pendek"></i>
+            <strong data-i18n="sk.mockBayar">Bayar &amp; cetak struk</strong>
+          </div>
+        </div>
+          </>
+        )}
+        <div class="sk-mock-bawah" aria-hidden="true">
+          <span data-i18n="sk.mockStok">Stok ikut berkurang sendiri</span>
+          <span data-i18n="sk.mockDashboard">Dashboard pemilik</span>
+        </div>
+        <figcaption class="sk-mock-order">
+          <p data-i18n="sk.mockIsi">Tiap transaksi tercatat — stok dan laporan mengikuti, tanpa rekap manual.</p>
+        </figcaption>
+      </figure>
+    </div>
+
+  </div>
+</section>
+
+{/* Masalah chat manual → dibereskan */}
+<section class="block dense sk-section">
+  <div class="container">
+    <div class="dense-head">
+      <div>
+        <span class="dense-kicker" data-i18n="sk.beresKicker">Yang Dibereskan</span>
+        <h2 data-art-en="Selling over chat is exhausting. <span class=&quot;hl&quot;>Let the store do the work.</span>">Rekap manual itu capek. <span class="hl">Sistemnya yang mencatat.</span></h2>
+      </div>
+    </div>
+    <div class="sk-beres">
+      {beres.map((b) => (
+        <div class="sk-beres-row">
+          <p class="sk-masalah" data-art-en={b.masalahEn}>{b.masalah}</p>
+          <span class="sk-panah" aria-hidden="true">→</span>
+          <p class="sk-solusi" data-art-en={b.solusiEn}>{b.solusi}</p>
+        </div>
+      ))}
+    </div>
+  </div>
+</section>
+
+{/* Fitur per tahap jualan */}
+<section class="block dense sk-section">
+  <div class="container">
+    <div class="dense-head">
+      <div>
+        <span class="dense-kicker" data-art-en={en?.dapatKicker || undefined}>{data.dapatKicker}</span>
+        <h2 data-art-en={en?.dapatTitle || undefined} set:html={data.dapatTitle} />
+        <p class="sk-sub" data-art-en={en?.dapatSub || undefined}>{data.dapatSub}</p>
+      </div>
+    </div>
+    <div class="sk-tahap">
+      {tahap.map((t) => (
+        <article class="sk-tahap-kartu">
+          <header>
+            <h3 data-art-en={t.namaEn}>{t.nama}</h3>
+            <small data-art-en={t.tierEn}>{t.tier}</small>
+          </header>
+          <ul>
+            {t.items.map(([id, enItem]) => <li data-art-en={enItem}>{id}</li>)}
+          </ul>
+        </article>
+      ))}
+    </div>
+  </div>
+</section>
+
+{/* Paketan harga (slot halaman) */}
+<slot name="paketan" />
+
+{/* Cara pasang sistemnya + slot konsultasi */}
+<section class="block dense sk-section">
+  <div class="container">
+    <div class="dense-head">
+      <div>
+        <span class="dense-kicker" data-art-en={en?.caraKicker || undefined}>{data.caraKicker}</span>
+        <h2 data-art-en={en?.caraTitle || undefined} set:html={data.caraTitle} />
+        <p class="sk-sub" data-art-en={en?.caraSub || undefined}>{data.caraSub}</p>
+      </div>
+    </div>
+    <ol class="sk-langkah">
+      {data.cara.map((item, i) => (
+        <li>
+          <span class="sk-langkah-num" aria-hidden="true">{i + 1}</span>
+          <h3 data-art-en={en?.cara?.[i]?.title || undefined}>{item.title}</h3>
+          <p data-art-en={en?.cara?.[i]?.desc || undefined}>{item.desc}</p>
+        </li>
+      ))}
+    </ol>
+    <KartuCtaLayanan
+      slotChip={data.slotChip}
+      title={data.ctaTitle}
+      sub={data.ctaSub}
+      note={data.ctaNote}
+      button={data.ctaButton}
+      href={waKonsultasi}
+      slotChipEn={en?.slotChip}
+      titleEn={en?.ctaTitle}
+      subEn={en?.ctaSub}
+      noteEn={en?.ctaNote}
+      buttonEn={en?.ctaButton}
+    />
+  </div>
+</section>
+
+{/* Bukti maks 4, pola kartu SEO */}
+<section class="block dense sk-section" id="bukti">
+  <div class="container">
+    <div class="dense-head">
+      <div>
+        <span class="dense-kicker" data-art-en={en?.buktiKicker || undefined}>{data.buktiKicker}</span>
+        <h2 data-art-en={en?.buktiTitle || undefined} set:html={data.buktiTitle} />
+        <p class="sk-sub" data-art-en={en?.buktiSub || undefined}>{data.buktiSub}</p>
+      </div>
+      <a class="dense-more" href="/portfolio" data-i18n="por.kembaliArrow">Semua Proyek →</a>
+    </div>
+    {bukti.length > 0 ? (
+      <div class="sk-bukti">
+        <h3 class="sk-bukti-judul" data-i18n="lw.proyekSelesai">Proyek selesai</h3>
+        <div class="sk-kartu-bukti" role="region" aria-label="Kartu proyek selesai, geser untuk melihat lainnya" data-i18n-aria="lw.proyekAria" tabindex="0">
+          {bukti.slice(0, 4).map((p) => <KartuProyek project={p} />)}
+        </div>
+      </div>
+    ) : (
+      <div class="sk-kosong">
+        <p data-art-en={buktiKosongEn || undefined}>{buktiKosong}</p>
+        <a href={waKonsultasi} target="_blank" rel="noopener" data-i18n="lw.mintaContoh">Minta Contoh ke Gue →</a>
+      </div>
+    )}
+  </div>
+</section>
+
+<slot name="sesudah-bukti" />
+
+<div class="sk-sticky">
+  <div>
+    <strong data-i18n="lw.konsultasiGratis">Konsultasi gratis</strong>
+    <small data-art-en={stickySubEn || undefined}>{stickySub}</small>
+  </div>
+  <a href={waKonsultasi} target="_blank" rel="noopener" class="btn btn-primary sk-sticky-btn">
+    <span data-art-en={en?.ctaButton || undefined}>{data.ctaButton}</span><span class="shine"></span>
+  </a>
+</div>
+
+<script>
+  import { pasangCtaNempel } from '../logic/layanan-webapp';
+  pasangCtaNempel();
+</script>
+
+<style>
+  /* Tema halaman oranye situs; ijo-navy hanya kartu paketan. */
+  .sk-hero, .sk-section { --to: var(--orange); --to2: #f04e00; --sk-grad: var(--grad); }
+  .sk-hero .container { padding-top: calc(var(--header-h) + clamp(18px, 3vw, 30px)); }
+  .sk-crumbs { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; font-size: 13px; font-weight: 600; color: var(--text-2); margin-bottom: 18px; }
+  .sk-crumbs a { color: var(--text-2); text-decoration: none; }
+  .sk-crumbs a:hover { color: var(--orange); }
+  .sk-crumbs em { font-style: normal; color: var(--heading); font-weight: 800; }
+  .sk-hero-grid { display: grid; grid-template-columns: 1.02fr .98fr; gap: clamp(18px, 3vw, 36px); align-items: center; }
+  .sk-hero-copy { display: flex; flex-direction: column; align-items: flex-start; min-width: 0; }
+  .sk-tag { background: var(--dim); color: var(--orange); font-size: 11.5px; font-weight: 800; letter-spacing: .04em; text-transform: uppercase; line-height: 1.4; padding: 5px 12px; border-radius: 999px; margin-bottom: 15px; }
+  .sk-hero-copy h1 { font-size: clamp(30px, 4.2vw, 48px); font-weight: 700; line-height: 1.12; letter-spacing: -.02em; color: var(--heading); }
+  .sk-hero-copy h1 :global(.hl) { color: var(--to); }
+  .sk-lead { margin-top: 13px; max-width: 560px; color: var(--text-2); font-size: 15.5px; line-height: 1.55; }
+  .sk-cta { margin-top: 20px; display: flex; gap: 12px; flex-wrap: wrap; }
+  .sk-btn { height: 50px; padding: 0 26px; border-radius: 999px; text-transform: none; letter-spacing: 0; font-size: 14.5px; }
+  .sk-harga { margin-top: 16px; display: inline-flex; align-items: center; gap: 8px; font-size: 14.5px; font-weight: 800; color: var(--to); text-decoration: none; background: var(--surface-soft); border: 1px solid var(--line); border-radius: 999px; padding: 10px 18px; line-height: 1.4; }
+  .sk-proof { list-style: none; margin-top: 14px; display: flex; flex-wrap: wrap; gap: 6px 18px; font-size: 13.5px; font-weight: 700; color: var(--text-2); }
+  .sk-proof li::before { content: '✓ '; color: var(--to); font-weight: 800; }
+
+  /* Mock layar kasir */
+  .sk-mock { margin: 0; background: var(--card); border: 1.5px solid rgba(194,65,12,.55); border-radius: 20px; box-shadow: 0 24px 52px rgba(120,53,15,.24), 0 5px 16px rgba(120,53,15,.15); overflow: hidden; min-width: 0; }
+  .sk-mock-bar { display: flex; align-items: center; gap: 6px; padding: 10px 14px; border-bottom: 1.5px solid rgba(194,65,12,.4); background: rgba(255,122,26,.14); }
+  .sk-mock-bar span { width: 10px; height: 10px; border-radius: 999px; background: #f87171; }
+  .sk-mock-bar span:nth-child(2) { background: #f59e0b; }
+  .sk-mock-bar span:nth-child(3) { background: #22c55e; }
+  .sk-mock-bar em { font-style: normal; margin-left: 8px; flex: 1; text-align: center; font-size: 12.5px; font-weight: 800; color: var(--heading); background: var(--card); border: 1px solid rgba(194,65,12,.45); border-radius: 999px; padding: 4px 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .sk-mock-layar { padding: 16px; display: grid; grid-template-columns: 1.15fr .85fr; gap: 14px; }
+  .sk-mock-produk-grid small, .sk-mock-struk small { display: block; font-size: 11.5px; font-weight: 800; letter-spacing: .04em; text-transform: uppercase; color: var(--orange); margin-bottom: 10px; }
+  .sk-mock-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 9px; }
+  .sk-mock-grid span { display: block; aspect-ratio: 1/.78; border-radius: 11px; background: linear-gradient(150deg, rgba(255,122,26,.55), rgba(240,78,0,.32)); border: 1px solid rgba(240,78,0,.55); }
+  .sk-mock-struk { background: var(--card); border: 1.5px dashed rgba(240,78,0,.55); border-radius: 14px; padding: 13px; display: grid; align-content: start; gap: 8px; }
+  .sk-mock-struk i { display: block; height: 9px; border-radius: 99px; background: rgba(240,78,0,.38); }
+  .sk-mock-struk i.pendek { width: 55%; }
+  .sk-mock-struk strong { margin-top: 4px; background: var(--grad); color: #fff; font-size: 12.5px; text-align: center; border-radius: 999px; padding: 8px 10px; }
+  .sk-foto { display: block; width: 100%; height: auto; aspect-ratio: 16/9; object-fit: cover; object-position: center; }
+  .sk-mock-bawah { display: flex; flex-wrap: wrap; gap: 8px; padding: 12px 16px 15px; }
+  .sk-mock-bawah span { font-size: 12px; font-weight: 800; color: var(--orange); background: rgba(255,122,26,.16); border: 1.5px solid rgba(194,65,12,.5); border-radius: 999px; padding: 6px 12px; }
+  .sk-mock-order { border-top: 1.5px dashed rgba(194,65,12,.5); padding: 13px 16px 15px; }
+  .sk-mock-order small { font-size: 11.5px; font-weight: 800; letter-spacing: .04em; text-transform: uppercase; color: var(--to); }
+  .sk-mock-order p { margin-top: 4px; font-size: 14px; font-weight: 600; line-height: 1.5; color: var(--heading); }
+
+  .sk-section { padding-bottom: clamp(18px, 2.4vw, 28px); }
+  .sk-section .dense-head h2 :global(.hl) { color: var(--to); }
+  .sk-sub { margin-top: 7px; max-width: 680px; color: var(--text-2); font-size: 14.5px; line-height: 1.55; }
+
+  /* Masalah → solusi, baris sejajar */
+  .sk-beres { display: grid; gap: 10px; }
+  .sk-beres-row { display: grid; grid-template-columns: 1fr auto 1.15fr; gap: 14px; align-items: center; background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 12px 18px; }
+  .sk-masalah { color: var(--text-2); font-size: 14.5px; font-weight: 600; line-height: 1.5; }
+  .sk-panah { width: 34px; height: 34px; border-radius: 999px; display: grid; place-items: center; background: var(--sk-grad); color: #fff; font-weight: 800; }
+  .sk-solusi { color: var(--heading); font-size: 14.5px; font-weight: 700; line-height: 1.5; }
+
+  /* Fitur per tahap */
+  .sk-tahap { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; }
+  .sk-tahap-kartu { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 16px 18px; box-shadow: var(--shadow-card); }
+  .sk-tahap-kartu header { padding-bottom: 13px; border-bottom: 1px dashed var(--line); }
+  .sk-tahap-kartu h3 { font-size: 18px; line-height: 1.3; color: var(--heading); }
+  .sk-tahap-kartu small { display: block; margin-top: 4px; font-size: 12px; font-weight: 800; color: var(--to); line-height: 1.45; }
+  .sk-tahap-kartu ul { list-style: none; margin-top: 13px; display: grid; gap: 10px; }
+  .sk-tahap-kartu li { display: flex; gap: 10px; align-items: flex-start; font-size: 14px; font-weight: 600; line-height: 1.45; color: var(--text-2); }
+  .sk-tahap-kartu li::before { content: '✓'; flex: 0 0 auto; width: 21px; height: 21px; border-radius: 999px; display: grid; place-items: center; background: rgba(255,122,26,.14); color: var(--to); font-size: 11.5px; font-weight: 800; line-height: 1; }
+
+  /* Cara bikin */
+  .sk-langkah { list-style: none; display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; }
+  .sk-langkah li { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 14px 16px; }
+  .sk-langkah-num { width: 34px; height: 34px; border-radius: 999px; display: grid; place-items: center; background: var(--sk-grad); color: #fff; font-size: 15px; font-weight: 800; line-height: 1; }
+  .sk-langkah h3 { margin-top: 13px; font-size: 17px; line-height: 1.35; color: var(--heading); }
+  .sk-langkah p { margin-top: 6px; color: var(--text-2); font-size: 14px; line-height: 1.55; }
+
+  /* Bukti */
+  .sk-bukti-judul { font-size: 16px; line-height: 1.35; color: var(--heading); margin-bottom: 13px; }
+  .sk-kartu-bukti { display: grid; grid-template-columns: repeat(2, 1fr); gap: 12px; }
+  .sk-kartu-bukti :global(.kp-card) { flex-direction: row; align-items: stretch; }
+  .sk-kartu-bukti :global(.kp-thumb) { flex: 0 0 38%; min-width: 0; }
+  .sk-kartu-bukti :global(.kp-thumb img) { height: 100%; min-height: 0; aspect-ratio: auto; }
+  .sk-kartu-bukti :global(.kp-city) { left: 8px; bottom: 8px; padding: 3px 8px; }
+  .sk-kartu-bukti :global(.kp-body) { padding: 9px 13px 10px; gap: 2px; justify-content: center; min-width: 0; }
+  .sk-kartu-bukti :global(.kp-tag) { display: none; }
+  .sk-kartu-bukti :global(.kp-title) { font-size: 14px; -webkit-line-clamp: 1; }
+  .sk-kartu-bukti :global(.kp-desc) { display: none; }
+  .sk-kartu-bukti :global(.kp-more) { margin-top: 1px; padding-top: 0; font-size: 12.5px; }
+  .sk-kosong { background: var(--card); border: 1px solid var(--line); border-radius: 16px; padding: 20px; }
+  .sk-kosong p { color: var(--text-2); font-size: 14.5px; line-height: 1.55; max-width: 640px; }
+  .sk-kosong a { display: inline-block; margin-top: 10px; color: var(--orange); font-size: 14px; font-weight: 800; text-decoration: none; }
+
+  .sk-sticky { display: none; }
+  @media (max-width: 1023px) {
+    .sk-langkah { grid-template-columns: repeat(2, 1fr); }
+  }
+  @media (max-width: 860px) {
+    .sk-hero-grid { grid-template-columns: 1fr; }
+    .sk-tahap { grid-template-columns: 1fr; }
+    .sk-kartu-bukti { grid-template-columns: 1fr; }
+  }
+  @media (max-width: 760px) {
+    .sk-sticky {
+      display: flex; align-items: center; justify-content: space-between; gap: 12px;
+      position: fixed; left: 12px; right: 12px; z-index: 60;
+      bottom: calc(var(--tabbar-h, 64px) + var(--bottom-padding, 0px) + 10px);
+      background: var(--card); border-radius: 18px; padding: 10px 10px 10px 16px;
+      box-shadow: 0 18px 42px rgba(240,78,0,.28);
+      transform: translateY(140%); opacity: 0; pointer-events: none;
+      transition: transform .3s ease, opacity .3s ease;
+    }
+    .sk-sticky.tampil { transform: translateY(0); opacity: 1; pointer-events: auto; }
+    .sk-sticky strong { display: block; font-size: 14.5px; line-height: 1.3; color: var(--heading); }
+    .sk-sticky small { font-size: 12px; font-weight: 700; color: var(--text-2); }
+    .sk-sticky-btn { flex: 0 0 auto; height: 46px; padding: 0 20px; border-radius: 999px; text-transform: none; letter-spacing: 0; font-size: 14px; }
+    .sk-beres-row { grid-template-columns: 1fr; gap: 9px; }
+    .sk-panah { transform: rotate(90deg); width: 28px; height: 28px; }
+    .sk-kartu-bukti {
+      display: flex; gap: 14px; overflow-x: auto; overscroll-behavior-x: contain;
+      scroll-snap-type: x mandatory; scroll-padding-left: 18px;
+      margin: 0 -18px; padding: 4px 18px 18px; scrollbar-width: none;
+    }
+    .sk-kartu-bukti::-webkit-scrollbar { display: none; }
+    .sk-kartu-bukti :global(.kp-card) { flex: 0 0 min(86vw, 340px); scroll-snap-align: start; }
+    .sk-kartu-bukti :global(.kp-thumb) { flex-basis: 36%; }
+    .sk-kartu-bukti :global(.kp-thumb img) { min-height: 96px; }
+  }
+  @media (max-width: 560px) {
+    .sk-langkah { grid-template-columns: 1fr; }
+    .sk-cta .sk-btn { flex: 1 1 auto; }
+    .sk-mock-layar { grid-template-columns: 1fr; }
+  }
+  @media (prefers-reduced-motion: reduce) { .sk-sticky { transition: none; } }
+</style>

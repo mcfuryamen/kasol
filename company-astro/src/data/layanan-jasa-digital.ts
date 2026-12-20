@@ -115,7 +115,7 @@ export const optimasiSeoWebsiteCadangan: OptimasiSeoWebsite = {
     'Ulasan pelanggan terkelola',
     'Tombol telepon dan rute sekali klik',
   ],
-  terpisahButton: 'Tanya Google Bisnis',
+  terpisahButton: 'Chat Gue',
   terpisahWaMessage: 'Halo founder, saya mau tanya layanan Google Bisnis buat usaha saya.',
   buktiKicker: 'Bukti',
   buktiTitle: 'Website usaha yang <span class="hl">sudah kami kerjakan.</span>',
@@ -160,8 +160,8 @@ export const optimasiSeoWebsiteCadangan: OptimasiSeoWebsite = {
   ],
   ctaTitle: 'Mau website kamu yang ketemu duluan?',
   ctaSub:
-    'Konsultasi gratis langsung dengan founder. Ceritakan websitemu, kami cek apa yang bikin dia susah ditemukan. Harga dibahas sesudah kebutuhanmu jelas.',
-  ctaButton: 'Chat Gue',
+    'Konsultasi gratis langsung dengan founder. Ceritakan websitemu, kami cek apa yang bikin dia susah ditemukan. Harga paketnya jelas di atas, tinggal pilih yang cocok.',
+  ctaButton: 'Ngobrol sama Gue',
   ctaNote:
     'Slot audit tiap pekan terbatas karena dikerjakan founder langsung. Setiap hari website kamu tidak ketemu, calon pelanggan yang nyari di Google klik pesaing duluan.',
   waMessage: 'Halo founder, saya mau konsultasi optimasi SEO website buat usaha saya.',

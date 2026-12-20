@@ -18,6 +18,7 @@ import { pushToast } from "./toast";
 import { AbsensiCard, CutiCard, DokumenCard, GajiCard, KinerjaCard } from "./pegawai-modul";
 import { LisensiPesananCard } from "./lisensi-pesanan";
 import { LisensiPaketCard } from "./lisensi-paket";
+import { PaketanJasaCard } from "./paketan-jasa";
 import { SheetFooter, SheetFooterSlotContext } from "./sheet-footer";
 import { LegalEditor } from "./legal";
 import {
@@ -13870,7 +13871,7 @@ function Konten({ ctx }: { ctx: Ctx }) {
     { id: "pesanan", title: "Pesanan Hardware", count: 0 },
     { id: "portofolio", title: "Portofolio", count: arr(contentRow("projects")?.value).length },
     { id: "testimoni", title: "Testimoni", count: arr(contentRow("testimonials")?.value).length },
-    { id: "jasa", title: "Jasa & Layanan", count: arr(contentRow("services")?.value).length },
+    { id: "jasa", title: "Jasa & Layanan", count: arr((contentRow("paketanJasa")?.value as Row)?.paket).length },
     { id: "tentang", title: "Tentang & Identitas", count: 0 },
     { id: "lainnya", title: "Lainnya", count: arr(contentRow("apps")?.value).length + arr(contentRow("portal")?.value).length + arr(contentRow("pulseEvents")?.value).length },
   ];
@@ -13921,6 +13922,7 @@ function Konten({ ctx }: { ctx: Ctx }) {
         <TestimoniCard rawValue={contentRow("testimonials")?.value} />
       </div>
       <div hidden={tab !== "jasa"}>
+        <PaketanJasaCard rawValue={contentRow("paketanJasa")?.value} />
         <JasaLayananCard rawValue={contentRow("services")?.value} />
         <LayananWebappCard raw={contentObj("layananWebapp")} />
         <LayananJasaDigitalCard raw={contentObj("layananJasaDigital")} />
@@ -17791,7 +17793,7 @@ function KoleksiTanpaModulCard({ ctx }: { ctx: Ctx }) {
     .filter((r) => !["legal_documents", "artikel", "cities", "cityInfo", "downloadCenter",
       "hardware", "ide_bisnis_catalog", "services", "testimonials", "projects", "apps",
       "portal", "about", "visiMisi", "rekrutmen", "layananWebapp", "layananJasaDigital",
-      "site", "founderSlots", "pulseEvents"].includes(s(r.key))
+      "site", "founderSlots", "pulseEvents", "paketanJasa"].includes(s(r.key))
       && !s(r.key).startsWith("ide_bisnis_cms_"));
   const label = (key: string) => CONTENT_LABELS[key] ?? titleCase(key);
   return (

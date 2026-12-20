@@ -24,6 +24,7 @@ import {
   hapusRiwayatChat,
   jawabanKeRiwayat,
   kirimChat,
+  kunciRiwayatChat,
   muatRiwayatChat,
   simpanRiwayatChat,
   type JawabanChat,
@@ -169,6 +170,10 @@ export function MentorBelajar({
     if (!q || sendingRef.current) return;
     sendingRef.current = true;
     setSending(true);
+    /* Kunci perangkat+akun ditangkap sekali saat kirim supaya
+       jawaban tidak nyasar ke akun lain bila sesi berganti
+       selagi menunggu. */
+    const kunci = kunciRiwayatChat("mentor", blueprintSlug);
     simpanRiwayatChat(
       "mentor",
       [
@@ -176,6 +181,7 @@ export function MentorBelajar({
         { role: "user" as const, text: q },
       ],
       blueprintSlug,
+      kunci,
     );
     try {
       const jawaban = await kirimChat({
@@ -207,6 +213,7 @@ export function MentorBelajar({
                   : { role: "assistant" as const, text: m.text },
             ),
           blueprintSlug,
+          kunci,
         );
         return next;
       });
@@ -326,6 +333,8 @@ export function MentorBelajar({
             <button
               type="button"
               className="mentor-action-btn mentor-new-chat"
+              aria-label="Mulai percakapan baru"
+              title="Mulai percakapan baru"
               onClick={() => {
                 setMessages([]);
                 hapusRiwayatChat("mentor", blueprintSlug);

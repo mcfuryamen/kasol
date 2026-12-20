@@ -1,10 +1,11 @@
 ---
 import '../styles/global.css';
-import { site, hardware, hwCategoryLabel, cities, projects, formatRupiah, logoUrl, logoVarian, katalogProduk } from '../data/portfolio';
-import { pathProduk, produkMenuInovasi, produkMenuLayanan, labelHarga, labelHargaEn, badgeProduk, badgeProdukEn } from '../logic/inovasi';
-import { kotaMenu, kategoriMesinMenu, sorotanMesin, sorotanPortofolio } from '../logic/mega-menu';
-import { PATH_COMPANY_PROFILE } from '../logic/layanan-webapp';
-import { PATH_OPTIMASI_SEO } from '../logic/layanan-jasa-digital';
+import { site, hardware, hwCategoryLabel, cities, formatRupiah, logoUrl, logoVarian, katalogProduk } from '../data/portfolio';
+import { pathProduk, produkMenuInovasi, produkIdeBisnis, badgeProduk, badgeProdukEn } from '../logic/inovasi';
+import { kotaMenu, kategoriMesinMenu, sorotanMesin } from '../logic/mega-menu';
+import { PATH_COMPANY_PROFILE, PATH_TOKO_ONLINE, PATH_SISTEM_KASIR, PATH_SISTEM_BOOKING } from '../logic/layanan-webapp';
+import { PATH_OPTIMASI_SEO, PATH_GOOGLE_BISNIS } from '../logic/layanan-jasa-digital';
+import { ambilPaketan } from '../data/paketan-jasa';
 
 interface Props {
   title?: string;
@@ -55,16 +56,26 @@ const pathKanonis = Astro.url.pathname.replace(/\/+$/, '') || '/';
 const canonical = new URL(pathKanonis, Astro.site);
 const ogImage = ogImageHalaman || logoVarian(512) || new URL('/icon-512.png', Astro.site);
 
-// Menu: Ide Bisnis masuk panel Layanan, bukan Inovasi.
+// Menu: Ide Bisnis masuk panel Inovasi (produk blueprint), bukan Layanan (jasa).
 // Desktop memakai mega menu panel lebar (Perusahaan, Inovasi,
 // Layanan, Mesin Kasir, Support); menu HP tidak
 // berubah. Data panel dari sumber yang sama dengan halaman.
 const menuInovasi = produkMenuInovasi(katalogProduk);
-const menuIdeBisnis = produkMenuLayanan(katalogProduk);
+const menuIdeBisnis = produkIdeBisnis(katalogProduk);
 const menuKota = kotaMenu(cities);
 const menuKategoriMesin = kategoriMesinMenu(hardware, hwCategoryLabel);
-const menuSorotan = sorotanPortofolio(projects);
 const menuMesinUnggulan = sorotanMesin(hardware);
+// Tiap kategori paketan jasa = submenu Layanan sendiri
+// (keputusan Amin 20 Des 2026), dari sumber tunggal paketanJasa.
+const menuPaketan = (await ambilPaketan()).paket;
+const hrefKategoriPaket = (slug: string) =>
+  slug === 'company-profile' ? PATH_COMPANY_PROFILE
+  : slug === 'toko-online' ? PATH_TOKO_ONLINE
+  : slug === 'sistem-kasir' ? PATH_SISTEM_KASIR
+  : slug === 'sistem-booking' ? PATH_SISTEM_BOOKING
+  : slug === 'optimasi-seo' ? PATH_OPTIMASI_SEO
+  : slug === 'google-bisnis' ? PATH_GOOGLE_BISNIS
+  : `/layanan/paketan-jasa/${slug}`;
 
 // --- LocalBusiness JSON-LD (pin alamat legal Sukoharjo) ---
 const localBusiness = {
@@ -182,42 +193,54 @@ const localBusiness = {
         <nav class="nav">
           <div class="nav-group nav-mega">
             <button type="button" class="nav-link nav-parent" aria-haspopup="true" aria-expanded="false" aria-controls="megaPerusahaan"><span data-i18n="nav.perusahaan">Perusahaan</span><svg class="nav-caret" xmlns="http://www.w3.org/2000/svg" width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></button>
-            <div class="mega-panel mega-panel-sedang" id="megaPerusahaan">
-              <div class="mega-grid mega-grid-perusahaan">
-                <div class="mega-daftar mega-daftar-dua">
-                  <p class="mega-judul" data-i18n="nav.perusahaan">Perusahaan</p>
-                  <a class="mega-kartu mega-kartu-kecil mega-kartu-lebar" href="/about"><span class="mega-ikon mega-ikon-oranye"><svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 21V5a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v16"/><path d="M2 21h20"/><path d="M8 7h2M8 11h2M8 15h2M12 7h0M12 11h0"/></svg></span><span class="mega-kartu-isi"><strong data-i18n="nav.menu.profil">Profil</strong><small data-i18n="mega.profil.sub">Kenali PT Mesin Kasir Solo</small></span><svg class="mega-chev" xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></a>
-                  <a class="mega-kartu mega-kartu-kecil" href="/rekrutmen"><span class="mega-ikon mega-ikon-hijau"><svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M19 8v6M22 11h-6"/></svg></span><span class="mega-kartu-isi"><strong data-i18n="nav.menu.rekrutmen">Rekrutmen</strong><small data-i18n="mega.rekrutmen.sub">Gabung tim Kasir Solo</small></span><svg class="mega-chev" xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></a>
-                  <a class="mega-kartu mega-kartu-kecil" href="/portfolio"><span class="mega-ikon mega-ikon-oranye"><svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="7" width="20" height="14" rx="2"/><path d="M16 7V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v2"/></svg></span><span class="mega-kartu-isi"><strong data-i18n="nav.menu.portfolio">Portfolio</strong><small data-i18n="mega.portfolio.sub">Bukti instalasi di klien nyata</small></span><svg class="mega-chev" xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></a>
-                </div>
-                <div class="mega-sorotan">
-                  <p class="mega-judul mega-judul-oranye" data-i18n="mega.portfolio.sorotan">Proyek tercatat</p>
-                  <p class="mega-angka">{menuSorotan.total}</p>
-                  {menuSorotan.contoh && <p class="mega-sorotan-teks" data-art-en={`${menuSorotan.contoh.clientEn || menuSorotan.contoh.client}${menuSorotan.contoh.city ? ` — ${menuSorotan.contoh.cityEn || menuSorotan.contoh.city}` : ''}`}>{menuSorotan.contoh.client}{menuSorotan.contoh.city ? ` — ${menuSorotan.contoh.city}` : ''}</p>}
-                  <a class="mega-semua" href="/portfolio"><span data-i18n="mega.portfolio.lihat">Lihat Portfolio</span> →</a>
-                </div>
+            <div class="mega-panel" id="megaPerusahaan">
+              {/* Kayak Layanan/Inovasi: tiga kartu landscape sejajar,
+                  tanpa kartu sorotan proyek. */}
+              <div class="mega-baris-kartu">
+                <a class="mega-kartu" href="/about">
+                  <span class="mega-ikon mega-ikon-oranye"><svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 21V5a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v16"/><path d="M2 21h20"/><path d="M8 7h2M8 11h2M8 15h2M12 7h0M12 11h0"/></svg></span>
+                  <span class="mega-kartu-isi"><span class="mega-judul mega-judul-oranye" data-i18n="nav.perusahaan">Perusahaan</span><strong data-i18n="nav.menu.profil">Profil</strong><small data-i18n="mega.profil.sub">Kenali PT Mesin Kasir Solo</small></span>
+                  <svg class="mega-chev" xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>
+                </a>
+                <a class="mega-kartu" href="/rekrutmen">
+                  <span class="mega-ikon mega-ikon-hijau"><svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M19 8v6M22 11h-6"/></svg></span>
+                  <span class="mega-kartu-isi"><span class="mega-judul mega-judul-hijau" data-art-en="Team">Tim</span><strong data-i18n="nav.menu.rekrutmen">Rekrutmen</strong><small data-i18n="mega.rekrutmen.sub">Gabung tim Kasir Solo</small></span>
+                  <svg class="mega-chev" xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>
+                </a>
+                <a class="mega-kartu" href="/portfolio">
+                  <span class="mega-ikon mega-ikon-biru"><svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="7" width="20" height="14" rx="2"/><path d="M16 7V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v2"/></svg></span>
+                  <span class="mega-kartu-isi"><span class="mega-judul mega-judul-biru" data-art-en="Installations">Instalasi</span><strong data-i18n="nav.menu.portfolio">Portfolio</strong><small data-i18n="mega.portfolio.sub">Bukti instalasi di klien nyata</small></span>
+                  <svg class="mega-chev" xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>
+                </a>
               </div>
             </div>
           </div>
           <div class="nav-group nav-mega">
             <button type="button" class="nav-link nav-parent" aria-haspopup="true" aria-expanded="false" aria-controls="megaInovasi"><span data-i18n="nav.inovasi">Inovasi</span><svg class="nav-caret" xmlns="http://www.w3.org/2000/svg" width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></button>
-            <div class="mega-panel mega-panel-sedang" id="megaInovasi">
-              <p class="mega-judul" data-i18n="nav.inovasi">Inovasi</p>
-              <div class="mega-baris-kartu mega-baris-dua">
+            <div class="mega-panel" id="megaInovasi">
+              {/* Tiga kartu landscape sejajar, tanpa strip kategori redundan. */}
+              <div class="mega-baris-kartu">
                 {menuInovasi.map((p) => (
                   <a class="mega-kartu" href={pathProduk(p)}>
                     <span class="mega-ikon mega-ikon-oranye"><svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="3" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/></svg></span>
-                    <span class="mega-kartu-isi"><span class="mega-judul mega-judul-oranye" data-art-en={badgeProdukEn(p)}>{badgeProduk(p)}</span><strong data-art-en={p.en?.name || undefined}>{p.name}</strong>{(p.tagline || p.description) && <small data-art-en={p.en?.tagline || p.en?.description || undefined}>{p.tagline || p.description}</small>}{labelHarga(p) && <span class="mega-harga" data-art-en={labelHargaEn(p) || undefined}>{labelHarga(p)}</span>}</span>
+                    <span class="mega-kartu-isi"><span class="mega-judul mega-judul-oranye" data-art-en={badgeProdukEn(p)}>{badgeProduk(p)}</span><strong data-art-en={p.en?.name || undefined}>{p.name}</strong>{(p.tagline || p.description) && <small data-art-en={p.en?.tagline || p.en?.description || undefined}>{p.tagline || p.description}</small>}</span>
                     <svg class="mega-chev" xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>
                   </a>
                 ))}
+                {menuIdeBisnis && (
+                  <a class="mega-kartu" href={pathProduk(menuIdeBisnis)}>
+                    <span class="mega-ikon mega-ikon-hijau"><svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18h6"/><path d="M10 22h4"/><path d="M12 2a7 7 0 0 0-4 12.7c.6.5 1 1.4 1 2.3h6c0-.9.4-1.8 1-2.3A7 7 0 0 0 12 2z"/></svg></span>
+                    <span class="mega-kartu-isi"><span class="mega-judul mega-judul-hijau" data-art-en={menuIdeBisnis.en?.name || undefined}>{menuIdeBisnis.name}</span><strong data-i18n="mega.ideBisnis.judul">Blueprint Usaha Siap Jalan</strong></span>
+                    <svg class="mega-chev" xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>
+                  </a>
+                )}
               </div>
             </div>
           </div>
           <div class="nav-group nav-mega">
             <button type="button" class="nav-link nav-parent" aria-haspopup="true" aria-expanded="false" aria-controls="megaLayanan"><span data-i18n="nav.layanan">Layanan</span><svg class="nav-caret" xmlns="http://www.w3.org/2000/svg" width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></button>
             <div class="mega-panel" id="megaLayanan">
-              {/* Baris 1: tiga kartu landscape, ikon di kiri.
+              {/* Baris 1: tiga kartu landscape sejajar, ikon di kiri.
                   Baris 2: blok Jangkauan full-width. */}
               <div class="mega-baris-kartu">
                 <a class="mega-kartu" href={PATH_COMPANY_PROFILE}>
@@ -230,13 +253,20 @@ const localBusiness = {
                   <span class="mega-kartu-isi"><span class="mega-judul mega-judul-biru" data-i18n="nav.jasaDigital">Jasa Digital</span><strong data-i18n="nav.seoWebsite">Optimasi SEO Website</strong><small data-i18n="mega.seo.sub">Ditemukan pelanggan di Google</small></span>
                   <svg class="mega-chev" xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>
                 </a>
-                {menuIdeBisnis && (
-                  <a class="mega-kartu" href={pathProduk(menuIdeBisnis)}>
-                    <span class="mega-ikon mega-ikon-hijau"><svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 18h6"/><path d="M10 22h4"/><path d="M12 2a7 7 0 0 0-4 12.7c.6.5 1 1.4 1 2.3h6c0-.9.4-1.8 1-2.3A7 7 0 0 0 12 2z"/></svg></span>
-                    <span class="mega-kartu-isi"><span class="mega-judul mega-judul-hijau" data-art-en={menuIdeBisnis.en?.name || undefined}>{menuIdeBisnis.name}</span><strong data-i18n="mega.ideBisnis.judul">Blueprint Usaha Siap Jalan</strong>{labelHarga(menuIdeBisnis) && <small data-art-en={labelHargaEn(menuIdeBisnis) || undefined}>{labelHarga(menuIdeBisnis)}</small>}</span>
-                    <svg class="mega-chev" xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>
-                  </a>
-                )}
+                <a class="mega-kartu" href="/layanan/paketan-jasa">
+                  <span class="mega-ikon mega-ikon-oranye"><svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/><path d="m3.3 7 8.7 5 8.7-5"/><path d="M12 22V12"/></svg></span>
+                  <span class="mega-kartu-isi"><span class="mega-judul mega-judul-oranye" data-art-en="Service Packages">Paketan Jasa</span><strong data-art-en="Website & System Packages">Paket Website &amp; Sistem Usaha</strong><small data-art-en="Clear price, turnaround & revisions">Harga, waktu &amp; revisi jelas</small></span>
+                  <svg class="mega-chev" xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>
+                </a>
+              </div>
+              <div class="mega-baris-kota">
+                <div class="mega-kota-kepala">
+                  <p class="mega-judul mega-judul-kota"><span data-art-en="Service Packages by Category">Paketan Jasa per Kategori</span></p>
+                  <a class="mega-semua" href="/layanan/paketan-jasa"><span data-art-en="All Categories">Semua Kategori</span> →</a>
+                </div>
+                <div class="mega-chip-kota">
+                  {menuPaketan.filter((p) => p.slug !== 'optimasi-seo').map((p) => <a class="mega-chip" href={hrefKategoriPaket(p.slug)}><span data-art-en={p.judulEn}>{p.judul}</span></a>)}
+                </div>
               </div>
               <div class="mega-baris-kota">
                 <div class="mega-kota-kepala">
@@ -274,7 +304,7 @@ const localBusiness = {
                       <span class="mega-kartu-isi">
                         <strong data-i18n={`hw.filter.${k.key}`}>{k.label}</strong>
                         <small data-art-en={`${k.modelEn.join(' · ')}${k.jumlah > k.model.length ? ` · +${k.jumlah - k.model.length}` : ''}`}>{k.model.join(' · ')}{k.jumlah > k.model.length ? ` · +${k.jumlah - k.model.length}` : ''}</small>
-                        {k.hargaMulai > 0 && <span class="mega-harga"><span data-i18n="mega.mesin.mulai">Mulai</span> {formatRupiah(k.hargaMulai)}</span>}
+                        
                       </span>
                       <svg class="mega-chev" xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>
                     </a>
@@ -292,7 +322,7 @@ const localBusiness = {
                     </div>
                     <p class="mega-sorotan-nama" data-art-en={menuMesinUnggulan.en?.name || undefined}>{menuMesinUnggulan.name}</p>
                     {menuMesinUnggulan.desc && <p class="mega-sorotan-teks mega-mesin-desc" data-art-en={menuMesinUnggulan.en?.desc || undefined}>{menuMesinUnggulan.desc}</p>}
-                    {menuMesinUnggulan.price > 0 && <p class="mega-harga mega-harga-besar mega-mesin-harga-unggulan">{formatRupiah(menuMesinUnggulan.price)}</p>}
+                    
                     </div>
                   </a>
                 )}
@@ -328,7 +358,7 @@ const localBusiness = {
                 <div class="mega-blok-bantuan">
                   <p class="mega-judul mega-judul-kota" data-i18n="mega.support.bantuan">Bantuan</p>
                   <div class="mega-bantuan-daftar">
-                    <a class="mega-kartu mega-kartu-wa" href={`https://wa.me/${site.whatsapp}`} target="_blank" rel="noopener"><span class="mega-ikon mega-ikon-hijau"><svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/></svg></span><span class="mega-kartu-isi"><strong data-i18n="footer.links.hubungi">Hubungi Kami</strong><small data-i18n="mega.support.hubungiSub">Chat WhatsApp pada jam kerja</small></span><svg class="mega-chev" xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></a>
+                    <a class="mega-kartu mega-kartu-wa" href={`https://wa.me/${site.whatsapp}`} target="_blank" rel="noopener"><span class="mega-ikon mega-ikon-hijau"><svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/></svg></span><span class="mega-kartu-isi"><strong data-i18n="footer.links.hubungi">Ngobrol sama Gue</strong><small data-i18n="mega.support.hubungiSub">Ngobrol di WhatsApp pada jam kerja</small></span><svg class="mega-chev" xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg></a>
                   </div>
                 </div>
               </div>
@@ -346,7 +376,7 @@ const localBusiness = {
           <a class="btn btn-primary nav-cta" href="https://mitra.kasirsolo.com/">
             <span data-i18n="nav.jadiMitra">Jadi Mitra</span><span class="shine"></span>
           </a>
-          <a class="nav-wa-short" href={`https://wa.me/${site.whatsapp}`} target="_blank" rel="noopener" aria-label="WhatsApp">
+          <a class="nav-wa-short" href={`https://wa.me/${site.whatsapp}`} target="_blank" rel="noopener" aria-label="Chat Gue">
             <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"></path></svg>
           </a>
           <button class="nav-menu-btn" id="menuToggle" type="button" aria-label="Buka menu navigasi" data-i18n-aria="nav.aria.menu" aria-expanded="false" aria-controls="menuPanel">
@@ -375,9 +405,9 @@ const localBusiness = {
             <p class="menu-group-label" data-i18n="nav.layanan">Layanan</p>
             <p class="menu-sub-label">Webapp</p>
             <a class="menu-sub-link" href={PATH_COMPANY_PROFILE}>Company Profile</a>
-            {menuIdeBisnis && <a href={pathProduk(menuIdeBisnis)} data-art-en={menuIdeBisnis.en?.name || undefined}>{menuIdeBisnis.name}</a>}
             <p class="menu-sub-label" data-i18n="nav.jasaDigital">Jasa Digital</p>
-            <a class="menu-sub-link" href={PATH_OPTIMASI_SEO} data-i18n="nav.seoWebsite">Optimasi SEO Website</a>
+            <a class="menu-sub-link" href="/layanan/paketan-jasa"><span data-art-en="Service Packages">Paketan Jasa</span></a>
+            <>{menuPaketan.map((p) => <a class="menu-sub-link" href={hrefKategoriPaket(p.slug)} data-art-en={p.judulEn}>{p.judul}</a>)}</>
             <a href="/#jasa" data-i18n="nav.jasaDigital">Jasa Digital</a>
             <p class="menu-sub-label" data-i18n="nav.jangkauan">Jangkauan</p>
             <a class="menu-sub-link" href="/jangkauan" data-i18n="nav.semuaJangkauan">Semua Jangkauan</a>
@@ -419,7 +449,7 @@ const localBusiness = {
             <div class="f-bar"></div>
             <p data-i18n="footer.tagline">Mitra teknologi terpercaya untuk digitalisasi bisnis di Indonesia. Menyediakan solusi Hardware POS, Software SaaS, dan Jasa Pengembangan Website sejak 2015.</p>
             <div class="f-socials">
-              <a href={`https://wa.me/${site.whatsapp}`} target="_blank" rel="noopener" aria-label="WhatsApp">
+              <a href={`https://wa.me/${site.whatsapp}`} target="_blank" rel="noopener" aria-label="Chat Gue">
                 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"></path></svg>
               </a>
               <a href="/#etalase" data-tab="aplikasi" aria-label="Aplikasi" data-i18n-aria="tab.aplikasi">
@@ -441,7 +471,8 @@ const localBusiness = {
               <li><a href="/hardware" data-i18n="footer.links.hardware">Semua Mesin Kasir</a></li>
               <li><a href="/#etalase" data-i18n="footer.links.aplikasi">Inovasi Aplikasi</a></li>
               <li><a href={PATH_COMPANY_PROFILE}>Webapp Company Profile</a></li>
-              <li><a href={PATH_OPTIMASI_SEO} data-i18n="nav.seoWebsite">Optimasi SEO Website</a></li>
+              <li><a href="/layanan/paketan-jasa"><span data-art-en="Service Packages">Paketan Jasa</span></a></li>
+              {menuPaketan.map((p) => <li><a href={hrefKategoriPaket(p.slug)} data-art-en={p.judulEn}>{p.judul}</a></li>)}
             </ul>
           </div>
 
@@ -454,13 +485,13 @@ const localBusiness = {
               <li><a href="/portfolio" data-i18n="footer.links.klien">Klien &amp; Portfolio</a></li>
               <li><a href="/artikel" data-i18n="nav.wawasan">Wawasan</a></li>
               <li><a href="/download" data-i18n="footer.links.download">Download Center</a></li>
-              <li><a href={`https://wa.me/${site.whatsapp}`} target="_blank" rel="noopener" data-i18n="footer.links.hubungi">Hubungi Kami</a></li>
+              <li><a href={`https://wa.me/${site.whatsapp}`} target="_blank" rel="noopener" data-i18n="footer.links.hubungi">Ngobrol sama Gue</a></li>
             </ul>
           </div>
 
-          {/* 4. Hubungi Kami */}
+          {/* 4. Ngobrol sama Gue */}
           <div class="f-col f-contact">
-            <h4 data-i18n="footer.hubungi">Hubungi Kami</h4>
+            <h4 data-i18n="footer.hubungi">Ngobrol sama Gue</h4>
             <ul>
               <li>
                 <span class="f-ic"><svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 10c0 7-9 13-9 13s-9-6-9-13a9 9 0 0 1 18 0z"></path><circle cx="12" cy="10" r="3"></circle></svg></span>
@@ -514,7 +545,7 @@ const localBusiness = {
         <span data-i18n="tab.aplikasi">Aplikasi</span>
       </a>
       <div class="tab-fab" aria-hidden="false">
-        <a href={`https://wa.me/${site.whatsapp}`} target="_blank" rel="noopener" class="fab" data-i18n-aria="nav.aria.chatFounder" aria-label="Chat Gue">
+        <a href={`https://wa.me/${site.whatsapp}`} target="_blank" rel="noopener" class="fab" data-i18n-aria="nav.aria.chatFounder" aria-label="Ngobrol sama Gue">
           <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/></svg>
         </a>
       </div>

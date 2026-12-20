@@ -16,7 +16,7 @@ import * as LOCAL from './local';
 import { visiMisiCadangan, type VisiMisi } from './visi-misi';
 import { rekrutmenCadangan, type Rekrutmen, type Lowongan } from './rekrutmen';
 export type { Lowongan } from './rekrutmen';
-import { companyProfileCadangan, type CompanyProfile } from './layanan-webapp';
+import { companyProfileCadangan, tokoOnlineCadangan, sistemKasirCadangan, sistemBookingCadangan, type CompanyProfile } from './layanan-webapp';
 import { optimasiSeoWebsiteCadangan, type OptimasiSeoWebsite } from './layanan-jasa-digital';
 import {
   artikelEditorialCadangan,
@@ -30,6 +30,7 @@ import {
 import { artikelEnCadangan } from './artikel-en';
 import { daftarBlueprintTayang, type BlueprintSidebar } from './blueprint';
 import { petaInfoKota, type InfoKota } from '../logic/jangkauan';
+import { labelHargaProduk, labelDariAngka } from '../logic/harga';
 export type { InfoKota };
 export type { BlueprintSidebar } from './blueprint';
 export type { Artikel, ArtikelEditorial, ArtikelEn } from './artikel';
@@ -60,7 +61,7 @@ type DataMentah = [any, any, any, any, any?];
 async function ambilSemua(segar = false): Promise<DataMentah> {
   return Promise.all([
     ambil(`/rest/v1/site_content?select=key,value&key=in.(${KEYS.join(',')})`, segar),
-    ambil('/rest/v1/products?select=id,app_type,name,tagline,description,price_label,price_before_label,price_status_label,features,icon,color,order_index,store_url,vercel_url,status,kode_produk,image_url,card_template&visible=eq.true&active=eq.true&status=eq.live&order=order_index.asc', segar),
+    ambil('/rest/v1/products?select=id,app_type,name,tagline,description,license_price_annual,license_price_lifetime,price_amount,price_before_amount,price_status_label,features,icon,color,order_index,store_url,vercel_url,status,kode_produk,image_url,card_template&visible=eq.true&active=eq.true&status=eq.live&order=order_index.asc', segar),
     ambil('/rest/v1/settings?select=key,value&key=in.(app_links,owner_photo,hero_photo,rekrutmen_photo,biz_info,biz_logo,company_contact)', segar),
     ambil('/rest/v1/site_content?select=value&key=eq.ide_bisnis_catalog', segar),
     // Lowongan tayang Control via REST RLS status=tayang; belum ada = null, BUKAN kegagalan
@@ -94,6 +95,36 @@ const varianFoto = (url: string, lebar: number): string => {
   return url;
 };
 const teksIsi = (v: unknown): string => typeof v === 'string' && v.trim() ? v : '';
+// Label tombol/tautan WhatsApp ke owner/founder bahasa ke gue.
+// Label lama di data Control dinormalisasi supaya tidak menimpa balik.
+const LABEL_WA_GUE: Record<string, string> = {
+  'chat founder': 'Ngobrol sama Gue',
+  'chat with the founder': 'Talk to Me',
+  'chat the founder': 'Talk to Me',
+  'tanya founder': 'Chat Gue',
+  'tanya gue': 'Chat Gue',
+  'tanya gue dulu': 'Chat Gue',
+  'tanya owner': 'Chat Gue',
+  'ask the founder': 'Chat with Me',
+  'ask the owner': 'Chat with Me',
+  'hubungi kami': 'Ngobrol sama Gue',
+  'contact us': 'Talk to Me',
+  'konsultasi whatsapp': 'Ngobrol sama Gue',
+  'konsultasi sama gue': 'Ngobrol sama Gue',
+  'whatsapp consultation': 'Talk to Me',
+  'consult with me': 'Talk to Me',
+  'tanya google bisnis': 'Chat Gue',
+  'ask about google business': 'Chat with Me',
+};
+const labelChatGue = (v: unknown, konteks?: string): string => {
+  const s = teksIsi(v);
+  const k = s.toLowerCase();
+  // Frasa kontekstual, bukan satu pola kaku: artikel = Chat Gue,
+  // layanan/CTA penutup = Ngobrol sama Gue (bawaan peta di atas).
+  if (konteks && ['chat founder', 'chat gue', 'hubungi kami'].includes(k)) return konteks;
+  if (konteks === 'Chat Gue' && ['chat with the founder', 'chat the founder', 'chat with me', 'contact us'].includes(k)) return 'Chat with Me';
+  return LABEL_WA_GUE[k] || s;
+};
 const daftarIsi = (v: unknown) => Array.isArray(v)
   ? v.filter((x: any) => teksIsi(x?.title) && teksIsi(x?.desc))
       .map((x: any) => ({ icon: teksIsi(x.icon) || 'shield', title: x.title, desc: x.desc }))
@@ -111,7 +142,7 @@ const gabungLayanan = (
   heroBadge: teksIsi(remoteLayanan.heroBadge) || cadangan.heroBadge,
   heroTitle: teksIsi(remoteLayanan.heroTitle) || cadangan.heroTitle,
   heroSub: teksIsi(remoteLayanan.heroSub) || cadangan.heroSub,
-  heroPrimary: teksIsi(remoteLayanan.heroPrimary) || cadangan.heroPrimary,
+  heroPrimary: labelChatGue(remoteLayanan.heroPrimary) || cadangan.heroPrimary,
   heroSecondary: teksIsi(remoteLayanan.heroSecondary) || cadangan.heroSecondary,
   heroProof: daftarTeks(remoteLayanan.heroProof).length ? daftarTeks(remoteLayanan.heroProof) : cadangan.heroProof,
   slotChip: teksIsi(remoteLayanan.slotChip) || cadangan.slotChip,
@@ -141,10 +172,12 @@ const gabungLayanan = (
   kenapa: daftarIsi(remoteLayanan.kenapa).length ? daftarIsi(remoteLayanan.kenapa) : cadangan.kenapa,
   ctaTitle: teksIsi(remoteLayanan.ctaTitle) || cadangan.ctaTitle,
   ctaSub: teksIsi(remoteLayanan.ctaSub) || cadangan.ctaSub,
-  ctaButton: teksIsi(remoteLayanan.ctaButton) || cadangan.ctaButton,
+  ctaButton: labelChatGue(remoteLayanan.ctaButton) || cadangan.ctaButton,
   ctaNote: teksIsi(remoteLayanan.ctaNote) || cadangan.ctaNote,
   waMessage: teksIsi(remoteLayanan.waMessage) || cadangan.waMessage,
-  en: remoteLayanan.en && typeof remoteLayanan.en === 'object' ? remoteLayanan.en : undefined,
+  en: remoteLayanan.en && typeof remoteLayanan.en === 'object'
+    ? { ...remoteLayanan.en, heroPrimary: labelChatGue(remoteLayanan.en.heroPrimary) || remoteLayanan.en.heroPrimary, ctaButton: labelChatGue(remoteLayanan.en.ctaButton) || remoteLayanan.en.ctaButton }
+    : cadangan.en,
 });
 const blokBaru = (
   type: TipeBlokArtikel,
@@ -313,7 +346,7 @@ export function normalisasiArtikel(nilaiArtikel: any): {
     kosongDesc: teksIsi(artRemote.kosongDesc) || artikelEditorialCadangan.kosongDesc,
     ctaTitle: teksIsi(artRemote.ctaTitle) || artikelEditorialCadangan.ctaTitle,
     ctaSub: teksIsi(artRemote.ctaSub) || artikelEditorialCadangan.ctaSub,
-    ctaButton: teksIsi(artRemote.ctaButton) || artikelEditorialCadangan.ctaButton,
+    ctaButton: labelChatGue(artRemote.ctaButton, 'Chat Gue') || artikelEditorialCadangan.ctaButton,
   };
   const slugTerpakai = new Set<string>();
   const artikel: Artikel[] = artMentah
@@ -446,7 +479,7 @@ function bangunKonten([rows, productRows, settingRows, blueprintRows, lowonganRo
   const katalogProduk: ProdukKatalog[] = (Array.isArray(productRows) ? productRows : []).map((r: Record<string,unknown>) => ({
     id: String(r.id || ''), appType: String(r.app_type || ''), name: String(r.name || ''),
     tagline: String(r.tagline || ''), description: String(r.description || ''),
-    priceLabel: (r.price_label as string) || null, priceBeforeLabel: (r.price_before_label as string) || null,
+    priceLabel: labelHargaProduk(r), priceBeforeLabel: labelDariAngka(r.price_before_amount),
     priceStatusLabel: (r.price_status_label as string) || null,
     features: Array.isArray(r.features) ? r.features.map(String) : [],
     icon: (r.icon as string) || null, color: (r.color as string) || null,
@@ -671,6 +704,24 @@ function bangunKonten([rows, productRows, settingRows, blueprintRows, lowonganRo
   const companyProfileDariSupabase = Object.keys(lwRemote).length > 0;
   const companyProfile: CompanyProfile = gabungLayanan(lwRemote, companyProfileCadangan);
 
+  /** Toko Online (sub-layanan Webapp) dari
+   *  site_content.layananWebapp.tokoOnline (Control). */
+  const toRemote = subLayananRemote('layananWebapp', 'tokoOnline');
+  const tokoOnlineDariSupabase = Object.keys(toRemote).length > 0;
+  const tokoOnline: CompanyProfile = gabungLayanan(toRemote, tokoOnlineCadangan);
+
+  /** Sistem Kasir (sub-layanan Webapp) dari
+   *  site_content.layananWebapp.sistemKasir (Control). */
+  const skRemote = subLayananRemote('layananWebapp', 'sistemKasir');
+  const sistemKasirDariSupabase = Object.keys(skRemote).length > 0;
+  const sistemKasir: CompanyProfile = gabungLayanan(skRemote, sistemKasirCadangan);
+
+  /** Sistem Booking (sub-layanan Webapp) dari
+   *  site_content.layananWebapp.sistemBooking (Control). */
+  const bkRemote = subLayananRemote('layananWebapp', 'sistemBooking');
+  const sistemBookingDariSupabase = Object.keys(bkRemote).length > 0;
+  const sistemBooking: CompanyProfile = gabungLayanan(bkRemote, sistemBookingCadangan);
+
   /** Optimasi SEO Website (sub-layanan Jasa Digital) dari
    *  site_content.layananJasaDigital.optimasiSeoWebsite (Control);
    *  Google Bisnis dijual terpisah, field terpisah* menyebutnya. */
@@ -682,7 +733,7 @@ function bangunKonten([rows, productRows, settingRows, blueprintRows, lowonganRo
     terpisahTitle: teksIsi(jdRemote.terpisahTitle) || optimasiSeoWebsiteCadangan.terpisahTitle,
     terpisahDesc: teksIsi(jdRemote.terpisahDesc) || optimasiSeoWebsiteCadangan.terpisahDesc,
     terpisahItems: daftarTeks(jdRemote.terpisahItems).length ? daftarTeks(jdRemote.terpisahItems) : optimasiSeoWebsiteCadangan.terpisahItems,
-    terpisahButton: teksIsi(jdRemote.terpisahButton) || optimasiSeoWebsiteCadangan.terpisahButton,
+    terpisahButton: labelChatGue(jdRemote.terpisahButton) || optimasiSeoWebsiteCadangan.terpisahButton,
     terpisahWaMessage: teksIsi(jdRemote.terpisahWaMessage) || optimasiSeoWebsiteCadangan.terpisahWaMessage,
   };
 
@@ -709,6 +760,9 @@ function bangunKonten([rows, productRows, settingRows, blueprintRows, lowonganRo
     problems, solutions, cities, services, about, testimonials,
     cityInfo, visiMisiDariSupabase, visiMisi, rekrutmenDariSupabase,
     rekrutmen, lowongan, getLowongan, companyProfileDariSupabase, companyProfile,
+    tokoOnlineDariSupabase, tokoOnline,
+    sistemKasirDariSupabase, sistemKasir,
+    sistemBookingDariSupabase, sistemBooking,
     optimasiSeoWebsiteDariSupabase, optimasiSeoWebsite,
     artikelDariSupabase, artikelEditorial, artikel, getArtikel,
   };
@@ -751,6 +805,12 @@ export let lowongan = kontenAwal.lowongan;
 export let getLowongan = kontenAwal.getLowongan;
 export let companyProfileDariSupabase = kontenAwal.companyProfileDariSupabase;
 export let companyProfile = kontenAwal.companyProfile;
+export let tokoOnlineDariSupabase = kontenAwal.tokoOnlineDariSupabase;
+export let tokoOnline = kontenAwal.tokoOnline;
+export let sistemKasirDariSupabase = kontenAwal.sistemKasirDariSupabase;
+export let sistemKasir = kontenAwal.sistemKasir;
+export let sistemBookingDariSupabase = kontenAwal.sistemBookingDariSupabase;
+export let sistemBooking = kontenAwal.sistemBooking;
 export let optimasiSeoWebsiteDariSupabase = kontenAwal.optimasiSeoWebsiteDariSupabase;
 export let optimasiSeoWebsite = kontenAwal.optimasiSeoWebsite;
 export let artikelDariSupabase = kontenAwal.artikelDariSupabase;
@@ -807,6 +867,12 @@ export async function segarkanKonten(maxUmurMs = 10_000): Promise<boolean> {
       getLowongan = k.getLowongan;
       companyProfileDariSupabase = k.companyProfileDariSupabase;
       companyProfile = k.companyProfile;
+      tokoOnlineDariSupabase = k.tokoOnlineDariSupabase;
+      tokoOnline = k.tokoOnline;
+      sistemKasirDariSupabase = k.sistemKasirDariSupabase;
+      sistemKasir = k.sistemKasir;
+      sistemBookingDariSupabase = k.sistemBookingDariSupabase;
+      sistemBooking = k.sistemBooking;
       optimasiSeoWebsiteDariSupabase = k.optimasiSeoWebsiteDariSupabase;
       optimasiSeoWebsite = k.optimasiSeoWebsite;
       artikelDariSupabase = k.artikelDariSupabase;

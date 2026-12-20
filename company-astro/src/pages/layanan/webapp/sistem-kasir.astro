@@ -1,0 +1,109 @@
+---
+export const prerender = false;
+/**
+ * /layanan/webapp/sistem-kasir — halaman hanya merakit (atomic).
+ * Visual: components/HalamanSistemKasir.astro (konsep alur jualan:
+ * etalase → keranjang → order/checkout → operasional).
+ * Editorial dari Supabase site_content.layananWebapp.sistemKasir
+ * (data/layanan-webapp.ts + portfolio.ts, cadangan per field);
+ * bukti portofolio + tautan konsultasi: logic/layanan-webapp.ts.
+ * WhatsApp dari settings.company_contact. Harga paket dari
+ * sumber tunggal paketanJasa, chip hero dari tier termurah.
+ */
+import Base from '../../../layouts/Base.astro';
+import HalamanSistemKasir from '../../../components/HalamanSistemKasir.astro';
+import PaketanKategori from '../../../components/PaketanKategori.astro';
+import { ambilPaketan, formatRupiah } from '../../../data/paketan-jasa';
+import { sistemKasir as cp, projects, site } from '../../../data/portfolio';
+import { buktiSistemKasir, tautanKonsultasi, PATH_SISTEM_KASIR } from '../../../logic/layanan-webapp';
+
+const koleksiPaketan = await ambilPaketan();
+const paketSistemKasir = koleksiPaketan.paket.find((p) => p.slug === 'sistem-kasir');
+const hargaTermurah = paketSistemKasir
+  ? Math.min(...paketSistemKasir.tiers.map((t) => t.harga))
+  : null;
+const bukti = buktiSistemKasir(projects, 4);
+const waKonsultasi = tautanKonsultasi(site.whatsapp, cp.waMessage);
+
+const title = `Jasa Pembuatan Sistem Kasir, Stok, dan Dashboard — Layanan Webapp | ${site.legalName}`;
+const description =
+  'Jasa pembuatan sistem kasir POS, stok, dan dashboard pemilik buat toko, cafe, laundry, salon, dan bengkel: transaksi tercatat, stok otomatis, laporan rapi. Konsultasi gratis langsung dengan founder.';
+const breadcrumb = {
+  '@context': 'https://schema.org',
+  '@type': 'BreadcrumbList',
+  itemListElement: [
+    { '@type': 'ListItem', position: 1, name: 'Beranda', item: `${Astro.site}` },
+    { '@type': 'ListItem', position: 2, name: 'Layanan', item: new URL('/layanan/paketan-jasa', Astro.site).toString() },
+    { '@type': 'ListItem', position: 3, name: 'Sistem Kasir', item: new URL(PATH_SISTEM_KASIR, Astro.site).toString() },
+  ],
+};
+const serviceLd = {
+  '@context': 'https://schema.org',
+  '@type': 'Service',
+  name: 'Jasa Pembuatan Sistem Kasir, Stok, dan Dashboard',
+  serviceType: 'Pembuatan sistem kasir POS, stok, dan dashboard pemilik',
+  description,
+  provider: { '@type': 'Organization', name: site.legalName, url: `${Astro.site}` },
+  areaServed: 'ID',
+  url: new URL(PATH_SISTEM_KASIR, Astro.site).toString(),
+  ...(paketSistemKasir
+    ? {
+        offers: paketSistemKasir.tiers.map((t) => ({
+          '@type': 'Offer',
+          name: `${paketSistemKasir.judul} ${t.nama}`,
+          price: t.harga,
+          priceCurrency: 'IDR',
+          url: new URL(`${PATH_SISTEM_KASIR}#paket-sistem-kasir`, Astro.site).toString(),
+        })),
+      }
+    : {}),
+};
+---
+<Base title={title} description={description} titleEn={`POS, Stock, and Dashboard System Service — Webapp Services | ${site.legalName}`} descriptionEn="POS, stock, and owner dashboard systems for shops, cafes, laundries, salons, and workshops: recorded transactions, automatic stock, tidy reports. Free consultation directly with the founder.">
+  <script type="application/ld+json" set:html={JSON.stringify(breadcrumb)} />
+  <script type="application/ld+json" set:html={JSON.stringify(serviceLd)} />
+  <HalamanSistemKasir
+    data={cp}
+    crumbs={[
+      { label: 'Beranda', href: '/', labelEn: 'Home' },
+      { label: 'Layanan', href: '/layanan/paketan-jasa', labelEn: 'Services' },
+      { label: 'Sistem Kasir', labelEn: 'POS System' },
+    ]}
+    hargaMulai={hargaTermurah ? {
+      label: `Paket mulai ${formatRupiah(hargaTermurah)} — lihat paketnya`,
+      labelEn: `Packages from ${formatRupiah(hargaTermurah)} — see the packages`,
+      href: '#paket-sistem-kasir',
+    } : undefined}
+    foto={paketSistemKasir?.gambarUrl}
+    fotoAlt={paketSistemKasir?.judul}
+    waKonsultasi={waKonsultasi}
+    bukti={bukti}
+    buktiKosong="Portofolio digital belum tampil saat ini. Tanya langsung ke founder, nanti dikirimkan contoh yang paling mirip usahamu."
+    buktiKosongEn="The digital portfolio is not showing right now. Ask the founder directly and we will send the example closest to your business."
+    stickySub={hargaTermurah ? `Mulai ${formatRupiah(hargaTermurah)} · dibalas founder` : 'Slot terbatas, dibalas founder'}
+    stickySubEn={hargaTermurah ? `From ${formatRupiah(hargaTermurah)} · answered by the founder` : 'Limited slots, answered by the founder'}
+  >
+    {paketSistemKasir && (
+      <PaketanKategori
+        slot="paketan"
+        paket={paketSistemKasir}
+        ketentuan={koleksiPaketan.ketentuan}
+        linkFreelancer={koleksiPaketan.linkFreelancer}
+        linkFastwork={koleksiPaketan.linkFastwork}
+        lain={koleksiPaketan.paket.filter((p) => p.slug !== 'sistem-kasir')}
+        lainTerpisah
+      />
+    )}
+    {paketSistemKasir && (
+      <PaketanKategori
+        slot="sesudah-bukti"
+        hanyaLain
+        paket={paketSistemKasir}
+        ketentuan={koleksiPaketan.ketentuan}
+        linkFreelancer={koleksiPaketan.linkFreelancer}
+        linkFastwork={koleksiPaketan.linkFastwork}
+        lain={koleksiPaketan.paket.filter((p) => p.slug !== 'sistem-kasir')}
+      />
+    )}
+  </HalamanSistemKasir>
+</Base>

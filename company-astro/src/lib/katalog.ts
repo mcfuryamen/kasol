@@ -13,6 +13,7 @@
  * (tidak jatuh ke daftar lama seolah-olah live).
  */
 import { accountUrl, accountAnonKey } from './account';
+import { labelHargaProduk, labelDariAngka } from '../logic/harga';
 
 /** Versi Inggris produk dari site_content.productsEn (tabel products
  *  tidak punya kolom en); field kosong = fallback teks Indonesia. */
@@ -51,7 +52,7 @@ export interface ProdukKatalog {
 }
 
 const KOLOM_AMAN =
-  'id,app_type,name,tagline,description,price_label,price_before_label,price_status_label,features,icon,color,order_index,visible,store_url,vercel_url,status,kode_produk,active,image_url,card_template';
+  'id,app_type,name,tagline,description,license_price_annual,license_price_lifetime,price_amount,price_before_amount,price_status_label,features,icon,color,order_index,visible,store_url,vercel_url,status,kode_produk,active,image_url,card_template';
 
 async function ambilJson(path: string): Promise<unknown> {
   if (!accountUrl || !accountAnonKey) throw new Error('katalog_belum_siap');
@@ -137,9 +138,9 @@ export async function ambilKatalog(
         name: String(r.name || ''),
         tagline: String(r.tagline || ''),
         description: String(r.description || ''),
-        priceLabel: (r.price_label as string) || null,
+        priceLabel: labelHargaProduk(r),
         priceStatusLabel: (r.price_status_label as string) || null,
-        priceBeforeLabel: (r.price_before_label as string) || null,
+        priceBeforeLabel: labelDariAngka(r.price_before_amount),
         features: Array.isArray(r.features) ? r.features.map(String) : [],
         icon: (r.icon as string) || null,
         color: (r.color as string) || null,

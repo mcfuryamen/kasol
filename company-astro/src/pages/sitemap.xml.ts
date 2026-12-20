@@ -9,7 +9,7 @@ export const prerender = false;
 import { PATH_ARTIKEL, pathArtikel } from '../logic/artikel';
 import { pathProduk } from '../logic/inovasi';
 import { PATH_COMPANY_PROFILE } from '../logic/layanan-webapp';
-import { PATH_OPTIMASI_SEO } from '../logic/layanan-jasa-digital';
+import { PATH_OPTIMASI_SEO, PATH_GOOGLE_BISNIS } from '../logic/layanan-jasa-digital';
 import { PATH_LEGAL, HALAMAN_LEGAL, pathLegal } from '../data/legal';
 
 export const GET: APIRoute = async ({ site }) => {
@@ -28,6 +28,7 @@ export const GET: APIRoute = async ({ site }) => {
     ...artikel.map((a) => ({ path: pathArtikel(a), priority: '0.7', freq: 'monthly' as const, lastmod: a.dateModified || a.date })),
     { path: PATH_COMPANY_PROFILE, priority: '0.9', freq: 'weekly' },
     { path: PATH_OPTIMASI_SEO, priority: '0.9', freq: 'weekly' },
+    { path: PATH_GOOGLE_BISNIS, priority: '0.9', freq: 'weekly' },
     { path: PATH_LEGAL, priority: '0.6', freq: 'monthly' },
     ...HALAMAN_LEGAL.map((h) => ({ path: pathLegal(h.slug), priority: '0.6', freq: 'monthly' as const })),
     // Kota indexable:false (ditahan di Control) tidak masuk sitemap.

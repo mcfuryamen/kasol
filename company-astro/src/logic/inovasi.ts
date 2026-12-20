@@ -71,18 +71,18 @@ export function produkLainnya(
 }
 
 /** Slug produk yang masuk menu Layanan, bukan dropdown Inovasi. */
-export const SLUG_MENU_LAYANAN = 'idebisnis';
+export const SLUG_IDE_BISNIS = 'idebisnis';
 
 /** Produk dropdown Inovasi: katalog tayang selain produk menu Layanan. */
 export function produkMenuInovasi(semua: ProdukInovasi[]): ProdukInovasi[] {
-  return semua.filter((p) => slugProduk(p) !== SLUG_MENU_LAYANAN);
+  return semua.filter((p) => slugProduk(p) !== SLUG_IDE_BISNIS);
 }
 
-/** Produk menu Layanan (Ide Bisnis) bila tayang di katalog. */
-export function produkMenuLayanan(
+/** Ide Bisnis untuk kartu khusus panel Inovasi, bila tayang di katalog. */
+export function produkIdeBisnis(
   semua: ProdukInovasi[],
 ): ProdukInovasi | undefined {
-  return semua.find((p) => slugProduk(p) === SLUG_MENU_LAYANAN);
+  return semua.find((p) => slugProduk(p) === SLUG_IDE_BISNIS);
 }
 
 /** Badge etalase versi Inggris; pasangan badgeProduk. */
