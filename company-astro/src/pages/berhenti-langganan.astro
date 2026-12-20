@@ -1,0 +1,144 @@
+---
+/**
+ * /berhenti-langganan?token= — konfirmasi berhenti langganan
+ * artikel (VISUAL). Token dari tautan email; halaman tidak
+ * menampilkan email siapa pun dan hasil akhir selalu generik
+ * (tidak membocorkan email terdaftar/tidak). Proses lewat
+ * POST /api/berhenti-langganan. noindex, gelap + EN penuh.
+ */
+import Base from '../layouts/Base.astro';
+export const prerender = false;
+---
+
+<Base
+  title="Berhenti Langganan Artikel | PT Mesin Kasir Solo"
+  description="Konfirmasi berhenti menerima kiriman artikel baru PT Mesin Kasir Solo lewat email."
+  titleEn="Unsubscribe from Articles | PT Mesin Kasir Solo"
+  descriptionEn="Confirm unsubscribing from new PT Mesin Kasir Solo article emails."
+  noindex
+>
+  <section class="block dense bl-section">
+    <div class="container">
+      <div class="bl-kartu">
+        <span class="bl-ikon" aria-hidden="true">
+          <svg xmlns="http://www.w3.org/2000/svg" width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="4" width="20" height="16" rx="2" /><path d="m22 7-10 6L2 7" /></svg>
+        </span>
+        <span class="kicker-pill" data-i18n="bl.kicker">Langganan Artikel</span>
+        <h1 data-i18n="bl.title">Berhenti langganan?</h1>
+        <p data-i18n="bl.sub">
+          Kalau dilanjutkan, kiriman artikel baru ke emailmu berhenti. Artikelnya tetap bisa dibaca kapan saja di halaman Wawasan, dan kamu bisa langganan lagi kapan pun.
+        </p>
+        <form class="bl-form" data-bl-form novalidate>
+          <button type="submit" class="bl-btn" data-bl-btn>
+            <span data-i18n="bl.btn">Ya, berhenti langganan</span>
+          </button>
+          <a class="bl-batal" href="/artikel" data-i18n="bl.batal">Tidak, tetap langganan</a>
+        </form>
+        <p class="bl-pesan" data-bl-pesan role="status" aria-live="polite"></p>
+      </div>
+    </div>
+  </section>
+</Base>
+
+<script>
+  const form = document.querySelector<HTMLFormElement>('[data-bl-form]');
+  const btn = document.querySelector<HTMLButtonElement>('[data-bl-btn]');
+  const pesan = document.querySelector<HTMLElement>('[data-bl-pesan]');
+  const en = () => document.documentElement.getAttribute('data-lang') === 'en';
+  const tampil = (id: string, enTeks: string, sukses: boolean) => {
+    if (!pesan) return;
+    pesan.textContent = en() ? enTeks : id;
+    pesan.classList.toggle('sukses', sukses);
+    pesan.classList.toggle('gagal', !sukses);
+  };
+  form?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const token = new URLSearchParams(location.search).get('token') || '';
+    if (token.length < 16) {
+      tampil(
+        'Tautan berhenti langganan tidak lengkap. Buka tautan persis dari email artikel terbaru.',
+        'This unsubscribe link is incomplete. Open the exact link from the latest article email.',
+        false,
+      );
+      return;
+    }
+    if (btn) btn.disabled = true;
+    tampil('Memproses…', 'Processing…', true);
+    try {
+      const res = await fetch('/api/berhenti-langganan', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ token }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok && data.ok) {
+        tampil(
+          'Permintaan berhenti langganan sudah kami terima. Kalau emailmu terdaftar, kiriman artikel baru berhenti mulai sekarang.',
+          'Your unsubscribe request has been received. If your email was subscribed, new article emails stop from now on.',
+          true,
+        );
+        if (btn) btn.hidden = true;
+      } else {
+        tampil(
+          data.message || 'Permintaan belum bisa diproses, coba lagi.',
+          'The request could not be processed yet, please try again.',
+          false,
+        );
+        if (btn) btn.disabled = false;
+      }
+    } catch {
+      tampil('Koneksi gagal, coba lagi.', 'Connection failed, please try again.', false);
+      if (btn) btn.disabled = false;
+    }
+  });
+</script>
+
+<style>
+  .bl-section { padding-bottom: clamp(40px, 6vw, 64px); }
+  .bl-kartu {
+    max-width: 620px; margin: 0 auto;
+    background: var(--card); border-radius: 24px;
+    padding: clamp(26px, 5vw, 44px);
+    box-shadow: 0 16px 42px rgba(154, 52, 18, .13);
+  }
+  html[data-theme="dark"] .bl-kartu { box-shadow: 0 18px 44px rgba(0, 0, 0, .42); }
+  .bl-ikon {
+    display: grid; place-items: center; width: 58px; height: 58px;
+    border-radius: 16px; color: var(--orange); margin-bottom: 16px;
+    background: linear-gradient(135deg, var(--dim), #fff3e4);
+  }
+  html[data-theme="dark"] .bl-ikon { background: linear-gradient(135deg, #2a1a0c, var(--dark)); }
+  .bl-kartu h1 {
+    margin: 12px 0 8px; color: var(--heading);
+    font-size: clamp(26px, 4.4vw, 38px); font-weight: 800; line-height: 1.15;
+  }
+  .bl-kartu p { margin: 0; color: var(--text-2); font-size: 15px; line-height: 1.65; }
+  .bl-form {
+    display: flex; flex-wrap: wrap; align-items: center; gap: 12px 18px;
+    margin-top: 24px;
+  }
+  .bl-btn {
+    height: 50px; padding: 0 26px; border-radius: 999px; border: none; cursor: pointer;
+    background: linear-gradient(135deg, #c2410c, #9a3412); color: #fff;
+    font: inherit; font-size: 14.5px; font-weight: 800; line-height: 1.3;
+    box-shadow: 0 12px 28px rgba(154, 52, 18, .28);
+    transition: transform .2s ease;
+  }
+  html[data-theme="dark"] .bl-btn { background: linear-gradient(135deg, #d94a02, #9a3412); }
+  .bl-btn:hover { transform: translateY(-2px); }
+  .bl-btn:focus-visible { outline: 3px solid var(--orange); outline-offset: 3px; }
+  .bl-btn[disabled] { opacity: .65; cursor: wait; transform: none; }
+  .bl-btn[hidden] { display: none; }
+  .bl-batal { color: var(--orange); font-size: 14px; font-weight: 800; text-decoration: none; }
+  .bl-batal:hover { text-decoration: underline; }
+  .bl-batal:focus-visible { outline: 3px solid var(--orange); outline-offset: 2px; border-radius: 4px; }
+  .bl-pesan { min-height: 24px; margin-top: 16px !important; font-size: 14px !important; font-weight: 700; }
+  .bl-pesan.sukses { color: #15803d !important; }
+  html[data-theme="dark"] .bl-pesan.sukses { color: #86efac !important; }
+  .bl-pesan.gagal { color: #b91c1c !important; }
+  html[data-theme="dark"] .bl-pesan.gagal { color: #fca5a5 !important; }
+  @media (prefers-reduced-motion: reduce) {
+    .bl-btn { transition: none; }
+    .bl-btn:hover { transform: none; }
+  }
+</style>

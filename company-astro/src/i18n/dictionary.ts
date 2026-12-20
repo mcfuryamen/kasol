@@ -62,7 +62,7 @@ export const EN: Record<string, string> = {
   // ── Footer ──
   'footer.tagline':
     'Trusted technology partner for business digitalization across Indonesia. POS hardware, SaaS software, and web development services since 2015.',
-  'footer.solusiDigital': 'Digital Solutions',
+  'footer.solusiDigital': 'Business Solutions',
   'footer.perusahaan': 'Company & Support',
   'footer.hubungi': 'Talk to Me',
   'footer.links.hardware': 'All Cash Registers',
@@ -695,6 +695,12 @@ export const EN: Record<string, string> = {
   'art.jumlah': 'articles published',
   'art.jumlahKategori': 'categories',
   'art.filterAll': 'All',
+  'art.filterBtn': 'Filter',
+  'art.muatLainnya': 'Load more',
+  'art.langgananTitle': 'New articles, straight to your inbox.',
+  'art.langgananSub': 'Three cluster articles a day, one pillar every Monday. No spam, unsubscribe anytime.',
+  'art.langgananLabel': 'Email address',
+  'art.langgananBtn': 'Subscribe',
   'art.filterAria': 'Filter articles by category',
   'art.kosongTitle': 'Articles are being prepared.',
   'art.kosongDesc':
@@ -912,6 +918,12 @@ export const EN: Record<string, string> = {
   'pen.kosongTitle': 'No articles published by this author yet.',
   'pen.kosongDesc':
     'Their articles are being prepared. In the meantime, browse all the other Insights articles.',
+  'bl.kicker': 'Article Subscription',
+  'bl.title': 'Unsubscribe?',
+  'bl.sub':
+    'If you continue, new article emails to your inbox will stop. You can still read every article on the Insights page anytime, and subscribe again whenever you like.',
+  'bl.btn': 'Yes, unsubscribe me',
+  'bl.batal': 'No, keep my subscription',
 };
 
 /** Label data persis dari Supabase yang diterjemahkan saat EN aktif. */
