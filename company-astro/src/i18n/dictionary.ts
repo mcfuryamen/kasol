@@ -959,6 +959,9 @@ export const EN: Record<string, string> = {
   'bt.lintas': 'Cross-app guides',
   'bt.layanan': 'Customer service',
   'bt.wa': 'Chat with Me on WhatsApp',
+  'kt.kategori': 'Article Category',
+  'kt.tag': 'Article Tag',
+  'kt.kategoriLain': 'Other categories',
 };
 
 /** Label data persis dari Supabase yang diterjemahkan saat EN aktif. */

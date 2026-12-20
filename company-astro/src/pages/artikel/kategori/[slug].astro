@@ -1,0 +1,14 @@
+---
+/** /artikel/kategori/[slug] — daftar artikel satu kategori (ISR). */
+import HalamanKategoriArtikel from '../../../components/HalamanKategoriArtikel.astro';
+import { artikel as artikelBuild } from '../../../data/portfolio';
+import { ambilArtikelSegar, CACHE_ARTIKEL } from '../../../data/artikel-live';
+import { artikelKategori, labelDariSlug, semuaKategori } from '../../../logic/kategori-artikel';
+export const prerender = false;
+const segar = await ambilArtikelSegar();
+const semua = segar?.artikel ?? artikelBuild;
+const label = labelDariSlug(semuaKategori(semua), Astro.params.slug);
+if (!label) return Astro.rewrite('/404');
+Astro.response.headers.set('Cache-Control', CACHE_ARTIKEL);
+---
+<HalamanKategoriArtikel jenis="kategori" label={label} daftar={artikelKategori(semua, label)} semua={semua} />

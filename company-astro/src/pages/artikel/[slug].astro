@@ -66,6 +66,7 @@ import {
 } from '../../logic/artikel-sisipan';
 import type { Artikel } from '../../data/artikel';
 import { pathPenulis, penulisDariNama } from '../../logic/penulis';
+import { pathKategoriArtikel, pathTagArtikel } from '../../logic/kategori-artikel';
 
 // Artikel dinamis (ISR 30 detik): detail dibaca segar dari
 // Supabase tiap regenerasi — terbit/update tampil tanpa deploy,
@@ -281,7 +282,7 @@ let paragrafPertama = true;
         {a.category && <><span aria-hidden="true">›</span><span data-art-en={en?.category || undefined}>{a.category}</span></>}
       </nav>
       <div class="ad-head">
-        {a.category && <span class="ad-cat" data-art-en={en?.category || undefined}>{a.category}</span>}
+        {a.category && <a class="ad-cat" href={pathKategoriArtikel(a.category)} data-art-en={en?.category || undefined}>{a.category}</a>}
         <h1 data-art-en={en?.title}>{a.title}</h1>
         {a.excerpt && <p class="ad-lead" data-art-en={en?.excerpt || undefined}>{a.excerpt}</p>}
         {(a.author || tanggalId || a.menitBaca > 0) && (
@@ -463,9 +464,8 @@ let paragrafPertama = true;
               {a.tags.map((t, ti) => (
                 <a
                   class="ad-tag"
-                  href={`/artikel?q=${encodeURIComponent(t)}`}
+                  href={pathTagArtikel(t)}
                   data-art-en={en?.tags[ti] ? `#${en.tags[ti]}` : undefined}
-                  data-art-en-href={en?.tags[ti] ? `/artikel?q=${encodeURIComponent(en.tags[ti])}` : undefined}
                 >#{t}</a>
               ))}
             </p>
@@ -607,7 +607,7 @@ let paragrafPertama = true;
   .ad-crumb a:hover { text-decoration: underline; }
   .ad-head { max-width: 860px; margin-top: 16px; }
   .ad-cat {
-    display: inline-block; background: #c2410c; color: #fff;
+    display: inline-block; background: #c2410c; color: #fff; text-decoration: none;
     font-size: 11.5px; font-weight: 800; letter-spacing: 0.04em;
     text-transform: uppercase; padding: 4px 11px; border-radius: 999px; line-height: 1.4;
     box-shadow: 0 6px 16px rgba(43, 22, 8, .4);

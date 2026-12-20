@@ -9,6 +9,7 @@ export const prerender = false;
 import { PATH_ARTIKEL, pathArtikel } from '../logic/artikel';
 import { PENULIS } from '../data/penulis';
 import { pathPenulis } from '../logic/penulis';
+import { pathKategoriArtikel, pathTagArtikel, semuaKategori, semuaTag } from '../logic/kategori-artikel';
 import { pathProduk } from '../logic/inovasi';
 import { PATH_COMPANY_PROFILE } from '../logic/layanan-webapp';
 import { PATH_OPTIMASI_SEO, PATH_GOOGLE_BISNIS } from '../logic/layanan-jasa-digital';
@@ -29,6 +30,8 @@ export const GET: APIRoute = async ({ site }) => {
     { path: PATH_ARTIKEL, priority: '0.8', freq: 'weekly' },
     ...artikel.map((a) => ({ path: pathArtikel(a), priority: '0.7', freq: 'monthly' as const, lastmod: a.dateModified || a.date })),
     ...PENULIS.map((p) => ({ path: pathPenulis(p), priority: '0.6', freq: 'monthly' as const })),
+    ...semuaKategori(artikel).map((k) => ({ path: pathKategoriArtikel(k), priority: '0.6', freq: 'weekly' as const })),
+    ...semuaTag(artikel).map((t) => ({ path: pathTagArtikel(t), priority: '0.5', freq: 'monthly' as const })),
     { path: PATH_COMPANY_PROFILE, priority: '0.9', freq: 'weekly' },
     { path: PATH_OPTIMASI_SEO, priority: '0.9', freq: 'weekly' },
     { path: PATH_GOOGLE_BISNIS, priority: '0.9', freq: 'weekly' },
