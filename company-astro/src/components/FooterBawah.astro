@@ -1,0 +1,29 @@
+---
+/**
+ * Footer bawah — SATU sumber untuk semua halaman (dipakai Base.astro).
+ * Dua baris rata tengah: copyright di atas, menu legal di bawah.
+ * Jangan salin markup ini ke halaman lain; ubah di sini saja.
+ */
+const tahun = new Date().getFullYear();
+const tautan = [
+  { href: '/jangkauan', label: 'Area Layanan', i18n: 'footer.links.area' },
+  { href: '/legal', label: 'Legal' },
+  { href: '/legal/privasi', label: 'Privasi', i18n: 'footer.privasi' },
+  { href: '/legal/syarat', label: 'Syarat & Ketentuan', i18n: 'footer.syarat' },
+  { href: '/legal/layanan', label: 'Layanan & Dukungan', i18n: 'footer.layanan' },
+  { href: '/legal/faq', label: 'Tanya Jawab', i18n: 'footer.faq' },
+  { href: '/legal/refund', label: 'Refund' },
+  { href: '/legal/dmca', label: 'DMCA' },
+  { href: '/legal/garansi', label: 'Garansi', en: 'Warranty' },
+  { href: '/rss.xml', label: 'RSS Artikel', i18n: 'footer.rss' },
+];
+---
+
+<div class="footer-bottom">
+  <p>© {tahun} <strong>PT Mesin Kasir Solo</strong>. All Rights Reserved.</p>
+  <div class="f-legal">
+    {tautan.map((t) => (
+      <a href={t.href} data-i18n={t.i18n} data-art-en={t.en}>{t.label}</a>
+    ))}
+  </div>
+</div>
