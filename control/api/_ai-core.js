@@ -238,11 +238,43 @@ export function pickProvider(providers, providerId) {
 }
 
 /** Pilih model: yang diminta, kalau tidak ada di daftar → model pertama / fallback. */
+export const IMAGE_MODEL_RE = /image|imagen|flux|dall-?e|stable-diffusion|sdxl/i;
+export const isImageModel = (model) => IMAGE_MODEL_RE.test(String(model || ''));
+const isTextModel = (model) => !isImageModel(model) && !/video/i.test(String(model || ''));
+
 export function pickModel(provider, modelId) {
   const models = Array.isArray(provider.models) ? provider.models.filter(Boolean).map(String) : [];
-  if (modelId && models.includes(modelId)) return modelId;
-  if (provider.fallbackModel && models.includes(provider.fallbackModel)) return provider.fallbackModel;
-  return models[0] || provider.fallbackModel || '';
+  if (modelId && models.includes(modelId) && isTextModel(modelId)) return modelId;
+  if (provider.fallbackModel && models.includes(provider.fallbackModel) && isTextModel(provider.fallbackModel)) return provider.fallbackModel;
+  return models.find(isTextModel) || (isTextModel(provider.fallbackModel) ? provider.fallbackModel : '') || '';
+}
+
+/**
+ * Registry model gambar provider Otak AI Global yang TERBUKTI tersedia
+ * (diuji 20 Des 2026): agnes-image-2.5-flash generate beneran
+ * (HTTP 200, 13 dtk, terupload Cloudinary company/tes);
+ * gemini-2.5-flash-image native terdaftar di daftar model Google
+ * tetapi semua key saat ini 429 RESOURCE_EXHAUSTED (kuota gambar
+ * habis/nol) — tetap dicoba sebagai cadangan native, bukan karangan.
+ * Model gambar yang didaftarkan admin di settings.ai_providers
+ * (models[]) selalu ikut dipakai; registry ini memastikan tahap
+ * cover tidak jatuh ke cadangan hanya karena models[] belum memuat
+ * model gambarnya.
+ */
+export const IMAGE_MODEL_REGISTRY = [
+  { cocok: (p) => /agnes/i.test(String(p.nama || '')) || /agnes-ai\.com/i.test(String(p.baseUrl || '')),
+    model: 'agnes-image-2.5-flash', jalur: 'openai-images' },
+  { cocok: (p) => /generativelanguage\.googleapis\.com/i.test(String(p.baseUrl || '')),
+    model: 'gemini-2.5-flash-image', jalur: 'gemini-native' },
+];
+
+/** Model gambar provider: dari settings models[] + registry terbukti. */
+export function imageModelsOf(provider) {
+  const terdaftar = (Array.isArray(provider.models) ? provider.models.map(String) : [])
+    .filter(isImageModel)
+    .map((m) => m.replace(/^models\//, ''));
+  const registry = IMAGE_MODEL_REGISTRY.filter((r) => r.cocok(provider)).map((r) => r.model);
+  return [...new Set([...terdaftar, ...registry])];
 }
 
 /** Parse body chat completion: JSON biasa ATAU SSE. */
@@ -622,11 +654,16 @@ export function extractJson(text) {
 
 /**
  * Generate gambar cover lewat provider Otak AI Global yang mampu gambar:
- * model terdaftar berbau image/imagen/flux/dall-e (jalur OpenAI-compatible
- * /images/generations), atau provider Gemini (model gambar native
- * gemini-2.5-flash-image, key yang sama). Tidak ada provider gambar /
- * semua gagal = { ok:false } jujur; pemanggil memakai cover cadangan.
- * API key tidak pernah keluar di hasil/log.
+ * model gambar terdaftar di settings (models[]) atau registry terbukti
+ * IMAGE_MODEL_REGISTRY. Provider Gemini selalu jalur native
+ * generateContent (model gambar terdaftar di settings pun tidak boleh
+ * jatuh ke /images/generations OpenAI-compatible yang tidak didukung
+ * Gemini); provider lain jalur OpenAI-compatible /images/generations.
+ * Urutan provider = prioritas Otak AI Global; key dirotasi, 429/403
+ * lanjut key/provider berikutnya. Deadline total timeoutMs untuk
+ * semua percobaan supaya satu tahap cover tetap <240 dtk.
+ * Tidak ada provider gambar / semua gagal = { ok:false } jujur;
+ * pemanggil memakai cover cadangan. API key tidak pernah keluar.
  */
 export async function generateCoverImage({ supabaseUrl, serviceKey, prompt, timeoutMs = 75_000 }) {
   let providers;
@@ -636,59 +673,73 @@ export async function generateCoverImage({ supabaseUrl, serviceKey, prompt, time
     return { ok: false, error: 'providers_unavailable', message: `Gagal baca ai_providers: ${String(e?.message || e).slice(0, 200)}` };
   }
   const aktif = (providers || []).filter((p) => p.aktif !== false);
-  const imageModelOf = (p) => (Array.isArray(p.models) ? p.models.map(String) : [])
-    .find((m) => /image|imagen|flux|dall-?e|stable-diffusion|sdxl/i.test(m));
   const attempts = [];
-  for (const provider of aktif) {
+  const deadline = Date.now() + timeoutMs;
+  const sisaMs = () => deadline - Date.now();
+  const kandidat = aktif.filter((p) => imageModelsOf(p).length && providerKeysInRotation(p).length);
+  for (let pi = 0; pi < kandidat.length; pi += 1) {
+    const provider = kandidat[pi];
+    const models = imageModelsOf(provider);
+    // Anggaran per provider: provider pertama yang macet/kuota habis
+    // tidak boleh menghabiskan deadline tahap sebelum provider
+    // gambar berikutnya dicoba; provider terakhir dapat sisanya.
+    const providerDeadline = pi === kandidat.length - 1
+      ? deadline
+      : Math.min(deadline, Date.now() + Math.max(15_000, Math.floor(timeoutMs * 0.4)));
+    const sisaProviderMs = () => Math.min(sisaMs(), providerDeadline - Date.now());
     const keys = providerKeysInRotation(provider);
-    if (!keys.length) continue;
     const baseUrl = validateProviderBaseUrl(provider.baseUrl);
-    const model = imageModelOf(provider);
     const isGemini = /generativelanguage\.googleapis\.com/i.test(String(provider.baseUrl || ''));
-    if (!model && !isGemini) continue;
-    for (const entry of keys) {
-      try {
-        if (isGemini && !model) {
-          const res = await fetch('https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-image:generateContent', {
+    for (const model of models) {
+      for (const entry of keys) {
+        if (sisaProviderMs() < 5_000) break;
+        try {
+          if (isGemini) {
+            const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json', 'x-goog-api-key': entry.key },
+              body: JSON.stringify({
+                contents: [{ parts: [{ text: prompt }] }],
+                generationConfig: { responseModalities: ['IMAGE'] },
+              }),
+              signal: AbortSignal.timeout(sisaProviderMs()),
+            });
+            const data = await res.json().catch(() => null);
+            const part = data?.candidates?.[0]?.content?.parts?.find((x) => x.inlineData?.data);
+            if (res.ok && part) {
+              return {
+                ok: true, provider: provider.id, providerNama: provider.nama || provider.id, model,
+                base64: part.inlineData.data,
+                contentType: part.inlineData.mimeType || 'image/png',
+                attempts,
+              };
+            }
+            attempts.push(`${provider.nama || provider.id}/${model}: HTTP ${res.status}${data?.error?.status ? ` ${data.error.status}` : ''}`);
+            continue;
+          }
+          if (!baseUrl) break;
+          const res = await fetch(`${baseUrl}/images/generations`, {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json', 'x-goog-api-key': entry.key },
-            body: JSON.stringify({
-              contents: [{ parts: [{ text: prompt }] }],
-              generationConfig: { responseModalities: ['IMAGE'] },
-            }),
-            signal: AbortSignal.timeout(timeoutMs),
+            headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${entry.key}` },
+            body: JSON.stringify({ model, prompt, size: '1536x1024', response_format: 'b64_json' }),
+            signal: AbortSignal.timeout(sisaProviderMs()),
           });
           const data = await res.json().catch(() => null);
-          const part = data?.candidates?.[0]?.content?.parts?.find((x) => x.inlineData?.data);
-          if (res.ok && part) {
+          const first = data?.data?.[0];
+          if (res.ok && (first?.b64_json || first?.url)) {
             return {
-              ok: true, provider: provider.id, model: 'gemini-2.5-flash-image',
-              base64: part.inlineData.data,
-              contentType: part.inlineData.mimeType || 'image/png',
+              ok: true, provider: provider.id, providerNama: provider.nama || provider.id, model,
+              base64: first.b64_json || '', url: first.url || '',
+              contentType: 'image/png',
+              attempts,
             };
           }
-          attempts.push(`${provider.id}: HTTP ${res.status}`);
-          continue;
+          attempts.push(`${provider.nama || provider.id}/${model}: HTTP ${res.status}`);
+          // Model tidak dikenal provider: key lain tidak akan menolong.
+          if (res.status === 400 || res.status === 404) break;
+        } catch (e) {
+          attempts.push(`${provider.nama || provider.id}/${model}: ${String(e?.message || e).slice(0, 120)}`);
         }
-        if (!baseUrl) continue;
-        const res = await fetch(`${baseUrl}/images/generations`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${entry.key}` },
-          body: JSON.stringify({ model, prompt, size: '1536x1024', response_format: 'b64_json' }),
-          signal: AbortSignal.timeout(timeoutMs),
-        });
-        const data = await res.json().catch(() => null);
-        const first = data?.data?.[0];
-        if (res.ok && (first?.b64_json || first?.url)) {
-          return {
-            ok: true, provider: provider.id, model,
-            base64: first.b64_json || '', url: first.url || '',
-            contentType: 'image/png',
-          };
-        }
-        attempts.push(`${provider.id}: HTTP ${res.status}`);
-      } catch (e) {
-        attempts.push(`${provider.id}: ${String(e?.message || e).slice(0, 120)}`);
       }
     }
   }
@@ -697,5 +748,6 @@ export async function generateCoverImage({ supabaseUrl, serviceKey, prompt, time
     message: attempts.length
       ? `Generate cover gagal (${attempts.join('; ')}).`
       : 'Tidak ada provider gambar aktif di Otak AI Global.',
+    attempts,
   };
 }

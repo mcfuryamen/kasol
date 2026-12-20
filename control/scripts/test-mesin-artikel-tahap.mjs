@@ -7,7 +7,42 @@
  */
 import http from 'node:http';
 import assert from 'node:assert/strict';
-import { classifyArtikelAuthor, makeAiArtikelCore, mesinSlotDue, normalizeMesinArtikelConfig } from '../api/_ai-artikel-core.js';
+import { classifyArtikelAuthor, makeAiArtikelCore, mesinSlotDue, mesinUpdateDue, normalizeMesinArtikelConfig, pilihTargetUpdate, recommendRoleModel } from '../api/_ai-artikel-core.js';
+import { imageModelsOf } from '../api/_ai-core.js';
+
+// Registry model gambar terbukti + rekomendasi teks tidak mengambilnya
+assert.deepEqual(imageModelsOf({ nama: 'agnes', baseUrl: 'https://apihub.agnes-ai.com/v1', models: ['agnes-3.0-flash'] }), ['agnes-image-2.5-flash']);
+assert.deepEqual(imageModelsOf({ nama: 'google', baseUrl: 'https://generativelanguage.googleapis.com/v1beta/openai', models: ['models/gemini-2.5-flash-image'] }), ['gemini-2.5-flash-image']);
+const rek = recommendRoleModel('editorial', [{ id: 'agnes', nama: 'agnes', aktif: true, punyaKey: true, models: ['agnes-image-2.5-flash', 'agnes-3.0-flash'] }]);
+assert.equal(rek.model, 'agnes-3.0-flash', 'model gambar tidak direkomendasikan untuk editorial');
+
+// Jadwal update mingguan Selasa 08.00 WIB: due/dedupe/kuota
+const cfgUpdate = normalizeMesinArtikelConfig({
+  enabled: true, updateSchedule: { enabled: true, frequency: 'mingguan', dayOfWeek: 2, timeWib: '08:00' },
+  jobs: [], runs: [],
+});
+const selasa0800 = new Date('2026-12-22T01:00:00Z'); // Selasa 08.00 WIB
+assert.equal(mesinUpdateDue(cfgUpdate, selasa0800).due, true, 'Selasa 08.00 WIB due');
+assert.equal(mesinUpdateDue(cfgUpdate, new Date('2026-12-22T00:59:00Z')).due, false, 'Selasa 07.59 WIB belum');
+assert.equal(mesinUpdateDue(cfgUpdate, new Date('2026-12-21T01:00:00Z')).due, false, 'Senin bukan hari update');
+const cfgDedupe = normalizeMesinArtikelConfig({
+  enabled: true, updateSchedule: { enabled: true, frequency: 'mingguan', dayOfWeek: 2, timeWib: '08:00' },
+  jobs: [{ id: 'job-x', jenis: 'update', peran: 'update', slotDate: '2026-12-22', tahap: 'audit', status: 'aktif' }],
+  runs: [],
+});
+assert.equal(mesinUpdateDue(cfgDedupe, selasa0800).due, false, 'dedupe job update hari ini');
+const cfgKuota = normalizeMesinArtikelConfig({
+  enabled: true, updateSchedule: { enabled: true, frequency: 'mingguan', dayOfWeek: 2, timeWib: '08:00' },
+  jobs: [], runs: [{ at: '2026-12-22T02:00:00Z', status: 'ok', role: 'update' }],
+});
+assert.equal(mesinUpdateDue(cfgKuota, new Date('2026-12-22T03:00:00Z')).due, false, 'kuota 1 update/minggu');
+// Target: yang baru disentuh <28 hari dilewati, skor SEO terendah dulu
+const target = pilihTargetUpdate([
+  { slug: 'baru', title: 'Baru', status: 'published', date: '2026-12-20' },
+  { slug: 'lama-a', title: 'Lama A', status: 'published', date: '2025-01-01' },
+  { slug: 'lama-b', title: 'Lama B', status: 'published', date: '2024-01-01' },
+], { seoAudits: { 'lama-a': { score: 40 }, 'lama-b': { score: 80 } }, jobs: [] }, selasa0800);
+assert.equal(target.slug, 'lama-a', 'target skor SEO terendah');
 
 // Aturan penulis: lapangan -> Amin, generik -> tim (deterministik)
 assert.equal(classifyArtikelAuthor({ keyword: 'pengalaman pasang kasir di warung klien', sudut: 'lapangan' }).author, 'Amin Maghfuri');
@@ -42,6 +77,13 @@ const aiReply = (system) => {
       parentSlug: 'aplikasi-kasir-umkm', brief: 'Sudut selisih kas harian.', sudut: 'generik', sudutReason: 'Panduan umum.',
       score: { volume: 70, persaingan: 60, tren: 50, jembatanProduk: 80, alasan: 'estimasi' },
     }] });
+  }
+  if (system.includes('Agent Audit SEO')) {
+    const komponen = { skor: 60, catatan: 'perlu improvisasi' };
+    return JSON.stringify({
+      components: { keyword: komponen, kedalaman: komponen, internalLink: komponen, meta: komponen, keterbacaan: komponen, kebaruan: komponen },
+      findings: ['Perdalam contoh lapangan', 'Rapikan internal link'],
+    });
   }
   if (system.includes('Agent QA')) {
     const aspek = { skor: 95, catatan: 'ok' };
@@ -177,6 +219,57 @@ const cfg = normalizeMesinArtikelConfig(store.settings.mesin_artikel);
 const due = mesinSlotDue(cfg, new Date());
 assert.ok(!due || due.slot !== 1 || due.slotDate !== job.slotDate, 'slot 1 tidak diulang hari yang sama');
 
+// --- Update artikel lama bertahap: audit→editorial→qa→cover→tayang→audit-akhir ---
+store.site_content.artikel.items.push({
+  id: 'artikel-lama-1', slug: 'artikel-lama', title: 'Artikel Lama Warung',
+  excerpt: 'Versi lama.', category: 'Operasional', tags: ['warung'],
+  role: 'pilar', status: 'published', published: true,
+  author: 'Amin Maghfuri', sudut: 'lapangan', date: '2024-10-12',
+  image: 'https://res.cloudinary.com/khljyz4o/image/upload/company/artikel/foto-manual.webp',
+  image_alt: 'Foto manual Amin', coverSource: 'manual',
+  blocks: blocksId, content: 'isi lama',
+  en: { title: 'Old Article', excerpt: 'Old.', category: 'Operations', tags: ['shop'], blocks: blocksEn, image_alt: 'Manual photo' },
+  updateLog: Array.from({ length: 20 }, (_, i) => ({ at: `2025-01-${String(i + 1).padStart(2, '0')}T00:00:00Z`, summary: `log ${i}` })),
+});
+store.settings.mesin_artikel.updateSchedule = { enabled: true, frequency: 'mingguan', dayOfWeek: 2, timeWib: '08:00', lastRunAt: '' };
+const jumlahItemSebelum = store.site_content.artikel.items.length;
+const tahapUpdate = async () => {
+  const t0 = Date.now();
+  const out = await core.handle({ action: 'run-tahap', jenis: 'update', slug: 'artikel-lama', force: true, source: 'uji-mock-update' });
+  return { ...out, durasiMs: Date.now() - t0 };
+};
+const urutanUpdate = [];
+for (let i = 0; i < 6; i += 1) {
+  const r = await tahapUpdate();
+  assert.equal(r.json.ok, true, JSON.stringify(r.json));
+  assert.ok(r.durasiMs < 240_000, `tahap update ${r.json.tahap} <240 dtk`);
+  urutanUpdate.push(r.json.tahap);
+  if (r.json.tahap === 'cover') assert.equal(r.json.job.coverSumber, 'sudah-ada', 'cover manual dipertahankan, tidak digenerate ulang');
+  if (i === 5) {
+    assert.equal(r.json.selesai, true);
+    assert.equal(r.json.seoBefore, 60);
+    assert.equal(r.json.seoAfter, 60);
+    assert.ok(r.json.changelog.includes('audit SEO 60'));
+  }
+}
+assert.deepEqual(urutanUpdate, ['audit', 'editorial', 'qa', 'cover', 'tayang', 'audit-akhir']);
+assert.equal(store.site_content.artikel.items.length, jumlahItemSebelum, 'update item sama, bukan artikel baru');
+const itemUpdate = store.site_content.artikel.items.find((x) => x.slug === 'artikel-lama');
+assert.equal(itemUpdate.id, 'artikel-lama-1', 'id dipertahankan');
+assert.equal(itemUpdate.date, '2024-10-12', 'tanggal terbit dipertahankan');
+assert.ok(itemUpdate.dateModified > '2024-10-12', 'dateModified naik');
+assert.equal(itemUpdate.image, 'https://res.cloudinary.com/khljyz4o/image/upload/company/artikel/foto-manual.webp', 'cover manual dipertahankan');
+assert.equal(itemUpdate.coverSource, 'manual');
+assert.equal(itemUpdate.author, 'Amin Maghfuri', 'penulis lama dipertahankan');
+assert.equal(itemUpdate.updateLog.length, 20, 'updateLog maks 20');
+assert.ok(itemUpdate.updateLog[19].summary.includes('Update'), 'entri updateLog terbaru');
+assert.equal(itemUpdate.updateLog[19].seoBefore, 60);
+assert.equal(itemUpdate.updateLog[19].seoAfter, 60);
+const jobUpdate = store.settings.mesin_artikel.jobs.find((j) => j.jenis === 'update');
+assert.equal(jobUpdate.status, 'selesai');
+assert.deepEqual(jobUpdate.tahapLog.map((l) => l.tahap), urutanUpdate);
+assert.equal(store.settings.mesin_artikel.runs[0].role, 'update', 'run update tercatat untuk kuota/dedupe');
+
 // Gate cron: GET tanpa secret 401, dengan CRON_SECRET jalan (skipped/due)
 process.env.SUPABASE_URL = base;
 process.env.SUPABASE_SERVICE_ROLE_KEY = 'mock-service';
@@ -195,8 +288,15 @@ assert.equal((await callHandler({})).status, 401);
 assert.equal((await callHandler({ authorization: 'Bearer salah' })).status, 401);
 const okGate = await callHandler({ authorization: 'Bearer uji-cron-secret' });
 assert.equal(okGate.status, 200, JSON.stringify(okGate.payload));
+// Cron ?aksi=update dengan secret: 200 (skipped bila bukan Selasa/dedupe)
+let statusUpdate = 0; let payloadUpdate = null;
+await handler(
+  { method: 'GET', url: '/api/ai-artikel?aksi=update', headers: { authorization: 'Bearer uji-cron-secret' } },
+  { status: (c) => ({ json: (j) => { statusUpdate = c; payloadUpdate = j; } }) },
+);
+assert.equal(statusUpdate, 200, JSON.stringify(payloadUpdate));
 
 server.close();
-console.log('OK mesin artikel bertahap: riset→editorial→qa→cover→tayang, gerbang cover, dedupe slot, gate 401');
+console.log('OK mesin artikel bertahap: riset→editorial→qa→cover→tayang + update audit→editorial→qa→cover→tayang→audit-akhir, gerbang cover, dedupe slot/update, kuota Selasa, gate 401');
 console.log('durasi per tahap (mock):', [r1, r2, r3, rCover, r4].map((r) => `${r.json.tahap}=${r.durasiMs}ms`).join(' '));
 console.log('slug tayang (mock):', r4.json.slug);

@@ -290,6 +290,10 @@
     {
       "path": "/api/ai-artikel",
       "schedule": "30 23 * * *"
+    },
+    {
+      "path": "/api/ai-artikel?aksi=update",
+      "schedule": "0 1 * * 2"
     }
   ]
 }

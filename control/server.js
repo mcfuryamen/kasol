@@ -864,11 +864,14 @@ const server = http.createServer(async (req, res) => {
         supabaseUrl: process.env.SUPABASE_URL,
         serviceKey: process.env.SUPABASE_SERVICE_ROLE_KEY,
       });
+      const aksiUpdate = q.get('aksi') === 'update';
       const out = await core.handle({
         action: 'run-tahap',
+        jenis: aksiUpdate ? 'update' : '',
         slot: Math.min(4, Math.max(0, Number(q.get('slot')) || 0)),
-        peran: ['pilar', 'cluster'].includes(q.get('peran')) ? q.get('peran') : '',
-        source: 'vercel-cron',
+        peran: aksiUpdate ? 'update'
+          : ['pilar', 'cluster'].includes(q.get('peran')) ? q.get('peran') : '',
+        source: aksiUpdate ? 'vercel-cron-update' : 'vercel-cron',
       });
       return json(res, out.status, out.json);
     }
