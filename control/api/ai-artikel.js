@@ -7,7 +7,8 @@
  * Gate: sesi admin Control (cookie/x-session-key) ATAU header
  * x-mesin-key yang sama dengan env MESIN_ARTIKEL_KEY (mesin
  * server-to-server) ATAU Authorization: Bearer CRON_SECRET
- * (Vercel Cron, GET ?slot=&jumlah=&peran=). Nilai env tidak
+ * (Vercel Cron GET: satu tahap artikel per invocation,
+ * run-tahap; ?slot=&peran= opsional jalur lama). Nilai env tidak
  * pernah dicetak; endpoint tidak terbuka publik.
  * API key provider tidak pernah keluar server.
  */
@@ -46,8 +47,7 @@ export default async function handler(req, res) {
       serviceKey: process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABASE_SERVICE_KEY,
     });
     const out = await core.handle({
-      action: 'run-batch',
-      jumlah: Math.min(3, Math.max(1, Number(url.searchParams.get('jumlah')) || 1)),
+      action: 'run-tahap',
       slot: Math.min(4, Math.max(0, Number(url.searchParams.get('slot')) || 0)),
       peran: ['pilar', 'cluster'].includes(url.searchParams.get('peran')) ? url.searchParams.get('peran') : '',
       source: 'vercel-cron',

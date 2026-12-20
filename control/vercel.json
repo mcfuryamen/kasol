@@ -100,20 +100,196 @@
   ],
   "crons": [
     {
-      "path": "/api/ai-artikel?slot=1&jumlah=1&peran=cluster",
+      "path": "/api/ai-artikel",
       "schedule": "0 0 * * *"
     },
     {
-      "path": "/api/ai-artikel?slot=2&jumlah=1&peran=cluster",
+      "path": "/api/ai-artikel",
+      "schedule": "30 0 * * *"
+    },
+    {
+      "path": "/api/ai-artikel",
+      "schedule": "0 1 * * *"
+    },
+    {
+      "path": "/api/ai-artikel",
+      "schedule": "30 1 * * *"
+    },
+    {
+      "path": "/api/ai-artikel",
+      "schedule": "0 2 * * *"
+    },
+    {
+      "path": "/api/ai-artikel",
+      "schedule": "30 2 * * *"
+    },
+    {
+      "path": "/api/ai-artikel",
+      "schedule": "0 3 * * *"
+    },
+    {
+      "path": "/api/ai-artikel",
+      "schedule": "30 3 * * *"
+    },
+    {
+      "path": "/api/ai-artikel",
+      "schedule": "0 4 * * *"
+    },
+    {
+      "path": "/api/ai-artikel",
+      "schedule": "30 4 * * *"
+    },
+    {
+      "path": "/api/ai-artikel",
       "schedule": "0 5 * * *"
     },
     {
-      "path": "/api/ai-artikel?slot=3&jumlah=1&peran=cluster",
+      "path": "/api/ai-artikel",
+      "schedule": "30 5 * * *"
+    },
+    {
+      "path": "/api/ai-artikel",
+      "schedule": "0 6 * * *"
+    },
+    {
+      "path": "/api/ai-artikel",
+      "schedule": "30 6 * * *"
+    },
+    {
+      "path": "/api/ai-artikel",
+      "schedule": "0 7 * * *"
+    },
+    {
+      "path": "/api/ai-artikel",
+      "schedule": "30 7 * * *"
+    },
+    {
+      "path": "/api/ai-artikel",
+      "schedule": "0 8 * * *"
+    },
+    {
+      "path": "/api/ai-artikel",
+      "schedule": "30 8 * * *"
+    },
+    {
+      "path": "/api/ai-artikel",
+      "schedule": "0 9 * * *"
+    },
+    {
+      "path": "/api/ai-artikel",
+      "schedule": "30 9 * * *"
+    },
+    {
+      "path": "/api/ai-artikel",
       "schedule": "0 10 * * *"
     },
     {
-      "path": "/api/ai-artikel?slot=4&jumlah=1&peran=pilar",
-      "schedule": "0 2 * * 1"
+      "path": "/api/ai-artikel",
+      "schedule": "30 10 * * *"
+    },
+    {
+      "path": "/api/ai-artikel",
+      "schedule": "0 11 * * *"
+    },
+    {
+      "path": "/api/ai-artikel",
+      "schedule": "30 11 * * *"
+    },
+    {
+      "path": "/api/ai-artikel",
+      "schedule": "0 12 * * *"
+    },
+    {
+      "path": "/api/ai-artikel",
+      "schedule": "30 12 * * *"
+    },
+    {
+      "path": "/api/ai-artikel",
+      "schedule": "0 13 * * *"
+    },
+    {
+      "path": "/api/ai-artikel",
+      "schedule": "30 13 * * *"
+    },
+    {
+      "path": "/api/ai-artikel",
+      "schedule": "0 14 * * *"
+    },
+    {
+      "path": "/api/ai-artikel",
+      "schedule": "30 14 * * *"
+    },
+    {
+      "path": "/api/ai-artikel",
+      "schedule": "0 15 * * *"
+    },
+    {
+      "path": "/api/ai-artikel",
+      "schedule": "30 15 * * *"
+    },
+    {
+      "path": "/api/ai-artikel",
+      "schedule": "0 16 * * *"
+    },
+    {
+      "path": "/api/ai-artikel",
+      "schedule": "30 16 * * *"
+    },
+    {
+      "path": "/api/ai-artikel",
+      "schedule": "0 17 * * *"
+    },
+    {
+      "path": "/api/ai-artikel",
+      "schedule": "30 17 * * *"
+    },
+    {
+      "path": "/api/ai-artikel",
+      "schedule": "0 18 * * *"
+    },
+    {
+      "path": "/api/ai-artikel",
+      "schedule": "30 18 * * *"
+    },
+    {
+      "path": "/api/ai-artikel",
+      "schedule": "0 19 * * *"
+    },
+    {
+      "path": "/api/ai-artikel",
+      "schedule": "30 19 * * *"
+    },
+    {
+      "path": "/api/ai-artikel",
+      "schedule": "0 20 * * *"
+    },
+    {
+      "path": "/api/ai-artikel",
+      "schedule": "30 20 * * *"
+    },
+    {
+      "path": "/api/ai-artikel",
+      "schedule": "0 21 * * *"
+    },
+    {
+      "path": "/api/ai-artikel",
+      "schedule": "30 21 * * *"
+    },
+    {
+      "path": "/api/ai-artikel",
+      "schedule": "0 22 * * *"
+    },
+    {
+      "path": "/api/ai-artikel",
+      "schedule": "30 22 * * *"
+    },
+    {
+      "path": "/api/ai-artikel",
+      "schedule": "0 23 * * *"
+    },
+    {
+      "path": "/api/ai-artikel",
+      "schedule": "30 23 * * *"
     }
   ]
 }
