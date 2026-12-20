@@ -93,8 +93,7 @@ const kartuMenuLayanan: Record<string, { judul?: string; sub: string; subEn: str
 
 // --- Sosmed footer: ikon brand asli dari site.sosmed (satu sumber
 // site_content.site.sosmed via loader portfolio.ts; fallback handle
-// terverifikasi di sana). Nilai kosong = ikon tidak tampil, jadi
-// YouTube baru muncul bila Control mengisi datanya.
+// terverifikasi di sana). Nilai kosong = ikon tidak tampil.
 // Nilai boleh handle (@nama), nama polos, atau URL penuh.
 const hrefSosmed = (platform: string, nilai: string): string => {
   const v = (nilai || '').trim();
