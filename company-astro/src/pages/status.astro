@@ -1,0 +1,148 @@
+---
+/**
+ * /status — status layanan Kasol. Satu sumber public.products
+ * Supabase (status live + visible + active, editor Control
+ * Katalog) lewat katalogProduk loader; tidak ada tabel/endpoint
+ * status khusus. URL aplikasi dicek ringan saat halaman dibuka
+ * (timeout pendek); gagal = "tidak terjangkau" apa adanya,
+ * tanpa karangan uptime/persen.
+ */
+import Base from '../layouts/Base.astro';
+import { katalogProduk, site } from '../data/portfolio';
+import { pathProduk } from '../logic/inovasi';
+
+export const prerender = false;
+Astro.response.headers.set('Cache-Control', 'no-store');
+
+type Keadaan = 'jalan' | 'tidak-terjangkau' | 'tanpa-url';
+const cek = async (url: string | null): Promise<{ keadaan: Keadaan; ms: number | null }> => {
+  if (!url || !/^https?:\/\//.test(url)) return { keadaan: 'tanpa-url', ms: null };
+  const mulai = Date.now();
+  try {
+    const ctrl = new AbortController();
+    const t = setTimeout(() => ctrl.abort(), 3500);
+    const res = await fetch(url, { method: 'GET', redirect: 'manual', signal: ctrl.signal, cache: 'no-store' });
+    clearTimeout(t);
+    return { keadaan: res.status < 500 ? 'jalan' : 'tidak-terjangkau', ms: Date.now() - mulai };
+  } catch {
+    return { keadaan: 'tidak-terjangkau', ms: null };
+  }
+};
+
+const daftar = await Promise.all(katalogProduk.map(async (p) => ({ p, ...(await cek(p.url)) })));
+const jalan = daftar.filter((d) => d.keadaan === 'jalan').length;
+const bermasalah = daftar.filter((d) => d.keadaan === 'tidak-terjangkau').length;
+const waktu = new Intl.DateTimeFormat('id-ID', {
+  timeZone: 'Asia/Jakarta', day: 'numeric', month: 'long', year: 'numeric',
+  hour: '2-digit', minute: '2-digit',
+}).format(new Date());
+const waktuEn = new Intl.DateTimeFormat('en-GB', {
+  timeZone: 'Asia/Jakarta', day: 'numeric', month: 'long', year: 'numeric',
+  hour: '2-digit', minute: '2-digit',
+}).format(new Date());
+const wa = `https://wa.me/${site.whatsapp}?text=${encodeURIComponent('Halo, saya mau lapor kendala aplikasi Kasol.')}`;
+const label: Record<Keadaan, { id: string; en: string }> = {
+  'jalan': { id: 'Jalan', en: 'Running' },
+  'tidak-terjangkau': { id: 'Tidak terjangkau', en: 'Unreachable' },
+  'tanpa-url': { id: 'Belum ada alamat publik', en: 'No public address yet' },
+};
+---
+<Base
+  title="Status Layanan | PT Mesin Kasir Solo"
+  titleEn="Service Status | PT Mesin Kasir Solo"
+  description="Status aplikasi Kasol yang tayang, dicek langsung saat halaman ini dibuka."
+  descriptionEn="Status of live Kasol apps, checked live when this page opens."
+  noindex
+>
+  <section class="st">
+    <div class="st-wrap">
+      <p class="st-badge"><span class="st-dot" aria-hidden="true"></span><span data-art-en="Service status">Status layanan</span></p>
+      <h1 data-art-en={bermasalah ? 'Some services need attention.' : 'All services are running.'}>
+        {bermasalah ? 'Ada layanan yang lagi bermasalah.' : 'Semua layanan jalan.'}
+      </h1>
+      <p class="st-lead">
+        <span data-art-en={`${jalan} of ${daftar.length} live Kasol apps responded when checked ${waktuEn} WIB. This page checks again every time it opens — no made-up uptime numbers.`}>
+          {jalan} dari {daftar.length} aplikasi Kasol yang tayang merespons saat dicek {waktu} WIB. Halaman ini mengecek ulang tiap dibuka — tanpa angka uptime karangan.
+        </span>
+      </p>
+
+      <div class="st-daftar">
+        {daftar.map(({ p, keadaan, ms }) => (
+          <article class="st-kartu">
+            <span class={`st-lampu st-lampu--${keadaan}`} aria-hidden="true"></span>
+            <span class="st-isi">
+              <strong data-art-en={p.en?.name || undefined}>{p.name}</strong>
+              <small data-art-en={p.en?.tagline || p.en?.description || undefined}>{p.tagline || p.description}</small>
+              {p.url && <a class="st-url" href={p.url} target="_blank" rel="noopener noreferrer">{p.url.replace(/^https?:\/\//, '').replace(/\/$/, '')}</a>}
+            </span>
+            <span class="st-kanan">
+              <span class={`st-status st-status--${keadaan}`} data-art-en={label[keadaan].en}>{label[keadaan].id}</span>
+              {ms !== null && keadaan === 'jalan' && <small>{ms} ms</small>}
+              <a class="st-detail" href={pathProduk(p)} data-art-en="Details">Detail</a>
+            </span>
+          </article>
+        ))}
+        {daftar.length === 0 && (
+          <p class="st-kosong" data-art-en="No live apps in the catalogue right now.">Belum ada aplikasi tayang di katalog saat ini.</p>
+        )}
+      </div>
+
+      <div class="st-lapor">
+        <p data-art-en="Something broken on your side? Report it and I will check.">Ada yang bermasalah di tempatmu? Lapor aja, biar kucek.</p>
+        <a class="btn-primary st-btn" href={wa} target="_blank" rel="noopener noreferrer" data-art-en="Report on WhatsApp">Lapor lewat WhatsApp</a>
+      </div>
+    </div>
+  </section>
+</Base>
+<style>
+  .st { position:relative; overflow:hidden; padding:clamp(30px,5vw,56px) 16px clamp(44px,6vw,72px);
+    background:radial-gradient(560px 320px at 12% -40px, rgba(255,106,0,.16), transparent 65%),
+      radial-gradient(520px 300px at 92% 0, rgba(240,78,0,.12), transparent 65%); }
+  .st-wrap { position:relative; max-width:860px; margin:0 auto; }
+  .st-badge { display:inline-flex; align-items:center; gap:8px; margin:0; padding:6px 12px; border-radius:999px;
+    border:1px solid var(--line-2); background:var(--card); color:var(--orange);
+    font-size:12px; font-weight:800; letter-spacing:.08em; text-transform:uppercase; }
+  .st-dot { width:8px; height:8px; border-radius:50%; background:#16a34a; box-shadow:0 0 0 4px rgba(22,163,74,.18); }
+  .st h1 { font-size:clamp(30px,5vw,44px); margin:12px 0 0; color:var(--heading); }
+  .st-lead { margin:10px 0 0; color:var(--text-2); font-size:16px; line-height:1.65; max-width:640px; }
+  .st-daftar { display:grid; gap:12px; margin-top:28px; }
+  .st-kartu { display:flex; align-items:center; gap:14px; padding:18px; border-radius:16px;
+    background:var(--card); border:1px solid var(--line-2); box-shadow:var(--shadow-card); }
+  .st-lampu { flex:none; width:14px; height:14px; border-radius:50%; }
+  .st-lampu--jalan { background:#16a34a; box-shadow:0 0 0 5px rgba(22,163,74,.16); }
+  .st-lampu--tidak-terjangkau { background:#dc2626; box-shadow:0 0 0 5px rgba(220,38,38,.16); }
+  .st-lampu--tanpa-url { background:#a8a29e; box-shadow:0 0 0 5px rgba(168,162,158,.18); }
+  .st-isi { display:grid; gap:2px; flex:1; min-width:0; }
+  .st-isi strong { color:var(--heading); font-size:17px; }
+  .st-isi small { color:var(--text-2); font-size:13.5px; line-height:1.5;
+    display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; }
+  .st-url { color:var(--orange); font-size:13px; font-weight:700; text-decoration:none; overflow-wrap:anywhere; }
+  .st-url:hover { text-decoration:underline; }
+  .st-kanan { display:grid; justify-items:end; gap:3px; flex:none; text-align:right; }
+  .st-status { padding:4px 12px; border-radius:999px; font-size:12.5px; font-weight:800; }
+  .st-status--jalan { background:rgba(22,163,74,.14); color:#15803d; }
+  .st-status--tidak-terjangkau { background:rgba(220,38,38,.13); color:#b91c1c; }
+  .st-status--tanpa-url { background:rgba(168,162,158,.2); color:var(--text-2); }
+  html[data-theme="dark"] .st-status--jalan { color:#86efac; }
+  html[data-theme="dark"] .st-status--tidak-terjangkau { color:#fca5a5; }
+  .st-kanan small { color:var(--text-3); font-size:12px; }
+  .st-detail { color:var(--orange); font-size:13px; font-weight:800; text-decoration:none; }
+  .st-detail:hover { text-decoration:underline; }
+  .st-kosong { margin:0; padding:22px; border-radius:16px; background:var(--card);
+    border:1px dashed var(--line-2); color:var(--text-2); }
+  .st-lapor { display:flex; flex-wrap:wrap; align-items:center; justify-content:space-between; gap:14px;
+    margin-top:26px; padding:20px 22px; border-radius:18px; background:var(--card);
+    border:1px solid var(--line-2); box-shadow:var(--shadow-card); }
+  .st-lapor p { margin:0; color:var(--heading); font-weight:700; font-size:15.5px; }
+  .st-btn { display:inline-flex; align-items:center; min-height:48px; padding:12px 22px; border-radius:13px;
+    font-weight:800; font-size:15px; text-decoration:none; transition:transform .18s; }
+  .st-btn:hover { transform:translateY(-2px); }
+  .st-btn:focus-visible { outline:3px solid var(--orange); outline-offset:2px; }
+  @media (max-width:540px) {
+    .st-kartu { align-items:flex-start; padding:16px; }
+    .st-lampu { margin-top:5px; }
+    .st-status { font-size:11.5px; padding:4px 9px; }
+    .st-lapor .st-btn { flex:1 1 100%; justify-content:center; }
+  }
+  @media (prefers-reduced-motion:reduce) { .st-btn { transition:none; } .st-btn:hover { transform:none; } }
+</style>

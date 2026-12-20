@@ -1,0 +1,42 @@
+---
+/** 500 — halaman error server custom, sekelas 404 struk kasir. */
+import Base from '../layouts/Base.astro';
+import HalamanStruk from '../components/HalamanStruk.astro';
+import { site } from '../data/portfolio';
+
+export const prerender = false;
+Astro.response.status = 500;
+Astro.response.headers.set('Cache-Control', 'no-store');
+
+const wa = `https://wa.me/${site.whatsapp}?text=${encodeURIComponent('Halo, website Kasir Solo lagi error pas saya buka. Boleh dibantu?')}`;
+---
+<Base
+  title="Server Lagi Bermasalah | PT Mesin Kasir Solo"
+  titleEn="Server Trouble | PT Mesin Kasir Solo"
+  description="Ada yang bermasalah di server Kasir Solo. Coba muat ulang sebentar lagi, balik ke beranda, atau ngobrol sama gue."
+  descriptionEn="Something went wrong on the Kasir Solo server. Try reloading in a moment, head back home, or talk to me."
+  noindex
+>
+  <HalamanStruk
+    badge="Mesin lagi macet" badgeEn="Machine jammed"
+    kode="500"
+    judul="Aduh, mesinnya lagi macet."
+    judulEn="Uh oh, the machine jammed."
+    lead="Bukan salah kamu — ada yang bermasalah di sisi kami. Coba muat ulang halamannya sebentar lagi. Kalau tetap macet, ngobrol sama gue, biar kubereskan."
+    leadEn="It is not your fault — something broke on our side. Try reloading the page in a moment. If it stays jammed, talk to me and I will sort it out."
+    cta={[
+      { href: '/', label: 'Balik ke Beranda', labelEn: 'Back to Home', utama: true },
+      { href: wa, label: 'Ngobrol sama Gue', labelEn: 'Talk to Me', eksternal: true },
+    ]}
+    baris={[
+      { label: 'Permintaan masuk', labelEn: 'Request received', nilai: '×1' },
+      { label: 'Diproses server', labelEn: 'Processed by server', nilai: 'MACET', nilaiEn: 'JAMMED', redup: true },
+      { label: 'Data kamu', labelEn: 'Your data', nilai: 'AMAN', nilaiEn: 'SAFE', redup: true },
+    ]}
+    totalLabel="TOTAL" totalLabelEn="TOTAL" total="500"
+    terima="Makasih sudah sabar — lagi kami benahi."
+    terimaEn="Thanks for your patience — we are fixing it."
+    nomor="500-MACET"
+    stempel="MACET" stempelEn="JAMMED"
+  />
+</Base>

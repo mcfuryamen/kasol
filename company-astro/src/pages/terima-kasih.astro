@@ -1,0 +1,122 @@
+---
+/**
+ * /terima-kasih — halaman sesudah aksi. Konteks via
+ * ?untuk=checkout|lamaran; tanpa konteks = terima generik.
+ * Modal sukses yang ada tetap jalan; halaman ini tujuan tautan
+ * dari modal + siap dipakai alur checkout/lamaran berikutnya.
+ */
+import Base from '../layouts/Base.astro';
+import HalamanStruk from '../components/HalamanStruk.astro';
+import { site } from '../data/portfolio';
+
+export const prerender = false;
+Astro.response.headers.set('Cache-Control', 'no-store');
+
+const untuk = Astro.url.searchParams.get('untuk');
+const wa = `https://wa.me/${site.whatsapp}?text=${encodeURIComponent('Halo, saya baru saja menyelesaikan proses di website Kasir Solo. Boleh dibantu cek?')}`;
+
+const isi = untuk === 'checkout' ? {
+  badge: 'Pesanan diterima', badgeEn: 'Order received', kode: '✓',
+  judul: 'Makasih, pesananmu masuk!',
+  judulEn: 'Thanks, your order is in!',
+  lead: 'Pesananmu sudah tercatat. Tim kami verifikasi pembayaran dulu, lalu unit disiapkan dan dikirim. Simpan bukti bayarmu sampai barang tiba, ya.',
+  leadEn: 'Your order is recorded. Our team will verify your payment first, then prepare and ship your unit. Keep your payment proof until it arrives.',
+  cta: [
+    { href: '/hardware', label: 'Lihat Mesin Lain', labelEn: 'Browse More Machines', utama: true },
+    { href: wa, label: 'Ngobrol sama Gue', labelEn: 'Talk to Me', eksternal: true },
+  ],
+  baris: [
+    { label: 'Pesanan', labelEn: 'Order', nilai: 'TERCATAT', nilaiEn: 'RECORDED' },
+    { label: 'Verifikasi bayar', labelEn: 'Payment check', nilai: 'MENUNGGU', nilaiEn: 'PENDING', redup: true },
+    { label: 'Pengiriman', labelEn: 'Shipping', nilai: 'MENYUSUL', nilaiEn: 'NEXT', redup: true },
+  ],
+  total: 'BERES', totalEn: 'DONE', nomor: 'TERIMA-KASIH', stempel: 'DITERIMA', stempelEn: 'RECEIVED',
+  langkah: [
+    { j: 'Verifikasi pembayaran', jEn: 'Payment verification', d: 'Bukti bayarmu dicek tim kami pada jam kerja. Kalau ada yang kurang jelas, kamu dihubungi lewat WhatsApp.', dEn: 'Our team checks your payment proof during working hours. If anything is unclear, we will reach you on WhatsApp.' },
+    { j: 'Unit disiapkan', jEn: 'Unit preparation', d: 'Mesin dicek, dilengkapi aksesoris sesuai pesanan, lalu dikemas aman buat pengiriman.', dEn: 'Your machine is checked, completed with the ordered accessories, then packed safely for shipping.' },
+    { j: 'Dikirim + resi', jEn: 'Shipped with tracking', d: 'Nomor resi dikirim ke WhatsApp kamu. Sampai barang tiba, simpan bukti bayar dan struk ini.', dEn: 'The tracking number goes to your WhatsApp. Keep your payment proof until the package arrives.' },
+  ],
+} : untuk === 'lamaran' ? {
+  badge: 'Lamaran terkirim', badgeEn: 'Application sent', kode: '✓',
+  judul: 'Makasih, lamaranmu masuk!',
+  judulEn: 'Thanks, your application is in!',
+  lead: 'CV kamu sudah diterima sistem rekrutmen kami. Simpan kode lamaran dari layar sebelumnya baik-baik — itu kunci buat cek status lamaranmu.',
+  leadEn: 'Your CV has been received by our recruitment system. Keep the application code from the previous screen safe — it is your key to checking your status.',
+  cta: [
+    { href: '/rekrutmen', label: 'Balik ke Rekrutmen', labelEn: 'Back to Careers', utama: true },
+    { href: '/', label: 'Ke Beranda', labelEn: 'Go Home' },
+  ],
+  baris: [
+    { label: 'CV diterima', labelEn: 'CV received', nilai: '✓' },
+    { label: 'Status lamaran', labelEn: 'Application status', nilai: 'BARU', nilaiEn: 'NEW', redup: true },
+    { label: 'Kode lamaran', labelEn: 'Application code', nilai: 'SIMPAN', nilaiEn: 'KEEP IT', redup: true },
+  ],
+  total: 'BERES', totalEn: 'DONE', nomor: 'TERIMA-KASIH', stempel: 'DITERIMA', stempelEn: 'RECEIVED',
+  langkah: [
+    { j: 'Simpan kode lamaran', jEn: 'Keep your code', d: 'Kode dari sistem adalah satu-satunya kunci cek lamaran tanpa login. Jangan dibagikan ke siapa pun.', dEn: 'Your system code is the only key to checking your application without logging in. Do not share it.' },
+    { j: 'Tim membaca CV', jEn: 'We read your CV', d: 'Lamaran dibaca tim rekrutmen. Yang cocok lanjut ke tahap wawancara, dihubungi lewat WhatsApp/email yang kamu isi.', dEn: 'Our recruitment team reads every application. Shortlisted candidates move to interviews, contacted via the WhatsApp/email you provided.' },
+    { j: 'Cek status sendiri', jEn: 'Check your status', d: 'Kapan pun, buka halaman Rekrutmen lalu tombol Cek Lamaran dan masukkan kodemu.', dEn: 'Any time, open the Careers page, tap Check Application, and enter your code.' },
+  ],
+} : {
+  badge: 'Sudah beres', badgeEn: 'All done', kode: '✓',
+  judul: 'Makasih banyak!',
+  judulEn: 'Thank you so much!',
+  lead: 'Prosesmu sudah kami terima. Kalau ada langkah berikutnya, tim kami yang akan menghubungimu. Ada yang mau ditanyakan? Ngobrol sama gue aja.',
+  leadEn: 'We have received your submission. If there is a next step, our team will reach out. Questions? Just talk to me.',
+  cta: [
+    { href: '/', label: 'Balik ke Beranda', labelEn: 'Back to Home', utama: true },
+    { href: wa, label: 'Ngobrol sama Gue', labelEn: 'Talk to Me', eksternal: true },
+  ],
+  baris: [
+    { label: 'Proses kamu', labelEn: 'Your submission', nilai: 'DITERIMA', nilaiEn: 'RECEIVED' },
+    { label: 'Langkah berikut', labelEn: 'Next step', nilai: 'KAMI KABARI', nilaiEn: 'WE WILL TELL YOU', redup: true },
+  ],
+  total: 'BERES', totalEn: 'DONE', nomor: 'TERIMA-KASIH', stempel: 'DITERIMA', stempelEn: 'RECEIVED',
+  langkah: [
+    { j: 'Kami proses', jEn: 'We process it', d: 'Data yang kamu kirim masuk ke sistem kami dan ditangani tim terkait pada jam kerja.', dEn: 'What you sent enters our system and is handled by the relevant team during working hours.' },
+    { j: 'Kami kabari', jEn: 'We will update you', d: 'Kalau ada langkah berikutnya, kamu dihubungi lewat kontak yang kamu tinggalkan.', dEn: 'If there is a next step, we will contact you through the details you left.' },
+  ],
+};
+---
+<Base
+  title="Terima Kasih | PT Mesin Kasir Solo"
+  titleEn="Thank You | PT Mesin Kasir Solo"
+  description="Makasih — prosesmu sudah diterima Kasir Solo. Ini langkah berikutnya."
+  descriptionEn="Thank you — Kasir Solo has received your submission. Here is what happens next."
+  noindex
+>
+  <HalamanStruk
+    badge={isi.badge} badgeEn={isi.badgeEn} kode={isi.kode}
+    judul={isi.judul} judulEn={isi.judulEn} lead={isi.lead} leadEn={isi.leadEn}
+    cta={isi.cta} baris={isi.baris}
+    totalLabel="STATUS" totalLabelEn="STATUS" total={isi.total}
+    terima="Makasih sudah percaya sama Kasir Solo."
+    terimaEn="Thanks for trusting Kasir Solo."
+    nomor={isi.nomor} stempel={isi.stempel} stempelEn={isi.stempelEn}
+  >
+    <p class="tk-populer"><span data-art-en="What happens next">Langkah berikutnya</span></p>
+    <ol class="tk-langkah">
+      {isi.langkah.map((l, i) => (
+        <li>
+          <span class="tk-nomer" aria-hidden="true">{String(i + 1).padStart(2, '0')}</span>
+          <span class="tk-isi"><strong data-art-en={l.jEn}>{l.j}</strong><small data-art-en={l.dEn}>{l.d}</small></span>
+        </li>
+      ))}
+    </ol>
+  </HalamanStruk>
+</Base>
+<style>
+  .tk-populer { display:flex; align-items:center; gap:14px; margin:clamp(30px,4.5vw,44px) 0 0;
+    color:var(--text-3); font-size:12px; font-weight:800; letter-spacing:.1em; text-transform:uppercase; }
+  .tk-populer::after { content:""; flex:1; border-top:1px dashed var(--line-2); }
+  .tk-langkah { display:grid; grid-template-columns:repeat(auto-fit,minmax(240px,1fr)); gap:12px;
+    margin:16px 0 0; padding:0; list-style:none; }
+  .tk-langkah li { display:flex; gap:14px; align-items:flex-start; padding:18px; border-radius:16px;
+    background:var(--card); border:1px solid var(--line-2); box-shadow:var(--shadow-card); }
+  .tk-nomer { flex:none; display:grid; place-items:center; width:46px; height:46px; border-radius:13px;
+    background:var(--grad); color:#fff; font-family:var(--font-display); font-weight:800; font-size:16px;
+    box-shadow:var(--shadow-neon); }
+  .tk-isi { display:grid; gap:3px; min-width:0; }
+  .tk-isi strong { color:var(--heading); font-size:15.5px; }
+  .tk-isi small { color:var(--text-2); font-size:13.5px; line-height:1.55; }
+</style>
