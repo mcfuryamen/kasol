@@ -2704,6 +2704,16 @@ html[data-theme="dark"] .legal-cta { background: linear-gradient(120deg, #2a1a0c
    Booking/Toko Online tampil terlalu tinggi di live). */
 .foto-hero-layanan { display: block; width: 100%; height: auto; aspect-ratio: 16/9; object-fit: cover; }
 
+/* Foto bukti semua halaman layanan/paket seragam patokan Booking
+   (sinkron kemasan Ruang #foto-layanan-seragam, Amin 20 Des 2026):
+   tinggi mengikuti kartu min 79px desktop, bukan sendiri-sendiri. */
+.bk-kartu-bukti .kp-card, .to-kartu-bukti .kp-card, .sk-kartu-bukti .kp-card,
+.ky-kartu-bukti .kp-card, .lw-kartu-seo .kp-card, .seo-kartu-landscape .kp-card { min-height: 79px; }
+.bk-kartu-bukti .kp-thumb img, .to-kartu-bukti .kp-thumb img, .sk-kartu-bukti .kp-thumb img,
+.ky-kartu-bukti .kp-thumb img, .lw-kartu-seo .kp-thumb img, .seo-kartu-landscape .kp-thumb img { height: 100% !important; aspect-ratio: auto !important; object-fit: cover; }
+.to-kartu-bukti .kp-desc { display: none !important; }
+.to-kartu-bukti .kp-title { -webkit-line-clamp: 1 !important; }
+
 /* a11y-fokus-global (antrean 27): fokus keyboard terlihat di semua kontrol. */
 a:focus-visible, button:focus-visible, input:focus-visible,
 select:focus-visible, textarea:focus-visible, [tabindex]:focus-visible {
