@@ -15013,6 +15013,7 @@ type CompanyContact = {
   email: string;
   whatsapp: string;
   phone_display: string;
+  socials: { instagram: string; threads: string; tiktok: string; x: string; facebook: string; youtube: string; linkedin: string };
   addresses: { legal: CompanyAddress; operational: CompanyAddress };
 };
 
@@ -15046,7 +15047,18 @@ const companyContactFrom = (raw: unknown, biz: Row, site: Row): CompanyContact =
   const siteAddresses = (site.address && typeof site.address === "object"
     ? site.address : {}) as Row;
   const whatsapp = normalizeWhatsapp(value.whatsapp || site.whatsapp || biz.bizWa);
+  const socials = (value.socials && typeof value.socials === "object" ? value.socials : {}) as Row;
+  const siteSosmed = (site.sosmed && typeof site.sosmed === "object" ? site.sosmed : {}) as Row;
   return {
+    socials: {
+      instagram: s(socials.instagram) || s(biz.bizIg) || s(siteSosmed.instagram),
+      threads: s(socials.threads) || s(siteSosmed.threads),
+      tiktok: s(socials.tiktok) || s(siteSosmed.tiktok),
+      x: s(socials.x) || s(siteSosmed.x),
+      facebook: s(socials.facebook) || s(siteSosmed.facebook),
+      youtube: s(socials.youtube) || s(siteSosmed.youtube),
+      linkedin: s(socials.linkedin) || s(siteSosmed.linkedin),
+    },
     email: s(value.email) || s(biz.bizEmail),
     whatsapp,
     phone_display: s(value.phone_display) || s(site.phoneDisplay) || (whatsapp ? `+${whatsapp}` : ""),
@@ -15062,7 +15074,7 @@ const companyContactFrom = (raw: unknown, biz: Row, site: Row): CompanyContact =
 const fullCompanyAddress = (address: CompanyAddress): string =>
   [address.street, address.city].filter(Boolean).join(", ");
 
-function CompanyContactCard({ contact, biz }: { contact: CompanyContact; biz: Row }) {
+function CompanyContactCard({ contact, biz, site }: { contact: CompanyContact; biz: Row; site: Row }) {
   const queryClient = useQueryClient();
   const saveContact = async (next: CompanyContact, message: string) => {
     await api.saveSettingValue("company_contact", next);
@@ -15071,8 +15083,16 @@ function CompanyContactCard({ contact, biz }: { contact: CompanyContact; biz: Ro
     await api.saveSettingValue("biz_info", {
       ...biz,
       bizWa: next.whatsapp,
+      bizIg: next.socials.instagram,
       bizEmail: next.email,
       bizAddr: fullCompanyAddress(next.addresses.legal),
+    });
+    // Footer Company membaca site_content.site.sosmed; cerminkan
+    // sosmed dari editor ini ke sana agar satu isian tampil di website.
+    const siteSosmed = (site.sosmed && typeof site.sosmed === "object" ? site.sosmed : {}) as Row;
+    await api.saveSiteContentValue("site", {
+      ...site,
+      sosmed: { ...siteSosmed, whatsapp: next.whatsapp, ...next.socials },
     });
     await queryClient.invalidateQueries({ queryKey: ["control-bootstrap"] })
       .catch(() => undefined);
@@ -15101,6 +15121,12 @@ function CompanyContactCard({ contact, biz }: { contact: CompanyContact; biz: Ro
           : (whatsapp ? `+${whatsapp}` : ""),
       },
       whatsapp ? `WhatsApp tersimpan: ${whatsapp}.` : "WhatsApp dikosongkan.",
+    );
+  };
+  const saveSocial = (key: keyof CompanyContact["socials"], label: string) => async (next: string) => {
+    await saveContact(
+      { ...contact, socials: { ...contact.socials, [key]: next } },
+      next ? `${label} tersimpan: ${next}.` : `${label} dikosongkan.`,
     );
   };
   const saveAddress = (
@@ -15157,7 +15183,7 @@ function CompanyContactCard({ contact, biz }: { contact: CompanyContact; biz: Ro
       <div className="card-head">
         <div>
           <h2>Kontak &amp; markas Company</h2>
-          <div className="card-sub">Email, WhatsApp, alamat, dan sumber peta website perusahaan.</div>
+          <div className="card-sub">Email, WhatsApp, media sosial, alamat, dan sumber peta website perusahaan.</div>
         </div>
       </div>
       <dl className="kv company-contact-kv">
@@ -15182,6 +15208,28 @@ function CompanyContactCard({ contact, biz }: { contact: CompanyContact; biz: Ro
             onSave={saveWhatsapp}
           />
         </dd>
+        {([
+          ["instagram", "Instagram", "cth. @ptmesinkasirsolo"],
+          ["threads", "Threads", "cth. @ptmesinkasirsolo"],
+          ["tiktok", "TikTok", "cth. @ptmesinkasirsolo"],
+          ["x", "X", "cth. @mesinkasirsolo"],
+          ["facebook", "Facebook", "cth. facebook.com/mesinkasirsolo"],
+          ["youtube", "YouTube", "cth. youtube.com/@PTMesinKasirSolo"],
+          ["linkedin", "LinkedIn", "cth. linkedin.com/company/mesin-kasir-solo"],
+        ] as const).map(([key, label, placeholder]) => (
+          <Fragment key={key}>
+            <dt>{label}</dt>
+            <dd>
+              <InlineEditText
+                value={contact.socials[key]}
+                placeholder={placeholder}
+                ariaLabel={`${label.toLowerCase()} company`}
+                maxLength={200}
+                onSave={saveSocial(key, label)}
+              />
+            </dd>
+          </Fragment>
+        ))}
       </dl>
       <div className="company-address-grid">
         {addressFields("legal", "Markas Legal")}
@@ -17685,7 +17733,7 @@ function Pengaturan({ ctx }: { ctx: Ctx }) {
           <CompanyProfileCard biz={biz} bizLogo={bizLogo} />
           <HeroPhotoCard heroPhoto={heroPhoto} biz={biz} />
           <OwnerPhotoCard ownerPhoto={ownerPhoto} biz={biz} />
-          <CompanyContactCard contact={companyContact} biz={biz} />
+          <CompanyContactCard contact={companyContact} biz={biz} site={siteContent} />
          </div>
          <div className="settings-profile-stack">
           <BankAccountsCard bank={bank} />
