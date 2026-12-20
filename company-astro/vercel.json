@@ -86,6 +86,10 @@
     {
       "path": "/api/kirim-artikel-terbaru",
       "schedule": "0 11 * * *"
+    },
+    {
+      "path": "/api/indexnow",
+      "schedule": "30 11 * * *"
     }
   ]
 }
