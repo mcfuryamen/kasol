@@ -1,0 +1,111 @@
+---
+/**
+ * /bantuan — pusat bantuan web sebagai INDEKS SEO (antrean 11c).
+ * Tutorial tiap aplikasi TIDAK diduplikasi di sini: tutorial
+ * nempel di aplikasinya masing-masing, halaman ini menaut ke
+ * sana + panduan lintas aplikasi (artikel, download, FAQ,
+ * layanan pelanggan). Data produk dari katalog Supabase.
+ */
+import Base from '../layouts/Base.astro';
+import { katalogProduk, site } from '../data/portfolio';
+import { pathProduk } from '../logic/inovasi';
+export const prerender = false;
+Astro.response.headers.set('Cache-Control', 'public, s-maxage=30, stale-while-revalidate=300');
+const lintas = [
+  { href: '/artikel', judul: 'Artikel & Wawasan', judulEn: 'Articles & Insights', desc: 'Panduan praktis lintas aplikasi: HPP, stok, QRIS, SOP kasir.', descEn: 'Practical cross-app guides: COGS, stock, QRIS, cashier SOPs.' },
+  { href: '/download', judul: 'Download Center', judulEn: 'Download Center', desc: 'Aplikasi, driver, dan manual resmi Kasol.', descEn: 'Official Kasol apps, drivers, and manuals.' },
+  { href: '/legal/faq', judul: 'Tanya Jawab', judulEn: 'FAQ', desc: 'Pertanyaan yang paling sering masuk, dijawab singkat.', descEn: 'The most common questions, answered briefly.' },
+  { href: '/kalkulator-hpp', judul: 'Kalkulator HPP & Modal', judulEn: 'COGS & Capital Calculator', desc: 'Hitung HPP per porsi dan modal awal usaha.', descEn: 'Calculate cost per portion and startup capital.' },
+  { href: '/bandingkan-mesin-kasir', judul: 'Bandingkan Mesin Kasir', judulEn: 'Compare Cash Registers', desc: 'Tabel banding harga, spek, garansi, stok.', descEn: 'Price, spec, warranty, and stock comparison table.' },
+  { href: '/booking-demo', judul: 'Booking Demo', judulEn: 'Book a Demo', desc: 'Jadwalkan demo/konsultasi, konfirmasi WhatsApp.', descEn: 'Schedule a demo/consultation, confirmed on WhatsApp.' },
+];
+const layanan = [
+  { href: '/klaim-garansi', judul: 'Klaim Garansi', judulEn: 'Warranty Claim' },
+  { href: '/lacak-pesanan', judul: 'Lacak Pesanan', judulEn: 'Track Order' },
+  { href: '/tiket-support', judul: 'Tiket Support', judulEn: 'Support Ticket' },
+  { href: '/ingatkan-stok', judul: 'Ingatkan Stok & Harga', judulEn: 'Stock & Price Alerts' },
+];
+const jsonLd = {
+  '@context': 'https://schema.org',
+  '@type': 'CollectionPage',
+  name: 'Pusat Bantuan PT Mesin Kasir Solo',
+  url: new URL('/bantuan', Astro.site).toString(),
+  inLanguage: 'id-ID',
+};
+---
+
+<Base
+  title="Pusat Bantuan | PT Mesin Kasir Solo"
+  description="Indeks bantuan PT Mesin Kasir Solo: tutorial tiap aplikasi Kasol, panduan lintas aplikasi, download, FAQ, dan layanan pelanggan."
+  titleEn="Help Centre | PT Mesin Kasir Solo"
+  descriptionEn="PT Mesin Kasir Solo help index: tutorials for each Kasol app, cross-app guides, downloads, FAQ, and customer service."
+>
+  <script type="application/ld+json" set:html={JSON.stringify(jsonLd)} />
+  <section class="block dense bt-section">
+    <div class="container">
+      <span class="kicker-pill" data-i18n="bt.kicker">Pusat Bantuan</span>
+      <h1 class="bt-judul" data-i18n="bt.title">Butuh bantuan apa?</h1>
+      <p class="bt-sub" data-i18n="bt.sub">Tutorial tiap aplikasi nempel di aplikasinya masing-masing — dari sini kamu diarahkan ke tempat yang benar, plus panduan yang berlaku lintas aplikasi.</p>
+
+      <h2 class="bt-seksi" data-i18n="bt.aplikasi">Tutorial per aplikasi</h2>
+      <div class="bt-grid">
+        {katalogProduk.map((p) => (
+          <article class="bt-kartu">
+            <h3 data-art-en={p.en?.name || undefined}>{p.name}</h3>
+            {p.tagline && <p data-art-en={p.en?.tagline || undefined}>{p.tagline}</p>}
+            <div class="bt-tautan">
+              <a href={pathProduk(p)}><span data-i18n="bt.lihatProduk">Lihat produk</span> →</a>
+              {p.url && (
+                <a href={p.url} target="_blank" rel="noopener noreferrer">
+                  <span data-i18n="bt.bukaTutorial">Buka aplikasi & tutorialnya</span> ↗
+                </a>
+              )}
+            </div>
+          </article>
+        ))}
+      </div>
+
+      <h2 class="bt-seksi" data-i18n="bt.lintas">Panduan lintas aplikasi</h2>
+      <div class="bt-grid">
+        {lintas.map((l) => (
+          <a class="bt-kartu bt-kartu-link" href={l.href}>
+            <h3 data-art-en={l.judulEn}>{l.judul}</h3>
+            <p data-art-en={l.descEn}>{l.desc}</p>
+          </a>
+        ))}
+      </div>
+
+      <h2 class="bt-seksi" data-i18n="bt.layanan">Layanan pelanggan</h2>
+      <div class="bt-chip-wrap">
+        {layanan.map((l) => (
+          <a class="bt-chip" href={l.href} data-art-en={l.judulEn}>{l.judul}</a>
+        ))}
+        <a class="bt-chip" href={`https://wa.me/${site.whatsapp}`} target="_blank" rel="noopener noreferrer" data-wa="pusat-bantuan">
+          <span data-i18n="bt.wa">Ngobrol sama Gue di WhatsApp</span>
+        </a>
+      </div>
+    </div>
+  </section>
+</Base>
+
+<style>
+  .bt-section{padding-bottom:clamp(40px,6vw,64px)}
+  .bt-judul{margin:12px 0 8px;color:var(--heading);font-size:clamp(28px,4.6vw,44px);font-weight:800;line-height:1.12}
+  .bt-sub{margin:0;color:var(--text-2);font-size:15px;line-height:1.65;max-width:72ch}
+  .bt-seksi{margin:34px 0 14px;color:var(--heading);font-size:clamp(20px,3vw,27px);font-weight:800}
+  .bt-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:14px}
+  .bt-kartu{background:var(--card);border-radius:18px;padding:20px;box-shadow:0 12px 32px rgba(154,52,18,.11);text-decoration:none;display:block;min-width:0}
+  html[data-theme="dark"] .bt-kartu{box-shadow:0 14px 36px rgba(0,0,0,.4)}
+  .bt-kartu h3{margin:0 0 6px;color:var(--heading);font-size:17px;line-height:1.35}
+  .bt-kartu p{margin:0;color:var(--text-2);font-size:13.5px;line-height:1.6}
+  .bt-tautan{display:flex;flex-wrap:wrap;gap:8px 16px;margin-top:14px}
+  .bt-tautan a{color:var(--orange);font-weight:800;font-size:13.5px;text-decoration:none}
+  .bt-tautan a:hover,.bt-kartu-link:hover h3{text-decoration:underline}
+  .bt-chip-wrap{display:flex;flex-wrap:wrap;gap:8px}
+  .bt-chip{display:inline-flex;padding:10px 16px;border-radius:999px;background:var(--dim);color:var(--heading);font-size:13.5px;font-weight:800;text-decoration:none}
+  html[data-theme="dark"] .bt-chip{background:#2a1a0c;color:#fdba74}
+  .bt-chip:hover{text-decoration:underline}
+  .bt-chip:focus-visible,.bt-kartu-link:focus-visible{outline:3px solid var(--orange);outline-offset:2px}
+  @media(max-width:1023px){.bt-grid{grid-template-columns:repeat(2,1fr)}}
+  @media(max-width:640px){.bt-grid{grid-template-columns:1fr}}
+</style>

@@ -950,6 +950,15 @@ export const EN: Record<string, string> = {
   'bd.title': 'Compare cash registers',
   'bd.sub': 'Pick up to 3 products. Every figure and specification comes from the same catalogue data as the hardware page — no invented specs.',
   'bd.aspek': 'Aspect',
+  'bt.kicker': 'Help Centre',
+  'bt.title': 'What do you need help with?',
+  'bt.sub': 'Each app tutorial lives inside its own app — from here you are pointed to the right place, plus guides that apply across apps.',
+  'bt.aplikasi': 'Tutorials per app',
+  'bt.lihatProduk': 'View product',
+  'bt.bukaTutorial': 'Open the app & its tutorial',
+  'bt.lintas': 'Cross-app guides',
+  'bt.layanan': 'Customer service',
+  'bt.wa': 'Chat with Me on WhatsApp',
 };
 
 /** Label data persis dari Supabase yang diterjemahkan saat EN aktif. */
