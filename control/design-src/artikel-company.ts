@@ -61,6 +61,24 @@ export const artikelCategory = (item: Row): string =>
   firstText(item, ["category", "kategori", "tag"]);
 export const artikelImage = (item: Row): string =>
   firstText(item, ["image", "cover", "foto", "thumbnail"]);
+
+/**
+ * Sampul yang disimpan editor. Field kanonis satu-satunya `image`
+ * (alias lama cover/foto/thumbnail hanya dibaca). Draf lokal lama yang
+ * dibuat sebelum cover terpasang tidak boleh menghapus cover yang
+ * sudah ada di data: image kosong hanya dihormati bila pengguna
+ * memang menghapus sampul sendiri (coverSource "manual").
+ */
+export const artikelImageForSave = (
+  item: Row,
+  draftImage: string,
+  draftCoverSource: string,
+): string => {
+  const next = text(draftImage);
+  if (next) return next;
+  if (text(draftCoverSource) === "manual") return "";
+  return artikelImage(item);
+};
 export const artikelAuthor = (item: Row): string => firstText(item, ["author", "penulis"]);
 export const artikelDate = (item: Row): string => {
   const raw = firstText(item, ["date", "publishedAt", "published_at", "tanggal"]);
