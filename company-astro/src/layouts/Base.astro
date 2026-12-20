@@ -133,6 +133,9 @@ const localBusiness = {
       : <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1" />}
     <meta name="generator" content={Astro.generator} />
     <link rel="canonical" href={canonical} />
+    <link rel="alternate" hreflang="id" href={canonical} />
+    <link rel="alternate" hreflang="en" href={new URL(`${pathKanonis}?lang=en`, Astro.site)} />
+    <link rel="alternate" hreflang="x-default" href={canonical} />
     <link rel="alternate" type="application/rss+xml" title={`Artikel & Wawasan ${site.legalName}`} href={new URL('/rss.xml', Astro.site)} />
 
     <!-- Open Graph / Social -->
@@ -186,7 +189,7 @@ const localBusiness = {
     <title>{title}</title>
     <script is:inline>
       try {
-        var l = localStorage.getItem('mks-lang');
+        var l = new URLSearchParams(location.search).get('lang') || localStorage.getItem('mks-lang');
         var t = localStorage.getItem('mks-theme-v2');
         document.documentElement.setAttribute('data-theme', t === 'dark' ? 'dark' : 'light');
         if (l === 'en') document.documentElement.lang = 'en';

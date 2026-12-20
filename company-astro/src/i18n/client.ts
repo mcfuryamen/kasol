@@ -79,6 +79,9 @@ export function initI18n() {
   try {
     const stored = localStorage.getItem(STORAGE_KEY);
     if (isLang(stored)) start = stored;
+    // ?lang=en|id (tautan hreflang) menang atas simpanan.
+    const dariUrl = new URLSearchParams(location.search).get('lang');
+    if (isLang(dariUrl)) start = dariUrl;
   } catch { /* abaikan */ }
   if (start !== DEFAULT_LANG) applyLang(start);
   else syncToggle(start);
