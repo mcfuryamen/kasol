@@ -36,7 +36,7 @@ if (slug === 'google-bisnis') return Astro.redirect(PATH_GOOGLE_BISNIS_PAKET + q
 
 const koleksi = await ambilPaketan();
 const paket = koleksi.paket.find((p) => p.slug === slug);
-if (!paket) return new Response(null, { status: 404 });
+if (!paket) return Astro.rewrite('/404');
 
 Astro.response.headers.set('Cache-Control', 'public, s-maxage=30, stale-while-revalidate=300');
 

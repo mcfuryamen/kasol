@@ -97,5 +97,23 @@
         }
       ]
     }
+  ],
+  "crons": [
+    {
+      "path": "/api/ai-artikel?slot=1&jumlah=1&peran=cluster",
+      "schedule": "0 0 * * *"
+    },
+    {
+      "path": "/api/ai-artikel?slot=2&jumlah=1&peran=cluster",
+      "schedule": "0 5 * * *"
+    },
+    {
+      "path": "/api/ai-artikel?slot=3&jumlah=1&peran=cluster",
+      "schedule": "0 10 * * *"
+    },
+    {
+      "path": "/api/ai-artikel?slot=4&jumlah=1&peran=pilar",
+      "schedule": "0 2 * * 1"
+    }
   ]
 }

@@ -74,12 +74,7 @@ export const prerender = false;
 const segar = await ambilArtikelSegar();
 const artikel = segar?.artikel ?? artikelBuild;
 const a = artikel.find((x) => x.slug === Astro.params.slug);
-if (!a) {
-  return new Response(
-    '<!doctype html><html lang="id"><head><meta charset="utf-8"><title>Artikel tidak ditemukan | PT Mesin Kasir Solo</title><meta name="robots" content="noindex"></head><body><h1>Artikel tidak ditemukan</h1><p>Artikel yang dicari tidak ada atau belum diterbitkan.</p><p><a href="/artikel">Lihat semua artikel</a></p></body></html>',
-    { status: 404, headers: { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'public, s-maxage=30, stale-while-revalidate=300' } },
-  );
-}
+if (!a) return Astro.rewrite('/404');
 Astro.response.headers.set('Cache-Control', CACHE_ARTIKEL);
 const ed = segar?.artikelEditorial ?? editorialBuild;
 const terkait = artikelTerkait(artikel, a, 3);

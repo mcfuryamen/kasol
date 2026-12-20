@@ -5,8 +5,10 @@
  * aksi status/save-config/generate/run.
  *
  * Gate: sesi admin Control (cookie/x-session-key) ATAU header
- * x-mesin-key yang sama dengan env MESIN_ARTIKEL_KEY (untuk mesin
- * Company server-to-server; nilai env tidak pernah dicetak).
+ * x-mesin-key yang sama dengan env MESIN_ARTIKEL_KEY (mesin
+ * server-to-server) ATAU Authorization: Bearer CRON_SECRET
+ * (Vercel Cron, GET ?slot=&jumlah=&peran=). Nilai env tidak
+ * pernah dicetak; endpoint tidak terbuka publik.
  * API key provider tidak pernah keluar server.
  */
 import { createHash, timingSafeEqual } from 'node:crypto';
@@ -15,19 +17,46 @@ import { makeAiArtikelCore } from './_ai-artikel-core.js';
 
 export const maxDuration = 300;
 
-export function mesinKeyOk(req) {
-  const expected = process.env.MESIN_ARTIKEL_KEY || '';
-  const supplied = req.headers['x-mesin-key'];
+function secretOk(supplied, expected) {
   if (!expected || typeof supplied !== 'string' || !supplied) return false;
   const a = createHash('sha256').update(supplied).digest();
   const b = createHash('sha256').update(expected).digest();
   return timingSafeEqual(a, b);
 }
 
+export function mesinKeyOk(req) {
+  return secretOk(req.headers['x-mesin-key'], process.env.MESIN_ARTIKEL_KEY || '');
+}
+
+/** Vercel Cron mengirim Authorization: Bearer <CRON_SECRET>. */
+export function cronKeyOk(req) {
+  const auth = req.headers.authorization || '';
+  const supplied = auth.startsWith('Bearer ') ? auth.slice(7) : '';
+  return secretOk(supplied, process.env.CRON_SECRET || '');
+}
+
 export default async function handler(req, res) {
+  const mesin = mesinKeyOk(req) || cronKeyOk(req);
+  if (req.method === 'GET') {
+    // Jalur Vercel Cron saja: GET tanpa secret mesin/cron ditolak.
+    if (!mesin) return res.status(401).json({ error: 'unauthorized' });
+    const url = new URL(req.url || '/', 'http://localhost');
+    const core = makeAiArtikelCore({
+      supabaseUrl: process.env.SUPABASE_URL,
+      serviceKey: process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABASE_SERVICE_KEY,
+    });
+    const out = await core.handle({
+      action: 'run-batch',
+      jumlah: Math.min(3, Math.max(1, Number(url.searchParams.get('jumlah')) || 1)),
+      slot: Math.min(4, Math.max(0, Number(url.searchParams.get('slot')) || 0)),
+      peran: ['pilar', 'cluster'].includes(url.searchParams.get('peran')) ? url.searchParams.get('peran') : '',
+      source: 'vercel-cron',
+    });
+    return res.status(out.status).json(out.json);
+  }
   if (req.method !== 'POST') return res.status(405).json({ error: 'method_not_allowed' });
 
-  if (!mesinKeyOk(req)) {
+  if (!mesin) {
     const gate = checkAdminGate(req);
     if (!gate.ok) {
       if (gate.error === 'token_expired' || gate.error === 'token_unauthorized') {
@@ -45,7 +74,7 @@ export default async function handler(req, res) {
   }
   // Mesin server-to-server hanya boleh status/generate/run; ubah
   // config tetap hak admin Control.
-  if (mesinKeyOk(req) && body?.action === 'save-config') {
+  if (mesin && body?.action === 'save-config') {
     const gate = checkAdminGate(req);
     if (!gate.ok) return res.status(403).json({ error: 'admin_only' });
   }
