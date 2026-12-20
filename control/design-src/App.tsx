@@ -19,6 +19,7 @@ import { AbsensiCard, CutiCard, DokumenCard, GajiCard, KinerjaCard } from "./peg
 import { LisensiPesananCard } from "./lisensi-pesanan";
 import { LisensiPaketCard } from "./lisensi-paket";
 import { PaketanJasaCard } from "./paketan-jasa";
+import { BookingDemoSlotCard } from "./booking-demo-slot";
 import { SheetFooter, SheetFooterSlotContext } from "./sheet-footer";
 import { LegalEditor } from "./legal";
 import {
@@ -58,6 +59,9 @@ import {
   type BlueprintEstimate,
   blueprintChapterCount,
   blueprintImageUrl,
+  blueprintSeo,
+  EMPTY_BLUEPRINT_SEO,
+  type BlueprintSeo,
   blueprintStartTime,
   blueprintMaterialAccess,
   blueprintMaterialAccessLabel,
@@ -8259,6 +8263,9 @@ type BlueprintItem = {
   /* Estimasi usaha dari Supabase: meta.estimate dokumen CMS,
      fallback estimate entri katalog. */
   estimate: BlueprintEstimate;
+  /* SEO per blueprint: meta.seo dokumen CMS, fallback seo entri
+     katalog/terbitan publik (title/description/keywords/faq). */
+  seo: BlueprintSeo;
   /* Kartu Pilihan dari Supabase: meta.featured/meta.featuredOrder
      dokumen CMS menang, fallback featured/featuredOrder katalog. */
   featured: boolean;
@@ -8346,6 +8353,7 @@ function buildBlueprintItems(d: Bootstrap): BlueprintItem[] {
     category: "",
     startTime: "",
     estimate: { ...EMPTY_BLUEPRINT_ESTIMATE },
+    seo: { ...EMPTY_BLUEPRINT_SEO, keywords: [], faq: [] },
     featured: false,
     featuredOrder: null,
     packages: {},
@@ -8406,6 +8414,7 @@ function buildBlueprintItems(d: Bootstrap): BlueprintItem[] {
     item.category = blueprintCategory(primary);
     item.startTime = blueprintStartTime(primary);
     item.estimate = blueprintEstimate(primary);
+    item.seo = blueprintSeo(primary);
     const primaryFeatured = blueprintFeatured(primary);
     item.featured = primaryFeatured.featured;
     item.featuredOrder = primaryFeatured.featuredOrder;
@@ -8484,6 +8493,7 @@ function buildBlueprintItems(d: Bootstrap): BlueprintItem[] {
       existing.category = blueprintCategory(meta, existing.catalog);
       existing.startTime = blueprintStartTime(meta, existing.catalog);
       existing.estimate = blueprintEstimate(meta, existing.catalog);
+      existing.seo = blueprintSeo(meta, existing.catalog);
       const metaFeatured = blueprintFeatured(meta, existing.catalog);
       existing.featured = metaFeatured.featured;
       existing.featuredOrder = metaFeatured.featuredOrder;
@@ -8498,6 +8508,7 @@ function buildBlueprintItems(d: Bootstrap): BlueprintItem[] {
       item.category = blueprintCategory(meta);
       item.startTime = blueprintStartTime(meta);
       item.estimate = blueprintEstimate(meta);
+      item.seo = blueprintSeo(meta);
       const docFeatured = blueprintFeatured(meta);
       item.featured = docFeatured.featured;
       item.featuredOrder = docFeatured.featuredOrder;
@@ -8512,6 +8523,9 @@ function buildBlueprintItems(d: Bootstrap): BlueprintItem[] {
     const publicValue = publicByKey.get(blueprintPublicKey(item.slug));
     item.publicStatus = s(publicValue?.status).toLowerCase();
     item.publicChapters = publicChapterCount(publicValue);
+    if (!item.seo.title && !item.seo.description && !item.seo.faq.length) {
+      item.seo = blueprintSeo(publicValue ?? {});
+    }
     /* Terbitan publik fallback terakhir jumlah bab (mis. blueprint
        published belum masuk katalog dan meta tidak terbawa preview). */
     if (!item.chapterCount) item.chapterCount = item.publicChapters;
@@ -9231,6 +9245,116 @@ function BlueprintEstimateCard({ item }: { item: BlueprintItem }) {
   );
 }
 
+/** Kartu SEO per blueprint: title/description/keywords diedit
+    langsung di barisnya, FAQ ditambah/dihapus per pasang tanya-jawab.
+    Kosong = web memakai judul/deskripsi turunan. Simpan menyamakan
+    meta.seo + katalog + terbitan publik lewat api.saveBlueprintSeo;
+    harga/paket tidak disentuh. */
+function BlueprintSeoCard({ item }: { item: BlueprintItem }) {
+  const queryClient = useQueryClient();
+  const [faq, setFaq] = useState(item.seo.faq);
+  const [savingFaq, setSavingFaq] = useState(false);
+  const save = async (seo: BlueprintSeo, pesan: string) => {
+    await api.saveBlueprintSeo({ slug: item.slug, key: item.key, seo });
+    void queryClient.invalidateQueries({ queryKey: ["control-bootstrap"] });
+    pushToast("success", pesan);
+  };
+  const faqDirty = JSON.stringify(faq) !== JSON.stringify(item.seo.faq);
+  return (
+    <CdInfoCard
+      title="SEO blueprint"
+      rows={[
+        ["Judul SEO", (
+          <InlineEditText
+            key={`seo-title:${item.seo.title}`}
+            value={item.seo.title}
+            placeholder={`Blueprint ${item.name} — Modal, HPP & SOP`}
+            ariaLabel={`Judul SEO ${item.name}`}
+            maxLength={120}
+            onSave={(title) => save({ ...item.seo, title },
+              title ? `Judul SEO ${item.name} tersimpan.` : `Judul SEO ${item.name} dikosongkan.`)}
+          />
+        )],
+        ["Deskripsi SEO", (
+          <InlineEditText
+            key={`seo-desc:${item.seo.description}`}
+            value={item.seo.description}
+            placeholder="Ringkasan blueprint untuk hasil pencarian Google"
+            ariaLabel={`Deskripsi SEO ${item.name}`}
+            maxLength={320}
+            multiline
+            onSave={(description) => save({ ...item.seo, description },
+              description ? `Deskripsi SEO ${item.name} tersimpan.` : `Deskripsi SEO ${item.name} dikosongkan.`)}
+          />
+        )],
+        ["Kata kunci", (
+          <InlineEditText
+            key={`seo-kw:${item.seo.keywords.join(",")}`}
+            value={item.seo.keywords.join(", ")}
+            placeholder="ide bisnis, modal usaha, SOP"
+            ariaLabel={`Kata kunci SEO ${item.name}`}
+            onSave={(text) => save(
+              { ...item.seo, keywords: text.split(",").map((k) => k.trim()).filter(Boolean) },
+              `Kata kunci SEO ${item.name} tersimpan.`)}
+          />
+        )],
+        [`FAQ · ${faq.length}`, (
+          <div key="seo-faq">
+            {faq.map((entry, index) => (
+              <div key={index}>
+                <CustomTextInput
+                  value={entry.q}
+                  placeholder="Pertanyaan"
+                  aria-label={`Pertanyaan FAQ ${index + 1} ${item.name}`}
+                  onChange={(e) => setFaq(faq.map((f, i) =>
+                    i === index ? { ...f, q: e.target.value } : f))}
+                />
+                <CustomTextArea
+                  value={entry.a}
+                  placeholder="Jawaban"
+                  aria-label={`Jawaban FAQ ${index + 1} ${item.name}`}
+                  onChange={(e) => setFaq(faq.map((f, i) =>
+                    i === index ? { ...f, a: e.target.value } : f))}
+                />
+                <button
+                  type="button" className="btn ghost"
+                  onClick={() => setFaq(faq.filter((_, i) => i !== index))}
+                >
+                  Hapus FAQ
+                </button>
+              </div>
+            ))}
+            <button
+              type="button" className="btn ghost"
+              onClick={() => setFaq([...faq, { q: "", a: "" }])}
+            >
+              Tambah FAQ
+            </button>
+            {faqDirty && (
+              <button
+                type="button" className="btn" disabled={savingFaq}
+                onClick={async () => {
+                  setSavingFaq(true);
+                  try {
+                    await save({ ...item.seo, faq }, `FAQ SEO ${item.name} tersimpan.`);
+                  } catch (error) {
+                    pushToast("error", error instanceof Error
+                      ? error.message : "FAQ SEO belum tersimpan.");
+                  } finally {
+                    setSavingFaq(false);
+                  }
+                }}
+              >
+                Simpan FAQ
+              </button>
+            )}
+          </div>
+        )],
+      ]}
+    />
+  );
+}
+
 /** Baris Gambar di kartu Blueprint: thumbnail kecil + nama file,
     keduanya senyap seperti baris info lain. Thumbnail diklik baru
     gambar ukuran asli tampil di overlay (pola bukti pembayaran);
@@ -9627,6 +9751,10 @@ function openBlueprintDetail(ctx: Ctx, slug: string) {
                 gambar + kategori sudah jadi baris di kartu Blueprint. */}
             <BlueprintEstimateCard
               key={`${item.slug}:estimasi:${JSON.stringify(item.estimate)}`}
+              item={item}
+            />
+            <BlueprintSeoCard
+              key={`${item.slug}:seo:${JSON.stringify(item.seo)}`}
               item={item}
             />
           </div>
@@ -13947,6 +14075,7 @@ function Konten({ ctx }: { ctx: Ctx }) {
       </div>
       <div hidden={tab !== "jasa"}>
         <PaketanJasaCard rawValue={contentRow("paketanJasa")?.value} />
+        <BookingDemoSlotCard rawValue={settingValue(d, "booking_demo")} />
         <JasaLayananCard rawValue={contentRow("services")?.value} />
         <LayananWebappCard raw={contentObj("layananWebapp")} />
         <LayananJasaDigitalCard raw={contentObj("layananJasaDigital")} />
