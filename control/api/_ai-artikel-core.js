@@ -104,6 +104,7 @@ export const MESIN_JOB_STATUS = ['aktif', 'berjalan', 'selesai', 'gagal'];
  *    status:'aktif'|'berjalan'|'selesai'|'gagal',
  *    percobaanTahap, qaRound, keywordId, keyword (snapshot),
  *    generated (draf editorial), qaVerdict, qaRounds,
+ *    sudut:'lapangan'|'generik', sudutReason, author,
  *    articleSlug, articleTitle, error, mulaiTahapAt,
  *    tahapLog:[{tahap,at,durasiMs,ok,error}],
  *    createdAt, updatedAt }]
@@ -129,6 +130,9 @@ export function normalizeMesinJobs(raw) {
       generated: status === 'selesai' || status === 'gagal' ? null
         : (row.generated && typeof row.generated === 'object' ? row.generated : null),
       qaVerdict: row.qaVerdict && typeof row.qaVerdict === 'object' ? row.qaVerdict : null,
+      sudut: row.sudut === 'lapangan' || row.sudut === 'generik' ? row.sudut : '',
+      sudutReason: text(row.sudutReason).trim().slice(0, 300),
+      author: text(row.author).trim().slice(0, 120),
       qaRounds: Array.isArray(row.qaRounds) ? row.qaRounds.slice(0, 3) : [],
       articleSlug: text(row.articleSlug).trim(),
       articleTitle: text(row.articleTitle).trim(),
@@ -261,6 +265,39 @@ export function suggestArtikelTone(keyword = '', role = '') {
   return { tone: 'santai', toneReason: 'Topik umum pemilik usaha, nada santai profesional.' };
 }
 
+export const ARTIKEL_AUTHOR_LAPANGAN = 'Amin Maghfuri';
+export const ARTIKEL_AUTHOR_TIM = ['Editorial Mesin Kasir Solo', 'Tim MKS'];
+export const ARTIKEL_SUDUT = ['lapangan', 'generik'];
+
+/**
+ * Aturan penulis (Amin, 20 Des 2026): artikel sudut PENGALAMAN
+ * LAPANGAN atas nama Amin Maghfuri, artikel GENERIK atas nama tim
+ * (dua nama tim nyata dari data lama, dipilih deterministik dari
+ * kata kunci supaya dua-duanya terpakai, bukan acak). Klasifikasi
+ * ditentukan riset/editorial dari topik+sudut dan dikunci di
+ * keyword + job state; heuristik ini cadangan konservatif —
+ * hanya sinyal lapangan yang kuat yang masuk lapangan, selebihnya
+ * generik, supaya pengalaman atas nama Amin tidak dikarang.
+ */
+export function classifyArtikelAuthor({ keyword = '', brief = '', title = '', sudut = '', sudutReason = '' } = {}) {
+  const gabungan = `${keyword} ${brief} ${title}`.toLowerCase();
+  const sinyalLapangan = /pengalaman (lapangan|saya|gue|pasang|instalasi|training|pelatihan|kunjungan|survei)|kisah nyata|cerita lapangan|di lapangan|pasang (kasir|aplikasi|sistem)[^.]{0,40}(di|ke) (warung|toko|kafe|klien|pelanggan)|instalasi di (warung|toko|kafe|klien)|kunjungan (ke|survei)|survei lokasi|training (karyawan|kasir) di|pelatihan (karyawan|kasir) di|yang saya temui|yang gue temui|kejadian di (warung|toko|kafe) (klien|pelanggan)/.test(gabungan);
+  const sudutFinal = ARTIKEL_SUDUT.includes(sudut)
+    ? sudut
+    : sinyalLapangan ? 'lapangan' : 'generik';
+  const alasan = text(sudutReason).trim().slice(0, 300)
+    || (sudutFinal === 'lapangan'
+      ? 'Sudut pengalaman lapangan, atas nama Amin Maghfuri.'
+      : 'Artikel generik/panduan umum, atas nama tim.');
+  if (sudutFinal === 'lapangan') {
+    return { sudut: sudutFinal, sudutReason: alasan, author: ARTIKEL_AUTHOR_LAPANGAN };
+  }
+  const benih = `${keyword}|${title}`;
+  let hash = 0;
+  for (let i = 0; i < benih.length; i += 1) hash = (hash * 31 + benih.charCodeAt(i)) >>> 0;
+  return { sudut: sudutFinal, sudutReason: alasan, author: ARTIKEL_AUTHOR_TIM[hash % ARTIKEL_AUTHOR_TIM.length] };
+}
+
 /** Riwayat artikel terbit mesin untuk umpan balik riset + ringkasan
  *  mingguan. kinerja.views null sampai data analitik benar-benar ada
  *  — tidak dikarang. */
@@ -357,6 +394,9 @@ export function normalizeKeywordQueue(raw) {
       action: row.action === 'refresh' ? 'refresh' : 'baru',
       tone: ARTIKEL_TONES.includes(row.tone) ? row.tone : '',
       toneReason: text(row.toneReason).trim().slice(0, 300),
+      sudut: row.sudut === 'lapangan' || row.sudut === 'generik' ? row.sudut : '',
+      sudutReason: text(row.sudutReason).trim().slice(0, 300),
+      author: text(row.author).trim().slice(0, 120),
       refreshSlug: text(row.refreshSlug).trim(),
       articleSlug: text(row.articleSlug).trim(),
       articleTitle: text(row.articleTitle).trim(),
@@ -948,7 +988,8 @@ export function makeAiArtikelCore({ supabaseUrl, serviceKey }) {
             : '',
         'Usulkan 5 kata kunci potensial: prioritas volume pencarian terbesar dengan persaingan rendah/medium, termasuk topik trending pemilik usaha dan topik membuka usaha dari katalog blueprint Ide Bisnis (46 blueprint: kuliner, jasa, ritel, dll) sebagai materi improvisasi konten. Utamakan cluster rutin (turunan spesifik menaut pilar yang sudah ada), pilar baru hanya bila topik besarnya belum ada — kira-kira 4 cluster : 1 pilar.',
         'Skor transparan 0-100 per komponen: volume (besar pencarian), persaingan (100 = persaingan paling rendah/mudah menang), tren (sedang naik), jembatanProduk (seberapa alami topik dijembatani ke produk Kasol sebagai alat). Skor volume/tren adalah ESTIMASI AI beralasan — dilarang mengarang angka volume pencarian; tulis alasannya.',
-        'Skema: {"keywords":[{"keyword":"...","role":"pilar|cluster","parentSlug":"slug artikel induk atau kosong","brief":"sudut bahasan + maksud pencarian pembaca, 1-2 kalimat","score":{"volume":0,"persaingan":0,"tren":0,"jembatanProduk":0,"alasan":"..."}}]}',
+        'Tentukan sudut tiap usulan secara jujur: "lapangan" HANYA bila sudutnya pengalaman lapangan nyata (pasang/instalasi/training/kunjungan/kejadian di tempat klien) — artikel itu atas nama Amin Maghfuri; panduan/cara/hitungan/topik umum = "generik" atas nama tim. Jangan mengarang pengalaman lapangan untuk topik generik.',
+        'Skema: {"keywords":[{"keyword":"...","role":"pilar|cluster","parentSlug":"slug artikel induk atau kosong","brief":"sudut bahasan + maksud pencarian pembaca, 1-2 kalimat","sudut":"lapangan|generik","sudutReason":"alasan klasifikasi sudut, 1 kalimat","score":{"volume":0,"persaingan":0,"tren":0,"jembatanProduk":0,"alasan":"..."}}]}',
       ].filter(Boolean).join('\n'),
     });
     if (!out.ok) return aiFailure(out, 'riset');
@@ -963,6 +1004,10 @@ export function makeAiArtikelCore({ supabaseUrl, serviceKey }) {
             : row.role === 'cluster' ? 'cluster' : 'pilar',
           parentSlug: text(row.parentSlug).trim(),
           brief: text(row.brief).trim().slice(0, 2000),
+          ...classifyArtikelAuthor({
+            keyword: text(row.keyword).trim(), brief: text(row.brief).trim(),
+            sudut: text(row.sudut).trim(), sudutReason: text(row.sudutReason).trim(),
+          }),
       score: normalizeKeywordScore(row.score),
       action: row.action === 'refresh' ? 'refresh' : 'baru',
       tone: ARTIKEL_TONES.includes(row.tone) ? row.tone : '',
@@ -988,6 +1033,7 @@ export function makeAiArtikelCore({ supabaseUrl, serviceKey }) {
       parentSlug: entry.parentSlug,
       parentTitle: '',
       brief: entry.brief,
+      sudut: entry.sudut, sudutReason: entry.sudutReason, author: entry.author,
       score: entry.score,
       action: cannibal ? 'refresh' : 'baru',
       refreshSlug: cannibal?.slug || '',
@@ -1053,6 +1099,7 @@ Nada artikel TIDAK diacak — pilih dari konteksnya (topik, maksud pencarian pem
 DUAL BAHASA PENUH wajib: field "en" berisi {title,excerpt,category,tags,blocks} — en.blocks sejajar persis blocks Indonesia: jumlah, urutan, dan type sama, teks/item diterjemahkan alami ke Bahasa Inggris (bukan terjemahan kaku kata per kata), blok kartu product/hardware/portfolio ikut di posisi yang sama.
 Jembatan produk wajib alami: jawab topiknya dulu sampai pembaca dapat manfaat, baru produk Kasol masuk sebagai alat menyelesaikan masalah di bagian peran aplikasi + kartu terkait + internal link. Bukan iklan paksa, jangan memaksa produk di topik yang tidak nyambung, jangan mengarang fitur/harga.
 Tulis seperti manusia berpengalaman, bukan pola khas AI. DILARANG: pembuka generik ("Di era digital ini", "Penting untuk diketahui"), frasa klise ("tidak dapat dipungkiri", "solusi terbaik", "dalam dunia bisnis yang kompetitif"), daftar yang terlalu simetris, paragraf seragam panjangnya, kesimpulan yang sekadar mengulang isi. WAJIB: kalimat bervariasi panjangnya, contoh lapangan konkret (angka/situasi warung-toko yang masuk akal sebagai ilustrasi, bukan klaim data), opini pengalaman yang jelas sikapnya, transisi alami antar-bagian.
+Penulis ditentukan sudut artikel, bukan diacak: sudut "lapangan" (pengalaman lapangan nyata: pasang/instalasi/training/kunjungan/kejadian di tempat klien) atas nama Amin Maghfuri, boleh suara orang pertama pengalaman praktik umum TANPA mengarang nama klien/tanggal/kejadian spesifik yang tidak diberikan; sudut "generik" (panduan/cara/hitungan/topik umum) atas nama tim dan DILARANG mengklaim pengalaman lapangan atas nama Amin. Klasifikasikan jujur dari topik+brief${keyword.sudut ? `; klasifikasi riset sudah dikunci: sudut "${keyword.sudut}" (${keyword.sudutReason || 'dari riset'}), pertahankan` : ''}. Tambahkan field "sudut":"lapangan|generik" dan "sudutReason".
 Tambahkan field di JSON keluaran: "role":"pilar|cluster","parentSlug":"slug induk bila cluster, kosong bila pilar","en":{"title":"judul Inggris","excerpt":"ringkasan Inggris","category":"kategori Inggris","tags":["..."],"blocks":[blok Inggris sejajar]}.${revisionPrompt}`,
     });
     if (!out.ok) return { ...aiFailure(out, revision ? 'revisi' : 'editorial'), topic: keyword.keyword, category };
@@ -1084,9 +1131,19 @@ Tambahkan field di JSON keluaran: "role":"pilar|cluster","parentSlug":"slug indu
       ? text(parsed.tone).trim() : suggested.tone;
     const toneReason = text(parsed.toneReason).trim().slice(0, 300)
       || (tone === suggested.tone ? suggested.toneReason : 'Dipilih editorial dari konteks artikel.');
+    // Penulis dikunci klasifikasi riset bila ada; selain itu
+    // editorial yang menentukan, heuristik jadi cadangan.
+    const penulis = classifyArtikelAuthor({
+      keyword: keyword.keyword, brief: keyword.brief, title,
+      sudut: keyword.sudut || text(parsed.sudut).trim(),
+      sudutReason: keyword.sudutReason || text(parsed.sudutReason).trim(),
+    });
     return {
       tone,
       toneReason,
+      sudut: penulis.sudut,
+      sudutReason: penulis.sudutReason,
+      author: penulis.author,
       ok: true,
       provider: out.provider,
       model: out.model,
@@ -1301,12 +1358,17 @@ Tambahkan field di JSON keluaran: "role":"pilar|cluster","parentSlug":"slug indu
       image: text(generated.article.image).trim(),
       image_alt: text(generated.article.image_alt).trim(),
       coverSource: text(generated.article.coverSource).trim() || 'ai',
-      author: text(body.author).trim().slice(0, 120) || config.author || DEFAULT_ARTIKEL_AUTHOR,
+      author: text(body.author).trim().slice(0, 120)
+        || text(generated.author).trim().slice(0, 120)
+        || classifyArtikelAuthor({ keyword: keyword?.keyword || generated.topic || '', brief: keyword?.brief || '', title: generated.article.title, sudut: generated.sudut || keyword?.sudut || '', sudutReason: generated.sudutReason || keyword?.sudutReason || '' }).author
+        || config.author || DEFAULT_ARTIKEL_AUTHOR,
+      sudut: generated.sudut || keyword?.sudut || '',
+      sudutReason: generated.sudutReason || keyword?.sudutReason || '',
       date: wibNow().date,
       tags: generated.article.tags,
       blocks: generated.article.blocks,
       content: generated.article.content,
-      ...(generated.article.en ? { en: generated.article.en } : {}),
+      ...(generated.article.en ? { en: { ...generated.article.en, author: text(body.author).trim().slice(0, 120) || text(generated.author).trim().slice(0, 120) || classifyArtikelAuthor({ keyword: keyword?.keyword || generated.topic || '', title: generated.article.title, sudut: generated.sudut || keyword?.sudut || '' }).author } } : {}),
       status: 'published',
       published: true,
       source: 'mesin-artikel-ai',
@@ -1322,7 +1384,10 @@ Tambahkan field di JSON keluaran: "role":"pilar|cluster","parentSlug":"slug indu
       item.slug = keyword.refreshSlug;
       item.date = text(old.date) || item.date;
       item.dateModified = wibNow().date;
-      if (!text(body.author).trim() && text(old.author).trim()) item.author = text(old.author).trim();
+      if (!text(body.author).trim() && !text(generated.author).trim() && text(old.author).trim()) {
+        item.author = text(old.author).trim();
+        if (item.en) item.en = { ...item.en, author: item.author };
+      }
       // Cover manual (foto asli pilihan Amin) tidak pernah ditimpa
       // mesin; generate AI hanya untuk coverSource bukan manual.
       if (text(old.coverSource) === 'manual') {
@@ -1393,6 +1458,7 @@ Tambahkan field di JSON keluaran: "role":"pilar|cluster","parentSlug":"slug indu
     keyword = await updateKeyword(config, keyword.id, {
       role: generated.role, parentSlug: generated.parentSlug, parentTitle: generated.parentTitle,
       tone: generated.tone, toneReason: generated.toneReason,
+      sudut: generated.sudut, sudutReason: generated.sudutReason, author: generated.author,
     });
     const qaRounds = [];
     for (let round = 1; round <= 3; round += 1) {
@@ -1435,6 +1501,7 @@ Tambahkan field di JSON keluaran: "role":"pilar|cluster","parentSlug":"slug indu
       keyword = await updateKeyword(config, keyword.id, {
         role: generated.role, parentSlug: generated.parentSlug, parentTitle: generated.parentTitle,
         tone: generated.tone, toneReason: generated.toneReason,
+        sudut: generated.sudut, sudutReason: generated.sudutReason, author: generated.author,
       });
     }
     const message = `QA belum lolos sesudah 3 putaran untuk kata kunci "${keyword.keyword}"; tidak tayang.`;
@@ -1504,6 +1571,7 @@ Tambahkan field di JSON keluaran: "role":"pilar|cluster","parentSlug":"slug indu
         peran: due.peran, slot: due.slot, slotDate: due.slotDate,
         tahap: 'riset', status: 'aktif', percobaanTahap: 0, qaRound: 0,
         keywordId: '', keyword: null, generated: null, qaVerdict: null,
+        sudut: '', sudutReason: '', author: '',
         qaRounds: [], articleSlug: '', articleTitle: '', error: '',
         mulaiTahapAt: '', tahapLog: [],
         createdAt: now.toISOString(), updatedAt: now.toISOString(),
@@ -1582,6 +1650,7 @@ Tambahkan field di JSON keluaran: "role":"pilar|cluster","parentSlug":"slug indu
     id: job.id, peran: job.peran, slot: job.slot, slotDate: job.slotDate,
     tahap: job.tahap, status: job.status, percobaanTahap: job.percobaanTahap,
     qaRound: job.qaRound, keyword: job.keyword?.keyword || '',
+    sudut: job.sudut || '', author: job.author || '',
     articleSlug: job.articleSlug, error: job.error,
     tahapLog: job.tahapLog,
   });
@@ -1602,6 +1671,13 @@ Tambahkan field di JSON keluaran: "role":"pilar|cluster","parentSlug":"slug indu
       }
       job.keywordId = keyword.id;
       job.keyword = keyword;
+      const penulisRiset = classifyArtikelAuthor({
+        keyword: keyword.keyword, brief: keyword.brief,
+        sudut: keyword.sudut, sudutReason: keyword.sudutReason,
+      });
+      job.sudut = penulisRiset.sudut;
+      job.sudutReason = penulisRiset.sudutReason;
+      job.author = penulisRiset.author;
       await updateKeyword(config, keyword.id, { status: 'editorial', error: '' });
       return { ok: true, tahapBerikut: 'editorial' };
     }
@@ -1615,10 +1691,15 @@ Tambahkan field di JSON keluaran: "role":"pilar|cluster","parentSlug":"slug indu
       const generated = await editorialGenerate(config, body, keyword, items, revision);
       if (!generated.ok) return generated;
       job.generated = generated;
+      job.sudut = generated.sudut;
+      job.sudutReason = generated.sudutReason;
+      job.author = generated.author;
       await updateKeyword(config, keyword.id, {
         role: generated.role, parentSlug: generated.parentSlug,
         parentTitle: generated.parentTitle, tone: generated.tone,
-        toneReason: generated.toneReason, status: 'qa',
+        toneReason: generated.toneReason,
+        sudut: generated.sudut, sudutReason: generated.sudutReason, author: generated.author,
+        status: 'qa',
       });
       return { ok: true, tahapBerikut: 'qa' };
     }

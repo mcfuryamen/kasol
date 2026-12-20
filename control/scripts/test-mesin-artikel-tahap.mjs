@@ -7,7 +7,16 @@
  */
 import http from 'node:http';
 import assert from 'node:assert/strict';
-import { makeAiArtikelCore, mesinSlotDue, normalizeMesinArtikelConfig } from '../api/_ai-artikel-core.js';
+import { classifyArtikelAuthor, makeAiArtikelCore, mesinSlotDue, normalizeMesinArtikelConfig } from '../api/_ai-artikel-core.js';
+
+// Aturan penulis: lapangan -> Amin, generik -> tim (deterministik)
+assert.equal(classifyArtikelAuthor({ keyword: 'pengalaman pasang kasir di warung klien', sudut: 'lapangan' }).author, 'Amin Maghfuri');
+assert.equal(classifyArtikelAuthor({ keyword: 'cerita lapangan instalasi di toko pelanggan' }).sudut, 'lapangan');
+const generikQris = classifyArtikelAuthor({ keyword: 'cara daftar qris merchant gratis', brief: 'Panduan pendaftaran QRIS untuk warung.' });
+assert.equal(generikQris.sudut, 'generik');
+assert.ok(['Editorial Mesin Kasir Solo', 'Tim MKS'].includes(generikQris.author));
+assert.equal(classifyArtikelAuthor({ keyword: 'cara daftar qris merchant gratis' }).author,
+  classifyArtikelAuthor({ keyword: 'cara daftar qris merchant gratis' }).author, 'penulis tim deterministik');
 
 const blocksId = [
   { type: 'paragraph', text: 'Pembuka masalah kasir warung yang sering selisih.' },
@@ -30,7 +39,7 @@ const aiReply = (system) => {
   if (system.includes('Riset Kata Kunci')) {
     return JSON.stringify({ keywords: [{
       keyword: `cara mengatasi kasir selisih di warung ${++risetCount}`, role: 'cluster',
-      parentSlug: 'aplikasi-kasir-umkm', brief: 'Sudut selisih kas harian.',
+      parentSlug: 'aplikasi-kasir-umkm', brief: 'Sudut selisih kas harian.', sudut: 'generik', sudutReason: 'Panduan umum.',
       score: { volume: 70, persaingan: 60, tren: 50, jembatanProduk: 80, alasan: 'estimasi' },
     }] });
   }
@@ -46,7 +55,7 @@ const aiReply = (system) => {
     excerpt: 'Selisih kas warung beres dengan pencocokan harian.',
     category: 'Operasional', tags: ['kasir', 'warung'],
     role: 'cluster', parentSlug: 'aplikasi-kasir-umkm',
-    tone: 'to-the-point', toneReason: 'Cluster spesifik.',
+    tone: 'to-the-point', toneReason: 'Cluster spesifik.', sudut: 'generik', sudutReason: 'Panduan umum.',
     blocks: blocksId,
     en: {
       title: 'How to Fix Cash Register Shortages', excerpt: 'Daily reconciliation fixes shortages.',
@@ -147,10 +156,16 @@ const tayang = store.site_content.artikel.items.find((x) => x.slug === r4.json.s
 assert.ok(tayang.image, 'cover artikel tayang tidak kosong');
 assert.equal(tayang.coverSource, 'cadangan');
 assert.ok(tayang.image_alt, 'alt cover terisi');
+// Penulis generik = tim, EN sejajar, tercatat di job state
+assert.equal(tayang.sudut, 'generik');
+assert.ok(['Editorial Mesin Kasir Solo', 'Tim MKS'].includes(tayang.author), `author tim: ${tayang.author}`);
+assert.equal(tayang.en.author, tayang.author, 'author EN sejajar');
 
 // State nyambung + artikel tayang di mock site_content
 const job = store.settings.mesin_artikel.jobs[0];
 assert.equal(job.status, 'selesai');
+assert.equal(job.sudut, 'generik');
+assert.equal(job.author, tayang.author, 'author konsisten di job state');
 assert.equal(job.tahapLog.length, 5);
 assert.deepEqual(job.tahapLog.map((l) => l.tahap), ['riset', 'editorial', 'qa', 'cover', 'tayang']);
 assert.ok(store.site_content.artikel.items.some((x) => x.slug === r4.json.slug));
