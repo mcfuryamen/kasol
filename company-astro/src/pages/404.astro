@@ -44,7 +44,7 @@ const tautan = [
           </p>
           <div class="nf-cta">
             <a class="btn-primary nf-btn" href="/" data-art-en="Back to Home">Balik ke Beranda</a>
-            <a class="btn-outline nf-btn" href={wa} target="_blank" rel="noopener noreferrer" data-art-en="Talk to Me">Ngobrol sama Gue</a>
+            <a class="btn-outline nf-btn" href={wa} target="_blank" rel="noopener" data-art-en="Talk to Me">Ngobrol sama Gue</a>
           </div>
         </div>
 
@@ -81,6 +81,12 @@ const tautan = [
     </div>
   </section>
 </Base>
+<script>
+  import { kirimCatatan } from '../logic/catatan-situs';
+  let ref = '';
+  try { ref = document.referrer ? new URL(document.referrer).pathname : ''; } catch { ref = ''; }
+  kirimCatatan('link-rusak', location.pathname, ref);
+</script>
 
 <style>
   .nf {

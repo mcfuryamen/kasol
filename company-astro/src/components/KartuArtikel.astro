@@ -10,6 +10,7 @@
  */
 import type { Artikel } from '../data/artikel';
 import { formatTanggalArtikel, pathArtikel } from '../logic/artikel';
+import { pathPenulis, penulisDariNama } from '../logic/penulis';
 
 interface Props {
   artikel: Artikel;
@@ -19,6 +20,7 @@ interface Props {
 }
 const { artikel: a, unggulan = false, judulTag = 'h2' } = Astro.props;
 const JudulKartu = judulTag;
+const penulis = penulisDariNama(a.author);
 const tanggalId = formatTanggalArtikel(a.date, 'id');
 const tanggalEn = formatTanggalArtikel(a.date, 'en');
 const teksCari = [
@@ -28,9 +30,11 @@ const teksCari = [
   .join(' ')
   .toLowerCase();
 ---
-<a
+{/* Kartu bukan satu <a> utuh: judul tautan stretched menutupi
+    kartu, nama penulis tautan sendiri di atasnya (penulis tak
+    dikenal tetap teks biasa). */}
+<article
   class={`ka-card${unggulan ? ' ka-unggulan' : ''}`}
-  href={pathArtikel(a)}
   data-art-category={a.category}
   data-art-search={teksCari}
 >
@@ -57,17 +61,25 @@ const teksCari = [
           <span><span data-art-en={a.en && a.en.menitBaca > 0 ? String(a.en.menitBaca) : undefined}>{a.menitBaca}</span> <span data-i18n="art.menitBaca">menit baca</span></span>
         )}
         {a.author && (tanggalId || a.menitBaca > 0) && <span aria-hidden="true">·</span>}
-        {a.author && <span class="ka-author">{a.author}</span>}
+        {a.author && (penulis
+          ? <a class="ka-author ka-author-link" href={pathPenulis(penulis)}>{a.author}</a>
+          : <span class="ka-author">{a.author}</span>)}
       </span>
     )}
-    <JudulKartu class="ka-title" data-art-en={a.en?.title}>{a.title}</JudulKartu>
+    <JudulKartu class="ka-title"><a class="ka-title-link" href={pathArtikel(a)} data-art-en={a.en?.title}>{a.title}</a></JudulKartu>
     {a.excerpt && <span class="ka-desc" data-art-en={a.en?.excerpt || undefined}>{a.excerpt}</span>}
+    {unggulan && a.tags.length > 0 && (
+      <span class="ka-tags">
+        {a.tags.slice(0, 5).map((t, i) => <span class="ka-tag" data-art-en={a.en?.tags?.[i] || undefined}>{t}</span>)}
+      </span>
+    )}
     <span class="ka-more"><span data-i18n="art.baca">Baca artikel</span><svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></span>
   </span>
-</a>
+</article>
 
 <style>
   .ka-card {
+    position: relative;
     display: flex; flex-direction: column; min-width: 0;
     background: var(--card); border-radius: 16px; overflow: hidden;
     text-decoration: none;
@@ -80,7 +92,15 @@ const teksCari = [
   }
   html[data-theme="dark"] .ka-card { box-shadow: 0 12px 32px rgba(0, 0, 0, .35); }
   html[data-theme="dark"] .ka-card:hover { box-shadow: 0 16px 40px rgba(0, 0, 0, .45); }
-  .ka-card:focus-visible { outline: 3px solid var(--orange); outline-offset: 3px; }
+  .ka-card:focus-within { outline: 3px solid var(--orange); outline-offset: 3px; }
+  .ka-title-link { color: inherit; text-decoration: none; }
+  .ka-title-link::after { content: ''; position: absolute; inset: 0; }
+  .ka-title-link:focus-visible { outline: none; }
+  .ka-author-link {
+    position: relative; z-index: 1;
+    color: var(--heading); text-decoration: none;
+  }
+  .ka-author-link:hover { color: var(--orange); text-decoration: underline; }
   .ka-card[hidden] { display: none; }
 
   .ka-thumb {
@@ -148,7 +168,18 @@ const teksCari = [
   .ka-more svg { transition: transform .25s ease; }
   .ka-card:hover .ka-more svg { transform: translateX(3px); }
 
-  /* Kartu unggulan (terbaru) di daftar: horizontal melebar 2 kolom. */
+  .ka-tags { display: none; }
+  .ka-tag {
+    background: var(--dim); color: var(--heading);
+    font-size: 12px; font-weight: 700; line-height: 1.4;
+    padding: 4px 10px; border-radius: 999px;
+  }
+  html[data-theme="dark"] .ka-tag { background: #2a1a0c; color: #fdba74; }
+
+  /* Kartu unggulan (terbaru) di daftar: horizontal melebar 2 kolom.
+     Tinggi kartu dipaksa sebaris kartu sebelahnya, jadi isi body
+     (meta, judul, excerpt, tag, Baca artikel) disebar merata
+     space-between — tidak ada lubang kosong di atas Baca artikel. */
   @media (min-width: 1024px) {
     .ka-card.ka-unggulan { grid-column: span 2; flex-direction: row; }
     .ka-unggulan .ka-thumb { flex: 0 0 47%; }
@@ -157,9 +188,11 @@ const teksCari = [
       position: absolute; inset: 0; width: 100%; height: 100%;
       aspect-ratio: auto;
     }
-    .ka-unggulan .ka-body { padding: 20px 22px; gap: 8px; justify-content: center; }
-    .ka-unggulan .ka-title { font-size: 23px; line-height: 1.28; -webkit-line-clamp: 3; }
-    .ka-unggulan .ka-desc { font-size: 14px; -webkit-line-clamp: 3; }
+    .ka-unggulan .ka-body { padding: 24px; gap: 10px; justify-content: space-between; }
+    .ka-unggulan .ka-title { font-size: 25px; line-height: 1.28; -webkit-line-clamp: 3; }
+    .ka-unggulan .ka-desc { font-size: 15px; line-height: 1.55; -webkit-line-clamp: 4; }
+    .ka-unggulan .ka-tags { display: flex; flex-wrap: wrap; gap: 6px; }
+    .ka-unggulan .ka-more { margin-top: 0; padding-top: 0; }
   }
   @media (prefers-reduced-motion: reduce) {
     .ka-card, .ka-thumb img, .ka-more svg { transition: none; }

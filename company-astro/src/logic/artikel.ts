@@ -5,13 +5,19 @@
  * Data artikel dari Supabase site_content.artikel lewat data/portfolio.ts.
  */
 import type { Artikel, BlokArtikel } from '../data/artikel';
-import { daftarNomorHalaman, hitungPaginasi } from './portofolio';
-import { ambilKomentarArtikel, kirimKomentarArtikel } from '../lib/komentar';
+import { ambilKomentarArtikel, kirimKomentarArtikel, komentarTerlihatSpam } from '../lib/komentar';
 
 export const PATH_ARTIKEL = '/artikel';
 
-/** Batas kartu artikel per halaman paginasi daftar. */
-export const MAKS_ARTIKEL_PER_HALAMAN = 12;
+/**
+ * Kartu tampil awal: maks 11 — unggulan melebar 2 kolom + 1 kartu
+ * mengisi baris pertama, lalu 3 baris penuh 3 kolom, tidak ada
+ * baris bolong. Saat filter/pencarian (unggulan tidak melebar)
+ * awal 9 = 3 baris penuh. Tiap klik Muat lainnya +9 (3 baris
+ * penuh); baris terakhir boleh tidak penuh hanya bila habis.
+ */
+export const MAKS_ARTIKEL_AWAL = 11;
+export const MAKS_ARTIKEL_PER_HALAMAN = 9;
 export const pathArtikel = (a: Pick<Artikel, 'slug'>) => `${PATH_ARTIKEL}/${a.slug}`;
 
 /** Kategori unik + jumlahnya, urut kemunculan pertama. */
@@ -325,16 +331,24 @@ export function pasangFilterArtikel(): void {
   const kosong = document.querySelector<HTMLElement>('[data-art-kosong-hasil]');
   const reset = document.querySelector<HTMLButtonElement>('[data-art-reset]');
   const unggulan = kartu.filter((k) => k.classList.contains('ka-unggulan'));
-  const nav = document.querySelector<HTMLElement>('[data-art-paginasi]');
-  const info = nav?.querySelector<HTMLElement>('[data-art-page-info]') ?? null;
-  const nomorWrap = nav?.querySelector<HTMLElement>('[data-art-page-nomor]') ?? null;
-  const btnPrev = nav?.querySelector<HTMLButtonElement>('[data-art-page-prev]') ?? null;
-  const btnNext = nav?.querySelector<HTMLButtonElement>('[data-art-page-next]') ?? null;
-  const grid = document.querySelector<HTMLElement>('.art-grid');
+  const btnMuat = document.querySelector<HTMLButtonElement>('[data-art-muat]');
+  const sisaMuat = document.querySelector<HTMLElement>('[data-art-muat-sisa]');
+  const btnFilter = document.querySelector<HTMLButtonElement>('[data-art-filter-btn]');
+  const panelFilter = document.querySelector<HTMLElement>('#artFilterPanel');
+  const labelFilter = document.querySelector<HTMLElement>('[data-art-filter-label]');
+  btnFilter?.addEventListener('click', () => {
+    const buka = btnFilter.getAttribute('aria-expanded') !== 'true';
+    btnFilter.setAttribute('aria-expanded', String(buka));
+    if (panelFilter) panelFilter.hidden = !buka;
+  });
 
   let kategori = '';
   let kata = '';
-  let halaman = 1;
+  const jumlahAwal = () =>
+    kategori === '' && kata === '' && unggulan.length
+      ? MAKS_ARTIKEL_AWAL
+      : MAKS_ARTIKEL_PER_HALAMAN;
+  let tampil = MAKS_ARTIKEL_AWAL;
 
   const terapkan = () => {
     const cocok = kartu.filter((k) => {
@@ -343,21 +357,25 @@ export function pasangFilterArtikel(): void {
         kata === '' || (k.dataset.artSearch ?? '').includes(kata);
       return cocokKategori && cocokKata;
     });
-    const pg = hitungPaginasi(cocok.length, halaman, MAKS_ARTIKEL_PER_HALAMAN);
-    halaman = pg.halaman;
-    const sehalaman = new Set(cocok.slice(pg.mulai, pg.akhir));
+    const sehalaman = new Set(cocok.slice(0, tampil));
     kartu.forEach((k) => {
       k.hidden = !sehalaman.has(k);
     });
     const polos = kategori === '' && kata === '';
     unggulan.forEach((k) =>
-      k.classList.toggle('ka-unggulan', polos && halaman === 1),
+      k.classList.toggle('ka-unggulan', polos),
     );
     chip.forEach((b) => {
       const aktif = (b.dataset.artFilter ?? '') === kategori;
       b.classList.toggle('aktif', aktif);
       b.setAttribute('aria-pressed', String(aktif));
     });
+    // Kategori terpilih tetap terlihat di tombol Filter akordeon.
+    if (btnFilter) btnFilter.classList.toggle('aktif', kategori !== '');
+    if (labelFilter) {
+      labelFilter.hidden = kategori === '';
+      labelFilter.textContent = kategori;
+    }
     if (kosong) kosong.hidden = cocok.length > 0;
     const en = document.documentElement.getAttribute('data-lang') === 'en';
     if (hitungan) {
@@ -369,55 +387,22 @@ export function pasangFilterArtikel(): void {
           ? `${cocok.length} of ${kartu.length} articles`
           : `${cocok.length} dari ${kartu.length} artikel`;
     }
-    if (nav) {
-      nav.hidden = pg.totalHalaman <= 1;
-      if (info) {
-        info.textContent =
-          cocok.length > 0
-            ? en
-              ? `Showing ${pg.mulai + 1}–${pg.akhir} of ${cocok.length} articles`
-              : `Menampilkan ${pg.mulai + 1}–${pg.akhir} dari ${cocok.length} artikel`
-            : '';
-      }
-      if (btnPrev) btnPrev.disabled = halaman <= 1;
-      if (btnNext) btnNext.disabled = halaman >= pg.totalHalaman;
-      if (nomorWrap) {
-        nomorWrap.replaceChildren(
-          ...daftarNomorHalaman(pg.totalHalaman, halaman).map((n) => {
-            if (n === '…') {
-              const el = document.createElement('span');
-              el.className = 'art-page-elipsis';
-              el.setAttribute('aria-hidden', 'true');
-              el.textContent = '…';
-              return el;
-            }
-            const btn = document.createElement('button');
-            btn.type = 'button';
-            btn.className = `art-page-btn${n === halaman ? ' aktif' : ''}`;
-            btn.textContent = String(n);
-            btn.setAttribute('aria-label', en ? `Page ${n}` : `Halaman ${n}`);
-            if (n === halaman) btn.setAttribute('aria-current', 'page');
-            btn.addEventListener('click', () => pindahHalaman(n));
-            return btn;
-          }),
-        );
-      }
+    if (btnMuat) {
+      const sisa = cocok.length - Math.min(tampil, cocok.length);
+      btnMuat.hidden = sisa <= 0;
+      if (sisaMuat) sisaMuat.textContent = sisa > 0 ? String(sisa) : '';
     }
   };
 
-  const pindahHalaman = (n: number) => {
-    if (n === halaman) return;
-    halaman = n;
+  btnMuat?.addEventListener('click', () => {
+    tampil += MAKS_ARTIKEL_PER_HALAMAN;
     terapkan();
-    grid?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-  };
-  btnPrev?.addEventListener('click', () => pindahHalaman(halaman - 1));
-  btnNext?.addEventListener('click', () => pindahHalaman(halaman + 1));
+  });
 
   chip.forEach((btn) => {
     btn.addEventListener('click', () => {
       kategori = btn.dataset.artFilter ?? '';
-      halaman = 1;
+      tampil = jumlahAwal();
       terapkan();
       // Baris kategori teks di hero: sesudah filter, gulir ke daftar.
       if (btn.hasAttribute('data-art-filter-scroll')) {
@@ -429,13 +414,13 @@ export function pasangFilterArtikel(): void {
   });
   cari?.addEventListener('input', () => {
     kata = cari.value.trim().toLowerCase();
-    halaman = 1;
+    tampil = jumlahAwal();
     terapkan();
   });
   reset?.addEventListener('click', () => {
     kategori = '';
     kata = '';
-    halaman = 1;
+    tampil = jumlahAwal();
     if (cari) cari.value = '';
     terapkan();
     cari?.focus();
@@ -452,9 +437,67 @@ export function pasangFilterArtikel(): void {
     kata = kataAwal;
     if (cari) cari.value = params.get('q') ?? '';
   }
-  const halamanAwal = Number(params.get('halaman'));
-  if (Number.isFinite(halamanAwal) && halamanAwal > 1) halaman = halamanAwal;
+  tampil = jumlahAwal();
   terapkan();
+}
+
+/** Form langganan artikel di bawah daftar: validasi spesifik,
+ * kirim ke /api/langganan-artikel, sukses/gagal jelas ID/EN. */
+export function pasangLanggananArtikel(): void {
+  const form = document.querySelector<HTMLFormElement>('[data-art-langganan]');
+  if (!form) return;
+  const input = form.querySelector<HTMLInputElement>('[data-art-langganan-email]');
+  const btn = form.querySelector<HTMLButtonElement>('[data-art-langganan-btn]');
+  const pesan = form.querySelector<HTMLElement>('[data-art-langganan-pesan]');
+  const en = () => document.documentElement.getAttribute('data-lang') === 'en';
+  const mulaiForm = Date.now();
+  const tampilPesan = (teks: string, ok: boolean) => {
+    if (!pesan) return;
+    pesan.textContent = teks;
+    pesan.classList.toggle('sukses', ok);
+    pesan.classList.toggle('gagal', !ok);
+  };
+  form.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const email = (input?.value ?? '').trim().toLowerCase();
+    if (!email) {
+      input?.setAttribute('aria-invalid', 'true');
+      tampilPesan(en() ? 'Email is required.' : 'Email wajib diisi dulu.', false);
+      input?.focus();
+      return;
+    }
+    if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) {
+      input?.setAttribute('aria-invalid', 'true');
+      tampilPesan(en() ? 'That email format looks off, e.g. name@email.com.' : 'Format email belum benar, contoh: nama@email.com.', false);
+      input?.focus();
+      return;
+    }
+    input?.removeAttribute('aria-invalid');
+    if (btn) btn.disabled = true;
+    tampilPesan(en() ? 'Subscribing…' : 'Mendaftarkan…', true);
+    try {
+      const res = await fetch('/api/langganan-artikel', {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ email, bahasa: en() ? 'en' : 'id', website: form.querySelector<HTMLInputElement>('[data-art-langganan-website]')?.value || '', mulai: mulaiForm }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok && data.ok) {
+        tampilPesan(data.sudah
+          ? (en() ? 'That email is already subscribed, you are all set.' : 'Email ini sudah terdaftar, aman.')
+          : (en() ? 'Subscribed. New articles will land in your inbox.' : 'Berhasil langganan. Artikel baru bakal dikirim ke emailmu.'), true);
+        if (input) input.value = '';
+      } else {
+        tampilPesan(en()
+          ? 'Subscription is not active yet, please try again later.'
+          : (data.message || 'Langganan gagal disimpan, coba lagi.'), false);
+      }
+    } catch {
+      tampilPesan(en() ? 'Network hiccup, please try again.' : 'Koneksi gagal, coba lagi ya.', false);
+    } finally {
+      if (btn) btn.disabled = false;
+    }
+  });
 }
 
 /**
@@ -821,6 +864,10 @@ export function pasangKomentarArtikel(): void {
   form.addEventListener('submit', (event) => {
     event.preventDefault();
     if (jebakan?.value) return; // jebakan bot terisi: diamkan
+    if (komentarTerlihatSpam(inputNama.value, inputIsi.value)) {
+      setStatus(teksKomentar('spam', 'Komentar belum bisa dikirim. Coba tulis dengan cara lain.', 'Your comment could not be sent. Please rephrase it.'), 'gagal');
+      return;
+    }
     const nama = inputNama.value.trim();
     const isi = inputIsi.value.trim();
     if (nama.length < 2 || isi.length < 3) {

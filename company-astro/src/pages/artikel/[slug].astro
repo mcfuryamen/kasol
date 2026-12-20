@@ -65,6 +65,8 @@ import {
   type HalamanPaginasi,
 } from '../../logic/artikel-sisipan';
 import type { Artikel } from '../../data/artikel';
+import { pathPenulis, penulisDariNama } from '../../logic/penulis';
+import { pathKategoriArtikel, pathTagArtikel } from '../../logic/kategori-artikel';
 
 // Artikel dinamis (ISR 30 detik): detail dibaca segar dari
 // Supabase tiap regenerasi — terbit/update tampil tanpa deploy,
@@ -93,6 +95,7 @@ const halamanBagian = Array.from(
     (h + 1) * SUBJUDUL_PER_HALAMAN_ARTIKEL,
   ),
 );
+const penulis = penulisDariNama(a.author);
 const tanggalId = formatTanggalArtikel(a.date, 'id');
 const tanggalEn = formatTanggalArtikel(a.date, 'en');
 const title = `${a.title} | Wawasan PT Mesin Kasir Solo`;
@@ -123,7 +126,13 @@ const artikelJsonLd = {
   ...(a.date ? { datePublished: a.date } : {}),
   ...(a.dateModified || a.date ? { dateModified: a.dateModified || a.date } : {}),
   author: a.author
-    ? { '@type': 'Person', name: a.author }
+    ? {
+        '@type': penulis?.tipe ?? 'Person',
+        name: a.author,
+        ...(penulis
+          ? { url: new URL(pathPenulis(penulis), Astro.site).toString() }
+          : {}),
+      }
     : { '@type': 'Organization', name: site.legalName, url: `${Astro.site}` },
   publisher: {
     '@type': 'Organization',
@@ -273,12 +282,19 @@ let paragrafPertama = true;
         {a.category && <><span aria-hidden="true">›</span><span data-art-en={en?.category || undefined}>{a.category}</span></>}
       </nav>
       <div class="ad-head">
-        {a.category && <span class="ad-cat" data-art-en={en?.category || undefined}>{a.category}</span>}
+        {a.category && <a class="ad-cat" href={pathKategoriArtikel(a.category)} data-art-en={en?.category || undefined}>{a.category}</a>}
         <h1 data-art-en={en?.title}>{a.title}</h1>
         {a.excerpt && <p class="ad-lead" data-art-en={en?.excerpt || undefined}>{a.excerpt}</p>}
         {(a.author || tanggalId || a.menitBaca > 0) && (
           <p class="ad-meta">
-            {a.author && <span><span data-i18n="art.oleh">Oleh</span> <b>{a.author}</b></span>}
+            {a.author && (
+              <span>
+                <span data-i18n="art.oleh">Oleh</span>{' '}
+                {penulis
+                  ? <a class="ad-author-link" href={pathPenulis(penulis)}><b>{a.author}</b></a>
+                  : <b>{a.author}</b>}
+              </span>
+            )}
             {a.author && tanggalId && <span aria-hidden="true">·</span>}
             {tanggalId && (
               <time datetime={a.date} data-tanggal-id={tanggalId} data-tanggal-en={tanggalEn}>{tanggalId}</time>
@@ -448,9 +464,8 @@ let paragrafPertama = true;
               {a.tags.map((t, ti) => (
                 <a
                   class="ad-tag"
-                  href={`/artikel?q=${encodeURIComponent(t)}`}
+                  href={pathTagArtikel(t)}
                   data-art-en={en?.tags[ti] ? `#${en.tags[ti]}` : undefined}
-                  data-art-en-href={en?.tags[ti] ? `/artikel?q=${encodeURIComponent(en.tags[ti])}` : undefined}
                 >#{t}</a>
               ))}
             </p>
@@ -592,7 +607,7 @@ let paragrafPertama = true;
   .ad-crumb a:hover { text-decoration: underline; }
   .ad-head { max-width: 860px; margin-top: 16px; }
   .ad-cat {
-    display: inline-block; background: #c2410c; color: #fff;
+    display: inline-block; background: #c2410c; color: #fff; text-decoration: none;
     font-size: 11.5px; font-weight: 800; letter-spacing: 0.04em;
     text-transform: uppercase; padding: 4px 11px; border-radius: 999px; line-height: 1.4;
     box-shadow: 0 6px 16px rgba(43, 22, 8, .4);
@@ -613,6 +628,9 @@ let paragrafPertama = true;
     text-shadow: 0 1px 8px rgba(43, 22, 8, .55);
   }
   .ad-meta b { color: #fff; }
+  .ad-author-link { color: #fff; text-decoration: none; }
+  .ad-author-link:hover { text-decoration: underline; }
+  .ad-author-link:focus-visible { outline: 3px solid var(--orange); outline-offset: 2px; border-radius: 4px; }
 
   .ad-section { padding-bottom: clamp(24px, 3.2vw, 38px); --lebar-artikel: 760px; }
   .ad-grid, .ad-footer-grid {

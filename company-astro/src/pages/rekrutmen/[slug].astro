@@ -6,11 +6,27 @@ import { getLowongan } from '../../data/portfolio';
 import { LABEL_TIPE_LOWONGAN } from '../../data/rekrutmen';
 const lowongan = getLowongan(Astro.params.slug || '');
 if (!lowongan) return Astro.rewrite('/404');
+const TIPE_SCHEMA: Record<string, string> = {
+  penuh_waktu: 'FULL_TIME', paruh_waktu: 'PART_TIME', kontrak: 'CONTRACTOR', magang: 'INTERN',
+};
+const jobPosting = {
+  '@context': 'https://schema.org',
+  '@type': 'JobPosting',
+  title: lowongan.judul,
+  description: [lowongan.deskripsi, lowongan.syarat].filter(Boolean).join('\n\n') || lowongan.judul,
+  ...(lowongan.dibuka ? { datePosted: lowongan.dibuka.slice(0, 10) } : {}),
+  ...(lowongan.ditutup ? { validThrough: lowongan.ditutup } : {}),
+  ...(TIPE_SCHEMA[lowongan.tipe] ? { employmentType: TIPE_SCHEMA[lowongan.tipe] } : {}),
+  hiringOrganization: { '@type': 'Organization', name: 'PT Mesin Kasir Solo', sameAs: 'https://www.kasirsolo.com' },
+  ...(lowongan.lokasi ? { jobLocation: { '@type': 'Place', address: { '@type': 'PostalAddress', addressLocality: lowongan.lokasi, addressCountry: 'ID' } } } : {}),
+  url: new URL(`/rekrutmen/${lowongan.slug}`, Astro.site).toString(),
+};
 const meta = [lowongan.departemen, lowongan.lokasi, LABEL_TIPE_LOWONGAN[lowongan.tipe] || lowongan.tipe,
   lowongan.kuota ? `Kuota ${lowongan.kuota}` : '',
   lowongan.ditutup ? `Ditutup ${lowongan.ditutup.slice(0,10)}` : ''].filter(Boolean);
 ---
 <Base title={`${lowongan.judul} — Lowongan | PT Mesin Kasir Solo`} description={lowongan.deskripsi.slice(0,160) || lowongan.judul}>
+  <script type="application/ld+json" set:html={JSON.stringify(jobPosting)} />
   <section class="block dense"><div class="container rk-detail">
     <a class="rk-back" href="/rekrutmen#posisi">← Semua lowongan</a>
     <h1>{lowongan.judul}</h1>

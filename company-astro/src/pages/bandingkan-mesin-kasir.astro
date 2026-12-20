@@ -1,0 +1,120 @@
+---
+/**
+ * /bandingkan-mesin-kasir — tabel banding hardware dari data
+ * nyata site_content.hardware + toko (antrean 11a). Pilih
+ * maksimal 3 produk; kolom harga/kategori/spesifikasi/isi
+ * kotak/berat/dimensi/garansi/stok apa adanya dari data.
+ */
+import Base from '../layouts/Base.astro';
+import { hardware, hwCategoryLabel, formatRupiah } from '../data/portfolio';
+import { daftarProdukToko, hargaTampil, labelGaransi, LABEL_STOK, pathHardware } from '../data/toko-hardware';
+export const prerender = false;
+Astro.response.headers.set('Cache-Control', 'public, s-maxage=30, stale-while-revalidate=300');
+const produk = daftarProdukToko(hardware as any[]);
+const baris: { label: string; labelEn: string; nilai: (p: (typeof produk)[number]) => string }[] = [
+  { label: 'Harga', labelEn: 'Price', nilai: (p) => formatRupiah(hargaTampil(p).harga) },
+  { label: 'Kategori', labelEn: 'Category', nilai: (p) => hwCategoryLabel[p.category] || p.category },
+  { label: 'Stok', labelEn: 'Stock', nilai: (p) => LABEL_STOK[p.statusStok]?.id || p.statusStok },
+  { label: 'Garansi', labelEn: 'Warranty', nilai: (p) => labelGaransi(p).id },
+  { label: 'Spesifikasi', labelEn: 'Specifications', nilai: (p) => (p.specs || []).join(' · ') || '-' },
+  { label: 'Isi kotak', labelEn: 'In the box', nilai: (p) => (p.inBox || []).join(' · ') || '-' },
+  { label: 'Berat', labelEn: 'Weight', nilai: (p) => p.weight || '-' },
+  { label: 'Dimensi', labelEn: 'Dimensions', nilai: (p) => p.dimensions || '-' },
+];
+---
+
+<Base
+  title="Bandingkan Mesin Kasir | PT Mesin Kasir Solo"
+  description="Bandingkan harga, spesifikasi, garansi, dan stok mesin kasir PT Mesin Kasir Solo dalam satu tabel dari data katalog nyata."
+  titleEn="Compare Cash Registers | PT Mesin Kasir Solo"
+  descriptionEn="Compare PT Mesin Kasir Solo cash register prices, specifications, warranty, and stock in one table from real catalogue data."
+>
+  <section class="block dense bd-section">
+    <div class="container">
+      <span class="kicker-pill" data-i18n="bd.kicker">Bandingkan</span>
+      <h1 class="bd-judul" data-i18n="bd.title">Bandingkan mesin kasir</h1>
+      <p class="bd-sub" data-i18n="bd.sub">Pilih maksimal 3 produk. Semua angka dan spesifikasi dari data katalog yang sama dengan halaman hardware — tidak ada spek karangan.</p>
+      <div class="bd-pilih" role="group" aria-label="Pilih produk dibandingkan">
+        {produk.map((p, i) => (
+          <button type="button" class="bd-chip" data-bd-pilih={p.id} aria-pressed={i < 2 ? 'true' : 'false'}>{p.name}</button>
+        ))}
+      </div>
+      <div class="bd-tabel-wrap">
+        <table class="bd-tabel">
+          <thead>
+            <tr>
+              <th scope="col"><span data-i18n="bd.aspek">Aspek</span></th>
+              {produk.map((p, i) => (
+                <th scope="col" data-bd-kolom={p.id} hidden={i >= 2}>
+                  {p.image && <img src={p.image} alt={p.name} width="160" height="100" loading="lazy" />}
+                  <a href={pathHardware(p)}>{p.name}</a>
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {baris.map((b) => (
+              <tr>
+                <th scope="row" data-art-en={b.labelEn}>{b.label}</th>
+                {produk.map((p, i) => <td data-bd-kolom={p.id} hidden={i >= 2}>{b.nilai(p)}</td>)}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <p class="bd-pesan" data-bd-pesan role="status" aria-live="polite"></p>
+    </div>
+  </section>
+</Base>
+
+<script>
+  const chips = [...document.querySelectorAll<HTMLButtonElement>('[data-bd-pilih]')];
+  const pesan = document.querySelector('[data-bd-pesan]');
+  const terapkan = () => {
+    const dipilih = new Set(chips.filter((c) => c.getAttribute('aria-pressed') === 'true').map((c) => c.dataset.bdPilih));
+    document.querySelectorAll<HTMLElement>('[data-bd-kolom]').forEach((el) => {
+      el.hidden = !dipilih.has(el.dataset.bdKolom);
+    });
+  };
+  chips.forEach((chip) => chip.addEventListener('click', () => {
+    const aktif = chip.getAttribute('aria-pressed') === 'true';
+    const jumlah = chips.filter((c) => c.getAttribute('aria-pressed') === 'true').length;
+    if (!aktif && jumlah >= 3) {
+      if (pesan) pesan.textContent = document.documentElement.getAttribute('data-lang') === 'en'
+        ? 'Maximum 3 products. Unselect one first.' : 'Maksimal 3 produk. Lepas satu dulu ya.';
+      return;
+    }
+    if (aktif && jumlah <= 1) {
+      if (pesan) pesan.textContent = document.documentElement.getAttribute('data-lang') === 'en'
+        ? 'Keep at least 1 product selected.' : 'Minimal 1 produk tetap dipilih.';
+      return;
+    }
+    if (pesan) pesan.textContent = '';
+    chip.setAttribute('aria-pressed', String(!aktif));
+    terapkan();
+  }));
+  terapkan();
+</script>
+
+<style>
+  .bd-section{padding-bottom:clamp(40px,6vw,64px)}
+  .bd-judul{margin:12px 0 8px;color:var(--heading);font-size:clamp(28px,4.6vw,44px);font-weight:800;line-height:1.12}
+  .bd-sub{margin:0 0 20px;color:var(--text-2);font-size:15px;line-height:1.65;max-width:72ch}
+  .bd-pilih{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:18px}
+  .bd-chip{font:inherit;font-size:13.5px;font-weight:700;padding:9px 15px;border-radius:999px;cursor:pointer;border:1.5px solid var(--line-2,#e7d5c4);background:var(--dim);color:var(--heading)}
+  html[data-theme="dark"] .bd-chip{background:#2a1a0c;color:#fdba74}
+  .bd-chip[aria-pressed="true"]{background:linear-gradient(135deg,#c2410c,#9a3412);color:#fff;border-color:transparent}
+  .bd-chip:focus-visible{outline:3px solid var(--orange);outline-offset:2px}
+  .bd-tabel-wrap{overflow-x:auto;background:var(--card);border-radius:20px;box-shadow:0 16px 42px rgba(154,52,18,.13)}
+  html[data-theme="dark"] .bd-tabel-wrap{box-shadow:0 18px 44px rgba(0,0,0,.42)}
+  .bd-tabel{border-collapse:collapse;width:100%;min-width:560px}
+  .bd-tabel th,.bd-tabel td{padding:13px 16px;text-align:left;vertical-align:top;font-size:14px;line-height:1.55;color:var(--text-2);border-bottom:1px solid var(--line-2,#f0e2d4)}
+  .bd-tabel thead th{color:var(--heading);font-size:16px}
+  .bd-tabel thead img{display:block;width:160px;max-width:100%;height:100px;object-fit:cover;border-radius:12px;margin-bottom:8px}
+  .bd-tabel thead a{color:var(--orange);text-decoration:none}
+  .bd-tabel thead a:hover{text-decoration:underline}
+  .bd-tabel tbody th{color:var(--heading);font-weight:800;white-space:nowrap}
+  .bd-tabel [hidden]{display:none}
+  .bd-pesan{min-height:22px;margin:12px 0 0;font-size:14px;font-weight:700;color:#b91c1c}
+  html[data-theme="dark"] .bd-pesan{color:#fca5a5}
+</style>

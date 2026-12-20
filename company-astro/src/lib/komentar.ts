@@ -66,6 +66,17 @@ export async function ambilKomentarArtikel(slug: string): Promise<KomentarArtike
     }));
 }
 
+const KATA_SPAM = ['judi', 'slot gacor', 'casino', 'pinjaman online', 'viagra', 'crypto giveaway', 'klik link', 'bit.ly', 'tinyurl'];
+/** Saring spam isi komentar (antrean 22): tautan berlebih/kata spam. */
+export function komentarTerlihatSpam(nama: string, komentar: string): boolean {
+  const teks = `${nama} ${komentar}`.toLowerCase();
+  const tautan = (teks.match(/https?:\/\/|www\./g) || []).length;
+  if (tautan > 2) return true;
+  if (KATA_SPAM.some((k) => teks.includes(k))) return true;
+  if (/(.)\1{14,}/.test(komentar)) return true;
+  return false;
+}
+
 /** Kirim komentar ke antrean moderasi (status dipaksa pending di server). */
 export async function kirimKomentarArtikel(
   slug: string,

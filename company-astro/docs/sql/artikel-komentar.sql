@@ -37,3 +37,14 @@ create policy artikel_komentar_kirim_pending
   on public.artikel_komentar
   for insert to anon, authenticated
   with check (status = 'pending');
+
+-- Moderasi (antrean 22): antrean pending siap Control + tandai spam.
+-- FILE SAJA — jangan jalankan produksi tanpa ijin Amin.
+create or replace view public.artikel_komentar_antrean as
+  select id, slug, nama, website, komentar, status, created_at
+  from public.artikel_komentar
+  where status = 'pending'
+  order by created_at asc;
+-- Setujui/tolak dari Control (service_role):
+--   update public.artikel_komentar set status='disetujui' where id=$1;
+--   update public.artikel_komentar set status='ditolak'  where id=$1;

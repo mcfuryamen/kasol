@@ -1,0 +1,162 @@
+---
+/**
+ * /booking-demo — booking demo/konsultasi terjadwal (antrean 8).
+ * Slot dari data Control settings.booking_demo
+ * {slots:[{id,label,kapasitas}]}; belum diatur = kosong jujur +
+ * ajakan WhatsApp, tidak ada jadwal karangan. Kirim form:
+ * catat /api/booking-demo lalu konfirmasi WhatsApp.
+ */
+import Base from '../layouts/Base.astro';
+import { site } from '../data/portfolio';
+export const prerender = false;
+Astro.response.headers.set('Cache-Control', 'public, s-maxage=30, stale-while-revalidate=300');
+
+declare const __MKS_SUPABASE_URL__: string;
+declare const __MKS_SUPABASE_ANON_KEY__: string;
+const envRuntime = (n: string) => (typeof process !== 'undefined' ? process.env?.[n] : '') || '';
+const urlSb = ((typeof __MKS_SUPABASE_URL__ === 'undefined' ? '' : __MKS_SUPABASE_URL__) || envRuntime('PUBLIC_SUPABASE_URL') || envRuntime('SUPABASE_URL') || '').replace(/\/$/, '');
+const anon = (typeof __MKS_SUPABASE_ANON_KEY__ === 'undefined' ? '' : __MKS_SUPABASE_ANON_KEY__) || envRuntime('PUBLIC_SUPABASE_ANON_KEY') || envRuntime('SUPABASE_ANON_KEY') || '';
+interface Slot { id: string; label: string; kapasitas?: number }
+let slots: Slot[] = [];
+if (urlSb && anon) {
+  try {
+    const r = await fetch(`${urlSb}/rest/v1/settings?select=value&key=eq.booking_demo`, {
+      headers: { apikey: anon, Authorization: `Bearer ${anon}` },
+      cache: 'no-store',
+    });
+    if (r.ok) {
+      const rows = await r.json();
+      const mentah = rows?.[0]?.value?.slots;
+      if (Array.isArray(mentah)) {
+        slots = mentah
+          .filter((s: any) => s && typeof s.id === 'string' && typeof s.label === 'string')
+          .slice(0, 24)
+          .map((s: any) => ({ id: s.id.slice(0, 64), label: s.label.slice(0, 120), kapasitas: Number(s.kapasitas) || undefined }));
+      }
+    }
+  } catch { slots = []; }
+}
+---
+
+<Base
+  title="Booking Demo & Konsultasi | PT Mesin Kasir Solo"
+  description="Pilih slot demo/konsultasi mesin kasir dan aplikasi usaha PT Mesin Kasir Solo, konfirmasi lewat WhatsApp."
+  titleEn="Book a Demo & Consultation | PT Mesin Kasir Solo"
+  descriptionEn="Pick a demo/consultation slot for PT Mesin Kasir Solo cash registers and business apps, confirmed via WhatsApp."
+>
+  <section class="block dense bk-section">
+    <div class="container">
+      <div class="bk-kartu">
+        <span class="kicker-pill" data-i18n="bk.kicker">Demo & Konsultasi</span>
+        <h1 data-i18n="bk.title">Booking demo terjadwal</h1>
+        <p data-i18n="bk.sub">Pilih slot yang cocok, isi nama + WhatsApp, lalu konfirmasi lewat WhatsApp. Demo dibahas sesuai kebutuhan usahamu, bukan presentasi generik.</p>
+        {slots.length === 0 ? (
+          <div class="bk-kosong">
+            <p data-i18n="bk.kosong">Slot jadwal online belum dibuka. Langsung ngobrol lewat WhatsApp saja, nanti dijadwalkan dari sana.</p>
+            <a class="bk-btn" href={`https://wa.me/${site.whatsapp}?text=${encodeURIComponent('Halo, saya mau booking demo/konsultasi mesin kasir.')}`} target="_blank" rel="noopener noreferrer" data-wa="booking-demo-kosong">
+              <span data-i18n="bk.wa">Booking lewat WhatsApp</span>
+            </a>
+          </div>
+        ) : (
+          <form class="bk-form" data-bk-form novalidate>
+            <span aria-hidden="true" style="position:absolute;left:-9999px;top:auto;width:1px;height:1px;overflow:hidden"><label>Website<input name="website" type="text" tabindex="-1" autocomplete="off" data-bk-website /></label></span>
+            <fieldset class="bk-slots">
+              <legend data-i18n="bk.slot">Pilih slot</legend>
+              <div class="bk-chip-wrap">
+                {slots.map((s, i) => (
+                  <button type="button" class="bk-chip" data-bk-slot={s.id} data-bk-label={s.label} aria-pressed={i === 0 ? 'true' : 'false'}>
+                    {s.label}{s.kapasitas ? ` · maks ${s.kapasitas}` : ''}
+                  </button>
+                ))}
+              </div>
+            </fieldset>
+            <label class="bk-field"><span data-i18n="bk.nama">Nama</span>
+              <input name="nama" required maxlength="120" autocomplete="name" data-bk-nama />
+            </label>
+            <label class="bk-field"><span data-i18n="bk.waLabel">Nomor WhatsApp</span>
+              <input name="wa" required maxlength="20" inputmode="tel" autocomplete="tel" placeholder="08xxxxxxxxxx" data-bk-wa />
+            </label>
+            <label class="bk-field"><span data-i18n="bk.kebutuhan">Kebutuhan usaha</span>
+              <textarea name="kebutuhan" rows="3" maxlength="1000" data-bk-kebutuhan></textarea>
+            </label>
+            <button type="submit" class="bk-btn" data-bk-btn>
+              <span data-i18n="bk.kirim">Kirim & konfirmasi WhatsApp</span>
+            </button>
+            <p class="bk-pesan" data-bk-pesan role="status" aria-live="polite"></p>
+          </form>
+        )}
+      </div>
+    </div>
+  </section>
+</Base>
+
+<script define:vars={{ waTujuan: site.whatsapp }}>
+  const form = document.querySelector('[data-bk-form]');
+  if (form) {
+    const mulai = Date.now();
+    let slotId = form.querySelector('[data-bk-slot]')?.dataset.bkSlot || '';
+    let slotLabel = form.querySelector('[data-bk-slot]')?.dataset.bkLabel || '';
+    form.querySelectorAll('[data-bk-slot]').forEach((chip) => {
+      chip.addEventListener('click', () => {
+        slotId = chip.dataset.bkSlot; slotLabel = chip.dataset.bkLabel;
+        form.querySelectorAll('[data-bk-slot]').forEach((c) =>
+          c.setAttribute('aria-pressed', String(c === chip)));
+      });
+    });
+    const pesan = form.querySelector('[data-bk-pesan]');
+    const en = () => document.documentElement.getAttribute('data-lang') === 'en';
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const nama = form.querySelector('[data-bk-nama]').value.trim();
+      const wa = form.querySelector('[data-bk-wa]').value.trim();
+      const kebutuhan = form.querySelector('[data-bk-kebutuhan]').value.trim();
+      const gagal = (id, enT) => { pesan.textContent = en() ? enT : id; pesan.className = 'bk-pesan gagal'; };
+      if (nama.length < 2) return gagal('Nama wajib diisi.', 'Name is required.');
+      if (wa.replace(/\D/g, '').length < 9) return gagal('Nomor WhatsApp tidak valid.', 'Invalid WhatsApp number.');
+      if (!slotId) return gagal('Pilih slot jadwal dulu.', 'Pick a schedule slot first.');
+      pesan.textContent = en() ? 'Sending…' : 'Mengirim…'; pesan.className = 'bk-pesan';
+      let tercatat = false;
+      try {
+        const res = await fetch('/api/booking-demo', {
+          method: 'POST', headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ nama, wa, kebutuhan, slot_id: slotId, slot_label: slotLabel,
+            website: form.querySelector('[data-bk-website]').value || '', mulai }),
+        });
+        const data = await res.json().catch(() => ({}));
+        tercatat = res.ok && data.ok;
+        if (!tercatat && res.status === 429) return gagal('Tunggu sebentar lalu coba lagi.', 'Wait a moment and try again.');
+      } catch { tercatat = false; }
+      const teks = `Halo, saya ${nama} mau booking demo/konsultasi slot ${slotLabel}. Kebutuhan: ${kebutuhan || '-'}. WA saya ${wa}.`;
+      pesan.textContent = tercatat
+        ? (en() ? 'Booking recorded. Opening WhatsApp to confirm…' : 'Booking tercatat. Membuka WhatsApp buat konfirmasi…')
+        : (en() ? 'Opening WhatsApp to confirm your booking…' : 'Membuka WhatsApp buat konfirmasi booking…');
+      pesan.className = 'bk-pesan sukses';
+      window.open(`https://wa.me/${waTujuan}?text=${encodeURIComponent(teks)}`, '_blank', 'noopener');
+    });
+  }
+</script>
+
+<style>
+  .bk-section { padding-bottom: clamp(40px, 6vw, 64px); }
+  .bk-kartu { max-width: 680px; margin: 0 auto; background: var(--card); border-radius: 24px; padding: clamp(26px, 5vw, 44px); box-shadow: 0 16px 42px rgba(154,52,18,.13); }
+  html[data-theme="dark"] .bk-kartu { box-shadow: 0 18px 44px rgba(0,0,0,.42); }
+  .bk-kartu h1 { margin: 12px 0 8px; color: var(--heading); font-size: clamp(26px,4.4vw,38px); font-weight: 800; line-height: 1.15; }
+  .bk-kartu > p, .bk-kosong p { margin: 0; color: var(--text-2); font-size: 15px; line-height: 1.65; }
+  .bk-kosong { margin-top: 20px; display: grid; gap: 16px; justify-items: start; }
+  .bk-form { position: relative; display: grid; gap: 16px; margin-top: 22px; }
+  .bk-slots { border: none; padding: 0; margin: 0; }
+  .bk-slots legend { font-size: 13px; font-weight: 800; color: var(--heading); margin-bottom: 8px; }
+  .bk-chip-wrap { display: flex; flex-wrap: wrap; gap: 8px; }
+  .bk-chip { font: inherit; font-size: 13.5px; font-weight: 700; padding: 9px 15px; border-radius: 999px; cursor: pointer; border: 1.5px solid var(--line-2, #e7d5c4); background: var(--dim); color: var(--heading); }
+  html[data-theme="dark"] .bk-chip { background: #2a1a0c; color: #fdba74; }
+  .bk-chip[aria-pressed="true"] { background: linear-gradient(135deg,#c2410c,#9a3412); color: #fff; border-color: transparent; }
+  .bk-chip:focus-visible, .bk-btn:focus-visible { outline: 3px solid var(--orange); outline-offset: 2px; }
+  .bk-field { display: grid; gap: 6px; font-size: 13px; font-weight: 700; color: var(--heading); }
+  .bk-field input, .bk-field textarea { font: inherit; font-weight: 400; padding: 12px 14px; border: 1px solid var(--line-2, #e7d5c4); border-radius: 12px; background: var(--surface,#fff); color: var(--text); }
+  html[data-theme="dark"] .bk-field input, html[data-theme="dark"] .bk-field textarea { background: #171310; }
+  .bk-btn { display: inline-flex; align-items: center; justify-content: center; height: 50px; padding: 0 26px; border-radius: 999px; border: none; cursor: pointer; background: linear-gradient(135deg,#c2410c,#9a3412); color: #fff; font: inherit; font-size: 14.5px; font-weight: 800; text-decoration: none; box-shadow: 0 12px 28px rgba(154,52,18,.28); justify-self: start; }
+  html[data-theme="dark"] .bk-btn { background: linear-gradient(135deg,#d94a02,#9a3412); }
+  .bk-pesan { min-height: 22px; margin: 0; font-size: 14px; font-weight: 700; color: var(--text-2); }
+  .bk-pesan.sukses { color: #15803d; } html[data-theme="dark"] .bk-pesan.sukses { color: #86efac; }
+  .bk-pesan.gagal { color: #b91c1c; } html[data-theme="dark"] .bk-pesan.gagal { color: #fca5a5; }
+</style>

@@ -1,0 +1,78 @@
+---
+/** /lacak-pesanan — form + cek status (antrean layanan pelanggan).
+ *  API /api/lacak-pesanan, SQL docs/sql/layanan-pelanggan.sql belum dijalankan. */
+import Base from '../layouts/Base.astro';
+export const prerender = false;
+---
+<Base title="Lacak Pesanan Hardware | PT Mesin Kasir Solo" description="Lacak status dan resi pesanan hardware PT Mesin Kasir Solo dengan kode pesanan + 4 digit terakhir WhatsApp pembeli." titleEn="Track Hardware Order | PT Mesin Kasir Solo" descriptionEn="Track PT Mesin Kasir Solo hardware order status and tracking number with your order code + last 4 WhatsApp digits." noindex>
+  <section class="block dense lp-section"><div class="container"><div class="lp-kartu">
+    <span class="kicker-pill">Pesanan Hardware</span>
+    <h1>Lacak Pesanan Hardware</h1>
+    <p>Masukkan kode pesanan persis dari checkout + 4 digit terakhir nomor WhatsApp pembeli. Yang tampil hanya status, kurir, dan resi.</p>
+        <div class="lp-cek">
+      <h2>Lacak pesanan</h2>
+      <p>Isi kode yang kamu terima + 4 digit terakhir nomor WhatsApp.</p>
+      <form class="lp-form" data-lp-cek novalidate>
+        <label class="lp-field"><span>Kode</span><input name="kode" maxlength="64" required /></label>
+        <label class="lp-field"><span>4 digit terakhir WhatsApp</span><input name="wa_akhir" maxlength="4" inputmode="numeric" required /></label>
+        <button type="submit" class="lp-btn">Cek status</button>
+        <p class="lp-pesan" data-lp-cek-pesan role="status" aria-live="polite"></p>
+      </form>
+    </div>
+  </div></div></section>
+</Base>
+<script define:vars={{ api: '/api/lacak-pesanan' }}>
+  const mulai = Date.now();
+  const form = document.querySelector('[data-lp-form]');
+  const pesan = document.querySelector('[data-lp-pesan]');
+  form?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const data = Object.fromEntries(new FormData(form).entries());
+    data.mulai = mulai;
+    pesan.textContent = 'Mengirim…'; pesan.className = 'lp-pesan';
+    try {
+      const res = await fetch(api, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(data) });
+      const j = await res.json().catch(() => ({}));
+      if (res.ok && j.ok) { pesan.textContent = j.message + (j.kode ? ' Kode kamu: ' + j.kode : ''); pesan.className = 'lp-pesan sukses'; form.reset(); }
+      else { pesan.textContent = j.message || 'Gagal terkirim, coba lagi.'; pesan.className = 'lp-pesan gagal'; }
+    } catch { pesan.textContent = 'Koneksi gagal, coba lagi.'; pesan.className = 'lp-pesan gagal'; }
+  });
+  const cek = document.querySelector('[data-lp-cek]');
+  const cekPesan = document.querySelector('[data-lp-cek-pesan]');
+  cek?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const d = new FormData(cek);
+    cekPesan.textContent = 'Memeriksa…'; cekPesan.className = 'lp-pesan';
+    try {
+      const res = await fetch(api + '?kode=' + encodeURIComponent(d.get('kode')) + '&wa_akhir=' + encodeURIComponent(d.get('wa_akhir')));
+      const j = await res.json().catch(() => ({}));
+      if (res.ok && j.ok) {
+        const rincian = [j.produk || j.topik || '', j.kurir ? 'Kurir ' + j.kurir : '', j.resi ? 'Resi ' + j.resi : ''].filter(Boolean).join(' · ');
+        cekPesan.textContent = 'Status: ' + j.status + (rincian ? ' — ' + rincian : '');
+        cekPesan.className = 'lp-pesan sukses';
+      } else { cekPesan.textContent = j.message || 'Tidak ditemukan.'; cekPesan.className = 'lp-pesan gagal'; }
+    } catch { cekPesan.textContent = 'Koneksi gagal, coba lagi.'; cekPesan.className = 'lp-pesan gagal'; }
+  });
+</script>
+
+<style>
+  .lp-section{padding-bottom:clamp(40px,6vw,64px)}
+  .lp-kartu{max-width:680px;margin:0 auto;background:var(--card);border-radius:24px;padding:clamp(26px,5vw,44px);box-shadow:0 16px 42px rgba(154,52,18,.13)}
+  html[data-theme="dark"] .lp-kartu{box-shadow:0 18px 44px rgba(0,0,0,.42)}
+  .lp-kartu h1{margin:12px 0 8px;color:var(--heading);font-size:clamp(26px,4.4vw,38px);font-weight:800;line-height:1.15}
+  .lp-kartu>p{margin:0;color:var(--text-2);font-size:15px;line-height:1.65}
+  .lp-form{position:relative;display:grid;gap:14px;margin-top:22px}
+  .lp-field{display:grid;gap:6px;font-size:13px;font-weight:700;color:var(--heading)}
+  .lp-field input,.lp-field textarea{font:inherit;font-weight:400;padding:12px 14px;border:1px solid var(--line-2,#e7d5c4);border-radius:12px;background:var(--surface,#fff);color:var(--text);width:100%;box-sizing:border-box}
+  html[data-theme="dark"] .lp-field input,html[data-theme="dark"] .lp-field textarea{background:#171310}
+  .lp-btn{display:inline-flex;align-items:center;justify-content:center;height:50px;padding:0 26px;border-radius:999px;border:none;cursor:pointer;background:linear-gradient(135deg,#c2410c,#9a3412);color:#fff;font:inherit;font-size:14.5px;font-weight:800;justify-self:start}
+  html[data-theme="dark"] .lp-btn{background:linear-gradient(135deg,#d94a02,#9a3412)}
+  .lp-btn:focus-visible{outline:3px solid var(--orange);outline-offset:2px}
+  .lp-pesan{min-height:22px;margin:0;font-size:14px;font-weight:700;color:var(--text-2);overflow-wrap:anywhere}
+  .lp-pesan.sukses{color:#15803d}html[data-theme="dark"] .lp-pesan.sukses{color:#86efac}
+  .lp-pesan.gagal{color:#b91c1c}html[data-theme="dark"] .lp-pesan.gagal{color:#fca5a5}
+  .lp-cek{margin-top:28px;border-top:1px dashed var(--line-2,#e7d5c4);padding-top:20px}
+  .lp-cek h2{margin:0 0 6px;color:var(--heading);font-size:20px}
+  .lp-cek p{margin:0;color:var(--text-2);font-size:14px;line-height:1.6}
+</style>
+

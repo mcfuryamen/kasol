@@ -2713,3 +2713,13 @@ html[data-theme="dark"] .legal-cta { background: linear-gradient(120deg, #2a1a0c
 .ky-kartu-bukti .kp-thumb img, .lw-kartu-seo .kp-thumb img, .seo-kartu-landscape .kp-thumb img { height: 100% !important; aspect-ratio: auto !important; object-fit: cover; }
 .to-kartu-bukti .kp-desc { display: none !important; }
 .to-kartu-bukti .kp-title { -webkit-line-clamp: 1 !important; }
+
+/* a11y-fokus-global (antrean 27): fokus keyboard terlihat di semua kontrol. */
+a:focus-visible, button:focus-visible, input:focus-visible,
+select:focus-visible, textarea:focus-visible, [tabindex]:focus-visible {
+  outline: 3px solid var(--orange, #c2410c);
+  outline-offset: 2px;
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; scroll-behavior: auto !important; }
+}

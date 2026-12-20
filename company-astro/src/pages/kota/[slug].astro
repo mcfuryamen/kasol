@@ -63,6 +63,23 @@ const breadcrumb = {
     { '@type': 'ListItem', position: 3, name: city.name, item: new URL(`/kota/${city.slug}`, Astro.site).toString() },
   ],
 };
+const localBusinessSchema = {
+  '@context': 'https://schema.org',
+  '@type': 'LocalBusiness',
+  '@id': new URL(`/kota/${city.slug}`, Astro.site).toString() + '#bisnis',
+  name: `${site.legalName} — ${city.name}`,
+  url: new URL(`/kota/${city.slug}`, Astro.site).toString(),
+  ...(site.whatsapp ? { telephone: `+${site.whatsapp}` } : {}),
+  ...(site.email ? { email: site.email } : {}),
+  address: {
+    '@type': 'PostalAddress',
+    streetAddress: site.address.legal.street,
+    addressLocality: site.address.legal.city,
+    addressCountry: 'ID',
+  },
+  areaServed: { '@type': 'City', name: city.name },
+  parentOrganization: { '@type': 'Organization', name: site.legalName, url: `${Astro.site}` },
+};
 const serviceSchema = {
   '@context': 'https://schema.org',
   '@type': 'Service',
@@ -76,6 +93,7 @@ const serviceSchema = {
 <Base title={title} description={description} noindex={!info.indexable} titleEn={`POS Machines for Sale in ${city.name} — Free Installation & Training | KASIRSOLO`} descriptionEn={isKandang ? `Android & Windows POS machine distributor in ${city.name}. Ready-to-use packages + offline-first POS software, free installation and training by our own team.` : `POS machine packages shipped to ${city.name} + priority remote support and scheduled installation. Offline-first POS software with a service warranty.`}>
   <script type="application/ld+json" set:html={JSON.stringify(breadcrumb)} />
   <script type="application/ld+json" set:html={JSON.stringify(serviceSchema)} />
+  <script type="application/ld+json" set:html={JSON.stringify(localBusinessSchema)} />
   {info.faq.length > 0 && (
     <script type="application/ld+json" set:html={JSON.stringify({
       '@context': 'https://schema.org',

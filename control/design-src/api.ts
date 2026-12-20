@@ -2986,6 +2986,13 @@ export const api = {
   saveBlueprintFeatured,
   saveLegalDocuments,
   mesinArtikel: (body: Row) => mesinArtikelCall('/api/ai-artikel', body),
+  seoData: async (): Promise<Row> => {
+    const [backlinkRows, catatan] = await Promise.all([
+      getRows('/rest/v1/settings?select=value&key=eq.seo_backlink&limit=1').catch(() => []),
+      getRows('/rest/v1/catatan_situs_ringkasan?select=jenis,nilai,path,jumlah,terakhir&order=jumlah.desc&limit=200').catch(() => []),
+    ]);
+    return { backlink: (backlinkRows[0] as Row | undefined)?.value ?? {}, catatan };
+  },
   hardwareOrders: (body: Row) => mesinArtikelCall('/api/hardware-orders', body),
   jobApplications: (body: Row) => mesinArtikelCall('/api/job-applications', body),
   employeeModule: (body: Row) => mesinArtikelCall('/api/employee-module', body),

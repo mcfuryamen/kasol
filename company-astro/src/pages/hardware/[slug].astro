@@ -46,11 +46,14 @@ const jsonLd = p && {
   image: galeri,
   sku: `MKS-SKU-${p.id}`,
   brand: { '@type': 'Brand', name: 'PT Mesin Kasir Solo' },
+  category: hwCategoryLabel[p.category] || p.category,
+  ...(p.garansiBulan ? { warranty: { '@type': 'WarrantyPromise', durationOfWarranty: { '@type': 'QuantitativeValue', value: p.garansiBulan, unitCode: 'MON' } } } : {}),
   offers: {
     '@type': 'Offer',
     price: hargaTampil(p).harga,
     priceCurrency: 'IDR',
     itemCondition: 'https://schema.org/NewCondition',
+    url: new URL(pathHardware(p), Astro.site).toString(),
     ...(p.statusStok === 'tersedia'
       ? { availability: 'https://schema.org/InStock' }
       : p.statusStok === 'habis'
