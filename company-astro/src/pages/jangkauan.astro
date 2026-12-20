@@ -96,7 +96,7 @@ const daftarKotaSchema = {
             <a href="#daftar-kota" class="btn btn-primary">
               <span data-i18n="jangkauan.ctaKota">Pilih Kota</span><span class="shine"></span>
             </a>
-            <a href={waKonsultasi} target="_blank" rel="noopener" class="btn btn-outline" data-i18n="jangkauan.ctaWa">
+            <a href={waKonsultasi} target="_blank" rel="noopener noreferrer" class="btn btn-outline" data-i18n="jangkauan.ctaWa">
               Chat Gue
             </a>
           </div>
@@ -197,12 +197,12 @@ const daftarKotaSchema = {
       </div>
       <p class="kota-kosong" id="kotaKosong" hidden>
         <span data-i18n="jangkauan.kosong">Kota itu belum ada di daftar layanan terjadwal.</span>{' '}
-        <a href={waKonsultasi} target="_blank" rel="noopener" data-i18n="jangkauan.luarKotaCta">Chat Gue →</a>
+        <a href={waKonsultasi} target="_blank" rel="noopener noreferrer" data-i18n="jangkauan.luarKotaCta">Chat Gue →</a>
       </p>
       <p class="kota-luar">
         <span data-i18n="jangkauan.luarKota">Kotamu belum ada di daftar?</span>{' '}
         <span data-i18n="jangkauan.luarKotaSub">Paket mesin tetap bisa dikirim ke seluruh Indonesia dengan instalasi terpandu.</span>{' '}
-        <a href={waKonsultasi} target="_blank" rel="noopener" data-i18n="jangkauan.luarKotaCta">Chat Gue →</a>
+        <a href={waKonsultasi} target="_blank" rel="noopener noreferrer" data-i18n="jangkauan.luarKotaCta">Chat Gue →</a>
       </p>
     </div>
   </section>
@@ -288,7 +288,7 @@ const daftarKotaSchema = {
                   <span data-i18n="kota.lihatDetail">Lihat detail</span> →
                 </a>
                 {produk.url && (
-                  <a class="kota-link" href={produk.url} target="_blank" rel="noopener">
+                  <a class="kota-link" href={produk.url} target="_blank" rel="noopener noreferrer">
                     <span data-i18n="kota.bukaApp">Buka aplikasi</span> ↗
                   </a>
                 )}
@@ -297,8 +297,8 @@ const daftarKotaSchema = {
           ))}
         </div>
         <div class="cities jangkauan-apps">
-          <a class="city ekspansi" href="https://mitra.kasirsolo.com/" target="_blank" rel="noopener" data-i18n="nav.jadiMitraArrow">Jadi Mitra ↗</a>
-          <a class="city ekspansi" href="https://mitra.kasirsolo.com/akun" target="_blank" rel="noopener">Akun Kasol ↗</a>
+          <a class="city ekspansi" href="https://mitra.kasirsolo.com/" target="_blank" rel="noopener noreferrer" data-i18n="nav.jadiMitraArrow">Jadi Mitra ↗</a>
+          <a class="city ekspansi" href="https://mitra.kasirsolo.com/akun" target="_blank" rel="noopener noreferrer">Akun Kasol ↗</a>
           <a class="city ekspansi" href="/portfolio">Portfolio</a>
         </div>
       </div>
@@ -314,7 +314,7 @@ const daftarKotaSchema = {
           <p data-i18n="jangkauan.ctaSub">Konsultasi gratis langsung dengan founder — on-site, kirim, atau remote, dibahas apa adanya.</p>
         </div>
         <div class="cta-banner-actions">
-          <a href={waKonsultasi} target="_blank" rel="noopener" class="btn btn-primary cta-banner-btn">
+          <a href={waKonsultasi} target="_blank" rel="noopener noreferrer" class="btn btn-primary cta-banner-btn">
             <span data-i18n="jangkauan.ctaBtn">Ngobrol sama Gue</span><span class="shine"></span>
           </a>
           <a href="/hardware" class="btn btn-outline cta-banner-btn cta-banner-btn-alt" data-i18n="jangkauan.ctaKatalog">

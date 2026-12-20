@@ -98,11 +98,11 @@ const productLd = {
 
           <div class="ip-hero-cta anim-fade anim-d3">
             {produk.url && (
-              <a class="btn btn-primary ip-btn" href={produk.url} target="_blank" rel="noopener" data-produk-cta>
+              <a class="btn btn-primary ip-btn" href={produk.url} target="_blank" rel="noopener noreferrer" data-produk-cta>
                 <span data-i18n="inov.bukaApp">Buka Aplikasi</span><span class="shine"></span>
               </a>
             )}
-            <a class="btn btn-outline ip-btn" href={waTanya} target="_blank" rel="noopener">
+            <a class="btn btn-outline ip-btn" href={waTanya} target="_blank" rel="noopener noreferrer">
               <span data-i18n="inov.tanyaDulu">Chat Gue</span>
             </a>
           </div>
@@ -139,7 +139,7 @@ const productLd = {
             Daftar fitur {produk.name} belum diisi di katalog. Tanya langsung
             ke founder, nanti dibantu jelaskan yang paling pas buat usahamu.
           </p>
-          <a href={waTanya} target="_blank" rel="noopener" data-i18n="inov.tanyaFitur">Chat Gue →</a>
+          <a href={waTanya} target="_blank" rel="noopener noreferrer" data-i18n="inov.tanyaFitur">Chat Gue →</a>
         </div>
       )}
 
@@ -149,11 +149,11 @@ const productLd = {
           <p data-i18n="inov.ctaSub">Buka aplikasinya langsung, atau tanya dulu ke founder — tanpa maksa.</p>
         </div>
         {produk.url ? (
-          <a href={produk.url} target="_blank" rel="noopener" class="btn btn-primary ip-btn ip-cta-btn" data-produk-cta>
+          <a href={produk.url} target="_blank" rel="noopener noreferrer" class="btn btn-primary ip-btn ip-cta-btn" data-produk-cta>
             <span data-i18n="inov.bukaApp">Buka Aplikasi</span><span class="shine"></span>
           </a>
         ) : (
-          <a href={waTanya} target="_blank" rel="noopener" class="btn btn-primary ip-btn ip-cta-btn">
+          <a href={waTanya} target="_blank" rel="noopener noreferrer" class="btn btn-primary ip-btn ip-cta-btn">
             <span data-i18n="por.chatFounder">Ngobrol sama Gue</span><span class="shine"></span>
           </a>
         )}

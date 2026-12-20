@@ -100,15 +100,15 @@ const itemIsi = (teks: string): string[] => {
               </li>
             ))}
           </ul>
-          <a class="pk-pesan" href={wa(`Halo, gue mau paket ${p.judul} ${t.nama} (${formatRupiah(t.harga)}). Usaha gue: `)} target="_blank" rel="noopener">
+          <a class="pk-pesan" href={wa(`Halo, gue mau paket ${p.judul} ${t.nama} (${formatRupiah(t.harga)}). Usaha gue: `)} target="_blank" rel="noopener noreferrer">
             <span data-art-en={`Ask about ${t.nama}`}>Tanya paket {t.nama}</span>
             <svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>
           </a>
           <div class="pk-platform-kartu">
             <span data-art-en="or order via">atau pesan lewat</span>
             <div class="pk-platform-tombol">
-              <a class="pk-btn" href={p.linkFreelancer || linkFreelancer} target="_blank" rel="noopener" aria-label="Freelancer @mesinkasirsolo">Freelancer</a>
-              <a class="pk-btn" href={p.linkFastwork || linkFastwork} target="_blank" rel="noopener">Fastwork</a>
+              <a class="pk-btn" href={p.linkFreelancer || linkFreelancer} target="_blank" rel="noopener noreferrer" aria-label="Freelancer @mesinkasirsolo">Freelancer</a>
+              <a class="pk-btn" href={p.linkFastwork || linkFastwork} target="_blank" rel="noopener noreferrer">Fastwork</a>
             </div>
           </div>
         </article>

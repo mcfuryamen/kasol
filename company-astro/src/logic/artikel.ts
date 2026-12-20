@@ -258,7 +258,7 @@ export const htmlIsiArtikel = (teks: string): string =>
       if (seg.tebal) aman = `<strong>${aman}</strong>`;
       if (!seg.href) return aman;
       const tabBaru = tautanEksternalArtikel(seg.href)
-        ? ' target="_blank" rel="noopener"'
+        ? ' target="_blank" rel="noopener noreferrer"'
         : '';
       return `<a href="${escapeHtml(seg.href)}"${tabBaru}>${aman}</a>`;
     })

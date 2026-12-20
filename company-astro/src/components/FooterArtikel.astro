@@ -39,7 +39,7 @@ const kanal = [
     </div>
     <div class="ad-bagikan-aksi">
       {kanal.map((k) => (
-        <a class={`ad-share ad-share-${k.kelas}`} href={k.href} data-art-en-href={titleEn ? k.hrefEn : undefined} target="_blank" rel="noopener">
+        <a class={`ad-share ad-share-${k.kelas}`} href={k.href} data-art-en-href={titleEn ? k.hrefEn : undefined} target="_blank" rel="noopener noreferrer">
           <span class="ad-share-dot" aria-hidden="true"></span>{k.label}
         </a>
       ))}

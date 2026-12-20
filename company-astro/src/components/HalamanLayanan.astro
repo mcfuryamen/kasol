@@ -96,7 +96,7 @@ const fotoUtama = buktiUtama?.gallery?.[0]?.url || buktiUtama?.image || null;
         <h1 class="anim-fade anim-d1" data-art-en={en?.heroTitle || undefined} set:html={data.heroTitle} />
         <p class="lw-lead anim-fade anim-d2" data-art-en={en?.heroSub || undefined}>{data.heroSub}</p>
         <div class="lw-hero-cta anim-fade anim-d3">
-          <a class="btn btn-primary lw-btn lw-btn-utama" href={waKonsultasi} target="_blank" rel="noopener">
+          <a class="btn btn-primary lw-btn lw-btn-utama" href={waKonsultasi} target="_blank" rel="noopener noreferrer">
             <span data-art-en={en?.heroPrimary || undefined}>{data.heroPrimary}</span><span class="shine"></span>
           </a>
           <a class="btn btn-outline lw-btn" href="#bukti">
@@ -172,7 +172,7 @@ const fotoUtama = buktiUtama?.gallery?.[0]?.url || buktiUtama?.image || null;
         <h2 data-art-en={en?.bandingTitle || undefined} set:html={data.bandingTitle} />
         <p data-art-en={en?.bandingSub || undefined}>{data.bandingSub}</p>
       </div>
-      <a class="btn btn-primary lw-btn lw-btn-utama" href={waKonsultasi} target="_blank" rel="noopener">
+      <a class="btn btn-primary lw-btn lw-btn-utama" href={waKonsultasi} target="_blank" rel="noopener noreferrer">
         <span data-art-en={en?.heroPrimary || undefined}>{data.heroPrimary}</span><span class="shine"></span>
       </a>
     </div>
@@ -213,7 +213,7 @@ const fotoUtama = buktiUtama?.gallery?.[0]?.url || buktiUtama?.image || null;
           <span class="lw-terpisah-badge">{terpisah.label}</span>
           <h2>{terpisah.title}</h2>
           <p>{terpisah.desc}</p>
-          <a class="btn btn-outline lw-btn" href={terpisah.href} target="_blank" rel="noopener">
+          <a class="btn btn-outline lw-btn" href={terpisah.href} target="_blank" rel="noopener noreferrer">
             <span>{terpisah.button}</span>
           </a>
         </div>
@@ -282,7 +282,7 @@ const fotoUtama = buktiUtama?.gallery?.[0]?.url || buktiUtama?.image || null;
     ) : (
       <div class="lw-kosong">
         <p data-art-en={buktiKosongEn || undefined}>{buktiKosong}</p>
-        <a href={waKonsultasi} target="_blank" rel="noopener" data-i18n="lw.mintaContoh">Minta Contoh ke Gue →</a>
+        <a href={waKonsultasi} target="_blank" rel="noopener noreferrer" data-i18n="lw.mintaContoh">Minta Contoh ke Gue →</a>
       </div>
     )}
   </div>
@@ -296,7 +296,7 @@ const fotoUtama = buktiUtama?.gallery?.[0]?.url || buktiUtama?.image || null;
     <strong data-i18n="lw.konsultasiGratis">Konsultasi gratis</strong>
     <small data-art-en={stickySubEn || undefined}>{stickySub}</small>
   </div>
-  <a href={waKonsultasi} target="_blank" rel="noopener" class="btn btn-primary lw-sticky-btn">
+  <a href={waKonsultasi} target="_blank" rel="noopener noreferrer" class="btn btn-primary lw-sticky-btn">
     <span data-art-en={en?.ctaButton || undefined}>{data.ctaButton}</span><span class="shine"></span>
   </a>
 </div>

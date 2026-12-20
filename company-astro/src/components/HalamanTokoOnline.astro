@@ -101,7 +101,7 @@ const tahap = [
         <h1 data-art-en={en?.heroTitle || undefined} set:html={data.heroTitle} />
         <p class="to-lead" data-art-en={en?.heroSub || undefined}>{data.heroSub}</p>
         <div class="to-cta">
-          <a class="btn btn-primary to-btn" href={waKonsultasi} target="_blank" rel="noopener">
+          <a class="btn btn-primary to-btn" href={waKonsultasi} target="_blank" rel="noopener noreferrer">
             <span data-art-en={en?.heroPrimary || undefined}>{data.heroPrimary}</span><span class="shine"></span>
           </a>
           <a class="btn btn-outline to-btn" href="#paket-toko-online">
@@ -280,7 +280,7 @@ const tahap = [
     ) : (
       <div class="to-kosong">
         <p data-art-en={buktiKosongEn || undefined}>{buktiKosong}</p>
-        <a href={waKonsultasi} target="_blank" rel="noopener" data-i18n="lw.mintaContoh">Minta Contoh ke Gue →</a>
+        <a href={waKonsultasi} target="_blank" rel="noopener noreferrer" data-i18n="lw.mintaContoh">Minta Contoh ke Gue →</a>
       </div>
     )}
   </div>
@@ -293,7 +293,7 @@ const tahap = [
     <strong data-i18n="lw.konsultasiGratis">Konsultasi gratis</strong>
     <small data-art-en={stickySubEn || undefined}>{stickySub}</small>
   </div>
-  <a href={waKonsultasi} target="_blank" rel="noopener" class="btn btn-primary to-sticky-btn">
+  <a href={waKonsultasi} target="_blank" rel="noopener noreferrer" class="btn btn-primary to-sticky-btn">
     <span data-art-en={en?.ctaButton || undefined}>{data.ctaButton}</span><span class="shine"></span>
   </a>
 </div>
