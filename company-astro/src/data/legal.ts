@@ -18,7 +18,7 @@ export interface GrupFaq { id: string; judul: Teks; items: TanyaLegal[] }
 
 export interface HalamanLegal {
   slug: string;
-  ikon: 'perisai' | 'dokumen' | 'layanan' | 'tanya' | 'refund';
+  ikon: 'perisai' | 'dokumen' | 'layanan' | 'tanya' | 'refund' | 'hakcipta';
   aksen: 'oranye' | 'biru' | 'hijau' | 'ungu' | 'merah';
   nama: Teks;          // label pendek (kartu hub, tautan antar legal)
   ringkas: Teks;       // satu kalimat di kartu hub
@@ -484,6 +484,75 @@ export const HALAMAN_LEGAL: HalamanLegal[] = [
       },
     ],
   },
+  {
+    slug: 'dmca', ikon: 'hakcipta', aksen: 'ungu',
+    nama: { id: 'DMCA & Hak Cipta', en: 'DMCA & Copyright' },
+    ringkas: {
+      id: 'Cara melaporkan pelanggaran hak cipta dan mengajukan keberatan (counter-notice).',
+      en: 'How to report copyright infringement and file a counter-notice.',
+    },
+    judul: { id: 'Karya orang lain, <span class="hl">kami hormati.</span>', en: 'Other people’s work, <span class="hl">we respect it.</span>' },
+    sub: {
+      id: 'PT Mesin Kasir Solo menghormati hak cipta. Bila kamu merasa konten di situs atau layanan kami melanggar hak ciptamu, laporkan lewat jalur di bawah ini — kami periksa dan tindaklanjuti dengan jujur.',
+      en: 'PT Mesin Kasir Solo respects copyright. If you believe content on our site or services infringes your copyright, report it through the channel below — we will review and follow up honestly.',
+    },
+    metaJudul: { id: 'DMCA & Hak Cipta | KASIRSOLO', en: 'DMCA & Copyright | KASIRSOLO' },
+    metaDeskripsi: {
+      id: 'Kebijakan DMCA PT Mesin Kasir Solo: cara melaporkan pelanggaran hak cipta, isi laporan yang dibutuhkan, dan jalur keberatan (counter-notice).',
+      en: 'DMCA policy of PT Mesin Kasir Solo: how to report copyright infringement, what a notice must contain, and the counter-notice process.',
+    },
+    intinya: [
+      { id: 'Laporan dikirim ke email resmi kami dengan subjek “Laporan DMCA”.', en: 'Send reports to our official email with the subject “DMCA Report”.' },
+      { id: 'Sertakan tautan konten yang dilanggar dan tautan karya aslimu.', en: 'Include the link to the infringing content and a link to your original work.' },
+      { id: 'Konten yang terbukti melanggar kami turunkan atau batasi aksesnya.', en: 'Content proven to infringe will be removed or access-restricted.' },
+      { id: 'Pihak yang kontennya diturunkan boleh mengajukan keberatan (counter-notice).', en: 'Anyone whose content is removed may file a counter-notice.' },
+    ],
+    bab: [
+      {
+        id: 'cara-melaporkan',
+        judul: { id: 'Cara melaporkan pelanggaran', en: 'How to report infringement' },
+        isi: [
+          { id: 'Kirim email ke alamat resmi yang tercantum di halaman ini dengan subjek “Laporan DMCA”. Laporan yang lengkap kami proses lebih cepat karena tidak perlu bolak-balik meminta data.', en: 'Email the official address shown on this page with the subject “DMCA Report”. A complete notice is processed faster because we do not need to ask for missing details.' },
+        ],
+        poin: [
+          { id: 'Nama lengkap dan kontakmu (email aktif), serta keterangan bahwa kamu pemilik hak cipta atau kuasa resminya.', en: 'Your full name and contact details (active email), and a statement that you are the copyright owner or their authorised agent.' },
+          { id: 'Identifikasi karya asli yang dilanggar: judul, tautan, atau bukti kepemilikan.', en: 'Identification of the original work: title, link, or proof of ownership.' },
+          { id: 'Tautan persis (URL) konten di situs/layanan kami yang kamu anggap melanggar.', en: 'The exact URL of the content on our site/services you believe infringes.' },
+          { id: 'Pernyataan bahwa kamu beritikad baik meyakini penggunaan itu tidak diizinkan pemilik hak, kuasanya, atau hukum.', en: 'A statement that you have a good-faith belief the use is not authorised by the owner, their agent, or the law.' },
+          { id: 'Pernyataan bahwa isi laporan benar, beserta tanda tangan elektronik/nama terangmu.', en: 'A statement that the notice is accurate, with your electronic signature/full name.' },
+        ],
+      },
+      {
+        id: 'tindak-lanjut',
+        judul: { id: 'Apa yang kami lakukan', en: 'What we do next' },
+        isi: [
+          { id: 'Kami periksa laporan dan konten yang ditunjuk. Bila terbukti melanggar, konten kami turunkan atau batasi aksesnya, dan pengunggahnya kami kabari alasannya. Bila laporan belum lengkap atau belum jelas, kami balas meminta kelengkapannya.', en: 'We review the notice and the content in question. If infringement is established, we remove the content or restrict access, and notify the uploader of the reason. If the notice is incomplete or unclear, we reply asking for the missing details.' },
+          { id: 'Pelanggaran berulang oleh pengguna yang sama bisa berujung pembatasan atau penutupan akun/layanan terkait.', en: 'Repeat infringement by the same user may lead to restriction or closure of the related account/service.' },
+        ],
+      },
+      {
+        id: 'counter-notice',
+        judul: { id: 'Keberatan (counter-notice)', en: 'Counter-notice' },
+        isi: [
+          { id: 'Bila kontenmu diturunkan dan kamu yakin itu keliru — misalnya konten itu karyamu sendiri atau kamu punya izin — kirim keberatan ke email resmi yang sama dengan subjek “Counter-Notice DMCA”, berisi:', en: 'If your content was removed and you believe that was a mistake — for example it is your own work or you hold a licence — send a counter-notice to the same official email with the subject “DMCA Counter-Notice”, containing:' },
+        ],
+        poin: [
+          { id: 'Nama, kontak, dan tautan konten yang diturunkan.', en: 'Your name, contact details, and the link to the removed content.' },
+          { id: 'Pernyataan bahwa kamu beritikad baik meyakini konten diturunkan karena kekeliruan atau salah identifikasi, beserta alasannya (mis. bukti kepemilikan/izin).', en: 'A statement of good-faith belief that the content was removed by mistake or misidentification, with your reasons (e.g. proof of ownership/licence).' },
+          { id: 'Pernyataan kesediaan menyelesaikan sengketa lewat jalur hukum yang berlaku bila pelapor melanjutkan klaimnya.', en: 'A statement that you agree to resolve the dispute through applicable legal channels if the reporter pursues the claim.' },
+        ],
+      },
+      {
+        id: 'catatan',
+        judul: { id: 'Catatan penting', en: 'Important notes' },
+        isi: [
+          { id: 'Laporan palsu atau menyesatkan bisa berakibat hukum bagi pelapornya. Halaman ini adalah jalur pelaporan kami dan bukan nasihat hukum; untuk sengketa besar, konsultasikan ke penasihat hukummu.', en: 'False or misleading notices may carry legal consequences for the reporter. This page is our reporting channel, not legal advice; for major disputes, consult your own legal adviser.' },
+          { id: 'Merek, logo, dan materi PT Mesin Kasir Solo juga dilindungi — penggunaan tanpa izin tertulis dari kami tidak diperkenankan.', en: 'PT Mesin Kasir Solo trademarks, logos, and materials are likewise protected — use without our written permission is not allowed.' },
+        ],
+      },
+    ],
+  },
+
 ];
 
 export const legalBySlug = (slug: string) => HALAMAN_LEGAL.find((h) => h.slug === slug)!;
