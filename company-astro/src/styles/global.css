@@ -728,11 +728,11 @@ section.block.tint { background: var(--dark); border-top: 1px solid var(--line);
 .f-contact p a { color: var(--orange); text-decoration: none; }
 .footer-bottom {
   border-top: 1px solid var(--line); margin-top: 56px; padding-top: 28px;
-  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 14px;
+  display: flex; flex-direction: column; align-items: center; text-align: center; gap: 12px;
 }
 .footer-bottom p { font-size: 13.5px; color: var(--text-2); }
 .footer-bottom strong { color: var(--text); }
-.f-legal { display: flex; flex-wrap: wrap; gap: 20px; }
+.f-legal { display: flex; flex-wrap: wrap; justify-content: center; gap: 10px 20px; }
 .f-legal a { font-size: 13.5px; color: var(--text-2); text-decoration: none; font-weight: 500; }
 .f-legal a:hover { color: var(--orange); }
 
