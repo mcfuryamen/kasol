@@ -1,0 +1,99 @@
+---
+/**
+ * /ingatkan-stok?produk=<slug> — pengingat stok/harga hardware
+ * per produk (antrean 11b). Produk dari data hardware nyata;
+ * berhenti lewat token di email pengingat.
+ */
+import Base from '../layouts/Base.astro';
+import { hardware, formatRupiah } from '../data/portfolio';
+import { daftarProdukToko, hargaTampil, LABEL_STOK } from '../data/toko-hardware';
+export const prerender = false;
+const produk = daftarProdukToko(hardware as any[]);
+const dipilih = produk.find((p) => p.slug === Astro.url.searchParams.get('produk')) || produk[0];
+---
+
+<Base
+  title="Ingatkan Stok & Harga Hardware | PT Mesin Kasir Solo"
+  description="Daftar pengingat email kalau stok atau harga mesin kasir pilihanmu berubah."
+  titleEn="Hardware Stock & Price Alerts | PT Mesin Kasir Solo"
+  descriptionEn="Get an email alert when your chosen cash register stock or price changes."
+  noindex
+>
+  <section class="block dense lp-section"><div class="container"><div class="lp-kartu">
+    <span class="kicker-pill">Pengingat Hardware</span>
+    <h1>Ingatkan stok & harga</h1>
+    <p>Pilih produk + email. Kalau stok atau harganya berubah, kamu dikabari lewat email. Berhenti kapan saja dari tautan di email pengingat.</p>
+    <form class="lp-form" data-is-form novalidate>
+      <span aria-hidden="true" style="position:absolute;left:-9999px;top:auto;width:1px;height:1px;overflow:hidden"><label>Website<input name="website" type="text" tabindex="-1" autocomplete="off" /></label></span>
+      <div class="lp-pilih" role="group" aria-label="Pilih produk">
+        {produk.map((p) => (
+          <button type="button" class="lp-chip" data-is-produk={p.slug} data-is-nama={p.name}
+            aria-pressed={dipilih && p.slug === dipilih.slug ? 'true' : 'false'}>
+            {p.name} · {formatRupiah(hargaTampil(p).harga)} · {LABEL_STOK[p.statusStok].id}
+          </button>
+        ))}
+      </div>
+      <label class="lp-field"><span>Alamat email</span>
+        <input name="email" type="email" maxlength="160" autocomplete="email" placeholder="nama@email.com" required />
+      </label>
+      <button type="submit" class="lp-btn">Ingatkan saya</button>
+      <p class="lp-pesan" data-is-pesan role="status" aria-live="polite"></p>
+    </form>
+  </div></div></section>
+</Base>
+
+<script>
+  const mulai = Date.now();
+  const form = document.querySelector<HTMLFormElement>('[data-is-form]');
+  const pesan = document.querySelector('[data-is-pesan]');
+  let slug = form?.querySelector('[aria-pressed="true"]')?.getAttribute('data-is-produk') || '';
+  let nama = form?.querySelector('[aria-pressed="true"]')?.getAttribute('data-is-nama') || '';
+  form?.querySelectorAll('[data-is-produk]').forEach((chip) => {
+    chip.addEventListener('click', () => {
+      slug = chip.getAttribute('data-is-produk') || '';
+      nama = chip.getAttribute('data-is-nama') || '';
+      form.querySelectorAll('[data-is-produk]').forEach((c) =>
+        c.setAttribute('aria-pressed', String(c === chip)));
+    });
+  });
+  form?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const data = Object.fromEntries(new FormData(form).entries()) as Record<string, unknown>;
+    data.produk_slug = slug; data.produk_nama = nama; data.mulai = mulai;
+    if (pesan) { pesan.textContent = 'Mengirim…'; pesan.className = 'lp-pesan'; }
+    try {
+      const res = await fetch('/api/pengingat-hardware', {
+        method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(data),
+      });
+      const j = await res.json().catch(() => ({}));
+      if (pesan) {
+        pesan.textContent = j.message || (res.ok ? 'Siap, pengingat tercatat.' : 'Gagal, coba lagi.');
+        pesan.className = 'lp-pesan ' + (res.ok && j.ok ? 'sukses' : 'gagal');
+      }
+      if (res.ok && j.ok) form.reset();
+    } catch {
+      if (pesan) { pesan.textContent = 'Koneksi gagal, coba lagi.'; pesan.className = 'lp-pesan gagal'; }
+    }
+  });
+</script>
+
+<style>
+  .lp-section{padding-bottom:clamp(40px,6vw,64px)}
+  .lp-kartu{max-width:680px;margin:0 auto;background:var(--card);border-radius:24px;padding:clamp(26px,5vw,44px);box-shadow:0 16px 42px rgba(154,52,18,.13)}
+  html[data-theme="dark"] .lp-kartu{box-shadow:0 18px 44px rgba(0,0,0,.42)}
+  .lp-kartu h1{margin:12px 0 8px;color:var(--heading);font-size:clamp(26px,4.4vw,38px);font-weight:800;line-height:1.15}
+  .lp-kartu>p{margin:0;color:var(--text-2);font-size:15px;line-height:1.65}
+  .lp-form{position:relative;display:grid;gap:14px;margin-top:22px}
+  .lp-pilih{display:flex;flex-wrap:wrap;gap:8px}
+  .lp-chip{font:inherit;font-size:13px;font-weight:700;padding:9px 14px;border-radius:999px;cursor:pointer;border:1.5px solid var(--line-2,#e7d5c4);background:var(--dim);color:var(--heading)}
+  html[data-theme="dark"] .lp-chip{background:#2a1a0c;color:#fdba74}
+  .lp-chip[aria-pressed="true"]{background:linear-gradient(135deg,#c2410c,#9a3412);color:#fff;border-color:transparent}
+  .lp-chip:focus-visible,.lp-btn:focus-visible{outline:3px solid var(--orange);outline-offset:2px}
+  .lp-field{display:grid;gap:6px;font-size:13px;font-weight:700;color:var(--heading)}
+  .lp-field input{font:inherit;font-weight:400;padding:12px 14px;border:1px solid var(--line-2,#e7d5c4);border-radius:12px;background:var(--surface,#fff);color:var(--text);width:100%;box-sizing:border-box}
+  html[data-theme="dark"] .lp-field input{background:#171310}
+  .lp-btn{display:inline-flex;align-items:center;justify-content:center;height:50px;padding:0 26px;border-radius:999px;border:none;cursor:pointer;background:linear-gradient(135deg,#c2410c,#9a3412);color:#fff;font:inherit;font-size:14.5px;font-weight:800;justify-self:start}
+  .lp-pesan{min-height:22px;margin:0;font-size:14px;font-weight:700;color:var(--text-2)}
+  .lp-pesan.sukses{color:#15803d}html[data-theme="dark"] .lp-pesan.sukses{color:#86efac}
+  .lp-pesan.gagal{color:#b91c1c}html[data-theme="dark"] .lp-pesan.gagal{color:#fca5a5}
+</style>
