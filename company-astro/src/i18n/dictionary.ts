@@ -924,6 +924,16 @@ export const EN: Record<string, string> = {
     'If you continue, new article emails to your inbox will stop. You can still read every article on the Insights page anytime, and subscribe again whenever you like.',
   'bl.btn': 'Yes, unsubscribe me',
   'bl.batal': 'No, keep my subscription',
+  'bk.kicker': 'Demo & Consultation',
+  'bk.title': 'Book a scheduled demo',
+  'bk.sub': 'Pick a slot that fits, fill in your name + WhatsApp, then confirm via WhatsApp. The demo follows your business needs, not a generic presentation.',
+  'bk.kosong': 'Online schedule slots are not open yet. Just chat via WhatsApp and we will schedule it from there.',
+  'bk.wa': 'Book via WhatsApp',
+  'bk.slot': 'Pick a slot',
+  'bk.nama': 'Name',
+  'bk.waLabel': 'WhatsApp number',
+  'bk.kebutuhan': 'Your business needs',
+  'bk.kirim': 'Send & confirm on WhatsApp',
 };
 
 /** Label data persis dari Supabase yang diterjemahkan saat EN aktif. */
