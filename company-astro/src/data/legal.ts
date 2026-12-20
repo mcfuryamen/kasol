@@ -18,7 +18,7 @@ export interface GrupFaq { id: string; judul: Teks; items: TanyaLegal[] }
 
 export interface HalamanLegal {
   slug: string;
-  ikon: 'perisai' | 'dokumen' | 'layanan' | 'tanya' | 'refund' | 'hakcipta';
+  ikon: 'perisai' | 'dokumen' | 'layanan' | 'tanya' | 'refund' | 'hakcipta' | 'garansi';
   aksen: 'oranye' | 'biru' | 'hijau' | 'ungu' | 'merah';
   nama: Teks;          // label pendek (kartu hub, tautan antar legal)
   ringkas: Teks;       // satu kalimat di kartu hub
@@ -553,6 +553,31 @@ export const HALAMAN_LEGAL: HalamanLegal[] = [
     ],
   },
 
+  {
+    slug: 'garansi', ikon: 'garansi', aksen: 'hijau',
+    nama: { id: 'Garansi', en: 'Warranty' },
+    ringkas: {
+      id: 'Masa garansi ikut tiap produk, cakupan, pengecualian, dan cara klaimnya.',
+      en: 'Warranty period per product, coverage, exclusions, and how to claim.',
+    },
+    judul: { id: 'Garansi jelas, <span class="hl">klaimnya gampang.</span>', en: 'Clear warranty, <span class="hl">easy claims.</span>' },
+    sub: {
+      id: 'Masa garansi mengikuti produk terkait — tiap perangkat punya masa garansinya sendiri sesuai keterangan produk saat pembelian, tercatat per unit dari tanggal pembelian unit itu.',
+      en: 'The warranty period follows the product concerned — each device has its own warranty period as stated at purchase, recorded per unit from that unit’s purchase date.',
+    },
+    metaJudul: { id: 'Kebijakan Garansi | KASIRSOLO', en: 'Warranty Policy | KASIRSOLO' },
+    metaDeskripsi: {
+      id: 'Kebijakan garansi PT Mesin Kasir Solo: masa garansi per produk, cakupan cacat produksi, pengecualian, dan langkah klaim garansi hardware.',
+      en: 'PT Mesin Kasir Solo warranty policy: warranty period per product, manufacturing-defect coverage, exclusions, and hardware warranty claim steps.',
+    },
+    intinya: [
+      { id: 'Masa garansi ikut produk, berjalan per unit dari tanggal pembelian.', en: 'Warranty follows the product, running per unit from the purchase date.' },
+      { id: 'Cacat produksi dan kerusakan pemakaian normal kami tanggung.', en: 'Manufacturing defects and normal-use failures are covered.' },
+      { id: 'Jatuh, cairan, tegangan tidak stabil, bongkar sendiri tidak termasuk.', en: 'Drops, liquids, unstable power, and self-disassembly are excluded.' },
+      { id: 'Klaim lewat form klaim garansi, dukungan pada jam kerja.', en: 'Claim via the warranty claim form; support during working hours.' },
+    ],
+    bab: [],
+  },
 ];
 
 export const legalBySlug = (slug: string) => HALAMAN_LEGAL.find((h) => h.slug === slug)!;
