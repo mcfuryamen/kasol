@@ -123,7 +123,7 @@ const tahap = [
           Mitra); mock etalase hanya cadangan bila foto kosong. */}
       <figure class="to-mock" aria-label="Contoh alur order toko online" data-i18n-aria="to.mockAria">
         {foto ? (
-          <img class="to-foto" src={foto} alt={fotoAlt || 'Toko online'} width="800" height="450" loading="eager" />
+          <img class="to-foto foto-hero-layanan" src={foto} alt={fotoAlt || 'Toko online'} width="800" height="450" loading="eager" />
         ) : (
           <>
         <div class="to-mock-bar" aria-hidden="true">
@@ -311,7 +311,7 @@ const tahap = [
   .to-crumbs a { color: var(--text-2); text-decoration: none; }
   .to-crumbs a:hover { color: var(--orange); }
   .to-crumbs em { font-style: normal; color: var(--heading); font-weight: 800; }
-  .to-hero-grid { display: grid; grid-template-columns: 1.02fr .98fr; gap: clamp(20px, 3.5vw, 44px); align-items: center; }
+  .to-hero-grid { display: grid; grid-template-columns: 1.02fr .98fr; gap: clamp(18px, 3vw, 36px); align-items: center; }
   .to-hero-copy { display: flex; flex-direction: column; align-items: flex-start; min-width: 0; }
   .to-tag { background: var(--dim); color: var(--orange); font-size: 11.5px; font-weight: 800; letter-spacing: .04em; text-transform: uppercase; line-height: 1.4; padding: 5px 12px; border-radius: 999px; margin-bottom: 15px; }
   .to-hero-copy h1 { font-size: clamp(30px, 4.2vw, 48px); font-weight: 700; line-height: 1.12; letter-spacing: -.02em; color: var(--heading); }
@@ -324,7 +324,7 @@ const tahap = [
   .to-proof li::before { content: '✓ '; color: var(--to); font-weight: 800; }
 
   /* Mock etalase */
-  .to-foto { display: block; width: 100%; aspect-ratio: 16/9; object-fit: cover; object-position: center; }
+  .to-foto { object-position: center; } /* ukuran: .foto-hero-layanan global */
   .to-mock-bawah { display: flex; flex-wrap: wrap; gap: 8px; padding: 12px 16px 0; }
   .to-mock-bawah span { font-size: 12px; font-weight: 800; color: var(--to); border: 1px solid var(--line); background: var(--surface-soft); border-radius: 999px; padding: 5px 12px; }
   .to-mock { margin: 0; background: var(--card); border: 1px solid var(--line); border-radius: 20px; box-shadow: var(--shadow-card); overflow: hidden; min-width: 0; }
