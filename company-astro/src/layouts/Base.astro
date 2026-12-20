@@ -217,6 +217,33 @@ const localBusiness = {
 
     <script type="application/ld+json" set:html={JSON.stringify(localBusiness)} />
 
+    {/* GA4 async + privasi: consent default denied, tanpa sinyal iklan/
+        personalisasi. Hanya domain produksi supaya Ruang & lokal
+        tidak mengotori data analitik. */}
+    <script is:inline>
+      (function () {
+        if (!/(^|\.)kasirsolo\.com$/.test(location.hostname)) return;
+        window.dataLayer = window.dataLayer || [];
+        function gtag() { dataLayer.push(arguments); }
+        window.gtag = gtag;
+        gtag('consent', 'default', {
+          ad_storage: 'denied',
+          ad_user_data: 'denied',
+          ad_personalization: 'denied',
+          analytics_storage: 'denied'
+        });
+        gtag('js', new Date());
+        gtag('config', 'G-3BDZJ9J5TP', {
+          anonymize_ip: true,
+          allow_google_signals: false,
+          allow_ad_personalization_signals: false
+        });
+        var s = document.createElement('script');
+        s.async = true;
+        s.src = 'https://www.googletagmanager.com/gtag/js?id=G-3BDZJ9J5TP';
+        document.head.appendChild(s);
+      })();
+    </script>
     <link rel="preconnect" href="https://res.cloudinary.com" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
