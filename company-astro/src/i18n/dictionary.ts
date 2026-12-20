@@ -946,6 +946,10 @@ export const EN: Record<string, string> = {
   'kh.balikModal': 'Portions to sell to break even*',
   'kh.catatan': '*Rough estimate from the profit per portion beside it, excluding unexpected costs. Read the full guide in the COGS article.',
   'kh.bacaArtikel': 'Read: How to Calculate Food COGS',
+  'bd.kicker': 'Compare',
+  'bd.title': 'Compare cash registers',
+  'bd.sub': 'Pick up to 3 products. Every figure and specification comes from the same catalogue data as the hardware page — no invented specs.',
+  'bd.aspek': 'Aspect',
 };
 
 /** Label data persis dari Supabase yang diterjemahkan saat EN aktif. */
