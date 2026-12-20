@@ -73,5 +73,19 @@
       "destination": "https://res.cloudinary.com/khljyz4o/image/upload/f_auto,q_auto,w_512/company/logo/logo-kasir-solo.png",
       "permanent": false
     }
+  ],
+  "crons": [
+    {
+      "path": "/api/kirim-artikel-terbaru",
+      "schedule": "0 1 * * *"
+    },
+    {
+      "path": "/api/kirim-artikel-terbaru",
+      "schedule": "0 6 * * *"
+    },
+    {
+      "path": "/api/kirim-artikel-terbaru",
+      "schedule": "0 11 * * *"
+    }
   ]
 }
