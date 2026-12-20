@@ -1,0 +1,325 @@
+---
+/**
+ * /penulis/[slug] — profil penulis artikel Wawasan (VISUAL).
+ * Data penulis: data/penulis.ts (tiga nama yang dikenal situs,
+ * profil jujur dari fakta situs). Daftar artikel penulis itu
+ * saja dari site_content.artikel segar (pola halaman artikel,
+ * ISR 30 detik). Slug asing: rewrite /404. Foto Amin dari slot
+ * owner (settings.owner_photo, cadangan about.founder.portrait
+ * — sama persis halaman About, bukan foto hero); redaksi/tim
+ * memakai logo Kasol dari database.
+ */
+import Base from '../../layouts/Base.astro';
+import KartuArtikel from '../../components/KartuArtikel.astro';
+import {
+  about,
+  artikel as artikelBuild,
+  logoVarian,
+  ownerPhoto,
+  site,
+} from '../../data/portfolio';
+import { ambilArtikelSegar, CACHE_ARTIKEL } from '../../data/artikel-live';
+import { pathArtikel, totalMenitBaca } from '../../logic/artikel';
+import { artikelPenulis, pathPenulis, penulisDariSlug } from '../../logic/penulis';
+
+export const prerender = false;
+const penulis = penulisDariSlug(Astro.params.slug);
+if (!penulis) return Astro.rewrite('/404');
+Astro.response.headers.set('Cache-Control', CACHE_ARTIKEL);
+
+const segar = await ambilArtikelSegar();
+const semua = segar?.artikel ?? artikelBuild;
+const daftar = artikelPenulis(semua, penulis);
+const menit = totalMenitBaca(daftar);
+const fotoMentah =
+  penulis.tipe === 'Person'
+    ? ownerPhoto || about.founder.portrait || null
+    : logoVarian(512);
+// Avatar tampil maks 168px: varian Cloudinary 480 cukup (retina),
+// jangan tarik foto owner ukuran penuh.
+const foto = fotoMentah
+  ? fotoMentah.replace(/([,/])w_\d+(?=[,/])/, '$1w_480')
+  : null;
+const urlPenulis = new URL(pathPenulis(penulis), Astro.site).toString();
+const title = `${penulis.nama} — Penulis Wawasan ${site.legalName}`;
+const description = penulis.bio;
+
+const breadcrumb = {
+  '@context': 'https://schema.org',
+  '@type': 'BreadcrumbList',
+  itemListElement: [
+    { '@type': 'ListItem', position: 1, name: 'Beranda', item: `${Astro.site}` },
+    {
+      '@type': 'ListItem',
+      position: 2,
+      name: 'Artikel',
+      item: new URL('/artikel', Astro.site).toString(),
+    },
+    { '@type': 'ListItem', position: 3, name: penulis.nama, item: urlPenulis },
+  ],
+};
+const profilJsonLd = {
+  '@context': 'https://schema.org',
+  '@type': 'ProfilePage',
+  '@id': `${urlPenulis}#profil`,
+  url: urlPenulis,
+  name: title,
+  inLanguage: 'id-ID',
+  mainEntity: {
+    '@type': penulis.tipe,
+    '@id': `${urlPenulis}#penulis`,
+    name: penulis.nama,
+    url: urlPenulis,
+    description: penulis.bio,
+    ...(foto ? { image: foto } : {}),
+    ...(penulis.tipe === 'Person'
+      ? {
+          jobTitle: penulis.peran,
+          worksFor: {
+            '@type': 'Organization',
+            name: site.legalName,
+            url: `${Astro.site}`,
+          },
+        }
+      : {
+          parentOrganization: {
+            '@type': 'Organization',
+            name: site.legalName,
+            url: `${Astro.site}`,
+          },
+        }),
+  },
+};
+const daftarJsonLd = {
+  '@context': 'https://schema.org',
+  '@type': 'ItemList',
+  '@id': `${urlPenulis}#artikel`,
+  name: `Artikel dari ${penulis.nama}`,
+  numberOfItems: daftar.length,
+  itemListElement: daftar.map((a, i) => ({
+    '@type': 'ListItem',
+    position: i + 1,
+    name: a.title,
+    url: new URL(pathArtikel(a), Astro.site).toString(),
+  })),
+};
+---
+
+<Base
+  title={title}
+  description={description}
+  ogImage={foto}
+  ogImageAlt={foto ? penulis.nama : undefined}
+  ogType="profile"
+  titleEn={`${penulis.nama} — Insights Author at ${site.legalName}`}
+  descriptionEn={penulis.bioEn}
+>
+  <script type="application/ld+json" set:html={JSON.stringify(breadcrumb)} />
+  <script type="application/ld+json" set:html={JSON.stringify(profilJsonLd)} />
+  <script type="application/ld+json" set:html={JSON.stringify(daftarJsonLd)} />
+
+  <section class="block dense pen-section">
+    <div class="container">
+      <nav class="pen-crumb" aria-label="Breadcrumb">
+        <a href="/" data-i18n="art.crumbBeranda">Beranda</a>
+        <span aria-hidden="true">›</span>
+        <a href="/artikel" data-i18n="art.crumbArtikel">Artikel</a>
+        <span aria-hidden="true">›</span>
+        <span data-i18n="pen.crumb">Penulis</span>
+      </nav>
+
+      <div class="pen-profil">
+        <span class={`pen-foto${penulis.tipe === 'Organization' ? ' pen-foto-logo' : ''}`}>
+          {foto ? (
+            <img src={foto} alt={penulis.nama} width="240" height="240" decoding="async" />
+          ) : (
+            <span class="pen-foto-kosong" aria-hidden="true">
+              <svg xmlns="http://www.w3.org/2000/svg" width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="8" r="4" /><path d="M4 21c0-4 3.6-7 8-7s8 3 8 7" /></svg>
+            </span>
+          )}
+        </span>
+        <div class="pen-isi">
+          <span class="kicker-pill" data-i18n="pen.kicker">Penulis Wawasan</span>
+          <h1>{penulis.nama}</h1>
+          <p class="pen-peran" data-art-en={penulis.peranEn}>{penulis.peran}</p>
+          <p class="pen-bio" data-art-en={penulis.bioEn}>{penulis.bio}</p>
+          <div class="pen-stat">
+            <span class="pen-chip">
+              <b>{daftar.length}</b>
+              <span data-i18n="art.jumlah">artikel tayang</span>
+            </span>
+            {menit > 0 && (
+              <span class="pen-chip">
+                <b>{menit}</b>
+                <span data-i18n="pen.menitBaca">menit baca</span>
+              </span>
+            )}
+            {penulis.tipe === 'Person' && (
+              <a class="pen-chip pen-chip-link" href="/about">
+                <span data-i18n="pen.profilPerusahaan">Profil perusahaan</span>
+                <span aria-hidden="true">›</span>
+              </a>
+            )}
+            <a class="pen-chip pen-chip-link" href="/artikel">
+              <span data-i18n="art.semua">Semua artikel</span>
+              <span aria-hidden="true">›</span>
+            </a>
+          </div>
+        </div>
+      </div>
+
+      <div class="pen-judul-daftar">
+        <h2>
+          <span data-i18n="pen.artikelDari">Artikel dari</span> {penulis.nama}
+        </h2>
+        <p class="pen-count" data-art-count aria-live="polite"></p>
+      </div>
+
+      {daftar.length === 0 ? (
+        <div class="pen-kosong">
+          <h3 data-i18n="pen.kosongTitle">Belum ada artikel tayang dari penulis ini.</h3>
+          <p data-i18n="pen.kosongDesc">
+            Artikelnya lagi disiapkan. Sambil menunggu, lihat semua artikel Wawasan lainnya.
+          </p>
+          <a class="pen-kosong-cta" href="/artikel" data-i18n="art.semua">Semua artikel</a>
+        </div>
+      ) : (
+        <>
+          <div class="pen-grid">
+            {daftar.map((a) => <KartuArtikel artikel={a} />)}
+          </div>
+          <div class="pen-muat-wrap">
+            <button type="button" class="pen-muat" data-art-muat hidden>
+              <span data-i18n="art.muatLainnya">Muat lainnya</span>
+              <b data-art-muat-sisa></b>
+            </button>
+          </div>
+        </>
+      )}
+    </div>
+  </section>
+</Base>
+
+<script>
+  import { pasangFilterArtikel, sesuaikanTanggalArtikel } from '../../logic/artikel';
+  pasangFilterArtikel();
+  sesuaikanTanggalArtikel();
+</script>
+
+<style>
+  .pen-section { padding-bottom: clamp(36px, 5vw, 56px); }
+  .pen-crumb {
+    display: flex; flex-wrap: wrap; align-items: center; gap: 7px;
+    color: var(--text-2); font-size: 13px; font-weight: 600; line-height: 1.5;
+    margin-bottom: 16px;
+  }
+  .pen-crumb a { color: var(--orange); font-weight: 800; text-decoration: none; }
+  .pen-crumb a:hover { text-decoration: underline; }
+
+  .pen-profil {
+    display: flex; gap: clamp(18px, 3.5vw, 34px); align-items: center;
+    background: var(--card); border-radius: 24px;
+    padding: clamp(22px, 4vw, 38px);
+    box-shadow: 0 16px 42px rgba(154, 52, 18, .13);
+  }
+  html[data-theme="dark"] .pen-profil { box-shadow: 0 18px 44px rgba(0, 0, 0, .42); }
+  .pen-foto {
+    flex: 0 0 auto; width: clamp(104px, 16vw, 168px);
+    aspect-ratio: 1; border-radius: 50%; overflow: hidden;
+    background: linear-gradient(135deg, var(--dim), #fff3e4);
+    box-shadow: 0 12px 30px rgba(154, 52, 18, .2);
+  }
+  html[data-theme="dark"] .pen-foto { background: linear-gradient(135deg, #2a1a0c, var(--dark)); }
+  .pen-foto img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .pen-foto-logo img { object-fit: contain; padding: 14%; box-sizing: border-box; }
+  .pen-foto-kosong {
+    display: grid; place-items: center; width: 100%; height: 100%;
+    color: var(--orange);
+  }
+  .pen-isi { min-width: 0; }
+  .pen-isi h1 {
+    margin: 10px 0 4px; color: var(--heading);
+    font-size: clamp(28px, 4.6vw, 44px); font-weight: 800; line-height: 1.12;
+    overflow-wrap: break-word;
+  }
+  .pen-peran {
+    margin: 0; color: var(--orange);
+    font-size: 15px; font-weight: 800; line-height: 1.45;
+  }
+  .pen-bio {
+    margin: 10px 0 0; color: var(--text-2);
+    font-size: 15px; line-height: 1.65; max-width: 68ch;
+  }
+  .pen-stat { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px; }
+  .pen-chip {
+    display: inline-flex; align-items: center; gap: 6px;
+    background: var(--dim); color: var(--heading);
+    font-size: 13px; font-weight: 700; line-height: 1.4;
+    padding: 6px 13px; border-radius: 999px; text-decoration: none;
+  }
+  html[data-theme="dark"] .pen-chip { background: #2a1a0c; color: #fdba74; }
+  .pen-chip b { font-weight: 800; }
+  .pen-chip-link { color: var(--orange); }
+  html[data-theme="dark"] .pen-chip-link { color: #fdba74; }
+  .pen-chip-link:hover { text-decoration: underline; }
+  .pen-chip-link:focus-visible { outline: 3px solid var(--orange); outline-offset: 2px; }
+
+  .pen-judul-daftar {
+    display: flex; flex-wrap: wrap; align-items: baseline;
+    justify-content: space-between; gap: 6px 16px;
+    margin: clamp(28px, 4vw, 42px) 0 16px;
+  }
+  .pen-judul-daftar h2 {
+    margin: 0; color: var(--heading);
+    font-size: clamp(22px, 3.4vw, 32px); font-weight: 800; line-height: 1.2;
+    overflow-wrap: break-word;
+  }
+  .pen-count { margin: 0; color: var(--text-2); font-size: 13px; font-weight: 600; line-height: 1.5; }
+  .pen-count:empty { display: none; }
+
+  .pen-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; }
+  .pen-muat-wrap { display: flex; justify-content: center; margin-top: 22px; }
+  .pen-muat {
+    display: inline-flex; align-items: center; gap: 9px;
+    height: 48px; padding: 0 26px; border-radius: 999px; cursor: pointer;
+    background: linear-gradient(135deg, #c2410c, #9a3412); color: #fff; border: none;
+    font: inherit; font-size: 14.5px; font-weight: 800; line-height: 1.3;
+    box-shadow: 0 12px 28px rgba(154, 52, 18, .28);
+    transition: transform .2s ease, box-shadow .2s ease;
+  }
+  html[data-theme="dark"] .pen-muat { background: linear-gradient(135deg, #d94a02, #9a3412); }
+  .pen-muat:hover { transform: translateY(-2px); }
+  .pen-muat:focus-visible { outline: 3px solid var(--orange); outline-offset: 3px; }
+  .pen-muat[hidden] { display: none; }
+  .pen-muat b {
+    background: rgba(255, 255, 255, .22); color: #fff;
+    font-size: 12.5px; font-weight: 800; line-height: 1.4;
+    padding: 1px 9px; border-radius: 999px;
+  }
+
+  .pen-kosong {
+    background: var(--card); border-radius: 20px;
+    padding: clamp(24px, 4vw, 40px);
+    box-shadow: 0 12px 34px rgba(154, 52, 18, .12);
+  }
+  html[data-theme="dark"] .pen-kosong { box-shadow: 0 14px 36px rgba(0, 0, 0, .4); }
+  .pen-kosong h3 { margin: 0 0 8px; color: var(--heading); font-size: 20px; line-height: 1.3; }
+  .pen-kosong p { margin: 0 0 18px; color: var(--text-2); font-size: 14.5px; line-height: 1.6; }
+  .pen-kosong-cta {
+    display: inline-flex; align-items: center; height: 44px; padding: 0 22px;
+    border-radius: 999px; background: linear-gradient(135deg, #c2410c, #9a3412);
+    color: #fff; font-size: 14px; font-weight: 800; text-decoration: none;
+  }
+
+  @media (max-width: 1023px) {
+    .pen-grid { grid-template-columns: repeat(2, 1fr); }
+  }
+  @media (max-width: 640px) {
+    .pen-profil { flex-direction: column; align-items: flex-start; }
+    .pen-grid { grid-template-columns: 1fr; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .pen-muat { transition: none; }
+    .pen-muat:hover { transform: none; }
+  }
+</style>

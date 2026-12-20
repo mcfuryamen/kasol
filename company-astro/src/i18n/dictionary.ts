@@ -902,6 +902,16 @@ export const EN: Record<string, string> = {
   'legal.faqTampil': 'questions shown',
   'footer.layanan': 'Services & Support',
   'footer.faq': 'FAQ',
+  'footer.rss': 'Article RSS',
+  'footer.rssAria': 'Articles & Insights RSS feed',
+  'pen.crumb': 'Author',
+  'pen.kicker': 'Insights Author',
+  'pen.menitBaca': 'min read',
+  'pen.profilPerusahaan': 'Company profile',
+  'pen.artikelDari': 'Articles by',
+  'pen.kosongTitle': 'No articles published by this author yet.',
+  'pen.kosongDesc':
+    'Their articles are being prepared. In the meantime, browse all the other Insights articles.',
 };
 
 /** Label data persis dari Supabase yang diterjemahkan saat EN aktif. */

@@ -133,6 +133,7 @@ const localBusiness = {
       : <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1" />}
     <meta name="generator" content={Astro.generator} />
     <link rel="canonical" href={canonical} />
+    <link rel="alternate" type="application/rss+xml" title={`Artikel & Wawasan ${site.legalName}`} href={new URL('/rss.xml', Astro.site)} />
 
     <!-- Open Graph / Social -->
     <meta property="og:type" content={ogType} />
@@ -436,6 +437,7 @@ const localBusiness = {
             <a href="/legal/layanan" data-i18n="footer.layanan">Layanan &amp; Dukungan</a>
             <a href="/legal/faq" data-i18n="footer.faq">Tanya Jawab</a>
             <a href="/legal/refund">Refund</a>
+            <a href="/rss.xml" data-i18n="footer.rss">RSS Artikel</a>
           </div>
         </div>
       </nav>
@@ -466,6 +468,9 @@ const localBusiness = {
               </a>
               <a href="/#jasa" data-tab="portal" aria-label="Portal">
                 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="16 18 22 12 16 6"></polyline><polyline points="8 6 2 12 8 18"></polyline></svg>
+              </a>
+              <a href="/rss.xml" aria-label="RSS Artikel &amp; Wawasan" data-i18n-aria="footer.rssAria">
+                <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 11a9 9 0 0 1 9 9"></path><path d="M4 4a16 16 0 0 1 16 16"></path><line x1="5" y1="20" x2="5.01" y2="20"></line></svg>
               </a>
             </div>
           </div>
@@ -530,6 +535,7 @@ const localBusiness = {
             <a href="/legal/layanan" data-i18n="footer.layanan">Layanan &amp; Dukungan</a>
             <a href="/legal/faq" data-i18n="footer.faq">Tanya Jawab</a>
             <a href="/legal/refund">Refund</a>
+            <a href="/rss.xml" data-i18n="footer.rss">RSS Artikel</a>
           </div>
         </div>
       </div>
