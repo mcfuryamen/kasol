@@ -1,4 +1,5 @@
--- Pengingat stok/harga hardware per produk — BUTUH IJIN AMIN.
+-- Pengingat stok/harga hardware per produk — SUDAH JALAN di produksi 20 Des 2026 atas ijin Amin.
+-- File ini cermin skema produksi.
 -- Email + produk, token hash buat berhenti (pola langganan artikel).
 create extension if not exists pgcrypto;
 create table if not exists public.pengingat_hardware (
@@ -21,7 +22,7 @@ revoke all on public.pengingat_hardware from anon, authenticated;
 grant insert on public.pengingat_hardware to anon, authenticated;
 
 create or replace function public.berhenti_pengingat_hardware(p_token text)
-returns boolean language plpgsql security definer set search_path = public as $$
+returns boolean language plpgsql security definer set search_path = public, extensions as $$
 begin
   if p_token is null or length(p_token) < 16 then return true; end if;
   update public.pengingat_hardware
