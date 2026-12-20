@@ -49,6 +49,8 @@ export const EN: Record<string, string> = {
   'tab.akun': 'Account',
   'footer.emailKosong': 'Not set yet',
   'nav.aria.top': 'Back to top',
+  'nav.cari': 'Search',
+  'nav.aria.cari': 'Search the site',
 
   // ── Tab bar mobile ──
   'tab.beranda': 'Home',

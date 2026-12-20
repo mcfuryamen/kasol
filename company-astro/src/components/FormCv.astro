@@ -38,6 +38,7 @@ const id = spontan ? 'spontan' : 'lowongan';
       <button type="button" class="btn fc-sukses-tutup-btn" data-sukses-tutup>Tutup</button>
     </div>
     <p class="fc-sukses-catat" data-sukses-catat role="status" aria-live="polite"></p>
+    <p class="fc-sukses-lanjut"><a href="/terima-kasih?untuk=lamaran">Lihat langkah berikutnya</a></p>
   </div>
 </div>
 <style>
@@ -66,6 +67,8 @@ const id = spontan ? 'spontan' : 'lowongan';
   .fc-sukses-aksi .btn{height:48px;padding:0 24px;border-radius:999px}
   .fc-sukses-tutup-btn{border:1.5px solid var(--line-2);background:transparent;color:var(--heading);font-weight:800}
   .fc-sukses-catat{min-height:20px;margin-top:10px!important;font-size:13px!important;font-weight:700;color:#15803d!important}
+  .fc-sukses-lanjut{margin-top:8px!important;font-size:13.5px!important}
+  .fc-sukses-lanjut a{color:var(--orange);font-weight:800}
   @media(max-width:640px){.fc-grid{grid-template-columns:1fr}}
 </style>
 <script>

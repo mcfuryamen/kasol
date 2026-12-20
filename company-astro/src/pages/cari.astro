@@ -1,0 +1,218 @@
+---
+/**
+ * /cari — pencarian global Company. Sumber data dinamis yang sudah
+ * dimuat loader: artikel + paketan jasa + katalog produk +
+ * hardware + kota (Supabase/Control, tanpa daftar hardcoded).
+ * Kata kunci dari ?q=, hasil berkelompok, kosong state jujur.
+ */
+import Base from '../layouts/Base.astro';
+import { artikel, katalogProduk, hardware, cities, hwCategoryLabel } from '../data/portfolio';
+import { ambilPaketan } from '../data/paketan-jasa';
+import { pathProduk } from '../logic/inovasi';
+import { hrefKategoriPaket } from '../logic/layanan-webapp';
+import { slugHardware } from '../data/toko-hardware';
+
+export const prerender = false;
+Astro.response.headers.set('Cache-Control', 'public, s-maxage=30, stale-while-revalidate=300');
+
+const q = (Astro.url.searchParams.get('q') || '').trim().slice(0, 80);
+const norm = (s: string) => s.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g, '');
+const kata = norm(q).split(/[^a-z0-9]+/).filter((k) => k.length >= 2);
+const skor = (judul: string, isi: string) => {
+  if (!kata.length) return 0;
+  const j = norm(judul), i = norm(isi);
+  let s = 0;
+  for (const k of kata) { if (j.includes(k)) s += 3; else if (i.includes(k)) s += 1; else return 0; }
+  return s;
+};
+
+interface Hasil { href: string; judul: string; judulEn?: string; desc: string; descEn?: string; label: string; labelEn: string; skor: number; eksternal?: boolean }
+const saring = (daftar: Hasil[]) => daftar.filter((h) => h.skor > 0).sort((a, b) => b.skor - a.skor).slice(0, 8);
+
+const paketan = (await ambilPaketan()).paket;
+const grup: { nama: string; namaEn: string; hasil: Hasil[] }[] = [
+  { nama: 'Layanan', namaEn: 'Services', hasil: saring(paketan.map((p) => ({
+      href: hrefKategoriPaket(p.slug), judul: p.judul, judulEn: p.judulEn,
+      desc: p.ringkas, descEn: p.ringkasEn, label: 'Paketan Jasa', labelEn: 'Service Package',
+      skor: skor(`${p.judul} ${p.judulEn}`, `${p.ringkas} ${p.cocok || ''} ${p.tiers.map((t) => t.isi).join(' ')}`),
+    }))) },
+  { nama: 'Produk & Aplikasi', namaEn: 'Products & Apps', hasil: saring(katalogProduk.map((p) => ({
+      href: pathProduk(p), judul: p.name, judulEn: p.en?.name,
+      desc: p.tagline || p.description, descEn: p.en?.tagline || p.en?.description,
+      label: 'Produk Kasol', labelEn: 'Kasol Product',
+      skor: skor(`${p.name} ${p.en?.name || ''}`, `${p.tagline} ${p.description} ${p.features.join(' ')}`),
+    }))) },
+  { nama: 'Mesin Kasir', namaEn: 'Cashier Machines', hasil: saring(hardware.map((h) => ({
+      href: `/hardware/${slugHardware(h.name, h.id)}`, judul: h.name, judulEn: h.en?.name,
+      desc: h.desc, descEn: h.en?.desc, label: hwCategoryLabel[h.category], labelEn: hwCategoryLabel[h.category],
+      skor: skor(`${h.name} ${h.en?.name || ''}`, `${h.desc} ${h.specs.join(' ')} ${hwCategoryLabel[h.category]}`),
+    }))) },
+  { nama: 'Wawasan', namaEn: 'Insights', hasil: saring(artikel.map((a) => ({
+      href: `/artikel/${a.slug}`, judul: a.title, judulEn: a.en?.title,
+      desc: a.excerpt, descEn: a.en?.excerpt, label: a.category || 'Artikel', labelEn: a.en?.category || a.category || 'Article',
+      skor: skor(`${a.title} ${a.en?.title || ''}`, `${a.excerpt} ${a.category} ${a.tags.join(' ')}`),
+    }))) },
+  { nama: 'Kota Layanan', namaEn: 'Service Cities', hasil: saring(cities.map((c: any) => ({
+      href: `/kota/${c.slug}`, judul: c.name, desc: `Layanan mesin kasir di ${c.name} — ${c.type}`,
+      descEn: `Cashier machine service in ${c.name} — ${c.type === 'Kandang' ? 'full on-site' : 'shipping & remote'}`,
+      label: c.type, labelEn: c.type === 'Kandang' ? 'Full on-site' : 'Expansion',
+      skor: skor(c.name, `${c.slug} ${c.type} kota layanan`),
+    }))) },
+];
+const total = grup.reduce((n, g) => n + g.hasil.length, 0);
+// Saran populer dari data: kategori artikel + judul paket teratas.
+const saran = [...new Set([
+  ...paketan.slice(0, 3).map((p) => p.judul),
+  ...artikel.map((a) => a.category).filter(Boolean),
+  ...katalogProduk.slice(0, 2).map((p) => p.name),
+])].slice(0, 6);
+---
+<Base
+  title={q ? `Hasil cari “${q}” | PT Mesin Kasir Solo` : 'Cari | PT Mesin Kasir Solo'}
+  titleEn={q ? `Search results for “${q}” | PT Mesin Kasir Solo` : 'Search | PT Mesin Kasir Solo'}
+  description="Cari layanan, produk, mesin kasir, artikel, dan kota layanan Kasir Solo dalam satu tempat."
+  descriptionEn="Search Kasir Solo services, products, cashier machines, articles, and service cities in one place."
+  noindex
+>
+  <section class="cr">
+    <div class="cr-wrap">
+      <p class="cr-badge"><span class="cr-dot" aria-hidden="true"></span><span data-art-en="Search">Pencarian</span></p>
+      <h1 data-art-en="What are you looking for?">Lagi cari apa?</h1>
+      <p class="cr-lead" data-art-en="Services, products, cashier machines, articles, and service cities — all in one search.">
+        Layanan, produk, mesin kasir, artikel, dan kota layanan — semua dalam satu pencarian.
+      </p>
+      <form class="cr-form" action="/cari" method="get" role="search">
+        <label class="cr-sr" for="crQ" data-art-en="Search keywords">Kata kunci pencarian</label>
+        <span class="cr-ikon" aria-hidden="true"><svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg></span>
+        <input id="crQ" name="q" type="search" value={q} maxlength="80" autocomplete="off"
+          placeholder="Mis. kasir warung, website, Solo…"
+          data-art-en-placeholder="E.g. cashier app, website, Solo…" />
+        <button type="submit" data-art-en="Search">Cari</button>
+      </form>
+
+      {q && total > 0 && (
+        <p class="cr-info"><strong>{total}</strong> <span data-art-en={`results for “${q}”`}>hasil buat “{q}”</span></p>
+      )}
+
+      {q && total === 0 && (
+        <div class="cr-kosong">
+          <p class="cr-kosong-judul" data-art-en={`Nothing found for “${q}”.`}>Nggak ketemu buat “{q}”.</p>
+          <p data-art-en="Try a shorter keyword, or pick a popular topic below. Still stuck? Talk to me.">
+            Coba kata kunci yang lebih pendek, atau pilih topik populer di bawah. Masih buntu? Ngobrol sama gue aja.
+          </p>
+        </div>
+      )}
+
+      {(!q || total === 0) && saran.length > 0 && (
+        <div class="cr-saran">
+          <p data-art-en="Popular topics">Topik populer</p>
+          <div class="cr-chips">
+            {saran.map((s) => <a href={`/cari?q=${encodeURIComponent(s)}`}>{s}</a>)}
+          </div>
+        </div>
+      )}
+
+      {grup.filter((g) => g.hasil.length).map((g) => (
+        <div class="cr-grup">
+          <h2><span data-art-en={g.namaEn}>{g.nama}</span><span class="cr-jumlah">{g.hasil.length}</span></h2>
+          <div class="cr-grid">
+            {g.hasil.map((h) => (
+              <a class="cr-kartu" href={h.href}>
+                <span class="cr-label" data-art-en={h.labelEn}>{h.label}</span>
+                <strong data-art-en={h.judulEn || undefined}>{h.judul}</strong>
+                {h.desc && <small data-art-en={h.descEn || undefined}>{h.desc}</small>}
+                <svg class="cr-chev" xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>
+              </a>
+            ))}
+          </div>
+        </div>
+      ))}
+    </div>
+  </section>
+</Base>
+
+<style>
+  .cr { position:relative; overflow:hidden; padding:clamp(30px,5vw,56px) 16px clamp(44px,6vw,72px);
+    background:radial-gradient(560px 320px at 12% -40px, rgba(255,106,0,.16), transparent 65%),
+      radial-gradient(520px 300px at 92% 0, rgba(240,78,0,.12), transparent 65%); }
+  .cr-wrap { position:relative; max-width:980px; margin:0 auto; }
+  .cr-badge { display:inline-flex; align-items:center; gap:8px; margin:0; padding:6px 12px; border-radius:999px;
+    border:1px solid var(--line-2); background:var(--card); color:var(--orange);
+    font-size:12px; font-weight:800; letter-spacing:.08em; text-transform:uppercase; }
+  .cr-dot { width:8px; height:8px; border-radius:50%; background:var(--grad); box-shadow:0 0 0 4px rgba(255,106,0,.18); }
+  .cr h1 { font-size:clamp(30px,5vw,44px); margin:12px 0 0; color:var(--heading); }
+  .cr-lead { margin:10px 0 0; color:var(--text-2); font-size:16.5px; line-height:1.65; max-width:620px; }
+  .cr-sr { position:absolute; width:1px; height:1px; overflow:hidden; clip:rect(0 0 0 0); }
+  .cr-form { display:flex; align-items:center; gap:10px; margin-top:24px; padding:8px;
+    background:var(--card); border:1.5px solid var(--line-2); border-radius:18px; box-shadow:var(--shadow-card); }
+  .cr-form:focus-within { border-color:var(--orange); box-shadow:var(--shadow-neon); }
+  .cr-ikon { flex:none; display:grid; place-items:center; width:42px; height:42px; border-radius:12px;
+    background:var(--grad); color:#fff; }
+  .cr-form input { flex:1; min-width:0; border:0; background:transparent; color:var(--heading);
+    font:inherit; font-size:16px; font-weight:600; outline:none; padding:10px 2px; }
+  .cr-form input::placeholder { color:var(--text-3); font-weight:500; }
+  .cr-form button { flex:none; min-height:46px; padding:10px 24px; border:0; border-radius:12px; cursor:pointer;
+    background:var(--grad); color:#fff; font:inherit; font-weight:800; font-size:15px; box-shadow:var(--shadow-neon);
+    transition:transform .18s; }
+  .cr-form button:hover { transform:translateY(-1px); }
+  .cr-form button:focus-visible { outline:3px solid var(--orange); outline-offset:2px; }
+  .cr-info { margin:22px 0 0; color:var(--text-2); font-size:15px; }
+  .cr-info strong { color:var(--orange); font-family:var(--font-display); font-size:20px; }
+  .cr-kosong { margin-top:24px; padding:22px; border-radius:18px; background:var(--card);
+    border:1px dashed var(--line-2); color:var(--text-2); line-height:1.65; }
+  .cr-kosong p { margin:0; } .cr-kosong-judul { color:var(--heading); font-weight:800; font-size:19px; margin-bottom:6px !important; }
+  .cr-saran { margin-top:26px; }
+  .cr-saran > p { margin:0 0 12px; color:var(--text-3); font-size:12px; font-weight:800;
+    letter-spacing:.1em; text-transform:uppercase; }
+  .cr-chips { display:flex; flex-wrap:wrap; gap:9px; }
+  .cr-chips a { padding:10px 16px; border-radius:999px; background:var(--card); border:1px solid var(--line-2);
+    color:var(--heading); font-weight:700; font-size:14px; text-decoration:none; transition:border-color .18s, color .18s, transform .18s; }
+  .cr-chips a:hover { border-color:var(--orange); color:var(--orange); transform:translateY(-2px); }
+  .cr-grup { margin-top:34px; }
+  .cr-grup h2 { display:flex; align-items:center; gap:10px; margin:0; font-size:21px; color:var(--heading); }
+  .cr-grup h2::after { content:""; flex:1; border-top:1px dashed var(--line-2); }
+  .cr-jumlah { padding:2px 10px; border-radius:999px; background:var(--grad); color:#fff;
+    font-size:12.5px; font-weight:800; font-family:var(--font-display); }
+  .cr-grid { display:grid; grid-template-columns:repeat(2,1fr); gap:12px; margin-top:16px; }
+  .cr-kartu { position:relative; display:grid; gap:4px; align-content:start; min-width:0; padding:16px 40px 16px 16px;
+    border-radius:16px; background:var(--card); border:1px solid var(--line-2); box-shadow:var(--shadow-card);
+    text-decoration:none; overflow:hidden; transition:border-color .18s, transform .18s, box-shadow .18s; }
+  .cr-kartu::before { content:""; position:absolute; left:0; top:0; bottom:0; width:4px; background:var(--grad);
+    transform:scaleY(0); transform-origin:bottom; transition:transform .22s; }
+  .cr-kartu:hover { border-color:var(--orange); transform:translateY(-3px); box-shadow:var(--shadow-neon); }
+  .cr-kartu:hover::before { transform:scaleY(1); }
+  .cr-kartu:focus-visible { outline:3px solid var(--orange); outline-offset:2px; }
+  .cr-label { color:var(--orange); font-size:11px; font-weight:800; letter-spacing:.08em; text-transform:uppercase; }
+  .cr-kartu strong { color:var(--heading); font-size:16px; line-height:1.35; }
+  .cr-kartu small { color:var(--text-2); font-size:13.5px; line-height:1.55;
+    display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; }
+  .cr-chev { position:absolute; right:14px; top:50%; transform:translateY(-50%); color:var(--orange); transition:transform .18s; }
+  .cr-kartu:hover .cr-chev { transform:translateY(-50%) translateX(3px); }
+  @media (max-width:640px) {
+    .cr-grid { grid-template-columns:1fr; }
+    .cr-form button { padding:10px 18px; }
+    .cr-ikon { width:38px; height:38px; }
+  }
+  @media (prefers-reduced-motion:reduce) {
+    .cr-kartu,.cr-chips a,.cr-form button,.cr-chev,.cr-kartu::before { transition:none; }
+    .cr-kartu:hover,.cr-chips a:hover,.cr-form button:hover { transform:none; }
+  }
+</style>
+<script is:inline>
+  // Placeholder ikut bahasa terpilih (data-art-en-placeholder).
+  (function () {
+    var inp = document.getElementById('crQ');
+    if (!inp) return;
+    var en = inp.getAttribute('data-art-en-placeholder');
+    var id = inp.getAttribute('placeholder');
+    var terapkan = function () {
+      var lang = 'id';
+      try { lang = localStorage.getItem('mks-lang') || 'id'; } catch (e) {}
+      inp.setAttribute('placeholder', lang === 'en' && en ? en : id);
+    };
+    terapkan();
+    document.addEventListener('click', function (e) {
+      if (e.target && e.target.closest && e.target.closest('#langToggle')) setTimeout(terapkan, 60);
+    });
+  })();
+</script>

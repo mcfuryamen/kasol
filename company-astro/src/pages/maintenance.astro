@@ -1,0 +1,44 @@
+---
+/**
+ * /maintenance — halaman perawatan siap pakai. Belum diaktifkan
+ * sebagai gerbang situs; dibuka langsung saja untuk sekarang.
+ */
+import Base from '../layouts/Base.astro';
+import HalamanStruk from '../components/HalamanStruk.astro';
+import { site } from '../data/portfolio';
+
+export const prerender = false;
+Astro.response.headers.set('Cache-Control', 'no-store');
+
+const wa = `https://wa.me/${site.whatsapp}?text=${encodeURIComponent('Halo, saya mau tanya-tanya soal mesin kasir / layanan Kasir Solo.')}`;
+---
+<Base
+  title="Sedang Perawatan | PT Mesin Kasir Solo"
+  titleEn="Under Maintenance | PT Mesin Kasir Solo"
+  description="Website Kasir Solo sedang kami benahi sebentar. Buat tanya-tanya dan pemesanan, ngobrol sama gue lewat WhatsApp."
+  descriptionEn="The Kasir Solo website is being worked on for a moment. For questions and orders, talk to me on WhatsApp."
+  noindex
+>
+  <HalamanStruk
+    badge="Sedang dibenahi" badgeEn="Being worked on"
+    kode="FIX"
+    judul="Sebentar ya, lagi kami benahi."
+    judulEn="Hang tight, we are fixing things."
+    lead="Website lagi perawatan biar makin enak dipakai. Buat tanya-tanya, pemesanan, dan support, jalur WhatsApp tetap buka seperti biasa — ngobrol sama gue aja."
+    leadEn="The website is under maintenance to make it better. For questions, orders, and support, WhatsApp stays open as usual — just talk to me."
+    cta={[
+      { href: wa, label: 'Ngobrol sama Gue', labelEn: 'Talk to Me', utama: true, eksternal: true },
+      { href: '/', label: 'Coba Beranda', labelEn: 'Try Home' },
+    ]}
+    baris={[
+      { label: 'Website', labelEn: 'Website', nilai: 'PERAWATAN', nilaiEn: 'MAINTENANCE', redup: true },
+      { label: 'WhatsApp', labelEn: 'WhatsApp', nilai: 'BUKA', nilaiEn: 'OPEN' },
+      { label: 'Support jam kerja', labelEn: 'Working-hours support', nilai: 'JALAN', nilaiEn: 'RUNNING' },
+    ]}
+    totalLabel="STATUS" totalLabelEn="STATUS" total="SABAR"
+    terima="Makasih sudah sabar — balik lagi sebentar lagi ya."
+    terimaEn="Thanks for your patience — check back soon."
+    nomor="PERAWATAN"
+    stempel="PERAWATAN" stempelEn="MAINTENANCE"
+  />
+</Base>
