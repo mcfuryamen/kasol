@@ -25,6 +25,7 @@ import {
   AktivitasTerbaruCard, AplikasiKasolCard, IdentitasSitusCard, JasaLayananCard,
   PortalKlienCard, PortofolioCard, SlotPendiriCard, TentangCard, TestimoniCard,
 } from "./konten-modul";
+import { SeoPanel, SEO_TABS, type SeoTab } from "./seo-modul";
 import { ASSISTANT_CONFIG_DEFS, type AssistantKind } from "./assistant-config";
 import {
   ARTIKEL_EDITORIAL_FIELDS,
@@ -85,7 +86,7 @@ type Bootstrap = ApiResponse<typeof api, "controlBootstrap">;
 type Row = Record<string, unknown>;
 type View =
   | "analitik" | "katalog" | "klien" | "laporan" | "pembagian" | "notifikasi" | "agent" | "pegawai"
-  | "kontak" | "konten" | "growup" | "pengaturan" | "sinkronisasi" | "bantuan";
+  | "kontak" | "konten" | "seo" | "growup" | "pengaturan" | "sinkronisasi" | "bantuan";
 
 /* ---------- helper data ---------- */
 const s = (v: unknown): string =>
@@ -467,6 +468,7 @@ const PATHS: Record<string, ReactNode> = {
   agent: <><rect x="4" y="8" width="16" height="11" rx="3" /><path d="M12 8V4M8.5 4h7" /><circle cx="9" cy="13.5" r="1" fill="currentColor" /><circle cx="15" cy="13.5" r="1" fill="currentColor" /></>,
   pegawai: <><rect x="3" y="7.5" width="18" height="12" rx="2.5" /><path d="M9 7.5V6a3 3 0 0 1 3-3v0a3 3 0 0 1 3 3v1.5M3 13h18" /></>,
   kontak: <><rect x="3" y="5" width="18" height="14" rx="2.5" /><path d="m3.5 7 8.5 6 8.5-6" /></>,
+  seo: <><circle cx="11" cy="11" r="7" /><path d="m20.5 20.5-4.6-4.6M8 11h6M11 8v6" /></>,
   konten: <><circle cx="12" cy="12" r="9" /><path d="M3 12h18M12 3c2.7 2.6 4 5.7 4 9s-1.3 6.4-4 9c-2.7-2.6-4-5.7-4-9s1.3-6.4 4-9Z" /></>,
   pengaturan: <><circle cx="12" cy="12" r="3.2" /><path d="M12 2.8v3M12 18.2v3M2.8 12h3M18.2 12h3M5.5 5.5l2.1 2.1M16.4 16.4l2.1 2.1M18.5 5.5l-2.1 2.1M7.6 16.4l-2.1 2.1" /></>,
   sinkron: <><path d="M20 12a8 8 0 1 1-2.3-5.6M20 3.5V8h-4.5" /></>,
@@ -648,6 +650,7 @@ const MENUS: { id: View; title: string; desc: string; group: "Utama" | "Pengelol
   { id: "pegawai", title: "Pegawai", desc: "Kelola tim internal, lowongan, kandidat, dan akses Control.", group: "Pengelolaan" },
   { id: "kontak", title: "Kontak", desc: "Tinjau pesan masuk dan riwayat komunikasi WhatsApp.", group: "Pengelolaan" },
   { id: "konten", title: "Konten Web", desc: "Kelola teks, harga, dan status tampil halaman publik.", group: "Pengelolaan" },
+  { id: "seo", title: "SEO", desc: "Backlink, link rusak, pencarian kosong, audit meta/alt; antrean keyword menaut Mesin Artikel di Konten Web.", group: "Pengelolaan" },
   { id: "growup", title: "Grow Up", desc: "Antrian posting, bank materi, dan daftar pencari kerja sampingan hasil riset.", group: "Pengelolaan" },
   { id: "pengaturan", title: "Pengaturan", desc: "Atur profil usaha, pembayaran, Otak AI Global, referral, dan keamanan.", group: "Pengelolaan" },
   { id: "sinkronisasi", title: "Status Data", desc: "Periksa data terbaru dan muat ulang bila ada yang belum tampil.", group: "Pengelolaan" },
@@ -2516,6 +2519,7 @@ export function App() {
             {view === "pegawai" && <Pegawai ctx={ctx} />}
             {view === "kontak" && <Kontak ctx={ctx} />}
             {view === "konten" && <Konten ctx={ctx} />}
+            {view === "seo" && <Seo ctx={ctx} />}
             {view === "growup" && <GrowUp ctx={ctx} />}
             {view === "pengaturan" && <Pengaturan ctx={ctx} />}
             {view === "sinkronisasi" && <Sinkronisasi ctx={ctx} onPanel={openSupabasePanel} />}
@@ -13844,6 +13848,26 @@ function PesananHardwareCard() {
         </div>
       ))}
     </section>
+  );
+}
+
+/* Menu khusus SEO (Amin 20 Des 2026): Backlink, Antrean Keyword +
+   Mesin Artikel, Link Rusak, Pencarian Kosong, Audit Meta/Alt —
+   tidak disebar di Konten Web. */
+function Seo({ ctx }: { ctx: Ctx }) {
+  const [tab, setTab] = useState<SeoTab>("backlink");
+  return (
+    <>
+      <div className="tabs" role="tablist" aria-label="Tab SEO">
+        {SEO_TABS.map((item) => (
+          <button key={item.id} type="button" role="tab" aria-selected={tab === item.id}
+            className={tab === item.id ? "on" : ""} onClick={() => setTab(item.id)}>
+            {item.title}
+          </button>
+        ))}
+      </div>
+      <SeoPanel tab={tab} onMesin={() => ctx.go("konten")} />
+    </>
   );
 }
 
