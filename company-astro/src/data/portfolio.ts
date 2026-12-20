@@ -588,6 +588,11 @@ function bangunKonten([rows, productRows, settingRows, blueprintRows, lowonganRo
     threads: sosmedField('threads', 'ptmesinkasirsolo'),
     linkedin: sosmedField('linkedin', 'https://www.linkedin.com/company/mesin-kasir-solo'),
     youtube: sosmedField('youtube', 'https://www.youtube.com/@PTMesinKasirSolo'),
+    freelancer: sosmedField('freelancer', 'https://www.freelancer.com/u/mesinkasirsolo'),
+    fastwork: sosmedField('fastwork', 'https://fastwork.id/byob/J3HllT7OWy'),
+    projects: sosmedField('projects', 'https://projects.co.id/public/browse_users/view/aminmaghfuri'),
+    fiverr: sosmedField('fiverr', 'https://www.fiverr.com/mesinkasirsolo'),
+    upwork: sosmedField('upwork', 'https://www.upwork.com/freelancers/~010d595c2993dbbda8'),
   };
   const site = {
     ...siteDasar,
