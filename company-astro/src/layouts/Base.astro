@@ -6,6 +6,7 @@ import { kotaMenu, kategoriMesinMenu, sorotanMesin } from '../logic/mega-menu';
 import { PATH_COMPANY_PROFILE, PATH_TOKO_ONLINE, PATH_SISTEM_KASIR, PATH_SISTEM_BOOKING } from '../logic/layanan-webapp';
 import { PATH_OPTIMASI_SEO, PATH_GOOGLE_BISNIS } from '../logic/layanan-jasa-digital';
 import { ambilPaketan } from '../data/paketan-jasa';
+import FooterBawah from '../components/FooterBawah.astro';
 
 interface Props {
   title?: string;
@@ -621,22 +622,8 @@ const localBusiness = {
           </div>
         </div>
 
-        {/* Bottom bar */}
-        <div class="footer-bottom">
-          <p>© {new Date().getFullYear()} <strong>PT Mesin Kasir Solo</strong>. All Rights Reserved.</p>
-          <div class="f-legal">
-            <a href="/jangkauan" data-i18n="footer.links.area">Area Layanan</a>
-            <a href="/legal">Legal</a>
-            <a href="/legal/privasi" data-i18n="footer.privasi">Privasi</a>
-            <a href="/legal/syarat" data-i18n="footer.syarat">Syarat &amp; Ketentuan</a>
-            <a href="/legal/layanan" data-i18n="footer.layanan">Layanan &amp; Dukungan</a>
-            <a href="/legal/faq" data-i18n="footer.faq">Tanya Jawab</a>
-            <a href="/legal/refund">Refund</a>
-            <a href="/legal/dmca">DMCA</a>
-            <a href="/legal/garansi" data-art-en="Warranty">Garansi</a>
-            <a href="/rss.xml" data-i18n="footer.rss">RSS Artikel</a>
-          </div>
-        </div>
+        {/* Bottom bar — satu komponen FooterBawah untuk semua halaman */}
+        <FooterBawah />
       </div>
     </footer>
 
