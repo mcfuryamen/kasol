@@ -55,7 +55,7 @@ const foto = paket.gambarUrl;
         <p class="ky-lead" data-art-en={c.heroSub.en}>{c.heroSub.id}</p>
         {paket.cocok && <p class="ky-cocok" data-art-en={paket.cocokEn || undefined}>{paket.cocok}</p>}
         <div class="ky-cta">
-          <a class="btn btn-primary ky-btn" href={waKonsultasi} target="_blank" rel="noopener">
+          <a class="btn btn-primary ky-btn" href={waKonsultasi} target="_blank" rel="noopener noreferrer">
             <span data-art-en={c.heroPrimary.en}>{c.heroPrimary.id}</span><span class="shine"></span>
           </a>
           <a class="btn btn-outline ky-btn" href={`#paket-${paket.slug}`}>
@@ -205,7 +205,7 @@ const foto = paket.gambarUrl;
     ) : (
       <div class="ky-kosong">
         <p data-art-en={buktiKosongEn || undefined}>{buktiKosong}</p>
-        <a href={waKonsultasi} target="_blank" rel="noopener" data-i18n="lw.mintaContoh">Minta Contoh ke Gue →</a>
+        <a href={waKonsultasi} target="_blank" rel="noopener noreferrer" data-i18n="lw.mintaContoh">Minta Contoh ke Gue →</a>
       </div>
     )}
   </div>
@@ -218,7 +218,7 @@ const foto = paket.gambarUrl;
     <strong data-i18n="lw.konsultasiGratis">Konsultasi gratis</strong>
     <small data-art-en={stickySubEn || undefined}>{stickySub}</small>
   </div>
-  <a href={waKonsultasi} target="_blank" rel="noopener" class="btn btn-primary ky-sticky-btn">
+  <a href={waKonsultasi} target="_blank" rel="noopener noreferrer" class="btn btn-primary ky-sticky-btn">
     <span data-art-en={c.ctaButton.en}>{c.ctaButton.id}</span><span class="shine"></span>
   </a>
 </div>

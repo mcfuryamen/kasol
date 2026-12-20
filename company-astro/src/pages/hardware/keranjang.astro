@@ -70,7 +70,7 @@ const katalogJson = JSON.stringify(
             <p data-i18n="toko.akunSub">Satu akun WhatsApp + PIN untuk semua aplikasi Kasol. Riwayat pesanan dan garansi per unit tercatat di akunmu — checkout nanti lebih cepat, tanpa isi data berulang.</p>
             <small data-i18n="toko.akunWajib">Checkout wajib masuk Akun Kasol dulu.</small>
           </div>
-          <a class="co-akun-mitra" href="https://mitra.kasirsolo.com/akun" target="_blank" rel="noopener" data-i18n="toko.akunMitra">Buka Akun Kasol di Mitra ↗</a>
+          <a class="co-akun-mitra" href="https://mitra.kasirsolo.com/akun" target="_blank" rel="noopener noreferrer" data-i18n="toko.akunMitra">Buka Akun Kasol di Mitra ↗</a>
         </div>
 
         <div id="coAkunStatus" class="co-akun-status" hidden>
@@ -110,7 +110,7 @@ const katalogJson = JSON.stringify(
         {waResetPin && (
           <p id="coAkunResetPin" class="co-akun-reset" hidden>
             <span data-i18n="toko.akunLupaPin">Lupa PIN?</span>{' '}
-            <a href={waResetPin} target="_blank" rel="noopener" data-i18n="toko.akunResetPin">Chat WhatsApp untuk reset PIN</a>
+            <a href={waResetPin} target="_blank" rel="noopener noreferrer" data-i18n="toko.akunResetPin">Chat WhatsApp untuk reset PIN</a>
             <span data-i18n="toko.akunResetPinNote"> — chat dari nomor WhatsApp yang terdaftar, kepemilikan nomormu kami verifikasi dulu sebelum PIN diatur ulang. Kami tidak akan pernah meminta PIN lamamu.</span>
           </p>
         )}

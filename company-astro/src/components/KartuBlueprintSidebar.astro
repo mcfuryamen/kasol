@@ -28,7 +28,7 @@ const harga = labelHargaBlueprint(b);
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 3h5v5"/><path d="M4 20 21 3"/><path d="M21 16v5h-5"/><path d="m15 15 6 6"/><path d="M4 4l5 5"/></svg>
     </button>
   </div>
-  <a class="ad-blueprint-foto" data-blueprint-tautan href={b.url} target="_blank" rel="noopener">
+  <a class="ad-blueprint-foto" data-blueprint-tautan href={b.url} target="_blank" rel="noopener noreferrer">
     {b.foto && (
       <img data-blueprint-foto src={b.foto} alt={b.fotoAlt} data-art-en-alt={b.en?.imageAlt || undefined} width="640" height="360" loading="lazy" decoding="async" />
     )}
@@ -42,7 +42,7 @@ const harga = labelHargaBlueprint(b);
   </p>
   <div class="ad-blueprint-bawah">
     <span class="ad-blueprint-harga" data-blueprint-harga data-art-en={b.gratis ? 'Free' : undefined}>{harga}</span>
-    <a class="ad-blueprint-cta" data-blueprint-cta href={b.url} target="_blank" rel="noopener">
+    <a class="ad-blueprint-cta" data-blueprint-cta href={b.url} target="_blank" rel="noopener noreferrer">
       <span data-i18n="art.blueprintLihat">Lihat blueprint</span> <span aria-hidden="true">→</span>
     </a>
   </div>

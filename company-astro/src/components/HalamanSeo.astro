@@ -105,7 +105,7 @@ const KUNCI_STAT: Record<string, string> = {
         <h1 class="anim-fade anim-d1" data-i18n={kunciTeks('heroTitle')} set:html={data.heroTitle} />
         <p class="seo-lead anim-fade anim-d2" data-i18n={kunciTeks('heroSub')}>{data.heroSub}</p>
         <div class="seo-hero-cta anim-fade anim-d3">
-          <a class="btn btn-primary seo-btn seo-btn-utama" href={waKonsultasi} target="_blank" rel="noopener">
+          <a class="btn btn-primary seo-btn seo-btn-utama" href={waKonsultasi} target="_blank" rel="noopener noreferrer">
             <span data-i18n={kunciTeks('heroPrimary')}>{data.heroPrimary}</span><span class="shine"></span>
           </a>
           <a class="btn btn-outline seo-btn" href="#checklist-audit">
@@ -239,7 +239,7 @@ const KUNCI_STAT: Record<string, string> = {
     </ol>
     <div class="seo-ss-cta">
       <p data-i18n={kunciTeks('ctaNote')}>{data.ctaNote}</p>
-      <a class="btn btn-primary seo-btn seo-btn-utama" href={waKonsultasi} target="_blank" rel="noopener">
+      <a class="btn btn-primary seo-btn seo-btn-utama" href={waKonsultasi} target="_blank" rel="noopener noreferrer">
         <span data-i18n={kunciTeks('heroPrimary')}>{data.heroPrimary}</span><span class="shine"></span>
       </a>
     </div>
@@ -295,7 +295,7 @@ const KUNCI_STAT: Record<string, string> = {
     ) : (
       <div class="seo-kosong">
         <p data-art-en={buktiKosongEn || undefined}>{buktiKosong}</p>
-        <a href={waKonsultasi} target="_blank" rel="noopener" data-i18n="seo.mintaContoh">Minta Contoh ke Gue →</a>
+        <a href={waKonsultasi} target="_blank" rel="noopener noreferrer" data-i18n="seo.mintaContoh">Minta Contoh ke Gue →</a>
       </div>
     )}
   </div>
@@ -359,7 +359,7 @@ const KUNCI_STAT: Record<string, string> = {
     <strong data-i18n="seo.stickyJudul">Konsultasi gratis</strong>
     <small data-art-en={stickySubEn || undefined}>{stickySub}</small>
   </div>
-  <a href={waKonsultasi} target="_blank" rel="noopener" class="btn btn-primary seo-sticky-btn">
+  <a href={waKonsultasi} target="_blank" rel="noopener noreferrer" class="btn btn-primary seo-sticky-btn">
     <span data-i18n={kunciTeks('ctaButton')}>{data.ctaButton}</span><span class="shine"></span>
   </a>
 </div>

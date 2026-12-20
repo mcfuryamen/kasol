@@ -30,7 +30,7 @@ const waKonsultasi = `https://wa.me/${site.whatsapp}?text=${encodeURIComponent(p
         <p class="hero-sub anim-fade anim-d2" data-i18n="home.heroSub">Aplikasi kasir, mesin siap pakai, dan pendampingan langsung dari owner. Harga jelas, support orang beneran.</p>
         <div class="hero-cta anim-fade anim-d3">
           <a href="#etalase" class="btn btn-primary btn-hero"><span data-i18n="home.ctaBorong">Lihat Katalog →</span><span class="shine"></span></a>
-          <a href={waKonsultasi} target="_blank" rel="noopener" class="btn btn-outline btn-hero"><span data-i18n="home.ctaTanya">Chat Gue</span><svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg></a>
+          <a href={waKonsultasi} target="_blank" rel="noopener noreferrer" class="btn btn-outline btn-hero"><span data-i18n="home.ctaTanya">Chat Gue</span><svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg></a>
         </div>
         <div class="hero-proof anim-fade anim-d3">
           <div class="proof-item">
@@ -113,7 +113,7 @@ const waKonsultasi = `https://wa.me/${site.whatsapp}?text=${encodeURIComponent(p
         <div class="home-empty">
           <h3 data-i18n="home.etalaseKosongTitle">Katalog belum bisa dimuat.</h3>
           <p data-i18n="home.etalaseKosongSub">Tanya langsung ke founder, nanti dibantu pilihkan aplikasi atau paket mesin yang sedang tersedia.</p>
-          <a class="etalase-link" href={waKonsultasi} target="_blank" rel="noopener"><span data-i18n="home.ctaTanya">Chat Gue</span> →</a>
+          <a class="etalase-link" href={waKonsultasi} target="_blank" rel="noopener noreferrer"><span data-i18n="home.ctaTanya">Chat Gue</span> →</a>
         </div>
       )}
       <div class="trust-strip">
@@ -132,7 +132,7 @@ const waKonsultasi = `https://wa.me/${site.whatsapp}?text=${encodeURIComponent(p
           <h2 id="cara-mulai-title" data-i18n="home.prosesTitle">Dari tanya sampai kasir jalan.</h2>
           <p data-i18n="home.prosesSub">Tidak harus langsung beli. Mulai dari kebutuhan usahamu, lalu putuskan setelah pilihannya jelas.</p>
         </div>
-        <a class="dense-more" href={waKonsultasi} target="_blank" rel="noopener"><span data-i18n="home.prosesLink">Ceritain ke Gue</span> →</a>
+        <a class="dense-more" href={waKonsultasi} target="_blank" rel="noopener noreferrer"><span data-i18n="home.prosesLink">Ceritain ke Gue</span> →</a>
       </div>
       <ol class="home-steps">
         <li>
@@ -206,7 +206,7 @@ const waKonsultasi = `https://wa.me/${site.whatsapp}?text=${encodeURIComponent(p
             <h3>{s.id === 'seo' ? (
               <a class="kartu-klik" href={PATH_OPTIMASI_SEO} aria-label={`Pelajari jasa ${s.title}`} data-art-en-aria={`Learn about our ${s.en?.title || s.title} service`}><span data-art-en={s.en?.title || undefined}>{s.title}</span></a>
             ) : (
-              <a class="kartu-klik" href={`https://wa.me/${site.whatsapp}?text=${encodeURIComponent(`Halo, saya mau tanya jasa ${s.title}.`)}`} target="_blank" rel="noopener" aria-label={`Tanya gue soal jasa ${s.title} lewat WhatsApp`} data-art-en-aria={`Ask me about our ${s.en?.title || s.title} service on WhatsApp`}><span data-art-en={s.en?.title || undefined}>{s.title}</span></a>
+              <a class="kartu-klik" href={`https://wa.me/${site.whatsapp}?text=${encodeURIComponent(`Halo, saya mau tanya jasa ${s.title}.`)}`} target="_blank" rel="noopener noreferrer" aria-label={`Tanya gue soal jasa ${s.title} lewat WhatsApp`} data-art-en-aria={`Ask me about our ${s.en?.title || s.title} service on WhatsApp`}><span data-art-en={s.en?.title || undefined}>{s.title}</span></a>
             )}</h3>
             <p data-art-en={s.en?.desc || undefined}>{s.desc}</p>
           </article>
@@ -266,7 +266,7 @@ const waKonsultasi = `https://wa.me/${site.whatsapp}?text=${encodeURIComponent(p
           <p data-i18n="home.finalSub">Ceritakan jenis usaha, kota, dan kendala kasirmu sekarang. Kami bantu pilihkan yang paling pas — tanpa maksa.</p>
         </div>
         <div class="cta-banner-actions">
-          <a href={waKonsultasi} target="_blank" rel="noopener" class="btn btn-primary cta-banner-btn"><span data-i18n="home.finalBtn">Ngobrol sama Gue</span><span class="shine"></span></a>
+          <a href={waKonsultasi} target="_blank" rel="noopener noreferrer" class="btn btn-primary cta-banner-btn"><span data-i18n="home.finalBtn">Ngobrol sama Gue</span><span class="shine"></span></a>
           <a href="#etalase" class="btn btn-outline cta-banner-btn cta-banner-btn-alt"><span data-i18n="home.finalKatalog">Lihat katalog</span></a>
         </div>
       </div>
