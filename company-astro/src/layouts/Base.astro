@@ -475,14 +475,12 @@ const localBusiness = {
             </div>
           </div>
 
-          {/* 2. Solusi Digital */}
+          {/* 2. Solusi Bisnis */}
           <div class="f-col">
-            <h4 data-i18n="footer.solusiDigital">Solusi Digital</h4>
+            <h4 data-i18n="footer.solusiDigital">Solusi Bisnis</h4>
             <ul>
               <li><a href="/hardware" data-i18n="footer.links.hardware">Semua Mesin Kasir</a></li>
               <li><a href="/#etalase" data-i18n="footer.links.aplikasi">Inovasi Aplikasi</a></li>
-              <li><a href={PATH_COMPANY_PROFILE}>Webapp Company Profile</a></li>
-              <li><a href="/layanan/paketan-jasa"><span data-art-en="Service Packages">Paketan Jasa</span></a></li>
               {menuPaketan.map((p) => <li><a href={hrefKategoriPaket(p.slug)} data-art-en={p.judulEn}>{p.judul}</a></li>)}
             </ul>
           </div>
@@ -574,9 +572,11 @@ const localBusiness = {
       import { initI18n } from '../i18n/client';
       import { pasangBahasaArtikel } from '../logic/artikel-bahasa';
       import { pasangTautanEksternal } from '../logic/tautan-eksternal';
+      import { pasangKlikWa } from '../logic/klik-wa';
       initI18n();
       pasangBahasaArtikel();
       pasangTautanEksternal();
+      pasangKlikWa();
 
       // Saklar tema: terang (konsep 1) / gelap (konsep 2), tersimpan
       const themeToggle = document.getElementById('themeToggle');
