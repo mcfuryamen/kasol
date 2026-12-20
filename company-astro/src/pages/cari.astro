@@ -132,7 +132,7 @@ const saran = [...new Set([
 </Base>
 
 <style>
-  .cr { position:relative; overflow:hidden; padding:clamp(30px,5vw,56px) 16px clamp(44px,6vw,72px);
+  .cr { position:relative; overflow:hidden; padding:calc(var(--header-h) + var(--sp-section)) 16px clamp(44px,6vw,72px);
     background:radial-gradient(560px 320px at 12% -40px, rgba(255,106,0,.16), transparent 65%),
       radial-gradient(520px 300px at 92% 0, rgba(240,78,0,.12), transparent 65%); }
   .cr-wrap { position:relative; max-width:980px; margin:0 auto; }
