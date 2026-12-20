@@ -22,7 +22,7 @@ import { proyekTerkait } from '../../logic/portofolio';
 // Dinamis ISR: proyek baru dari Control tampil tanpa deploy.
 const project = projects.find((p) => p.slug === Astro.params.slug);
 if (!project) {
-  return new Response('Proyek tidak ditemukan', { status: 404, headers: { 'Cache-Control': 'public, s-maxage=30, stale-while-revalidate=300' } });
+  return Astro.rewrite('/404');
 }
 const related = proyekTerkait(projects, project, 4);
 // Internal link balik ke halaman jangkauan kota proyek ini.

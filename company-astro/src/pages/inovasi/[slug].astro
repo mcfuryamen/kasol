@@ -28,7 +28,7 @@ import {
 // Dinamis ISR: produk/slug baru dari katalog tampil tanpa deploy.
 const produk = katalogProduk.find((p) => slugProduk(p) === Astro.params.slug);
 if (!produk) {
-  return new Response('Produk tidak ditemukan', { status: 404, headers: { 'Cache-Control': 'public, s-maxage=30, stale-while-revalidate=300' } });
+  return Astro.rewrite('/404');
 }
 const harga = labelHarga(produk);
 const hargaCoret = labelHargaCoret(produk);

@@ -23,7 +23,7 @@ import { tautanKonsultasi } from '../../../logic/layanan-webapp';
 const config = konfigPaketanKaya['google-bisnis'];
 const koleksiPaketan = await ambilPaketan();
 const paket = koleksiPaketan.paket.find((p) => p.slug === 'google-bisnis');
-if (!paket) return new Response(null, { status: 404 });
+if (!paket) return Astro.rewrite('/404');
 const mulai = Math.min(...paket.tiers.map((t) => t.harga));
 const bukti = buktiSeoWebsite(projects, 4);
 const waKonsultasi = tautanKonsultasi(site.whatsapp, config.waMessage);

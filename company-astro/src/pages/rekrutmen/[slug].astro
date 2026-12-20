@@ -5,7 +5,7 @@ import ModalCv from '../../components/ModalCv.astro';
 import { getLowongan } from '../../data/portfolio';
 import { LABEL_TIPE_LOWONGAN } from '../../data/rekrutmen';
 const lowongan = getLowongan(Astro.params.slug || '');
-if (!lowongan) return new Response('Lowongan tidak ditemukan', { status: 404 });
+if (!lowongan) return Astro.rewrite('/404');
 const meta = [lowongan.departemen, lowongan.lokasi, LABEL_TIPE_LOWONGAN[lowongan.tipe] || lowongan.tipe,
   lowongan.kuota ? `Kuota ${lowongan.kuota}` : '',
   lowongan.ditutup ? `Ditutup ${lowongan.ditutup.slice(0,10)}` : ''].filter(Boolean);
