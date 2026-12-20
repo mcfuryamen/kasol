@@ -573,8 +573,7 @@ function bangunKonten([rows, productRows, settingRows, blueprintRows, lowonganRo
    *  {whatsapp,instagram,tiktok,facebook,x,threads,linkedin,youtube} —
    *  diisi Control nanti tanpa deploy. Kunci belum ada = fallback
    *  handle terverifikasi; kunci ada tapi kosong = ikon disembunyikan
-   *  sengaja. YouTube tanpa fallback (URL belum terverifikasi),
-   *  tampil hanya bila datanya diisi. Nilai boleh handle (@nama),
+   *  sengaja. Nilai boleh handle (@nama),
    *  nama polos, atau URL penuh — href dirakit di Base.astro. */
   const sosmedMentah: Record<string, unknown> =
     siteDasar.sosmed && typeof siteDasar.sosmed === 'object' ? siteDasar.sosmed : {};
@@ -588,7 +587,7 @@ function bangunKonten([rows, productRows, settingRows, blueprintRows, lowonganRo
     x: sosmedField('x', 'mesinkasirsolo'),
     threads: sosmedField('threads', 'ptmesinkasirsolo'),
     linkedin: sosmedField('linkedin', 'https://www.linkedin.com/company/mesin-kasir-solo'),
-    youtube: sosmedField('youtube', ''),
+    youtube: sosmedField('youtube', 'https://www.youtube.com/@PTMesinKasirSolo'),
   };
   const site = {
     ...siteDasar,
