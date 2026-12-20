@@ -30,6 +30,10 @@
  *                                       → draf artikel {title,excerpt,
  *                                         category,tags,blocks,content}
  *                                         TIDAK tayang, tidak disimpan
+ *   { action:'run-batch', jumlah?, slot?, force?, source? }
+ *                                       → batch cron: sampai 3 artikel
+ *                                         berurutan, kuota harian +
+ *                                         dedupe slot, penjaga waktu
  *   { action:'run', force?, source? }   → generate + langsung tayang
  *                                         ke site_content.artikel;
  *                                         tanpa force menghormati
@@ -63,13 +67,15 @@ export function normalizeMesinArtikelConfig(raw) {
     frequency: c.frequency === 'mingguan' ? 'mingguan' : 'harian',
     timeWib: time,
     dayOfWeek: Number.isInteger(day) && day >= 0 && day <= 6 ? day : 1,
+    jumlahPerHari: Math.min(3, Math.max(1, Number(c.jumlahPerHari) || 1)),
+    pilarPerMinggu: Math.min(1, Math.max(0, Number(c.pilarPerMinggu ?? 1))),
     categories: cleanList(c.categories),
     topics: cleanList(c.topics, 60),
     providerId: text(c.providerId).trim(),
     model: text(c.model).trim(),
     author: text(c.author).trim().slice(0, 120) || DEFAULT_ARTIKEL_AUTHOR,
     lastRun: c.lastRun && typeof c.lastRun === 'object' ? c.lastRun : null,
-    runs: Array.isArray(c.runs) ? c.runs.slice(0, 10) : [],
+    runs: Array.isArray(c.runs) ? c.runs.slice(0, 30) : [],
     keywords: normalizeKeywordQueue(c.keywords),
     history: normalizeMesinHistory(c.history),
     seoAudits: normalizeSeoAudits(c.seoAudits),
@@ -577,6 +583,44 @@ export function mesinArtikelDue(config, now = new Date()) {
   return { due: true, reason: '' };
 }
 
+/**
+ * Jatuh tempo batch cron: enabled + hari jadwal + kuota artikel
+ * sukses hari ini (jumlahPerHari, maks 3) belum penuh + slot cron
+ * yang sama belum sukses hari ini (anti dobel saat retry/drift).
+ */
+export function mesinBatchDue(config, now = new Date(), slot = 0, peran = '') {
+  if (!config.enabled) return { due: false, reason: 'Mesin Artikel nonaktif.' };
+  const wib = wibNow(now);
+  if (config.frequency === 'mingguan' && wib.dayOfWeek !== config.dayOfWeek) {
+    return { due: false, reason: 'Belum hari jadwal mingguan.' };
+  }
+  const suksesHariIni = (config.runs || []).filter((r) =>
+    r?.status === 'ok' && r?.at && wibNow(new Date(r.at)).date === wib.date);
+  if (peran === 'pilar') {
+    // Pilar 1x/minggu (Senin-Senin WIB): hitung sukses pilar
+    // sejak Senin minggu ini dari runs tercatat.
+    const senin = new Date(now.getTime() - ((wib.dayOfWeek + 6) % 7) * 86_400_000);
+    const tanggalSenin = wibNow(senin).date;
+    const pilarMingguIni = (config.runs || []).filter((r) =>
+      r?.status === 'ok' && r?.role === 'pilar' && r?.at
+      && wibNow(new Date(r.at)).date >= tanggalSenin);
+    if (pilarMingguIni.length >= (config.pilarPerMinggu ?? 1)) {
+      return { due: false, reason: 'Kuota pilar minggu ini sudah penuh.' };
+    }
+    return { due: true, reason: '', suksesHariIni: suksesHariIni.length };
+  }
+  if (slot && suksesHariIni.some((r) => Number(r.slot) === Number(slot))) {
+    return { due: false, reason: `Slot cron ${slot} sudah jalan hari ini.` };
+  }
+  const suksesPeranHariIni = peran
+    ? suksesHariIni.filter((r) => r.role === peran)
+    : suksesHariIni;
+  if (suksesPeranHariIni.length >= (config.jumlahPerHari || 1)) {
+    return { due: false, reason: `Kuota ${config.jumlahPerHari || 1} artikel hari ini sudah penuh.` };
+  }
+  return { due: true, reason: '', suksesHariIni: suksesHariIni.length };
+}
+
 
 /**
  * Dual bahasa penuh: en.blocks sejajar persis blocks Indonesia —
@@ -673,7 +717,7 @@ export function makeAiArtikelCore({ supabaseUrl, serviceKey }) {
     return config;
   };
   const recordRun = async (config, run) => {
-    const next = { ...config, lastRun: run, runs: [run, ...(config.runs || [])].slice(0, 10) };
+    const next = { ...config, lastRun: run, runs: [run, ...(config.runs || [])].slice(0, 30) };
     await saveConfig(next).catch(() => null);
     return next;
   };
@@ -787,6 +831,11 @@ export function makeAiArtikelCore({ supabaseUrl, serviceKey }) {
         (config.history || []).length
           ? `Riwayat artikel mesin (umpan balik: dahulukan sudut yang terbukti, hindari pengulangan): ${config.history.slice(0, 15).map((h) => `${h.title} [${h.role}, QA ${h.qaTotal}${h.kinerja.views !== null ? `, ${h.kinerja.views} tayangan` : ''}]`).join(' | ')}`
           : '',
+        body.peran === 'pilar'
+          ? 'PERAN WAJIB RUN INI: PILAR. Semua usulan role="pilar", parentSlug kosong: topik besar induk yang belum ada artikelnya, berpotensi jadi induk banyak cluster.'
+          : body.peran === 'cluster'
+            ? 'PERAN WAJIB RUN INI: CLUSTER. Semua usulan role="cluster" turunan spesifik, parentSlug WAJIB slug artikel pilar yang sudah ada dari daftar artikel; jangan usulkan pilar baru.'
+            : '',
         'Usulkan 5 kata kunci potensial: prioritas volume pencarian terbesar dengan persaingan rendah/medium, termasuk topik trending pemilik usaha dan topik membuka usaha dari katalog blueprint Ide Bisnis (46 blueprint: kuliner, jasa, ritel, dll) sebagai materi improvisasi konten. Utamakan cluster rutin (turunan spesifik menaut pilar yang sudah ada), pilar baru hanya bila topik besarnya belum ada — kira-kira 4 cluster : 1 pilar.',
         'Skor transparan 0-100 per komponen: volume (besar pencarian), persaingan (100 = persaingan paling rendah/mudah menang), tren (sedang naik), jembatanProduk (seberapa alami topik dijembatani ke produk Kasol sebagai alat). Skor volume/tren adalah ESTIMASI AI beralasan — dilarang mengarang angka volume pencarian; tulis alasannya.',
         'Skema: {"keywords":[{"keyword":"...","role":"pilar|cluster","parentSlug":"slug artikel induk atau kosong","brief":"sudut bahasan + maksud pencarian pembaca, 1-2 kalimat","score":{"volume":0,"persaingan":0,"tren":0,"jembatanProduk":0,"alasan":"..."}}]}',
@@ -799,7 +848,9 @@ export function makeAiArtikelCore({ supabaseUrl, serviceKey }) {
         const row = asRow(entry);
         return {
           keyword: text(row.keyword).trim().slice(0, 200),
-          role: row.role === 'cluster' ? 'cluster' : 'pilar',
+          role: body.peran === 'pilar' || body.peran === 'cluster'
+            ? body.peran
+            : row.role === 'cluster' ? 'cluster' : 'pilar',
           parentSlug: text(row.parentSlug).trim(),
           brief: text(row.brief).trim().slice(0, 2000),
       score: normalizeKeywordScore(row.score),
@@ -847,6 +898,7 @@ export function makeAiArtikelCore({ supabaseUrl, serviceKey }) {
     const existing = items.map((x) => ({
       slug: text(x.slug).trim() || slugify(x.title),
       title: text(x.title ?? x.judul).trim(),
+      role: text(x.role).trim(), parentSlug: text(x.parentSlug).trim(),
     })).filter((x) => x.title);
     const { system, prompt } = artikelPrompt({
       topic: keyword.keyword,
@@ -854,7 +906,9 @@ export function makeAiArtikelCore({ supabaseUrl, serviceKey }) {
       existingTitles: existing.map((x) => x.title),
       extraPrompt: [
         keyword.brief ? `Brief riset: ${keyword.brief}` : '',
-        keyword.role ? `Peran dari riset: ${keyword.role}${keyword.parentSlug ? `, induk /artikel/${keyword.parentSlug}` : ''}. Pertahankan kecuali jelas keliru.` : '',
+        body.peran === 'pilar' || body.peran === 'cluster'
+          ? `PERAN WAJIB RUN INI: ${body.peran.toUpperCase()}. Field role keluaran wajib "${body.peran}"${body.peran === 'cluster' ? ', parentSlug wajib slug pilar yang sudah ada dan isi artikel wajib menaut ke pilar induk itu' : ', parentSlug kosong, bahas topik besar sebagai induk cluster berikutnya'}.`
+          : keyword.role ? `Peran dari riset: ${keyword.role}${keyword.parentSlug ? `, induk /artikel/${keyword.parentSlug}` : ''}. Pertahankan kecuali jelas keliru.` : '',
         'Tentukan peran artikel: "pilar" (topik besar, lebih dalam 1400-2000 kata) atau "cluster" (turunan spesifik rutin, 800-1200 kata). Peta internal link wajib: cluster menaut ke pilar induknya [teks](/artikel/parentSlug) dan boleh ke cluster saudara seinduk; pilar menaut ke cluster-cluster anaknya yang sudah ada dari daftar berikut. Bila cluster, parentSlug wajib slug artikel pilar yang sudah ada.',
         keyword.action === 'refresh' && keyword.refreshSlug
           ? `Ini REFRESH artikel lama /artikel/${keyword.refreshSlug} (kanibalisasi terdeteksi): tulis ulang lebih baik dan mutakhir, pertahankan topik dan alamatnya, jangan membuat artikel saingan.`
@@ -901,10 +955,20 @@ Tambahkan field di JSON keluaran: "role":"pilar|cluster","parentSlug":"slug indu
     if (!title || blocks.length < 8) {
       return { ok: false, stage: 'editorial', error: 'invalid_output', message: 'Tahap editorial: artikel belum lengkap (judul/blok kurang); tidak tayang.', provider: out.provider, model: out.model, topic: keyword.keyword, category };
     }
-    let role = parsed.role === 'cluster' ? 'cluster' : 'pilar';
-    let parentSlug = role === 'cluster' ? text(parsed.parentSlug).trim() : '';
+    let role = body.peran === 'pilar' || body.peran === 'cluster'
+      ? body.peran
+      : parsed.role === 'cluster' ? 'cluster' : 'pilar';
+    let parentSlug = role === 'cluster'
+      ? text(parsed.parentSlug).trim() || text(keyword.parentSlug).trim()
+      : '';
     const parent = existing.find((x) => x.slug === parentSlug);
-    if (role === 'cluster' && !parent) { role = 'pilar'; parentSlug = ''; }
+    if (role === 'cluster' && !parent) {
+      // Induk karangan/tidak ada: tautkan ke pilar tayang terbaru
+      // yang nyata; belum ada pilar sama sekali = jadi pilar.
+      const pilarAda = [...existing].reverse().find((x) => x.role === 'pilar' || !x.parentSlug);
+      if (pilarAda?.slug) parentSlug = pilarAda.slug;
+      else { role = 'pilar'; parentSlug = ''; }
+    }
     const en = asRow(parsed.en);
     const tone = ARTIKEL_TONES.includes(text(parsed.tone).trim())
       ? text(parsed.tone).trim() : suggested.tone;
@@ -1105,13 +1169,14 @@ Tambahkan field di JSON keluaran: "role":"pilar|cluster","parentSlug":"slug indu
   /** Flow tim penuh: riset → editorial → QA (loop revisi maks 3) → terbit. */
   const runTeam = async (config, body) => {
     const { items } = await loadArtikel();
-    const antre = (config.keywords || []).filter((kw) => kw.status === 'antre');
+    const antre = (config.keywords || []).filter((kw) => kw.status === 'antre'
+      && (!body.peran || !kw.role || kw.role === body.peran));
     let keyword = antre.find((kw) => kw.source === 'manual') || antre[0] || null;
     if (!keyword) {
       const riset = await risetKeywords(config, body, items);
       if (!riset.ok) return riset;
-      keyword = config.keywords.find((kw) => kw.status === 'antre' && kw.source === 'manual')
-        || config.keywords.find((kw) => kw.status === 'antre') || null;
+      keyword = config.keywords.find((kw) => kw.status === 'antre' && kw.source === 'manual' && (!body.peran || !kw.role || kw.role === body.peran))
+        || config.keywords.find((kw) => kw.status === 'antre' && (!body.peran || !kw.role || kw.role === body.peran)) || null;
       if (!keyword) {
         return { ok: false, stage: 'riset', error: 'invalid_output', message: 'Tahap riset: antrean tetap kosong; tidak tayang.' };
       }
@@ -1441,6 +1506,58 @@ Tambahkan field di JSON keluaran: "role":"pilar|cluster","parentSlug":"slug indu
       if (action === 'generate') {
         const generated = await runTeam(config, body);
         return { status: generated.ok ? 200 : 502, json: generated };
+      }
+      if (action === 'run-batch') {
+        // Batch cron Vercel: proses berurutan sampai `jumlah`
+        // (maks 3) artikel; gagal satu tidak menggagalkan yang
+        // lain. Penjaga waktu: berhenti sebelum batas fungsi
+        // 300 detik Hobby, sisa tercatat skipped, bukan kepotong.
+        const jumlah = Math.min(3, Math.max(1, Number(body.jumlah) || 1));
+        const slot = Math.min(4, Math.max(0, Number(body.slot) || 0));
+        const peran = body.peran === 'pilar' || body.peran === 'cluster' ? body.peran : '';
+        const mulai = Date.now();
+        const hasil = [];
+        let cfg = config;
+        for (let i = 0; i < jumlah; i += 1) {
+          if (i > 0 && Date.now() - mulai > 200_000) {
+            hasil.push({ ok: false, skipped: true, error: 'timeout_guard', message: 'Dilewati penjaga waktu fungsi; jalan di slot cron berikutnya.' });
+            break;
+          }
+          if (body.force !== true) {
+            const dueBatch = mesinBatchDue(cfg, new Date(), i === 0 ? slot : 0, peran);
+            if (!dueBatch.due) {
+              if (i === 0) return { status: 200, json: { ok: true, skipped: true, reason: dueBatch.reason, hasil, config: cfg } };
+              break;
+            }
+          }
+          const generated = await runTeam(cfg, body);
+          const at = new Date().toISOString();
+          const run = generated.ok
+            ? {
+              at, status: 'ok', slot, role: generated.role || peran, articleSlug: generated.item.slug, articleTitle: generated.item.title,
+              provider: generated.provider, model: generated.model,
+              topic: generated.topic || '', category: generated.category || '',
+              source: text(body.source).trim() || 'vercel-cron',
+            }
+            : {
+              at, status: 'error', slot, role: peran, error: generated.message,
+              provider: generated.provider || '', model: generated.model || '',
+              topic: generated.topic || '', category: generated.category || '',
+              source: text(body.source).trim() || 'vercel-cron',
+            };
+          cfg = await recordRun(cfg, run);
+          hasil.push(generated.ok
+            ? { ok: true, published: true, slug: generated.item.slug, title: generated.item.title, provider: generated.provider, model: generated.model }
+            : { ok: false, error: generated.error || 'run_failed', message: generated.message, stage: generated.stage || '' });
+          // Config segar untuk artikel berikutnya (antrean/history
+          // berubah tiap run); gagal baca ulang pakai cfg terakhir.
+          cfg = await loadConfig().catch(() => cfg);
+        }
+        const terbit = hasil.filter((h) => h.ok).length;
+        return {
+          status: terbit > 0 || hasil.every((h) => h.skipped) ? 200 : 502,
+          json: { ok: terbit > 0, terbit, diminta: jumlah, hasil, config: cfg },
+        };
       }
       if (action === 'run') {
         const force = body.force === true;
