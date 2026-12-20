@@ -130,6 +130,12 @@ const saran = [...new Set([
     </div>
   </section>
 </Base>
+{q && total === 0 && <span hidden data-pencarian-kosong={q}></span>}
+<script>
+  import { kirimCatatan } from '../logic/catatan-situs';
+  const el = document.querySelector<HTMLElement>('[data-pencarian-kosong]');
+  if (el?.dataset.pencarianKosong) kirimCatatan('pencarian-kosong', el.dataset.pencarianKosong, '/cari');
+</script>
 
 <style>
   .cr { position:relative; overflow:hidden; padding:calc(var(--header-h) + var(--sp-section)) 16px clamp(44px,6vw,72px);

@@ -576,10 +576,12 @@ const localBusiness = {
       import { pasangBahasaArtikel } from '../logic/artikel-bahasa';
       import { pasangTautanEksternal } from '../logic/tautan-eksternal';
       import { pasangKlikWa } from '../logic/klik-wa';
+      import { pasangCatatanError } from '../logic/catatan-situs';
       initI18n();
       pasangBahasaArtikel();
       pasangTautanEksternal();
       pasangKlikWa();
+      pasangCatatanError();
 
       // Saklar tema: terang (konsep 1) / gelap (konsep 2), tersimpan
       const themeToggle = document.getElementById('themeToggle');
