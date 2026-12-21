@@ -40,8 +40,8 @@ const { waAdmin, eyeSvg } = Astro.props;
         </label>
         <label class="field profil-field">
           <span>Nomor WhatsApp</span>
-          <input id="profilWa" type="text" autocomplete="tel" disabled />
-          <small class="field-help profil-help">Nomor WhatsApp adalah identitas masukmu.</small>
+          <input id="profilWa" type="text" inputmode="tel" autocomplete="tel" placeholder="mis. 081234567890" disabled />
+          <small class="field-help profil-help" id="profilWaHelp">Nomor WhatsApp adalah identitas masukmu.</small>
         </label>
         <label class="field profil-field"><span>Provinsi</span><input id="profilProvinsi" type="text" maxlength="60" autocomplete="address-level1" placeholder="mis. Jawa Tengah" /></label>
         <label class="field profil-field"><span>Kabupaten/Kota</span><input id="profilKota" type="text" maxlength="60" autocomplete="address-level2" placeholder="mis. Sukoharjo" /></label>
@@ -58,7 +58,7 @@ const { waAdmin, eyeSvg } = Astro.props;
   </div>
   <div class="card" style="display:grid;gap:12px">
     <div class="card-head" style="margin-bottom:0"><h3>Keamanan</h3></div>
-    <p class="muted">PIN dipakai untuk masuk di semua aplikasi Kasir Solo. Jangan bagikan ke siapa pun.</p>
+    <p class="muted">PIN dipakai untuk masuk dengan WhatsApp di semua aplikasi Kasir Solo. Akun Google yang belum punya nomor: isi WhatsApp di atas + PIN di sini, lalu Simpan perubahan. Jangan bagikan PIN ke siapa pun.</p>
     <div class="form-grid-2">
       <label class="field">
         <span>PIN baru (6 digit angka)</span>
@@ -79,13 +79,22 @@ const { waAdmin, eyeSvg } = Astro.props;
     <p class="msg" id="pinMsg" hidden></p>
   </div>
   <div class="card" style="display:grid;gap:12px">
+    <div class="card-head" style="margin-bottom:0"><h3>Akun Google</h3></div>
+    <p class="muted" id="googleStatus">Memeriksa tautan Google…</p>
+    <div style="display:flex;gap:8px;flex-wrap:wrap">
+      <button class="btn btn-primary" type="button" id="btnHubungkanGoogle" hidden>Hubungkan Google</button>
+      <button class="btn btn-ghost" type="button" id="btnPutusGoogle" hidden>Putuskan Google</button>
+    </div>
+    <p class="msg" id="googleMsg" hidden></p>
+  </div>
+  <div class="card" style="display:grid;gap:12px">
     <div class="card-head" style="margin-bottom:0"><h3>Bantuan</h3></div>
     <p class="muted">Lupa PIN atau nomor salah daftar? Chat admin di jam kerja. Perangkat terhubung otomatis saat aplikasi dipakai dengan akunmu — lisensi menempel ke akun, tanpa batas jumlah perangkat, dan akses perangkat bisa dicabut dari menu Pesananku tab Aplikasi.</p>
     <div><a class="btn btn-wa" href={waAdmin} target="_blank" rel="noopener">Chat admin di WhatsApp</a></div>
   </div>
   <div class="card" style="display:grid;gap:12px">
     <div class="card-head" style="margin-bottom:0"><h3>Keluar</h3></div>
-    <p class="muted">Keluar dari dashboard mitra di perangkat ini. Kamu bisa masuk lagi kapan pun dengan nomor WhatsApp dan PIN.</p>
+    <p class="muted">Keluar dari dashboard mitra di perangkat ini. Kamu bisa masuk lagi dengan Google, atau nomor WhatsApp dan PIN bila sudah dilengkapi.</p>
     <div><button class="btn btn-keluar" type="button" id="btnKeluar">Keluar</button></div>
   </div>
 </div>

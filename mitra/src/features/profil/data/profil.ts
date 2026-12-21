@@ -4,7 +4,7 @@
  * bucket storage avatars, ganti PIN via Supabase Auth).
  * Visual dan logic fitur Profil tidak memanggil Supabase langsung.
  */
-import { accountClient, accountUrl, rpcSafe } from '../../../lib/supabase-client';
+import { accountAnonKey, accountClient, accountUrl, rpcSafe } from '../../../lib/supabase-client';
 import { pinKuat, PESAN_PIN } from '../../../lib/pin';
 
 export interface ProfilAkun {
@@ -282,4 +282,34 @@ export async function hapusFotoProfil(url?: string | null): Promise<HasilFoto> {
   const path = url ? pathDariUrlFoto(url) : null;
   if (path) await sb.storage.from(BUCKET_AVATAR).remove([path]).catch(() => {});
   return { ok: true, url: null };
+}
+
+/**
+ * Lengkapi WA belakangan (akun Google, koreksi Amin 21 Des 2026):
+ * Edge Function account-google action lengkapi-wa menempel nomor ke
+ * gid yang sama; PIN opsional sekalian membuat login WA+PIN.
+ */
+export async function lengkapiWa(
+  wa: string, pin?: string,
+): Promise<{ ok: boolean; code?: string; reason?: string; waLogin?: boolean }> {
+  const sb = accountClient();
+  const { data } = (await sb?.auth.getSession()) ?? { data: { session: null } };
+  const jwt = data.session?.access_token;
+  if (!jwt) return { ok: false, code: 'no_session', reason: 'Sesi habis. Masuk ulang ya.' };
+  try {
+    const res = await fetch(`${accountUrl.replace(/\/$/, '')}/functions/v1/account-google`, {
+      method: 'POST',
+      headers: { apikey: accountAnonKey, Authorization: `Bearer ${jwt}`, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ action: 'lengkapi-wa', wa, pin: pin || undefined }),
+    });
+    const d = (await res.json().catch(() => ({}))) as Record<string, unknown>;
+    return {
+      ok: Boolean(d.ok),
+      code: typeof d.code === 'string' ? d.code : undefined,
+      reason: typeof d.reason === 'string' ? d.reason : undefined,
+      waLogin: Boolean(d.wa_login),
+    };
+  } catch {
+    return { ok: false, code: 'network', reason: 'Gagal menghubungi server.' };
+  }
 }
