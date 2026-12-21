@@ -1,5 +1,6 @@
 // ==================== PWA SUPPORT (ESM) ====================
 import { showToast } from './helpers.js';
+import { getServiceWorker } from './sw-access.js';
 
 // Dev detection helper
 function isDev() {
@@ -43,16 +44,17 @@ function checkPWAInstalled() {
 
 // ── Register Service Worker ──────────────────────────────────────────────────
 export function setupPWA() {
-  if ('serviceWorker' in navigator && location.protocol !== 'file:') {
+  const sw = getServiceWorker();
+  if (sw && location.protocol !== 'file:') {
     // Dev server (localhost): JANGAN pakai SW — server.cjs sudah no-store,
     // dan cache-first membuat iterasi CSS/JS di localhost selalu menyajikan
     // file lama sampai cache dibersihkan manual. Unregister sisa SW lama.
     if (typeof isDev === "function" ? isDev() : (location.hostname==="localhost"||location.hostname==="127.0.0.1")) {
-      navigator.serviceWorker.getRegistrations().then(regs => {
+      sw.getRegistrations().then(regs => {
         regs.forEach(r => r.unregister());
       }).catch(() => {});
     } else {
-    navigator.serviceWorker.register('./sw.js', { scope: './' }).then(reg => {
+    sw.register('./sw.js', { scope: './' }).then(reg => {
       if (typeof isDev === "function" ? isDev() : (location.hostname==="localhost"||location.hostname==="127.0.0.1")) console.log('[SW] Registered, scope:', reg.scope);
 
       // Check for SW updates (app already installed, new version available)
@@ -60,7 +62,7 @@ export function setupPWA() {
         const newWorker = reg.installing;
         if (newWorker) {
           newWorker.addEventListener('statechange', () => {
-            if (newWorker.state === 'installed' && navigator.serviceWorker.controller) {
+            if (newWorker.state === 'installed' && sw.controller) {
               if (typeof isDev === "function" ? isDev() : (location.hostname==="localhost"||location.hostname==="127.0.0.1")) console.log('[SW] Service worker baru terpasang — menunggu reload berikutnya.');
             }
           });

@@ -5,7 +5,11 @@
 // Dipindah dari inline <script> index.html (2026-08-22): inline script diblokir
 // CSP script-src 'self', jadi wajib file eksternal.
 (function () {
-  var isLocalDev = navigator.serviceWorker && (
+  // Baca navigator.serviceWorker bisa melempar SecurityError sinkron di
+  // konteks sandboxed tanpa allow-same-origin — tangkap, lewati diam-diam.
+  var sw = null;
+  try { sw = navigator.serviceWorker || null; } catch (_) { sw = null; }
+  var isLocalDev = sw && (
     location.protocol === 'http:' && (
       location.hostname === 'localhost' ||
       location.hostname === '127.0.0.1' ||
@@ -17,7 +21,7 @@
     )
   );
   if (isLocalDev) {
-    navigator.serviceWorker.getRegistrations().then(function (registrations) {
+    sw.getRegistrations().then(function (registrations) {
       for (let registration of registrations) {
         registration.unregister();
         console.log('[DEV] Service worker unregistered');

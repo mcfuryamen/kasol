@@ -9,7 +9,8 @@ import { getOpenShift, openBukaKasModal, fiturKasAktif } from './kas.js';
 import { cart, setCart, setPosCat, posCat, setLastSaleId, orderType, setOrderType, getResumedHeldId, setResumedHeldId } from './app-state.js';
 import {
   addToCartLogic, changeQtyLogic, hitungKembalianLogic, calculateTotal,
-  generatePresetNominal, parseToppings, menuHasOjol, getOjolRows, getOjolPrice
+  generatePresetNominal, parseToppings, menuHasOjol, getOjolRows, getOjolPrice,
+  buildInvoiceText
 } from './pos.logic.js';
 import {
   renderPOSCatTabsUI, renderPOSMenuUI, renderCartBar,
@@ -19,6 +20,7 @@ import {
   renderOrderNoteBox, getOjolPlatform, pickOjolPlatform,
   getPaymentMethod, setPaymentMethod, applyPayMethodUI, setPayOptions, paymentMethodLabel, GLOBAL_NOTE_KEY,
   getPayProof, getPayNote, removePayProof,
+  showInvoicePreview,
   updateHeldFab, renderHeldListModal, lineTotal
 } from './pos.ui.js';
 import { saveCart, loadCart, clearCartStorage, simpanPenjualanSync, holdCartSync, updateHeldSync, listHeldSync, getHeldSync, deleteHeldSync, payHeldSync, countHeldSync } from './pos.sync.js';
@@ -36,6 +38,7 @@ export {
   setPaymentMethod, getPaymentMethod, paymentMethodLabel,
   capturePayProof, handlePayProofFile, removePayProof,
   clearCart,
+  closeInvoicePreview, copyInvoiceText, shareInvoiceWhatsApp,
   updateHeldFab, renderHeldListModal
 } from './pos.ui.js';
 export {
@@ -566,6 +569,49 @@ export function formatBayarInput() {
 export function setNominalBayar(nominal) {
   setNominalBayarUI(nominal);
   hitungKembalian();
+}
+
+// ---- Kirim Invoice WhatsApp (Tahap 0 Keyboard Kasol, 2026-12-19) ----
+// Baca-saja dari keranjang aktif: menyusun teks invoice siap tempel lalu
+// membuka pratinjau. TIDAK menyimpan transaksi, TIDAK mengurangi stok,
+// TIDAK mengosongkan keranjang — penjualan tetap lewat tombol Bayar.
+export async function kirimInvoice() {
+  const items = Object.values(cart).filter(c => c.qty > 0);
+  if (items.length === 0) {
+    showToast('Keranjang kosong — tambahkan item dulu', 'error');
+    return;
+  }
+  // Nama usaha & WA dari profil tersimpan (pola printer.js/settings) —
+  // kosong berarti barisnya tidak ditampilkan, bukan diisi karangan.
+  let namaUsaha = '';
+  let noWhatsapp = '';
+  try {
+    namaUsaha = (await getSetting('namaUsaha', '')) || (await getSetting('namaWarung', '')) || '';
+    noWhatsapp = (await getSetting('noWhatsapp', '')) || '';
+  } catch (_) { /* profil gagal dibaca: invoice tetap jalan tanpa kop */ }
+  const now = new Date();
+  const tanggalLabel = now.toLocaleDateString('id-ID', {
+    day: 'numeric', month: 'short', year: 'numeric'
+  }) + ' • ' + now.toLocaleTimeString('id-ID', {
+    hour: '2-digit', minute: '2-digit'
+  }).replace(':', '.');
+  const text = buildInvoiceText({
+    cart,
+    orderType,
+    ojolPlatform: orderType === 'ojol' ? getOjolPlatform() : '',
+    namaUsaha,
+    noWhatsapp,
+    catatan: (document.getElementById('globalNoteInput')?.value || '').trim(),
+    // Metode yang sedang dipilih di keranjang; tanpa detail QR/rekening
+    // karena memang tidak ada datanya di aplikasi (lihat pos.ui.js).
+    metodeBayar: paymentMethodLabel(getPaymentMethod()),
+    tanggalLabel
+  });
+  if (!text) {
+    showToast('Keranjang kosong — tambahkan item dulu', 'error');
+    return;
+  }
+  showInvoicePreview(text);
 }
 
 // ---- Simpan penjualan (DB + DOM) ----

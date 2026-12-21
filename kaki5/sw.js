@@ -234,7 +234,7 @@
 // v72: konsolidasi P2 — css/style.css jadi satu-satunya stylesheet (13 file
 // css/ modular dilebur; rule uniknya sudah dipindah ke style.css).
 
-const CACHE_NAME = 'kasir-solo-kaki5-v225';
+const CACHE_NAME = 'kasir-solo-kaki5-v226';
 const ASSETS_TO_CACHE = [
   './',
   './index.html',
@@ -258,6 +258,8 @@ const ASSETS_TO_CACHE = [
   './js/app.js',
   './js/account.js',
   './js/account.ui.js',
+  './js/account-google.js',
+  './js/sw-access.js',
   './js/navigation.js',
   './js/templates.js',
   './js/confirm.js',

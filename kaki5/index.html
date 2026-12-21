@@ -493,12 +493,33 @@ Panduan singkat cara memakai <b>Kasir Solo - Kaki Lima</b>.
 </div>
 </div>
 <div class="btn-row kmt12">
+<!-- Tahap 0 Keyboard Kasol (2026-12-19): Kirim Invoice = baris penuh di atas
+     ✕/Tahan/Bayar (CSS #cartModal .btn-row flex-wrap) supaya footer HP tidak
+     sesak. Baca-saja: membuka pratinjau teks, tidak menyimpan transaksi. -->
+<button class="btn btn-secondary" data-action="send-invoice">💬 Kirim Invoice</button>
 <button class="btn btn-secondary btn-sm btn-icon" data-action="close-cart" title="Batal">✕</button>
 <button class="btn btn-primary" data-action="hold-cart">🤚 Tahan</button>
 <button class="btn btn-green" data-action="save-sale-print">Bayar</button>
 </div>
 <div id="afterSaleActions" style="display:none;margin-top:8px">
 <button class="btn btn-primary" data-action="print-last-nota">🖨️ Cetak Nota</button>
+</div>
+</div>
+</div>
+
+<!-- INVOICE PREVIEW MODAL (Tahap 0 Keyboard Kasol, 2026-12-19) — teks invoice
+     siap tempel WhatsApp dari keranjang aktif. Isi di-set via textContent
+     (pos.ui.js showInvoicePreview), bukan innerHTML. -->
+<div class="modal-overlay" id="invoiceModal" role="dialog" aria-modal="true" aria-labelledby="invoiceModalTitle">
+<div class="modal">
+<div class="modal-handle"></div>
+<div class="modal-title" id="invoiceModalTitle">💬 Kirim Invoice</div>
+<div class="kfs13 ktext2 kmb8">Pratinjau teks yang dikirim ke pembeli. Keranjang tidak berubah — penjualan tetap dicatat lewat tombol Bayar.</div>
+<pre class="invoice-preview" id="invoicePreviewText"></pre>
+<div class="invoice-actions">
+<button class="btn btn-secondary" data-action="close-invoice">Kembali</button>
+<button class="btn btn-primary" data-action="copy-invoice">📋 Salin Teks</button>
+<button class="btn btn-green" data-action="share-invoice">💬 WhatsApp</button>
 </div>
 </div>
 </div>
@@ -907,8 +928,8 @@ Panduan singkat cara memakai <b>Kasir Solo - Kaki Lima</b>.
 <input type="tel" class="form-input" id="akunWa" placeholder="0812-3456-7890" inputmode="tel" autocomplete="username">
 </div>
 <div class="form-group">
-<label class="form-label" for="akunPin">PIN (min. 6 digit)</label>
-<input type="password" class="form-input" id="akunPin" placeholder="••••••" inputmode="numeric" autocomplete="current-password">
+<span class="form-label" id="akunPinLabel">PIN (tepat 6 digit)</span><div class="pin-boxes" role="group" aria-labelledby="akunPinLabel"><input type="password" class="pin-box" data-pin-group="akunPin" data-pin-index="0" inputmode="numeric" autocomplete="current-password" maxlength="1" aria-label="PIN digit 1"><input type="password" class="pin-box" data-pin-group="akunPin" data-pin-index="1" inputmode="numeric" autocomplete="current-password" maxlength="1" aria-label="PIN digit 2"><input type="password" class="pin-box" data-pin-group="akunPin" data-pin-index="2" inputmode="numeric" autocomplete="current-password" maxlength="1" aria-label="PIN digit 3"><input type="password" class="pin-box" data-pin-group="akunPin" data-pin-index="3" inputmode="numeric" autocomplete="current-password" maxlength="1" aria-label="PIN digit 4"><input type="password" class="pin-box" data-pin-group="akunPin" data-pin-index="4" inputmode="numeric" autocomplete="current-password" maxlength="1" aria-label="PIN digit 5"><input type="password" class="pin-box" data-pin-group="akunPin" data-pin-index="5" inputmode="numeric" autocomplete="current-password" maxlength="1" aria-label="PIN digit 6"></div><input type="hidden" id="akunPin">
+<p class="s-desc akun-note akun-pin-hint" style="text-align:left">PIN harus tepat 6 digit angka. PIN lama yang lebih dari 6 digit tidak bisa dipakai lagi — reset PIN lewat <a href="https://wa.me/628816566935" target="_blank" rel="noopener">chat WhatsApp admin</a>.</p>
 </div>
 <div class="btn-row akun-btn-row">
 <button class="btn btn-secondary" type="button" id="akunCancel" data-action="close-akun-modal">Batal</button>
@@ -924,21 +945,21 @@ Panduan singkat cara memakai <b>Kasir Solo - Kaki Lima</b>.
 <label class="form-label" for="akunDaftarWa">Nomor WhatsApp</label>
 <input type="tel" class="form-input" id="akunDaftarWa" placeholder="0812-3456-7890" inputmode="tel" autocomplete="username">
 </div>
-<div class="akun-cols">
-<div class="form-group">
-<label class="form-label" for="akunDaftarPin">Buat PIN</label>
-<input type="password" class="form-input" id="akunDaftarPin" placeholder="min. 6 digit" inputmode="numeric" autocomplete="new-password" maxlength="12">
-</div>
-<div class="form-group">
-<label class="form-label" for="akunDaftarPin2">Ulangi PIN</label>
-<input type="password" class="form-input" id="akunDaftarPin2" placeholder="ulangi" inputmode="numeric" autocomplete="new-password" maxlength="12">
-</div>
-</div>
-<p class="s-desc akun-note akun-pin-hint">PIN hanya kamu yang tahu - dipakai untuk masuk di aplikasi Kasol mana pun.</p>
+<div class="form-group"><span class="form-label" id="akunDaftarPinLabel">Buat PIN (tepat 6 digit)</span><div class="pin-boxes" role="group" aria-labelledby="akunDaftarPinLabel"><input type="password" class="pin-box" data-pin-group="akunDaftarPin" data-pin-index="0" inputmode="numeric" autocomplete="new-password" maxlength="1" aria-label="Buat PIN digit 1"><input type="password" class="pin-box" data-pin-group="akunDaftarPin" data-pin-index="1" inputmode="numeric" autocomplete="new-password" maxlength="1" aria-label="Buat PIN digit 2"><input type="password" class="pin-box" data-pin-group="akunDaftarPin" data-pin-index="2" inputmode="numeric" autocomplete="new-password" maxlength="1" aria-label="Buat PIN digit 3"><input type="password" class="pin-box" data-pin-group="akunDaftarPin" data-pin-index="3" inputmode="numeric" autocomplete="new-password" maxlength="1" aria-label="Buat PIN digit 4"><input type="password" class="pin-box" data-pin-group="akunDaftarPin" data-pin-index="4" inputmode="numeric" autocomplete="new-password" maxlength="1" aria-label="Buat PIN digit 5"><input type="password" class="pin-box" data-pin-group="akunDaftarPin" data-pin-index="5" inputmode="numeric" autocomplete="new-password" maxlength="1" aria-label="Buat PIN digit 6"></div></div>
+<div class="form-group"><span class="form-label" id="akunDaftarPin2Label">Ulangi PIN (tepat 6 digit)</span><div class="pin-boxes" role="group" aria-labelledby="akunDaftarPin2Label"><input type="password" class="pin-box" data-pin-group="akunDaftarPin2" data-pin-index="0" inputmode="numeric" autocomplete="new-password" maxlength="1" aria-label="Ulangi PIN digit 1"><input type="password" class="pin-box" data-pin-group="akunDaftarPin2" data-pin-index="1" inputmode="numeric" autocomplete="new-password" maxlength="1" aria-label="Ulangi PIN digit 2"><input type="password" class="pin-box" data-pin-group="akunDaftarPin2" data-pin-index="2" inputmode="numeric" autocomplete="new-password" maxlength="1" aria-label="Ulangi PIN digit 3"><input type="password" class="pin-box" data-pin-group="akunDaftarPin2" data-pin-index="3" inputmode="numeric" autocomplete="new-password" maxlength="1" aria-label="Ulangi PIN digit 4"><input type="password" class="pin-box" data-pin-group="akunDaftarPin2" data-pin-index="4" inputmode="numeric" autocomplete="new-password" maxlength="1" aria-label="Ulangi PIN digit 5"><input type="password" class="pin-box" data-pin-group="akunDaftarPin2" data-pin-index="5" inputmode="numeric" autocomplete="new-password" maxlength="1" aria-label="Ulangi PIN digit 6"></div></div>
+<input type="hidden" id="akunDaftarPin"><input type="hidden" id="akunDaftarPin2">
+<p class="s-desc akun-note akun-pin-hint">PIN harus tepat 6 digit angka. PIN hanya kamu yang tahu - dipakai untuk masuk di aplikasi Kasol mana pun.</p>
 <div class="btn-row akun-btn-row">
 <button class="btn btn-primary" type="button" id="akunDaftarBtn" data-action="akun-daftar">Buat Akun</button>
 </div>
 <p class="s-desc akun-note">Dengan membuat akun, kamu menyetujui <a href="#bantuan" data-action="buka-syarat">Syarat &amp; Ketentuan</a> layanan Kasir Solo.</p>
+</div>
+<!-- Google = cara masuk tambahan (docs/GOOGLE-AKUN-KASOL.md): WA+PIN tetap
+     utama, email Google tidak dicocokkan otomatis ke akun WA. -->
+<div id="akunGoogleGate">
+<div class="akun-atau" aria-hidden="true"><span>atau</span></div>
+<button class="btn akun-google-btn" type="button" id="akunGoogleBtn" data-action="akun-google-masuk"><svg class="akun-google-g" viewBox="0 0 48 48" aria-hidden="true"><path fill="#FFC107" d="M43.6 20.1H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 8 3l5.7-5.7C34.3 6.1 29.3 4 24 4 13 4 4 13 4 24s9 20 20 20 20-9 20-20c0-1.3-.1-2.7-.4-3.9z"/><path fill="#FF3D00" d="M6.3 14.7l6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.8 1.2 8 3l5.7-5.7C34.3 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z"/><path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-8l-6.5 5C9.5 39.6 16.2 44 24 44z"/><path fill="#1976D2" d="M43.6 20.1H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C36.9 39.2 44 34 44 24c0-1.3-.1-2.7-.4-3.9z"/></svg>Masuk dengan Google</button>
+<p class="s-desc akun-note akun-google-note">Hanya untuk Google yang sudah dihubungkan dari dalam akun. Belum terhubung? Masuk WhatsApp + PIN dulu, lalu hubungkan di Pengaturan.</p>
 </div>
 <!-- v222: pemilih toko — akun dengan membership aktif di >1 outlet wajib pilih
      toko dulu sebelum masuk (force picker, HARD_GATE tetap terkunci). -->
@@ -1195,7 +1216,7 @@ Panduan singkat cara memakai <b>Kasir Solo - Kaki Lima</b>.
 <div id="lockRevokedPage" class="khide kgate-box" role="dialog" aria-modal="true" aria-labelledby="lockRevokedTitle"></div>
 </div>
 
-  <script type="module" src="js/app.js?v=225"></script>
+  <script type="module" src="js/app.js?v=226"></script>
 <script src="js/supabase.min.js" integrity="sha384-B2duOBIryCXbX4eDE4BdJwtNkQMRQde3o6IsjfPW28E6aH1CYE96hHeZRG3zY56O" crossorigin="anonymous"></script>
 <script src="js/supabase-config.js"></script>
 <!-- Vercel Web Analytics (stub eksternal: CSP melarang inline script) -->

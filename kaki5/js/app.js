@@ -33,10 +33,11 @@ import { refreshShiftCache } from './kas.js';
 import { selectTopping, applySelectedTopping, toggleOrderType, openMenuSelector, confirmMenuSelector, closeMenuSelector, changeMenuSelectorQty, changeToppingQty, syncToppingStepperVisibility } from './pos.ui.js';
 import { APP_VERSION, APP_VERSION_LABEL } from './version.js';
 import { startUpdateWatcher, checkForUpdate } from './update.js';
+import { getServiceWorker } from './sw-access.js';
 import { setReportPeriod, setReportDate, setCustomStart, setCustomEnd, setPosCat, setCurrentPage, setCart, setSelectedTrxId, setLastSaleId, setPlatCurrentSlide, setPlatAutoTimer, orderType, setOrderType } from './app-state.js';
 import { openModal, closeModal, closeAllModals, isModalOpen, toggleModal, registerModalSelector, HARD_GATE_OVERLAYS } from './modal.js';
 import { boleh } from './account.js';
-import { initAkun, openAkunModal, closeAkunModal, akunLogin, akunLogout, akunTab, akunDaftar, akunPilihOutlet, openStaffModal, closeStaffModal, staffTab, tambahStaff, hapusStaff, ubahRoleStaff } from './account.ui.js';
+import { initAkun, openAkunModal, closeAkunModal, akunLogin, akunLogout, akunTab, akunDaftar, akunPilihOutlet, akunGoogleMasuk, akunGoogleHubungkan, akunGooglePutus, openStaffModal, closeStaffModal, staffTab, tambahStaff, hapusStaff, ubahRoleStaff } from './account.ui.js';
 
 // (2026-09-14) registerModalSelector tcModal DIHAPUS — konten S&K pindah ke
 // tab Bantuan; modal baru #changelogModal memakai struktur standar .modal-overlay.
@@ -57,7 +58,7 @@ let _berandaModule = null;
 let _kasModule = null;
 
 // Wire page modules on first use
-const _posWireMap = { __wired: false, loadPOS: 'loadPOS', renderPOSMenu: 'renderPOSMenu', renderPOSMenuDebounced: 'renderPOSMenuDebounced', addToCart: 'addToCart', changeQty: 'changeQty', setCartQty: 'setCartQty', hitungKembalian: 'hitungKembalian', simpanPenjualan: 'simpanPenjualan', openCartModal: 'openCartModal', closeCartModal: 'closeCartModal', clearCart: 'clearCart', selectPosCat: 'selectPosCat', setNominalBayar: 'setNominalBayar', formatBayarInput: 'formatBayarInput', selectAllBayarInput: 'selectAllBayarInput', pickOjolPlatform: 'pickOjolPlatform', setPaymentMethod: 'setPaymentMethod', capturePayProof: 'capturePayProof', handlePayProofFile: 'handlePayProofFile', removePayProof: 'removePayProof', holdOrder: 'holdOrder', holdOrderWithNote: 'holdOrderWithNote', openHeldListModal: 'openHeldListModal', resumeHeldOrder: 'resumeHeldOrder', deleteHeldOrder: 'deleteHeldOrder', refreshHeldFab: 'refreshHeldFab' };
+const _posWireMap = { __wired: false, loadPOS: 'loadPOS', renderPOSMenu: 'renderPOSMenu', renderPOSMenuDebounced: 'renderPOSMenuDebounced', addToCart: 'addToCart', changeQty: 'changeQty', setCartQty: 'setCartQty', hitungKembalian: 'hitungKembalian', simpanPenjualan: 'simpanPenjualan', openCartModal: 'openCartModal', closeCartModal: 'closeCartModal', clearCart: 'clearCart', selectPosCat: 'selectPosCat', setNominalBayar: 'setNominalBayar', formatBayarInput: 'formatBayarInput', selectAllBayarInput: 'selectAllBayarInput', pickOjolPlatform: 'pickOjolPlatform', setPaymentMethod: 'setPaymentMethod', capturePayProof: 'capturePayProof', handlePayProofFile: 'handlePayProofFile', removePayProof: 'removePayProof', holdOrder: 'holdOrder', holdOrderWithNote: 'holdOrderWithNote', openHeldListModal: 'openHeldListModal', resumeHeldOrder: 'resumeHeldOrder', deleteHeldOrder: 'deleteHeldOrder', refreshHeldFab: 'refreshHeldFab', kirimInvoice: 'kirimInvoice', closeInvoicePreview: 'closeInvoicePreview', copyInvoiceText: 'copyInvoiceText', shareInvoiceWhatsApp: 'shareInvoiceWhatsApp' };
 const _menuWireMap = { __wired: false, renderMenuList: 'renderMenuList', renderMenuListDebounced: 'renderMenuListDebounced', openMenuForm: 'openMenuForm', closeMenuModal: 'closeMenuModal', saveMenu: 'saveMenu', toggleMenu: 'toggleMenu', confirmDeleteMenu: 'confirmDeleteMenu', addCustomSuplayer: 'addCustomSuplayer', addCustomKategori: 'addCustomKategori', pickKategori: 'pickKategori', pickSuplayer: 'pickSuplayer', deleteKategoriCustom: 'deleteKategoriCustom', deleteSuplayerCustom: 'deleteSuplayerCustom', syncPakaiStokToggle: 'syncPakaiStokToggle', openReturModal: 'openReturModal', closeReturModal: 'closeReturModal', confirmRetur: 'confirmRetur', openKonsinyasiRetur: 'openKonsinyasiRetur' };
 const _laporanWireMap = { __wired: false, loadReport: 'loadReport', setReportPeriod: 'setReportPeriodUI', setReportPeriodUI: 'setReportPeriodUI', navReportDate: 'navReportDate', toggleExpenseCat: 'toggleExpenseCat', setCustomDate: 'setCustomDate', toggleCustomPicker: 'toggleCustomPicker', pickDate: 'pickDate', pickWeek: 'pickWeek', pickMonth: 'pickMonth', pickCustomDate: 'pickCustomDate' };
 const _settingsWireMap = { __wired: false, loadSettings: 'loadSettings', openNameModal: 'openNameModal', closeNameModal: 'closeNameModal', saveNamaUsaha: 'saveNamaUsaha', openOwnerModal: 'openOwnerModal', closeOwnerModal: 'closeOwnerModal', saveOwner: 'saveOwner', openWaModal: 'openWaModal', closeWaModal: 'closeWaModal', saveWa: 'saveWa', openAlamatModal: 'openAlamatModal', closeAlamatModal: 'closeAlamatModal', saveAlamat: 'saveAlamat', checkProfileNotification: 'checkProfileNotification', savePayOptions: 'savePayOptions', saveFiturKas: 'saveFiturKas' };
@@ -427,6 +428,10 @@ function _handleDataActionInner(action, el, event) {
     case 'akun-daftar': akunDaftar(); break;
     // v222: pemilih toko (multi-outlet) — tombol toko di panel #akunFormPilihOutlet.
     case 'akun-pilih-outlet': akunPilihOutlet(el?.dataset?.outlet); break;
+    // Google cara masuk tambahan (docs/GOOGLE-AKUN-KASOL.md).
+    case 'akun-google-masuk': akunGoogleMasuk(); break;
+    case 'akun-google-hubungkan': akunGoogleHubungkan(); break;
+    case 'akun-google-putus': akunGooglePutus(); break;
     case 'open-staff-modal': openStaffModal(); break;
     case 'close-staff-modal': closeStaffModal(); break;
     // v216: tab Daftar/Tambah di modal Kelola Pegawai.
@@ -787,6 +792,21 @@ function _handleDataActionInner(action, el, event) {
       // v152 komentar browser: tombol "Bayar" = simpan transaksi lalu tawarkan
       // cetak nota atau tidak ('ask' ditangani di pos.simpanPenjualan).
       if (window.simpanPenjualan) window.simpanPenjualan('ask');
+      break;
+    // Tahap 0 Keyboard Kasol (2026-12-19): Kirim Invoice dari keranjang.
+    // Baca-saja — pratinjau teks siap tempel, bukan penyimpanan transaksi.
+    case 'send-invoice':
+      if (window.kirimInvoice) window.kirimInvoice().catch(e => { console.error('[send-invoice]', e); showToast('❌ Invoice gagal dibuat — coba lagi', 'error'); });
+      else showToast('Fitur invoice sedang dimuat — coba lagi sebentar', 'info');
+      break;
+    case 'copy-invoice':
+      if (window.copyInvoiceText) window.copyInvoiceText();
+      break;
+    case 'share-invoice':
+      if (window.shareInvoiceWhatsApp) window.shareInvoiceWhatsApp();
+      break;
+    case 'close-invoice':
+      if (window.closeInvoicePreview) window.closeInvoicePreview();
       break;
     case 'switch-order-type': {
       const tipe = (el.closest?.('[data-tipe]') || {}).dataset?.tipe || 'dine-in';
@@ -1555,8 +1575,9 @@ startUpdateWatcher();
 
 // Ketika SW baru mengambil alih controller (skipWaiting -> activate ->
 // clients.claim), paksa cek update agar overlay muncul tanpa hard refresh.
-if ('serviceWorker' in navigator) {
-  navigator.serviceWorker.addEventListener('controllerchange', () => {
+const _sw = getServiceWorker();
+if (_sw) {
+  _sw.addEventListener('controllerchange', () => {
     if (typeof checkForUpdate === 'function') checkForUpdate();
   });
 }

@@ -207,6 +207,79 @@ export function lineTotal(item, orderType = null, ojolPlatform = '') {
   return (baseHarga * qty) + toppingHarga(item);
 }
 
+// ── Invoice teks siap tempel WhatsApp (Tahap 0 Keyboard Kasol, 2026-12-19) ──
+// Murni: menyusun teks dari keranjang aktif, tanpa DOM/DB dan tanpa menulis
+// apa pun. Harga satuan & subtotal baris memakai jalur yang sama dengan
+// keranjang (getOjolPrice untuk ojol, lineTotal untuk subtotal) dan TOTAL
+// memakai calculateTotal — rumus yang sama persis dengan checkout, jadi
+// invoice tidak pernah beda angka dari tombol Bayar. Nama usaha, nomor WA,
+// dan metode bayar datang dari data pemanggil; kosong = barisnya tidak
+// ditampilkan (tidak ada nama/nomor/QRIS karangan).
+function _fmtRpInvoice(n) {
+  const v = Math.round(Number(n) || 0);
+  return 'Rp ' + v.toLocaleString('id-ID');
+}
+
+const _ORDER_TYPE_LABEL_INVOICE = {
+  'dine-in': 'Dine-in',
+  'takeaway': 'Take-away',
+  'ojol': 'Ojol'
+};
+
+export function buildInvoiceText({
+  cart: cartObj = {},
+  orderType: tipe = 'dine-in',
+  ojolPlatform = '',
+  namaUsaha = '',
+  noWhatsapp = '',
+  catatan = '',
+  metodeBayar = '',
+  tanggalLabel = ''
+} = {}) {
+  const items = Object.values(cartObj || {}).filter(c => c && c.qty > 0 && c.menu);
+  if (items.length === 0) return '';
+
+  const nama = String(namaUsaha || '').trim();
+  const wa = String(noWhatsapp || '').trim();
+  const lines = [];
+  lines.push(nama ? `*INVOICE — ${nama}*` : '*INVOICE*');
+  if (String(tanggalLabel || '').trim()) lines.push(String(tanggalLabel).trim());
+  const tipeLabel = _ORDER_TYPE_LABEL_INVOICE[tipe] || tipe;
+  const appLabel = tipe === 'ojol' && String(ojolPlatform || '').trim()
+    ? ` (${String(ojolPlatform).trim()})` : '';
+  lines.push(`Tipe pesanan: ${tipeLabel}${appLabel}`);
+  if (String(catatan || '').trim()) lines.push(`Catatan: ${String(catatan).trim()}`);
+  lines.push('————————————');
+
+  items.forEach((c, i) => {
+    const qty = Math.max(1, parseInt(c.qty, 10) || 1);
+    const hargaSatuan = tipe === 'ojol'
+      ? getOjolPrice(c.menu, ojolPlatform)
+      : (c.menu.hargaJual || 0);
+    lines.push(`${i + 1}. ${c.menu.nama} ×${qty} — ${_fmtRpInvoice(lineTotal(c, tipe, ojolPlatform))}`);
+    lines.push(`    @ ${_fmtRpInvoice(hargaSatuan)}`);
+    const qtys = normalizeToppingQtys(c);
+    (c.selectedToppings || []).forEach(t => {
+      const tq = Math.max(0, parseInt(qtys[t.nama], 10) || 0);
+      if (tq <= 0) return;
+      lines.push(`    + ${t.nama} ×${tq} — ${_fmtRpInvoice((t.harga || 0) * tq)}`);
+    });
+    if (String(c.catatanItem || '').trim()) {
+      lines.push(`    Catatan: ${String(c.catatanItem).trim()}`);
+    }
+  });
+
+  lines.push('————————————');
+  lines.push(`*Total: ${_fmtRpInvoice(calculateTotal(cartObj, ojolPlatform, tipe))}*`);
+  if (String(metodeBayar || '').trim()) {
+    lines.push(`Cara bayar: ${String(metodeBayar).trim()}`);
+  }
+  if (wa && wa !== '—') lines.push(`Kontak: ${wa}`);
+  lines.push('');
+  lines.push('Terima kasih 🙏');
+  return lines.join('\n');
+}
+
 // Generate 4 preset nominal di atas total harga — standar mata uang Indonesia
 export function generatePresetNominal(totalPrice) {
   if (totalPrice <= 0) return [];
