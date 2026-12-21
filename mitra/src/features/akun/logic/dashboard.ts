@@ -961,6 +961,12 @@ pasangTombolGoogle({ setMsg, muatDashboard, toast });
   // Callback/sesi Google ditangani dulu: belum tertaut tidak boleh
   // langsung masuk dashboard.
   if (await tanganiAwalGoogle({ setMsg, muatDashboard, toast })) return;
+  const kodeGalat = new URLSearchParams(location.search).get('error_code');
+  if (kodeGalat) {
+    setMsg('authMsg', kodeGalat === 'signup_disabled'
+      ? 'Masuk Google ditolak server (signup_disabled). Coba lagi ya, atau masuk WhatsApp + PIN dulu.'
+      : `Masuk Google gagal (${kodeGalat}). Masuk WhatsApp + PIN dulu ya.`);
+  }
   const sesi = await sesiSekarang();
   if (sesi) await muatDashboard();
 })();
