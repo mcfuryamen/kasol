@@ -4,6 +4,8 @@
    belajar/template tidak ditulis ulang. Navigasi hash lama diganti
    URL bersih lewat go() di shared.tsx. */
 import {
+  useEffect,
+  useRef,
   useState,
   type FormEvent,
 } from "react";
@@ -19,6 +21,12 @@ import {
   api,
   type Blueprint,
 } from "./deps";
+import {
+  googleTautPending,
+  lanjutTautGoogleSesudahWa,
+  masukGoogle,
+  prosesCallbackGoogle,
+} from "../lib/google-auth";
 
 export function KasolLogin({ onAuth }: { onAuth: (token: string) => void }) {
   const queryClient = useQueryClient();
@@ -28,13 +36,59 @@ export function KasolLogin({ onAuth }: { onAuth: (token: string) => void }) {
   const [pin, setPin] = useState("");
   const [pin2, setPin2] = useState("");
   const [error, setError] = useState("");
+  const [googleBusy, setGoogleBusy] = useState(false);
+  const [googleNote, setGoogleNote] = useState(
+    () =>
+      typeof window !== "undefined" && googleTautPending()
+        ? "Akun Google-mu belum tertaut. Masuk atau daftar WA+PIN dulu ya, sesudah itu Google ditautkan otomatis."
+        : "",
+  );
+  const callbackJalan = useRef(false);
+  useEffect(() => {
+    if (callbackJalan.current || typeof window === "undefined") return;
+    const params = new URLSearchParams(window.location.search);
+    if (params.get("google") === "mulai") {
+      callbackJalan.current = true;
+      setGoogleBusy(true);
+      void masukGoogle().then((r) => {
+        if (!r.ok) {
+          setGoogleBusy(false);
+          setError(r.reason ?? "Google belum bisa dibuka.");
+        }
+      });
+      return;
+    }
+    if (params.get("google") !== "callback" && !params.get("code")) return;
+    callbackJalan.current = true;
+    setGoogleBusy(true);
+    void prosesCallbackGoogle().then((hasil) => {
+      window.history.replaceState(null, "", window.location.pathname);
+      if (hasil.status === "masuk") {
+        onAuth("akun-kasol");
+        queryClient.invalidateQueries({ queryKey: ["state"] });
+        return;
+      }
+      setGoogleBusy(false);
+      if (hasil.status === "perlu-wa") {
+        setGoogleNote(
+          "Akun Google-mu belum tertaut ke Akun Kasol. Masuk atau daftar WA+PIN dulu ya, sesudah itu Google ditautkan otomatis.",
+        );
+      } else {
+        setError(hasil.reason);
+      }
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   const auth = useMutation({
     mutationFn: async () =>
       tab === "daftar"
         ? await api.registerAccount({ name: name.trim(), whatsapp: whatsapp.trim(), pin })
         : await api.loginAccount({ whatsapp: whatsapp.trim(), pin }),
-    onSuccess: (res) => {
+    onSuccess: async (res) => {
       setError("");
+      /* Google pending: tautkan dulu lewat OAuth sekali lagi;
+         halaman berpindah, onAuth tidak dipanggil di sini. */
+      if (await lanjutTautGoogleSesudahWa()) return;
       onAuth(res.token);
       queryClient.invalidateQueries({ queryKey: ["state"] });
     },
@@ -169,6 +223,34 @@ export function KasolLogin({ onAuth }: { onAuth: (token: string) => void }) {
       <button type="submit" className="btn btn-lime" style={{ width: "100%" }} disabled={auth.isPending}>
         {auth.isPending ? "Memproses…" : tab === "masuk" ? "Masuk →" : "Daftar & Masuk →"}
       </button>
+      <div className="auth-divider" aria-hidden="true"><span>atau</span></div>
+      {googleNote && (
+        <p className="alert" role="status" style={{ marginBottom: 12 }}>
+          {googleNote}
+        </p>
+      )}
+      <button
+        type="button"
+        className="btn btn-google"
+        style={{ width: "100%" }}
+        disabled={googleBusy || auth.isPending}
+        onClick={() => {
+          setError("");
+          setGoogleBusy(true);
+          void masukGoogle().then((r) => {
+            if (!r.ok) {
+              setGoogleBusy(false);
+              setError(r.reason ?? "Google belum bisa dibuka.");
+            }
+          });
+        }}
+      >
+        <svg width="18" height="18" viewBox="0 0 48 48" aria-hidden="true"><path fill="#FFC107" d="M43.6 20.1H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 8 3l5.7-5.7C34.3 6.1 29.3 4 24 4 13 4 4 13 4 24s9 20 20 20 20-9 20-20c0-1.3-.1-2.6-.4-3.9z"/><path fill="#FF3D00" d="M6.3 14.7l6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.8 1.2 8 3l5.7-5.7C34.3 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z"/><path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-8l-6.5 5C9.5 39.6 16 44 24 44z"/><path fill="#1976D2" d="M43.6 20.1H42V20H24v8h11.3c-.8 2.3-2.3 4.3-4.1 5.6l6.2 5.2C36.9 39.2 44 34 44 24c0-1.3-.1-2.6-.4-3.9z"/></svg>
+        {googleBusy ? "Membuka Google…" : "Masuk dengan Google"}
+      </button>
+      <p style={{ color: "var(--muted)", fontSize: 12, lineHeight: 1.6, margin: "10px 0 0" }}>
+        Google hanya cara masuk tambahan ke Akun Kasol yang sama. Jangan pakai akun Google bersama orang lain.
+      </p>
       <p style={{ color: "var(--muted)", fontSize: 13, lineHeight: 1.65, margin: "12px 0 0" }}>
         {tab === "masuk"
           ? "Belum punya akun? Pindah ke tab Daftar. PIN lama lebih dari 6 digit tidak bisa dipakai masuk lagi — reset PIN lewat chat admin KasirSolo. Lupa PIN? Hubungi admin KasirSolo."

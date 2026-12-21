@@ -1169,3 +1169,10 @@
   .result .row.big b { font-size: 29.5px; }
 }
 
+
+/* Tombol Masuk dengan Google (auth island + modal kartu) */
+.auth-divider{display:flex;align-items:center;gap:12px;margin:14px 0;color:var(--muted);font-size:12px}
+.auth-divider::before,.auth-divider::after{content:"";flex:1;height:1px;background:var(--border)}
+.btn-google{display:inline-flex;align-items:center;justify-content:center;gap:10px;background:var(--surface);color:var(--text);border:1px solid var(--border);font-weight:600}
+.btn-google:hover:not(:disabled){border-color:var(--accent)}
+.btn-google:disabled{opacity:.6;cursor:wait}
