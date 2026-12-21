@@ -6,14 +6,16 @@
  *   -> POST ctrl/api/hardware-orders action=create|proof
  *      dengan x-mesin-key dari env SERVER Company saja.
  *
- * Create (JSON): verifikasi JWT ke Supabase Auth, ambil
- * global_identity_id + buyer_wa dari akun (bukan ketikan bebas),
+ * Create (JSON): verifikasi JWT ke Supabase Auth, selesaikan
+ * gid KANONIS current_global_identity_id() dari JWT pembeli
+ * (gid != auth.uid — pembelian-lisensi-rpc Control; auth user
+ * id mentah tidak pernah dipakai sebagai global_identity_id)
+ * + buyer_wa dari akun (bukan ketikan bebas),
  * whitelist field, angka ongkir/diskon dari klien selalu diabaikan
  * (body.shipping hanya pilihan destination_id+kurir+layanan;
  * ongkir dihitung ulang server RajaOngkir, gagal = 0 fallback
- * konfirmasi admin), tolak kode referral/promo terisi
- * (promo_belum_aktif —
- * diskon server belum ada, jangan catat kode tanpa diskon),
+ * konfirmasi admin), kirim kode referral/promo apa adanya untuk divalidasi
+ * server Control/RPC app_create_hardware_order (diskon+fee server),
  * guard stok segar (stok tidak diketahui / qty melebihi stok
  * diketahui ditolak), lalu sesudah create sukses lampirkan
  * payment_instruction terstruktur dari settings bank_info/
@@ -22,8 +24,8 @@
  * Proof (multipart/form-data: order_id + file): upload privat ke
  * bucket Supabase 'bukti' lewat server Company saja memakai env
  * service key server (SUPABASE_SERVICE_ROLE_KEY /
- * SUPABASE_SECRET_KEY). Wajib JWT valid, pesanan milik
- * global_identity_id JWT dan status menunggu_bayar/
+ * SUPABASE_SECRET_KEY). Wajib JWT valid, pesanan milik gid
+ * kanonis JWT (current_global_identity_id) dan status menunggu_bayar/
  * menunggu_verifikasi, file <=5MB jpg/png/webp (MIME + magic
  * bytes), path hardware/<order-id>/<uuid>.<ext>, lalu Control
  * action=proof dengan x-mesin-key + proof_path. Control gagal
@@ -36,10 +38,18 @@
  * perintah Amin.
  */
 import type { APIRoute } from 'astro';
-import { daftarProdukToko, petaStokHardware } from '../../data/toko-hardware';
+import { daftarProdukToko } from '../../data/toko-hardware';
+import { ambilPetaStokHardware } from '../../logic/stok-hardware';
 import {
+  bacaValidasiServerPesanan,
+  bangunPayloadControlCreate,
   guardStokPesanan,
   instruksiBayarDariSettings,
+  normalisasiIdempotencyKey,
+  normalisasiKodeCheckout,
+  normalisasiResponsControlCreate,
+  pesanErrorCheckout,
+  statusBisaBukti,
   validasiFileBukti,
   type InstruksiBayar,
 } from '../../logic/checkout-hardware-server';
@@ -143,10 +153,55 @@ export const normalisasiItemsPesanan = (
     ];
   });
 
-/** Verifikasi JWT Akun Kasol; kembalikan id + WA akun. */
+/**
+ * Gid kanonis dari JWT pembeli via RPC
+ * current_global_identity_id(). Respons PostgREST untuk fungsi
+ * skalar text = string JSON / null. Bentuk lain/kosong/gagal
+ * = null (tidak ditebak dari auth uid).
+ */
+async function gidKanonisDariJwt(token: string): Promise<string | null> {
+  try {
+    const res = await fetch(
+      `${SUPABASE_URL}/rest/v1/rpc/current_global_identity_id`,
+      {
+        method: 'POST',
+        headers: {
+          apikey: SUPABASE_ANON,
+          Authorization: `Bearer ${token}`,
+          'Content-Type': 'application/json',
+        },
+        body: '{}',
+        signal: AbortSignal.timeout(10_000),
+        cache: 'no-store',
+      },
+    );
+    if (!res.ok) {
+      console.warn(`[company] gid kanonis tidak terbaca: HTTP ${res.status}`);
+      return null;
+    }
+    const data: unknown = await res.json().catch(() => null);
+    const gid =
+      typeof data === 'string'
+        ? data.trim()
+        : data && typeof data === 'object'
+          ? teks(
+              (data as Record<string, unknown>).current_global_identity_id ??
+                (data as Record<string, unknown>).global_identity_id,
+              128,
+            )
+          : '';
+    return gid && gid.length <= 128 && !/[\s\u0000-\u001f\u007f]/.test(gid)
+      ? gid
+      : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Verifikasi JWT Akun Kasol; kembalikan gid kanonis + WA akun. */
 async function akunDariJwt(
   req: Request,
-): Promise<{ id: string; wa: string } | null> {
+): Promise<{ id: string; wa: string; token: string } | null> {
   const auth = req.headers.get('authorization') || '';
   const token = auth.startsWith('Bearer ') ? auth.slice(7).trim() : '';
   if (!token || !SUPABASE_URL || !SUPABASE_ANON) return null;
@@ -167,7 +222,17 @@ async function akunDariJwt(
       teks(user.phone).replace(/[^\d]/g, '') ||
       teks(user.user_metadata?.wa).replace(/[^\d]/g, '')
     ).trim();
-    return wa ? { id: String(user.id), wa } : null;
+    if (!wa) return null;
+    // Gid kanonis Akun Kasol = current_global_identity_id()
+    // (text), BUKAN auth.uid()/user.id — keduanya beda dan
+    // pesanan ditulis RPC atomik dengan gid. Selesaikan dari
+    // JWT pembeli sendiri; gagal/kosong = identitas tidak
+    // terbukti, JANGAN jatuh ke auth uid mentah (pesanan/
+    // bukti akan menempel ke identitas salah / pemilik sah
+    // ditolak). Menunggu Control: grant execute fungsi ini
+    // ke authenticated bila belum (docs/gid-stok-satu-sumber.md).
+    const gid = await gidKanonisDariJwt(token);
+    return gid ? { id: gid, wa, token } : null;
   } catch {
     return null;
   }
@@ -207,23 +272,17 @@ async function ambilAnon(
  * null -> item tanpa varian.stok ditolak guard.
  */
 async function produkSegarUntukGuard() {
-  const [rowsKatalog, rpc] = await Promise.all([
+  const [rowsKatalog, petaStok] = await Promise.all([
     ambilAnon('/rest/v1/site_content?select=value&key=eq.hardware'),
-    ambilAnon('/rest/v1/rpc/hardware_stock_publik', {
-      method: 'POST',
-      body: '{}',
-    }),
+    // Jalur tunggal logic/stok-hardware; tidak terbaca = peta
+    // kosong -> stok null -> guard menolak stok_belum_diketahui.
+    ambilPetaStokHardware(ambilAnon),
   ]);
   const nilai = Array.isArray(rowsKatalog)
     ? (rowsKatalog[0] as { value?: unknown } | undefined)?.value
     : null;
   if (!Array.isArray(nilai) || !nilai.length) return null;
-  const rowsStok = Array.isArray(rpc)
-    ? rpc
-    : await ambilAnon(
-        '/rest/v1/hardware_stock?select=product_key,stock_on_hand,stock_reserved',
-      );
-  return daftarProdukToko(nilai as any[], petaStokHardware(rowsStok));
+  return daftarProdukToko(nilai as any[], petaStok ?? new Map());
 }
 
 /**
@@ -239,10 +298,21 @@ async function ambilInstruksiBayar(): Promise<InstruksiBayar> {
 }
 
 /** Panggil endpoint Control dengan x-mesin-key server. */
-async function panggilControl(body: Record<string, unknown>) {
+async function panggilControl(
+  body: Record<string, unknown>,
+  tokenPembeli?: string,
+) {
   const res = await fetch(ENDPOINT_CONTROL, {
     method: 'POST',
-    headers: { 'Content-Type': 'application/json', 'x-mesin-key': MESIN_KEY },
+    headers: {
+      'Content-Type': 'application/json',
+      'x-mesin-key': MESIN_KEY,
+      // JWT pembeli diteruskan server-ke-server (HTTPS) supaya
+      // Control memanggil RPC app_create_hardware_order sebagai
+      // authenticated pembeli (current_global_identity_id benar),
+      // bukan service role. Token tidak pernah lewat URL/log.
+      ...(tokenPembeli ? { Authorization: `Bearer ${tokenPembeli}` } : {}),
+    },
     body: JSON.stringify(body),
     signal: AbortSignal.timeout(20_000),
   });
@@ -252,6 +322,9 @@ async function panggilControl(body: Record<string, unknown>) {
 
 /** Hasil hitung ongkir server untuk satu pilihan klien. */
 interface HasilShippingServer {
+  destinationId: string | null;
+  kurir: string | null;
+  layanan: string | null;
   cost: number;
   /** "KURIR LAYANAN" bila cocok; null bila fallback. */
   courierLabel: string | null;
@@ -273,7 +346,13 @@ const PESAN_FALLBACK_ONGKIR: Record<string, string> = {
     'Pilihan ongkir tidak valid, ongkir dikonfirmasi admin. Jangan bayar dulu sampai total final dari admin.',
 };
 
-const shippingFallback = (reason: string): HasilShippingServer => ({
+const shippingFallback = (
+  reason: string,
+  pilihan?: { destinationId: string; kurir: string; layanan: string },
+): HasilShippingServer => ({
+  destinationId: pilihan?.destinationId ?? null,
+  kurir: pilihan?.kurir ?? null,
+  layanan: pilihan?.layanan ?? null,
   cost: 0,
   courierLabel: null,
   fallbackReason: reason,
@@ -311,18 +390,22 @@ async function hitungShippingServer(
     apiKey: env('RAJAONGKIR_API_KEY'),
     originId: env('RAJAONGKIR_ORIGIN_ID'),
   });
-  if (!klien.aktif) return shippingFallback('ongkir_belum_aktif');
+  const pilihanKirim = { destinationId, kurir, layanan };
+  if (!klien.aktif) return shippingFallback('ongkir_belum_aktif', pilihanKirim);
 
   const kemasan = parseBeratKemasanGram(env('ONGKIR_BERAT_KEMASAN_GRAM'));
   const berat =
     kemasan == null ? null : hitungBeratGram(items, produkSegar, kemasan);
-  if (berat == null) return shippingFallback('berat_belum_diketahui');
+  if (berat == null) return shippingFallback('berat_belum_diketahui', pilihanKirim);
 
   const hasil = await klien.hitungOngkir({ destinationId, beratGram: berat });
-  if (!hasil.ok) return shippingFallback(hasil.error);
+  if (!hasil.ok) return shippingFallback(hasil.error, pilihanKirim);
   const cocok = pilihOpsiOngkir(hasil.opsi, kurir, layanan);
-  if (!cocok) return shippingFallback('pilihan_tidak_cocok');
+  if (!cocok) return shippingFallback('pilihan_tidak_cocok', pilihanKirim);
   return {
+    destinationId,
+    kurir,
+    layanan,
     cost: cocok.ongkir,
     courierLabel: `${cocok.kurir.toUpperCase()} ${cocok.layanan}`,
     fallbackReason: null,
@@ -330,7 +413,7 @@ async function hitungShippingServer(
   };
 }
 
-async function buatPesanan(request: Request, akun: { id: string; wa: string }) {
+async function buatPesanan(request: Request, akun: { id: string; wa: string }, tokenPembeli: string) {
   let body: Record<string, any>;
   try {
     body = (await request.json()) as Record<string, any>;
@@ -346,15 +429,25 @@ async function buatPesanan(request: Request, akun: { id: string; wa: string }) {
   if (body?.action && body.action !== 'create')
     return json(400, { ok: false, error: 'aksi_tidak_dikenal' });
 
-  // Diskon server dipaksa 0 (validasi referral/promo belum ada
-  // di Control): kode terisi ditolak jelas, bukan dicatat diam-
-  // diam tanpa diskon. UI field-nya nonaktif dengan catatan.
-  if (teks(body.referral_code, 64) || teks(body.promo_code, 64))
+  // Kode referral/promo diteruskan apa adanya untuk divalidasi
+  // server Control/RPC atomik (diskon+fee dihitung server; harga/
+  // total/diskon klien tidak pernah dibaca). Company hanya menolak
+  // bentuk kode yang jelas tidak valid. Control yang belum
+  // mendukung wajib menolak promo_belum_aktif SEBELUM pesanan/
+  // reservasi dibuat (kontrak); respons sukses tanpa gemaan
+  // validasi diberi peringatan jujur di bawah, bukan pura-pura.
+  const referral = normalisasiKodeCheckout(body.referral_code, 'referral');
+  if (!referral.ok)
+    return json(referral.status, { ok: false, error: referral.error, message: referral.message });
+  const promo = normalisasiKodeCheckout(body.promo_code, 'promo');
+  if (!promo.ok)
+    return json(promo.status, { ok: false, error: promo.error, message: promo.message });
+  const idempotencyKey = normalisasiIdempotencyKey(body.idempotency_key);
+  if (!idempotencyKey)
     return json(400, {
       ok: false,
-      error: 'promo_belum_aktif',
-      message:
-        'Kode referral/promo belum aktif, jadi belum bisa dipakai dan tidak dicatat. Kosongkan kodenya untuk melanjutkan.',
+      error: 'idempotency_tidak_valid',
+      message: pesanErrorCheckout('idempotency_tidak_valid'),
     });
 
   const items = normalisasiItemsPesanan(body.items);
@@ -390,30 +483,33 @@ async function buatPesanan(request: Request, akun: { id: string; wa: string }) {
   const shipping = await hitungShippingServer(body.shipping, items, produkSegar);
 
   try {
-    const { status, data } = await panggilControl({
-      action: 'create',
-      global_identity_id: akun.id,
-      buyer_wa: akun.wa,
-      buyer_name: buyerName,
-      buyer_address: teks(body.buyer_address, 500),
-      items,
-      payment_method: body.payment_method === 'transfer' ? 'transfer' : 'qris',
-      // Kode referral/promo terisi sudah ditolak di atas.
-      referral_code: null,
-      promo_code: null,
-      // Ongkir hasil hitung ulang server RajaOngkir (cocok
-      // kurir+layanan pilihan klien); tanpa shipping/gagal = 0
-      // jujur fallback konfirmasi admin. Diskon tetap 0 dari
-      // klien (validasi referral server belum ada).
-      shipping_cost: shipping?.cost ?? 0,
-      ...(shipping?.courierLabel
-        ? { shipping_courier: shipping.courierLabel }
-        : {}),
-      discount_amount: 0,
-      note: teks(body.note, 500),
-      idempotency_key: teks(body.idempotency_key, 128) || null,
-    });
-    if (data?.ok && data?.order?.id) {
+    const { status, data } = await panggilControl(
+      bangunPayloadControlCreate({
+        globalIdentityId: akun.id,
+        buyerWa: akun.wa,
+        buyerName,
+        buyerAddress: teks(body.buyer_address, 500),
+        items,
+        paymentMethod: body.payment_method === 'transfer' ? 'transfer' : 'qris',
+        referralCode: referral.kode,
+        promoCode: promo.kode,
+        shipping: shipping
+          ? {
+              destinationId: shipping.destinationId,
+              kurir: shipping.kurir,
+              layanan: shipping.layanan,
+              cost: shipping.cost,
+              courierLabel: shipping.courierLabel,
+            }
+          : null,
+        note: teks(body.note, 500),
+        idempotencyKey,
+      }),
+      tokenPembeli,
+    );
+    const ternormalisasi = normalisasiResponsControlCreate(data);
+    if (ternormalisasi.ok && ternormalisasi.order?.id) {
+      data.order = ternormalisasi.order;
       const payment_instruction = await ambilInstruksiBayar();
       const fallbackOngkir = shipping?.fallbackReason
         ? {
@@ -422,14 +518,29 @@ async function buatPesanan(request: Request, akun: { id: string; wa: string }) {
             shipping_fallback_message: shipping.fallbackMessage,
           }
         : {};
+      const validasiServer = bacaValidasiServerPesanan(data.order, {
+        referralCode: referral.kode,
+        promoCode: promo.kode,
+        destinationId: shipping?.destinationId ?? null,
+      });
       return json(status, {
         ...data,
         ...fallbackOngkir,
-        order: { ...data.order, payment_instruction, ...fallbackOngkir },
+        validasi_server: validasiServer,
+        order: {
+          ...data.order,
+          payment_instruction,
+          ...fallbackOngkir,
+          validasi_server: validasiServer,
+        },
         payment_instruction,
       });
     }
-    return json(status, data);
+    return json(status >= 400 ? status : 400, {
+      ok: false,
+      error: ternormalisasi.error || 'server',
+      message: ternormalisasi.message || pesanErrorCheckout('server'),
+    });
   } catch {
     return json(502, {
       ok: false,
@@ -439,7 +550,6 @@ async function buatPesanan(request: Request, akun: { id: string; wa: string }) {
   }
 }
 
-const STATUS_BISA_BUKTI = ['menunggu_bayar', 'menunggu_verifikasi'];
 const UUID_RE =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -518,7 +628,7 @@ async function unggahBukti(request: Request, akun: { id: string; wa: string }) {
       error: 'tidak_ada',
       message: 'Pesanan tidak ditemukan di akunmu.',
     });
-  if (!STATUS_BISA_BUKTI.includes(String(pesanan.status)))
+  if (!statusBisaBukti(pesanan.status))
     return json(409, {
       ok: false,
       error: 'status_tidak_bisa_bukti',
@@ -611,5 +721,5 @@ export const POST: APIRoute = async ({ request }) => {
   const tipe = request.headers.get('content-type') || '';
   return tipe.includes('multipart/form-data')
     ? unggahBukti(request, akun)
-    : buatPesanan(request, akun);
+    : buatPesanan(request, akun, akun.token);
 };

@@ -8,7 +8,12 @@
  * Skema koleksi:
  * { paket: [{ slug, judul, judulEn, ringkas, ringkasEn, cocok?,
  *     cocokEn?, belumTermasuk?, belumTermasukEn?, tayang?, urutan?,
- *     linkFastwork?, linkFreelancer?, gambarUrl?,
+ *     linkFastwork?, linkFreelancer?, gambarUrl?, platform?,
+ * platform: penanda ketersediaan per paket dari Control
+ * (editor z79), nilai string persis: "" (kosong/belum
+ * ditandai), "fastwork", "freelancer", atau "keduanya".
+ * Kosong = ketersediaan tidak dikarang dan perilaku tombol
+ * platform existing tetap.
  *     tiers: [{ nama, harga, hari, revisi, isi, isiEn, cocok?, cocokEn? }] }],
  *   ketentuan: [{ id, en }], linkFreelancer, linkFastwork }
  * linkFastwork root = link BYOB Fastwork (komisi 0%, satu link umum
@@ -22,6 +27,8 @@
  * bukan sumber harga berjalan.
  */
 
+import { validasiPaketan, GalatValidasiKatalog } from '../logic/validasi-katalog';
+
 export interface TierPaket {
   nama: string;
   harga: number;
@@ -33,6 +40,8 @@ export interface TierPaket {
   cocok?: string;
   cocokEn?: string;
 }
+
+export type PlatformPaket = 'fastwork' | 'freelancer' | 'keduanya';
 
 export interface PaketJasa {
   slug: string;
@@ -50,6 +59,8 @@ export interface PaketJasa {
   linkFreelancer?: string;
   /** Foto kartu paket dari Control (sama dengan kartu Mitra). */
   gambarUrl?: string;
+  /** Penanda platform: hanya terisi bila ditandai di Control. */
+  platform?: PlatformPaket;
   tiers: TierPaket[];
 }
 
@@ -228,8 +239,25 @@ const urlPj = (v: unknown, cadangan: string): string => {
   return /^https:\/\//.test(u) ? u : cadangan;
 };
 
+/** Normalisasi penanda platform persis nilai Control z79. */
+export function normalisasiPlatform(v: unknown): PlatformPaket | undefined {
+  const k = teksPj(v).toLowerCase();
+  return k === 'fastwork' || k === 'freelancer' || k === 'keduanya' ? k : undefined;
+}
+
+/** Label badge penanda; kosong = tidak ada badge. */
+export function labelPlatform(platform?: PlatformPaket): { id: string; en: string } | null {
+  if (!platform) return null;
+  const nama = platform === 'keduanya' ? 'Fastwork + Freelancer'
+    : platform === 'fastwork' ? 'Fastwork' : 'Freelancer';
+  return { id: `Tersedia di ${nama}`, en: `Available on ${nama}` };
+}
+
 /** Normalisasi nilai site_content.paketanJasa; null bila tak ada paket valid. */
 export function normalisasiPaketan(nilai: unknown): KoleksiPaketan | null {
+  // Gerbang struktural: koleksi terbaca tapi rusak = gagal spesifik,
+  // bukan diam-diam jatuh ke seed lokal.
+  validasiPaketan(nilai);
   const root = (nilai && typeof nilai === 'object' ? nilai : {}) as Record<string, any>;
   const daftar = Array.isArray(root.paket) ? root.paket : Array.isArray(nilai) ? nilai : null;
   if (!daftar) return null;
@@ -252,7 +280,8 @@ export function normalisasiPaketan(nilai: unknown): KoleksiPaketan | null {
         hari: angkaPj(t.hari), revisi: angkaPj(t.revisi),
         isi: teksPj(t.isi), isiEn: teksPj(t.isiEn) || teksPj(t.isi),
         cocok: teksPj(t.cocok) || undefined,
-        cocokEn: teksPj(t.cocokEn) || teksPj(t.cocok) || undefined,
+        // cocokEn tanpa cocok ID = EN basi; jangan tampilkan.
+        cocokEn: teksPj(t.cocok) ? teksPj(t.cocokEn) || teksPj(t.cocok) : undefined,
       });
     }
     if (!judul || !tiers.length) continue;
@@ -260,12 +289,14 @@ export function normalisasiPaketan(nilai: unknown): KoleksiPaketan | null {
       slug: teksPj(r.slug) || judul.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, ''),
       judul, judulEn: teksPj(r.judulEn) || judul,
       ringkas: teksPj(r.ringkas), ringkasEn: teksPj(r.ringkasEn) || teksPj(r.ringkas),
-      cocok: teksPj(r.cocok) || undefined, cocokEn: teksPj(r.cocokEn) || teksPj(r.cocok) || undefined,
+      cocok: teksPj(r.cocok) || undefined,
+      cocokEn: teksPj(r.cocok) ? teksPj(r.cocokEn) || teksPj(r.cocok) : undefined,
       belumTermasuk: teksPj(r.belumTermasuk) || undefined,
-      belumTermasukEn: teksPj(r.belumTermasukEn) || teksPj(r.belumTermasuk) || undefined,
+      belumTermasukEn: teksPj(r.belumTermasuk) ? teksPj(r.belumTermasukEn) || teksPj(r.belumTermasuk) : undefined,
       linkFastwork: urlPj(r.linkFastwork, '') || undefined,
       linkFreelancer: urlPj(r.linkFreelancer, '') || undefined,
       gambarUrl: [r.gambarUrl, r.gambar, r.imageUrl, r.image_url].map(teksPj).find((u) => /^https:\/\//.test(u)) || undefined,
+      platform: normalisasiPlatform(r.platform),
       tiers,
       urutan: Number.isFinite(Number(r.urutan)) ? Number(r.urutan) : 999,
     });
@@ -326,7 +357,8 @@ export async function ambilPaketan(): Promise<KoleksiPaketan> {
     const rows = await res.json();
     const nilai = Array.isArray(rows) ? rows[0]?.value : null;
     return simpan((nilai == null ? null : normalisasiPaketan(nilai)) ?? cadangan);
-  } catch {
+  } catch (e) {
+    if (e instanceof GalatValidasiKatalog) throw e;
     return simpan(cadangan);
   }
 }

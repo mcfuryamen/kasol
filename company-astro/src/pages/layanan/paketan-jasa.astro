@@ -12,6 +12,7 @@ import Base from '../../layouts/Base.astro';
 import { site } from '../../data/portfolio';
 import { ambilPaketan, formatRupiah } from '../../data/paketan-jasa';
 import { hrefKategoriPaket } from '../../logic/layanan-webapp';
+import BadgePlatform from '../../components/BadgePlatform.astro';
 
 const koleksi = await ambilPaketan();
 const paketanJasa = koleksi.paket;
@@ -48,6 +49,7 @@ const description =
           <a class="pj-card" id={`paket-${p.slug}`} href={hrefKategori(p.slug)}>
             <strong data-art-en={p.judulEn}>{p.judul}</strong>
             <span class="pj-ringkas" data-art-en={p.ringkasEn}>{p.ringkas}</span>
+            <BadgePlatform platform={p.platform} />
             <span class="pj-mulai"><span data-art-en="From">Mulai</span> {formatRupiah(Math.min(...p.tiers.map((t) => t.harga)))} · {p.tiers.length} <span data-art-en="packages">paket</span></span>
           </a>
         ))}

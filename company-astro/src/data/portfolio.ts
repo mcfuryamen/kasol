@@ -31,6 +31,7 @@ import { artikelEnCadangan } from './artikel-en';
 import { daftarBlueprintTayang, type BlueprintSidebar } from './blueprint';
 import { petaInfoKota, type InfoKota } from '../logic/jangkauan';
 import { labelHargaProduk, labelDariAngka } from '../logic/harga';
+import { validasiProduk, validasiSiteContent, validasiBlueprint } from '../logic/validasi-katalog';
 export type { InfoKota };
 export type { BlueprintSidebar } from './blueprint';
 export type { Artikel, ArtikelEditorial, ArtikelEn } from './artikel';
@@ -369,11 +370,14 @@ export function normalisasiArtikel(nilaiArtikel: any): {
       if (enMentah) {
         const blokEn = blokArtikel(enMentah);
         const kataEn = kataBlok(blokEn);
-        en = {
+        // EN judul saja tanpa isi = basi/kosong: jatuh jujur ke ID,
+        // bukan halaman Inggris berjudul Inggris tapi badan kosong.
+        if (blokEn.length) en = {
           title: teksIsi(enMentah.title),
           excerpt: teksIsi(enMentah.excerpt ?? enMentah.desc ?? enMentah.description),
           category: teksIsi(enMentah.category ?? enMentah.kategori),
           tags: daftarTeks(enMentah.tags),
+          imageAlt: teksIsi(enMentah.imageAlt ?? enMentah.image_alt) || undefined,
           blok: blokEn,
           menitBaca: kataEn ? Math.max(1, Math.round(kataEn / 180)) : 0,
         };
@@ -393,7 +397,8 @@ export function normalisasiArtikel(nilaiArtikel: any): {
         author: teksIsi(a.author ?? a.penulis),
         date: /^\d{4}-\d{2}-\d{2}/.test(tanggalMentah) ? tanggalMentah.slice(0, 10) : '',
         dateModified: /^\d{4}-\d{2}-\d{2}/.test(diperbaruiMentah) ? diperbaruiMentah.slice(0, 10) : '',
-        imageAlt: teksIsi(a.imageAlt ?? a.alt ?? a.fotoAlt) || title,
+        imageAlt: teksIsi(a.image_alt ?? a.imageAlt ?? a.alt ?? a.fotoAlt) || title,
+        autoCards: a.autoCards !== false,
         kata,
         tags: daftarTeks(a.tags),
         blok,
@@ -415,6 +420,11 @@ function bangunKonten([rows, productRows, settingRows, blueprintRows, lowonganRo
   );
   const remote: Record<string, any> = {};
   if (Array.isArray(rows)) for (const r of rows) remote[r.key] = r.value;
+  // Gerbang struktural: data terbaca tapi rusak = build gagal spesifik
+  // (segarkanKonten runtime menangkapnya dan mempertahankan data terakhir).
+  validasiProduk(productRows);
+  validasiSiteContent(remote);
+  validasiBlueprint(Array.isArray(blueprintRows) ? blueprintRows[0]?.value : null);
   console.log(`[company] site_content ${Object.keys(remote).length} koleksi, katalog ${Array.isArray(productRows) ? productRows.length : 0} produk tayang`);
   const pick = <K extends keyof typeof LOCAL>(key: K) => remote[key] !== undefined ? remote[key] : LOCAL[key];
   const hanyaRemote = (key: string) => Array.isArray(remote[key]) ? remote[key] : [];
@@ -466,14 +476,19 @@ function bangunKonten([rows, productRows, settingRows, blueprintRows, lowonganRo
         (v: any) => v && (v.id === r.id || (r.kode_produk && v.kodeProduk === r.kode_produk)),
       );
     if (!mentah || typeof mentah !== 'object') return undefined;
+    const fiturId = Array.isArray(r.features) ? r.features : [];
     return {
       name: teks(mentah.name) || undefined,
       tagline: teks(mentah.tagline) || undefined,
       description: teks(mentah.description) || undefined,
-      features: Array.isArray(mentah.features) ? mentah.features.map(String) : undefined,
-      priceLabel: teks(mentah.priceLabel) || null,
-      priceBeforeLabel: teks(mentah.priceBeforeLabel) || null,
-      priceStatusLabel: teks(mentah.priceStatusLabel) || null,
+      // Fitur EN beda jumlah dari ID = basi; jatuh ke fitur ID.
+      features: Array.isArray(mentah.features) && mentah.features.length === fiturId.length
+        ? mentah.features.map(String) : undefined,
+      // Harga EN tidak disimpan teks: selalu diturunkan dari angka
+      // database yang sama dengan ID, jadi tidak bisa basi.
+      priceLabel: labelHargaProduk(r),
+      priceBeforeLabel: labelDariAngka(r.price_before_amount),
+      priceStatusLabel: teks(r.price_status_label) ? teks(mentah.priceStatusLabel) || null : null,
     };
   };
   const katalogProduk: ProdukKatalog[] = (Array.isArray(productRows) ? productRows : []).map((r: Record<string,unknown>) => ({
@@ -608,9 +623,17 @@ function bangunKonten([rows, productRows, settingRows, blueprintRows, lowonganRo
   /** Hardware dari site_content; foto dinaikkan ke varian lebar 800
    *  (thumbnail landscape kartu + galeri modal) dari URL database
    *  yang sama — ganti foto cukup di Control, tanpa rebuild. */
-  const hardware = (hanyaRemote('hardware') as LOCAL.HardwareItem[]).map(
+  const hardware = (hanyaRemote('hardware') as LOCAL.HardwareItem[])
+    .filter((h) => (h as Record<string, any>).tayangToko === true)
+    .map(
     (h) => ({
       ...h,
+      // Spek/isi-box EN beda jumlah dari ID = basi; jatuh ke ID.
+      en: h.en ? {
+        ...h.en,
+        specs: Array.isArray(h.en.specs) && h.en.specs.length === (h.specs?.length ?? 0) ? h.en.specs : undefined,
+        inBox: Array.isArray(h.en.inBox) && h.en.inBox.length === (h.inBox?.length ?? 0) ? h.en.inBox : undefined,
+      } : h.en,
       image: h.image ? varianFoto(h.image, 800) : h.image,
       gallery: Array.isArray(h.gallery)
         ? h.gallery.map((g) => varianFoto(g, 800))
@@ -623,7 +646,15 @@ function bangunKonten([rows, productRows, settingRows, blueprintRows, lowonganRo
   const cities = pick('cities');
   const services = pick('services');
   const about = pick('about');
-  const testimonials = pick('testimonials');
+  const testimonialsDariSupabase = Array.isArray(remote.testimonials) && remote.testimonials.length > 0;
+  const testimonials = (pick('testimonials') as any[]).map((t: any) => ({
+    ...t,
+    en: t?.en && typeof t.en === 'object' ? {
+      quote: teksIsi(t.en.quote) || undefined,
+      business: teksIsi(t.en.business) || undefined,
+      since: teksIsi(t.en.since) || undefined,
+    } : undefined,
+  }));
   /** cityInfo ternormalkan: intro/landmark + districts/businessTypes/faq/indexable. */
   const cityInfo: Record<string, InfoKota> = petaInfoKota(pick('cityInfo'));
 
@@ -783,7 +814,7 @@ function bangunKonten([rows, productRows, settingRows, blueprintRows, lowonganRo
   return {
     blueprintTayang, logoUrl, logoVarian, heroPhoto, ownerPhoto, rekrutmenPhoto, katalogProduk,
     projects, getProject, projectsForCity, site, hardware, portal,
-    problems, solutions, cities, services, about, testimonials,
+    problems, solutions, cities, services, about, testimonials, testimonialsDariSupabase,
     cityInfo, visiMisiDariSupabase, visiMisi, rekrutmenDariSupabase,
     rekrutmen, lowongan, getLowongan, companyProfileDariSupabase, companyProfile,
     tokoOnlineDariSupabase, tokoOnline,
@@ -819,6 +850,7 @@ export let cities = kontenAwal.cities;
 export let services = kontenAwal.services;
 export let about = kontenAwal.about;
 export let testimonials = kontenAwal.testimonials;
+export let testimonialsDariSupabase = kontenAwal.testimonialsDariSupabase;
 export let cityInfo = kontenAwal.cityInfo;
 export const formatRupiah = LOCAL.formatRupiah;
 export const categoryLabel = LOCAL.categoryLabel;
@@ -884,6 +916,7 @@ export async function segarkanKonten(maxUmurMs = 10_000): Promise<boolean> {
       services = k.services;
       about = k.about;
       testimonials = k.testimonials;
+      testimonialsDariSupabase = k.testimonialsDariSupabase;
       cityInfo = k.cityInfo;
       visiMisiDariSupabase = k.visiMisiDariSupabase;
       visiMisi = k.visiMisi;

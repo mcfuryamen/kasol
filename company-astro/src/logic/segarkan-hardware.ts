@@ -3,8 +3,10 @@
  * halaman dibuka. Data hardware dari Supabase site_content
  * koleksi `hardware` (diatur dari Control) — ganti nama, harga,
  * foto, deskripsi, spesifikasi di database langsung tampil tanpa
- * rebuild, sama seperti etalase beranda. Render awal tetap dari
- * build (SEO + tampil seketika); fungsi ini memperbarui kartu yang
+ * rebuild, sama seperti etalase beranda. Stok ikut disegarkan
+ * dari sumber tunggal hardware_stock (logic/stok-hardware).
+ * Render awal dari server (SEO + tampil seketika); fungsi ini
+ * memperbarui kartu yang
  * sudah ada berdasarkan id (klik kartu langsung detail). Mesin yang dihapus dari
  * database disembunyikan; mesin yang benar-benar baru tampil
  * sesudah build berikutnya. Gagal ambil = tampilan build apa
@@ -14,9 +16,10 @@ import { accountUrl, accountAnonKey } from '../lib/account';
 import { EN } from '../i18n/dictionary';
 import { pasangTeksEn, pasangAriaEn } from './teks-en';
 import {
-  normalisasiProdukToko, hargaTampil, labelGaransi, LABEL_STOK,
-  pathHardware, bisaMasukKeranjang,
+  normalisasiProdukToko, hargaTampil, hargaKatalog, labelGaransi, LABEL_STOK, LABEL_HARGA_KOSONG,
+  pathHardware, bisaMasukKeranjang, disembunyikanDariWeb, stokVarian,
 } from '../data/toko-hardware';
+import { ambilPetaStokHardware } from './stok-hardware';
 
 interface MesinDb {
   id: number;
@@ -92,12 +95,12 @@ function isiDaftar(
   );
 }
 
-function segarkanKartu(mesin: MesinDb) {
+function segarkanKartu(mesin: MesinDb, petaStok: Map<string, number> | null) {
   const card = document.getElementById(`p${mesin.id}`);
   if (!card) return;
   card.dataset.removed = '';
   card.dataset.cat = mesin.category;
-  card.dataset.price = String(mesin.price);
+  card.dataset.price = String(hargaKatalog(mesin as any) ?? 0);
   card.dataset.search =
     `${mesin.name} ${mesin.desc} ${mesin.specs.join(' ')}`.toLowerCase();
 
@@ -113,11 +116,14 @@ function segarkanKartu(mesin: MesinDb) {
     el.textContent = labelKategori;
     el.setAttribute('data-i18n', `hw.filter.${mesin.category}`);
   });
-  const produk = normalisasiProdukToko(mesin as any);
+  // petaStok null = stok tidak terbaca: label stok + tombol
+  // dari render server dipertahankan, tidak ditimpa 'konfirmasi'
+  // basi. Peta terbaca (termasuk kosong) = keadaan segar jujur.
+  const produk = normalisasiProdukToko(mesin as any, petaStok ?? undefined);
   const harga = card.querySelector<HTMLElement>('[data-hw-price]');
-  if (harga) harga.textContent = formatRupiah(hargaTampil(produk).harga);
+  if (harga) { const ht = hargaTampil(produk).harga; harga.textContent = ht == null ? (en ? LABEL_HARGA_KOSONG.en : LABEL_HARGA_KOSONG.id) : formatRupiah(ht); }
   const stokEl = card.querySelector<HTMLElement>('[data-toko-stok]');
-  if (stokEl) {
+  if (stokEl && petaStok) {
     stokEl.className = `hw-stok hw-stok-${produk.statusStok}`;
     stokEl.setAttribute('data-i18n', `toko.status.${produk.statusStok}`);
     stokEl.textContent = en ? LABEL_STOK[produk.statusStok].en : LABEL_STOK[produk.statusStok].id;
@@ -132,9 +138,13 @@ function segarkanKartu(mesin: MesinDb) {
   if (tombolKeranjang) {
     tombolKeranjang.dataset.slug = produk.slug;
     tombolKeranjang.dataset.nama = mesin.name;
-    tombolKeranjang.dataset.harga = String(hargaTampil(produk).harga);
+    tombolKeranjang.dataset.harga = hargaTampil(produk).harga != null ? String(hargaTampil(produk).harga) : '';
     tombolKeranjang.dataset.gambar = mesin.image || '';
-    tombolKeranjang.disabled = !bisaMasukKeranjang(produk);
+    if (petaStok) {
+      const maks = stokVarian(produk, null);
+      tombolKeranjang.dataset.stokMaks = maks != null ? String(maks) : '';
+      tombolKeranjang.disabled = !bisaMasukKeranjang(produk);
+    }
   }
   pasangTeksEn(
     card.querySelector<HTMLElement>('[data-hw-desc]'),
@@ -162,14 +172,29 @@ function segarkanKartu(mesin: MesinDb) {
 
 export function segarkanHardware() {
   if (!accountUrl || !accountAnonKey) return;
-  fetch(`${accountUrl}/rest/v1/site_content?select=value&key=eq.hardware`, {
-    headers: {
-      apikey: accountAnonKey,
-      Authorization: `Bearer ${accountAnonKey}`,
-    },
-  })
-    .then((res) => (res.ok ? res.json() : Promise.reject(new Error('gagal'))))
-    .then((rows: unknown) => {
+  const ambilAnon = async (path: string, init?: { method?: string; body?: string }) => {
+    try {
+      const res = await fetch(`${accountUrl}${path}`, {
+        method: init?.method || 'GET',
+        headers: {
+          apikey: accountAnonKey,
+          Authorization: `Bearer ${accountAnonKey}`,
+          ...(init?.body ? { 'Content-Type': 'application/json' } : {}),
+        },
+        body: init?.body,
+      });
+      return res.ok ? await res.json() : null;
+    } catch {
+      return null;
+    }
+  };
+  // Katalog + stok satu sumber (RPC publik -> fallback tabel)
+  // dibaca sejajar; stok gagal = null, tampilan server dipertahankan.
+  Promise.all([
+    ambilAnon('/rest/v1/site_content?select=value&key=eq.hardware'),
+    ambilPetaStokHardware(ambilAnon),
+  ])
+    .then(([rows, petaStok]: [unknown, Map<string, number> | null]) => {
       const value = Array.isArray(rows)
         ? (rows[0] as { value?: unknown } | undefined)?.value
         : undefined;
@@ -181,17 +206,18 @@ export function segarkanHardware() {
           typeof (m as MesinDb).id === 'number' &&
           typeof (m as MesinDb).name === 'string',
       );
-      const idHidup = new Set(mesin.map((m) => m.id));
+      const tampil = mesin.filter((m) => !disembunyikanDariWeb(m as any));
+      const idHidup = new Set(tampil.map((m) => m.id));
       document
         .querySelectorAll<HTMLElement>('.hw-card')
         .forEach((card) => {
           const id = Number(card.id.replace(/^p/, ''));
           if (!idHidup.has(id)) card.dataset.removed = '1';
         });
-      mesin.forEach((m) => segarkanKartu(m));
+      tampil.forEach((m) => segarkanKartu(m, petaStok));
 
       // Hitungan chip + ringkasan hero mengikuti database.
-      const hidup = mesin.filter((m) =>
+      const hidup = tampil.filter((m) =>
         document.getElementById(`p${m.id}`),
       );
       document
@@ -207,10 +233,12 @@ export function segarkanHardware() {
       const total = document.querySelector<HTMLElement>('[data-hw-total]');
       if (total) total.textContent = String(hidup.length);
       const mulai = document.querySelector<HTMLElement>('[data-hw-min]');
-      if (mulai && hidup.length)
-        mulai.textContent = formatRupiah(
-          Math.min(...hidup.map((m) => m.price)),
-        );
+      if (mulai && hidup.length) {
+        const valid = hidup.map((m) => hargaKatalog(m as any)).filter((n): n is number => n != null);
+        mulai.textContent = valid.length
+          ? formatRupiah(Math.min(...valid))
+          : (document.documentElement.lang === 'en' ? LABEL_HARGA_KOSONG.en : LABEL_HARGA_KOSONG.id);
+      }
       window.dispatchEvent(new CustomEvent('mks:hardware-segar'));
     })
     .catch(() => {

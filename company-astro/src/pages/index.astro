@@ -3,13 +3,16 @@ export const prerender = false;
 import Base from '../layouts/Base.astro';
 import KartuArtikel from '../components/KartuArtikel.astro';
 import {
-  site, katalogProduk, hardware, heroPhoto, cities, cityInfo, projects, services, formatRupiah, artikel,
+  site, katalogProduk, hardware, heroPhoto, cities, cityInfo, projects, services, formatRupiah, artikel, testimonials, testimonialsDariSupabase,
 } from '../data/portfolio';
 import { badgeProduk, badgeProdukEn, pathProduk } from '../logic/inovasi';
 import { formatLabelHarga, labelBadgePromo } from '../logic/harga';
 import { PATH_OPTIMASI_SEO } from '../logic/layanan-jasa-digital';
-import { daftarProdukToko, pathHardware } from '../data/toko-hardware';
+import { daftarProdukToko, hargaTampil, LABEL_HARGA_KOSONG, pathHardware } from '../data/toko-hardware';
+// Beranda tidak menampilkan stok; kartu mesin hanya nama/harga/
+// tautan detail (stok satu sumber dibaca di /hardware + detail).
 const hwUnggulan = hardware[0] ? daftarProdukToko(hardware as any[])[0] : null;
+const hargaHwUnggulan = hwUnggulan ? hargaTampil(hwUnggulan).harga : null;
 
 const pesanKonsultasi =
   'Halo founder, saya mau konsultasi mesin kasir. Jenis usaha saya: ..., kota: ..., kendala kasir sekarang: ...';
@@ -73,10 +76,10 @@ const waKonsultasi = `https://wa.me/${site.whatsapp}?text=${encodeURIComponent(p
           <h2 id="etalase-title" data-i18n="home.etalaseTitle">Pilih cara mulai yang paling pas.</h2>
           <p data-i18n="home.etalaseSub">Bandingkan aplikasi dan paket mesin yang sedang tayang, lalu buka detailnya sebelum memutuskan. Harga mengikuti katalog terbaru.</p>
         </div>
-        <a class="dense-more" href="/hardware"><span data-i18n="home.etalaseSemua">Semua mesin</span> →</a>
+        {hardware[0] && <a class="dense-more" href="/hardware"><span data-i18n="home.etalaseSemua">Semua mesin</span> →</a>}
       </div>
       {(katalogProduk.length > 0 || hardware[0]) ? (
-      <div class="etalase-grid" id="etalaseGrid">
+      <div class={`etalase-grid${hardware[0] ? '' : ' etalase-grid--tanpa-mesin'}`} id="etalaseGrid">
         {katalogProduk.slice(0, 3).map((a, i) => (
           <article class="etalase-card" data-app-card={i}>
             <div class="etalase-thumb">
@@ -105,7 +108,7 @@ const waKonsultasi = `https://wa.me/${site.whatsapp}?text=${encodeURIComponent(p
             </div>
             <div class="etalase-title"><h3><a class="kartu-klik" href={hwUnggulan ? pathHardware(hwUnggulan) : '/hardware'} aria-label={`Lihat dan beli ${hardware[0].name}`} data-art-en-aria={`View and buy ${hardware[0].en?.name || hardware[0].name}`}><span data-art-en={hardware[0].en?.name || undefined}>{hardware[0].name}</span></a></h3></div>
             <p data-art-en={hardware[0].en?.desc || undefined}>{hardware[0].desc}</p>
-            <p class="etalase-price">{formatRupiah(hardware[0].price)}</p>
+            <p class="etalase-price" data-i18n={hargaHwUnggulan == null ? 'toko.status.tidak-tayang' : undefined}>{hargaHwUnggulan == null ? LABEL_HARGA_KOSONG.id : formatRupiah(hargaHwUnggulan)}</p>
           </article>
         )}
       </div>
@@ -214,6 +217,30 @@ const waKonsultasi = `https://wa.me/${site.whatsapp}?text=${encodeURIComponent(p
       </div>
     </div>
   </section>
+
+  {/* ============ TESTIMONI (hanya data Supabase/Control) ============ */}
+  {testimonialsDariSupabase && testimonials.length > 0 && (
+    <section class="block dense" id="testimoni" aria-labelledby="testimoni-title">
+      <div class="container">
+        <div class="dense-head">
+          <div>
+            <span class="dense-kicker" data-i18n="home.testimoniKicker">Testimoni</span>
+            <h2 id="testimoni-title" data-i18n="home.testimoniTitle">Kata pemilik usaha sesudah beralih.</h2>
+          </div>
+        </div>
+        <div class="grid grid-3 snap-wrap">
+          {testimonials.map((t) => (
+            <article class="card dense-card jasa-card">
+              <span class="type" data-art-en={t.en?.since || undefined}>{t.since}</span>
+              <p data-art-en={t.en?.quote || undefined}>&ldquo;{t.quote}&rdquo;</p>
+              <h3>{t.name}</h3>
+              <p data-art-en={t.en?.business || undefined}>{t.business}</p>
+            </article>
+          ))}
+        </div>
+      </div>
+    </section>
+  )}
 
   {/* ============ WAWASAN ============ */}
   <section class="block dense" id="wawasan" aria-labelledby="wawasan-title">

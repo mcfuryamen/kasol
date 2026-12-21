@@ -73,6 +73,7 @@ const id = spontan ? 'spontan' : 'lowongan';
   @media(max-width:640px){.fc-grid{grid-template-columns:1fr}}
 </style>
 <script>
+  import { alamatApi } from '../logic/alamat-api';
   document.querySelectorAll('[data-form-cv]').forEach((form) => {
     const file = form.querySelector('input[type=file]');
     const namaBerkas = form.querySelector('[data-file-name]');
@@ -118,7 +119,7 @@ const id = spontan ? 'spontan' : 'lowongan';
       try {
         let token = null;
         try { const sesi = JSON.parse(localStorage.getItem('ksr_account_session') || 'null'); token = sesi?.access_token || sesi?.currentSession?.access_token || null; } catch {}
-        const res = await fetch('/api/kirim-cv', { method:'POST', body:data, headers: token ? { Authorization: `Bearer ${token}` } : {} });
+        const res = await fetch(alamatApi('/api/kirim-cv'), { method:'POST', body:data, headers: token ? { Authorization: `Bearer ${token}` } : {} });
         const j = await res.json().catch(()=>({}));
         if (!res.ok || !j.ok) throw new Error(j.message || 'Pengiriman gagal, coba lagi.');
         status.textContent = 'CV terkirim. Status lamaran: Baru.';

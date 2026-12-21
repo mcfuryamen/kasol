@@ -11,7 +11,7 @@ import { hwCategoryLabel, formatRupiah } from '../../data/portfolio';
 import { ambilProdukTokoSegar, checkoutAktifServer } from '../../data/toko-hardware-live';
 const CHECKOUT_ONLINE_AKTIF = checkoutAktifServer();
 import {
-  hargaTampil, hargaVarian, stokVarian, labelGaransi, LABEL_STOK,
+  hargaTampil, hargaVarian, stokVarian, labelGaransi, LABEL_STOK, LABEL_HARGA_KOSONG,
   bisaMasukKeranjang, pathHardware, PATH_KERANJANG,
   daftarKompatibelApp, pathDownloadTerkait, catatanGaransiPerUnit,
 } from '../../data/toko-hardware';
@@ -34,7 +34,8 @@ const labelBeliAwal = !p?.tayangToko
     ? { kunci: 'toko.stokHabis', teks: 'Stok habis' }
     : { kunci: 'toko.beliSekarang', teks: 'Beli sekarang' };
 const kompatibel = p ? daftarKompatibelApp(p) : [];
-const hargaAwal = p ? hargaVarian(p, varianAwal) : 0;
+const hargaAwal = p ? hargaVarian(p, varianAwal) : null;
+const labelHargaAwal = hargaAwal == null ? LABEL_HARGA_KOSONG.id : formatRupiah(hargaAwal);
 const stokAwal = p ? stokVarian(p, varianAwal) : null;
 const galeri = p ? (p.gallery?.length ? p.gallery : [p.image]).filter(Boolean) : [];
 
@@ -50,7 +51,7 @@ const jsonLd = p && {
   ...(p.garansiBulan ? { warranty: { '@type': 'WarrantyPromise', durationOfWarranty: { '@type': 'QuantitativeValue', value: p.garansiBulan, unitCode: 'MON' } } } : {}),
   offers: {
     '@type': 'Offer',
-    price: hargaTampil(p).harga,
+    ...(hargaTampil(p).harga != null ? { price: hargaTampil(p).harga } : {}),
     priceCurrency: 'IDR',
     itemCondition: 'https://schema.org/NewCondition',
     url: new URL(pathHardware(p), Astro.site).toString(),
@@ -63,7 +64,7 @@ const jsonLd = p && {
 };
 ---
 <Base
-  title={p ? `${p.name} — ${formatRupiah(hargaTampil(p).harga)} | Mesin Kasir Solo` : 'Produk tidak ditemukan | Mesin Kasir Solo'}
+  title={p ? `${p.name}${hargaTampil(p).harga != null ? ` — ${formatRupiah(hargaTampil(p).harga!)}` : ''} | Mesin Kasir Solo` : 'Produk tidak ditemukan | Mesin Kasir Solo'}
   description={p?.desc || 'Produk hardware tidak ditemukan di katalog Mesin Kasir Solo.'}
   titleEn={p ? `${p.en?.name || p.name} — POS Hardware | Mesin Kasir Solo` : 'Product not found | Mesin Kasir Solo'}
   descriptionEn={p?.en?.desc || p?.desc || 'Hardware product not found.'}
@@ -115,7 +116,7 @@ const jsonLd = p && {
             )}
             <div class="toko-panel-harga">
               <p class="toko-label" data-i18n="toko.harga">Harga</p>
-              <p class="toko-harga" id="tokoHarga">{formatRupiah(hargaAwal)}</p>
+              <p class="toko-harga" id="tokoHarga" data-i18n={hargaAwal == null ? 'toko.status.tidak-tayang' : undefined}>{labelHargaAwal}</p>
               <dl class="toko-meta-grid">
                 <div>
                   <dt data-i18n="toko.stok">Stok</dt>
@@ -143,10 +144,10 @@ const jsonLd = p && {
                     <button type="button" role="radio" aria-checked={v === varianAwal ? 'true' : 'false'}
                       class={`toko-varian-btn${v === varianAwal ? ' active' : ''}${habisV ? ' habis' : ''}`} data-toko-varian
                       data-varian-id={v.id} data-varian-label={v.label}
-                      data-harga={hargaVarian(p, v)}
+                      data-harga={hargaVarian(p, v) ?? ''}
                       data-stok={stokV ?? ''} data-habis={habisV ? '1' : ''}>
                       <b>{v.label}</b>
-                      <small>{formatRupiah(hargaVarian(p, v))}{habisV
+                      <small>{hargaVarian(p, v) == null ? <span data-i18n="toko.status.tidak-tayang">{LABEL_HARGA_KOSONG.id}</span> : formatRupiah(hargaVarian(p, v)!)}{habisV
                         ? <> · <span data-i18n="toko.stokHabis">Stok habis</span></>
                         : stokV != null ? ` · ${stokV}` : ''}</small>
                     </button>
@@ -168,7 +169,7 @@ const jsonLd = p && {
               <button type="button" class="btn btn-outline toko-btn" data-keranjang-tambah id="tokoTambah"
                 data-id={p.id} data-slug={p.slug} data-nama={p.name}
                 data-varian-id={varianAwal?.id || ''} data-varian-label={varianAwal?.label || ''}
-                data-harga={hargaAwal} data-gambar={p.image}
+                data-harga={hargaAwal ?? ''} data-gambar={p.image}
                 data-stok-maks={stokAwal ?? ''} data-qty-sumber="tokoQty"
                 disabled={!bisaMasukKeranjang(p, varianAwal)}>
                 <span data-keranjang-label data-i18n="toko.tambah">+ Keranjang</span>
@@ -270,7 +271,7 @@ const jsonLd = p && {
                     <small class="toko-terkait-cat" data-i18n={`hw.filter.${x.category}`}>{hwCategoryLabel[x.category]}</small>
                     <b data-art-en={x.en?.name || undefined}>{x.name}</b>
                     <span class="toko-terkait-bawah">
-                      <span class="toko-terkait-harga">{formatRupiah(hargaTampil(x).harga)}</span>
+                      <span class="toko-terkait-harga" data-i18n={hargaTampil(x).harga == null ? 'toko.status.tidak-tayang' : undefined}>{hargaTampil(x).harga == null ? LABEL_HARGA_KOSONG.id : formatRupiah(hargaTampil(x).harga!)}</span>
                       <small class={`toko-stok toko-stok-${x.statusStok}`} data-i18n={`toko.status.${x.statusStok}`}>{LABEL_STOK[x.statusStok].id}</small>
                       <small class="toko-terkait-garansi" data-art-en={labelGaransi(x).en}>{labelGaransi(x).id}</small>
                     </span>
@@ -284,12 +285,12 @@ const jsonLd = p && {
       <div class="toko-sticky-bar">
         <div class="toko-sticky-harga">
           <small data-i18n="toko.harga">Harga</small>
-          <b id="tokoHargaSticky">{formatRupiah(hargaAwal)}</b>
+          <b id="tokoHargaSticky" data-i18n={hargaAwal == null ? 'toko.status.tidak-tayang' : undefined}>{labelHargaAwal}</b>
         </div>
         <button type="button" class="btn btn-outline toko-sticky-btn" data-keranjang-tambah
           data-id={p.id} data-slug={p.slug} data-nama={p.name}
           data-varian-id={varianAwal?.id || ''} data-varian-label={varianAwal?.label || ''}
-          data-harga={hargaAwal} data-gambar={p.image}
+          data-harga={hargaAwal ?? ''} data-gambar={p.image}
           data-stok-maks={stokAwal ?? ''} data-qty-sumber="tokoQty"
           disabled={!bisaMasukKeranjang(p, varianAwal)}>
           <span data-keranjang-label data-i18n="toko.tambah">+ Keranjang</span>
@@ -336,10 +337,14 @@ const jsonLd = p && {
           b.classList.remove('active'); b.setAttribute('aria-checked', 'false');
         });
         btn.classList.add('active'); btn.setAttribute('aria-checked', 'true');
+        const hargaNilai = btn.dataset.harga ? Number(btn.dataset.harga) : null;
+        const labelHarga = hargaNilai != null && hargaNilai > 0
+          ? format(hargaNilai)
+          : (document.documentElement.lang === 'en' ? 'Not sold online yet' : 'Belum dijual online');
         const harga = document.getElementById('tokoHarga');
-        if (harga) harga.textContent = format(Number(btn.dataset.harga || 0));
+        if (harga) harga.textContent = labelHarga;
         const hargaSticky = document.getElementById('tokoHargaSticky');
-        if (hargaSticky) hargaSticky.textContent = format(Number(btn.dataset.harga || 0));
+        if (hargaSticky) hargaSticky.textContent = labelHarga;
         const habis = btn.dataset.habis === '1';
         document.querySelectorAll<HTMLButtonElement>('[data-keranjang-tambah]').forEach((tb) => {
           tb.dataset.varianId = btn.dataset.varianId || '';

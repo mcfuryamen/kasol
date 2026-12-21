@@ -279,7 +279,7 @@ export interface SisipanTerpilih<T> {
  * lolos ambang: null — kartu tidak tampil, tanpa cadangan.
  */
 export const produkSisipanOtomatis = (
-  a: Pick<Artikel, 'slug' | 'title' | 'excerpt' | 'tags' | 'category' | 'blok'>,
+  a: Pick<Artikel, 'slug' | 'title' | 'excerpt' | 'tags' | 'category' | 'blok' | 'autoCards'>,
   katalog: ProdukKatalog[],
   tanggal = tanggalSeedHariIni(),
   idBlok = 'product-auto',
@@ -449,6 +449,7 @@ export interface HasilHalamanSisipan {
   /** Alasan kartu sistem tampil/tidak (audit + laporan). */
   alasanSistem:
     | 'tampil'
+    | 'autoCards-mati'
     | 'blok-eksplisit'
     | 'halaman-lemah'
     | 'tidak-ada-konteks-lolos-ambang'
@@ -506,8 +507,11 @@ export const kartuSisipanPerHalaman = (
     };
     // Blok eksplisit di halaman ini (blueprint lama bukan kartu,
     // tidak menekan kartu sistem).
+    // autoCards:false (editor Control): kartu otomatis mati —
+    // blok eksplisit mode auto dilewati, manual pilihan editor tetap.
     const indeksEksplisit = h.indeksBlok.filter((i) =>
-      ['product', 'portfolio', 'hardware'].includes(a.blok[i].type),
+      ['product', 'portfolio', 'hardware'].includes(a.blok[i].type) &&
+      (a.autoCards !== false || a.blok[i].mode === 'manual'),
     );
     const kartuEksplisit = new Map<number, HasilBlokSisipan>();
     for (const i of indeksEksplisit) {
@@ -518,6 +522,14 @@ export const kartuSisipanPerHalaman = (
         kartuEksplisit.set(i, hasil);
         break;
       }
+    }
+    if (a.autoCards === false && indeksEksplisit.length === 0) {
+      return {
+        nomor: h.nomor,
+        kartuSistem: null,
+        alasanSistem: 'autoCards-mati' as const,
+        kartuEksplisit,
+      };
     }
     if (indeksEksplisit.length > 0) {
       const kartu = [...kartuEksplisit.values()][0];

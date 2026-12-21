@@ -39,11 +39,12 @@
 </div>
 
 <script>
+  import { alamatApi } from '../logic/alamat-api';
   // Handler delegasi di document: tombol/modal tetap berfungsi walau halaman
   // disuntikkan router (Ruang) sesudah script jalan. Guard sekali pasang.
   if (!window.__mkGaransi) {
     window.__mkGaransi = true;
-    const api = '/api/klaim-garansi';
+    const api = alamatApi('/api/klaim-garansi');
     let pemicu = null;
     const en = () => document.documentElement.lang === 'en' || localStorage.getItem('kasol-lang') === 'en';
     const latar = () => document.querySelector('[data-mk-latar]');

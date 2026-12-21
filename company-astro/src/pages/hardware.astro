@@ -16,13 +16,16 @@ import KartuProyek from '../components/KartuProyek.astro';
 import KartuCtaLayanan from '../components/KartuCtaLayanan.astro';
 import { site, hardware, hwCategoryLabel, projects, formatRupiah } from '../data/portfolio';
 import {
-  daftarProdukToko, hargaTampil, labelGaransi, LABEL_STOK, pathHardware,
-  bisaMasukKeranjang, PATH_KERANJANG,
+  hargaTampil, hargaKatalog, labelGaransi, LABEL_STOK, LABEL_HARGA_KOSONG, pathHardware,
+  bisaMasukKeranjang, stokVarian, PATH_KERANJANG,
 } from '../data/toko-hardware';
+import { ambilProdukTokoSegar } from '../data/toko-hardware-live';
 
-// Toko online: stok/garansi/varian dari skema Control; katalog build
-// belum punya baris stok -> status konfirmasi jujur, disegarkan client.
-const produkToko = new Map(daftarProdukToko(hardware as any[]).map((x) => [x.id, x]));
+// Stok satu sumber hardware_stock dibaca segar server-side
+// (RPC publik, jalur logic/stok-hardware) — sama dengan detail/
+// keranjang/bandingkan. Gagal baca = status konfirmasi jujur,
+// lalu refresh klien mencoba lagi tanpa menimpa yang segar.
+const produkToko = new Map((await ambilProdukTokoSegar()).map((x) => [x.id, x]));
 
 const title = 'Semua Mesin Kasir — POS Android, PC Touchscreen & Aksesoris | PT Mesin Kasir Solo';
 const description =
@@ -33,7 +36,8 @@ const description =
 const wa = (text: string) => `https://wa.me/${site.whatsapp}?text=${encodeURIComponent(text)}`;
 
 const physical = projects.filter((p) => p.category === 'PHYSICAL').slice(0, 3);
-const hargaMulai = hardware.length ? Math.min(...hardware.map((p) => p.price)) : 0;
+const hargaValid = hardware.map((p) => hargaKatalog(p as any)).filter((n): n is number => n != null);
+const hargaMulai = hargaValid.length ? Math.min(...hargaValid) : null;
 
 const FILTERS = [
   { key: 'ALL', label: 'Semua' },
@@ -82,7 +86,7 @@ const jsonLd = {
       brand: { '@type': 'Brand', name: 'PT Mesin Kasir Solo' },
       offers: {
         '@type': 'Offer',
-        price: p.price,
+        ...(hargaKatalog(p as any) != null ? { price: hargaKatalog(p as any) } : {}),
         priceCurrency: 'IDR',
         itemCondition: 'https://schema.org/NewCondition',
       },
@@ -125,7 +129,7 @@ const jsonLd = {
             <p class="mk-panel-title" data-i18n="hw.panelTitle">Ringkasan katalog</p>
             <div class="mk-panel-angka">
               <div><b data-hw-total>{hardware.length}</b><small data-i18n="hw.panelTotal">mesin &amp; aksesoris</small></div>
-              <div><b data-hw-min>{formatRupiah(hargaMulai)}</b><small data-i18n="hw.panelMulai">harga mulai dari</small></div>
+              <div><b data-hw-min data-i18n={hargaMulai == null ? 'toko.status.tidak-tayang' : undefined}>{hargaMulai == null ? LABEL_HARGA_KOSONG.id : formatRupiah(hargaMulai)}</b><small data-i18n="hw.panelMulai">harga mulai dari</small></div>
             </div>
             <div class="mk-panel-kategori">
               {FILTERS.slice(1).map((f) => (
@@ -144,6 +148,7 @@ const jsonLd = {
   {/* ============ KATALOG ============ */}
   <section class="block dense mk-katalog" id="katalog">
     <div class="container">
+      {hardware.length > 0 && (
       <div class="hw-toolbar">
         <div class="hw-filter" role="tablist" aria-label="Filter kategori mesin kasir" data-i18n-aria="hw.filterAria">
           {FILTERS.map((f, i) => (
@@ -183,7 +188,8 @@ const jsonLd = {
           </a>
         </div>
       </div>
-      <p class="hw-count" id="hwCount" aria-live="polite"></p>
+      )}
+      {hardware.length > 0 && <p class="hw-count" id="hwCount" aria-live="polite"></p>}
 
       <div class="hw-grid" id="hwGrid">
         {hardware.map((p, i) => (
@@ -191,7 +197,7 @@ const jsonLd = {
             class="hw-card"
             data-cat={p.category}
             data-index={i}
-            data-price={p.price}
+            data-price={hargaKatalog(p as any) ?? 0}
             data-search={`${p.name} ${p.desc} ${p.specs.join(' ')}`.toLowerCase()}
             id={`p${p.id}`}
           >
@@ -202,7 +208,7 @@ const jsonLd = {
             <div class="hw-body">
               <span class="hw-cat" data-hw-cat data-i18n={`hw.filter.${p.category}`}>{hwCategoryLabel[p.category] || p.category}</span>
               <h3><a class="hw-nama-link" data-toko-detail data-hw-name data-art-en={p.en?.name || undefined} href={produkToko.get(p.id) ? pathHardware(produkToko.get(p.id)!) : '/hardware'}>{p.name}</a></h3>
-              <p class="hw-price">{produkToko.get(p.id) && hargaTampil(produkToko.get(p.id)!).mulaiDari && <small class="hw-mulai" data-i18n="toko.mulaiDari">Mulai</small>}<span data-hw-price>{formatRupiah(produkToko.get(p.id) ? hargaTampil(produkToko.get(p.id)!).harga : p.price)}</span></p>
+              {(() => { const ht = produkToko.get(p.id) ? hargaTampil(produkToko.get(p.id)!) : { harga: hargaKatalog(p as any), mulaiDari: false }; return <p class="hw-price">{ht.mulaiDari && <small class="hw-mulai" data-i18n="toko.mulaiDari">Mulai</small>}<span data-hw-price data-i18n={ht.harga == null ? 'toko.status.tidak-tayang' : undefined}>{ht.harga == null ? LABEL_HARGA_KOSONG.id : formatRupiah(ht.harga)}</span></p>; })()}
               <p class="hw-toko-meta">
                 <span class={`hw-stok hw-stok-${produkToko.get(p.id)?.statusStok}`} data-toko-stok data-i18n={`toko.status.${produkToko.get(p.id)?.statusStok}`}>{LABEL_STOK[produkToko.get(p.id)?.statusStok ?? 'konfirmasi'].id}</span>
                 <span data-toko-garansi data-art-en={produkToko.get(p.id) ? labelGaransi(produkToko.get(p.id)!).en : undefined}>{produkToko.get(p.id) ? labelGaransi(produkToko.get(p.id)!).id : ''}</span>
@@ -217,8 +223,9 @@ const jsonLd = {
                 </a>
                 <button type="button" class="btn btn-primary hw-btn" data-keranjang-tambah
                   data-id={p.id} data-slug={produkToko.get(p.id)?.slug} data-nama={p.name}
-                  data-harga={produkToko.get(p.id) ? hargaTampil(produkToko.get(p.id)!).harga : p.price}
+                  data-harga={(produkToko.get(p.id) ? hargaTampil(produkToko.get(p.id)!).harga : hargaKatalog(p as any)) ?? ''}
                   data-gambar={p.image}
+                  data-stok-maks={produkToko.get(p.id) ? (stokVarian(produkToko.get(p.id)!, null) ?? '') : ''}
                   disabled={!produkToko.get(p.id) || !bisaMasukKeranjang(produkToko.get(p.id)!)}>
                   <span data-keranjang-label data-i18n="toko.tambah">+ Keranjang</span>
                 </button>
@@ -228,7 +235,11 @@ const jsonLd = {
         ))}
       </div>
       {hardware.length === 0 ? (
-        <p class="hw-empty" data-i18n="hw.kosong">Katalog mesin belum bisa dimuat. Coba muat ulang halaman ini.</p>
+        <div class="hw-kosong-box">
+          <h2 data-i18n="hw.kosongTitle">Belum ada mesin yang ditayangkan</h2>
+          <p data-i18n="hw.kosong">Katalog mesin lagi tidak ditayangkan. Ngobrol dulu sama gue, nanti dibantu pilihkan paket yang pas buat usahamu.</p>
+          <a class="btn btn-primary" href={wa('Halo, saya mau konsultasi paket mesin kasir.')} target="_blank" rel="noopener noreferrer"><span data-i18n="hw.kosongCta">Ngobrol sama Gue</span> →</a>
+        </div>
       ) : (
         <p class="hw-empty" id="hwEmpty" hidden data-i18n="hw.empty">Tidak ada mesin yang cocok. Coba kata kunci atau kategori lain.</p>
       )}
@@ -440,6 +451,9 @@ const jsonLd = {
   .hw-btn { flex: 1; height: 42px; padding: 0 12px; font-size: 12px; border-radius: 999px; }
   .hw-btn-wa { flex: 1.35; }
   .hw-empty { text-align: center; color: var(--text-2); font-size: 14.5px; padding: 36px 0 8px; }
+  .hw-kosong-box { text-align: center; padding: 44px 20px 36px; border: 1.5px dashed rgba(242, 92, 5, .45); border-radius: 20px; background: var(--surface-soft); }
+  .hw-kosong-box h2 { font-size: clamp(22px, 3vw, 30px); margin: 0 0 10px; }
+  .hw-kosong-box p { color: var(--text-2); max-width: 520px; margin: 0 auto 20px; line-height: 1.6; }
 
   /* ---- Panduan pilih ---- */
   .mk-panduan { margin-top: clamp(26px, 3.5vw, 40px); }

@@ -48,7 +48,10 @@ export const kunciItem = (i: Pick<ItemKeranjang, 'hardwareId' | 'varianId'>) =>
 export function tambahKeranjang(item: Omit<ItemKeranjang, 'qty'>, qty = 1) {
   const items = bacaKeranjang();
   const ada = items.find((i) => kunciItem(i) === kunciItem(item));
-  const maks = item.stokMaks ?? ada?.stokMaks ?? null;
+  // Batas stok hanya dari halaman segar yang baru diklik;
+  // snapshot localStorage lama tidak boleh membatasi/menimpa
+  // (stokMaks null = tidak diketahui, bukan pakai angka basi).
+  const maks = item.stokMaks ?? null;
   if (ada) {
     ada.qty = maks != null ? Math.min(maks, ada.qty + qty) : ada.qty + qty;
     ada.harga = item.harga;

@@ -6,6 +6,7 @@
  */
 import type { Artikel, BlokArtikel } from '../data/artikel';
 import { ambilKomentarArtikel, kirimKomentarArtikel, komentarTerlihatSpam } from '../lib/komentar';
+import { alamatApi } from './alamat-api';
 
 export const PATH_ARTIKEL = '/artikel';
 
@@ -476,7 +477,7 @@ export function pasangLanggananArtikel(): void {
     if (btn) btn.disabled = true;
     tampilPesan(en() ? 'Subscribing…' : 'Mendaftarkan…', true);
     try {
-      const res = await fetch('/api/langganan-artikel', {
+      const res = await fetch(alamatApi('/api/langganan-artikel'), {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ email, bahasa: en() ? 'en' : 'id', website: form.querySelector<HTMLInputElement>('[data-art-langganan-website]')?.value || '', mulai: mulaiForm }),

@@ -46,7 +46,7 @@ import KartuSisipanArtikel from '../../components/KartuSisipanArtikel.astro';
 import TeksInline from '../../components/TeksInline.astro';
 import { site, artikel as artikelBuild, artikelEditorial as editorialBuild, logoVarian, blueprintTayang, katalogProduk, projects, hardware } from '../../data/portfolio';
 import { ambilArtikelSegar, CACHE_ARTIKEL } from '../../data/artikel-live';
-import { blueprintAcak } from '../../data/blueprint';
+import { blueprintAcakBanyak } from '../../data/blueprint';
 import {
   AMBANG_KATA_ARTIKEL_PANJANG,
   SUBJUDUL_PER_HALAMAN_ARTIKEL,
@@ -155,7 +155,7 @@ const waTanyaEn = en
   : undefined;
 // Sidebar kanan: satu blueprint Ide Bisnis acak dari Supabase
 // (render build; diacak ulang live saat halaman dibuka).
-const blueprintSidebar = blueprintAcak(blueprintTayang);
+const blueprintSidebar = blueprintAcakBanyak(blueprintTayang, 8);
 // Satu kartu sisipan di akhir tiap halaman paginasi (aturan
 // final Amin). Ukuran halaman = paginasi Company sebenarnya:
 // artikel panjang (>= AMBANG_KATA_ARTIKEL_PANJANG kata dan
@@ -271,7 +271,7 @@ let paragrafPertama = true;
   {/* ============ HERO: GAMBAR UTAMA ============ */}
   <section class={`ad-hero${a.imageBesar ? '' : ' ad-hero-tanpa-foto'}`}>
     {a.imageBesar && (
-      <img class="ad-hero-foto" src={a.imageBesar} alt={a.imageAlt} data-art-en-alt={en?.title || undefined} width="1200" height="675" fetchpriority="high" decoding="async" />
+      <img class="ad-hero-foto" src={a.imageBesar} alt={a.imageAlt} data-art-en-alt={en?.imageAlt || en?.title || undefined} width="1200" height="675" fetchpriority="high" decoding="async" />
     )}
     <div class="ad-hero-grad" aria-hidden="true"></div>
     <div class="container ad-hero-isi">
@@ -505,7 +505,7 @@ let paragrafPertama = true;
             <a class="btn btn-primary ad-btn" href={waTanya} data-art-en-href={waTanyaEn} target="_blank" rel="noopener noreferrer"><span data-i18n="art.ctaButton">{ed.ctaButton}</span><span class="shine"></span></a>
             <a class="ad-panel-link" href="/hardware"><span data-i18n="art.kosongMesin">Lihat Semua Mesin Kasir</span> <span aria-hidden="true">→</span></a>
           </div>
-          {blueprintSidebar && <KartuBlueprintSidebar blueprint={blueprintSidebar} />}
+          {blueprintSidebar.length > 0 && <KartuBlueprintSidebar blueprints={blueprintSidebar} />}
          </div>
         </aside>
       </div>

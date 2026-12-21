@@ -206,6 +206,7 @@ export interface ArtikelEn {
   excerpt: string;
   category: string;
   tags: string[];
+  imageAlt?: string;
   blok: BlokArtikel[];
   /** Perkiraan menit baca versi Inggris (0 bila isi kosong). */
   menitBaca: number;
@@ -225,6 +226,8 @@ export interface Artikel {
   dateModified: string;
   /** Alt foto utama dari database; fallback judul artikel. */
   imageAlt: string;
+  /** false = editor Control mematikan kartu sisipan otomatis. */
+  autoCards?: boolean;
   /** Jumlah kata isi (JSON-LD wordCount). */
   kata: number;
   tags: string[];

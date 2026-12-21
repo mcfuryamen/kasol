@@ -41,6 +41,7 @@ export const prerender = false;
 </Base>
 
 <script>
+  import { alamatApi } from '../logic/alamat-api';
   const form = document.querySelector<HTMLFormElement>('[data-bl-form]');
   const btn = document.querySelector<HTMLButtonElement>('[data-bl-btn]');
   const pesan = document.querySelector<HTMLElement>('[data-bl-pesan]');
@@ -65,7 +66,7 @@ export const prerender = false;
     if (btn) btn.disabled = true;
     tampil('Memproses…', 'Processing…', true);
     try {
-      const res = await fetch('/api/berhenti-langganan', {
+      const res = await fetch(alamatApi('/api/berhenti-langganan'), {
         method: 'POST',
         headers: { 'content-type': 'application/json' },
         body: JSON.stringify({ token }),

@@ -130,6 +130,23 @@ export function blueprintAcak(
   return pilihan[Math.floor(Math.random() * pilihan.length)] ?? null;
 }
 
+/** Beberapa blueprint acak berbeda slug (susunan sidebar). */
+export function blueprintAcakBanyak(
+  daftar: BlueprintSidebar[],
+  jumlah: number,
+): BlueprintSidebar[] {
+  const acak = [...daftar];
+  for (let i = acak.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [acak[i], acak[j]] = [acak[j]!, acak[i]!];
+  }
+  return acak.slice(0, Math.max(0, jumlah));
+}
+
+export function labelModalSingkat(label: string): string {
+  return label.replace(/^Rp\s*/i, '').replace(/\s+/g, '');
+}
+
 export const labelHargaBlueprint = (b: BlueprintSidebar): string =>
   b.gratis
     ? 'Gratis'

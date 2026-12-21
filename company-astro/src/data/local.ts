@@ -496,15 +496,6 @@ export const services = [
 // ⚠️ Ganti dengan data riil (orders/leads/testimoni asli dari Supabase/control)
 // ⚠️ SEBELUM situs dipasarkan ke publik. Jangan launch dengan blok ini aktif.
 
-export const pulseEvents = [
-  { name: 'Bu Sri', item: 'Paket Kasir Android Lite', location: 'Laweyan, Solo', time: '2 jam lalu' },
-  { name: 'Pak Dian', item: 'Instalasi + Training Resto Pro', location: 'Sragen', time: '5 jam lalu' },
-  { name: 'Kopi Senja', item: 'Lirik-lirik Produk', location: 'Karanganyar', time: 'kemarin' },
-  { name: 'Pak Hendra', item: 'Website Company Profile', location: 'Semarang', time: 'kemarin' },
-  { name: 'Mbak Rina', item: 'Paket Kasir Android Lite', location: 'Wonogiri', time: '2 hr lalu' },
-  { name: 'Toko Berkah', item: 'SEO Lokal + GBP', location: 'Boyolali', time: '3 hr lalu' },
-];
-
 export const testimonials = [
   {
     quote:
@@ -528,9 +519,6 @@ export const testimonials = [
     since: 'Pakai sejak 2023',
   },
 ];
-
-// Slot kelola manual utk demo scarcity CTA — ⚠️ MOCK, nanti dari control.
-export const founderSlots = { onsite: 4, digital: 6 };
 
 // ---------- HALAMAN TENTANG (adopsi penuh dari kasol-v1 components/about) ----------
 

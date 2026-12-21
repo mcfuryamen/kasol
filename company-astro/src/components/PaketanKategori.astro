@@ -8,6 +8,7 @@
 import { site } from '../data/portfolio';
 import { formatRupiah, type PaketJasa } from '../data/paketan-jasa';
 import { hrefKategoriPaket } from '../logic/layanan-webapp';
+import BadgePlatform from './BadgePlatform.astro';
 
 interface Props {
   paket: PaketJasa;
@@ -53,6 +54,7 @@ const itemIsi = (teks: string): string[] => {
             <a href={hrefKategoriPaket(q.slug)} class:list={[{ 'ada-foto': !!q.gambarUrl, 'tanpa-foto': !q.gambarUrl }]}>
               {q.gambarUrl && <img class="pk-lain-foto" src={q.gambarUrl.replace('w_800', 'w_400')} alt={q.judul} width="400" height="300" loading="lazy" />}
               <strong data-art-en={q.judulEn}>{q.judul}</strong>
+              <BadgePlatform platform={q.platform} />
               <small><span data-art-en="From">Mulai</span> {formatRupiah(Math.min(...q.tiers.map((t) => t.harga)))}</small>
             </a>
           ))}
@@ -67,7 +69,9 @@ const itemIsi = (teks: string): string[] => {
     <h2 class="pk-judul" data-art-en={p.judulEn}>{p.judul}</h2>
     <p class="pk-sub" data-art-en={p.ringkasEn}>{p.ringkas}</p>
     {p.cocok && <p class="pk-cocok" data-art-en={p.cocokEn}>{p.cocok}</p>}
+    <p class="pk-platform-badge"><BadgePlatform platform={p.platform} /></p>
     </>)}
+    {tanpaJudul && p.platform && <p class="pk-platform-badge"><BadgePlatform platform={p.platform} /></p>}
     <div class="pk-tiers">
       {p.tiers.map((t, i) => {
         const items = itemIsi(t.isi);
@@ -107,8 +111,8 @@ const itemIsi = (teks: string): string[] => {
           <div class="pk-platform-kartu">
             <span data-art-en="or order via">atau pesan lewat</span>
             <div class="pk-platform-tombol">
-              <a class="pk-btn" href={p.linkFreelancer || linkFreelancer} target="_blank" rel="noopener noreferrer" aria-label="Freelancer @mesinkasirsolo">Freelancer</a>
-              <a class="pk-btn" href={p.linkFastwork || linkFastwork} target="_blank" rel="noopener noreferrer">Fastwork</a>
+              {(!p.platform || p.platform === 'freelancer' || p.platform === 'keduanya') && <a class="pk-btn" href={p.linkFreelancer || linkFreelancer} target="_blank" rel="noopener noreferrer" aria-label="Freelancer @mesinkasirsolo">Freelancer</a>}
+              {(!p.platform || p.platform === 'fastwork' || p.platform === 'keduanya') && <a class="pk-btn" href={p.linkFastwork || linkFastwork} target="_blank" rel="noopener noreferrer">Fastwork</a>}
             </div>
           </div>
         </article>
@@ -127,6 +131,7 @@ const itemIsi = (teks: string): string[] => {
             <a href={hrefKategoriPaket(q.slug)} class:list={[{ 'ada-foto': !!q.gambarUrl, 'tanpa-foto': !q.gambarUrl }]}>
               {q.gambarUrl && <img class="pk-lain-foto" src={q.gambarUrl.replace('w_800', 'w_400')} alt={q.judul} width="400" height="300" loading="lazy" />}
               <strong data-art-en={q.judulEn}>{q.judul}</strong>
+              <BadgePlatform platform={q.platform} />
               <small><span data-art-en="From">Mulai</span> {formatRupiah(Math.min(...q.tiers.map((t) => t.harga)))}</small>
             </a>
           ))}
@@ -142,6 +147,8 @@ const itemIsi = (teks: string): string[] => {
   .pk-judul { margin: 6px 0; color: var(--heading); }
   .pk-sub { margin: 0; color: var(--text-2); max-width: 70ch; }
   .pk-cocok { margin: 6px 0 0; color: var(--orange); font-size: .92rem; }
+  .pk-platform-badge { margin: 10px 0 0; }
+  .pk-platform-badge:empty { display: none; }
   .pk-tiers { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; margin-top: 30px; align-items: stretch; }
   .pk-tier {
     position: relative; display: flex; flex-direction: column; gap: 8px; padding: 24px 22px 20px;
@@ -209,7 +216,7 @@ const itemIsi = (teks: string): string[] => {
   .pk-ketentuan ul { margin: 0; padding-left: 1.15em; color: var(--text-2); display: grid; gap: 6px; }
   .pk-platform-kartu { margin-top: 12px; padding-top: 12px; border-top: 1px solid var(--line); display: grid; gap: 8px; text-align: center; }
   .pk-platform-kartu > span { font-size: .76rem; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; color: var(--text-3); }
-  .pk-platform-tombol { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .pk-platform-tombol { display: grid; grid-template-columns: repeat(auto-fit, minmax(0, 1fr)); gap: 8px; }
   .pk-btn {
     display: inline-flex; align-items: center; justify-content: center; padding: 9px 10px; font-size: .86rem;
     border: 1px solid var(--line-2); border-radius: 10px; color: var(--heading); background: var(--surface-soft);
@@ -231,7 +238,7 @@ const itemIsi = (teks: string): string[] => {
      kartu tanpa foto tidak terjepit kolom thumbnail. */
   .pk-lain-grid a.ada-foto { grid-template-columns: 64px minmax(0, 1fr); column-gap: 12px; align-items: center; }
   .pk-lain-grid a.tanpa-foto { grid-template-columns: minmax(0, 1fr); }
-  .pk-lain-foto { grid-row: span 2; width: 64px; height: 52px; object-fit: cover; border-radius: 10px; display: block; }
+  .pk-lain-foto { grid-row: span 3; width: 64px; height: 52px; object-fit: cover; border-radius: 10px; display: block; }
   .pk-lain-grid a:hover { border-color: var(--orange); }
   .pk-lain-grid strong { min-width: 0; color: var(--heading); font-size: .95rem; line-height: 1.35; overflow-wrap: normal; word-break: normal; hyphens: none; }
   .pk-lain-grid small { min-width: 0; color: var(--orange); font-weight: 700; line-height: 1.35; white-space: nowrap; }

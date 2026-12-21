@@ -1,0 +1,16 @@
+---
+/** Badge penanda platform paket; hanya tampil bila field platform terisi. */
+import { labelPlatform, type PlatformPaket } from '../data/paketan-jasa';
+interface Props { platform?: PlatformPaket }
+const label = labelPlatform(Astro.props.platform);
+---
+{label && <span class="badge-platform" data-art-en={label.en}>{label.id}</span>}
+<style>
+  .badge-platform {
+    display: inline-flex; align-items: center; width: fit-content;
+    padding: 3px 10px; border-radius: 999px; font-size: .74rem; font-weight: 800;
+    letter-spacing: .02em; color: var(--orange);
+    background: rgba(255,95,31,.1); border: 1px solid rgba(255,95,31,.4);
+  }
+  html[data-theme="dark"] .badge-platform { background: rgba(255,122,26,.16); }
+</style>

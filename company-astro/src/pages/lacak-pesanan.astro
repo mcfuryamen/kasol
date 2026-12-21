@@ -21,7 +21,9 @@ export const prerender = false;
     </div>
   </div></div></section>
 </Base>
-<script define:vars={{ api: '/api/lacak-pesanan' }}>
+<script>
+  import { alamatApi } from '../logic/alamat-api';
+  const api = alamatApi('/api/lacak-pesanan');
   const mulai = Date.now();
   const form = document.querySelector('[data-lp-form]');
   const pesan = document.querySelector('[data-lp-pesan]');

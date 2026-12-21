@@ -5,8 +5,10 @@
  * harga/stok/varian/tayangToko/referral/promo/ongkir, kode unik,
  * reservasi stok, bukti privat. Client hanya mengirim
  * hardware_id+varian_id+qty (snapshot harga TIDAK dikirim),
- * data penerima, metode, idempotency_key (kode referral/promo
- * ditolak promo_belum_aktif sampai validasi diskon server ada),
+ * data penerima, metode, idempotency_key UUID per percobaan
+ * (sidik isi checkout sama = kunci sama, anti dobel submit),
+ * kode referral/promo apa adanya untuk divalidasi server
+ * (diskon hanya dari respons server, tidak dihitung klien),
  * dan access token Akun Kasol (server mengambil
  * global_identity_id + buyer_wa dari sesi, bukan ketikan bebas).
  * Tanpa PUBLIC_HARDWARE_ORDER_ENDPOINT tombol bayar mati jujur.
@@ -17,6 +19,7 @@ import {
   ENDPOINT_PESANAN_HARDWARE,
 } from '../data/toko-hardware';
 import type { ItemKeranjang } from './keranjang';
+import { alamatApi } from './alamat-api';
 
 export { CHECKOUT_ONLINE_AKTIF, ENDPOINT_PESANAN_HARDWARE };
 
@@ -51,6 +54,22 @@ export interface PesananHardware {
   shipping_fallback?: boolean | string | null;
   payment_instruction?: InstruksiBayar | null;
   expires_at?: string | null;
+  referral_code?: string | null;
+  promo_code?: string | null;
+  referral_status?: string | null;
+  promo_status?: string | null;
+  shipping_destination_id?: string | null;
+  duplicate?: boolean;
+  /** Hasil validasi server dari proxy Company (peringatan jujur
+   * bila server lama belum menggemakan validasi kode/tujuan). */
+  validasi_server?: {
+    discountAmount: number | null;
+    referralStatus: string | null;
+    promoStatus: string | null;
+    destinationTersimpan: boolean | null;
+    duplicate: boolean;
+    peringatan: string[];
+  } | null;
 }
 
 /** Pilihan ongkir pembeli. Angka ongkir TIDAK dikirim ke checkout:
@@ -86,7 +105,7 @@ export type HasilHitungOngkir =
   | { ok: true; berat_gram: number; opsi: OpsiOngkir[] }
   | { ok: false; kode: string; pesan: string; fallback: 'konfirmasi_admin' };
 
-const ENDPOINT_ONGKIR = '/api/ongkir';
+const ENDPOINT_ONGKIR = alamatApi('/api/ongkir');
 
 async function panggilOngkir(body: Record<string, unknown>): Promise<Record<string, any>> {
   const token = await tokenAkun();
@@ -186,15 +205,23 @@ export function validasiPenerima(d: DataPenerima): string | null {
   return null;
 }
 
-const kunciIdempoten = (): string => {
-  const kunci = 'mks-checkout-hardware-idem';
+const KUNCI_IDEMPOTEN = 'mks-checkout-hardware-idem';
+/**
+ * UUID per percobaan checkout: sidik (item+penerima+metode+kode+
+ * tujuan) sama -> kunci sama, jadi klik dobel/retry jaringan
+ * didedupe server jadi satu pesanan. Isi berubah -> kunci baru,
+ * supaya pesanan yang memang berbeda tidak tertelan dedupe.
+ */
+const kunciIdempoten = (sidik: string): string => {
   try {
-    let ada = sessionStorage.getItem(kunci);
-    if (!ada) {
-      ada = crypto.randomUUID();
-      sessionStorage.setItem(kunci, ada);
+    const mentah = sessionStorage.getItem(KUNCI_IDEMPOTEN);
+    if (mentah) {
+      const tersimpan = JSON.parse(mentah) as { sidik?: string; kunci?: string };
+      if (tersimpan.sidik === sidik && tersimpan.kunci) return tersimpan.kunci;
     }
-    return ada;
+    const kunci = crypto.randomUUID();
+    sessionStorage.setItem(KUNCI_IDEMPOTEN, JSON.stringify({ sidik, kunci }));
+    return kunci;
   } catch {
     return crypto.randomUUID();
   }
@@ -202,7 +229,7 @@ const kunciIdempoten = (): string => {
 
 export function resetIdempotenCheckout() {
   try {
-    sessionStorage.removeItem('mks-checkout-hardware-idem');
+    sessionStorage.removeItem(KUNCI_IDEMPOTEN);
   } catch {
     /* abaikan */
   }
@@ -217,7 +244,26 @@ async function tokenAkun(): Promise<string | null> {
 export const sudahMasukAkun = async (): Promise<boolean> =>
   (await tokenAkun()) != null;
 
-export async function buatPesananHardware(input: {
+let pesananBerjalan: Promise<HasilCheckout> | null = null;
+
+export function buatPesananHardware(input: {
+  items: ItemKeranjang[];
+  penerima: DataPenerima;
+  metode: 'qris' | 'transfer';
+  referralCode: string;
+  promoCode: string;
+  shipping?: PilihanOngkir | null;
+}): Promise<HasilCheckout> {
+  // Klik dobel saat permintaan berjalan = janji yang sama,
+  // bukan permintaan kedua (server dedupe idempotency juga).
+  if (pesananBerjalan) return pesananBerjalan;
+  pesananBerjalan = buatPesananHardwareSekali(input).finally(() => {
+    pesananBerjalan = null;
+  });
+  return pesananBerjalan;
+}
+
+async function buatPesananHardwareSekali(input: {
   items: ItemKeranjang[];
   penerima: DataPenerima;
   metode: 'qris' | 'transfer';
@@ -227,13 +273,8 @@ export async function buatPesananHardware(input: {
 }): Promise<HasilCheckout> {
   // Aktif/tidak diputuskan server Company (503 bila belum aktif).
   if (!input.items.length) return gagal('keranjang_kosong', 'Keranjang kosong.');
-  // Referral/promo belum aktif (diskon server 0): tolak jelas di
-  // klien juga, server menjawab promo_belum_aktif yang sama.
-  if (input.referralCode.trim() || input.promoCode.trim())
-    return gagal(
-      'promo_belum_aktif',
-      'Kode referral/promo belum aktif, jadi belum bisa dipakai dan tidak dicatat. Kosongkan kodenya untuk melanjutkan.',
-    );
+  // Kode referral/promo dikirim apa adanya; sah/tidak + diskon
+  // hanya keputusan server. Klien tidak menghitung diskon sendiri.
   const salah = validasiPenerima(input.penerima);
   if (salah) return gagal('data_tidak_lengkap', salah);
   const token = await tokenAkun();
@@ -243,7 +284,7 @@ export async function buatPesananHardware(input: {
       'Masuk Akun Kasol dulu — pesanan dan garansi tercatat di akunmu.',
     );
   try {
-    const res = await fetch(ENDPOINT_PESANAN_HARDWARE, {
+    const res = await fetch(alamatApi(ENDPOINT_PESANAN_HARDWARE), {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
@@ -272,7 +313,17 @@ export async function buatPesananHardware(input: {
             }
           : null,
         note: input.penerima.catatan.trim(),
-        idempotency_key: kunciIdempoten(),
+        idempotency_key: kunciIdempoten(
+          JSON.stringify([
+            input.items.map((i) => [i.hardwareId, i.varianId, i.qty]),
+            input.penerima.nama.trim(), input.penerima.alamat.trim(),
+            input.penerima.kota.trim(), input.metode,
+            input.referralCode.trim().toUpperCase(),
+            input.promoCode.trim().toUpperCase(),
+            input.shipping?.destination_id ?? null,
+            input.shipping?.kurir ?? null, input.shipping?.layanan ?? null,
+          ]),
+        ),
       }),
     });
     const data = (await res.json().catch(() => ({}))) as Record<string, any>;
@@ -287,6 +338,8 @@ export async function buatPesananHardware(input: {
       pesanan.shipping_fallback = data.shipping_fallback;
     if (!pesanan.payment_instruction && data.payment_instruction)
       pesanan.payment_instruction = data.payment_instruction as InstruksiBayar;
+    if (!pesanan.validasi_server && data.validasi_server)
+      pesanan.validasi_server = data.validasi_server;
     return { ok: true, pesanan };
   } catch {
     return gagal('jaringan', 'Gagal menghubungi server pesanan. Periksa koneksi.');
@@ -325,7 +378,7 @@ export async function unggahBuktiHardware(
   form.set('order_id', orderId);
   form.set('file', file);
   try {
-    const res = await fetch(ENDPOINT_PESANAN_HARDWARE, {
+    const res = await fetch(alamatApi(ENDPOINT_PESANAN_HARDWARE), {
       method: 'POST',
       headers: { Authorization: `Bearer ${token}` },
       body: form,
@@ -343,4 +396,27 @@ export async function unggahBuktiHardware(
   } catch {
     return gagalBukti('jaringan', 'Gagal menghubungi server pesanan. Periksa koneksi.');
   }
+}
+
+const UUID_KLIEN_RE =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/**
+ * Unggah bukti SUSULAN untuk pesanan yang sudah dibuat (meninggalkan
+ * halaman lalu kembali): jalur akun yang sama — server memverifikasi
+ * JWT + kepemilikan + status menunggu bukti. Selama checkout belum
+ * aktif server menjawab checkout_belum_aktif jujur; UI menonaktifkan
+ * tombolnya. Jalur token sekali-pakai menunggu Control (kontrak).
+ */
+export async function unggahBuktiSusulanHardware(
+  orderId: string,
+  file: File,
+): Promise<HasilBukti> {
+  if (!UUID_KLIEN_RE.test(orderId.trim()))
+    return {
+      ok: false,
+      kode: 'data_kurang',
+      pesan: 'Isi nomor pesanan yang benar dari halaman pesananmu.',
+    };
+  return unggahBuktiHardware(orderId.trim(), file);
 }
