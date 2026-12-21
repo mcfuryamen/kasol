@@ -15,7 +15,7 @@
  */
 import {
   masukGoogle, statusGoogle, buatTokenTautGoogle, tautGoogle,
-  tangkapCallbackGoogle, sesiAdalahGoogle, segarkanSesi, keluarLokal,
+  tangkapCallbackGoogle, sesiAdalahGoogle, segarkanSesi, keluarLokal, jwtSesiGoogle,
 } from '../data/google-account';
 
 const KUNCI_PERLU_TAUT = 'ksr_google_perlu_taut';
@@ -38,7 +38,7 @@ function ambil(kunci: string): string | null {
 }
 
 const PESAN_BELUM_TERTAUT =
-  'Akun Google ini belum tertaut ke Akun Kasol. Masuk dengan nomor WhatsApp + PIN dulu (atau Daftar bila belum punya akun) — sesudah itu Google ditautkan otomatis.';
+  'Google-mu diterima. Tinggal lengkapi nomor WhatsApp + PIN 6 digit di form Daftar ini — akun Kasol langsung dibuat dan Google tertaut otomatis. Sudah punya akun? Pakai tab Masuk, tetap tertaut otomatis.';
 
 /**
  * Dipanggil dashboard.ts saat halaman akun dimuat, SEBELUM cek sesi
@@ -87,9 +87,11 @@ export async function tanganiAwalGoogle(ctx: KonteksGoogle): Promise<boolean> {
 
   // Belum tertaut & belum ada bukti WA: jangan biarkan sesi Google
   // menggantung seolah sudah masuk — keluarkan lokal, arahkan WA+PIN.
+  simpan(KUNCI_JWT_GOOGLE, await jwtSesiGoogle());
   await keluarLokal();
   simpan(KUNCI_PERLU_TAUT, '1');
-  ctx.setMsg('authMsg', PESAN_BELUM_TERTAUT);
+  document.querySelector<HTMLButtonElement>('[data-auth-tab="daftar"]')?.click();
+  ctx.setMsg('authMsg', PESAN_BELUM_TERTAUT, true);
   return true;
 }
 
@@ -106,6 +108,16 @@ export async function lanjutTautSesudahWa(ctx: KonteksGoogle): Promise<boolean> 
     simpan(KUNCI_PERLU_TAUT, null);
     ctx.toast('Sudah masuk. Penautan Google belum bisa dibuat, coba tombol Google lagi nanti.');
     return false;
+  }
+  const jwtGoogle = ambil(KUNCI_JWT_GOOGLE);
+  if (jwtGoogle) {
+    const taut = await tautGoogle(hasil.token, jwtGoogle);
+    simpan(KUNCI_JWT_GOOGLE, null);
+    simpan(KUNCI_PERLU_TAUT, null);
+    if (taut.ok) {
+      ctx.toast('Akun Kasol jadi dan Google tertaut. Berikutnya bisa masuk pakai Google.');
+      return false;
+    }
   }
   simpan(KUNCI_TOKEN, hasil.token);
   ctx.toast('Sudah masuk. Mengalihkan ke Google untuk menautkan akun…');
