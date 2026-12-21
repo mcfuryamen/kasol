@@ -18,6 +18,7 @@ import { renderPesanan } from '../../pesanan/logic/pesanan';
 import { renderBeliLisensi } from '../../lisensi/logic/lisensi';
 import { initBantuan } from '../../bantuan/logic/bantuan';
 import { bukaPenawaran } from '../../penawaran/logic/penawaran';
+import { pasangTombolGoogle, tanganiAwalGoogle, lanjutTautSesudahWa } from '../../akun-google/logic/google';
 import { formatRupiah } from '../../../data/site';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) =>
@@ -869,6 +870,8 @@ $('formMasuk')?.addEventListener('submit', async (e) => {
     return;
   }
   try { localStorage.setItem('kasol-wa-terakhir', ($('masukWa') as HTMLInputElement).value); } catch {}
+  // Google belum tertaut menunggu bukti WA: tautkan sekarang.
+  if (await lanjutTautSesudahWa({ setMsg, muatDashboard, toast })) return;
   await muatDashboard();
 });
 
@@ -892,6 +895,7 @@ $('formDaftar')?.addEventListener('submit', async (e) => {
     return;
   }
   toast('Akun dibuat. Selamat datang!');
+  if (await lanjutTautSesudahWa({ setMsg, muatDashboard, toast })) return;
   await muatDashboard();
 });
 
@@ -948,11 +952,15 @@ $('btnKonfirmasiKeluarSemua')?.addEventListener('click', async () => {
 });
 
 // ── Mulai ──────────────────────────────────────────────────────────────
+pasangTombolGoogle({ setMsg, muatDashboard, toast });
 (async () => {
   if (!accountReady) {
     setMsg('authMsg', 'Akun belum tersedia di server ini. Hubungi admin.');
     return;
   }
+  // Callback/sesi Google ditangani dulu: belum tertaut tidak boleh
+  // langsung masuk dashboard.
+  if (await tanganiAwalGoogle({ setMsg, muatDashboard, toast })) return;
   const sesi = await sesiSekarang();
   if (sesi) await muatDashboard();
 })();
