@@ -1,0 +1,19 @@
+{
+  "name": "KamarKos by Kasol",
+  "short_name": "KamarKos",
+  "description": "Kelola kamar kos, tagihan, dan laporan.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#f3f6f4",
+  "theme_color": "#0a5c4c",
+  "lang": "id",
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}
