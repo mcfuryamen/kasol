@@ -48,11 +48,17 @@ export const GET: APIRoute = async () => {
     }
     if (!prices.length || !e.imageUrl) continue;
     const price = Math.min(...prices);
-    const title = `Blueprint Bisnis ${e.name}`.slice(0, 150);
-    const desc = (
+    const title = `Panduan Digital Blueprint Bisnis ${e.name}`.slice(0, 150);
+    const isi =
       e.seo?.description ||
       e.description ||
-      `Blueprint usaha ${e.name} siap jalan: bab panduan, hitungan modal, dan langkah eksekusi dari PT Mesin Kasir Solo.`
+      `Bab panduan, hitungan modal, dan langkah eksekusi usaha ${e.name}.`;
+    const desc = (
+      `Produk digital: panduan bisnis online dari PT Mesin Kasir Solo, ` +
+      `dibaca di web Ide Bisnis sesudah pembayaran terverifikasi. ` +
+      `Bukan barang fisik, bukan bahan/produk usaha yang dijual, ` +
+      `tidak ada pengiriman barang. ${isi} ` +
+      `Angka modal/margin/balik modal di materi adalah estimasi contoh, bukan janji penghasilan.`
     ).slice(0, 5000);
     items.push(`    <item>
       <g:id>${esc(e.catalogSlug)}</g:id>
@@ -65,7 +71,7 @@ export const GET: APIRoute = async () => {
       <g:brand>PT Mesin Kasir Solo</g:brand>
       <g:condition>new</g:condition>
       <g:identifier_exists>false</g:identifier_exists>
-      <g:google_product_category>Software &gt; Business &amp; Productivity Software</g:google_product_category>
+      <g:google_product_category>Media &gt; Books &gt; E-Books</g:google_product_category>
       <g:product_type>Blueprint Bisnis Digital &gt; ${esc(e.category)}</g:product_type>
     </item>`);
   }
