@@ -25,10 +25,10 @@ export async function masukGoogle(redirectTo = location.href): Promise<{ ok: boo
   return error ? { ok: false, reason: `Google menolak mulai masuk: ${error.message}` } : { ok: true };
 }
 
-async function panggil(action: string, token?: string): Promise<HasilGoogle> {
+async function panggil(action: string, token?: string, jwtOverride?: string): Promise<HasilGoogle> {
   const sb = accountClient();
   const { data } = (await sb?.auth.getSession()) ?? { data: { session: null } };
-  const jwt = data.session?.access_token;
+  const jwt = jwtOverride || data.session?.access_token;
   if (!jwt) return { ok: false, code: 'no_session' };
   try {
     const res = await fetch(`${accountUrl.replace(/\/$/, '')}/functions/v1/account-google`, {
@@ -43,7 +43,11 @@ async function panggil(action: string, token?: string): Promise<HasilGoogle> {
 }
 export const statusGoogle = () => panggil('status');
 export const buatTokenTautGoogle = () => panggil('buat-token'); // saat sesi WA+PIN
-export const tautGoogle = (token: string) => panggil('taut', token); // saat sesi Google
+export const tautGoogle = (token: string, jwtGoogle?: string) => panggil('taut', token, jwtGoogle); // sesi Google / JWT Google tersimpan
+export async function jwtSesiGoogle(): Promise<string | null> {
+  const { data } = (await accountClient()?.auth.getSession()) ?? { data: { session: null } };
+  return data.session?.access_token ?? null;
+}
 export const putusGoogle = () => panggil('putus');
 
 /**
