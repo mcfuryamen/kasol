@@ -378,8 +378,8 @@ function productInput(e: LiveEntry, harga: number): Record<string, unknown> {
     contentLanguage: CONTENT_LANGUAGE,
     feedLabel: FEED_LABEL,
     productAttributes: {
-      title: `Blueprint Bisnis ${e.name}`.slice(0, 150),
-      description: deskripsi,
+      title: `Panduan Digital Blueprint Bisnis ${e.name}`.slice(0, 150),
+      description: `Produk digital: panduan bisnis online dari PT Mesin Kasir Solo, dibaca di web Ide Bisnis sesudah pembayaran terverifikasi. Bukan barang fisik, tidak ada pengiriman barang. ${deskripsi} Angka modal/margin/balik modal adalah estimasi contoh, bukan janji penghasilan.`.slice(0,5000),
       link: `${SITE_ORIGIN}/blueprint/${e.slug}/`,
       ...(e.imageUrl
         ? { imageLink: cloudinaryImage(e.imageUrl, 1200) ?? e.imageUrl }
@@ -390,9 +390,9 @@ function productInput(e: LiveEntry, harga: number): Record<string, unknown> {
       },
       availability: "IN_STOCK",
       condition: "NEW",
-      brand: "Kasir Solo",
+      brand: "PT Mesin Kasir Solo",
       identifierExists: false,
-      googleProductCategory: "Software > Business & Productivity Software",
+      googleProductCategory: "Media > Books > E-Books",
       productTypes: [`Blueprint Bisnis Digital > ${e.category}`],
     },
   };
