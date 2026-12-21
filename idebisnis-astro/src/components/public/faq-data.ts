@@ -14,6 +14,7 @@
    harga selalu dari Katalog Control saat checkout. */
 
 import { PACKAGE_TEMPLATE } from "../../lib/package";
+import { BUSINESS_IDENTITY } from "../../data/identity";
 
 export interface FaqEntry {
   id: string;
@@ -268,6 +269,14 @@ export const FAQ_CATEGORIES: FaqCategory[] = [
         answer: [
           "Data yang dikumpulkan sebatas yang diperlukan: data akun, data pesanan, bukti bayar privat, dan data belajar seperti progress, worksheet, serta salinan dokumenmu. Data pribadimu tidak dijual kepada pihak lain, dan web ini tidak memakai cookie iklan atau pelacakan.",
           "PIN tidak disimpan sebagai teks biasa oleh website ini dan tidak pernah ditampilkan kembali. Rincian data, pemrosesnya, dan hakmu atas data tersebut ada di Kebijakan Privasi di bagian bawah halaman.",
+        ],
+      },
+      {
+        id: "faq-identitas-bisnis",
+        question: "Siapa penjual blueprint ini dan di mana alamatnya?",
+        answer: [
+          `Penjualnya ${BUSINESS_IDENTITY.legalName}. ${BUSINESS_IDENTITY.addresses[0].label}: ${BUSINESS_IDENTITY.addresses[0].text}. ${BUSINESS_IDENTITY.addresses[1].label}: ${BUSINESS_IDENTITY.addresses[1].text}.`,
+          `Kontak publik lewat WhatsApp ${BUSINESS_IDENTITY.whatsappDisplay} atau email ${BUSINESS_IDENTITY.email}. Blueprint adalah produk digital yang dibaca di web sesudah pembayaran terverifikasi, bukan barang fisik yang dikirim.`,
         ],
       },
     ],

@@ -3,6 +3,7 @@
    identitas di tengah + satu baris FAQ · legal. Tidak sticky,
    di akhir halaman. */
 import { getLogoKasol, LOGO_KASOL_FALLBACK } from "../../data/logo-kasol";
+import { BUSINESS_IDENTITY } from "../../data/identity";
 
 /* Logo Kasol dari Supabase settings.biz_logo, fallback lokal utuh
    (keputusan pemilik 2026-12-17), sama seperti header. */
@@ -18,8 +19,26 @@ const links = [
 <footer class="foot">
   <span class="foot-identity">
     <img class="logo-img foot-logo" src={logoKasol.url} alt={logoKasol.alt} width="22" height="22" loading="lazy" decoding="async" data-logo-fallback={LOGO_KASOL_FALLBACK} onerror="this.onerror=null;if(this.src.indexOf(this.dataset.logoFallback)===-1)this.src=this.dataset.logoFallback" />
-    <span><b>IdeBisnis by KasirSolo</b>, <a class="foot-about-link" href="https://www.kasirsolo.com/about" target="_blank" rel="noopener noreferrer">PT Mesin Kasir Solo</a>, Solo–Sukoharjo</span>
+    <span><b>IdeBisnis by KasirSolo</b>, <a class="foot-about-link" href="https://www.kasirsolo.com/about" target="_blank" rel="noopener noreferrer">{BUSINESS_IDENTITY.legalName}</a></span>
   </span>
+  <address class="foot-address">
+    {
+      BUSINESS_IDENTITY.addresses.map((address) => (
+        <span>
+          <b>{address.label}:</b> {address.text}
+        </span>
+      ))
+    }
+    <span>
+      <b>WhatsApp:</b>{" "}
+      <a href={`https://wa.me/${BUSINESS_IDENTITY.whatsapp}`} target="_blank" rel="noopener noreferrer">
+        {BUSINESS_IDENTITY.whatsappDisplay}
+      </a>
+    </span>
+    <span>
+      <b>Email:</b> <a href={`mailto:${BUSINESS_IDENTITY.email}`}>{BUSINESS_IDENTITY.email}</a>
+    </span>
+  </address>
   <span class="foot-legal">
     {
       links.map((link, i) => (

@@ -12,6 +12,7 @@ import {
   legalWaText,
   type LegalPageId,
 } from "../../data/legal";
+import { BUSINESS_IDENTITY } from "../../data/identity";
 
 interface Props {
   page: LegalPageId;
@@ -72,6 +73,21 @@ const contactLead =
       data-contact-suffix={contactSuffix}
     >
       Hubungi admin lewat tombol konfirmasi WhatsApp di halaman Blueprint Saya{contactSuffix}
+    </p>
+    <p>
+      {BUSINESS_IDENTITY.legalName} · WhatsApp{" "}
+      <a href={`https://wa.me/${BUSINESS_IDENTITY.whatsapp}`} target="_blank" rel="noopener noreferrer">
+        {BUSINESS_IDENTITY.whatsappDisplay}
+      </a>{" "}
+      · Email <a href={`mailto:${BUSINESS_IDENTITY.email}`}>{BUSINESS_IDENTITY.email}</a>
+      {
+        BUSINESS_IDENTITY.addresses.map((address) => (
+          <>
+            <br />
+            <b>{address.label}:</b> {address.text}
+          </>
+        ))
+      }
     </p>
   </section>
 
