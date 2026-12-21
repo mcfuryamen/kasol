@@ -388,6 +388,29 @@ export async function keluar() {
   await bersihkanCachePeran();
 }
 
+/**
+ * Keluar lokal saja dengan batas waktu (dipakai alur Google: sesi belum
+ * tertaut / sesudah putus tautan). Sama seperti keluar(), tapi signOut
+ * tidak boleh menggantung boot/UI bila jaringan lambat — sesudah 1,5 detik
+ * sesi lokal tetap dibersihkan. Event sesi-mati ditekan: pemanggil yang
+ * menampilkan gerbang + pesan spesifiknya sendiri.
+ */
+export async function keluarLokalSaja() {
+  const sb = client();
+  _suppressSesiMatiUntil = Date.now() + 4000;
+  await bersihkanCachePeran();
+  try {
+    if (sb) {
+      await Promise.race([
+        sb.auth.signOut({ scope: 'local' }).catch(() => {}),
+        new Promise((r) => setTimeout(r, 1500)),
+      ]);
+    }
+  } catch { /* abaikan */ }
+  try { localStorage.removeItem(ACCOUNT_SESSION_KEY); } catch { /* abaikan */ }
+  await bersihkanCachePeran();
+}
+
 // ── Kelola pegawai (ops di server dibatasi owner-only, scope outlet aktif) ──
 export async function daftarPegawai() {
   const sb = client(); if (!sb) return { ok: false, reason: 'offline' };

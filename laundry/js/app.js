@@ -148,6 +148,10 @@ function _handleDataActionInner(action, el, event) {
     case 'close-akun-modal': if (typeof W._ksr_closeAkunModal === 'function') W._ksr_closeAkunModal(); break;
     case 'akun-pilih-outlet': if (typeof W._ksr_akunPilihOutlet === 'function') W._ksr_akunPilihOutlet(el.dataset.outlet); break;
     case 'akun-logout': if (typeof W._ksr_akunLogout === 'function') W._ksr_akunLogout(); break;
+    case 'akun-google-masuk': if (typeof W._ksr_akunGoogleMasuk === 'function') W._ksr_akunGoogleMasuk(); break;
+    case 'akun-google-hubungkan': if (typeof W._ksr_akunGoogleHubungkan === 'function') W._ksr_akunGoogleHubungkan(); break;
+    case 'akun-google-putus': if (typeof W._ksr_akunGooglePutus === 'function') W._ksr_akunGooglePutus(); break;
+    case 'akun-google-cek': if (typeof W._ksr_akunGoogleCek === 'function') W._ksr_akunGoogleCek(); break;
     case 'open-akun-modal': if (typeof W._ksr_openAkunModal === 'function') W._ksr_openAkunModal(); break;
     case 'open-staff-modal': if (typeof W._ksr_openStaffModal === 'function') W._ksr_openStaffModal(); break;
     // Modal lisensi bersama: data-action ini bisa dipasang di tombol mana
