@@ -1,7 +1,7 @@
 {
-  "version": "1.0.3",
-  "cacheBust": "v4",
+  "version": "1.0.4",
+  "cacheBust": "v6",
   "notes": [
-    "Punya kode referral, promo, atau diskon? Sekarang bisa dimasukkan saat membeli lisensi — kode referral memberi diskon 5% untuk pembelian pertama."
+    "Sekarang bisa Masuk dengan Google ke Akun Kasol yang sama, dan menghubungkan/memutus Google dari Pengaturan Akun & Peran."
   ]
 }

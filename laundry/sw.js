@@ -29,7 +29,7 @@
 //     (ikon manifest, sebelumnya tidak ikut precache), './js/version.json'
 //     (paritas kaki5; fetch-nya tetap network-only, jadi salinan cache ini
 //     tidak pernah disajikan).
-const CACHE_VERSION = 'v5';
+const CACHE_VERSION = 'v6';
 const CACHE_NAME = `kasir-solo-laundry-${CACHE_VERSION}`;
 const CORE_ASSETS = ['./', './index.html', './manifest.json', './assets/splash-1028.png', './assets/logo.svg', './assets/logo-kasirsolo.png', './assets/icon-192.png', './assets/icon-512.png', './js/version.js', './js/version.json', './js/update.js', './js/pwa.js', './js/laundry-license.js', './js/license.js', './js/license.logic.js', './js/license.sync.js', './js/license.ui.js', './js/quota.offline.js', './js/db.js', './js/helpers.js', './js/helpers.pure.js', './js/modal.js', './js/purchase.js', './js/kode-referral-form.js', './js/region-loader.js', './js/region.js', './js/settings.js', './js/sync.js', './js/supabase-config.js', './js/supabase.min.js', './js/account.js', './js/account.ui.js', './js/account-google.js', './js/backup.js', './js/sync.health.js', './js/storage-policy.js', './js/printer.js', './js/app-state.js', './js/app.js', './js/bantuan.js', './js/confirm.js', './js/kas.js', './js/kas.logic.js', './js/laporan.js', './js/menu.js', './js/nomor.js', './js/pos.js', './js/pos.logic.js', './js/pos.sync.js', './js/pos.ui.js', './dexie.min.js'];
 // PERINGATAN (Item 2, 2026-12-06 — masih berlaku): './dexie.min.js' di atas
