@@ -22,7 +22,7 @@ import { fileURLToPath } from "node:url";
 export default defineConfig({
   site: "https://idebisnis.kasirsolo.com",
   output: "static",
-  adapter: vercel({ isr: { expiration: 30 } }),
+  adapter: vercel({ isr: { expiration: 30, exclude: [/^\/api\//] } }), // endpoint API (merchant-sync POST) tidak boleh ISR
   // URL bersih konsisten: /katalog/, /blueprint/<slug>/, dst.
   // Semua tautan internal, canonical, dan sitemap memakai garis
   // miring di akhir; jangan campur tanpa garis miring.
