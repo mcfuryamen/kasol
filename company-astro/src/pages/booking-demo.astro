@@ -58,7 +58,7 @@ if (urlSb && anon) {
             </a>
           </div>
         ) : (
-          <form class="bk-form" data-bk-form novalidate>
+          <form class="bk-form" data-bk-form data-wa-tujuan={site.whatsapp} novalidate>
             <span aria-hidden="true" style="position:absolute;left:-9999px;top:auto;width:1px;height:1px;overflow:hidden"><label>Website<input name="website" type="text" tabindex="-1" autocomplete="off" data-bk-website /></label></span>
             <fieldset class="bk-slots">
               <legend data-i18n="bk.slot">Pilih slot</legend>
@@ -90,8 +90,10 @@ if (urlSb && anon) {
   </section>
 </Base>
 
-<script define:vars={{ waTujuan: site.whatsapp }}>
+<script>
+  import { alamatApi } from '../logic/alamat-api';
   const form = document.querySelector('[data-bk-form]');
+  const waTujuan = form?.dataset.waTujuan || '';
   if (form) {
     const mulai = Date.now();
     let slotId = form.querySelector('[data-bk-slot]')?.dataset.bkSlot || '';
@@ -117,7 +119,7 @@ if (urlSb && anon) {
       pesan.textContent = en() ? 'Sending…' : 'Mengirim…'; pesan.className = 'bk-pesan';
       let tercatat = false;
       try {
-        const res = await fetch('/api/booking-demo', {
+        const res = await fetch(alamatApi('/api/booking-demo'), {
           method: 'POST', headers: { 'content-type': 'application/json' },
           body: JSON.stringify({ nama, wa, kebutuhan, slot_id: slotId, slot_label: slotLabel,
             website: form.querySelector('[data-bk-website]').value || '', mulai }),

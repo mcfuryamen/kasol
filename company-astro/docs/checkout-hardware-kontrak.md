@@ -1,8 +1,17 @@
 # Kontrak Checkout Toko Hardware — Company ↔ Control
 
-Status: lokal, **belum aktif**. Tombol bayar mati sampai endpoint
-Control LIVE terverifikasi + deploy atas perintah Amin.
-`hardware_orders` sudah live di Supabase produksi.
+Status: lokal, **belum aktif**. Tombol bayar mati
+("Pembayaran online belum aktif") sampai RPC atomik Control
+terpasang di produksi + endpoint Control LIVE terverifikasi +
+deploy atas perintah Amin. `hardware_orders` sudah live di
+Supabase produksi.
+
+Jalur pembuatan pesanan atomik server adalah RPC Control
+`public.app_create_hardware_order` (SQL file lokal sisi Control:
+`control/docs/hardware-checkout-atomik.migration.sql` di repo
+kasol, **belum produksi**): reservasi stok + idempotency +
+validasi referral/promo + harga server di dalam satu transaksi
+RPC. Company tidak membuat pesanan/reservasi sendiri.
 
 ## Jalur aman (kunci tidak ke browser)
 
@@ -69,8 +78,11 @@ menjadi prasyarat checkout.
 
 ## Stok publik terbatas
 
-Etalase/checkout membaca stok server-side berurutan
-(`src/data/toko-hardware-live.ts`): RPC
+Stok SATU SUMBER `hardware_stock` (kolam `<id>` /
+`<id>:<varian_id>`; `varian[].stok` JSON dipensiunkan, tidak
+dibaca Company lagi — peta lengkap `docs/gid-stok-satu-sumber.md`).
+Semua permukaan membaca lewat jalur tunggal
+`src/logic/stok-hardware.ts` berurutan: RPC
 `hardware_stock_publik()` dulu (hanya `product_key` +
 `stok_tersedia`), fallback tabel `hardware_stock`, keduanya
 gagal = stok `null` → status "Stok dikonfirmasi saat pesan".
@@ -108,17 +120,29 @@ dibaca/dipercaya — server menghitung ulang (lihat Ongkir).
 
 ## Server Company → Control (`action=create`)
 
-Menambah `global_identity_id` + `buyer_wa` dari JWT terverifikasi,
-memaksa `discount_amount: 0` (validasi referral/promo penuh belum
-ada di Control; klien tidak boleh menentukan diskon).
+Menambah `global_identity_id` (gid KANONIS
+`current_global_identity_id()` yang diselesaikan proxy dari JWT
+pembeli — bukan auth uid mentah; gagal menyelesaikan = pesanan
+ditolak, lihat `docs/gid-stok-satu-sumber.md`) + `buyer_wa` dari
+JWT terverifikasi
+dan meneruskan JWT pembeli server-ke-server (header
+`Authorization: Bearer …`, HTTPS, tidak lewat URL/log) supaya
+Control memanggil RPC sebagai `authenticated` pembeli.
+`discount_amount` TIDAK dikirim Company sama sekali — diskon
+hanya hasil `referral_validate_code` di dalam RPC.
 `shipping_cost` hanya dari hitung ulang server RajaOngkir yang
 cocok pilihan klien (+ `shipping_courier: "KURIR LAYANAN"`);
-selain itu `shipping_cost: 0` fallback konfirmasi admin. Kode referral/promo terisi
-DITOLAK `promo_belum_aktif` (field UI nonaktif + catatan jujur) —
-kode tidak dicatat diam-diam tanpa diskon; diskon 5% pembelian
-pertama + fee tier (Bronze 8/Silver 10/Gold 15, cap
-Rp300rb/item, fee tidak tampil ke pembeli) menunggu validasi
-server Control, baru field dihidupkan lagi.
+selain itu `shipping_cost: 0` fallback konfirmasi admin. Kode
+referral/promo diteruskan apa adanya (trim + huruf besar saja)
+untuk divalidasi RPC; field UI aktif, diskon hanya tampil dari
+respons server. Diskon referral 5% pembelian pertama / promo
+terbesar saja; fee tier (Bronze 8/Silver 10/Gold 15, cap
+Rp300rb/item) dicatat server saat verifikasi dan **tidak tampil
+ke pembeli**. Server lama yang belum mendukung kode wajib
+menolak `promo_belum_aktif` SEBELUM pesanan/reservasi dibuat;
+respons sukses tanpa gemaan validasi (`discount_amount`) diberi
+peringatan jujur ke pembeli oleh proxy Company, bukan pura-pura
+diskon diterapkan.
 
 Sebelum diteruskan, proxy membaca katalog + stok segar
 server-side (tanpa fallback katalog build) dan menolak:
@@ -184,9 +208,15 @@ server; origin Kartasura ter-cache 24 jam.
 (pola hardware-orders, tanpa fallback katalog build):
 `sum(qty x beratGram)` + `ONGKIR_BERAT_KEMASAN_GRAM`. Opsi
 hanya kurir whitelist dengan cost > 0, urut termurah.
-`destination_id` tujuan tidak disimpan Control — yang tercatat
-di pesanan hanya `shipping_cost` + `shipping_courier`; alamat
-tujuan tetap `buyer_address` ketikan pembeli.
+Company mengirim `shipping_destination_id` + `shipping_courier`
++ `shipping_service` ke Control untuk disimpan di pesanan
+(termasuk saat ongkir fallback admin). **Celah RPC saat ini:**
+`app_create_hardware_order` belum punya parameter destination/
+note, jadi Control harus menambah parameter
+`p_shipping_destination_id`/`p_note` (usulan, belum fakta) atau
+menyimpan keduanya dalam transaksi yang sama; sampai itu proxy
+memberi peringatan jujur bila gemaan `shipping_destination_id`
+tidak ada di respons. Alamat tujuan tetap `buyer_address`.
 
 Fallback jujur, tarif tidak pernah dikarang:
 
@@ -232,30 +262,147 @@ lalu Control `action=proof` dengan `x-mesin-key` +
 `proof_path`. Control gagal -> file terunggah dihapus lagi.
 Service key server kosong = `503 proof_belum_aktif`. UI: input
 file custom + tombol unggah di panel hasil sesudah pesanan
-dibuat, status hasil jujur. Unggah ulang sesudah meninggalkan
-halaman belum ada jalurnya di Company (pantau via Mitra).
+dibuat, **plus panel bukti susulan** di halaman keranjang
+(nomor pesanan + file, wajib masuk Akun Kasol yang sama) untuk
+pesanan `menunggu_bayar`/`menunggu_verifikasi` sesudah
+meninggalkan halaman. Selama checkout belum aktif panel mati
+jujur (tombol nonaktif + catatan; server menjawab
+`checkout_belum_aktif`). Jalur token sekali-pakai (tautan
+susulan tanpa akun) menunggu Control: token di-hash di server,
+kedaluwarsa, sekali pakai — Company tidak mengarang verifikasi
+token sendiri.
+
+## Kontrak RPC atomik `app_create_hardware_order` (persis SQL Control lokal)
+
+Definisi dibaca dari `~/workspace/kasol/control/docs/hardware-checkout-atomik.migration.sql`
+(21 Des 2026; lokal, belum produksi). Parameter persis:
+
+```sql
+public.app_create_hardware_order(
+  p_items jsonb,              -- [{hardware_id, varian_id, qty}]
+  p_buyer_name text,
+  p_buyer_wa text,
+  p_buyer_address text default '',
+  p_shipping_cost bigint default 0,
+  p_shipping_courier text default '',
+  p_payment_method text default 'qris',
+  p_referral_code text default null,
+  p_promo_code text default null,
+  p_idempotency_key text default null,
+  p_reserve_hours int default 24)
+returns jsonb  -- security definer, grant execute: authenticated
+```
+
+Pemetaan Company → Control (`action=create`) → RPC: `items`→
+`p_items`, `buyer_name`→`p_buyer_name`, `buyer_wa` (dari JWT)→
+`p_buyer_wa`, `buyer_address`→`p_buyer_address`,
+`shipping_cost` (hitung ulang server Company saja)→
+`p_shipping_cost`, `shipping_courier`→`p_shipping_courier`,
+`payment_method`→`p_payment_method`, `referral_code`→
+`p_referral_code`, `promo_code`→`p_promo_code`,
+`idempotency_key` (UUID per percobaan dari klien, divalidasi
+bentuk UUID oleh proxy)→`p_idempotency_key`. Identitas pembeli
+TIDAK parameter: RPC membaca `current_global_identity_id()` dari
+JWT pembeli — karena itu Control wajib memanggil RPC dengan JWT
+pembeli yang diteruskan proxy Company, bukan service role.
+`global_identity_id` di body Company→Control hanya untuk
+pencocokan/log Control, bukan sumber identitas RPC.
+`shipping_destination_id`, `shipping_service`, `note` dikirim
+Company ke Control tetapi **belum ada parameter RPC-nya**
+(usulan Control: `p_shipping_destination_id text`,
+`p_note text` + kolom pesanan; lihat SQL usulan Company
+`docs/sql/checkout-hardware-atomik.sql`, belum dijalankan).
+
+Semantik RPC yang Company andalkan:
+
+- **Reservasi atomik anti-oversell**: baris `hardware_stock`
+  dikunci `FOR UPDATE` urut `product_key` (`<id>` atau
+  `<id>:<varian_id>`), tersedia = `stock_on_hand -
+  stock_reserved`, qty se-kunci dijumlahkan, reservasi +
+  insert pesanan satu transaksi; gagal satu item = rollback
+  utuh. `reserved_until` = now + `p_reserve_hours` (default
+  24 jam), `stock_state='reserved'`.
+- **Lepas/konsumsi**: `admin_release_hardware_reservation`
+  (batal admin, idempoten), `admin_expire_hardware_reservations`
+  (cron: `menunggu_bayar` lewat `reserved_until` → batal +
+  lepas), `admin_consume_hardware_reservation` (verifikasi
+  bayar: `stock_on_hand` + `stock_reserved` turun bersama,
+  fee referral dicatat pemanggil sesudahnya). Ketiganya
+  `service_role` saja, bukan jalur Company/pembeli.
+- **Idempotency**: `idempotency_key` sama → pesanan lama
+  dikembalikan `duplicate:true` sebelum menyentuh stok;
+  balapan unik juga mengembalikan pesanan pemenang. Klien
+  membuat UUID per percobaan (sidik isi checkout sama = kunci
+  sama; isi berubah = kunci baru) + anti klik dobel di klien.
+- **Harga/tayang server**: harga dibaca ulang
+  `site_content.hardware` (varian.harga fallback price),
+  `tayangToko` wajib `true` persis (false/null sembunyi/ditolak).
+- **Referral/promo server**: `referral_validate_code(referral,
+  subtotal, 'hardware', gid, promo)`; tidak valid → tidak ada
+  pesanan/reservasi. Diskon = terbesar saja, dibatasi subtotal.
+  Harga/diskon/total klien tidak pernah dibaca RPC maupun proxy.
+- **Total**: `payable_amount = max(0, subtotal + shipping_cost
+  - discount) + unique_code` (3 digit), status awal
+  `menunggu_bayar`.
+
+Respons sukses RPC (datar) yang dinormalkan proxy Company ke
+`{ok:true, order:{id:order_id, …}, payment_instruction,
+validasi_server}`:
+
+```json
+{"ok":true,"order_id":"uuid","status":"menunggu_bayar",
+ "subtotal":0,"discount_amount":0,"discount_source":null,
+ "shipping_cost":0,"unique_code":123,"payable_amount":0,
+ "reserved_until":"timestamptz"}
+{"ok":true,"duplicate":true,"order_id":"uuid",
+ "status":"menunggu_bayar","payable_amount":0,"unique_code":123}
+```
+
+Error RPC `{ok:false, code, reason}` → proxy
+`{ok:false, error:code, message}` bahasa pengunjung (tanpa nama
+tabel/endpoint): `wajib_akun_kasol`, `data_kurang`,
+`ongkir_invalid`, `katalog_kosong`, `tidak_tayang`,
+`harga_belum`, `kode_invalid` (reason validator diteruskan,
+spesifik per kode), `stok_belum_diisi`, `stok_habis`.
+Error proxy Company: `checkout_belum_aktif` (503),
+`wajib_akun_kasol` (401), `idempotency_tidak_valid`,
+`referral_tidak_valid`/`promo_tidak_valid` (bentuk kode saja),
+`stok_belum_diketahui`/`stok_habis`/`tidak_tayang`/
+`varian_tidak_ditemukan` (guard katalog segar, sebelum Control),
+`promo_belum_aktif` (server lama belum mendukung kode),
+`proof_belum_aktif`, `status_tidak_bisa_bukti`, `tidak_ada`,
+`bukti_terlalu_besar`, `bukti_format_salah`, `server`.
+Guard stok proxy hanya penolak awal; kebenaran reservasi tetap
+RPC atomik.
+
+Catatan risiko untuk Control: RPC `grant authenticated` berarti
+pembeli login bisa memanggil RPC langsung dan mengisi
+`p_shipping_cost` sendiri (mis. 0) melewati hitung ongkir
+Company. Sebelum dibuka publik Control perlu menutup celah ini
+(ongkir dihitung/diikat server, atau RPC hanya lewat endpoint
+Control) — catatan yang sama ada di SQL Control.
 
 ## Celah diketahui sebelum aktif
 
-1. Reservasi stok belum atomik (`hardware_stock.stock_reserved`
-   belum dipegang saat create, belum lepas saat batal/kedaluwarsa)
-   — guard stok proxy hanya membaca segar, dua checkout bersamaan
-   masih bisa sama-sama lolos.
-2. Validasi referral/promo + diskon belum server-side penuh —
-   sementara kode ditolak `promo_belum_aktif`, field UI nonaktif.
-3. Mesin ongkir server RajaOngkir sudah ada (`/api/ongkir` +
-   hitung ulang di create), tapi belum aktif sampai Amin mengisi
-   `RAJAONGKIR_API_KEY` (+ opsional origin/kemasan), `beratGram`
-   katalog terisi, dan UI keranjang memakai kontraknya. Sampai
-   itu fallback konfirmasi admin; payable belum final.
-4. Varian tidak ditemukan di Control jatuh ke harga produk —
-   proxy sekarang menolaknya dari katalog segar; perketat juga
-   di Control untuk jalur lain.
-5. Unggah bukti hanya dari panel hasil sesudah pesanan dibuat;
-   belum ada jalur unggah susulan di Company/Mitra.
-6. `hardware_stock` masih 0 baris: selama stok publik kosong dan
-   varian tanpa `stok`, guard menolak semua item
-   (`stok_belum_diketahui`) — isi stok dulu sebelum aktivasi.
+1. RPC atomik + fungsi lepas/konsumsi/kedaluwarsa masih SQL
+   file lokal Control, belum produksi; endpoint Control belum
+   memanggil RPC dengan JWT pembeli.
+2. RPC belum menyimpan `shipping_destination_id`/
+   `shipping_service`/`note` (belum ada parameter/kolom) —
+   usulan SQL Company di `docs/sql/checkout-hardware-atomik.sql`.
+3. Ongkir Company siap tetapi belum aktif sampai Amin mengisi
+   `RAJAONGKIR_API_KEY` (+ opsional origin/kemasan) dan
+   `beratGram` katalog terisi; fallback konfirmasi admin.
+4. Bukti susulan jalur akun siap di Company; jalur token
+   sekali-pakai menunggu Control.
+5. `hardware_stock` masih 0 baris: RPC menolak
+   `stok_belum_diisi` dan guard proxy menolak
+   `stok_belum_diketahui` — isi stok dulu sebelum aktivasi.
+6. Varian tidak ditemukan: proxy menolak dari katalog segar;
+   RPC jatuh ke harga produk bila varian tidak ketemu —
+   perketat di RPC/Control untuk jalur lain.
 
-Aktifkan hanya sesudah: endpoint Control LIVE terverifikasi,
-env server Company terisi Amin, deploy Company atas perintah Amin.
+Aktifkan hanya sesudah: SQL RPC atomik dijalankan atas perintah
+Amin + endpoint Control memanggil RPC terverifikasi LIVE, stok
+terisi, env server Company terisi Amin, deploy Company atas
+perintah Amin.

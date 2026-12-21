@@ -6,13 +6,16 @@
  * kotak/berat/dimensi/garansi/stok apa adanya dari data.
  */
 import Base from '../layouts/Base.astro';
-import { hardware, hwCategoryLabel, formatRupiah } from '../data/portfolio';
-import { daftarProdukToko, hargaTampil, labelGaransi, LABEL_STOK, pathHardware } from '../data/toko-hardware';
+import { hwCategoryLabel, formatRupiah } from '../data/portfolio';
+import { hargaTampil, labelGaransi, LABEL_STOK, LABEL_HARGA_KOSONG, pathHardware } from '../data/toko-hardware';
+import { ambilProdukTokoSegar } from '../data/toko-hardware-live';
 export const prerender = false;
 Astro.response.headers.set('Cache-Control', 'public, s-maxage=30, stale-while-revalidate=300');
-const produk = daftarProdukToko(hardware as any[]);
-const baris: { label: string; labelEn: string; nilai: (p: (typeof produk)[number]) => string }[] = [
-  { label: 'Harga', labelEn: 'Price', nilai: (p) => formatRupiah(hargaTampil(p).harga) },
+// Stok satu sumber hardware_stock segar server-side, sama
+// dengan /hardware + detail (bukan katalog tanpa stok).
+const produk = await ambilProdukTokoSegar();
+const baris: { label: string; labelEn: string; nilai: (p: (typeof produk)[number]) => string; nilaiEn?: (p: (typeof produk)[number]) => string }[] = [
+  { label: 'Harga', labelEn: 'Price', nilai: (p) => hargaTampil(p).harga == null ? LABEL_HARGA_KOSONG.id : formatRupiah(hargaTampil(p).harga!), nilaiEn: (p) => hargaTampil(p).harga == null ? LABEL_HARGA_KOSONG.en : formatRupiah(hargaTampil(p).harga!) },
   { label: 'Kategori', labelEn: 'Category', nilai: (p) => hwCategoryLabel[p.category] || p.category },
   { label: 'Stok', labelEn: 'Stock', nilai: (p) => LABEL_STOK[p.statusStok]?.id || p.statusStok },
   { label: 'Garansi', labelEn: 'Warranty', nilai: (p) => labelGaransi(p).id },
@@ -56,7 +59,7 @@ const baris: { label: string; labelEn: string; nilai: (p: (typeof produk)[number
             {baris.map((b) => (
               <tr>
                 <th scope="row" data-art-en={b.labelEn}>{b.label}</th>
-                {produk.map((p, i) => <td data-bd-kolom={p.id} hidden={i >= 2}>{b.nilai(p)}</td>)}
+                {produk.map((p, i) => <td data-bd-kolom={p.id} hidden={i >= 2} data-art-en={b.nilaiEn ? b.nilaiEn(p) : undefined}>{b.nilai(p)}</td>)}
               </tr>
             ))}
           </tbody>

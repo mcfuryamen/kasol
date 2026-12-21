@@ -221,6 +221,7 @@ const ICONS: Record<string, string> = {
   </section>
   <ModalCv />
   <script>
+    import { alamatApi } from '../logic/alamat-api';
     const panelStatus = document.querySelector('[data-panel-status]');
     const hasilStatus = panelStatus?.querySelector('[data-hasil]');
     const daftarLamaran = panelStatus?.querySelector('[data-daftar-lamaran]');
@@ -242,7 +243,7 @@ const ICONS: Record<string, string> = {
       hasilStatus.textContent = 'Mengecek…'; daftarLamaran.innerHTML = '';
       const token = tokenSesi();
       try {
-        const res = await fetch('/api/status-lamaran', { method:'POST', headers:{'content-type':'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {})}, body: JSON.stringify({ kode_lacak: cari }) });
+        const res = await fetch(alamatApi('/api/status-lamaran'), { method:'POST', headers:{'content-type':'application/json', ...(token ? { Authorization: `Bearer ${token}` } : {})}, body: JSON.stringify({ kode_lacak: cari }) });
         const j = await res.json().catch(()=>({}));
         if (!res.ok || !j.ok) throw new Error(j.message || 'Cek lamaran gagal.');
         if (!j.lamaran?.length) { hasilStatus.textContent = j.sumber === 'kode' ? 'Lamaran tidak ditemukan. Periksa lagi kode lamarannya.' : 'Belum ada lamaran di profilmu. Kirim CV dulu lewat tombol Kirim CV Spontan.'; return; }

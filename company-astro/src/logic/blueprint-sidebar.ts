@@ -8,24 +8,20 @@
  */
 import { accountUrl, accountAnonKey } from '../lib/account';
 import {
-  blueprintAcak,
+  blueprintAcakBanyak,
   daftarBlueprintTayang,
-  labelHargaBlueprint,
   type BlueprintSidebar,
 } from '../data/blueprint';
 import { pasangTeksEn } from './teks-en';
 
 export function pasangBlueprintSidebar(): void {
   const wrap = document.querySelector<HTMLElement>('[data-blueprint-sidebar]');
-  if (!wrap || !accountUrl || !accountAnonKey) return;
+  if (!wrap) return;
 
-  const tampilkan = (b: BlueprintSidebar) => {
-    wrap.dataset.blueprintSlug = b.slug;
-    const tautan = wrap.querySelector<HTMLAnchorElement>('[data-blueprint-tautan]');
-    if (tautan) tautan.href = b.url;
-    const cta = wrap.querySelector<HTMLAnchorElement>('[data-blueprint-cta]');
-    if (cta) cta.href = b.url;
-    const foto = wrap.querySelector<HTMLImageElement>('[data-blueprint-foto]');
+  const tampilkan = (item: HTMLElement, b: BlueprintSidebar) => {
+    item.dataset.blueprintSlug = b.slug;
+    if (item instanceof HTMLAnchorElement) { item.href = b.url; item.setAttribute('aria-label', b.nama); }
+    const foto = item.querySelector<HTMLImageElement>('[data-blueprint-foto]');
     if (foto && b.foto) {
       foto.src = b.foto;
       const enAlt = b.en?.imageAlt;
@@ -37,41 +33,69 @@ export function pasangBlueprintSidebar(): void {
           ? enAlt
           : b.fotoAlt;
     }
-    const kat = wrap.querySelector<HTMLElement>('[data-blueprint-kat]');
+    const kat = item.querySelector<HTMLElement>('[data-blueprint-kat]');
     if (kat) {
       pasangTeksEn(kat, b.kategori, b.en?.category);
       kat.hidden = !b.kategori;
     }
-    const nama = wrap.querySelector<HTMLElement>('[data-blueprint-nama]');
+    const nama = item.querySelector<HTMLElement>('[data-blueprint-nama]');
     if (nama) pasangTeksEn(nama, b.nama, b.en?.name);
-    const meta = wrap.querySelector<HTMLElement>('[data-blueprint-meta]');
-    if (meta) {
-      const en = document.documentElement.getAttribute('data-lang') === 'en';
-      const bagian: string[] = [];
-      if (b.modalLabel) {
-        bagian.push(
-          `${en ? 'Estimated capital' : 'Estimasi modal'} ${en && b.en?.modalLabel ? b.en.modalLabel : b.modalLabel}`,
-        );
-      }
-      if (b.bab) bagian.push(`${b.bab} ${en ? 'chapters' : 'bab materi'}`);
-      meta.textContent = bagian.join(' · ');
-    }
-    const harga = wrap.querySelector<HTMLElement>('[data-blueprint-harga]');
-    if (harga) {
-      const en = document.documentElement.getAttribute('data-lang') === 'en';
-      harga.textContent = b.gratis && en ? 'Free' : labelHargaBlueprint(b);
-    }
+    const deskripsi = item.querySelector<HTMLElement>('[data-blueprint-deskripsi]');
+    if (deskripsi) { pasangTeksEn(deskripsi, b.deskripsi, b.en?.description); deskripsi.hidden = !b.deskripsi; }
   };
+
+
+  // Jumlah kartu adaptif: ukur tinggi area kosong panel sticky,
+  // tampilkan kartu pendek sebanyak yang muat tanpa overflow.
+  const sesuaikanJumlah = () => {
+    const items = [...wrap.querySelectorAll<HTMLElement>('[data-blueprint-item]')];
+    if (!items.length) return;
+    if (window.innerWidth <= 860) {
+      items.forEach((it, i) => { it.hidden = i >= 2; });
+      return;
+    }
+    const panel = wrap.closest<HTMLElement>('.ad-panel');
+    const headerH = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--header-h')) || 72;
+    const tinggiPanel = panel ? parseFloat(getComputedStyle(panel).maxHeight) : NaN;
+    const batas = Number.isFinite(tinggiPanel) ? tinggiPanel : window.innerHeight - headerH - 32;
+    let terpakai = 0;
+    if (panel) {
+      const gap = parseFloat(getComputedStyle(panel).rowGap) || 14;
+      [...panel.children].forEach((anak) => {
+        if (anak !== wrap) terpakai += (anak as HTMLElement).offsetHeight + gap;
+      });
+      const ps = getComputedStyle(panel);
+      terpakai += parseFloat(ps.paddingTop) + parseFloat(ps.paddingBottom);
+    }
+    const head = wrap.querySelector<HTMLElement>('.ad-blueprint-head');
+    const ws = getComputedStyle(wrap);
+    terpakai += (head?.offsetHeight || 34) + 8
+      + parseFloat(ws.paddingTop) + parseFloat(ws.paddingBottom)
+      + parseFloat(ws.borderTopWidth) + parseFloat(ws.borderBottomWidth);
+    const tinggiItem = 92, gapItem = 8;
+    const muat = Math.floor((batas - terpakai + gapItem) / (tinggiItem + gapItem));
+    const jumlah = Math.max(1, Math.min(items.length, muat));
+    items.forEach((it, i) => { it.hidden = i >= jumlah; });
+    wrap.dataset.blueprintJumlah = String(jumlah);
+  };
+  sesuaikanJumlah();
+  let timerResize: ReturnType<typeof setTimeout> | undefined;
+  window.addEventListener('resize', () => {
+    clearTimeout(timerResize);
+    timerResize = setTimeout(sesuaikanJumlah, 120);
+  });
 
   let daftar: BlueprintSidebar[] = [];
   const acak = () => {
-    const berikut = blueprintAcak(daftar, wrap.dataset.blueprintSlug);
-    if (berikut) tampilkan(berikut);
+    const items = [...wrap.querySelectorAll<HTMLElement>('[data-blueprint-item]')];
+    const berikut = blueprintAcakBanyak(daftar, items.length);
+    items.forEach((item, i) => { if (berikut[i]) tampilkan(item, berikut[i]); });
   };
   wrap
     .querySelector<HTMLButtonElement>('[data-blueprint-acak]')
     ?.addEventListener('click', acak);
 
+  if (!accountUrl || !accountAnonKey) return;
   fetch(
     `${accountUrl}/rest/v1/site_content?select=key,value&key=in.(ide_bisnis_catalog,blueprintEn)`,
     {

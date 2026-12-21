@@ -5,6 +5,8 @@
  * sendBeacon ke /api/klik-wa. Tidak menghalangi buka WhatsApp;
  * gagal catat = diam saja.
  */
+import { kirimBeaconApi } from './alamat-api';
+
 export function pasangKlikWa(): void {
   document.addEventListener(
     'click',
@@ -17,13 +19,7 @@ export function pasangKlikWa(): void {
         (a.textContent || '').replace(/\s+/g, ' ').trim().slice(0, 60) ||
         'whatsapp';
       const body = JSON.stringify({ path: location.pathname, tombol: label });
-      try {
-        if (navigator.sendBeacon) {
-          navigator.sendBeacon('/api/klik-wa', new Blob([body], { type: 'application/json' }));
-        } else {
-          fetch('/api/klik-wa', { method: 'POST', body, keepalive: true, headers: { 'content-type': 'application/json' } }).catch(() => {});
-        }
-      } catch { /* pencatatan tidak boleh mengganggu klik */ }
+      kirimBeaconApi('/api/klik-wa', body);
     },
     true,
   );

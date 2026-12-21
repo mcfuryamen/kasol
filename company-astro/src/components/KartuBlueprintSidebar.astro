@@ -1,145 +1,116 @@
 ---
 /**
- * KartuBlueprintSidebar — komponen VISUAL sidebar kanan detail
- * artikel: satu blueprint Ide Bisnis acak dari Supabase
- * (site_content.ide_bisnis_catalog). Render awal dari data build,
- * lalu logic/blueprint-sidebar.ts mengambil katalog live dan
- * mengacak ulang tiap halaman dibuka + tombol acak. Data kosong:
- * komponen tidak dirender halaman (jujur, tanpa kartu karangan).
+ * KartuBlueprintSidebar — VISUAL sidebar kanan detail artikel:
+ * blueprint Ide Bisnis acak dari Supabase
+ * (site_content.ide_bisnis_catalog), kartu LANDSCAPE horizontal
+ * thumbnail kiri + teks kanan (perintah Amin 21 Des 2026).
+ * Jumlah susunan vertikal diukur JS dari tinggi area kosong
+ * panel sticky (logic/blueprint-sidebar.ts): kartu ditambah
+ * sampai area terisi tanpa overflow; HP 2 kartu. Render awal data build, lalu
+ * logic/blueprint-sidebar.ts mengambil katalog live dan
+ * mengacak ulang tiap halaman dibuka + tombol acak.
  */
-import { labelHargaBlueprint, type BlueprintSidebar } from '../data/blueprint';
+import type { BlueprintSidebar } from '../data/blueprint';
 
 interface Props {
-  blueprint: BlueprintSidebar;
+  blueprints: BlueprintSidebar[];
 }
-const { blueprint: b } = Astro.props;
-const harga = labelHargaBlueprint(b);
+const { blueprints } = Astro.props;
 ---
-<aside class="ad-blueprint" data-blueprint-sidebar data-blueprint-slug={b.slug} aria-label="Blueprint Ide Bisnis" data-i18n-aria="art.blueprintAria">
+<aside class="ad-blueprint" data-blueprint-sidebar aria-label="Blueprint Ide Bisnis" data-i18n-aria="art.blueprintAria">
   <div class="ad-blueprint-head">
     <span class="ad-panel-kicker" data-i18n="art.blueprintKicker">Blueprint Ide Bisnis</span>
-    <button
-      type="button"
-      class="ad-blueprint-acak"
-      data-blueprint-acak
-      aria-label="Tampilkan blueprint lain"
-      data-i18n-aria="art.blueprintAcak"
-    >
+    <button type="button" class="ad-blueprint-acak" data-blueprint-acak aria-label="Tampilkan blueprint lain" data-i18n-aria="art.blueprintAcak">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 3h5v5"/><path d="M4 20 21 3"/><path d="M21 16v5h-5"/><path d="m15 15 6 6"/><path d="M4 4l5 5"/></svg>
     </button>
   </div>
-  <a class="ad-blueprint-foto" data-blueprint-tautan href={b.url} target="_blank" rel="noopener noreferrer">
-    {b.foto && (
-      <img data-blueprint-foto src={b.foto} alt={b.fotoAlt} data-art-en-alt={b.en?.imageAlt || undefined} width="640" height="360" loading="lazy" decoding="async" />
-    )}
-    {b.kategori && <span class="ad-blueprint-kat" data-blueprint-kat data-art-en={b.en?.category || undefined}>{b.kategori}</span>}
-  </a>
-  <b class="ad-blueprint-nama" data-blueprint-nama data-art-en={b.en?.name || undefined}>{b.nama}</b>
-  <p class="ad-blueprint-meta" data-blueprint-meta>
-    {b.modalLabel && <span><span data-i18n="art.blueprintModal">Estimasi modal</span> <span data-art-en={b.en?.modalLabel || undefined}>{b.modalLabel}</span></span>}
-    {b.modalLabel && b.bab && <span aria-hidden="true">·</span>}
-    {b.bab && <span>{b.bab} <span data-i18n="art.blueprintBab">bab materi</span></span>}
-  </p>
-  <div class="ad-blueprint-bawah">
-    <span class="ad-blueprint-harga" data-blueprint-harga data-art-en={b.gratis ? 'Free' : undefined}>{harga}</span>
-    <a class="ad-blueprint-cta" data-blueprint-cta href={b.url} target="_blank" rel="noopener noreferrer">
-      <span data-i18n="art.blueprintLihat">Lihat blueprint</span> <span aria-hidden="true">→</span>
-    </a>
+  <div class="ad-blueprint-daftar">
+    {blueprints.map((b) => (
+      <a class="ad-blueprint-item" data-blueprint-item data-blueprint-slug={b.slug} href={b.url} target="_blank" rel="noopener noreferrer" aria-label={b.nama}>
+        <span class="ad-blueprint-foto">
+          {b.foto && <img data-blueprint-foto src={b.foto} alt={b.fotoAlt} data-art-en-alt={b.en?.imageAlt || undefined} width="320" height="240" loading="lazy" decoding="async" />}
+          {b.kategori && <span class="ad-blueprint-kat" data-blueprint-kat data-art-en={b.en?.category || undefined}>{b.kategori}</span>}
+        </span>
+        <span class="ad-blueprint-isi">
+          <b class="ad-blueprint-nama" data-blueprint-nama data-art-en={b.en?.name || undefined}>{b.nama}</b>
+          {b.deskripsi && <span class="ad-blueprint-deskripsi" data-blueprint-deskripsi data-art-en={b.en?.description || undefined}>{b.deskripsi}</span>}
+        </span>
+      </a>
+    ))}
   </div>
 </aside>
 
 <style>
   .ad-blueprint {
-    display: flex; flex-direction: column; gap: 10px;
+    display: flex; flex-direction: column; gap: 8px;
     background: var(--card); border: 1px solid var(--line);
-    border-radius: 20px; padding: 18px;
+    border-radius: 20px; padding: 14px;
     box-shadow: 0 14px 36px rgba(154, 52, 18, .12);
   }
   html[data-theme="dark"] .ad-blueprint { box-shadow: 0 14px 36px rgba(0, 0, 0, .4); }
-  .ad-blueprint-head {
-    display: flex; align-items: center; justify-content: space-between; gap: 10px;
-  }
+  .ad-blueprint-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
   .ad-blueprint-acak {
     flex: 0 0 auto; display: grid; place-items: center;
-    width: 36px; height: 36px; border: none; border-radius: 999px;
+    width: 34px; height: 34px; border: none; border-radius: 999px;
     background: var(--dim); color: var(--orange); cursor: pointer;
     transition: transform .25s ease, background .2s ease;
   }
   html[data-theme="dark"] .ad-blueprint-acak { background: #2a1a0c; color: #fdba74; }
-  .ad-blueprint-acak svg { width: 17px; height: 17px; }
+  .ad-blueprint-acak svg { width: 16px; height: 16px; }
   .ad-blueprint-acak:hover { background: #ffe3cc; transform: rotate(20deg); }
   html[data-theme="dark"] .ad-blueprint-acak:hover { background: #3a2410; }
   .ad-blueprint-acak:active { transform: scale(.94); }
   .ad-blueprint-acak:focus-visible { outline: 3px solid var(--orange); outline-offset: 2px; }
+  .ad-blueprint-daftar { display: flex; flex-direction: column; gap: 8px; }
+  /* Landscape: thumbnail kiri memanjang, isi kanan. */
+  .ad-blueprint-item {
+    display: grid; grid-template-columns: 96px minmax(0, 1fr); gap: 0;
+    align-items: stretch; height: 92px; padding: 0; overflow: hidden;
+    border: 1px solid var(--line); border-radius: 16px;
+    background: var(--dim); text-decoration: none; cursor: pointer;
+    transition: border-color .2s ease, transform .2s ease, box-shadow .2s ease;
+  }
+  .ad-blueprint-item:hover { border-color: var(--orange); transform: translateY(-1px); box-shadow: 0 8px 20px rgba(154, 52, 18, .16); }
+  .ad-blueprint-item:focus-visible { outline: 3px solid var(--orange); outline-offset: 2px; }
+  html[data-theme="dark"] .ad-blueprint-item { background: #241608; }
   .ad-blueprint-foto {
-    position: relative; display: block; overflow: hidden;
-    border-radius: 14px; aspect-ratio: 16 / 9; background: var(--dim);
+    position: relative; display: block; overflow: hidden; height: 92px;
+    /* Reset aspect-ratio versi kartu portrait lama: tanpa ini thumbnail
+       melebar mengikuti tinggi kartu dan menimpa teks di kanan. */
+    aspect-ratio: auto; width: 100%; min-width: 0;
+    border-radius: 0; background: var(--card);
   }
-  html[data-theme="dark"] .ad-blueprint-foto { background: #2a1a0c; }
   .ad-blueprint-foto img {
-    width: 100%; height: 100%; object-fit: cover; display: block;
-    transition: transform .35s ease;
+    position: absolute; inset: 0; width: 100%; height: 100%;
+    object-fit: cover; display: block; transition: transform .35s ease; color: transparent; font-size: 0;
   }
-  .ad-blueprint-foto:hover img { transform: scale(1.04); }
+  .ad-blueprint-item:hover .ad-blueprint-foto img { transform: scale(1.05); }
   .ad-blueprint-kat {
-    position: absolute; left: 10px; bottom: 10px;
+    position: absolute; left: 6px; bottom: 6px; max-width: calc(100% - 12px);
     background: rgba(43, 22, 8, .78); color: #fff;
-    font-size: 11.5px; font-weight: 800; letter-spacing: 0.04em;
-    text-transform: uppercase; line-height: 1.4;
-    padding: 3px 10px; border-radius: 999px;
+    font-size: 10px; font-weight: 800; letter-spacing: .04em;
+    text-transform: uppercase; line-height: 1.35;
+    padding: 2px 8px; border-radius: 999px;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
   }
+  .ad-blueprint-isi { display: flex; flex-direction: column; gap: 2px; min-width: 0; padding: 9px 11px; }
   .ad-blueprint-nama {
-    color: var(--heading); font-size: 18px; font-weight: 700; line-height: 1.3;
+    color: var(--heading); font-size: 15px; font-weight: 700; line-height: 1.3;
     display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
   }
-  .ad-blueprint-meta {
-    display: flex; flex-wrap: wrap; gap: 3px 8px;
-    color: var(--text-2); font-size: 13.5px; line-height: 1.5;
+  .ad-blueprint-deskripsi {
+    color: var(--heading); opacity: .72; font-size: 12px; line-height: 1.45;
+    display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
   }
-  .ad-blueprint-bawah {
-    display: flex; align-items: center; justify-content: space-between; gap: 12px;
-    margin-top: 2px;
-  }
-  .ad-blueprint-harga {
-    color: var(--orange); font-size: 19px; font-weight: 800; line-height: 1.2;
-    white-space: nowrap;
-  }
-  .ad-blueprint-cta {
-    display: inline-flex; align-items: center; gap: 6px;
-    height: 42px; padding: 0 18px; border-radius: 999px;
-    background: linear-gradient(135deg, #ea580c, #c2410c); color: #fff;
-    font-size: 13.5px; font-weight: 800; line-height: 1.3; text-decoration: none;
-    white-space: nowrap;
-    box-shadow: 0 10px 24px rgba(154, 52, 18, .32);
-    transition: transform .2s ease;
-  }
-  html[data-theme="dark"] .ad-blueprint-cta {
-    background: linear-gradient(135deg, #f97316, #d94a02);
-    box-shadow: 0 10px 24px rgba(0, 0, 0, .5);
-  }
-  .ad-blueprint-cta:hover { transform: translateY(-1px); }
-  .ad-blueprint-cta:focus-visible { outline: 3px solid var(--orange); outline-offset: 2px; }
-  /* Isi kartu tidak boleh menyusut di panel sticky: panel yang
-     menggulir, kartu tampil utuh termasuk harga/CTA. */
   .ad-blueprint > * { flex: 0 0 auto; }
-  /* Layar desktop pendek: kartu memadat (foto lebih landai) supaya
-     muat utuh di panel sticky tanpa kepotong bawahnya. */
-  @media (min-width: 861px) and (max-height: 840px) {
-    .ad-blueprint { padding: 14px; gap: 8px; }
-    .ad-blueprint-foto { aspect-ratio: 21 / 10; }
-    .ad-blueprint-nama { font-size: 17px; }
-    .ad-blueprint-cta { height: 40px; padding: 0 16px; }
-  }
-  @media (min-width: 861px) and (max-height: 720px) {
-    .ad-blueprint-foto { aspect-ratio: 21 / 8; }
-    .ad-blueprint-meta { font-size: 13px; }
-    .ad-blueprint-harga { font-size: 18px; }
-  }
-  @media (min-width: 861px) and (max-height: 640px) {
-    .ad-blueprint-foto { aspect-ratio: 21 / 7; }
+  .ad-blueprint-item[hidden] { display: none; }
+  @media (max-width: 860px) {
+    .ad-blueprint-item { grid-template-columns: 88px minmax(0, 1fr); height: 88px; }
+    .ad-blueprint-foto { height: 88px; }
+    .ad-blueprint-isi { padding: 9px 10px; }
   }
   @media (prefers-reduced-motion: reduce) {
-    .ad-blueprint-acak, .ad-blueprint-foto img, .ad-blueprint-cta { transition: none; }
-    .ad-blueprint-acak:hover, .ad-blueprint-foto:hover img, .ad-blueprint-cta:hover { transform: none; }
+    .ad-blueprint-acak, .ad-blueprint-foto img, .ad-blueprint-item { transition: none; }
+    .ad-blueprint-acak:hover, .ad-blueprint-item:hover .ad-blueprint-foto img, .ad-blueprint-item:hover { transform: none; }
   }
 </style>

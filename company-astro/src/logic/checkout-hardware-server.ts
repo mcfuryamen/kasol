@@ -221,3 +221,272 @@ export function validasiFileBukti(input: {
     };
   return { ok: true, jenis, mime: MIME_BUKTI[jenis] };
 }
+
+/* ── Checkout atomik: idempotency, referral/promo, destination ──
+ * Kontrak persis: docs/checkout-hardware-kontrak.md. Fungsi murni
+ * di bawah adalah whitelist Company -> Control: harga/diskon/
+ * ongkir/total dari klien TIDAK PERNAH diteruskan; diskon+fee+
+ * total hanya hasil hitung server Control. */
+
+export const UUID_CHECKOUT_RE =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
+/** Idempotency key wajib UUID (client generate per percobaan). */
+export function normalisasiIdempotencyKey(v: unknown): string | null {
+  return typeof v === 'string' && UUID_CHECKOUT_RE.test(v.trim())
+    ? v.trim().toLowerCase()
+    : null;
+}
+
+export type HasilKodeCheckout =
+  | { ok: true; kode: string | null }
+  | { ok: false; status: number; error: string; message: string };
+
+/**
+ * Kode referral/promo apa adanya untuk divalidasi server Control
+ * (hanya dibersihkan: trim + huruf besar; isi TIDAK dinilai di
+ * Company). Kosong = null. Karakter aneh/terlalu panjang ditolak
+ * spesifik sebelum diteruskan — bukan dinilai sah/tidak sah.
+ */
+export function normalisasiKodeCheckout(
+  v: unknown,
+  jenis: 'referral' | 'promo',
+): HasilKodeCheckout {
+  if (v == null) return { ok: true, kode: null };
+  if (typeof v !== 'string')
+    return {
+      ok: false, status: 400,
+      error: jenis === 'referral' ? 'referral_tidak_valid' : 'promo_tidak_valid',
+      message: jenis === 'referral'
+        ? 'Kode referral tidak valid. Periksa lagi kodenya atau kosongkan.'
+        : 'Kode promo tidak valid. Periksa lagi kodenya atau kosongkan.',
+    };
+  const kode = v.trim().toUpperCase();
+  if (!kode) return { ok: true, kode: null };
+  if (kode.length > 32 || !/^[A-Z0-9][A-Z0-9_-]*$/.test(kode))
+    return {
+      ok: false, status: 400,
+      error: jenis === 'referral' ? 'referral_tidak_valid' : 'promo_tidak_valid',
+      message: jenis === 'referral'
+        ? 'Kode referral tidak valid. Periksa lagi kodenya atau kosongkan.'
+        : 'Kode promo tidak valid. Periksa lagi kodenya atau kosongkan.',
+    };
+  return { ok: true, kode };
+}
+
+export interface PilihanKirimServer {
+  destinationId: string | null;
+  kurir: string | null;
+  layanan: string | null;
+  /** Ongkir hasil hitung ulang server Company; 0 = fallback admin. */
+  cost: number;
+  courierLabel: string | null;
+}
+
+/**
+ * Payload create Company -> Control (whitelist persis kontrak).
+ * Sengaja TIDAK menerima/meneruskan subtotal, harga satuan,
+ * discount_amount, payable_amount, shipping_cost mentah klien:
+ * Control menghitung harga+diskon+fee+total dari katalog/kode di
+ * server, Company hanya menyerahkan ongkir hasil hitung ulang
+ * servernya sendiri. destination_id ikut disimpan di pesanan
+ * (shipping_destination_id) walau ongkir fallback admin.
+ */
+export function bangunPayloadControlCreate(input: {
+  globalIdentityId: string;
+  buyerWa: string;
+  buyerName: string;
+  buyerAddress: string;
+  items: ItemPesananServer[];
+  paymentMethod: 'qris' | 'transfer';
+  referralCode: string | null;
+  promoCode: string | null;
+  shipping: PilihanKirimServer | null;
+  note: string;
+  idempotencyKey: string;
+}): Record<string, unknown> {
+  return {
+    action: 'create',
+    global_identity_id: input.globalIdentityId,
+    buyer_wa: input.buyerWa,
+    buyer_name: input.buyerName,
+    buyer_address: input.buyerAddress,
+    items: input.items,
+    payment_method: input.paymentMethod,
+    referral_code: input.referralCode,
+    promo_code: input.promoCode,
+    shipping_destination_id: input.shipping?.destinationId ?? null,
+    shipping_courier:
+      input.shipping?.courierLabel ??
+      (input.shipping?.kurir && input.shipping?.layanan
+        ? `${input.shipping.kurir.toUpperCase()} ${input.shipping.layanan}`
+        : null),
+    shipping_service: input.shipping?.layanan ?? null,
+    shipping_cost: input.shipping?.cost ?? 0,
+    note: input.note,
+    idempotency_key: input.idempotencyKey,
+  };
+}
+
+export interface ValidasiServerPesanan {
+  /** Diskon dari server (rupiah); null = server tidak mengembalikan. */
+  discountAmount: number | null;
+  referralStatus: string | null;
+  promoStatus: string | null;
+  destinationTersimpan: boolean | null;
+  duplicate: boolean;
+  /** Peringatan jujur bila server lama belum menggemakan validasi. */
+  peringatan: string[];
+}
+
+const angkaServer = (v: unknown): number | null =>
+  typeof v === 'number' && Number.isFinite(v) && v >= 0 ? v : null;
+const teksServer = (v: unknown): string | null =>
+  typeof v === 'string' && v.trim() ? v.trim() : null;
+
+/**
+ * Baca hasil validasi server dari respons Control. Control kontrak
+ * baru menggemakan discount_amount + referral_status/promo_status
+ * + shipping_destination_id. Bila kode dikirim tapi gemaan tidak
+ * ada (server lama), JANGAN pura-pura diskon diterapkan: beri
+ * peringatan jujur untuk ditampilkan ke pembeli. Fee referral
+ * tidak pernah ditampilkan ke pembeli (aturan ekosistem).
+ */
+export function bacaValidasiServerPesanan(
+  order: Record<string, unknown> | null | undefined,
+  dikirim: { referralCode: string | null; promoCode: string | null; destinationId: string | null },
+): ValidasiServerPesanan {
+  const o = order ?? {};
+  const discountAmount = angkaServer(o.discount_amount);
+  const referralStatus = teksServer(o.referral_status);
+  const promoStatus = teksServer(o.promo_status);
+  const destinationEcho = teksServer(o.shipping_destination_id);
+  const peringatan: string[] = [];
+  if (dikirim.referralCode && o.duplicate !== true && !referralStatus && discountAmount == null)
+    peringatan.push(
+      'Kode referral belum tervalidasi server, jadi diskon belum diterapkan pada pesanan ini. Admin akan mengonfirmasi sebelum kamu bayar.',
+    );
+  if (dikirim.promoCode && o.duplicate !== true && !promoStatus && discountAmount == null)
+    peringatan.push(
+      'Kode promo belum tervalidasi server, jadi diskon belum diterapkan pada pesanan ini. Admin akan mengonfirmasi sebelum kamu bayar.',
+    );
+  if (dikirim.destinationId && !destinationEcho)
+    peringatan.push(
+      'Tujuan pengiriman pilihanmu belum tercatat otomatis di pesanan. Admin akan mengonfirmasi alamat dan ongkir sebelum kamu bayar.',
+    );
+  return {
+    discountAmount,
+    referralStatus,
+    promoStatus,
+    destinationTersimpan: dikirim.destinationId
+      ? destinationEcho === dikirim.destinationId
+      : null,
+    duplicate: o.duplicate === true,
+    peringatan,
+  };
+}
+
+/** Pesan pengunjung per kode error checkout (tanpa nama tabel/endpoint). */
+export const PESAN_ERROR_CHECKOUT: Record<string, string> = {
+  checkout_belum_aktif: 'Pembayaran online belum aktif.',
+  wajib_akun_kasol: 'Masuk Akun Kasol dulu — pesanan dan garansi tercatat di akunmu.',
+  data_kurang: 'Data penerima dan item keranjang wajib lengkap.',
+  idempotency_tidak_valid:
+    'Sesi checkout tidak valid. Muat ulang halaman lalu coba lagi — pesananmu tidak dibuat dobel.',
+  referral_tidak_valid: 'Kode referral tidak valid. Periksa lagi kodenya atau kosongkan.',
+  referral_tidak_ditemukan: 'Kode referral tidak ditemukan. Periksa lagi kodenya atau kosongkan.',
+  referral_milik_sendiri: 'Kode referral milikmu sendiri tidak bisa dipakai untuk pesanan ini.',
+  referral_sudah_dipakai:
+    'Kode referral ini sudah pernah dipakai untuk pembelian pertamamu, jadi diskonnya tidak berlaku lagi.',
+  promo_tidak_valid: 'Kode promo tidak valid. Periksa lagi kodenya atau kosongkan.',
+  promo_tidak_ditemukan: 'Kode promo tidak ditemukan. Periksa lagi kodenya atau kosongkan.',
+  promo_kedaluwarsa: 'Kode promo ini sudah kedaluwarsa. Kosongkan kodenya untuk melanjutkan.',
+  promo_habis: 'Kuota kode promo ini sudah habis. Kosongkan kodenya untuk melanjutkan.',
+  promo_belum_aktif:
+    'Kode referral/promo belum bisa divalidasi server, jadi belum bisa dipakai. Kosongkan kodenya untuk melanjutkan.',
+  stok_habis: 'Stok salah satu produk tidak cukup untuk jumlah yang kamu pesan.',
+  stok_belum_diketahui: 'Stok belum diketahui, pesanan belum bisa dibuat online. Coba lagi nanti.',
+  tidak_tayang: 'Salah satu produk tidak dijual online. Muat ulang halaman.',
+  varian_tidak_ditemukan: 'Varian yang kamu pilih tidak ditemukan. Muat ulang halaman.',
+  harga_belum: 'Harga salah satu produk belum ditetapkan. Coba lagi nanti.',
+  proof_belum_aktif: 'Upload bukti bayar belum aktif.',
+  status_tidak_bisa_bukti: 'Bukti bayar tidak bisa diunggah untuk status pesanan ini.',
+  tidak_ada: 'Pesanan tidak ditemukan di akunmu.',
+  kode_invalid: 'Kode referral/promo tidak valid. Periksa lagi kodenya atau kosongkan.',
+  stok_belum_diisi: 'Stok salah satu produk belum diisi, pesanan belum bisa dibuat online. Coba lagi nanti.',
+  ongkir_invalid: 'Ongkir tidak valid. Muat ulang halaman lalu coba lagi.',
+  katalog_kosong: 'Katalog mesin belum tersedia. Coba lagi sebentar.',
+  server: 'Server pesanan tidak terjangkau. Coba lagi sebentar.',
+};
+
+export function pesanErrorCheckout(kode: string, fallback?: string): string {
+  return PESAN_ERROR_CHECKOUT[kode] || fallback || 'Pesanan gagal dibuat. Coba lagi sebentar.';
+}
+
+/** Status pesanan yang boleh menerima bukti bayar (termasuk susulan). */
+export const STATUS_BISA_BUKTI = ['menunggu_bayar', 'menunggu_verifikasi'];
+export const statusBisaBukti = (status: unknown): boolean =>
+  STATUS_BISA_BUKTI.includes(String(status));
+
+/**
+ * Normalisasi respons create Control/RPC `app_create_hardware_order`
+ * (SQL Control: control/docs/hardware-checkout-atomik.migration.sql,
+ * lokal belum produksi). RPC mengembalikan bentuk datar
+ * {ok, order_id, status, subtotal, discount_amount,
+ * discount_source, shipping_cost, unique_code, payable_amount,
+ * reserved_until, duplicate?} dan error {ok:false, code, reason}.
+ * Endpoint Control lama mengembalikan {ok, order:{...}}. Keduanya
+ * dinormalkan ke {ok, order:{id,...}} untuk UI; angka hanya dari
+ * server, field yang tidak dikembalikan RPC (mis. duplicate tanpa
+ * subtotal) dibiarkan null, tidak dikarang.
+ */
+export function normalisasiResponsControlCreate(
+  data: Record<string, unknown> | null | undefined,
+): { ok: boolean; order: Record<string, unknown> | null; error: string | null; message: string | null } {
+  const d = data ?? {};
+  if (d.ok === true) {
+    const orderMentah =
+      d.order && typeof d.order === 'object' && !Array.isArray(d.order)
+        ? (d.order as Record<string, unknown>)
+        : null;
+    if (orderMentah?.id) return { ok: true, order: orderMentah, error: null, message: null };
+    if (typeof d.order_id === 'string' && d.order_id)
+      return {
+        ok: true,
+        error: null,
+        message: null,
+        order: {
+          id: d.order_id,
+          status: teksServer(d.status) ?? 'menunggu_bayar',
+          subtotal: angkaServer(d.subtotal),
+          discount_amount: angkaServer(d.discount_amount),
+          discount_source: teksServer(d.discount_source),
+          shipping_cost: angkaServer(d.shipping_cost),
+          unique_code: angkaServer(d.unique_code),
+          payable_amount: angkaServer(d.payable_amount),
+          payment_method: teksServer(d.payment_method),
+          reserved_until: teksServer(d.reserved_until),
+          expires_at: teksServer(d.reserved_until),
+          shipping_destination_id: teksServer(d.shipping_destination_id),
+          referral_code: teksServer(d.referral_code),
+          promo_code: teksServer(d.promo_code),
+          duplicate: d.duplicate === true,
+        },
+      };
+    return { ok: false, order: null, error: 'server', message: pesanErrorCheckout('server') };
+  }
+  const kode = teksServer(d.error) ?? teksServer(d.code) ?? 'server';
+  const alasan = teksServer(d.message) ?? teksServer(d.reason);
+  return {
+    ok: false,
+    order: null,
+    error: kode,
+    // reason RPC/validator adalah pesan pengunjung (mis. kode_invalid
+    // spesifik dari referral_validate_code); kode dikenal memakai
+    // pesan Company supaya konsisten + Inggris di klien.
+    message:
+      kode === 'kode_invalid' && alasan
+        ? alasan
+        : (PESAN_ERROR_CHECKOUT[kode] ?? alasan ?? pesanErrorCheckout(kode)),
+  };
+}

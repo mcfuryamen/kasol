@@ -29,6 +29,10 @@ export default defineConfig({
   },
   build: { inlineStylesheets: 'never' },
   vite: {
+    // CORS dev bawaan Vite dicegat sebelum middleware: matikan supaya
+    // preflight /api/* dijawab middleware (CORS terbatas) sama seperti
+    // produksi. Hanya berpengaruh di dev lokal.
+    server: { cors: false },
     build: { assetsInlineLimit: 0 },
     define: {
       __MKS_SUPABASE_URL__: JSON.stringify(supabaseUrl),

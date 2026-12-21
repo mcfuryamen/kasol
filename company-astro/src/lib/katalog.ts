@@ -102,16 +102,22 @@ export async function ambilKatalog(
     if (!mentah || typeof mentah !== 'object') return undefined;
     const teksEn = (v: unknown) =>
       typeof v === 'string' && v.trim() ? v.trim() : undefined;
+    const fiturId = Array.isArray(r.features) ? r.features : [];
     return {
       name: teksEn(mentah.name),
       tagline: teksEn(mentah.tagline),
       description: teksEn(mentah.description),
-      features: Array.isArray(mentah.features)
-        ? mentah.features.map(String)
-        : undefined,
-      priceLabel: teksEn(mentah.priceLabel) ?? null,
-      priceBeforeLabel: teksEn(mentah.priceBeforeLabel) ?? null,
-      priceStatusLabel: teksEn(mentah.priceStatusLabel) ?? null,
+      // Fitur EN beda jumlah dari ID = basi; jatuh ke fitur ID.
+      features:
+        Array.isArray(mentah.features) && mentah.features.length === fiturId.length
+          ? mentah.features.map(String)
+          : undefined,
+      // Harga EN diturunkan dari angka database yang sama dengan ID.
+      priceLabel: labelHargaProduk(r),
+      priceBeforeLabel: labelDariAngka(r.price_before_amount),
+      priceStatusLabel: teksEn(r.price_status_label)
+        ? teksEn(mentah.priceStatusLabel) ?? null
+        : null,
     };
   };
 

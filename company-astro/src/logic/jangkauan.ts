@@ -54,19 +54,27 @@ export function infoKota(raw: unknown): InfoKota {
     raw && typeof raw === 'object' ? (raw as Record<string, any>) : {};
   const enRaw: Record<string, any> =
     r.en && typeof r.en === 'object' ? r.en : {};
+  const districts = daftarTeks(r.districts);
+  const businessTypes = daftarTeks(r.businessTypes);
+  const faq = daftarFaq(r.faq);
+  const enDistricts = daftarTeks(enRaw.districts);
+  const enBusinessTypes = daftarTeks(enRaw.businessTypes);
+  const enFaq = daftarFaq(enRaw.faq);
   return {
     intro: teks(r.intro),
     landmark: teks(r.landmark),
     en: {
       intro: teks(enRaw.intro),
       landmark: teks(enRaw.landmark),
-      districts: daftarTeks(enRaw.districts),
-      businessTypes: daftarTeks(enRaw.businessTypes),
-      faq: daftarFaq(enRaw.faq),
+      // Daftar EN beda jumlah dari ID = basi; jatuh utuh ke ID,
+      // jangan campur per indeks.
+      districts: enDistricts.length === districts.length ? enDistricts : [],
+      businessTypes: enBusinessTypes.length === businessTypes.length ? enBusinessTypes : [],
+      faq: enFaq.length === faq.length ? enFaq : [],
     },
-    districts: daftarTeks(r.districts),
-    businessTypes: daftarTeks(r.businessTypes),
-    faq: daftarFaq(r.faq),
+    districts,
+    businessTypes,
+    faq,
     indexable: r.indexable !== false,
   };
 }

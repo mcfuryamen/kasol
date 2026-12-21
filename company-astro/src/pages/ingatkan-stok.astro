@@ -1,15 +1,22 @@
 ---
 /**
  * /ingatkan-stok?produk=<slug> — pengingat stok/harga hardware
- * per produk (antrean 11b). Produk dari data hardware nyata;
- * berhenti lewat token di email pengingat.
+ * per produk (antrean 11b). Produk dari data hardware nyata.
+ * /ingatkan-stok?berhenti=<token> — konfirmasi berhenti dari
+ * tautan email pengingat (POST /api/pengingat-hardware
+ * {aksi:'berhenti', token}); tidak otomatis berhenti saat
+ * halaman dibuka, wajib klik tombol (anti pemindai tautan).
  */
 import Base from '../layouts/Base.astro';
-import { hardware, formatRupiah } from '../data/portfolio';
-import { daftarProdukToko, hargaTampil, LABEL_STOK } from '../data/toko-hardware';
+import { formatRupiah } from '../data/portfolio';
+import { hargaTampil, LABEL_STOK, LABEL_HARGA_KOSONG } from '../data/toko-hardware';
+import { ambilProdukTokoSegar } from '../data/toko-hardware-live';
 export const prerender = false;
-const produk = daftarProdukToko(hardware as any[]);
+// Stok satu sumber hardware_stock segar server-side, sama
+// dengan /hardware + detail (bukan katalog tanpa stok).
+const produk = await ambilProdukTokoSegar();
 const dipilih = produk.find((p) => p.slug === Astro.url.searchParams.get('produk')) || produk[0];
+const tokenBerhenti = Astro.url.searchParams.get('berhenti') || '';
 ---
 
 <Base
@@ -23,13 +30,20 @@ const dipilih = produk.find((p) => p.slug === Astro.url.searchParams.get('produk
     <span class="kicker-pill">Pengingat Hardware</span>
     <h1>Ingatkan stok & harga</h1>
     <p>Pilih produk + email. Kalau stok atau harganya berubah, kamu dikabari lewat email. Berhenti kapan saja dari tautan di email pengingat.</p>
+    {tokenBerhenti && (
+      <div class="lp-berhenti">
+        <p><strong>Berhenti menerima pengingat?</strong> Kalau dilanjutkan, pengingat stok/harga untuk emailmu berhenti. Kamu bisa daftar lagi kapan pun di halaman ini.</p>
+        <button type="button" class="lp-btn" data-is-berhenti>Ya, berhenti pengingat</button>
+        <p class="lp-pesan" data-is-berhenti-pesan role="status" aria-live="polite"></p>
+      </div>
+    )}
     <form class="lp-form" data-is-form novalidate>
       <span aria-hidden="true" style="position:absolute;left:-9999px;top:auto;width:1px;height:1px;overflow:hidden"><label>Website<input name="website" type="text" tabindex="-1" autocomplete="off" /></label></span>
       <div class="lp-pilih" role="group" aria-label="Pilih produk">
         {produk.map((p) => (
           <button type="button" class="lp-chip" data-is-produk={p.slug} data-is-nama={p.name}
             aria-pressed={dipilih && p.slug === dipilih.slug ? 'true' : 'false'}>
-            {p.name} · {formatRupiah(hargaTampil(p).harga)} · {LABEL_STOK[p.statusStok].id}
+            {p.name} · {hargaTampil(p).harga == null ? LABEL_HARGA_KOSONG.id : formatRupiah(hargaTampil(p).harga!)} · {LABEL_STOK[p.statusStok].id}
           </button>
         ))}
       </div>
@@ -43,7 +57,37 @@ const dipilih = produk.find((p) => p.slug === Astro.url.searchParams.get('produk
 </Base>
 
 <script>
+  import { alamatApi } from '../logic/alamat-api';
   const mulai = Date.now();
+  const btnBerhenti = document.querySelector<HTMLButtonElement>('[data-is-berhenti]');
+  const pesanBerhenti = document.querySelector('[data-is-berhenti-pesan]');
+  btnBerhenti?.addEventListener('click', async () => {
+    const token = new URLSearchParams(location.search).get('berhenti') || '';
+    if (token.length < 16) {
+      if (pesanBerhenti) { pesanBerhenti.textContent = 'Tautan berhenti tidak lengkap. Buka tautan persis dari email pengingat.'; pesanBerhenti.className = 'lp-pesan gagal'; }
+      return;
+    }
+    btnBerhenti.disabled = true;
+    if (pesanBerhenti) { pesanBerhenti.textContent = 'Memproses…'; pesanBerhenti.className = 'lp-pesan'; }
+    try {
+      const res = await fetch(alamatApi('/api/pengingat-hardware'), {
+        method: 'POST', headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ aksi: 'berhenti', token }),
+      });
+      const j = await res.json().catch(() => ({}));
+      if (pesanBerhenti) {
+        pesanBerhenti.textContent = res.ok && j.ok
+          ? 'Permintaan berhenti pengingat sudah kami terima. Kalau emailmu terdaftar, pengingat berhenti mulai sekarang.'
+          : (j.message || 'Gagal, coba lagi.');
+        pesanBerhenti.className = 'lp-pesan ' + (res.ok && j.ok ? 'sukses' : 'gagal');
+      }
+      if (res.ok && j.ok) btnBerhenti.hidden = true;
+      else btnBerhenti.disabled = false;
+    } catch {
+      if (pesanBerhenti) { pesanBerhenti.textContent = 'Koneksi gagal, coba lagi.'; pesanBerhenti.className = 'lp-pesan gagal'; }
+      btnBerhenti.disabled = false;
+    }
+  });
   const form = document.querySelector<HTMLFormElement>('[data-is-form]');
   const pesan = document.querySelector('[data-is-pesan]');
   let slug = form?.querySelector('[aria-pressed="true"]')?.getAttribute('data-is-produk') || '';
@@ -62,7 +106,7 @@ const dipilih = produk.find((p) => p.slug === Astro.url.searchParams.get('produk
     data.produk_slug = slug; data.produk_nama = nama; data.mulai = mulai;
     if (pesan) { pesan.textContent = 'Mengirim…'; pesan.className = 'lp-pesan'; }
     try {
-      const res = await fetch('/api/pengingat-hardware', {
+      const res = await fetch(alamatApi('/api/pengingat-hardware'), {
         method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(data),
       });
       const j = await res.json().catch(() => ({}));
@@ -83,6 +127,10 @@ const dipilih = produk.find((p) => p.slug === Astro.url.searchParams.get('produk
   html[data-theme="dark"] .lp-kartu{box-shadow:0 18px 44px rgba(0,0,0,.42)}
   .lp-kartu h1{margin:12px 0 8px;color:var(--heading);font-size:clamp(26px,4.4vw,38px);font-weight:800;line-height:1.15}
   .lp-kartu>p{margin:0;color:var(--text-2);font-size:15px;line-height:1.65}
+  .lp-berhenti{margin-top:20px;padding:18px;border:1.5px solid var(--line-2,#e7d5c4);border-radius:16px;display:grid;gap:12px;justify-items:start}
+  .lp-berhenti p{margin:0;color:var(--text-2);font-size:14.5px;line-height:1.6}
+  .lp-btn[disabled]{opacity:.65;cursor:wait}
+  .lp-btn[hidden]{display:none}
   .lp-form{position:relative;display:grid;gap:14px;margin-top:22px}
   .lp-pilih{display:flex;flex-wrap:wrap;gap:8px}
   .lp-chip{font:inherit;font-size:13px;font-weight:700;padding:9px 14px;border-radius:999px;cursor:pointer;border:1.5px solid var(--line-2,#e7d5c4);background:var(--dim);color:var(--heading)}

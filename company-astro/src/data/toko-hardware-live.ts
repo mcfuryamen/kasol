@@ -13,11 +13,8 @@
  * Fallback katalog build dari pemanggil bila fetch gagal.
  */
 import { hardware as hardwareBuild } from './portfolio';
-import {
-  daftarProdukToko,
-  petaStokHardware,
-  type ProdukToko,
-} from './toko-hardware';
+import { daftarProdukToko, type ProdukToko } from './toko-hardware';
+import { ambilPetaStokHardware } from '../logic/stok-hardware';
 
 declare const __MKS_SUPABASE_URL__: string;
 declare const __MKS_SUPABASE_ANON_KEY__: string;
@@ -69,20 +66,12 @@ async function ambilSegar(
 }
 
 /**
- * Baris stok segar: RPC publik terbatas dulu, fallback tabel.
- * Array kosong dari RPC = jawaban sah (belum ada baris stok) dan
- * tidak perlu fallback; null/bukan array = RPC belum ada/gagal.
- * Keduanya gagal -> null -> semua stok null ('konfirmasi').
+ * Peta stok segar dari jalur tunggal logic/stok-hardware
+ * (RPC publik -> fallback tabel). Tidak terbaca = peta kosong
+ * -> semua stok null ('konfirmasi' jujur).
  */
-async function ambilStokSegar(): Promise<unknown> {
-  const rpc = await ambilSegar('/rest/v1/rpc/hardware_stock_publik', {
-    method: 'POST',
-    body: '{}',
-  });
-  if (Array.isArray(rpc)) return rpc;
-  return ambilSegar(
-    '/rest/v1/hardware_stock?select=product_key,stock_on_hand,stock_reserved',
-  );
+async function ambilStokSegar(): Promise<Map<string, number>> {
+  return (await ambilPetaStokHardware(ambilSegar)) ?? new Map();
 }
 
 /** Produk toko segar (katalog + stok); fallback katalog build. */
@@ -95,7 +84,7 @@ export async function ambilProdukTokoSegar(): Promise<ProdukToko[]> {
     ? (rowsKatalog[0] as { value?: unknown } | undefined)?.value
     : null;
   const katalog = Array.isArray(nilai) && nilai.length ? nilai : hardwareBuild;
-  return daftarProdukToko(katalog as any[], petaStokHardware(rowsStok));
+  return daftarProdukToko(katalog as any[], rowsStok);
 }
 
 /** Checkout aktif hanya dari env server Company (bukan publik):
