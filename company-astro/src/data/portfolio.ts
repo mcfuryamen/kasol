@@ -558,6 +558,12 @@ function bangunKonten([rows, productRows, settingRows, blueprintRows, lowonganRo
     const digits = teks(v).replace(/\D/g, '');
     return digits.startsWith('0') ? `62${digits.slice(1)}` : digits;
   };
+  /** Email publik pemilik: tampilkan alamat domain, bukan gmail di
+   *  belakang routing Cloudflare (keputusan Amin 21 Des 2026). */
+  const emailPublik = (v: unknown): string => {
+    const email = teks(v).trim();
+    return email.toLowerCase() === 'owner.kasirsolo@gmail.com' ? 'owner@kasirsolo.com' : email;
+  };
   const alamatCompany = (raw: any, fallback: any, label: string) => ({
     label,
     street: teks(raw?.street) || teks(fallback?.street),
@@ -612,7 +618,7 @@ function bangunKonten([rows, productRows, settingRows, blueprintRows, lowonganRo
   const site = {
     ...siteDasar,
     sosmed,
-    email: teks(kontakCompany.email) || teks(siteDasar.email),
+    email: emailPublik(kontakCompany.email) || emailPublik(siteDasar.email),
     whatsapp: whatsappCompany,
     phoneDisplay: teks(kontakCompany.phone_display) || teks(siteDasar.phoneDisplay) || (whatsappCompany ? `+${whatsappCompany}` : ''),
     address: {
