@@ -158,7 +158,9 @@ function client() {
     _client = window.supabase.createClient(
       window.KASIRSOLO_SUPABASE_URL,
       window.KASIRSOLO_SUPABASE_ANON_KEY,
-      { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: false, storageKey: 'ksr_kaki5_session' } }
+      // flowType pkce: OAuth Google (account-google.js) balik dengan ?code=
+      // yang ditukar manual di callback; login WA+PIN tidak terpengaruh.
+      { auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: false, flowType: 'pkce', storageKey: 'ksr_kaki5_session' } }
     );
     // Deteksi sesi mati (2026-11-10): Supabase memberitahu saat refresh token
     // tak sah / sesi dicabut dari perangkat lain → SIGNED_OUT. Tanpa listener
@@ -230,7 +232,9 @@ export async function masuk(wa, pin) {
   if (!sb) return { ok: false, reason: 'Akun belum tersedia di perangkat ini.' };
   const email = emailForWa(wa);
   if (!email) return { ok: false, reason: LOGIN_ERROR };
-  if (!/^[0-9]{6,}$/.test(String(pin || ''))) return { ok: false, reason: 'PIN minimal 6 digit angka.' };
+  // Keputusan Amin 19 Des 2026: PIN tepat 6 digit di semua aplikasi.
+  // PIN lama >6 digit tidak bisa masuk lagi dan harus reset lewat admin.
+  if (!/^[0-9]{6}$/.test(String(pin || ''))) return { ok: false, reason: 'PIN harus tepat 6 digit angka. PIN lama yang lebih dari 6 digit tidak bisa dipakai lagi — reset PIN lewat chat WhatsApp admin.' };
   const { error } = await sb.auth.signInWithPassword({ email, password: pin });
   if (error) return { ok: false, reason: LOGIN_ERROR };
   const access = await muatAkses();
@@ -264,7 +268,7 @@ export async function daftarAkun({ wa, pin, nama }) {
   const nm = String(nama || '').trim();
   if (nm.length < 2) return { ok: false, code: 'invalid_nama', reason: 'Nama minimal 2 huruf.' };
   const pinv = String(pin || '').trim();
-  if (!/^[0-9]{6,}$/.test(pinv)) return { ok: false, code: 'invalid_pin', reason: 'PIN minimal 6 digit angka.' };
+  if (!/^[0-9]{6}$/.test(pinv)) return { ok: false, code: 'invalid_pin', reason: 'PIN harus tepat 6 digit angka.' };
   try {
     const res = await fetch(`${String(url).replace(/\/$/, '')}/functions/v1/account-register`, {
       method: 'POST',
@@ -388,7 +392,7 @@ export async function aturPinPegawai(memberId, pin) {
   const key = window.KASIRSOLO_SUPABASE_ANON_KEY;
   if (!ready() || !url || !key) return { ok: false, code: 'not_ready', reason: 'Akun belum tersedia di perangkat ini.' };
   const pinv = String(pin || '').trim();
-  if (!/^[0-9]{6,}$/.test(pinv)) return { ok: false, code: 'invalid_pin', reason: 'PIN minimal 6 digit angka.' };
+  if (!/^[0-9]{6}$/.test(pinv)) return { ok: false, code: 'invalid_pin', reason: 'PIN harus tepat 6 digit angka.' };
   const s = await sesi();
   const token = s?.access_token;
   if (!token) return { ok: false, code: 'no_session', reason: 'Sesi pemilik tidak ditemukan. Masuk lagi dulu.' };

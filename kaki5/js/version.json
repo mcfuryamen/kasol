@@ -1,7 +1,7 @@
 {
-  "version": "1.0.148",
-  "cacheBust": "v225",
+  "version": "1.0.149",
+  "cacheBust": "v226",
   "notes": [
-    "Halaman Syarat & Ketentuan kini menggulir hanya di isinya — judul dan tombol tutup tetap terlihat di atas."
+    "Masuk dengan Google kini tersedia untuk akun yang sudah dihubungkan dari Pengaturan. PIN tepat 6 digit dan Kirim Invoice dari keranjang juga sudah bisa dipakai."
   ]
 }

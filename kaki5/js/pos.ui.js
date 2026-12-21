@@ -812,6 +812,61 @@ export function closeCartModal() {
   closeModal('cartModal');
 }
 
+// ── Pratinjau Invoice WhatsApp (Tahap 0 Keyboard Kasol, 2026-12-19) ────────
+// DOM saja: teks disusun pos.js lewat buildInvoiceText (pos.logic.js).
+// Baca-saja — membuka/menyalin/membagikan invoice tidak menyentuh keranjang,
+// stok, atau record penjualan.
+let _invoiceText = '';
+
+export function showInvoicePreview(text) {
+  _invoiceText = String(text || '');
+  const box = document.getElementById('invoicePreviewText');
+  // textContent, bukan innerHTML: nama menu/catatan dari user tampil apa
+  // adanya tanpa pernah jadi markup.
+  if (box) box.textContent = _invoiceText;
+  openModal('invoiceModal');
+}
+
+export function closeInvoicePreview() {
+  closeModal('invoiceModal');
+}
+
+export async function copyInvoiceText() {
+  if (!_invoiceText) { showToast('Invoice kosong — buka dari keranjang dulu', 'error'); return; }
+  try {
+    if (navigator.clipboard?.writeText) {
+      await navigator.clipboard.writeText(_invoiceText);
+    } else {
+      // Fallback pola sync.health.js: clipboard API butuh secure context.
+      const ta = document.createElement('textarea');
+      ta.value = _invoiceText;
+      ta.setAttribute('readonly', '');
+      ta.style.position = 'fixed';
+      ta.style.opacity = '0';
+      document.body.appendChild(ta);
+      ta.select();
+      const ok = document.execCommand('copy');
+      ta.remove();
+      if (!ok) throw new Error('execCommand copy gagal');
+    }
+    showToast('📋 Invoice tersalin — tempel di chat pembeli');
+  } catch (_) {
+    showToast('Gagal menyalin — tahan teks invoice lalu salin manual', 'error', 3500);
+  }
+}
+
+export function shareInvoiceWhatsApp() {
+  if (!_invoiceText) { showToast('Invoice kosong — buka dari keranjang dulu', 'error'); return; }
+  // api.whatsapp.com/send?text= membuka pemilih kontak WhatsApp dengan teks
+  // terisi (wa.me butuh nomor tujuan; nomor pembeli tidak kita ketahui).
+  const url = 'https://api.whatsapp.com/send?text=' + encodeURIComponent(_invoiceText);
+  const win = window.open(url, '_blank', 'noopener');
+  if (!win) {
+    // Popup diblokir browser: jangan diam — arahkan ke Salin Teks.
+    showToast('WhatsApp gagal dibuka — pakai tombol Salin Teks', 'error', 3500);
+  }
+}
+
 export function hitungKembalianUI(total, bayar) {
   const box = document.getElementById('kembalianBox');
   box.style.display = 'flex';

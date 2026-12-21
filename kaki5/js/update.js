@@ -10,6 +10,7 @@
 import { CACHE_BUST } from './version.js';
 import { showToast } from './helpers.js';
 import { openModal, closeModal } from './modal.js';
+import { getServiceWorker } from './sw-access.js';
 
 // Dev detection helper
 function isDev() {
@@ -130,9 +131,10 @@ export async function performForceUpdate() {
   // malah jatuh ke catch → reload → loop, lihat audit 2026-09-17).
   let shouldReload = true;
 
-  if ('serviceWorker' in navigator) {
+  const sw = getServiceWorker();
+  if (sw) {
     try {
-      const reg = await navigator.serviceWorker.getRegistration();
+      const reg = await sw.getRegistration();
       if (reg) {
         // Jalan normal: SW ada → cek update, tunggu jadi `waiting`, baru reload.
         // updatePromise dipakai waitForWaitingWorker utk bail cepat bila update()
@@ -145,7 +147,7 @@ export async function performForceUpdate() {
           // reload dilayani SW lama.
           let claimed = false;
           const claimedP = new Promise((resolve) => {
-            navigator.serviceWorker.addEventListener('controllerchange', () => resolve(true), { once: true });
+            sw.addEventListener('controllerchange', () => resolve(true), { once: true });
             setTimeout(() => resolve(false), SW_ACTIVATE_TIMEOUT_MS);
           });
           waiting.postMessage('SKIP_WAITING');
@@ -267,9 +269,10 @@ export async function checkForUpdate() {
   } catch (e) {
     if (typeof isDev === "function" ? isDev() : (location.hostname==="localhost"||location.hostname==="127.0.0.1")) console.log('[UPDATE] Cek versi gagal (mungkin offline):', e?.message || e);
   }
-  if ('serviceWorker' in navigator) {
+  const sw = getServiceWorker();
+  if (sw) {
     try {
-      const reg = await navigator.serviceWorker.getRegistration();
+      const reg = await sw.getRegistration();
       if (reg) await reg.update(); // minta SW cek ulang (updatefound -> notify)
     } catch (e) {
       if (typeof isDev === "function" ? isDev() : (location.hostname==="localhost"||location.hostname==="127.0.0.1")) console.log('[UPDATE] SW update check:', e?.message || e);
@@ -294,8 +297,9 @@ export function startUpdateWatcher() {
     // Mulai install SW baru di background SEGERA (jangan tunggu timer 3 dtk) —
     // supaya saat OKE diklik, reg.waiting biasanya sudah ada → aktivasi cepat
     // (pola decouple: install di background, aktivasi saat OKE diklik).
-    if ('serviceWorker' in navigator) {
-      navigator.serviceWorker.getRegistration().then(r => r && r.update()).catch(() => {});
+    const sw = getServiceWorker();
+    if (sw) {
+      sw.getRegistration().then(r => r && r.update()).catch(() => {});
     }
   }
   setTimeout(checkForUpdate, 3000); // sekali setelah app settle
