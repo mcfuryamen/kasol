@@ -1,8 +1,9 @@
 /**
  * Masuk dengan Google untuk Akun Kasol — data layer fitur akun-google.
- * Google hanya cara masuk tambahan; akun tetap global_identities (WA+PIN).
- * Kontrak: docs/GOOGLE-AKUN-KASOL.md. SQL + Edge Function account-google
- * sudah produksi 21 Des 2026 atas perintah Amin.
+ * Koreksi Amin 21 Des 2026: pengguna Google baru langsung dibuatkan
+ * Akun Kasol + masuk dashboard, WA dilengkapi belakangan di Profil.
+ * Akun WA existing tetap bisa menautkan Google via token.
+ * Kontrak: docs/GOOGLE-AKUN-KASOL.md (SQL + Edge Function produksi).
  */
 import { accountAnonKey, accountClient, accountReady, accountUrl } from '../../../lib/supabase-client';
 
@@ -13,6 +14,12 @@ export interface HasilGoogle {
   gid?: string | null;
   email?: string | null;
   token?: string;
+  baru?: boolean;
+  wa?: string | null;
+  perlu_wa?: boolean;
+  wa_login?: boolean;
+  referral_code?: string | null;
+  reason?: string;
 }
 
 export async function masukGoogle(redirectTo = location.href): Promise<{ ok: boolean; reason?: string }> {
@@ -25,7 +32,7 @@ export async function masukGoogle(redirectTo = location.href): Promise<{ ok: boo
   return error ? { ok: false, reason: `Google menolak mulai masuk: ${error.message}` } : { ok: true };
 }
 
-async function panggil(action: string, token?: string, jwtOverride?: string): Promise<HasilGoogle> {
+async function panggil(action: string, token?: string, jwtOverride?: string, ekstra?: Record<string, unknown>): Promise<HasilGoogle> {
   const sb = accountClient();
   const { data } = (await sb?.auth.getSession()) ?? { data: { session: null } };
   const jwt = jwtOverride || data.session?.access_token;
@@ -34,7 +41,7 @@ async function panggil(action: string, token?: string, jwtOverride?: string): Pr
     const res = await fetch(`${accountUrl.replace(/\/$/, '')}/functions/v1/account-google`, {
       method: 'POST',
       headers: { apikey: accountAnonKey, Authorization: `Bearer ${jwt}`, 'Content-Type': 'application/json' },
-      body: JSON.stringify({ action, token }),
+      body: JSON.stringify({ action, token, ...ekstra }),
     });
     return (await res.json().catch(() => ({ ok: false, code: 'server_error' }))) as HasilGoogle;
   } catch {
@@ -49,6 +56,9 @@ export async function jwtSesiGoogle(): Promise<string | null> {
   return data.session?.access_token ?? null;
 }
 export const putusGoogle = () => panggil('putus');
+export const buatAkunGoogle = () => panggil('buat-akun'); // langsung dashboard, WA belakangan
+export const lengkapiWaGoogle = (wa: string, pin?: string) =>
+  panggil('lengkapi-wa', undefined, undefined, { wa, pin: pin || undefined });
 
 /**
  * Tangkap callback OAuth Google. Klien bersama memakai

@@ -18,7 +18,7 @@ import { renderPesanan } from '../../pesanan/logic/pesanan';
 import { renderBeliLisensi } from '../../lisensi/logic/lisensi';
 import { initBantuan } from '../../bantuan/logic/bantuan';
 import { bukaPenawaran } from '../../penawaran/logic/penawaran';
-import { pasangTombolGoogle, tanganiAwalGoogle, lanjutTautSesudahWa } from '../../akun-google/logic/google';
+import { pasangTombolGoogle, tanganiAwalGoogle, lanjutTautSesudahWa, pasangProfilGoogle } from '../../akun-google/logic/google';
 import { formatRupiah } from '../../../data/site';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) =>
@@ -810,6 +810,7 @@ async function muatDashboard() {
   $('authWrap')!.hidden = true;
   $('dash')!.hidden = false;
 
+  void pasangProfilGoogle({ setMsg, muatDashboard, toast });
   await pastikanReferral().catch(() => null);
   const [p, ring, ide, katalog, riwayat] = await Promise.all([
     profil(),
@@ -953,6 +954,7 @@ $('btnKonfirmasiKeluarSemua')?.addEventListener('click', async () => {
 
 // ── Mulai ──────────────────────────────────────────────────────────────
 pasangTombolGoogle({ setMsg, muatDashboard, toast });
+void pasangProfilGoogle({ setMsg, muatDashboard, toast });
 (async () => {
   if (!accountReady) {
     setMsg('authMsg', 'Akun belum tersedia di server ini. Hubungi admin.');

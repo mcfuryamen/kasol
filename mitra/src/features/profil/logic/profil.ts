@@ -10,6 +10,7 @@ import {
   gantiPin,
   unggahFotoProfil,
   hapusFotoProfil,
+  lengkapiWa,
   type ProfilAkun,
 } from '../data/profil';
 
@@ -31,7 +32,7 @@ export function buatKontrolProfil(deps: DepsKontrolProfil) {
     }
     const nama = profilData.nama || 'Mitra Kasir Solo';
     $('idNama')!.textContent = nama;
-    $('idWa')!.textContent = profilData.wa || '';
+    $('idWa')!.textContent = profilData.wa || 'WhatsApp belum dilengkapi';
     const inisial = nama.trim().slice(0, 1).toUpperCase() || 'A';
     $('avaInisial')!.textContent = inisial;
     $('fotoInisial')!.textContent = inisial;
@@ -49,7 +50,15 @@ export function buatKontrolProfil(deps: DepsKontrolProfil) {
     $('btnHapusFoto')!.hidden = !profilData.avatarUrl;
     // Semua field dari Supabase: nama/WA/foto + alamat kanonis akun.
     ($('profilNama') as HTMLInputElement).value = profilData.nama || '';
-    ($('profilWa') as HTMLInputElement).value = profilData.wa || '';
+    const inputWa = $('profilWa') as HTMLInputElement;
+    inputWa.value = profilData.wa || '';
+    // Akun Google: WA dilengkapi belakangan di sini. Sudah ada nomor =
+    // terkunci (ganti nomor lewat admin, bukan edit bebas).
+    inputWa.disabled = Boolean(profilData.wa);
+    const helpWa = $('profilWaHelp');
+    if (helpWa) helpWa.textContent = profilData.wa
+      ? 'Nomor WhatsApp adalah identitas masukmu.'
+      : 'Belum ada nomor. Isi di sini + PIN 6 digit di Keamanan, lalu Simpan perubahan — sesudah itu bisa masuk pakai WhatsApp + PIN juga.';
     ($('profilProvinsi') as HTMLInputElement).value = profilData.alamat.provinsi || '';
     ($('profilKota') as HTMLInputElement).value = profilData.alamat.kabkota || '';
     ($('profilKecamatan') as HTMLInputElement).value = profilData.alamat.kecamatan || '';
@@ -78,6 +87,26 @@ export function buatKontrolProfil(deps: DepsKontrolProfil) {
       }
       btn.disabled = true;
       deps.setMsg('profilMsg', '');
+      // Lengkapi WA belakangan (akun Google) sebelum simpan profil.
+      const waBaru = ($('profilWa') as HTMLInputElement).value.trim();
+      if (!deps.ambilData()?.wa && waBaru) {
+        const pin = ($('pinBaru') as HTMLInputElement).value.trim();
+        const pin2 = ($('pinBaru2') as HTMLInputElement).value.trim();
+        if (pin && pin !== pin2) {
+          btn.disabled = false;
+          deps.setMsg('profilMsg', 'PIN baru dan ulangannya belum sama.');
+          return;
+        }
+        const lengkap = await lengkapiWa(waBaru, pin || undefined);
+        if (!lengkap.ok) {
+          btn.disabled = false;
+          deps.setMsg('profilMsg', lengkap.reason || 'Nomor WhatsApp gagal dilengkapi.');
+          return;
+        }
+        if (pin && !lengkap.waLogin) {
+          deps.setMsg('profilMsg', 'Nomor tersimpan, tapi login WhatsApp + PIN belum jadi. Coba simpan lagi ya.');
+        }
+      }
       const hasil = await gantiProfil(dikirim);
       if (!hasil.ok) {
         btn.disabled = false;
@@ -89,6 +118,7 @@ export function buatKontrolProfil(deps: DepsKontrolProfil) {
       const terbaca = await profil();
       btn.disabled = false;
       const cocok = terbaca
+        && (!waBaru || Boolean(terbaca.wa))
         && (terbaca.nama || '') === dikirim.nama
         && (terbaca.alamat.provinsi || '') === dikirim.provinsi
         && (terbaca.alamat.kabkota || '') === dikirim.kota

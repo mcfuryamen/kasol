@@ -1,25 +1,22 @@
 /**
- * Logic Masuk dengan Google — merangkai data akun-google ke form
- * Masuk/Daftar WA+PIN (AuthPanel). Google bukan akun terpisah:
- * belum tertaut = wajib bukti WA+PIN dulu, baru ditautkan.
- *
- * Alur:
+ * Logic Masuk dengan Google (koreksi Amin 21 Des 2026):
  * 1. Tombol Google -> OAuth -> callback ditangkap di sini.
  * 2. Sudah tertaut -> dashboard.
- * 3. Belum tertaut -> sesi Google dikeluarkan lokal, form WA+PIN
- *    ditampilkan + penanda sessionStorage. Sesudah Masuk/Daftar
- *    WA berhasil, dashboard.ts memanggil lanjutTautSesudahWa():
- *    buat token taut (sesi WA) -> simpan sessionStorage -> OAuth
- *    Google lagi -> callback menebus token -> dashboard.
+ * 3. Belum tertaut -> server buat Akun Kasol langsung (buat-akun),
+ *    dashboard terbuka; WA dilengkapi belakangan di Profil.
+ * 4. Akun WA existing yang mau menautkan Google: masuk WA+PIN dulu
+ *    sesudah Google (penanda sessionStorage), dashboard.ts memanggil
+ *    lanjutTautSesudahWa() -> token taut -> Google tertaut ke gid lama.
  * Token taut sekali pakai, kedaluwarsa 10 menit (server).
  */
 import {
-  masukGoogle, statusGoogle, buatTokenTautGoogle, tautGoogle,
+  masukGoogle, statusGoogle, buatTokenTautGoogle, tautGoogle, buatAkunGoogle, putusGoogle,
   tangkapCallbackGoogle, sesiAdalahGoogle, segarkanSesi, keluarLokal, jwtSesiGoogle,
 } from '../data/google-account';
 
 const KUNCI_PERLU_TAUT = 'ksr_google_perlu_taut';
 const KUNCI_TOKEN = 'ksr_google_token_taut';
+const KUNCI_JWT_GOOGLE = 'ksr_google_jwt';
 
 export interface KonteksGoogle {
   setMsg: (id: string, pesan: string, ok?: boolean) => void;
@@ -37,8 +34,8 @@ function ambil(kunci: string): string | null {
   try { return sessionStorage.getItem(kunci); } catch { return null; }
 }
 
-const PESAN_BELUM_TERTAUT =
-  'Google-mu diterima. Tinggal lengkapi nomor WhatsApp + PIN 6 digit di form Daftar ini — akun Kasol langsung dibuat dan Google tertaut otomatis. Sudah punya akun? Pakai tab Masuk, tetap tertaut otomatis.';
+const PESAN_BUAT_GAGAL =
+  'Akun Google belum bisa dibuat di server. Coba tombol Google lagi sebentar, atau masuk dengan WhatsApp + PIN.';
 
 /**
  * Dipanggil dashboard.ts saat halaman akun dimuat, SEBELUM cek sesi
@@ -85,13 +82,23 @@ export async function tanganiAwalGoogle(ctx: KonteksGoogle): Promise<boolean> {
     return true;
   }
 
-  // Belum tertaut & belum ada bukti WA: jangan biarkan sesi Google
-  // menggantung seolah sudah masuk — keluarkan lokal, arahkan WA+PIN.
+  // Belum tertaut: buat Akun Kasol langsung dari Google (keputusan
+  // Amin 21 Des) dan masuk dashboard; WA dilengkapi belakangan.
+  const buat = await buatAkunGoogle();
+  if (buat.ok && buat.linked) {
+    simpan(KUNCI_PERLU_TAUT, null);
+    simpan(KUNCI_TOKEN, null);
+    await segarkanSesi();
+    ctx.toast(buat.perlu_wa ? 'Selamat datang! Akun Kasolmu dibuat dari Google — nomor WhatsApp bisa dilengkapi belakangan di Profil.' : 'Selamat datang! Akun Kasolmu dibuat dari Google.');
+    await ctx.muatDashboard();
+    return true;
+  }
+  // Server gagal membuat akun: simpan JWT Google supaya sesudah
+  // Masuk WA+PIN penautan tetap bisa ditebus tanpa OAuth ulang.
   simpan(KUNCI_JWT_GOOGLE, await jwtSesiGoogle());
   await keluarLokal();
   simpan(KUNCI_PERLU_TAUT, '1');
-  document.querySelector<HTMLButtonElement>('[data-auth-tab="daftar"]')?.click();
-  ctx.setMsg('authMsg', PESAN_BELUM_TERTAUT, true);
+  ctx.setMsg('authMsg', PESAN_BUAT_GAGAL);
   return true;
 }
 
@@ -144,5 +151,50 @@ export function pasangTombolGoogle(ctx: KonteksGoogle) {
       ctx.setMsg('authMsg', mulai.reason || 'Google menolak mulai masuk. Coba lagi sebentar.');
     }
     // Sukses = browser pindah ke Google; tombol tetap nonaktif.
+  });
+}
+
+/** Kartu Akun Google di Profil: status, hubungkan, putuskan. */
+export async function pasangProfilGoogle(ctx: KonteksGoogle) {
+  const statusEl = document.getElementById('googleStatus');
+  const btnHubung = document.getElementById('btnHubungkanGoogle') as HTMLButtonElement | null;
+  const btnPutus = document.getElementById('btnPutusGoogle') as HTMLButtonElement | null;
+  if (!statusEl || !btnHubung || !btnPutus) return;
+  const status = await statusGoogle();
+  if (status.ok && status.linked) {
+    statusEl.textContent = `Google tertaut${status.email ? ` (${status.email})` : ''}. Kamu bisa masuk pakai Google atau WhatsApp + PIN.`;
+    btnPutus.hidden = false;
+  } else {
+    statusEl.textContent = 'Google belum tertaut. Hubungkan supaya bisa masuk pakai Google juga, tanpa PIN.';
+    btnHubung.hidden = false;
+  }
+  btnHubung.addEventListener('click', async () => {
+    btnHubung.disabled = true;
+    const hasil = await buatTokenTautGoogle();
+    if (!hasil.ok || !hasil.token) {
+      btnHubung.disabled = false;
+      ctx.setMsg('googleMsg', 'Token penautan belum bisa dibuat di server. Coba lagi sebentar.');
+      return;
+    }
+    simpan(KUNCI_TOKEN, hasil.token);
+    simpan(KUNCI_PERLU_TAUT, '1');
+    const mulai = await masukGoogle(location.origin + location.pathname);
+    if (!mulai.ok) {
+      btnHubung.disabled = false;
+      ctx.setMsg('googleMsg', mulai.reason || 'Google menolak mulai masuk.');
+    }
+  });
+  btnPutus.addEventListener('click', async () => {
+    btnPutus.disabled = true;
+    const hasil = await putusGoogle();
+    if (hasil.ok) {
+      statusEl.textContent = 'Google sudah diputuskan. Masuk tetap bisa pakai WhatsApp + PIN.';
+      btnPutus.hidden = true;
+      btnHubung.hidden = false;
+      ctx.toast('Tautan Google diputuskan.');
+    } else {
+      btnPutus.disabled = false;
+      ctx.setMsg('googleMsg', `Gagal memutuskan Google (${hasil.code || 'server'}). Coba lagi.`);
+    }
   });
 }
