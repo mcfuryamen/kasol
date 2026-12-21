@@ -144,6 +144,37 @@ input, textarea { font-family: inherit; }
   .btn.block { width: 100%; }
   .btn.sm { min-height: 44px; padding: 0 16px; font-size: 13.5px; border-radius: 13px; }
   .btn[disabled] { opacity: .55; pointer-events: none; }
+  /* Hubungkan Google: tombol putih logo G, sasaran ketuk 52px. */
+  .btn.google-btn {
+    min-height: 52px; background: #fff; color: #1f1f1f;
+    border: 1.5px solid var(--line); box-shadow: 0 2px 8px rgba(8,22,17,.06);
+  }
+  .pemisah-atau {
+    display: flex; align-items: center; gap: 12px;
+    color: var(--dim); font-size: 12.5px; font-weight: 700;
+  }
+  .pemisah-atau::before, .pemisah-atau::after {
+    content: ""; flex: 1; height: 1.5px; background: var(--line); border-radius: 2px;
+  }
+  .google-card { margin-top: 12px; }
+  .google-row { display: flex; align-items: center; gap: 12px; }
+  .google-ava {
+    width: 46px; height: 46px; flex: none; display: grid; place-items: center;
+    background: #fff; border: 1.5px solid var(--line); border-radius: 15px;
+  }
+  .google-tx { flex: 1; min-width: 0; }
+  .google-tx b { display: block; font-size: 14.5px; letter-spacing: -.01em; }
+  .google-tx span { display: block; margin-top: 1px; font-size: 12.5px; font-weight: 500; color: var(--mut); line-height: 1.45; }
+  .google-warn {
+    display: flex; gap: 7px; margin: 12px 0;
+    font-size: 12.5px; font-weight: 600; line-height: 1.55; color: var(--amber);
+  }
+  .google-warn svg { flex: none; margin-top: 2px; }
+  .google-note {
+    display: flex; gap: 7px; margin: 10px 0 0;
+    font-size: 12.5px; font-weight: 500; line-height: 1.55; color: var(--dim);
+  }
+  .google-note svg { flex: none; margin-top: 2px; }
 
   .rowitem { display: flex; align-items: center; gap: 12px; width: 100%; text-align: left; padding: 13px 2px; min-height: 60px; }
   .rowitem + .rowitem { border-top: 1px solid var(--line); }

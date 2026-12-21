@@ -78,6 +78,10 @@ export function aktifkanModeContoh(): void {
   contohMemori = true;
   try { sessionStorage.setItem("kamarkos-contoh", "1"); } catch { /* memori tetap jalan */ }
 }
+export function nonaktifkanModeContoh(): void {
+  contohMemori = false;
+  try { sessionStorage.removeItem("kamarkos-contoh"); } catch { /* abaikan */ }
+}
 export function modeContohAktif(): boolean {
   if (contohMemori) return true;
   try {
@@ -149,6 +153,13 @@ declare global {
   interface Window {
     __KAMARKOS_ACTION_BRIDGE__?: BridgeRuang;
   }
+}
+
+/** True bila berjalan di dalam Ruang (bridge action tersuntik).
+ * OAuth Google tidak bisa balik ke origin Ruang, jadi alur Google
+ * memberi pesan jujur di sana, bukan redirect yang hilang. */
+export function diRuang(): boolean {
+  return bridgeRuang() !== null;
 }
 
 function bridgeRuang(): BridgeRuang | null {

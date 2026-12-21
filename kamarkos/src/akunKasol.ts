@@ -207,7 +207,7 @@ interface KasolResponse { status: number; data: unknown }
  * bisa menjangkau Supabase, status 0) dibedakan dari jawaban server
  * (kredensial salah, akun nonaktif, dsb) supaya pesan ke pengguna jujur.
  */
-async function kasolFetch(
+export async function kasolFetch(
   method: "GET" | "POST" | "PATCH" | "PUT",
   path: string,
   opts: { body?: unknown; accessToken?: string; prefer?: string } = {},
@@ -607,6 +607,53 @@ export async function kasolLogout(): Promise<void> {
   try {
     await authRequest("/auth/v1/logout?scope=local", {}, session.accessToken);
   } catch { /* sesi lokal sudah dibersihkan */ }
+}
+
+/** Token sesi akun saat ini (segar), null bila belum masuk. */
+export async function kasolAccessToken(): Promise<string | null> {
+  const session = await freshSession(SESSION_KEY);
+  return session?.accessToken ?? null;
+}
+
+/** Simpan sesi hasil tukar kode OAuth Google (PKCE) sebagai sesi akun. */
+export async function kasolSimpanSesiDariToken(data: TokenResponse): Promise<void> {
+  writeSession(SESSION_KEY, toSession(data));
+  await awaitPersisted(SESSION_KEY);
+}
+
+/**
+ * Paksa refresh sesi akun sekarang (mis. sesudah taut Google, supaya
+ * JWT baru membawa app_metadata.gid). False bila sesi dicabut server.
+ */
+export async function kasolSegarkanSesiPaksa(): Promise<boolean> {
+  const session = readSession(SESSION_KEY);
+  if (!session) return false;
+  const result = await api.refreshKasolSession({ kind: "akun" }).catch(() => null);
+  if (!result || result.state !== "ok") return result?.state !== "revoked";
+  const next = parseSession(result.sessionJson);
+  if (next) {
+    writeSession(SESSION_KEY, { ...session, ...next, cachedAccess: session.cachedAccess ?? null });
+  }
+  return true;
+}
+
+/**
+ * True bila sesi tersimpan adalah sesi Google. Hanya untuk merutekan
+ * UI (status/putus tautan) — otorisasi tetap server, bukan klaim ini.
+ */
+export function kasolSesiAdalahGoogle(): boolean {
+  const session = readSession(SESSION_KEY);
+  if (!session) return false;
+  try {
+    const payload = JSON.parse(
+      atob(session.accessToken.split(".")[1].replace(/-/g, "+").replace(/_/g, "/")),
+    ) as { app_metadata?: { provider?: string; providers?: string[] } };
+    const meta = payload.app_metadata ?? {};
+    return meta.provider === "google" ||
+      (Array.isArray(meta.providers) && meta.providers.includes("google"));
+  } catch {
+    return false;
+  }
 }
 
 /**

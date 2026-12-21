@@ -9,7 +9,7 @@ Receipt, Refrigerator, RefreshCw, Search, Settings, ShieldCheck, ShowerHead, Sno
 SquareParking, Sun, Trash2, Tv, Upload, UserRound, Wallet, WashingMachine, Wifi, Wrench, X, Zap,
 type LucideIcon
 } from "lucide-react";
-import { aktifkanModeContoh, api, bytesToBase64, modeContohAktif, type ApiResponse } from "./api";
+import { aktifkanModeContoh, api, bytesToBase64, modeContohAktif, nonaktifkanModeContoh, type ApiResponse } from "./api";
 import {
 activeTenant, billOf, BILL_STATUS_LABEL, cukupHari, daysBetween, hitungKamar, isTelat, linkPenghuniText,
 nextPeriod, paidOf, periodLabel, periodShort, PILIHAN_ISI_SALDO, potonganHarian,
@@ -34,6 +34,11 @@ import {
 kasolSyncDeleteWorkspace, kasolSyncMarkReplace, kasolSyncNow, kasolSyncStatus,
 type SyncOutcome,
 } from "./syncKasol";
+import {
+  googlePerluTaut, lanjutTautSesudahWa, mulaiGoogle, tanganiCallbackGoogle,
+  PESAN_GOOGLE_BELUM_TERTAUT,
+} from "./googleKasol";
+import { BarisGooglePengaturan, PemisahAtau, TombolGoogle } from "./googleUi";
 import {
 atribusiKedaluwarsa, bersihkanRefDariUrl, hapusAtribusi, kodeRefDariUrl, muatAtribusi,
 normalisasiKodePengundang, simpanAtribusi, sisaHariAtribusi,
@@ -295,9 +300,29 @@ export function App() {
 
   useEffect(() => {
     let alive = true;
-    if (contoh) { applyAkun(AKUN_CONTOH); return; }
-    void kasolRestoreAccess()
-      .then((access) => { if (alive) applyAkun(access); })
+    // Balik OAuth Google (/?google=callback) ditangani paling dulu:
+    // tertaut = masuk Akun Kasol sama, belum tertaut = gerbang
+    // WA+PIN dengan pesan jelas. Bukan callback = restore biasa.
+    void tanganiCallbackGoogle()
+      .then((hasil) => {
+        if (!alive) return;
+        if (hasil.jenis === "masuk") {
+          nonaktifkanModeContoh();
+          setContoh(false);
+          applyAkun(hasil.access);
+          toast(hasil.pesan);
+          return;
+        }
+        if (hasil.jenis === "gerbang") {
+          nonaktifkanModeContoh();
+          setContoh(false);
+          setAkunPesan(hasil.pesan);
+          applyAkun(null);
+          return;
+        }
+        if (contoh) { applyAkun(AKUN_CONTOH); return; }
+        return kasolRestoreAccess().then((access) => { if (alive) applyAkun(access); });
+      })
       .catch((err: unknown) => {
         if (!alive) return;
         // Sesi tersimpan tidak terverifikasi (jaringan): gerbang tetap
@@ -1310,6 +1335,20 @@ function LoginGate({
   const [pin, setPin] = useState("");
   const [error, setError] = useState(pesanAwal);
   const [busy, setBusy] = useState(false);
+  const [googleBusy, setGoogleBusy] = useState(false);
+  const perluTaut = googlePerluTaut();
+
+  const masukGoogle = async () => {
+    setError("");
+    setGoogleBusy(true);
+    try {
+      await mulaiGoogle("masuk");
+      // Sukses = browser pindah ke Google; tombol tetap nonaktif.
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Masuk dengan Google belum bisa dimulai. Coba lagi sebentar.");
+      setGoogleBusy(false);
+    }
+  };
 
   const submit = async () => {
     setError("");
@@ -1320,6 +1359,14 @@ function LoginGate({
     try {
       if (mode === "daftar") await kasolRegister(wa, pin, nama);
       const access = await kasolLogin(wa, pin);
+      // Google menunggu ditautkan: buat token dari sesi WA ini lalu
+      // OAuth Google untuk menebusnya (bukti dua sisi).
+      const taut = await lanjutTautSesudahWa();
+      if (taut.redirect) {
+        toast("Sudah masuk. Mengalihkan ke Google untuk menautkan akun…");
+        return;
+      }
+      if (taut.pesan) toast(taut.pesan);
       onAkun(access);
       toast(access.hasAccess
         ? `Kamu masuk sebagai ${access.kosRole === "pemilik" ? "pemilik" : "penjaga"}.`
@@ -1398,6 +1445,15 @@ function LoginGate({
             {mode === "masuk"
               ? "Belum punya Akun Kasol? Ketuk Daftar di atas, cukup nama, nomor WhatsApp, dan PIN."
               : "Sudah punya Akun Kasol dari aplikasi Kasol lain? Ketuk Masuk, tidak perlu daftar lagi."}
+          </p>
+          <PemisahAtau />
+          <TombolGoogle onClick={() => void masukGoogle()} disabled={googleBusy || busy} />
+          <p className="text-center text-[13px] leading-relaxed text-[var(--dim)]">
+            {perluTaut
+              ? PESAN_GOOGLE_BELUM_TERTAUT
+              : mode === "daftar"
+                ? "Baru pertama kali? Google saja belum cukup — sesudah memilih akun Google kamu tetap melengkapi nomor WhatsApp + PIN supaya akunmu satu."
+                : "Google hanya cara masuk tambahan ke Akun Kasol yang sama. Belum tertaut? Masuk WhatsApp + PIN dulu, Google ditautkan otomatis."}
           </p>
           {atribusi ? (
             <AtribusiChip atribusi={atribusi} onChange={onAtribusiChange} toast={toast} />
@@ -3422,6 +3478,13 @@ function Pengaturan({ c }: { c: C }) {
         lisensiGagal={lisensiGagal}
         lisensiError={lisensiError}
         onRetrySaldo={muatLisensi}
+      />
+      <BarisGooglePengaturan
+        contoh={c.state.contoh}
+        gid={c.akun?.gid ?? null}
+        toast={c.toast}
+        confirm={c.confirm}
+        onSesiBerakhir={() => c.onAkunChange(null)}
       />
       {/* Belum masuk: tombol Masuk Akun Kasol ada di kaki kartu di atas,
           tidak diulang di bawah kartu. Kartu kode pengundang TIDAK ada
@@ -5565,6 +5628,7 @@ function AkunKasolSheet({ c }: { c: C }) {
   const [pin, setPin] = useState("");
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
+  const [googleBusy, setGoogleBusy] = useState(false);
   const akun = c.akun;
   const [lisensi, setLisensi] = useState<KasolLicenseInfo | null>(null);
   const [lisensiGagal, setLisensiGagal] = useState(false);
@@ -5591,6 +5655,12 @@ function AkunKasolSheet({ c }: { c: C }) {
     try {
       if (mode === "daftar") await kasolRegister(wa, pin, nama);
       const access = await kasolLogin(wa, pin);
+      const taut = await lanjutTautSesudahWa();
+      if (taut.redirect) {
+        c.toast("Sudah masuk. Mengalihkan ke Google untuk menautkan akun…");
+        return;
+      }
+      if (taut.pesan) c.toast(taut.pesan);
       c.onAkunChange(access);
       c.toast(access.hasAccess
         ? `Kamu masuk sebagai ${access.kosRole === "pemilik" ? "pemilik" : "penjaga"}.`
@@ -5676,6 +5746,23 @@ function AkunKasolSheet({ c }: { c: C }) {
           {busy ? "Memproses…" : mode === "daftar" ? "Daftar Akun Kasol" : "Masuk"}
         </PrimaryBtn>
       </SheetActions>
+      <div className="space-y-3 pt-3">
+        <PemisahAtau />
+        <TombolGoogle
+          disabled={googleBusy || busy}
+          onClick={() => {
+            setError("");
+            setGoogleBusy(true);
+            void mulaiGoogle("masuk").catch((err: unknown) => {
+              setError(err instanceof Error ? err.message : "Masuk dengan Google belum bisa dimulai. Coba lagi sebentar.");
+              setGoogleBusy(false);
+            });
+          }}
+        />
+        <p className="text-center text-[13px] leading-relaxed text-[var(--dim)]">
+          Google hanya cara masuk tambahan ke Akun Kasol yang sama. Belum tertaut? Masuk WhatsApp + PIN dulu, Google ditautkan otomatis.
+        </p>
+      </div>
       <p className="hint" style={{ marginTop: 12, fontSize: 12.5, color: "var(--mut)", lineHeight: 1.55 }}>
         {mode === "masuk"
           ? "Belum punya Akun Kasol? Ketuk Daftar di atas, cukup nama, nomor WhatsApp, dan PIN."

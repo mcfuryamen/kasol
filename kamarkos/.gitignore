@@ -5,5 +5,3 @@ data-lokal/*
 .env
 .env.local
 *.log
-
-.vercel/

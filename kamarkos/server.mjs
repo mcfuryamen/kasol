@@ -219,12 +219,50 @@ const RPC_IZIN = new Set([
   "referral_capture_attribution", "referral_resolve_attribution", "referral_my_attribution", "referral_clear_attribution",
   "validate_referral_code", "kamarkos_validate_kode",
 ]);
+// Origin yang boleh jadi tujuan balik OAuth Google (redirect_to).
+// Harus sama dengan allowlist Supabase Auth; server hanya MEMBANGUN
+// URL authorize (tanpa anon key di dalamnya), browser yang navigasi.
+const ORIGIN_GOOGLE_IZIN = new Set([
+  "http://localhost:8090", "http://127.0.0.1:8090",
+  "https://kamarkos-git-preview-mcfury.vercel.app",
+  "https://kamarkos-mcfury.vercel.app",
+  "https://kamarkos.kasirsolo.com",
+]);
+function urlAuthorizeGoogle(path) {
+  const q = new URLSearchParams(path.slice(path.indexOf("?") + 1));
+  const redirectTo = q.get("redirect_to") || "";
+  const challenge = q.get("code_challenge") || "";
+  let tujuan;
+  try { tujuan = new URL(redirectTo); } catch { return null; }
+  if (q.get("provider") !== "google" || q.get("code_challenge_method") !== "s256" ||
+      !/^[A-Za-z0-9_-]{43,128}$/.test(challenge) ||
+      !ORIGIN_GOOGLE_IZIN.has(tujuan.origin) || tujuan.pathname !== "/" ||
+      tujuan.searchParams.get("google") !== "callback") return null;
+  const params = new URLSearchParams({
+    provider: "google", redirect_to: redirectTo,
+    scopes: "openid email profile", code_challenge: challenge,
+    code_challenge_method: "s256", prompt: "select_account",
+  });
+  return `${SUPABASE_URL}/auth/v1/authorize?${params}`;
+}
 async function kasolProxy(args) {
   if (!SUPABASE_URL || !SUPABASE_ANON_KEY) gagal(503, PESAN_ENV);
   const { method, path } = args;
+  // Mulai OAuth Google: klien minta URL authorize PKCE, server
+  // memvalidasi tujuan balik + challenge lalu mengembalikan URL-nya.
+  // Scope dikunci server (openid/email/profile saja).
+  if (method === "GET" && typeof path === "string" && path.startsWith("/auth/v1/authorize?")) {
+    const url = urlAuthorizeGoogle(path);
+    if (!url) {
+      return { status: 400, bodyJson: JSON.stringify({ code: "redirect_not_allowed", message: "Alamat balik Google untuk halaman ini belum diizinkan." }) };
+    }
+    return { status: 200, bodyJson: JSON.stringify({ url }) };
+  }
   const rpc = /^\/rest\/v1\/rpc\/([a-z_]+)$/.exec(path || "");
   const izin =
     path === "/auth/v1/token?grant_type=password" || path === "/auth/v1/signup" ||
+    (method === "POST" && path === "/auth/v1/token?grant_type=pkce") ||
+    (method === "POST" && path === "/functions/v1/account-google") ||
     path === "/auth/v1/logout?scope=local" || path === "/functions/v1/account-register" ||
     (method === "PUT" && path === "/auth/v1/user") ||
     (rpc && RPC_IZIN.has(rpc[1])) ||
