@@ -514,6 +514,23 @@ input:disabled,select:disabled,textarea:disabled{opacity:1;background:var(--surf
 .akun-staff-row .s-desc{font-size:12.5px;}
 .akun-logout-wrap{margin-top:12px;}
 .akun-logout-wrap .btn{border-radius:13px;padding:13px 16px;}
+/* Masuk/Hubungkan Google (21 Des 2026): tombol custom putih berlogo G,
+   teks eksplisit kontras ≥4,5:1, font ≥11px. Google hanya cara masuk
+   tambahan online; WA+PIN tetap utama. */
+.akun-atau{display:flex;align-items:center;gap:12px;margin:16px 0 12px;color:#6E5F52;font-size:12px;font-weight:700;}
+.akun-atau::before,.akun-atau::after{content:"";flex:1;border-top:1px solid var(--border-strong);}
+.akun-google-btn{display:flex;align-items:center;justify-content:center;gap:10px;width:100%;min-height:48px;padding:12px 16px;border-radius:13px;border:1.5px solid #D8C3A8;background:#fff;color:var(--ink);font-family:inherit;font-size:14.5px;font-weight:800;cursor:pointer;box-shadow:var(--shadow-sm);box-sizing:border-box;}
+.akun-google-btn:active{background:#FFF7ED;}
+.akun-google-btn:focus-visible{outline:3px solid var(--brand-orange-dark);outline-offset:2px;}
+.akun-google-btn svg{flex-shrink:0;}
+.akun-google-note{margin:10px 0 0;font-size:12px;font-weight:600;line-height:1.55;color:#6E5F52;white-space:normal;}
+.akun-google-row{margin-top:12px;padding:13px 14px;border:1px solid var(--border);border-radius:16px;background:#fff;color:var(--ink);}
+.akun-google-head{display:flex;align-items:flex-start;gap:11px;min-width:0;}
+.akun-google-head>svg{flex-shrink:0;margin-top:2px;}
+.akun-google-text{flex:1;min-width:0;}
+.akun-google-text .s-title{font-size:15px;color:var(--ink);white-space:normal;}
+.akun-google-text .s-desc{font-size:12.5px;line-height:1.5;color:#6E5F52;white-space:normal;overflow-wrap:anywhere;}
+.akun-google-row .akun-google-btn{margin-top:11px;}
 #licenseAccountModal{z-index:642;padding:18px;}
 #licenseAccountModal .card{max-width:420px;width:100%;max-height:88vh;overflow-y:auto;text-align:left;color:var(--ink);}
 #licenseAccountModal #licenseInfoCard{color:var(--ink);}
@@ -1172,6 +1189,17 @@ a.katalog-kartu:focus-visible{outline:3px solid var(--brand-orange-dark);outline
           <button class="btn btn-primary" type="button" id="akunDaftarBtn" data-action="akun-daftar">Buat Akun</button>
         </div>
         <p class="s-desc akun-note" style="margin-top:10px;">Dengan membuat akun, kamu menyetujui <button type="button" data-action="buka-syarat" style="background:none;border:none;padding:0;color:var(--brand-orange-dark);font-weight:700;font-size:12px;cursor:pointer;text-decoration:underline;">Syarat &amp; Ketentuan</button> layanan Kasir Solo.</p>
+      </div>
+      <!-- Masuk dengan Google: cara masuk TAMBAHAN ke Akun Kasol yang sama,
+           hanya online. Belum tertaut = diarahkan masuk WA+PIN dulu, lalu
+           ditautkan otomatis (js/account.ui.js tanganiGoogleAwal). -->
+      <div id="akunGoogleBlock">
+        <div class="akun-atau" aria-hidden="true">atau</div>
+        <button class="akun-google-btn" type="button" id="akunGoogleBtn" data-action="akun-google-masuk">
+          <svg width="20" height="20" viewBox="0 0 48 48" aria-hidden="true" focusable="false"><path fill="#FFC107" d="M43.6 20.1H42V20H24v8h11.3C33.7 32.7 29.2 36 24 36c-6.6 0-12-5.4-12-12s5.4-12 12-12c3.1 0 5.8 1.2 8 3l5.7-5.7C34.3 6.1 29.3 4 24 4 13 4 4 13 4 24s9 20 20 20 20-9 20-20c0-1.3-.1-2.6-.4-3.9z"/><path fill="#FF3D00" d="m6.3 14.7 6.6 4.8C14.7 15.1 19 12 24 12c3.1 0 5.8 1.2 8 3l5.7-5.7C34.3 6.1 29.3 4 24 4 16.3 4 9.7 8.3 6.3 14.7z"/><path fill="#4CAF50" d="M24 44c5.2 0 9.9-2 13.4-5.2l-6.2-5.2C29.2 35.1 26.7 36 24 36c-5.2 0-9.6-3.3-11.3-7.9l-6.5 5C9.5 39.6 16 44 24 44z"/><path fill="#1976D2" d="M43.6 20.1H42V20H24v8h11.3c-.8 2.2-2.2 4.2-4.1 5.6l6.2 5.2C36.9 39.2 44 34 44 24c0-1.3-.1-2.6-.4-3.9z"/></svg>
+          <span>Masuk dengan Google</span>
+        </button>
+        <p class="akun-google-note">Google hanya cara masuk tambahan ke Akun Kasol yang sama, dan perlu internet. Belum tertaut? Masuk WhatsApp + PIN dulu, nanti ditautkan otomatis. Jangan pakai akun Google bersama orang lain — siapa pun yang bisa masuk ke Google itu bisa masuk penuh ke Akun Kasolmu.</p>
       </div>
       <div id="akunFormPilihOutlet" hidden>
         <p class="s-desc akun-note" style="margin:0 0 12px;">Akun ini aktif di beberapa toko. Pilih toko yang mau dibuka:</p>
