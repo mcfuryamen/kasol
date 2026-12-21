@@ -1,5 +1,5 @@
 /**
- * POST /api/merchant-sync — upsert blueprint Ide Bisnis ke
+ * POST /api/merchant-sync.json — upsert blueprint Ide Bisnis ke
  * Google Merchant Center lewat Merchant API v1 (perintah Amin
  * 2026-12-21). Server-only, tanpa dependency baru: JWT RS256
  * service account ditandatangani WebCrypto bawaan runtime,
@@ -531,5 +531,5 @@ export const GET: APIRoute = async () =>
     ok: false,
     error: "pakai_post",
     pesan:
-      "POST /api/merchant-sync dengan header x-mesin-key; body opsional {\"dryRun\":true} untuk pemeriksaan tanpa menulis.",
+      "POST /api/merchant-sync.json dengan header x-mesin-key; body opsional {\"dryRun\":true} untuk pemeriksaan tanpa menulis.",
   });
