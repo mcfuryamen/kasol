@@ -11,6 +11,7 @@
  * mengacak ulang tiap halaman dibuka + tombol acak.
  */
 import type { BlueprintSidebar } from '../data/blueprint';
+import { varianLebar, srcsetGambar } from '../logic/gambar';
 
 interface Props {
   blueprints: BlueprintSidebar[];
@@ -28,7 +29,7 @@ const { blueprints } = Astro.props;
     {blueprints.map((b) => (
       <a class="ad-blueprint-item" data-blueprint-item data-blueprint-slug={b.slug} href={b.url} target="_blank" rel="noopener noreferrer" aria-label={b.nama}>
         <span class="ad-blueprint-foto">
-          {b.foto && <img data-blueprint-foto src={b.foto} alt={b.fotoAlt} data-art-en-alt={b.en?.imageAlt || undefined} width="320" height="240" loading="lazy" decoding="async" />}
+          {b.foto && <img data-blueprint-foto src={varianLebar(b.foto, 192)} srcset={srcsetGambar(b.foto, [96, 192, 288])} sizes="(max-width: 860px) 88px, 96px" alt={b.fotoAlt} data-art-en-alt={b.en?.imageAlt || undefined} width="320" height="240" loading="lazy" decoding="async" />}
           {b.kategori && <span class="ad-blueprint-kat" data-blueprint-kat data-art-en={b.en?.category || undefined}>{b.kategori}</span>}
         </span>
         <span class="ad-blueprint-isi">

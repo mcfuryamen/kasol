@@ -17,7 +17,7 @@
  * Website tidak ditampilkan publik — hanya tersimpan untuk
  * moderasi.
  */
-import { accountUrl, accountAnonKey } from './account';
+import { accountUrl, accountAnonKey } from './supabase-config';
 
 export interface KomentarArtikel {
   nama: string;

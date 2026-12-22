@@ -11,7 +11,7 @@ export const prerender = false;
 import Base from '../layouts/Base.astro';
 import KartuKota from '../components/KartuKota.astro';
 import {
-  site, cities, cityInfo, projects, projectsForCity, katalogProduk,
+  site, cities, cityInfo, projects, projectsForCity, katalogProduk, hardware,
 } from '../data/portfolio';
 import {
   daftarKartuKota, ringkasanJangkauan, PATH_JANGKAUAN, POSISI_PETA,
@@ -275,7 +275,7 @@ const daftarKotaSchema = {
             <h2 id="app-title" data-i18n="jangkauan.appTitle">Aplikasi yang siap jalan di kotamu.</h2>
             <p data-i18n="jangkauan.appSub">Harga mengikuti katalog resmi yang sama di semua kota — tidak ada harga khusus yang disembunyikan.</p>
           </div>
-          <a class="dense-more" href="/hardware"><span data-i18n="nav.semuaMesinKasir">Semua Mesin Kasir</span> →</a>
+          {hardware.length > 0 && <a class="dense-more" href="/hardware"><span data-i18n="nav.semuaMesinKasir">Semua Mesin Kasir</span> →</a>}
         </div>
         <div class="grid grid-3">
           {katalogProduk.map((produk) => (
@@ -317,9 +317,11 @@ const daftarKotaSchema = {
           <a href={waKonsultasi} target="_blank" rel="noopener noreferrer" class="btn btn-primary cta-banner-btn">
             <span data-i18n="jangkauan.ctaBtn">Ngobrol sama Gue</span><span class="shine"></span>
           </a>
+          {hardware.length > 0 && (
           <a href="/hardware" class="btn btn-outline cta-banner-btn cta-banner-btn-alt" data-i18n="jangkauan.ctaKatalog">
             Lihat Katalog
           </a>
+          )}
         </div>
       </div>
     </div>

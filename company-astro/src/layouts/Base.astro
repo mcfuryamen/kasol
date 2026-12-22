@@ -6,6 +6,7 @@ import { kotaMenu, kategoriMesinMenu, sorotanMesin } from '../logic/mega-menu';
 import { PATH_COMPANY_PROFILE, PATH_TOKO_ONLINE, PATH_SISTEM_KASIR, PATH_SISTEM_BOOKING } from '../logic/layanan-webapp';
 import { PATH_OPTIMASI_SEO, PATH_GOOGLE_BISNIS } from '../logic/layanan-jasa-digital';
 import { ambilPaketan } from '../data/paketan-jasa';
+import { varianLebar, srcsetGambar } from '../logic/gambar';
 import FooterBawah from '../components/FooterBawah.astro';
 
 interface Props {
@@ -66,6 +67,10 @@ const menuIdeBisnis = produkIdeBisnis(katalogProduk);
 const menuKota = kotaMenu(cities);
 const menuKategoriMesin = kategoriMesinMenu(hardware, hwCategoryLabel);
 const menuMesinUnggulan = sorotanMesin(hardware);
+// hardware[] sudah disaring loader: hanya tayangToko===true.
+// Nol mesin tayang = menu Mesin Kasir tidak dirender sama sekali
+// (bukan panel kosong) di header, menu HP, footer, tabbar.
+const adaMesinTayang = hardware.length > 0;
 // Tiap kategori paketan jasa = submenu Layanan sendiri
 // (keputusan Amin 20 Des 2026), dari sumber tunggal paketanJasa.
 const menuPaketan = (await ambilPaketan()).paket;
@@ -237,9 +242,16 @@ const localBusiness = {
 
     <script type="application/ld+json" set:html={JSON.stringify(localBusiness)} />
 
-    {/* GA4 async + privasi: consent default denied, tanpa sinyal iklan/
+    {/* GA4 + privasi: consent default denied, tanpa sinyal iklan/
         personalisasi. Hanya domain produksi supaya Ruang & lokal
-        tidak mengotori data analitik. */}
+        tidak mengotori data analitik. Antrean dataLayer (consent +
+        config) dipasang segera, tapi berkas gtag.js (~180 KB,
+        long task terbesar di audit PageSpeed 22 Des 2026) DITUNDA
+        sampai interaksi pertama pengunjung atau idle sesudah
+        halaman selesai dimuat — pageview tetap terkirim dari
+        antrean begitu gtag.js tiba. */}
+    <link rel="preconnect" href="https://www.googletagmanager.com" />
+    <link rel="preconnect" href="https://www.google-analytics.com" />
     <script is:inline>
       (function () {
         if (!/(^|\.)kasirsolo\.com$/.test(location.hostname)) return;
@@ -258,17 +270,60 @@ const localBusiness = {
           allow_google_signals: false,
           allow_ad_personalization_signals: false
         });
-        var s = document.createElement('script');
-        s.async = true;
-        s.src = 'https://www.googletagmanager.com/gtag/js?id=G-3BDZJ9J5TP';
-        document.head.appendChild(s);
+        var dimuat = false;
+        function muatGtag() {
+          if (dimuat) return;
+          dimuat = true;
+          var s = document.createElement('script');
+          s.async = true;
+          s.src = 'https://www.googletagmanager.com/gtag/js?id=G-3BDZJ9J5TP';
+          document.head.appendChild(s);
+        }
+        ['pointerdown', 'touchstart', 'keydown', 'scroll'].forEach(function (ev) {
+          window.addEventListener(ev, muatGtag, { once: true, passive: true });
+        });
+        function jadwalIdle() {
+          // Beri napas sesudah load supaya render/LCP/interaktif
+          // beres dulu, lalu muat saat main thread idle. Pengunjung
+          // yang berinteraksi/berpindah tab lebih dulu tetap
+          // memicu muatGtag lewat pendengar di atas/bawah.
+          setTimeout(function () {
+            if ('requestIdleCallback' in window) {
+              requestIdleCallback(muatGtag, { timeout: 3000 });
+            } else {
+              muatGtag();
+            }
+          }, 5000);
+        }
+        document.addEventListener('visibilitychange', function () {
+          if (document.visibilityState === 'hidden') muatGtag();
+        });
+        window.addEventListener('pagehide', muatGtag);
+        if (document.readyState === 'complete') jadwalIdle();
+        else window.addEventListener('load', jadwalIdle, { once: true });
       })();
     </script>
     <link rel="preconnect" href="https://res.cloudinary.com" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     {/* Font async: stylesheet Google Fonts tidak boleh menahan render
-        (halaman blank bila fonts.googleapis lambat/menggantung). */}
+        (halaman blank bila fonts.googleapis lambat/menggantung).
+        Satu link saja (preload->stylesheet; noscript hanya untuk
+        tanpa-JS). Berkas woff2 Outfit latin di-preload supaya font
+        tiba sebelum teks hero terlanjur digambar font cadangan
+        (CLS 0,113 di audit 22 Des 2026); metrik cadangan per font
+        lokal diatur @font-face 'Outfit Fallback *' di global.css.
+        Playfair hanya
+        dipakai halaman artikel, berkasnya tidak diunduh di halaman
+        lain (font-display swap + unicode-range). */}
+    <link
+      rel="preload"
+      as="font"
+      fetchpriority="high"
+      type="font/woff2"
+      crossorigin
+      href="https://fonts.gstatic.com/s/outfit/v15/QGYvz_MVcBeNP4NJtEtqUYLknw.woff2"
+    />
     <link
       href="https://fonts.googleapis.com/css2?family=Outfit:wght@400;500;600;700;800&family=Playfair+Display:ital,wght@1,600;1,700&display=swap"
       rel="preload"
@@ -297,7 +352,7 @@ const localBusiness = {
     <header class="site-header">
       <div class="header-inner">
         <a href="/" class="brand">
-          <img src={logoUrl || '/icon-192.png'} alt="Logo KASIRSOLO" width="40" height="40" />
+          <img src={logoVarian(80) || '/icon-192.png'} srcset={logoVarian(40) ? `${logoVarian(40)} 40w, ${logoVarian(80)} 80w, ${logoVarian(120)} 120w` : undefined} sizes="40px" alt="Logo KASIRSOLO" width="40" height="40" />
           <span class="brand-text">
             <strong>KASIR <span class="solo">SOLO</span></strong>
             <small>{site.legalName}</small>
@@ -380,6 +435,7 @@ const localBusiness = {
               </div>
             </div>
           </div>
+          {adaMesinTayang && (
           <div class="nav-group nav-mega">
             <button type="button" class="nav-link nav-parent" aria-haspopup="true" aria-expanded="false" aria-controls="megaMesin"><span data-i18n="nav.mesinKasir">Mesin Kasir</span><svg class="nav-caret" xmlns="http://www.w3.org/2000/svg" width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></button>
             <div class="mega-panel mega-panel-mesin" id="megaMesin">
@@ -414,7 +470,7 @@ const localBusiness = {
                 {menuMesinUnggulan && (
                   <a class="mega-sorotan mega-sorotan-mesin mega-sorotan-link" href={menuMesinUnggulan.href} aria-label={`Detail ${menuMesinUnggulan.name}`} data-art-en-aria={`Details for ${menuMesinUnggulan.en?.name || menuMesinUnggulan.name}`}>
                     {menuMesinUnggulan.cover && (
-                      <img class="mega-sorotan-cover" src={menuMesinUnggulan.cover} alt={menuMesinUnggulan.name} data-art-en-alt={menuMesinUnggulan.en?.name || undefined} loading="lazy" width="640" height="360" />
+                      <img class="mega-sorotan-cover" src={varianLebar(menuMesinUnggulan.cover, 360)} srcset={srcsetGambar(menuMesinUnggulan.cover, [180, 360, 540])} sizes="180px" alt={menuMesinUnggulan.name} data-art-en-alt={menuMesinUnggulan.en?.name || undefined} loading="lazy" decoding="async" width="640" height="360" />
                     )}
                     <div class="mega-mesin-unggulan-isi">
                     <div class="mega-mesin-unggulan-baris">
@@ -430,6 +486,7 @@ const localBusiness = {
               </div>
             </div>
           </div>
+          )}
           <div class="nav-group nav-mega">
             <button type="button" class="nav-link nav-parent" aria-haspopup="true" aria-expanded="false" aria-controls="megaSupport"><span data-i18n="nav.support">Support</span><svg class="nav-caret" xmlns="http://www.w3.org/2000/svg" width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg></button>
             <div class="mega-panel" id="megaSupport">
@@ -520,8 +577,10 @@ const localBusiness = {
             <a class="menu-sub-link" href="/kota/solo">Solo (Surakarta)</a>
           </div>
           <div class="menu-group">
+            {adaMesinTayang && (<>
             <p class="menu-group-label" data-i18n="nav.mesinKasir">Mesin Kasir</p>
             <a href="/hardware" data-i18n="nav.semuaMesinKasir">Semua Mesin Kasir</a>
+            </>)}
             <p class="menu-group-label menu-group-label-2" data-i18n="nav.support">Support</p>
             <a href="https://mitra.kasirsolo.com/akun" data-i18n="nav.akunKasol" target="_blank" rel="noopener noreferrer">Akun Kasol</a>
             <a href="https://mitra.kasirsolo.com/" data-i18n="nav.jadiMitra" target="_blank" rel="noopener noreferrer">Jadi Mitra</a>
@@ -579,7 +638,7 @@ const localBusiness = {
           <div class="f-col">
             <h4 data-i18n="footer.solusiDigital">Solusi Bisnis</h4>
             <ul>
-              <li><a href="/hardware" data-i18n="footer.links.hardware">Semua Mesin Kasir</a></li>
+              {adaMesinTayang && <li><a href="/hardware" data-i18n="footer.links.hardware">Semua Mesin Kasir</a></li>}
               <li><a href="/#etalase" data-i18n="footer.links.aplikasi">Inovasi Aplikasi</a></li>
               {menuPaketan.map((p) => <li><a href={hrefKategoriPaket(p.slug)} data-art-en={p.judulEn}>{p.judul}</a></li>)}
             </ul>
@@ -647,10 +706,12 @@ const localBusiness = {
           <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/></svg>
         </a>
       </div>
+      {adaMesinTayang && (
       <a href="/hardware" data-tab="mesin" data-i18n-aria="nav.aria.semuaMesin" aria-label="Semua Mesin Kasir">
         <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="16" height="16" rx="2"></rect><rect x="9" y="9" width="6" height="6"></rect><path d="M15 2v2"></path><path d="M15 20v2"></path><path d="M2 15h2"></path><path d="M2 9h2"></path><path d="M20 15h2"></path><path d="M20 9h2"></path><path d="M9 2v2"></path><path d="M9 20v2"></path></svg>
         <span data-i18n="tab.mesin">Mesin</span>
       </a>
+      )}
       <a href="https://mitra.kasirsolo.com/akun" data-tab="akun" aria-label="Akun" data-i18n-aria="tab.akun" target="_blank" rel="noopener noreferrer">
         <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="16 18 22 12 16 6"></polyline><polyline points="8 6 2 12 8 18"></polyline></svg>
         <span data-i18n="tab.akun">Akun</span>

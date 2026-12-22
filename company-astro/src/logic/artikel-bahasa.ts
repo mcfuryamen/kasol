@@ -60,30 +60,40 @@ export function pasangBahasaArtikel(): void {
     const el = document.querySelector<HTMLMetaElement>(selek);
     if (!el || !nilaiEn) return;
     if (!metaAsli.has(selek)) metaAsli.set(selek, el.getAttribute('content'));
-    el.setAttribute('content', en ? nilaiEn : metaAsli.get(selek) ?? '');
+    const nilai = en ? nilaiEn : metaAsli.get(selek) ?? '';
+    if (el.getAttribute('content') !== nilai) el.setAttribute('content', nilai);
   };
   const bagikan = document.querySelector<HTMLElement>('[data-art-judul-bagikan-en]');
   const judulBagikanAsli = bagikan?.dataset.artJudul ?? '';
 
+  // Bahasa terakhir yang sudah diterapkan ke DOM. HTML server
+  // kanonik Indonesia, jadi init mode ID tidak perlu menyentuh
+  // DOM sama sekali (menulis ulang innerHTML ratusan elemen
+  // memicu style/layout besar — long task audit 22 Des 2026).
+  let diterapkan: string | null = null;
   const terapkan = () => {
     const en = document.documentElement.getAttribute('data-lang') === 'en';
+    const lang = en ? 'en' : 'id';
+    if (diterapkan === lang) return;
+    diterapkan = lang;
     for (const el of pindai()) {
       const awal = asli.get(el);
       if (!awal) continue;
       if (el.dataset.artEn !== undefined) {
-        el.innerHTML = en ? el.dataset.artEn : el.dataset.artId ?? awal.html;
+        const target = en ? el.dataset.artEn : el.dataset.artId ?? awal.html;
+        if (el.innerHTML !== target) el.innerHTML = target;
       }
       if (el.dataset.artEnAria !== undefined) {
         const aria = en ? el.dataset.artEnAria : el.dataset.artIdAria ?? awal.aria;
-        if (aria) el.setAttribute('aria-label', aria);
+        if (aria && el.getAttribute('aria-label') !== aria) el.setAttribute('aria-label', aria);
       }
       if (el.dataset.artEnHref !== undefined) {
         const href = en ? el.dataset.artEnHref : awal.href;
-        if (href) el.setAttribute('href', href);
+        if (href && el.getAttribute('href') !== href) el.setAttribute('href', href);
       }
       if (el.dataset.artEnAlt !== undefined) {
         const alt = en ? el.dataset.artEnAlt : awal.alt;
-        if (alt !== null) el.setAttribute('alt', alt);
+        if (alt !== null && el.getAttribute('alt') !== alt) el.setAttribute('alt', alt);
       }
     }
     if (judulEn) {
@@ -108,6 +118,7 @@ export function pasangBahasaArtikel(): void {
     }
   };
 
-  terapkan();
+  if (document.documentElement.getAttribute('data-lang') === 'en') terapkan();
+  else diterapkan = 'id';
   window.addEventListener('mks:lang', terapkan);
 }

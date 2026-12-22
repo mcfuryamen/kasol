@@ -9,6 +9,7 @@ import { site } from '../data/portfolio';
 import { akhiranPeriode, formatRupiah, type PaketJasa } from '../data/paketan-jasa';
 import { hrefKategoriPaket } from '../logic/layanan-webapp';
 import BadgePlatform from './BadgePlatform.astro';
+import { varianLebar, srcsetGambar } from '../logic/gambar';
 
 interface Props {
   paket: PaketJasa;
@@ -52,7 +53,7 @@ const itemIsi = (teks: string): string[] => {
         <div class="pk-lain-grid">
           {lain.map((q) => (
             <a href={hrefKategoriPaket(q.slug)} class:list={[{ 'ada-foto': !!q.gambarUrl, 'tanpa-foto': !q.gambarUrl }]}>
-              {q.gambarUrl && <img class="pk-lain-foto" src={q.gambarUrl.replace('w_800', 'w_400')} alt={q.judul} width="400" height="300" loading="lazy" />}
+              {q.gambarUrl && <img class="pk-lain-foto" src={varianLebar(q.gambarUrl, 128)} srcset={srcsetGambar(q.gambarUrl, [64, 128, 192])} sizes="64px" alt={q.judul} width="128" height="104" loading="lazy" decoding="async" />}
               <strong data-art-en={q.judulEn}>{q.judul}</strong>
               <BadgePlatform platform={q.platform} />
               <small><span data-art-en="From">Mulai</span> {formatRupiah(Math.min(...q.tiers.map((t) => t.harga)))}{q.periode && <span data-art-en="/month">/bulan</span>}</small>
@@ -129,7 +130,7 @@ const itemIsi = (teks: string): string[] => {
         <div class="pk-lain-grid">
           {lain.map((q) => (
             <a href={hrefKategoriPaket(q.slug)} class:list={[{ 'ada-foto': !!q.gambarUrl, 'tanpa-foto': !q.gambarUrl }]}>
-              {q.gambarUrl && <img class="pk-lain-foto" src={q.gambarUrl.replace('w_800', 'w_400')} alt={q.judul} width="400" height="300" loading="lazy" />}
+              {q.gambarUrl && <img class="pk-lain-foto" src={varianLebar(q.gambarUrl, 128)} srcset={srcsetGambar(q.gambarUrl, [64, 128, 192])} sizes="64px" alt={q.judul} width="128" height="104" loading="lazy" decoding="async" />}
               <strong data-art-en={q.judulEn}>{q.judul}</strong>
               <BadgePlatform platform={q.platform} />
               <small><span data-art-en="From">Mulai</span> {formatRupiah(Math.min(...q.tiers.map((t) => t.harga)))}{q.periode && <span data-art-en="/month">/bulan</span>}</small>

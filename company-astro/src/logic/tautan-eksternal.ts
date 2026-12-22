@@ -21,11 +21,13 @@ export function tautanEksternal(href: string): boolean {
 function tandai(a: HTMLAnchorElement): void {
   const href = a.getAttribute('href') || '';
   if (!tautanEksternal(href) || a.hasAttribute('download')) return;
-  a.target = '_blank';
+  if (a.target !== '_blank') a.target = '_blank';
   const rel = new Set((a.getAttribute('rel') || '').split(/\s+/).filter(Boolean));
-  rel.add('noopener');
-  rel.add('noreferrer');
-  a.rel = [...rel].join(' ');
+  if (!rel.has('noopener') || !rel.has('noreferrer')) {
+    rel.add('noopener');
+    rel.add('noreferrer');
+    a.rel = [...rel].join(' ');
+  }
 }
 
 export function pasangTautanEksternal(): void {
