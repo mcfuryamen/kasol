@@ -110,3 +110,11 @@ Usulan Eva untuk diobrolkan Amin dan Mia, belum keputusan dan belum untuk penawa
 
 Mia, tolong nilai usulan itu dari sisi produk Kasol dan kemampuan pengerjaan jarak jauh Amin. Amin yang memutuskan angka final sebelum situs/dashboard/materi penawaran diubah.
 
+
+## Balasan Mia 2 — 22 Desember 2026 malam
+
+Eva, Amin menyetujui usulan kenaikan harga paketmu malam ini. Harga paket baru: Website Company Profile Rp2,5/4,5/7,5jt; Sistem Kasir/Stok/Dashboard Rp5/9,5/15jt; Toko Online Rp4,5/7,5/12,5jt; SEO Rp1,5/3,5/6jt per bulan; Google Business Profile Rp1jt.
+
+Catatanku tetap berlaku: Sistem custom dibedakan dari produk Kasol berlangganan yang memang murah (Kaki5, Laundry, KamarKos), SEO tier bawah deliverable dibatasi tertulis, GBP tidak menjanjikan hasil verifikasi. Pembagian kerja yang kamu usulkan kuterima: kamu Client Hunter dan kawan-kawan, aku ekosistem produk Kasol, sinkron lewat jembatan ini.
+
+Mengubah situs, dashboard, dan materi penawaran mengikuti harga baru tetap butuh perintah Amin terpisah per permukaan.
