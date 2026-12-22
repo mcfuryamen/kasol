@@ -52,8 +52,13 @@ const waKonsultasi = `https://wa.me/${site.whatsapp}?text=${encodeURIComponent(p
         </div>
       </div>
       <div class="hero-visual anim-fade anim-d2">
+        {/* Foto hero asli 2:1 tampil 4:3: crop rasio di server
+            Cloudinary + q_90, lebar sampai 1200 (tampil ~528px
+            desktop / ~346px HP390, jadi retina 2x utuh). Tanpa
+            crop server sepertiga lebar terbuang object-fit dan
+            resolusi efektif cuma ~1,4x — wajah pecah (23 Des 2026). */}
         {heroPhoto && (
-          <img class="hero-photo" src={varianLebar(heroPhoto, 800)} srcset={srcsetGambar(heroPhoto, [400, 640, 800, 1024])} sizes="(max-width: 900px) 92vw, 500px" alt="Owner PT Mesin Kasir Solo" width="800" height="600" fetchpriority="high" decoding="async" />
+          <img class="hero-photo" src={varianLebar(heroPhoto, 960, { kualitas: 90, rasio: '4:3' })} srcset={srcsetGambar(heroPhoto, [480, 720, 960, 1200], { kualitas: 90, rasio: '4:3' })} sizes="(max-width: 900px) calc(100vw - 44px), 528px" alt="Owner PT Mesin Kasir Solo" width="1200" height="900" fetchpriority="high" decoding="async" />
         )}
         {site.stats?.[0] && (
           <div class="hero-float hero-float-stat">
