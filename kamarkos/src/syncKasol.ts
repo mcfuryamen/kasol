@@ -28,12 +28,24 @@
 // perubahan ditandai menunggu, lalu dicoba lagi saat masuk, saat data
 // berubah, saat koneksi kembali, atau lewat tombol Sinkronkan sekarang.
 
-import { kasolMyAccess, kasolRest, KasolError } from "./akunKasol";
+import { kasolCekKatalogAkun, kasolMyAccess, kasolRest, KasolError } from "./akunKasol";
 import { recomputeBill, type Bill, type KosState, type Payment } from "./model";
 
 export type SyncPhase =
   | "idle" | "syncing" | "ok" | "pending" | "error"
   | "penjaga" | "penghuni" | "contoh" | "belum-masuk" | "kosong";
+
+export type JenisKosongSinkron =
+  | "belum-membership" | "owner-kosong" | "owner-katalog-saja"
+  | "records-tanpa-properti" | "katalog-tidak-terbaca";
+
+export interface KosongInfoSinkron {
+  jenis: JenisKosongSinkron;
+  /** Record hidup (bukan tombstone/isi saldo) yang terbaca di server. */
+  recordsHidup: number;
+  /** Baris katalog clients terbaca sesi ini; null = belum terbaca. */
+  clients: number | null;
+}
 
 export interface SyncOutcome {
   ok: boolean;
@@ -44,6 +56,10 @@ export interface SyncOutcome {
   pushed: number;
   pulled: number;
   state: KosState | null;
+  /** Tahap yang gagal (bahasa manusia) bila ok=false. */
+  tahapGagal?: string;
+  /** Klasifikasi layar kosong bila phase="kosong". */
+  kosongInfo?: KosongInfoSinkron;
 }
 
 export interface SyncDeps {
@@ -181,6 +197,65 @@ function hashOf(data: Record<string, unknown>): string {
     h2 >>>= 0;
   }
   return `${text.length.toString(36)}-${h1.toString(36)}-${h2.toString(36)}`;
+}
+
+/** Hash isi record (fotoData dikecualikan) — sama persis hash sinkron. */
+export const hashDataSinkron = hashOf;
+
+export interface BarisRecordServer {
+  entity: string;
+  record_id: string;
+  data: Record<string, unknown> | null;
+  deleted_at: string | null;
+}
+
+export interface HasilVerifikasiRecords {
+  ok: boolean;
+  /** Jumlah record yang diharapkan dari state. */
+  diharapkan: number;
+  /** Jumlah record hidup di server (di luar isi saldo). */
+  diServer: number;
+  hilang: number;
+  bedaIsi: number;
+  ekstra: number;
+  pesan: string;
+}
+
+/**
+ * Verifikasi tertulis records (murni, bisa diuji): himpunan
+ * entity/record_id hidup di server harus PERSIS himpunan
+ * stateToRecords(state) dan hash data tiap record harus sama.
+ * Tombstone dan record isi saldo bukan data kos, dikecualikan.
+ * Ekstra hidup di server = gagal juga: state yang dinyatakan siap
+ * harus sama dengan yang benar-benar tertulis, bukan sebagian.
+ */
+export function verifikasiRecordsTerhadapState(
+  state: KosState,
+  rows: readonly BarisRecordServer[],
+): HasilVerifikasiRecords {
+  const harap = new Map(stateToRecords(state).map((r) => [keyOf(r.entity, r.id), hashOf(r.data)]));
+  const server = new Map<string, string>();
+  for (const row of rows) {
+    if (row.deleted_at) continue;
+    if (row.entity === "isi_saldo" || row.entity === "isi_saldo_tes") continue;
+    server.set(keyOf(row.entity, row.record_id), hashOf(row.data ?? {}));
+  }
+  let hilang = 0;
+  let bedaIsi = 0;
+  for (const [key, hash] of harap) {
+    const ada = server.get(key);
+    if (ada === undefined) hilang++;
+    else if (ada !== hash) bedaIsi++;
+  }
+  let ekstra = 0;
+  for (const key of server.keys()) if (!harap.has(key)) ekstra++;
+  const ok = hilang === 0 && bedaIsi === 0 && ekstra === 0;
+  return {
+    ok, diharapkan: harap.size, diServer: server.size, hilang, bedaIsi, ekstra,
+    pesan: ok
+      ? `${harap.size} catatan terbaca balik dari server dan isinya sama persis.`
+      : `Catatan di server belum sama dengan data ini: ${hilang} belum tertulis, ${bedaIsi} isinya beda, ${ekstra} catatan lain ikut terbaca (diharapkan ${harap.size}, terbaca ${server.size}).`,
+  };
 }
 
 function loadMeta(gid: string): SyncMeta | null {
@@ -379,19 +454,36 @@ async function pullRows(gid: string): Promise<ServerRow[]> {
   }
 }
 
-async function pushRows(gid: string, records: SyncRecord[]): Promise<void> {
+async function pushRows(gid: string, records: SyncRecord[]): Promise<number> {
   // Potong per ukuran payload: foto membuat baris besar, satu permintaan
   // raksasa mudah gagal di jaringan HP.
+  // return=representation + hitung baris kembali: tulisan yang dibuang
+  // RLS diam-diam (0/kurang baris kembali) adalah GAGAL, bukan sukses.
   let chunk: Record<string, unknown>[] = [];
   let size = 0;
+  let tertulis = 0;
   const flush = async () => {
     if (!chunk.length) return;
-    await kasolRest(
+    const dikirim = chunk;
+    const kembali = await kasolRest<{ entity: string; record_id: string }[]>(
       "POST",
-      "kamarkos_records?on_conflict=owner_gid,entity,record_id",
-      chunk,
-      "resolution=merge-duplicates,return=minimal",
+      "kamarkos_records?on_conflict=owner_gid,entity,record_id&select=entity,record_id",
+      dikirim,
+      "resolution=merge-duplicates,return=representation",
     );
+    const kunciKembali = new Set(
+      (Array.isArray(kembali) ? kembali : []).map((r) => keyOf(r.entity, r.record_id)),
+    );
+    const kurang = dikirim.filter(
+      (r) => !kunciKembali.has(keyOf(String(r.entity), String(r.record_id))),
+    ).length;
+    if (!Array.isArray(kembali) || kembali.length !== dikirim.length || kurang > 0) {
+      throw new KasolError(
+        `Mengirim data kos ke server ditolak izin server (RLS): ${dikirim.length} catatan dikirim, hanya ${Array.isArray(kembali) ? kembali.length : 0} baris tertulis kembali.`,
+        "42501", 403,
+      );
+    }
+    tertulis += kembali.length;
     chunk = [];
     size = 0;
   };
@@ -410,6 +502,23 @@ async function pushRows(gid: string, records: SyncRecord[]): Promise<void> {
     size += rowSize;
   }
   await flush();
+  return tertulis;
+}
+
+/**
+ * Baca ulang records akun ini dari server dan verifikasi tertulis
+ * terhadap state (himpunan + hash). Dipakai sebelum toast "siap"/
+ * "tersimpan": sukses hanya sesudah bukti ini cocok.
+ */
+export async function kasolVerifikasiRecordsTertulis(
+  state: KosState,
+): Promise<HasilVerifikasiRecords> {
+  const access = await kasolMyAccess();
+  if (!access?.gid) {
+    throw new KasolError("Masuk Akun Kasol dulu supaya catatan di server bisa diperiksa.", "not_signed_in");
+  }
+  const rows = await pullRows(access.gid);
+  return verifikasiRecordsTerhadapState(state, rows);
 }
 
 /**
@@ -443,9 +552,13 @@ export async function kasolSyncDeleteWorkspace(unitId: string): Promise<boolean>
 
 // ------------------------------------------------------------------ sinkron
 export async function kasolSyncNow(deps: SyncDeps): Promise<SyncOutcome> {
+  let tahap = "memeriksa Akun Kasol";
   const fail = (phase: SyncPhase, message: string, gid?: string): SyncOutcome => {
     const status = gid ? kasolSyncStatus(gid) : { at: null, total: 0, pending: true };
-    return { ok: false, phase, message, at: status.at, total: status.total, pushed: 0, pulled: 0, state: deps.state };
+    return {
+      ok: false, phase, message, at: status.at, total: status.total,
+      pushed: 0, pulled: 0, state: deps.state, tahapGagal: tahap,
+    };
   };
 
   let access;
@@ -467,6 +580,7 @@ export async function kasolSyncNow(deps: SyncDeps): Promise<SyncOutcome> {
   let candidateMeta: SyncMeta | null = null;
 
   try {
+    tahap = "membaca data kos di server";
     const serverRows = await pullRows(gid);
     const server = new Map<string, SyncRecord>();
     for (const row of serverRows) {
@@ -520,6 +634,7 @@ export async function kasolSyncNow(deps: SyncDeps): Promise<SyncOutcome> {
       localState && !suppress && !serverProperti && propertiTombstone &&
       propertiTombstone.updatedAt > localAt(propertiKey, localHash.get(propertiKey) ?? "")
     ) {
+      tahap = "mengosongkan data di perangkat ini";
       const applied = await deps.applyState(null);
       if (!applied) throw new Error("Data lokal belum bisa dikosongkan.");
       const records: Record<string, MetaRecord> = {};
@@ -722,21 +837,56 @@ export async function kasolSyncNow(deps: SyncDeps): Promise<SyncOutcome> {
       ? stable({ ...composed, today: "", contoh: false })
       : "";
     if (composed && (localContoh || !localState || composedComparable !== localComparable)) {
+      tahap = "menyimpan data hasil sinkron di perangkat ini";
       const applied = await deps.applyState(composed);
       if (!applied) throw new Error("Data hasil sinkron belum bisa disimpan di perangkat ini.");
     }
 
-    if (pushList.length) await pushRows(gid, pushList);
+    if (pushList.length) {
+      tahap = "mengirim data kos ke server";
+      await pushRows(gid, pushList);
+    }
 
     saveMeta(gid, { ...candidateMeta, lastSyncAt: at, pending: false });
     if (localWinsWorkspace || suppress) clearSuppress(gid);
 
+    // Layar kosong dibedakan dari bukti server, bukan form polos:
+    // belum membership / owner tapi records+katalog kosong / katalog
+    // ada tapi records kosong / records ada tanpa properti hidup.
+    let kosongInfo: KosongInfoSinkron | undefined;
+    if (!composed) {
+      const recordsHidup = [...merged.values()].filter((r) => !r.deletedAt).length;
+      const adaPropertiHidup = [...merged.values()]
+        .some((r) => r.entity === "properti" && !r.deletedAt);
+      if (recordsHidup > 0 && !adaPropertiHidup) {
+        kosongInfo = { jenis: "records-tanpa-properti", recordsHidup, clients: null };
+      } else if (access.kosRole !== "pemilik") {
+        kosongInfo = { jenis: "belum-membership", recordsHidup, clients: null };
+      } else {
+        tahap = "memeriksa katalog kos di server";
+        const katalog = await kasolCekKatalogAkun();
+        kosongInfo = !katalog.terbaca
+          ? { jenis: "katalog-tidak-terbaca", recordsHidup, clients: null }
+          : (katalog.jumlah ?? 0) > 0
+            ? { jenis: "owner-katalog-saja", recordsHidup, clients: katalog.jumlah }
+            : { jenis: "owner-kosong", recordsHidup, clients: 0 };
+      }
+    }
+
     return {
       ok: true, phase: composed ? "ok" : "kosong", at, total: aliveTotal,
-      pushed: pushList.length, pulled, state: composed,
+      pushed: pushList.length, pulled, state: composed, kosongInfo,
       message: composed
         ? `Data kos tersimpan di Akun Kasol (${aliveTotal} catatan). Masuk dengan akun yang sama di perangkat lain untuk melihat data yang sama.`
-        : "Belum ada data kos di Akun Kasol ini. Buat kosmu, nanti datanya tersinkron otomatis.",
+        : kosongInfo?.jenis === "owner-kosong"
+          ? "Akun ini tercatat sebagai pemilik, tapi data kos dan katalognya kosong di server. Jangan buat kos baru dulu kalau kamu pernah membuatnya di perangkat lain — periksa ulang, atau masuk dengan akun yang sama seperti saat membuat."
+          : kosongInfo?.jenis === "owner-katalog-saja"
+            ? "Katalog kos akun ini ada di server, tapi catatan kosnya kosong. Jangan buat kos baru dulu — periksa ulang, datanya mungkin belum tersinkron dari perangkat lain."
+            : kosongInfo?.jenis === "records-tanpa-properti"
+              ? "Ada catatan kos di server, tapi properti kosnya tidak terbaca hidup. Jangan buat kos baru dulu — periksa ulang supaya data lama tidak tertimpa."
+              : kosongInfo?.jenis === "katalog-tidak-terbaca"
+                ? "Catatan kos di server kosong, tapi katalog kos belum terbaca. Periksa ulang sebelum membuat kos baru."
+                : "Belum ada data kos di Akun Kasol ini. Buat kosmu, nanti datanya tersinkron otomatis.",
     };
   } catch (err) {
     // Antrekan: catat perubahan lokal yang menunggu beserta waktu ubahnya,
@@ -768,13 +918,13 @@ export async function kasolSyncNow(deps: SyncDeps): Promise<SyncOutcome> {
     if (!(err instanceof KasolError) && !pesanSendiri) {
       console.error("[KamarKos] sinkron gagal", { pesan: err instanceof Error ? err.message : String(err) });
     }
-    const message = err instanceof KasolError && err.code === "network"
-      ? "Koneksi terputus. Data di perangkat ini aman dan akan tersinkron lagi otomatis."
+    const sebab = err instanceof KasolError && err.code === "network"
+      ? "Koneksi terputus."
       : err instanceof KasolError
-        ? `${err.message} Data di perangkat ini aman, sinkron dicoba lagi otomatis.`
-        : pesanSendiri
-          ? `${pesanSendiri} Data di perangkat ini aman, sinkron dicoba lagi otomatis.`
-          : "Sinkron belum berhasil. Data di perangkat ini aman, dicoba lagi otomatis.";
+        ? err.message
+        : pesanSendiri ?? "Sinkron belum berhasil.";
+    const message =
+      `Gagal pada tahap ${tahap}: ${sebab} Data di perangkat ini aman, sinkron dicoba lagi otomatis — atau tekan Sinkronkan sekarang.`;
     return fail("pending", message, gid);
   }
 }

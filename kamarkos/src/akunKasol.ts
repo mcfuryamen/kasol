@@ -145,6 +145,49 @@ export interface PushProfileResult {
   error?: string;
   /** Profil terbaca balik dari server sesudah simpan (bukti cocok). */
   profilServer?: KosProfileServer | null;
+  /** unit_id baris katalog yang terbaca balik (bukti, bukan isian lokal). */
+  unitId?: string;
+  /** app_type baris katalog yang terbaca balik; wajib "kamarkos". */
+  appType?: string;
+}
+
+/**
+ * Terjemahan galat PostgREST/Postgres ke bahasa manusia yang spesifik
+ * (pemulihan sinkron): kode/status server TIDAK digenerikkan — RLS,
+ * foreign key, unik, kolom/tabel hilang masing-masing disebut sebabnya
+ * supaya pengguna (dan auditor) tahu tahap mana yang ditolak server.
+ * Pesan mentah server tetap hanya ke console (QA-31).
+ */
+export function pesanGalatLayanan(
+  code: string | null | undefined,
+  status: number | undefined,
+  konteks = "Permintaan ke layanan Kasol",
+): string {
+  const c = (code ?? "").trim();
+  const akhir = c ? ` (kode server ${c})` : status ? ` (status server ${status})` : "";
+  if (c === "42501" || c === "PGRST301" || status === 403)
+    return `${konteks} ditolak izin server (RLS): akun ini belum diizinkan menulis/membaca baris itu${akhir}.`;
+  if (c === "23503")
+    return `${konteks} ditolak server: data terkait yang dirujuk belum ada di server (foreign key)${akhir}.`;
+  if (c === "23505")
+    return `${konteks} ditolak server: data yang sama sudah tercatat (konflik unik)${akhir}.`;
+  if (c === "23502")
+    return `${konteks} ditolak server: ada kolom wajib yang kosong${akhir}.`;
+  if (c === "23514")
+    return `${konteks} ditolak server: ada nilai yang tidak memenuhi aturan kolom${akhir}.`;
+  if (c === "22P02" || c === "22007" || c === "22008")
+    return `${konteks} ditolak server: ada nilai dengan format tidak sah${akhir}.`;
+  if (c === "42P01" || c === "PGRST205")
+    return `${konteks} gagal: tabel data di server belum tersedia${akhir}.`;
+  if (c === "42703" || c === "PGRST204")
+    return `${konteks} gagal: kolom data di server belum tersedia${akhir}.`;
+  if (status === 401 || c === "PGRST302")
+    return `${konteks} ditolak: sesi Akun Kasol sudah tidak sah, masuk lagi dulu${akhir}.`;
+  if (status === 429)
+    return `${konteks} ditahan server karena terlalu sering. Tunggu sebentar lalu coba lagi${akhir}.`;
+  if (status !== undefined && status >= 500)
+    return `${konteks} gagal karena layanan Kasol sedang bermasalah di server${akhir}. Coba lagi sebentar.`;
+  return `${konteks} belum berhasil${akhir}. Coba lagi sebentar.`;
 }
 
 export class KasolError extends Error {
@@ -535,7 +578,7 @@ async function rpc<T>(name: string, args: Record<string, unknown>, accessToken: 
       status: res.status, code: data?.code ?? null, pesan: data?.message ?? null,
     });
     throw new KasolError(
-      "Permintaan ke layanan Kasol belum berhasil. Coba lagi sebentar.",
+      pesanGalatLayanan(data?.code, res.status, "Permintaan ke layanan Kasol"),
       data?.code ?? "rpc", res.status,
     );
   }
@@ -864,7 +907,7 @@ async function clientsRequest<T>(
       status: res.status, code: data?.code ?? null, pesan: data?.message ?? null,
     });
     throw new KasolError(
-      "Katalog kos belum bisa dihubungi. Coba lagi sebentar.",
+      pesanGalatLayanan(data?.code, res.status, "Katalog kos"),
       data?.code ?? "clients", res.status,
     );
   }
@@ -873,6 +916,7 @@ async function clientsRequest<T>(
 
 interface ClientRow {
   unit_id: string;
+  app_type?: string | null;
   nama_usaha?: string | null;
   nama_pemilik?: string | null;
   no_whatsapp?: string | null;
@@ -897,7 +941,7 @@ interface ClientRow {
  * memverifikasi hasil simpan supaya tidak pernah beda.
  */
 const CLIENT_PROFILE_COLUMNS =
-  "unit_id,nama_usaha,nama_pemilik,no_whatsapp,provinsi_id,provinsi,kabkota_id,kabkota,kecamatan_id,kecamatan,desa_id,desa,alamat_detail";
+  "unit_id,app_type,nama_usaha,nama_pemilik,no_whatsapp,provinsi_id,provinsi,kabkota_id,kabkota,kecamatan_id,kecamatan,desa_id,desa,alamat_detail";
 
 function clientRowToProfile(row: ClientRow): KosProfileServer {
   return {
@@ -1020,10 +1064,18 @@ export async function kasolPushProfile(
       "GET", `${filter}&select=unit_id,status,source`, anon.accessToken,
     );
     if (existing.length > 0) {
-      await clientsRequest("PATCH", filter, anon.accessToken, payload);
+      const tertulis = await clientsRequest<ClientRow[]>("PATCH", filter, anon.accessToken, payload);
+      // return=representation: 0 baris kembali = RLS membuang tulisan
+      // diam-diam. Itu gagal tahap tulis, bukan sukses.
+      if (!Array.isArray(tertulis) || tertulis.length === 0) {
+        throw new KasolError(
+          "Katalog kos ditolak izin server (RLS): baris katalog tidak berubah (0 baris tertulis).",
+          "42501", 403,
+        );
+      }
     } else {
       created = true;
-      await clientsRequest("POST", "", anon.accessToken, {
+      const tertulis = await clientsRequest<ClientRow[]>("POST", "", anon.accessToken, {
         unit_id: unitId,
         app_type: APP_KEY,
         user_id: anon.userId || null,
@@ -1031,6 +1083,12 @@ export async function kasolPushProfile(
         tx_adjust: 0,
         ...payload,
       });
+      if (!Array.isArray(tertulis) || tertulis.length === 0) {
+        throw new KasolError(
+          "Katalog kos ditolak izin server (RLS): baris katalog baru tidak tertulis (0 baris kembali).",
+          "42501", 403,
+        );
+      }
     }
   } catch (err) {
     return fail(created ? "insert" : "write", err);
@@ -1065,7 +1123,16 @@ export async function kasolPushProfile(
       "GET", `${filter}&select=${CLIENT_PROFILE_COLUMNS}`, anon.accessToken,
     );
     if (!back[0]) {
-      return fail("readback", new Error("Profil kos belum terbaca kembali dari server. Tekan Simpan lagi."));
+      return fail("readback", new KasolError(
+        "Profil kos belum terbaca kembali dari katalog server (0 baris untuk unit ini). Tekan Simpan lagi.",
+        "readback_kosong",
+      ));
+    }
+    if (back[0].unit_id !== unitId || (back[0].app_type ?? APP_KEY) !== APP_KEY) {
+      return fail("readback", new KasolError(
+        "Baris katalog yang terbaca balik bukan milik kos ini (unit/aplikasi tidak cocok). Tekan Simpan lagi.",
+        "readback_beda_unit",
+      ));
     }
     profilServer = clientRowToProfile(back[0]);
     const diharapkan: KosProfileServer = {
@@ -1086,7 +1153,7 @@ export async function kasolPushProfile(
       .filter((k) => profilServer[k] !== diharapkan[k]);
     if (beda.length) {
       console.error("[KamarKos] profil terbaca balik tidak sama", { kolom: beda });
-      return fail("readback", new Error("Profil yang tersimpan di server belum sama dengan isianmu. Periksa lagi lalu tekan Simpan."));
+      return fail("readback", new KasolError("Profil yang tersimpan di server belum sama dengan isianmu. Periksa lagi lalu tekan Simpan.", "readback_beda"));
     }
   } catch (err) {
     return fail("readback", err);
@@ -1095,34 +1162,46 @@ export async function kasolPushProfile(
   // Ikat baris katalog ke Akun Kasol sesi + pastikan membership owner.
   // Tanpa sesi, baris katalog tetap terkirim; ikatan menyusul saat pengguna
   // masuk lalu menekan Simpan lagi. Lisensi tidak ikut campur di sini.
+  const buktiKatalog = { created, profilServer, unitId, appType: APP_KEY };
   const account = await freshSession(SESSION_KEY);
-  if (!account) return { ok: true, created, bind: "no-session", access: null, profilServer };
+  if (!account) {
+    // Profil terbaca balik, tapi tanpa sesi ikatan ke akun TIDAK
+    // terbukti — ok=false supaya pemanggil tidak menampilkan sukses.
+    return {
+      ok: false, stage: "bind", bind: "no-session", access: null, ...buktiKatalog,
+      error: "Profil terbaca balik dari katalog, tapi belum terikat ke Akun Kasol karena sesi masuk tidak ada. Masuk Akun Kasol, lalu tekan Simpan lagi.",
+    };
+  }
   try {
     const bound = await rpc<{ ok?: boolean; code?: string }>("app_bind_client", {
       p_app_type: APP_KEY,
       p_unit_id: unitId,
     }, account.accessToken);
     if (bound && bound.ok === false && bound.code === "bound_other") {
-      return { ok: true, created, bind: "bound_other", access: await kasolMyAccess().catch(() => null), profilServer };
+      return {
+        ok: false, stage: "bind", bind: "bound_other",
+        access: await kasolMyAccess().catch(() => null), ...buktiKatalog,
+        error: "Kos ini sudah terikat ke Akun Kasol lain, jadi ikatannya tidak dipindah ke akun ini.",
+      };
     }
     if (bound && bound.ok === false) {
       console.error("[KamarKos] ikat katalog ditolak", { code: bound.code ?? null });
       return {
-        ok: true, created, bind: "failed", access: null, profilServer,
-        error: "Profil tersimpan, tapi ikatan ke Akun Kasol belum berhasil. Tekan Simpan lagi sebentar.",
+        ok: false, stage: "bind", bind: "failed", access: null, ...buktiKatalog,
+        error: `Profil terbaca balik dari katalog, tapi ikatan ke Akun Kasol ditolak server${bound.code ? ` (kode server ${bound.code})` : ""}. Tekan Simpan lagi sebentar.`,
       };
     }
     const access = await kasolMyAccess().catch(() => null);
-    return { ok: true, created, bind: "bound", access, profilServer };
+    return { ok: true, bind: "bound", access, ...buktiKatalog };
   } catch (err) {
     if (!(err instanceof KasolError)) {
       console.error("[KamarKos] ikat katalog gagal", { pesan: err instanceof Error ? err.message : String(err) });
     }
     return {
-      ok: true, created, bind: "failed", access: null, profilServer,
+      ok: false, stage: "bind", bind: "failed", access: null, ...buktiKatalog,
       error: err instanceof KasolError
-        ? err.message
-        : "Profil tersimpan, tapi ikatan ke Akun Kasol belum berhasil. Tekan Simpan lagi sebentar.",
+        ? `Ikatan katalog ke Akun Kasol gagal: ${err.message}`
+        : "Profil terbaca balik dari katalog, tapi ikatan ke Akun Kasol belum berhasil. Tekan Simpan lagi sebentar.",
     };
   }
 }
@@ -1208,11 +1287,34 @@ export async function kasolRest<T>(
       status: res.status, code: data?.code ?? null, pesan: data?.message ?? null,
     });
     throw new KasolError(
-      "Permintaan ke layanan Kasol belum berhasil. Coba lagi sebentar.",
+      pesanGalatLayanan(data?.code, res.status, "Data kos di server"),
       data?.code ?? "rest", res.status,
     );
   }
   return data as T;
+}
+
+/**
+ * Ada/tidaknya baris katalog clients kamarkos yang terbaca sesi akun
+ * ini. Dipakai membedakan layar kosong: membership owner tapi katalog
+ * + records kosong vs katalog ada tapi records kosong. Kegagalan baca
+ * (RLS/jaringan) dikembalikan sebagai terbaca=false — pemanggil TIDAK
+ * boleh menyimpulkan katalog kosong dari kegagalan itu.
+ */
+export async function kasolCekKatalogAkun(): Promise<{ terbaca: boolean; jumlah: number | null }> {
+  try {
+    const rows = await kasolRest<{ unit_id: string; app_type?: string }[]>(
+      "GET",
+      `clients?app_type=eq.${APP_KEY}&select=unit_id,app_type&limit=5`,
+    );
+    if (!Array.isArray(rows)) return { terbaca: false, jumlah: null };
+    return { terbaca: true, jumlah: rows.length };
+  } catch (err) {
+    console.error("[KamarKos] katalog akun belum terbaca", {
+      pesan: err instanceof Error ? err.message : String(err),
+    });
+    return { terbaca: false, jumlah: null };
+  }
 }
 
 export async function kasolListMembers(): Promise<MembersResult> {

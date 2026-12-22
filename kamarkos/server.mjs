@@ -695,7 +695,7 @@ async function kasolProxy(args, sesi) {
   const headers = { apikey: SUPABASE_ANON_KEY, "content-type": "application/json" };
   if (args.accessToken) headers.authorization = `Bearer ${args.accessToken}`;
   // Header prefer hanya nilai yang benar-benar dipakai klien.
-  const PREFER_IZIN = new Set(["return=representation", "return=minimal", "resolution=merge-duplicates,return=minimal"]);
+  const PREFER_IZIN = new Set(["return=representation", "return=minimal", "resolution=merge-duplicates,return=minimal", "resolution=merge-duplicates,return=representation"]);
   if (args.prefer && PREFER_IZIN.has(args.prefer)) headers.prefer = args.prefer;
   const res = await fetch(`${SUPABASE_URL}${path}`, {
     method, headers, body: args.bodyJson ?? undefined,

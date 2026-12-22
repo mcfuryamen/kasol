@@ -32,7 +32,8 @@ type HasilValidasiKode, type KasolAccess, type KasolLicenseInfo, type KasolMembe
 } from "./akunKasol";
 import {
 kasolSyncDeleteWorkspace, kasolSyncMarkReplace, kasolSyncNow, kasolSyncStatus,
-type SyncOutcome,
+kasolVerifikasiRecordsTertulis,
+type HasilVerifikasiRecords, type SyncOutcome,
 } from "./syncKasol";
 import {
   googlePerluTaut, lanjutTautSesudahWa, mulaiGoogle, tanganiCallbackGoogle,
@@ -97,7 +98,9 @@ interface C {
   atribusi: AtribusiReferral | null;
   onAtribusiChange: (a: AtribusiReferral | null) => void;
   syncInfo: SyncOutcome | null;
-  syncNow: () => Promise<void>;
+  syncNow: (state?: KosState) => Promise<SyncOutcome | null>;
+  /** Baca ulang records server + cocokkan himpunan/hash dengan state. */
+  cekRecordsServer: (state: KosState) => Promise<HasilVerifikasiRecords>;
   save: (next: KosState, op: string, opts?: { role?: Role; msg?: string }) => Promise<boolean>;
   serverOp: (fn: () => Promise<WorkspaceResponse>, msg?: string) => Promise<boolean>;
   exportBackup: () => Promise<void>;
@@ -221,17 +224,21 @@ function downloadFile(name: string, content: string, type: string) {
   setTimeout(() => URL.revokeObjectURL(url), 2000);
 }
 
-/** Pesan hasil kirim profil ke katalog KamarKos (jujur per keadaan). */
-function katalogToast(res: PushProfileResult, prefix = "Profil tersimpan."): string {
-  if (!res.ok)
-    return `${prefix} Tapi profil belum terkirim ke katalog KamarKos. Periksa koneksi, lalu tekan Simpan lagi di Pengaturan.`;
-  if (res.bind === "bound")
-    return `${prefix} Profil terbaca balik dari server dan cocok. Kamu sekarang tercatat sebagai Pemilik KamarKos.`;
-  if (res.bind === "bound_other")
-    return `${prefix} Kos ini sudah terikat ke Akun Kasol lain, jadi ikatannya tidak dipindah.`;
-  if (res.bind === "no-session")
-    return `${prefix} Profil terkirim ke katalog KamarKos. Masuk Akun Kasol di Pengaturan, lalu tekan Simpan lagi supaya kos ini terikat ke akunmu.`;
-  return `${prefix} Profil terkirim ke katalog KamarKos, tapi belum terikat ke Akun Kasol kamu. Tekan Simpan lagi sebentar lagi.`;
+const LABEL_TAHAP_KATALOG: Record<string, string> = {
+  session: "membuat sesi katalog kos",
+  claim: "mengklaim baris katalog kos",
+  select: "membaca katalog kos di server",
+  write: "menulis profil ke katalog kos",
+  insert: "menulis profil baru ke katalog kos",
+  readback: "memeriksa profil terbaca balik dari katalog server",
+  bind: "mengikat katalog kos ke Akun Kasol",
+};
+
+/** Pesan gagal tahap katalog/bind — spesifik, tanpa kata sukses. */
+function pesanGagalKatalog(res: PushProfileResult): string {
+  const tahap = LABEL_TAHAP_KATALOG[res.stage ?? ""] ?? "menyimpan profil ke katalog kos";
+  const sebab = res.error ?? "Profil belum tersimpan ke katalog KamarKos.";
+  return `Gagal pada tahap ${tahap}: ${sebab}`;
 }
 
 
@@ -445,14 +452,20 @@ export function App() {
   const fotoUrlsRef = useRef<Record<string, string>>({});
   const modeRef = useRef<string>("empty");
   const syncRunningRef = useRef(false);
-  const syncQueuedRef = useRef(false);
+  const syncPromiseRef = useRef<Promise<SyncOutcome | null> | null>(null);
   const syncSnapshotRef = useRef("");
+  const syncRetryTimerRef = useRef<number | undefined>(undefined);
+  const syncRetryCountRef = useRef(0);
+  const syncRetryOptsRef = useRef<{ state?: KosState | null; terapkanLokal?: boolean } | null>(null);
+  const syncToastTerakhirRef = useRef("");
   const profilServerRef = useRef("");
 
   const toast = (msg: string) => {
     setToastMsg(msg);
     window.clearTimeout(toastTimer.current);
-    toastTimer.current = window.setTimeout(() => setToastMsg(""), 3400);
+    // Pesan gagal bertahap itu panjang: beri waktu baca sebanding
+    // panjangnya (kotak error persisten tetap tampil sesudahnya).
+    toastTimer.current = window.setTimeout(() => setToastMsg(""), Math.min(9000, 3400 + msg.length * 25));
   };
 
   const state = useMemo<KosState | null>(() => {
@@ -559,65 +572,116 @@ export function App() {
       }
     });
 
-  const runSync = async (manual = false): Promise<void> => {
-    const access = akunRef.current;
-    if (!access) {
-      setSyncInfo({
-        ok: false, phase: "belum-masuk", at: null, total: 0, pushed: 0, pulled: 0,
-        state: stateRef.current,
-        message: "Masuk Akun Kasol dulu supaya data kos tersinkron ke akunmu.",
-      });
-      return;
+  type OpsiSinkron = {
+    /** State eksplisit (wizard/pengaturan) — bukan menunggu render. */
+    state?: KosState | null;
+    /** false = jangan buat/timpa workspace lokal dulu (wizard: buktikan cloud dulu). */
+    terapkanLokal?: boolean;
+    /** Pemanggil menampilkan pesan gagalnya sendiri. */
+    diam?: boolean;
+  };
+  const jadwalkanRetrySinkron = (gid: string, opts?: OpsiSinkron) => {
+    // Backoff: 5 dtk, 15 dtk, 45 dtk, lalu 2 menit. Phase tetap
+    // "pending" selama menunggu — tidak pernah ditandai selesai.
+    const jeda = [5000, 15000, 45000, 120000];
+    const ke = Math.min(syncRetryCountRef.current, jeda.length - 1);
+    syncRetryCountRef.current += 1;
+    syncRetryOptsRef.current = opts?.state !== undefined
+      ? { state: opts.state, terapkanLokal: opts.terapkanLokal }
+      : null;
+    window.clearTimeout(syncRetryTimerRef.current);
+    syncRetryTimerRef.current = window.setTimeout(() => {
+      if (akunRef.current?.gid !== gid) return;
+      void runSync(false, syncRetryOptsRef.current ?? undefined);
+    }, jeda[ke]);
+  };
+
+  const runSync = (manual = false, opts?: OpsiSinkron): Promise<SyncOutcome | null> => {
+    if (syncRunningRef.current && syncPromiseRef.current) {
+      // Tunggu sinkron yang sedang jalan, lalu jalan lagi dengan
+      // state pemanggil ini — pemanggil eksplisit (wizard) tidak
+      // boleh menerima hasil sinkron lain sebagai buktinya.
+      return syncPromiseRef.current.then(() => runSync(manual, opts));
     }
-    if (access.kosRole === "penjaga" || access.kosRole === "penghuni") {
-      const status = kasolSyncStatus(access.gid);
-      setSyncInfo({
-        ok: false, phase: access.kosRole, at: status.at, total: status.total, pushed: 0, pulled: 0,
-        state: stateRef.current,
-        message: access.kosRole === "penghuni"
-          ? "Data kamarmu dibaca langsung dari catatan pemilik, tidak disinkronkan dari akun penghuni."
-          : "Sinkron cloud berjalan dari akun pemilik. Data yang kamu catat tersimpan di perangkat ini; pemilik yang menyinkronkannya ke akunnya.",
-      });
-      return;
-    }
-    if (syncRunningRef.current) {
-      syncQueuedRef.current = true;
-      return;
-    }
-    syncRunningRef.current = true;
-    setSyncInfo((prev) => ({
-      ok: false, phase: "syncing",
-      at: prev?.at ?? kasolSyncStatus(access.gid).at,
-      total: prev?.total ?? kasolSyncStatus(access.gid).total,
-      pushed: 0, pulled: 0, state: stateRef.current,
-      message: "Menyinkronkan data kos ke Akun Kasol…",
-    }));
-    try {
-      const outcome = await kasolSyncNow({
-        state: stateRef.current,
-        fotoUrls: fotoUrlsRef.current,
-        uploadFoto: async (dataUrl) => {
-          const match = /^data:(image\/(?:jpeg|png|webp));base64,(.+)$/.exec(dataUrl);
-          if (!match) throw new Error("Foto dari akunmu tidak terbaca.");
-          const uploaded = await api.uploadPhoto({
-            dataBase64: match[2] ?? "",
-            contentType: (match[1] ?? "image/jpeg") as "image/jpeg" | "image/png" | "image/webp",
-          });
-          fotoUrlsRef.current = { ...fotoUrlsRef.current, [uploaded.key]: uploaded.url };
-          return uploaded.key;
-        },
-        applyState: applySyncState,
-      });
-      setSyncInfo(outcome);
-      syncSnapshotRef.current = `${access.gid}:${JSON.stringify(stateRef.current)}`;
-      if (manual) toast(outcome.message);
-    } finally {
-      syncRunningRef.current = false;
-      if (syncQueuedRef.current) {
-        syncQueuedRef.current = false;
-        void runSync(manual);
+    const janji = (async (): Promise<SyncOutcome | null> => {
+      const access = akunRef.current;
+      if (!access) {
+        const outcome: SyncOutcome = {
+          ok: false, phase: "belum-masuk", at: null, total: 0, pushed: 0, pulled: 0,
+          state: stateRef.current, tahapGagal: "memeriksa Akun Kasol",
+          message: "Masuk Akun Kasol dulu supaya data kos tersinkron ke akunmu.",
+        };
+        setSyncInfo(outcome);
+        return outcome;
       }
-    }
+      if (access.kosRole === "penjaga" || access.kosRole === "penghuni") {
+        const status = kasolSyncStatus(access.gid);
+        const outcome: SyncOutcome = {
+          ok: false, phase: access.kosRole, at: status.at, total: status.total, pushed: 0, pulled: 0,
+          state: stateRef.current,
+          message: access.kosRole === "penghuni"
+            ? "Data kamarmu dibaca langsung dari catatan pemilik, tidak disinkronkan dari akun penghuni."
+            : "Sinkron cloud berjalan dari akun pemilik. Data yang kamu catat tersimpan di perangkat ini; pemilik yang menyinkronkannya ke akunnya.",
+        };
+        setSyncInfo(outcome);
+        return outcome;
+      }
+      syncRunningRef.current = true;
+      const stateDipakai = opts?.state !== undefined ? opts.state : stateRef.current;
+      setSyncInfo((prev) => ({
+        ok: false, phase: "syncing",
+        at: prev?.at ?? kasolSyncStatus(access.gid).at,
+        total: prev?.total ?? kasolSyncStatus(access.gid).total,
+        pushed: 0, pulled: 0, state: stateDipakai,
+        message: "Menyinkronkan data kos ke Akun Kasol…",
+      }));
+      try {
+        const outcome = await kasolSyncNow({
+          state: stateDipakai,
+          fotoUrls: fotoUrlsRef.current,
+          uploadFoto: async (dataUrl) => {
+            const match = /^data:(image\/(?:jpeg|png|webp));base64,(.+)$/.exec(dataUrl);
+            if (!match) throw new Error("Foto dari akunmu tidak terbaca.");
+            const uploaded = await api.uploadPhoto({
+              dataBase64: match[2] ?? "",
+              contentType: (match[1] ?? "image/jpeg") as "image/jpeg" | "image/png" | "image/webp",
+            });
+            fotoUrlsRef.current = { ...fotoUrlsRef.current, [uploaded.key]: uploaded.url };
+            return uploaded.key;
+          },
+          applyState: opts?.terapkanLokal === false
+            ? async () => true
+            : applySyncState,
+        });
+        setSyncInfo(outcome);
+        if (outcome.ok) {
+          // Snapshot HANYA ditandai selesai sesudah sinkron terbukti
+          // ok. Gagal = snapshot lama tetap, retry terjadwal.
+          syncSnapshotRef.current = `${access.gid}:${JSON.stringify(outcome.state ?? stateDipakai)}`;
+          syncRetryCountRef.current = 0;
+          syncRetryOptsRef.current = null;
+          syncToastTerakhirRef.current = "";
+          window.clearTimeout(syncRetryTimerRef.current);
+          if (manual && !opts?.diam) toast(outcome.message);
+        } else if (outcome.phase === "pending" || outcome.phase === "error") {
+          jadwalkanRetrySinkron(access.gid, opts);
+          // Kegagalan sinkron otomatis TIDAK diam: toast sekali per
+          // pesan yang sama + banner persisten bertombol di layar.
+          if (!opts?.diam && (manual || syncToastTerakhirRef.current !== outcome.message)) {
+            syncToastTerakhirRef.current = outcome.message;
+            toast(outcome.message);
+          }
+        } else if (manual && !opts?.diam) {
+          toast(outcome.message);
+        }
+        return outcome;
+      } finally {
+        syncRunningRef.current = false;
+        syncPromiseRef.current = null;
+      }
+    })();
+    syncPromiseRef.current = janji;
+    return janji;
   };
 
   // Sinkron otomatis: saat masuk, dan debounce sesudah data berubah.
@@ -783,18 +847,89 @@ export function App() {
     return serverOp(() => api.deleteAllData({ role: "pemilik" }), "Semua data sudah dihapus.");
   };
 
-  const createKos = async (next: KosState): Promise<boolean> => {
+  /**
+   * Selesai wizard: TIDAK ada toast "siap dipakai" sebelum terbukti.
+   * Urutan wajib: (1) push profil katalog + bind bound + readback
+   * unit/app_type, (2) sinkron records eksplisit, (3) verifikasi
+   * tertulis records (himpunan + hash vs state), (4) baru workspace
+   * lokal dibuat/ditimpa dan toast siap tampil. Gagal tahap mana pun
+   * mengembalikan pesan spesifik bertahap; wizard tetap terbuka dan
+   * isiannya utuh (workspace lokal lama tidak disentuh), tombol
+   * Sinkronkan sekarang di wizard mengulang dari tahap katalog.
+   */
+  const createKos = async (next: KosState): Promise<{ ok: boolean; pesan: string }> => {
+    if (contoh) {
+      const ok = await serverOp(() => api.createWorkspace({ stateJson: JSON.stringify(next) }));
+      if (!ok) return { ok: false, pesan: "Kos contoh belum bisa dibuat di perangkat ini. Coba lagi." };
+      const pesan = `[CONTOH] ${next.kos.nama} siap dipakai di mode contoh. Data contoh tidak dikirim ke server.`;
+      toast(pesan);
+      return { ok: true, pesan };
+    }
     kasolSyncMarkReplace(akunRef.current?.gid);
-    const ok = await serverOp(() => api.createWorkspace({ stateJson: JSON.stringify(next) }));
-    if (!ok) return false;
-    // Profil aplikasi selesai dilengkapi dan disimpan: otomatis terkirim ke
-    // katalog KamarKos dan terikat ke Akun Kasol sesi (bila sudah masuk).
+    const gagal = (pesan: string) => {
+      toast(pesan);
+      return { ok: false, pesan };
+    };
+    // (1) Katalog + bind.
     const res = await kasolPushProfile(next.kos, next.kos.unitId).catch(
-      (): PushProfileResult => ({ ok: false, bind: "failed", access: null }),
+      (err: unknown): PushProfileResult => ({
+        ok: false, stage: "write", bind: "failed", access: null,
+        error: err instanceof Error ? err.message : "Profil belum tersimpan ke katalog.",
+      }),
     );
-    if (res.access) applyAkun(res.access);
-    toast(katalogToast(res, `${next.kos.nama} siap dipakai.`));
-    return true;
+    if (res.access) {
+      akunRef.current = res.access;
+      applyAkun(res.access);
+    }
+    if (!res.ok || res.bind !== "bound" || res.unitId !== next.kos.unitId || res.appType !== "kamarkos" || !res.profilServer) {
+      const pesan = `${pesanGagalKatalog(res)} Kos belum dinyatakan siap dan isianmu tidak hilang — tekan Sinkronkan sekarang untuk mencoba lagi.`;
+      setSyncInfo({
+        ok: false, phase: "pending", at: null, total: 0, pushed: 0, pulled: 0,
+        state: next, tahapGagal: LABEL_TAHAP_KATALOG[res.stage ?? ""] ?? "menyimpan profil ke katalog kos",
+        message: pesan,
+      });
+      return gagal(pesan);
+    }
+    // (2) Sinkron records eksplisit, workspace lokal belum disentuh.
+    const outcome = await runSync(false, { state: next, terapkanLokal: false, diam: true });
+    if (!outcome?.ok) {
+      const pesan = `${outcome?.message ?? "Gagal pada tahap mengirim data kos ke server: sinkron belum berjalan."} Kos belum dinyatakan siap dan isianmu tidak hilang — tekan Sinkronkan sekarang untuk mencoba lagi.`;
+      return gagal(pesan);
+    }
+    const stateTerbukti = outcome.state;
+    if (!stateTerbukti || stateTerbukti.kos.unitId !== next.kos.unitId) {
+      const pesan = "Gagal pada tahap memeriksa data kos di server: data yang terbaca bukan kos yang baru kamu buat. Kos belum dinyatakan siap dan isianmu tidak hilang — tekan Sinkronkan sekarang untuk mencoba lagi.";
+      setSyncInfo({ ...outcome, ok: false, phase: "pending", tahapGagal: "memeriksa data kos di server", message: pesan });
+      return gagal(pesan);
+    }
+    // (3) Verifikasi tertulis records: himpunan + hash.
+    let verifikasi: HasilVerifikasiRecords;
+    try {
+      verifikasi = await kasolVerifikasiRecordsTertulis(stateTerbukti);
+    } catch (err) {
+      const sebab = err instanceof Error ? err.message : "Catatan di server belum bisa dibaca ulang.";
+      const pesan = `Gagal pada tahap memeriksa catatan tertulis di server: ${sebab} Kos belum dinyatakan siap dan isianmu tidak hilang — tekan Sinkronkan sekarang untuk mencoba lagi.`;
+      setSyncInfo({ ...outcome, ok: false, phase: "pending", tahapGagal: "memeriksa catatan tertulis di server", message: pesan });
+      jadwalkanRetrySinkron(akunRef.current?.gid ?? "", { state: next, terapkanLokal: false });
+      return gagal(pesan);
+    }
+    if (!verifikasi.ok) {
+      const pesan = `Gagal pada tahap memeriksa catatan tertulis di server: ${verifikasi.pesan} Kos belum dinyatakan siap dan isianmu tidak hilang — tekan Sinkronkan sekarang untuk mencoba lagi.`;
+      setSyncInfo({ ...outcome, ok: false, phase: "pending", tahapGagal: "memeriksa catatan tertulis di server", message: pesan });
+      jadwalkanRetrySinkron(akunRef.current?.gid ?? "", { state: next, terapkanLokal: false });
+      return gagal(pesan);
+    }
+    // (4) Terbukti: baru workspace lokal dibuat/ditimpa.
+    const okLokal = await serverOp(
+      () => api.createWorkspace({ stateJson: JSON.stringify(stateTerbukti) }),
+    );
+    if (!okLokal) {
+      return gagal("Gagal pada tahap menyimpan kos di perangkat ini: data sudah terbukti di server, tapi belum tersimpan lokal. Isianmu tidak hilang — tekan Sinkronkan sekarang untuk mencoba lagi.");
+    }
+    stateRef.current = stateTerbukti;
+    const pesan = `${next.kos.nama} siap dipakai. Profil terbaca balik dari katalog, terikat ke Akun Kasol, dan ${verifikasi.diharapkan} catatan terbaca balik dari server dengan isi yang sama.`;
+    toast(pesan);
+    return { ok: true, pesan };
   };
 
   if (!akunLoaded) {
@@ -866,7 +1001,12 @@ export function App() {
       <>
         <Welcome
           onStart={() => setOnboarding(true)}
-          syncing={syncInfo?.phase === "syncing"}
+          syncInfo={syncInfo}
+          akun={akun}
+          onPeriksaUlang={() => void runSync(true)}
+          onKeluar={() => {
+            void kasolLogout().catch(() => undefined).then(() => applyAkun(null));
+          }}
           atribusi={atribusi}
           onAtribusiChange={setAtribusi}
         />
@@ -877,13 +1017,13 @@ export function App() {
               : null}
             onClose={() => setOnboarding(false)}
             onCreate={async (next) => {
-              const ok = await createKos(next);
-              if (ok) {
+              const hasil = await createKos(next);
+              if (hasil.ok) {
                 setOnboarding(false);
                 setTab("beranda");
                 setKamarTab("kamar");
               }
-              return ok;
+              return hasil;
             }}
           />
         ) : null}
@@ -914,7 +1054,8 @@ export function App() {
     atribusi,
     onAtribusiChange: setAtribusi,
     syncInfo,
-    syncNow: () => runSync(true),
+    syncNow: (state) => state ? runSync(false, { state, diam: true }) : runSync(true),
+    cekRecordsServer: (state) => kasolVerifikasiRecordsTertulis(state),
     save,
     serverOp,
     exportBackup,
@@ -1044,6 +1185,26 @@ export function App() {
       </header>
 
       <main className="screen">
+        {syncInfo && (syncInfo.phase === "pending" || syncInfo.phase === "error") ? (
+          <div className="warnbox" role="alert">
+            <AlertTriangle size={19} />
+            <span className="min-w-0 flex-1">
+              {syncInfo.message}
+              <button
+                type="button"
+                className="mt-2 flex min-h-11 items-center gap-2 rounded-xl bg-[var(--surface)] px-4 font-bold text-[var(--accent)]"
+                onClick={() => void runSync(true)}
+              >
+                <RefreshCw size={17} /> Sinkronkan sekarang
+              </button>
+            </span>
+          </div>
+        ) : syncInfo?.phase === "syncing" ? (
+          <div className="warnbox" role="status">
+            <RefreshCw size={19} className="animate-spin" />
+            <span>Menyinkronkan data kos ke Akun Kasol…</span>
+          </div>
+        ) : null}
         {tab === "pengaturan" ? (
           <Pengaturan c={c} />
         ) : tab === "beranda" ? (
@@ -1093,15 +1254,16 @@ export function App() {
           replacing={state.kos.nama}
           onClose={() => setOnboarding(false)}
           onCreate={async (next) => {
-            const deleted = await deleteAllData();
-            if (!deleted) return false;
-            const ok = await createKos(next);
-            if (ok) {
+            // Kos lama TIDAK dihapus dulu: createKos membuktikan kos
+            // baru di server, baru menimpa workspace lokal. Gagal di
+            // tengah = kos lama + isian wizard sama-sama utuh.
+            const hasil = await createKos(next);
+            if (hasil.ok) {
               setOnboarding(false);
               setTab("beranda");
               setKamarTab("kamar");
             }
-            return ok;
+            return hasil;
           }}
         />
       ) : null}
@@ -1491,12 +1653,27 @@ function LoginGate({
   );
 }
 
-function Welcome({ onStart, syncing = false, atribusi, onAtribusiChange }: {
+function Welcome({ onStart, syncInfo, akun, onPeriksaUlang, onKeluar, atribusi, onAtribusiChange }: {
   onStart: () => void;
-  syncing?: boolean;
+  syncInfo: SyncOutcome | null;
+  akun: KasolAccess | null;
+  onPeriksaUlang: () => void;
+  onKeluar: () => void;
   atribusi: AtribusiReferral | null;
   onAtribusiChange: (a: AtribusiReferral | null) => void;
 }) {
+  const [yakinBuatBaru, setYakinBuatBaru] = useState(false);
+  const memeriksa = !syncInfo || syncInfo.phase === "syncing";
+  const gagalPeriksa = syncInfo?.phase === "pending" || syncInfo?.phase === "error";
+  const jenisKosong = syncInfo?.phase === "kosong" ? syncInfo.kosongInfo?.jenis : undefined;
+  const peranLain = akun?.kosRole === "penjaga" || akun?.kosRole === "penghuni";
+  // Buat baru hanya langsung untuk yang terbukti belum membership.
+  // Keadaan lain (owner tapi kosong, records tanpa properti, katalog
+  // tak terbaca, pemeriksaan gagal) wajib periksa ulang / konfirmasi
+  // yakin dulu — membuat baru bisa menimpa kos dari perangkat lain.
+  const bolehBuatLangsung = jenisKosong === "belum-membership";
+  const perluPeringatan = !memeriksa && !peranLain && !bolehBuatLangsung;
+
   return (
     <div className="mx-auto flex min-h-dvh w-full max-w-[640px] flex-col bg-[var(--bg)] px-4 pb-safe-offset-8 pt-safe">
       <div className="flex flex-1 flex-col justify-center py-10">
@@ -1505,37 +1682,92 @@ function Welcome({ onStart, syncing = false, atribusi, onAtribusiChange }: {
         <p className="mt-3 text-base leading-relaxed text-[var(--dim)]">
           Catat kamar dan penghuni, terbitkan tagihan, terima bukti bayar, dan pantau komplain dari satu tempat.
         </p>
-        <div className="mt-6 space-y-3">
-          {[
-            ["Tagihan jelas dari kamar mana", "Setiap penghuni transfer nominal yang berbeda tipis, jadi pembayaran langsung ketahuan."],
-            ["Pengingat WhatsApp siap kirim", "Pesan sopan sudah terisi, kamu tinggal ketuk kirim."],
-            ["Komplain tidak tenggelam", "Setiap laporan jadi tiket dengan status dan penanggung jawab."],
-          ].map(([title, body]) => (
-            <div key={title} className="flex gap-3 rounded-2xl bg-[var(--surface)] p-4 shadow-sm">
-              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[var(--accent-soft)] text-[var(--accent)]">
-                <Check size={20} />
-              </span>
-              <div>
-                <p className="font-bold">{title}</p>
-                <p className="mt-0.5 text-sm text-[var(--dim)]">{body}</p>
+        {peranLain ? (
+          <div className="warnbox mt-6" role="alert">
+            <AlertTriangle size={19} />
+            <span>
+              {akun?.kosRole === "penghuni"
+                ? "Akun ini tercatat sebagai penghuni, tapi data kamarmu belum terbaca di perangkat ini. Periksa ulang, atau keluar dan masuk dengan akun yang benar."
+                : "Akun ini tercatat sebagai penjaga, tapi data kos pemilik belum terbaca di perangkat ini. Periksa ulang, atau keluar dan masuk dengan akun yang benar."}
+            </span>
+          </div>
+        ) : perluPeringatan ? (
+          <div className="warnbox mt-6" role="alert">
+            <AlertTriangle size={19} />
+            <span>{syncInfo?.message}</span>
+          </div>
+        ) : (
+          <div className="mt-6 space-y-3">
+            {[
+              ["Tagihan jelas dari kamar mana", "Setiap penghuni transfer nominal yang berbeda tipis, jadi pembayaran langsung ketahuan."],
+              ["Pengingat WhatsApp siap kirim", "Pesan sopan sudah terisi, kamu tinggal ketuk kirim."],
+              ["Komplain tidak tenggelam", "Setiap laporan jadi tiket dengan status dan penanggung jawab."],
+            ].map(([title, body]) => (
+              <div key={title} className="flex gap-3 rounded-2xl bg-[var(--surface)] p-4 shadow-sm">
+                <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[var(--accent-soft)] text-[var(--accent)]">
+                  <Check size={20} />
+                </span>
+                <div>
+                  <p className="font-bold">{title}</p>
+                  <p className="mt-0.5 text-sm text-[var(--dim)]">{body}</p>
+                </div>
               </div>
-            </div>
-          ))}
-        </div>
+            ))}
+          </div>
+        )}
       </div>
       {atribusi ? (
         <div className="mb-4">
           <AtribusiChip atribusi={atribusi} onChange={onAtribusiChange} />
         </div>
       ) : null}
-      <PrimaryBtn onClick={onStart} disabled={syncing}>
-        {syncing ? "Memeriksa data di Akun Kasol…" : "Buat kos saya"}
-      </PrimaryBtn>
-      <p className="mt-3 text-center text-xs text-[var(--dim)]">
-        {syncing
-          ? "Kalau akunmu sudah punya data kos, datanya akan muncul di sini."
-          : "Sekitar 3 menit. Kamar dan penghuni bisa dilengkapi menyusul."}
-      </p>
+      {memeriksa ? (
+        <>
+          <PrimaryBtn onClick={onPeriksaUlang} disabled>
+            Memeriksa data di Akun Kasol…
+          </PrimaryBtn>
+          <p className="mt-3 text-center text-xs text-[var(--dim)]">
+            Kalau akunmu sudah punya data kos, datanya akan muncul di sini.
+          </p>
+        </>
+      ) : peranLain ? (
+        <>
+          <PrimaryBtn onClick={onPeriksaUlang}>
+            <RefreshCw size={18} /> Periksa ulang
+          </PrimaryBtn>
+          <div className="mt-3">
+            <GhostBtn onClick={onKeluar}>Keluar akun</GhostBtn>
+          </div>
+        </>
+      ) : bolehBuatLangsung ? (
+        <>
+          <PrimaryBtn onClick={onStart}>Buat kos saya</PrimaryBtn>
+          <p className="mt-3 text-center text-xs text-[var(--dim)]">
+            Sekitar 3 menit. Kamar dan penghuni bisa dilengkapi menyusul.
+          </p>
+        </>
+      ) : (
+        <>
+          <PrimaryBtn onClick={onPeriksaUlang}>
+            <RefreshCw size={18} /> {gagalPeriksa ? "Sinkronkan sekarang" : "Periksa ulang"}
+          </PrimaryBtn>
+          {yakinBuatBaru ? (
+            <div className="mt-3 space-y-3">
+              <p className="text-center text-sm font-semibold text-[var(--red)]" role="alert">
+                Membuat kos baru bisa menimpa data kos lama akun ini. Lanjutkan hanya kalau kamu yakin belum pernah membuat kos dengan akun ini.
+              </p>
+              <GhostBtn onClick={onStart}>Saya yakin — buat kos baru</GhostBtn>
+              <GhostBtn onClick={() => setYakinBuatBaru(false)}>Batal</GhostBtn>
+            </div>
+          ) : (
+            <div className="mt-3">
+              <GhostBtn onClick={() => setYakinBuatBaru(true)}>
+                Saya yakin belum pernah membuat kos — buat baru
+              </GhostBtn>
+            </div>
+          )}
+        </>
+      )}
     </div>
   );
 }
@@ -3358,17 +3590,49 @@ function Pengaturan({ c }: { c: C }) {
     setForm({ ...form, unitId, pemilik: nextKos.pemilik, waPemilik: nextKos.waPemilik });
     setSavingProfile(true);
     try {
-      const ok = await c.save({ ...c.state, kos: nextKos }, "pengaturan");
+      const nextState = { ...c.state, kos: nextKos };
+      const ok = await c.save(nextState, "pengaturan");
       if (!ok) return;
-      // Konsep katalog kasol: profil aplikasi dilengkapi + Simpan ditekan =
-      // data otomatis terkirim ke katalog KamarKos dan terikat ke Akun
-      // Kasol sesi sebagai pemilik. Lisensi/saldo urusan terpisah.
+      if (c.state.contoh) {
+        setDetail(null);
+        c.toast("[CONTOH] Pengaturan contoh tersimpan di perangkat ini. Data contoh tidak dikirim ke server.");
+        return;
+      }
+      // Toast sukses HANYA sesudah terbukti: (1) katalog+bind+readback,
+      // (2) sinkron records, (3) verifikasi tertulis records. Gagal
+      // tahap mana pun: pesan spesifik bertahap, form tetap terbuka
+      // dengan isian utuh, tidak ada toast "tersimpan" palsu.
       const res = await kasolPushProfile(nextKos, unitId).catch(
-        (): PushProfileResult => ({ ok: false, bind: "failed", access: null }),
+        (err: unknown): PushProfileResult => ({
+          ok: false, stage: "write", bind: "failed", access: null,
+          error: err instanceof Error ? err.message : "Profil belum tersimpan ke katalog.",
+        }),
       );
       if (res.access) c.onAkunChange(res.access);
+      if (!res.ok || res.bind !== "bound" || res.unitId !== unitId || res.appType !== "kamarkos" || !res.profilServer) {
+        c.toast(`${pesanGagalKatalog(res)} Pengaturan belum dinyatakan tersimpan di server — isianmu tetap di form ini, tekan Simpan lagi atau Sinkronkan sekarang.`);
+        return;
+      }
+      const outcome = await c.syncNow(nextState);
+      if (!outcome?.ok) {
+        c.toast(`${outcome?.message ?? "Gagal pada tahap mengirim data kos ke server: sinkron belum berjalan."} Pengaturan belum dinyatakan tersimpan di server — isianmu tetap di form ini.`);
+        return;
+      }
+      const stateTerbukti = outcome.state ?? nextState;
+      let verifikasi: HasilVerifikasiRecords;
+      try {
+        verifikasi = await c.cekRecordsServer(stateTerbukti);
+      } catch (err) {
+        const sebab = err instanceof Error ? err.message : "Catatan di server belum bisa dibaca ulang.";
+        c.toast(`Gagal pada tahap memeriksa catatan tertulis di server: ${sebab} Pengaturan belum dinyatakan tersimpan di server — isianmu tetap di form ini, tekan Simpan lagi.`);
+        return;
+      }
+      if (!verifikasi.ok) {
+        c.toast(`Gagal pada tahap memeriksa catatan tertulis di server: ${verifikasi.pesan} Pengaturan belum dinyatakan tersimpan di server — isianmu tetap di form ini, tekan Simpan lagi.`);
+        return;
+      }
       setDetail(null);
-      c.toast("Pengaturan tersimpan");
+      c.toast(`Pengaturan tersimpan. Profil terbaca balik dari katalog dan ${verifikasi.diharapkan} catatan terbaca balik dari server dengan isi yang sama.`);
     } finally {
       setSavingProfile(false);
     }
@@ -7829,7 +8093,7 @@ function Onboarding({
   pemilikAkun,
 }: {
   onClose: () => void;
-  onCreate: (state: KosState) => Promise<boolean>;
+  onCreate: (state: KosState) => Promise<{ ok: boolean; pesan: string }>;
   replacing?: string;
   /** Pemilik dari profil Akun Kasol terverifikasi (atau contoh): baca saja. */
   pemilikAkun?: { nama: string; wa: string; contoh: boolean } | null;
@@ -7854,6 +8118,10 @@ function Onboarding({
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const totalSteps = 4;
+  // State hasil isian yang sama dipakai ulang persis saat retry
+  // (unit/kamar/penghuni id stabil): percobaan yang gagal sebagian
+  // di server tidak menggandakan record pada percobaan berikutnya.
+  const nextCacheRef = useRef<{ kunci: string; next: KosState } | null>(null);
 
   const normalizeWaInput = (raw: string): string => {
     let digits = raw.replace(/\D/g, "");
@@ -7863,6 +8131,19 @@ function Onboarding({
   };
 
   const finish = async () => {
+    const kunciIsian = JSON.stringify([
+      namaKos, alamat, pemilik, penjaga, waPemilik, waPenjaga,
+      jumlahKamar, harga, bank, rekening, atasNama, qrisNote,
+      tarifListrik, tarifAir, penghuni,
+    ]);
+    if (nextCacheRef.current?.kunci === kunciIsian) {
+      setBusy(true);
+      setError("");
+      const hasil = await onCreate(nextCacheRef.current.next);
+      setBusy(false);
+      if (!hasil.ok) setError(hasil.pesan);
+      return;
+    }
     const today = localToday();
     const period = today.slice(0, 7);
     const rooms: Room[] = Array.from({ length: jumlahKamar }, (_, i) => ({
@@ -7965,10 +8246,14 @@ function Onboarding({
         },
       ],
     };
+    nextCacheRef.current = { kunci: kunciIsian, next };
     setBusy(true);
-    const ok = await onCreate(next);
+    setError("");
+    const hasil = await onCreate(next);
     setBusy(false);
-    if (!ok) setError("Kos belum bisa dibuat. Periksa lagi isianmu, lalu coba lagi.");
+    // Gagal tahap server: pesan spesifik bertahap dari createKos,
+    // wizard + isian tetap utuh, tombol Sinkronkan sekarang tampil.
+    if (!hasil.ok) setError(hasil.pesan);
   };
 
   const validateStep = (): boolean => {
@@ -8189,9 +8474,14 @@ function Onboarding({
               <InfoRow label="Penghuni terdaftar" value={`${penghuni.filter((p) => p.nama.trim()).length} orang`} />
               <InfoRow label="Tagihan pertama" value={penghuni.some((p) => p.nama.trim()) ? (() => { const pro = prorataSewa(harga, localToday(), localToday().slice(0, 7), "masuk"); return pro.hariTinggal < pro.hariBulan ? `Prorata ${pro.hariTinggal}/${pro.hariBulan} hari = ${rp(pro.jumlah)} + kode unik, jatuh tempo hari ini` : `Sebulan penuh ${rp(harga)} + kode unik`; })() : "Belum, isi penghuni dulu"} />
             </div>
-            {error ? <p role="alert" className="text-sm font-semibold text-[var(--red)]">{error}</p> : null}
+            {error ? (
+              <div className="warnbox" role="alert">
+                <AlertTriangle size={19} />
+                <span>{error}</span>
+              </div>
+            ) : null}
             <PrimaryBtn onClick={() => { if (validateStep()) void finish(); }} disabled={busy}>
-              {busy ? "Membuat kos…" : "Buat kos saya"}
+              {busy ? "Menyinkronkan & memeriksa server…" : error ? "Sinkronkan sekarang" : "Buat kos saya"}
             </PrimaryBtn>
             <GhostBtn onClick={() => setStep(3)}>Kembali</GhostBtn>
           </div>
