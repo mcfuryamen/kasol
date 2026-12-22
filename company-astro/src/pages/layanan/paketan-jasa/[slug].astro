@@ -16,7 +16,7 @@ import Base from '../../../layouts/Base.astro';
 import PaketanKategori from '../../../components/PaketanKategori.astro';
 import HalamanPaketanKaya from '../../../components/HalamanPaketanKaya.astro';
 import { projects, site } from '../../../data/portfolio';
-import { ambilPaketan, formatRupiah } from '../../../data/paketan-jasa';
+import { akhiranPeriode, ambilPaketan, formatRupiah } from '../../../data/paketan-jasa';
 import { konfigPaketanKaya } from '../../../data/layanan-paketan-kaya';
 import {
   PATH_COMPANY_PROFILE, PATH_TOKO_ONLINE, PATH_SISTEM_KASIR, PATH_SISTEM_BOOKING, PATH_OPTIMASI_SEO_PAKET, PATH_GOOGLE_BISNIS_PAKET,
@@ -46,8 +46,8 @@ const title = config
   ? `${config.seoTitle.id} — Paketan Jasa | ${site.legalName}`
   : `${paket.judul} — Paketan Jasa | ${site.legalName}`;
 const description = config
-  ? `${config.seoDesc.id} Mulai ${formatRupiah(mulai)}.`
-  : `${paket.ringkas} Mulai ${formatRupiah(mulai)}, harga, waktu, dan revisi jelas per paket.`;
+  ? `${config.seoDesc.id} Mulai ${formatRupiah(mulai)}${akhiranPeriode(paket)}.`
+  : `${paket.ringkas} Mulai ${formatRupiah(mulai)}${akhiranPeriode(paket)}, harga, waktu, dan revisi jelas per paket.`;
 const serviceLd = {
   '@context': 'https://schema.org',
   '@type': 'Service',
@@ -85,16 +85,16 @@ const lain = koleksi.paket.filter((p) => p.slug !== paket.slug);
         { label: paket.judul, labelEn: paket.judulEn },
       ]}
       hargaMulai={{
-        label: `Paket mulai ${formatRupiah(mulai)} — lihat paketnya`,
-        labelEn: `Packages from ${formatRupiah(mulai)} — see the packages`,
+        label: `Paket mulai ${formatRupiah(mulai)}${akhiranPeriode(paket)} — lihat paketnya`,
+        labelEn: `Packages from ${formatRupiah(mulai)}${akhiranPeriode(paket, true)} — see the packages`,
         href: `#paket-${paket.slug}`,
       }}
       waKonsultasi={waKonsultasi}
       bukti={bukti}
       buktiKosong="Portofolio digital belum tampil saat ini. Tanya langsung ke founder, nanti dikirimkan contoh yang paling mirip usahamu."
       buktiKosongEn="The digital portfolio is not showing right now. Ask the founder directly and we will send the example closest to your business."
-      stickySub={`Mulai ${formatRupiah(mulai)} · dibalas founder`}
-      stickySubEn={`From ${formatRupiah(mulai)} · answered by the founder`}
+      stickySub={`Mulai ${formatRupiah(mulai)}${akhiranPeriode(paket)} · dibalas founder`}
+      stickySubEn={`From ${formatRupiah(mulai)}${akhiranPeriode(paket, true)} · answered by the founder`}
     >
       <PaketanKategori
         slot="paketan"
@@ -131,7 +131,7 @@ const lain = koleksi.paket.filter((p) => p.slug !== paket.slug);
           <p class="pk-hero-sub" data-art-en={paket.ringkasEn}>{paket.ringkas}</p>
           {paket.cocok && <p class="pk-hero-cocok" data-art-en={paket.cocokEn}>{paket.cocok}</p>}
           <a class="pk-hero-chip" href={`#paket-${paket.slug}`}>
-            <span data-art-en={`Packages from ${formatRupiah(mulai)} — see packages`}>Paket mulai {formatRupiah(mulai)} — lihat paketnya</span>
+            <span data-art-en={`Packages from ${formatRupiah(mulai)}${akhiranPeriode(paket, true)} — see packages`}>Paket mulai {formatRupiah(mulai)}{akhiranPeriode(paket)} — lihat paketnya</span>
             <span aria-hidden="true">↓</span>
           </a>
         </div>

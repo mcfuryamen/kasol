@@ -50,7 +50,7 @@ const description =
             <strong data-art-en={p.judulEn}>{p.judul}</strong>
             <span class="pj-ringkas" data-art-en={p.ringkasEn}>{p.ringkas}</span>
             <BadgePlatform platform={p.platform} />
-            <span class="pj-mulai"><span data-art-en="From">Mulai</span> {formatRupiah(Math.min(...p.tiers.map((t) => t.harga)))} · {p.tiers.length} <span data-art-en="packages">paket</span></span>
+            <span class="pj-mulai"><span data-art-en="From">Mulai</span> {formatRupiah(Math.min(...p.tiers.map((t) => t.harga)))}{p.periode && <span data-art-en="/month">/bulan</span>} · {p.tiers.length} <span data-art-en="packages">paket</span></span>
           </a>
         ))}
       </div>

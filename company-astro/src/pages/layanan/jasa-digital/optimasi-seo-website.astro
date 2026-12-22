@@ -13,13 +13,13 @@ export const prerender = false;
  * WhatsApp dari settings.company_contact. Google Bisnis punya
  * halaman sendiri /layanan/jasa-digital/google-bisnis.
  * Harga paket dari sumber tunggal paketanJasa (slug optimasi-seo,
- * keputusan Amin 20 Des 2026: Rp1,5jt/Rp3jt/Rp5jt), chip hero
+ * keputusan Amin 22 Des 2026: Rp1,5jt/Rp3,5jt/Rp6jt per bulan), chip hero
  * dari tier termurah data, kartu paket warna situs.
  */
 import Base from '../../../layouts/Base.astro';
 import HalamanSeo from '../../../components/HalamanSeo.astro';
 import PaketanKategori from '../../../components/PaketanKategori.astro';
-import { ambilPaketan, formatRupiah } from '../../../data/paketan-jasa';
+import { akhiranPeriode, ambilPaketan, formatRupiah } from '../../../data/paketan-jasa';
 import { optimasiSeoWebsite as seo, projects, site } from '../../../data/portfolio';
 import { buktiSeoWebsite, PATH_OPTIMASI_SEO } from '../../../logic/layanan-jasa-digital';
 import { tautanKonsultasi } from '../../../logic/layanan-webapp';
@@ -37,7 +37,7 @@ const waKonsultasi = tautanKonsultasi(site.whatsapp, seo.waMessage);
 
 const title = `Jasa Optimasi SEO Website — Layanan Jasa Digital | ${site.legalName}`;
 const description =
-  'Jasa optimasi SEO website buat UMKM: audit kata kunci, judul dan isi halaman yang mengundang klik, struktur per layanan dan kota, ringan di HP. Paket mulai Rp1.500.000.';
+  'Jasa optimasi SEO website buat UMKM: audit kata kunci, judul dan isi halaman yang mengundang klik, struktur per layanan dan kota, ringan di HP. Paket mulai Rp1.500.000/bulan.';
 const breadcrumb = {
   '@context': 'https://schema.org',
   '@type': 'BreadcrumbList',
@@ -70,7 +70,7 @@ const serviceLd = {
     : {}),
 };
 ---
-<Base title={title} description={description} ogImage={paketSeo?.gambarUrl} ogImageAlt={paketSeo?.judul} titleEn={`Website SEO Optimization Service — Digital Services | ${site.legalName}`} descriptionEn="Website SEO optimization for small businesses: keyword audits, page titles and content that invite clicks, structure by service and city, light on phones. Packages from Rp1,500,000.">
+<Base title={title} description={description} ogImage={paketSeo?.gambarUrl} ogImageAlt={paketSeo?.judul} titleEn={`Website SEO Optimization Service — Digital Services | ${site.legalName}`} descriptionEn="Website SEO optimization for small businesses: keyword audits, page titles and content that invite clicks, structure by service and city, light on phones. Packages from Rp1,500,000/month.">
   <script type="application/ld+json" set:html={JSON.stringify(breadcrumb)} />
   <script type="application/ld+json" set:html={JSON.stringify(serviceLd)} />
   <HalamanSeo
@@ -82,8 +82,8 @@ const serviceLd = {
       { label: 'Optimasi SEO Website', i18n: 'seo.crumbSeo' },
     ]}
     hargaMulai={hargaTermurah ? {
-      label: `Paket mulai ${formatRupiah(hargaTermurah)} — lihat paketnya`,
-      labelEn: `Packages from ${formatRupiah(hargaTermurah)} — see the packages`,
+      label: `Paket mulai ${formatRupiah(hargaTermurah)}${paketSeo ? akhiranPeriode(paketSeo) : ''} — lihat paketnya`,
+      labelEn: `Packages from ${formatRupiah(hargaTermurah)}${paketSeo ? akhiranPeriode(paketSeo, true) : ''} — see the packages`,
       href: '#paket-optimasi-seo',
     } : undefined}
     waKonsultasi={waKonsultasi}
@@ -93,8 +93,8 @@ const serviceLd = {
     buktiKosongEn="The website portfolio is not showing right now. Ask the founder directly and we will send the example closest to your business."
     foto={paketSeo?.gambarUrl}
     fotoAlt={paketSeo?.judul}
-    stickySub={hargaTermurah ? `Mulai ${formatRupiah(hargaTermurah)} · dibalas founder` : 'Slot audit terbatas, dibalas founder'}
-    stickySubEn={hargaTermurah ? `From ${formatRupiah(hargaTermurah)} · answered by the founder` : 'Limited audit slots, answered by the founder'}
+    stickySub={hargaTermurah ? `Mulai ${formatRupiah(hargaTermurah)}${paketSeo ? akhiranPeriode(paketSeo) : ''} · dibalas founder` : 'Slot audit terbatas, dibalas founder'}
+    stickySubEn={hargaTermurah ? `From ${formatRupiah(hargaTermurah)}${paketSeo ? akhiranPeriode(paketSeo, true) : ''} · answered by the founder` : 'Limited audit slots, answered by the founder'}
   >
     {paketSeo && (
       <PaketanKategori

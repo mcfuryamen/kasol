@@ -316,8 +316,8 @@ export const konfigPaketanKaya: Record<string, KonfigPaketanKaya> = {
     slug: 'google-bisnis',
     seoTitle: d('Jasa Google Bisnis (Google Business Profile) untuk Usaha Lokal', 'Google Business Profile Service for Local Businesses'),
     seoDesc: d(
-      'Profil usaha di Google Maps dan pencarian dirapikan: kategori, jam buka, kontak, foto, layanan, posting, dan ulasan. Paket mulai Rp750.000.',
-      'Your business profile on Google Maps and Search tidied up: category, hours, contact, photos, services, posts, and reviews. Packages from Rp750,000.',
+      'Profil usaha di Google Maps dan pencarian dirapikan: kategori, jam buka, kontak, foto, layanan, posting, dan ulasan. Paket mulai Rp1.000.000.',
+      'Your business profile on Google Maps and Search tidied up: category, hours, contact, photos, services, posts, and reviews. Packages from Rp1,000,000.',
     ),
     tag: d('Google Bisnis', 'Google Business Profile'),
     heroTitle: d('Dicari di Maps. <span class="hl">Ketemu usaha kamu.</span>', 'Searched on Maps. <span class="hl">Your business shows up.</span>'),

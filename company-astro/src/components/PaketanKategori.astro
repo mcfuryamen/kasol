@@ -6,7 +6,7 @@
  * yang sudah ada. Data dari sumber tunggal paketanJasa.
  */
 import { site } from '../data/portfolio';
-import { formatRupiah, type PaketJasa } from '../data/paketan-jasa';
+import { akhiranPeriode, formatRupiah, type PaketJasa } from '../data/paketan-jasa';
 import { hrefKategoriPaket } from '../logic/layanan-webapp';
 import BadgePlatform from './BadgePlatform.astro';
 
@@ -55,7 +55,7 @@ const itemIsi = (teks: string): string[] => {
               {q.gambarUrl && <img class="pk-lain-foto" src={q.gambarUrl.replace('w_800', 'w_400')} alt={q.judul} width="400" height="300" loading="lazy" />}
               <strong data-art-en={q.judulEn}>{q.judul}</strong>
               <BadgePlatform platform={q.platform} />
-              <small><span data-art-en="From">Mulai</span> {formatRupiah(Math.min(...q.tiers.map((t) => t.harga)))}</small>
+              <small><span data-art-en="From">Mulai</span> {formatRupiah(Math.min(...q.tiers.map((t) => t.harga)))}{q.periode && <span data-art-en="/month">/bulan</span>}</small>
             </a>
           ))}
         </div>
@@ -82,7 +82,7 @@ const itemIsi = (teks: string): string[] => {
           <div class="pk-tier-head">
             <strong>{t.nama}</strong>
           </div>
-          <p class="pk-harga">{formatRupiah(t.harga)}</p>
+          <p class="pk-harga">{formatRupiah(t.harga)}{p.periode && <small class="pk-periode" data-art-en="/month">/bulan</small>}</p>
           <p class="pk-meta">
             <span class="pk-pill">
               <svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg>
@@ -104,7 +104,7 @@ const itemIsi = (teks: string): string[] => {
               </li>
             ))}
           </ul>
-          <a class="pk-pesan" href={wa(`Halo, gue mau paket ${p.judul} ${t.nama} (${formatRupiah(t.harga)}). Usaha gue: `)} target="_blank" rel="noopener noreferrer">
+          <a class="pk-pesan" href={wa(`Halo, gue mau paket ${p.judul} ${t.nama} (${formatRupiah(t.harga)}${akhiranPeriode(p)}). Usaha gue: `)} target="_blank" rel="noopener noreferrer">
             <span data-art-en={`Ask about ${t.nama}`}>Tanya paket {t.nama}</span>
             <svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>
           </a>
@@ -132,7 +132,7 @@ const itemIsi = (teks: string): string[] => {
               {q.gambarUrl && <img class="pk-lain-foto" src={q.gambarUrl.replace('w_800', 'w_400')} alt={q.judul} width="400" height="300" loading="lazy" />}
               <strong data-art-en={q.judulEn}>{q.judul}</strong>
               <BadgePlatform platform={q.platform} />
-              <small><span data-art-en="From">Mulai</span> {formatRupiah(Math.min(...q.tiers.map((t) => t.harga)))}</small>
+              <small><span data-art-en="From">Mulai</span> {formatRupiah(Math.min(...q.tiers.map((t) => t.harga)))}{q.periode && <span data-art-en="/month">/bulan</span>}</small>
             </a>
           ))}
         </div>
@@ -179,6 +179,7 @@ const itemIsi = (teks: string): string[] => {
   }
   .pk-harga { margin: 2px 0 0; font-size: 1.72rem; line-height: 1.1; font-weight: 800; letter-spacing: -.015em; color: var(--orange); }
   .pk-tier.unggulan .pk-harga { font-size: 1.9rem; }
+  .pk-periode { font-size: .52em; font-weight: 700; color: var(--text-2); }
   .pk-meta { display: flex; flex-wrap: wrap; gap: 6px; margin: 0; }
   .pk-pill {
     display: inline-flex; align-items: center; gap: 5px; font-size: .8rem; font-weight: 700; color: var(--heading);
