@@ -1,6 +1,6 @@
 import type { APIRoute } from "astro";
 import { cloudinaryImage } from "../lib/seo";
-import { resolvePackage, type PackageKey } from "../lib/package";
+import { merchantProduct } from "../lib/merchant-product";
 import {
   CACHE_KATALOG,
   CACHE_SNAPSHOT,
@@ -21,12 +21,6 @@ import {
 export const prerender = false;
 
 const SITE = "https://idebisnis.kasirsolo.com";
-const PACKAGE_KEYS: PackageKey[] = [
-  "blueprint",
-  "blueprint_template",
-  "blueprint_app_template",
-];
-
 const esc = (s: string) =>
   s
     .replace(/&/g, "&amp;")
@@ -39,40 +33,22 @@ export const GET: APIRoute = async () => {
   const katalog = segar ?? entriSnapshot();
   const items: string[] = [];
   for (const e of katalog.entries) {
-    const prices: number[] = [];
-    for (const key of PACKAGE_KEYS) {
-      const r = resolvePackage(e, key);
-      if (!r.available || !r.sourceKey) continue;
-      const price = e.packages[r.sourceKey]?.price;
-      if (typeof price === "number" && price > 0) prices.push(price);
-    }
-    if (!prices.length || !e.imageUrl) continue;
-    const price = Math.min(...prices);
-    const title = `Panduan Digital Blueprint Bisnis ${e.name}`.slice(0, 150);
-    const isi =
-      e.seo?.description ||
-      e.description ||
-      `Bab panduan, hitungan modal, dan langkah eksekusi usaha ${e.name}.`;
-    const desc = (
-      `Produk digital: panduan bisnis online dari PT Mesin Kasir Solo, ` +
-      `dibaca di web Ide Bisnis sesudah pembayaran terverifikasi. ` +
-      `Bukan barang fisik, bukan bahan/produk usaha yang dijual, ` +
-      `tidak ada pengiriman barang. ${isi} ` +
-      `Angka modal/margin/balik modal di materi adalah estimasi contoh, bukan janji penghasilan.`
-    ).slice(0, 5000);
+    const mp = merchantProduct(e);
+    if (!mp || !e.imageUrl) continue;
     items.push(`    <item>
       <g:id>${esc(e.catalogSlug)}</g:id>
-      <g:title>${esc(title)}</g:title>
-      <g:description>${esc(desc)}</g:description>
+      <g:title>${esc(mp.title)}</g:title>
+      <g:description>${esc(mp.description)}</g:description>
       <g:link>${SITE}/blueprint/${esc(e.slug)}/</g:link>
       <g:image_link>${esc(cloudinaryImage(e.imageUrl, 1200) ?? e.imageUrl)}</g:image_link>
       <g:availability>in_stock</g:availability>
-      <g:price>${price.toFixed(2)} IDR</g:price>
+      <g:price>${mp.price.toFixed(2)} IDR</g:price>
       <g:brand>PT Mesin Kasir Solo</g:brand>
       <g:condition>new</g:condition>
       <g:identifier_exists>false</g:identifier_exists>
       <g:google_product_category>Media &gt; Books &gt; E-Books</g:google_product_category>
       <g:product_type>Blueprint Bisnis Digital &gt; ${esc(e.category)}</g:product_type>
+      <g:shipping><g:country>ID</g:country><g:price>0.00 IDR</g:price></g:shipping>
     </item>`);
   }
   const body =

@@ -49,7 +49,7 @@
 import type { APIRoute } from "astro";
 import { ambilKatalogSegar } from "../../data/catalog-server";
 import type { LiveEntry } from "../../data/catalog-live";
-import { resolvePackage, type PackageKey } from "../../lib/package";
+import { merchantProduct } from "../../lib/merchant-product";
 import { cloudinaryImage, SITE_ORIGIN } from "../../lib/seo";
 
 export const prerender = false;
@@ -350,42 +350,22 @@ async function pastikanDataSource(
 
 /* ---------- Pemetaan blueprint -> ProductInput ---------- */
 
-const PAKET_KEYS: PackageKey[] = [
-  "blueprint",
-  "blueprint_template",
-  "blueprint_app_template",
-];
-
-/** Harga paket berbayar termurah yang ditawarkan; null = tidak ada. */
-function hargaMerchant(e: LiveEntry): number | null {
-  const harga: number[] = [];
-  for (const key of PAKET_KEYS) {
-    const r = resolvePackage(e, key);
-    if (!r.available || !r.sourceKey) continue;
-    const price = e.packages[r.sourceKey]?.price;
-    if (typeof price === "number" && price > 0) harga.push(price);
-  }
-  return harga.length ? Math.min(...harga) : null;
-}
-
-function productInput(e: LiveEntry, harga: number): Record<string, unknown> {
-  const deskripsi = (e.description ?? e.seo?.description ?? e.name)
-    .replace(/\s+/g, " ")
-    .trim()
-    .slice(0, 5000);
+function productInput(e: LiveEntry): Record<string, unknown> | null {
+  const mp = merchantProduct(e);
+  if (!mp) return null;
   return {
     offerId: e.catalogSlug,
     contentLanguage: CONTENT_LANGUAGE,
     feedLabel: FEED_LABEL,
     productAttributes: {
-      title: `Panduan Digital Blueprint Bisnis ${e.name}`.slice(0, 150),
-      description: `Produk digital: panduan bisnis online dari PT Mesin Kasir Solo, dibaca di web Ide Bisnis sesudah pembayaran terverifikasi. Bukan barang fisik, tidak ada pengiriman barang. ${deskripsi} Angka modal/margin/balik modal adalah estimasi contoh, bukan janji penghasilan.`.slice(0,5000),
+      title: mp.title,
+      description: mp.description,
       link: `${SITE_ORIGIN}/blueprint/${e.slug}/`,
       ...(e.imageUrl
         ? { imageLink: cloudinaryImage(e.imageUrl, 1200) ?? e.imageUrl }
         : {}),
       price: {
-        amountMicros: String(Math.round(harga) * 1_000_000),
+        amountMicros: String(Math.round(mp.price) * 1_000_000),
         currencyCode: "IDR",
       },
       availability: "IN_STOCK",
@@ -394,6 +374,12 @@ function productInput(e: LiveEntry, harga: number): Record<string, unknown> {
       identifierExists: false,
       googleProductCategory: "Media > Books > E-Books",
       productTypes: [`Blueprint Bisnis Digital > ${e.category}`],
+      shippingInfos: [
+        {
+          country: "ID",
+          price: { amountMicros: "0", currencyCode: "IDR" },
+        },
+      ],
     },
   };
 }
@@ -440,10 +426,9 @@ export const POST: APIRoute = async ({ request }) => {
   let entries = katalog.entries;
   if (slugs) entries = entries.filter((e) => slugs.has(e.catalogSlug));
   const dilewati: { offerId: string; alasan: string }[] = [];
-  const siap: { entry: LiveEntry; harga: number }[] = [];
+  const siap: { entry: LiveEntry }[] = [];
   for (const e of entries) {
-    const harga = hargaMerchant(e);
-    if (harga === null) {
+    if (!merchantProduct(e)) {
       dilewati.push({
         offerId: e.catalogSlug,
         alasan: "tidak ada paket berbayar yang ditawarkan",
@@ -451,7 +436,7 @@ export const POST: APIRoute = async ({ request }) => {
     } else if (!e.imageUrl) {
       dilewati.push({ offerId: e.catalogSlug, alasan: "imageUrl kosong" });
     } else {
-      siap.push({ entry: e, harga });
+      siap.push({ entry: e });
     }
   }
   const target = limit ? siap.slice(0, limit) : siap;
@@ -480,7 +465,7 @@ export const POST: APIRoute = async ({ request }) => {
       katalog: katalog.entries.length,
       siapKirim: target.length,
       dilewati,
-      contoh: target[0] ? productInput(target[0].entry, target[0].harga) : null,
+      contoh: target[0] ? productInput(target[0].entry) : null,
     });
   }
   if (!dataSource.name) {
@@ -502,9 +487,9 @@ export const POST: APIRoute = async ({ request }) => {
   for (let i = 0; i < target.length; i += 5) {
     const batch = target.slice(i, i + 5);
     const hasil = await Promise.all(
-      batch.map(async ({ entry, harga }) => ({
+      batch.map(async ({ entry }) => ({
         offerId: entry.catalogSlug,
-        hasil: await panggilApi(token, "POST", insertUrl, productInput(entry, harga)),
+        hasil: await panggilApi(token, "POST", insertUrl, productInput(entry)),
       })),
     );
     for (const { offerId, hasil: h } of hasil) {
