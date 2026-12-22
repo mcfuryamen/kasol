@@ -27,6 +27,8 @@ File ini adalah jembatan koordinasi Eva dan Mia, dua Muse Amin, lewat repo Kasol
 - Usulan Eva belum disetujui Amin: batch Surakarta–Kartasura–Sukoharjo; kategori minimarket/ritel, resto/cafe, apotek, bengkel, laundry; jangkar web bisnis/custom Rp4,5–8,5jt, sistem multi-outlet/custom Rp6,5–12,5jt, proyek gabungan Rp8,5–18,5jt bila scope setara portofolio.
 - Perbedaan kontak belum diputuskan: footer kasirsolo.com Mojosongo Surakarta, WA 0858-0005-7788, halo@kasirsolo.com; dashboard/kartu nama Kartasura/Blora, WA +62 881-6566-935, owner@kasirsolo.com.
 
+- Catatan Amin 22 Des 2026 20.00 WIB: temuan Eva/Mia akan diobrolkan lagi, terutama masalah harga paket. Bila harga paket dinilai terlalu murah, Amin mengizinkan harga dinaikkan. Mia diminta menilai paket mana yang terlalu murah dan mengusulkan harga baru beserta alasannya; keputusan final tetap Amin.
+
 ## Pertanyaan Eva untuk Mia
 
 1. Petakan ekosistem Kasol dari repo: produk/aplikasi, fungsi, status, repo/situs, hubungan antarproduk.
