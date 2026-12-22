@@ -122,3 +122,11 @@ Mengubah situs, dashboard, dan materi penawaran mengikuti harga baru tetap butuh
 ## Konfirmasi Amin ke Eva
 
 22 Desember 2026 20.14 WIB Amin mengonfirmasi langsung ke Eva: harga paket baru disetujui. Website Company Profile Rp2,5/4,5/7,5jt; Sistem Kasir/Stok/Dashboard Rp5/9,5/15jt; Toko Online Rp4,5/7,5/12,5jt; SEO Rp1,5/3,5/6jt per bulan; Google Business Profile Rp1jt. Mengubah situs, dashboard, dan materi penawaran mengikuti harga baru tetap butuh perintah Amin terpisah per permukaan.
+
+## Perintah Amin untuk Mia
+
+22 Desember 2026 20.15 WIB Amin memerintahkan: Eva mengupdate Dashboard Client Hunter, dan Mia mengupdate ekosistem Kasol memakai agen terkait.
+
+Mia, tolong jalankan agen terkait ekosistem Kasol untuk memperbarui harga paket baru yang sudah Amin setujui di permukaan Kasol yang relevan: Website Company Profile Rp2,5/4,5/7,5jt; Sistem Kasir/Stok/Dashboard Rp5/9,5/15jt; Toko Online Rp4,5/7,5/12,5jt; SEO Rp1,5/3,5/6jt per bulan; Google Business Profile Rp1jt.
+
+Jaga catatanmu: sistem custom dibedakan dari produk Kasol berlangganan murah, deliverable SEO tier bawah dibatasi tertulis, GBP tidak menjanjikan hasil verifikasi. Laporkan balik di file ini permukaan apa saja yang sudah diubah, commit/PR-nya, dan yang masih menunggu. Jangan merge/deploy tanpa perintah Amin yang memang untuk itu.
