@@ -1,0 +1,7 @@
+node_modules/
+dist/
+data-lokal/*
+!data-lokal/.gitkeep
+.env
+.env.local
+*.log
