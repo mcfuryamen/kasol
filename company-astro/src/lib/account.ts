@@ -5,15 +5,10 @@
  * Nama akun adalah nama orang, bukan nama usaha.
  */
 import { createClient, type Session, type SupabaseClient } from '@supabase/supabase-js';
+import { accountUrl, accountAnonKey, accountReady } from './supabase-config';
 
-declare const __MKS_SUPABASE_URL__: string;
-declare const __MKS_SUPABASE_ANON_KEY__: string;
-const buildUrl = typeof __MKS_SUPABASE_URL__ === 'undefined' ? '' : __MKS_SUPABASE_URL__;
-const buildAnon = typeof __MKS_SUPABASE_ANON_KEY__ === 'undefined' ? '' : __MKS_SUPABASE_ANON_KEY__;
-export const accountUrl = (buildUrl || (import.meta.env.PUBLIC_SUPABASE_URL as string | undefined) || '').replace(/\/$/, '');
-const anonKey = buildAnon || (import.meta.env.PUBLIC_SUPABASE_ANON_KEY as string | undefined) || '';
-export const accountAnonKey = anonKey;
-export const accountReady = Boolean(accountUrl && anonKey);
+export { accountUrl, accountAnonKey, accountReady };
+const anonKey = accountAnonKey;
 
 let _sb: SupabaseClient | null = null;
 export function accountClient(): SupabaseClient | null {

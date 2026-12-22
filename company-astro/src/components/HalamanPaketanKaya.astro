@@ -11,6 +11,7 @@
  * Kartu paketan warna situs (PaketanKategori), bukan warna sendiri.
  */
 import KartuProyek from './KartuProyek.astro';
+import { varianLebar, srcsetGambar } from '../logic/gambar';
 import KartuCtaLayanan from './KartuCtaLayanan.astro';
 import type { KonfigPaketanKaya } from '../data/layanan-paketan-kaya';
 import type { PaketJasa } from '../data/paketan-jasa';
@@ -76,7 +77,7 @@ const foto = paket.gambarUrl;
       {/* Foto kartu paket dari Control (gambarUrl, sama kartu Mitra),
           tinggi pendek 21/11 seperti hasil akhir Sistem Booking. */}
       <figure class="ky-mock">
-        {foto && <img class="ky-foto foto-hero-layanan" src={foto} alt={paket.judul} width="800" height="450" loading="eager" />}
+        {foto && <img class="ky-foto foto-hero-layanan" src={varianLebar(foto, 800)} srcset={srcsetGambar(foto, [400, 640, 800, 1024, 1280])} sizes="(max-width: 860px) 92vw, 560px" alt={paket.judul} width="800" height="450" loading="eager" fetchpriority="high" decoding="async" />}
         <div class="ky-mock-bawah" aria-hidden="true">
           {c.fotoChips.map((chip) => <span data-art-en={chip.en}>{chip.id}</span>)}
         </div>
@@ -199,7 +200,7 @@ const foto = paket.gambarUrl;
       <div class="ky-bukti">
         <h3 class="ky-bukti-judul" data-i18n="lw.proyekSelesai">Proyek selesai</h3>
         <div class="ky-kartu-bukti" role="region" aria-label="Kartu proyek selesai, geser untuk melihat lainnya" data-i18n-aria="lw.proyekAria" tabindex="0">
-          {bukti.slice(0, 4).map((p) => <KartuProyek project={p} />)}
+          {bukti.slice(0, 4).map((p) => <KartuProyek project={p} sizes="(max-width: 760px) 32vw, 230px" />)}
         </div>
       </div>
     ) : (

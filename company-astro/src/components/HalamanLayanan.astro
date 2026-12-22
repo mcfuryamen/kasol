@@ -12,6 +12,7 @@
  * portfolio.ts); halaman hanya merakit props + SEO/JSON-LD.
  */
 import KartuProyek from './KartuProyek.astro';
+import { varianLebar, srcsetGambar } from '../logic/gambar';
 import KartuCtaLayanan from './KartuCtaLayanan.astro';
 import type { CompanyProfile } from '../data/layanan-webapp';
 import type { Project } from '../data/local';
@@ -118,7 +119,7 @@ const fotoUtama = buktiUtama?.gallery?.[0]?.url || buktiUtama?.image || null;
       <div class="lw-visual anim-fade anim-d2">
         {foto ? (
           <figure class="lw-mock lw-mock-foto-paket">
-            <img class="lw-foto foto-hero-layanan" src={foto} alt={fotoAlt || mockLabel} width="800" height="450" loading="eager" />
+            <img class="lw-foto foto-hero-layanan" src={varianLebar(foto, 800)} srcset={srcsetGambar(foto, [400, 640, 800, 1024, 1280])} sizes="(max-width: 860px) 92vw, 560px" alt={fotoAlt || mockLabel} width="800" height="450" loading="eager" fetchpriority="high" decoding="async" />
             <div class="lw-foto-bawah" aria-hidden="true">
               <span data-art-en={floatLabelEn || undefined}>{floatLabel}</span>
               <span data-art-en="Map in one tap">Peta sekali klik</span>
@@ -134,7 +135,7 @@ const fotoUtama = buktiUtama?.gallery?.[0]?.url || buktiUtama?.image || null;
               <em data-art-en={mockLabelEn || undefined}>{mockLabel}</em>
             </div>
             <div class="lw-mock-foto">
-              <img src={fotoUtama} alt={buktiUtama.title} data-art-en-alt={buktiUtama.en?.title || undefined} width="900" height="506" loading="eager" />
+              <img src={varianLebar(fotoUtama, 800)} srcset={srcsetGambar(fotoUtama, [400, 640, 800, 1024, 1280])} sizes="(max-width: 860px) 92vw, 560px" alt={buktiUtama.title} data-art-en-alt={buktiUtama.en?.title || undefined} width="900" height="506" loading="eager" fetchpriority="high" decoding="async" />
               <figcaption>
                 <strong data-art-en={buktiUtama.en?.title || undefined}>{buktiUtama.title}</strong>
                 <small data-art-en={buktiUtama.en ? `${buktiUtama.en.city || buktiUtama.city}${buktiUtama.duration ? ` · done in ${buktiUtama.en.duration || buktiUtama.duration}` : ''}` : undefined}>{buktiUtama.city}{buktiUtama.duration ? ` · selesai ${buktiUtama.duration}` : ''}</small>
@@ -276,7 +277,7 @@ const fotoUtama = buktiUtama?.gallery?.[0]?.url || buktiUtama?.image || null;
       <div class="lw-bukti">
         <h3 class="lw-dua-judul" data-i18n="lw.proyekSelesai">Proyek selesai</h3>
         <div class="lw-kartu-seo" role="region" aria-label="Kartu proyek selesai, geser untuk melihat lainnya" data-i18n-aria="lw.proyekAria" tabindex="0">
-          {bukti.map((p) => <KartuProyek project={p} />)}
+          {bukti.map((p) => <KartuProyek project={p} sizes="(max-width: 760px) 32vw, 230px" />)}
         </div>
       </div>
     ) : (

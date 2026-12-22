@@ -12,7 +12,7 @@
  * sesudah build berikutnya. Gagal ambil = tampilan build apa
  * adanya, tidak jatuh ke daftar lama.
  */
-import { accountUrl, accountAnonKey } from '../lib/account';
+import { accountUrl, accountAnonKey } from '../lib/supabase-config';
 import { EN } from '../i18n/dictionary';
 import { pasangTeksEn, pasangAriaEn } from './teks-en';
 import {

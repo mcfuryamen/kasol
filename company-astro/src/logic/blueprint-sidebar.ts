@@ -6,13 +6,14 @@
  * mengganti ke blueprint lain. Gagal baca: kartu render build
  * (blueprint acak saat build) tetap tampil apa adanya.
  */
-import { accountUrl, accountAnonKey } from '../lib/account';
+import { accountUrl, accountAnonKey } from '../lib/supabase-config';
 import {
   blueprintAcakBanyak,
   daftarBlueprintTayang,
   type BlueprintSidebar,
 } from '../data/blueprint';
 import { pasangTeksEn } from './teks-en';
+import { varianLebar, srcsetGambar } from './gambar';
 
 export function pasangBlueprintSidebar(): void {
   const wrap = document.querySelector<HTMLElement>('[data-blueprint-sidebar]');
@@ -23,7 +24,12 @@ export function pasangBlueprintSidebar(): void {
     if (item instanceof HTMLAnchorElement) { item.href = b.url; item.setAttribute('aria-label', b.nama); }
     const foto = item.querySelector<HTMLImageElement>('[data-blueprint-foto]');
     if (foto && b.foto) {
-      foto.src = b.foto;
+      // src+srcset sama-sama diganti: srcset lama akan menimpa
+      // src baru di browser (thumbnail 96px, bukan w_640).
+      foto.src = varianLebar(b.foto, 192) ?? b.foto;
+      const srcset = srcsetGambar(b.foto, [96, 192, 288]);
+      if (srcset) foto.srcset = srcset;
+      else foto.removeAttribute('srcset');
       const enAlt = b.en?.imageAlt;
       foto.dataset.artIdAlt = b.fotoAlt;
       if (enAlt) foto.dataset.artEnAlt = enAlt;

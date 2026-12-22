@@ -19,6 +19,7 @@
  * ditimpa terjemahan basi; teks template selalu dwibahasa.
  */
 import KartuProyek from './KartuProyek.astro';
+import { varianLebar, srcsetGambar } from '../logic/gambar';
 import KartuCtaLayanan from './KartuCtaLayanan.astro';
 import {
   optimasiSeoWebsiteCadangan as cadangan,
@@ -128,7 +129,7 @@ const KUNCI_STAT: Record<string, string> = {
 
       <figure class="seo-mock anim-fade anim-d2" aria-label="Ilustrasi hasil pencarian Google" data-i18n-aria="seo.mockAria">
         {foto ? (
-          <img class="seo-foto foto-hero-layanan" src={foto} alt={fotoAlt || 'Optimasi SEO Website'} width="800" height="450" loading="eager" />
+          <img class="seo-foto foto-hero-layanan" src={varianLebar(foto, 800)} srcset={srcsetGambar(foto, [400, 640, 800, 1024, 1280])} sizes="(max-width: 860px) 92vw, 560px" alt={fotoAlt || 'Optimasi SEO Website'} width="800" height="450" loading="eager" fetchpriority="high" decoding="async" />
         ) : (
           <>
         <div class="seo-mock-bar" aria-hidden="true">
@@ -289,7 +290,7 @@ const KUNCI_STAT: Record<string, string> = {
       <div class="seo-bukti">
         <h3 class="seo-dua-judul" data-i18n="seo.proyekSelesai">Proyek selesai</h3>
         <div class="seo-kartu-landscape" role="region" aria-label="Kartu proyek selesai, geser untuk melihat lainnya" data-i18n-aria="seo.proyekAria" tabindex="0">
-          {bukti.map((p) => <KartuProyek project={p} />)}
+          {bukti.map((p) => <KartuProyek project={p} sizes="(max-width: 760px) 32vw, 230px" />)}
         </div>
       </div>
     ) : (

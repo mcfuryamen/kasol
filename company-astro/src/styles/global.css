@@ -4,6 +4,100 @@
    Desktop: situs portofolio · Mobile: konsep aplikasi native
    ============================================================ */
 
+/* Outfit didefinisikan langsung di CSS utama (berkas woff2 latin
+   yang sama dengan preload di Base.astro) supaya browser tahu
+   font-nya sejak CSS pertama tiba, tidak menunggu stylesheet
+   Google Fonts async — swap terlambat itulah penyebab CLS hero.
+   Stylesheet Google tetap dimuat untuk Playfair (artikel) dan
+   subset latin-ext; definisi Outfit-nya menunjuk berkas sama. */
+@font-face {
+  font-family: 'Outfit';
+  font-style: normal;
+  font-weight: 400 800;
+  font-display: swap;
+  src: url(https://fonts.gstatic.com/s/outfit/v15/QGYvz_MVcBeNP4NJtEtqUYLknw.woff2) format('woff2');
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+/* Cadangan metrik Outfit: sebelum woff2 Outfit tiba, teks digambar
+   font sistem yang diskalakan mendekati metrik Outfit supaya swap
+   tidak menggeser hero (CLS mobile 0,113, audit 22 Des 2026;
+   render nyata 23 Des 2026 masih 0,03-0,08: h1 hero membungkus
+   3 baris di font cadangan vs 2 baris di Outfit, sub/CTA/proof
+   ikut naik ~39px).
+   Satu size-adjust untuk semua font lokal tidak cukup: advance
+   reguler tiap font beda jauh (h1 34px "Mesin kasir & aplikasi"
+   = Outfit 334, Roboto/Arial/Liberation ~327, Noto Sans 344,
+   DejaVu Sans 369), jadi tiap font lokal dapat keluarga cadangan
+   sendiri dengan size-adjust hasil ukur advance-nya. Urutan stack
+   di --font-*: Roboto (Android), Helvetica Neue (iOS), Arial
+   (Windows), Liberation Sans (Linux), Noto Sans, Segoe UI,
+   DejaVu Sans — yang tidak ada di perangkat dilewati browser.
+   Nama local() ditulis rangkap (keluarga + nama penuh/PostScript)
+   karena Chrome Linux hanya mencocokkan nama penuh, mis.
+   local('Noto Sans') gagal tapi local('NotoSans-Regular') cocok.
+   Tanpa deskriptor font-weight: wajah reguler dipakai untuk semua
+   bobot (tebal = sintetik, advance tetap reguler) — angka
+   size-adjust di bawah diukur dari advance reguler itu.
+   ascent/descent-override diskalakan 100%/26% Outfit dibagi
+   size-adjust supaya line-height normal tetap 126% persis. */
+@font-face {
+  font-family: 'Outfit Fallback Roboto';
+  src: local('Roboto'), local('Roboto-Regular');
+  size-adjust: 101.5%;
+  ascent-override: 98.5%;
+  descent-override: 25.6%;
+  line-gap-override: 0%;
+}
+@font-face {
+  font-family: 'Outfit Fallback Helvetica';
+  src: local('Helvetica Neue'), local('HelveticaNeue');
+  size-adjust: 103.5%;
+  ascent-override: 96.6%;
+  descent-override: 25.1%;
+  line-gap-override: 0%;
+}
+@font-face {
+  font-family: 'Outfit Fallback Arial';
+  src: local('Arial'), local('ArialMT');
+  size-adjust: 101.5%;
+  ascent-override: 98.5%;
+  descent-override: 25.6%;
+  line-gap-override: 0%;
+}
+@font-face {
+  font-family: 'Outfit Fallback Liberation';
+  src: local('Liberation Sans'), local('LiberationSans');
+  size-adjust: 101.5%;
+  ascent-override: 98.5%;
+  descent-override: 25.6%;
+  line-gap-override: 0%;
+}
+@font-face {
+  font-family: 'Outfit Fallback Noto';
+  src: local('Noto Sans'), local('NotoSans-Regular'), local('Noto Sans Regular');
+  size-adjust: 96%;
+  ascent-override: 104.2%;
+  descent-override: 27.1%;
+  line-gap-override: 0%;
+}
+@font-face {
+  font-family: 'Outfit Fallback Segoe';
+  src: local('Segoe UI'), local('SegoeUI');
+  size-adjust: 100%;
+  ascent-override: 100%;
+  descent-override: 26%;
+  line-gap-override: 0%;
+}
+@font-face {
+  font-family: 'Outfit Fallback DejaVu';
+  src: local('DejaVu Sans'), local('DejaVuSans');
+  size-adjust: 89%;
+  ascent-override: 112.4%;
+  descent-override: 29.2%;
+  line-gap-override: 0%;
+}
+
 /* Tema terang = konsep 1 "Terang Hangat Terpercaya" (default).
    Tema gelap = konsep 2 "Gelap Premium Rapi" lewat [data-theme="dark"]. */
 :root {
@@ -26,8 +120,8 @@
   --menu-bg: #ffffff;
   --tabbar-bg: rgba(255, 251, 246, .94);
   --surface-soft: rgba(242, 92, 5, .07);
-  --font-display: 'Outfit', system-ui, sans-serif;
-  --font-body: 'Outfit', system-ui, sans-serif;
+  --font-display: 'Outfit', 'Outfit Fallback Roboto', 'Outfit Fallback Helvetica', 'Outfit Fallback Arial', 'Outfit Fallback Liberation', 'Outfit Fallback Noto', 'Outfit Fallback Segoe', 'Outfit Fallback DejaVu', system-ui, sans-serif;
+  --font-body: 'Outfit', 'Outfit Fallback Roboto', 'Outfit Fallback Helvetica', 'Outfit Fallback Arial', 'Outfit Fallback Liberation', 'Outfit Fallback Noto', 'Outfit Fallback Segoe', 'Outfit Fallback DejaVu', system-ui, sans-serif;
   --shadow-neon: 0 10px 24px rgba(242, 92, 5, .28);
   --shadow-neon-strong: 0 14px 32px rgba(242, 92, 5, .34);
   --shadow-neon-text: none;
@@ -2727,3 +2821,34 @@ select:focus-visible, textarea:focus-visible, [tabindex]:focus-visible {
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; scroll-behavior: auto !important; }
 }
+
+/* Hero HP: subjudul 14,5px supaya teksnya muat 2 baris baik di
+   font cadangan maupun Outfit — di 15px lebar teksnya persis di
+   batas 2/3 baris, swap font menambah satu baris dan menggeser
+   foto hero (CLS 0,113 audit 22 Des 2026). */
+@media (max-width: 760px) {
+  .hero-split .hero-sub { font-size: 14.5px; }
+}
+/* Tinggi hero-copy HP dikunci 420px: di font cadangan isinya bisa
+   446px (subjudul/proof membungkus lebih banyak), di Outfit 394px.
+   Tanpa kunci, foto hero berpindah ~26px saat font tiba (CLS
+   0,113-0,156). Isi hero statis (badge/subjudul/CTA/proof), jadi
+   tinggi tetap aman; kelebihan isi font cadangan meluber sesaat
+   ke celah grid, bukan menggeser foto. */
+@media (max-width: 600px) {
+  .hero-split .hero-copy { height: 420px; }
+}
+
+/* Kunci internal hero anti-CLS swap font (23 Des 2026): metrik
+   cadangan per font lokal di atas membuat h1 tetap 2 baris, kunci
+   ini menahan sisanya supaya sub/CTA/proof tidak bergerak walau
+   metrik cadangan perangkat meleset sedikit:
+   - badge + proof-small line-height eksplisit 1,26 = line-height
+     normal Outfit (ascent 100% + descent 26%), bukan normal font
+     cadangan yang beda-beda (badge sempat 33px vs 32px).
+   - h1 min-height 2 baris: sub tidak naik bila h1 cadangan
+     kebetulan lebih pendek; di layar sangat sempit h1 memang
+     3+ baris di kedua font, min-height tidak berpengaruh. */
+.hero-badge { line-height: 1.26; }
+.proof-item small { line-height: 1.26; }
+.hero-split h1 { min-height: calc(2 * 1.12em); }

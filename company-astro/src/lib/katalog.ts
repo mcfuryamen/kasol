@@ -12,7 +12,7 @@
  * Gagal/kosong dikembalikan apa adanya supaya UI tampil jujur
  * (tidak jatuh ke daftar lama seolah-olah live).
  */
-import { accountUrl, accountAnonKey } from './account';
+import { accountUrl, accountAnonKey } from './supabase-config';
 import { labelHargaProduk, labelDariAngka } from '../logic/harga';
 
 /** Versi Inggris produk dari site_content.productsEn (tabel products

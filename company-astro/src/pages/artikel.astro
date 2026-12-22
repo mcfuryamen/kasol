@@ -20,8 +20,9 @@
  */
 import Base from '../layouts/Base.astro';
 import KartuArtikel from '../components/KartuArtikel.astro';
-import { site, artikel as artikelBuild, artikelEditorial as editorialBuild } from '../data/portfolio';
+import { site, artikel as artikelBuild, artikelEditorial as editorialBuild, hardware } from '../data/portfolio';
 import { ambilArtikelSegar, CACHE_ARTIKEL } from '../data/artikel-live';
+import { varianLebar, srcsetGambar } from '../logic/gambar';
 
 // Artikel dinamis (ISR 30 detik): daftar dibaca segar dari
 // Supabase tiap regenerasi — artikel baru tampil tanpa deploy.
@@ -160,7 +161,7 @@ const daftarJsonLd = {
         <div class="art-hero-visual anim-fade anim-d2">
           <span class="art-pilar-foto">
             {(pilar.imageBesar ?? pilar.image) ? (
-              <img src={pilar.imageBesar ?? pilar.image} alt={pilar.imageAlt} data-art-en-alt={pilar.en?.title || undefined} width="1200" height="675" fetchpriority="high" decoding="async" data-fallback={dataFallback} />
+              <img src={varianLebar(pilar.imageBesar ?? pilar.image, 1200)} srcset={srcsetGambar(pilar.imageBesar ?? pilar.image, [480, 640, 800, 960, 1200, 1600])} sizes="(max-width: 1023px) 100vw, 54vw" alt={pilar.imageAlt} data-art-en-alt={pilar.en?.title || undefined} width="1200" height="675" fetchpriority="high" decoding="async" data-fallback={dataFallback} />
             ) : (
               <span class="art-pilar-kosong" aria-hidden="true">
                 <svg xmlns="http://www.w3.org/2000/svg" width="44" height="44" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>
@@ -243,7 +244,7 @@ const daftarJsonLd = {
           <h2 data-i18n="art.kosongTitle">{ed.kosongTitle}</h2>
           <p data-i18n="art.kosongDesc">{ed.kosongDesc}</p>
           <div class="art-kosong-cta">
-            <a class="btn btn-primary art-btn" href="/hardware"><span data-i18n="art.kosongMesin">Lihat Semua Mesin Kasir</span><span class="shine"></span></a>
+            {hardware.length > 0 && <a class="btn btn-primary art-btn" href="/hardware"><span data-i18n="art.kosongMesin">Lihat Semua Mesin Kasir</span><span class="shine"></span></a>}
             <a class="btn btn-outline art-btn" href="/portfolio"><span data-i18n="art.kosongPorto">Lihat Portofolio</span></a>
           </div>
         </div>

@@ -147,7 +147,7 @@ const serviceSchema = {
             <a href={`https://wa.me/${site.whatsapp}?text=${waText}`} target="_blank" rel="noopener noreferrer" class="btn btn-primary">
               <span data-art-en={`Talk to me from ${city.name}`}>Ngobrol sama Gue dari {city.name}</span><span class="shine"></span>
             </a>
-            <a href="/hardware" class="btn btn-outline" data-i18n="kota.ctaPaket">Lihat Paket &amp; Harga</a>
+            {hardware.length > 0 && <a href="/hardware" class="btn btn-outline" data-i18n="kota.ctaPaket">Lihat Paket &amp; Harga</a>}
           </div>
         </div>
 
@@ -357,7 +357,7 @@ const serviceSchema = {
             <h2 id="paket-kota-title"><span data-i18n="kota.paketTitle">Siap Dipasang di</span> <span class="hl">{city.name}.</span></h2>
             <p data-i18n="kota.paketSub">Harga mengikuti katalog resmi yang sama di semua kota — tidak ada harga khusus yang disembunyikan.</p>
           </div>
-          <a class="dense-more" href="/hardware"><span data-i18n="nav.semuaMesinKasir">Semua Mesin Kasir</span> →</a>
+          {hardware.length > 0 && <a class="dense-more" href="/hardware"><span data-i18n="nav.semuaMesinKasir">Semua Mesin Kasir</span> →</a>}
         </div>
         <div class="grid grid-3">
           {katalogProduk.map((produk) => (
@@ -423,7 +423,7 @@ const serviceSchema = {
         ))}
       </div>
       <div class="cities dense-cities kota-layanan-links">
-        <a class="city ekspansi" href="/hardware" data-i18n="nav.semuaMesinKasir">Semua Mesin Kasir</a>
+        {hardware.length > 0 && <a class="city ekspansi" href="/hardware" data-i18n="nav.semuaMesinKasir">Semua Mesin Kasir</a>}
         <a class="city ekspansi" href={PATH_COMPANY_PROFILE}>Company Profile</a>
         <a class="city ekspansi" href={PATH_OPTIMASI_SEO} data-i18n="nav.seoWebsite">Optimasi SEO Website</a>
         <a class="city ekspansi" href="/portfolio">Portfolio</a>
@@ -445,7 +445,7 @@ const serviceSchema = {
           <a href={`https://wa.me/${site.whatsapp}?text=${waText}`} target="_blank" rel="noopener noreferrer" class="btn btn-primary cta-banner-btn">
             <span data-art-en={`Talk to me from ${city.name}`}>Ngobrol sama Gue dari {city.name}</span><span class="shine"></span>
           </a>
-          <a href="/hardware" class="btn btn-outline cta-banner-btn cta-banner-btn-alt" data-i18n="kota.ctaPaket">Lihat Paket &amp; Harga</a>
+          {hardware.length > 0 && <a href="/hardware" class="btn btn-outline cta-banner-btn cta-banner-btn-alt" data-i18n="kota.ctaPaket">Lihat Paket &amp; Harga</a>}
         </div>
       </div>
     </div>

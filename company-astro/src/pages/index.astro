@@ -9,6 +9,7 @@ import { badgeProduk, badgeProdukEn, pathProduk } from '../logic/inovasi';
 import { formatLabelHarga, labelBadgePromo } from '../logic/harga';
 import { PATH_OPTIMASI_SEO } from '../logic/layanan-jasa-digital';
 import { daftarProdukToko, hargaTampil, LABEL_HARGA_KOSONG, pathHardware } from '../data/toko-hardware';
+import { varianLebar, srcsetGambar } from '../logic/gambar';
 // Beranda tidak menampilkan stok; kartu mesin hanya nama/harga/
 // tautan detail (stok satu sumber dibaca di /hardware + detail).
 const hwUnggulan = hardware[0] ? daftarProdukToko(hardware as any[])[0] : null;
@@ -52,7 +53,7 @@ const waKonsultasi = `https://wa.me/${site.whatsapp}?text=${encodeURIComponent(p
       </div>
       <div class="hero-visual anim-fade anim-d2">
         {heroPhoto && (
-          <img class="hero-photo" src={heroPhoto} alt="Owner PT Mesin Kasir Solo" width="800" height="600" fetchpriority="high" decoding="async" />
+          <img class="hero-photo" src={varianLebar(heroPhoto, 800)} srcset={srcsetGambar(heroPhoto, [400, 640, 800, 1024])} sizes="(max-width: 900px) 92vw, 500px" alt="Owner PT Mesin Kasir Solo" width="800" height="600" fetchpriority="high" decoding="async" />
         )}
         {site.stats?.[0] && (
           <div class="hero-float hero-float-stat">
@@ -90,7 +91,7 @@ const waKonsultasi = `https://wa.me/${site.whatsapp}?text=${encodeURIComponent(p
                   penyegaran database saat halaman dibuka bisa
                   menampilkannya. */}
               <span class="etalase-discount" data-etalase-discount hidden={labelBadgePromo(a.priceLabel, a.priceBeforeLabel) === null}>{labelBadgePromo(a.priceLabel, a.priceBeforeLabel) ?? ''}</span>
-              <img src={a.imageUrl || undefined} alt={a.name} data-art-en-alt={a.en?.name || undefined} loading="lazy" decoding="async" width="640" height="360" data-etalase-img hidden={!a.imageUrl} />
+              <img src={varianLebar(a.imageUrl, 640)} srcset={srcsetGambar(a.imageUrl, [320, 480, 640, 800])} sizes="(max-width: 760px) 74vw, (max-width: 1020px) 44vw, 300px" alt={a.name} data-art-en-alt={a.en?.name || undefined} loading="lazy" decoding="async" width="640" height="360" data-etalase-img hidden={!a.imageUrl} />
             </div>
             <div class="etalase-title"><h3><a class="kartu-klik" href={pathProduk(a)} data-etalase-link aria-label={`Lihat dan beli ${a.name}`} data-art-en-aria={`View and buy ${a.en?.name || a.name}`}><span data-etalase-name data-art-en={a.en?.name || undefined}>{a.name}</span></a></h3></div>
             <p data-etalase-desc data-art-en={a.en?.description || undefined}>{a.description}</p>
@@ -104,7 +105,7 @@ const waKonsultasi = `https://wa.me/${site.whatsapp}?text=${encodeURIComponent(p
           <article class="etalase-card">
             <div class="etalase-thumb">
               <span class="etalase-badge" data-i18n="home.siapPakai">Siap pakai</span>
-              <img src={hardware[0].image} alt={hardware[0].name} data-art-en-alt={hardware[0].en?.name || undefined} loading="lazy" decoding="async" width="640" height="360" />
+              <img src={varianLebar(hardware[0].image, 640)} srcset={srcsetGambar(hardware[0].image, [320, 480, 640, 800])} sizes="(max-width: 760px) 74vw, (max-width: 1020px) 44vw, 300px" alt={hardware[0].name} data-art-en-alt={hardware[0].en?.name || undefined} loading="lazy" decoding="async" width="640" height="360" />
             </div>
             <div class="etalase-title"><h3><a class="kartu-klik" href={hwUnggulan ? pathHardware(hwUnggulan) : '/hardware'} aria-label={`Lihat dan beli ${hardware[0].name}`} data-art-en-aria={`View and buy ${hardware[0].en?.name || hardware[0].name}`}><span data-art-en={hardware[0].en?.name || undefined}>{hardware[0].name}</span></a></h3></div>
             <p data-art-en={hardware[0].en?.desc || undefined}>{hardware[0].desc}</p>
@@ -171,7 +172,7 @@ const waKonsultasi = `https://wa.me/${site.whatsapp}?text=${encodeURIComponent(p
         <div class="porto-grid">
           {projects.slice(0, 4).map((p) => (
             <a class="porto-card" href={`/portfolio/${p.slug}`}>
-              <img src={p.image} alt={p.title} data-art-en-alt={p.en?.title || undefined} loading="lazy" decoding="async" width="640" height="360" />
+              <img src={varianLebar(p.image, 480)} srcset={srcsetGambar(p.image, [240, 360, 480, 640])} sizes="(max-width: 1020px) 46vw, 300px" alt={p.title} data-art-en-alt={p.en?.title || undefined} loading="lazy" decoding="async" width="640" height="360" />
               <b data-art-en={p.en?.title || undefined}>{p.title}</b>
               <span data-art-en={p.en ? `${p.en.city || p.city} — ${p.en.tag || p.tag}` : undefined}>{p.city} — {p.tag}</span>
             </a>
@@ -259,21 +260,21 @@ const waKonsultasi = `https://wa.me/${site.whatsapp}?text=${encodeURIComponent(p
       ) : (
       <div class="grid grid-3 snap-wrap wawasan-grid">
         <article class="card dense-card jasa-card wawasan-card">
-          {hardware[0] && <img class="wawasan-thumb" src={hardware[0].image} alt="Mesin kasir" data-art-en-alt="POS machine" loading="lazy" decoding="async" width="640" height="360" />}
+          {hardware[0] && <img class="wawasan-thumb" src={varianLebar(hardware[0].image, 640)} srcset={srcsetGambar(hardware[0].image, [320, 480, 640, 800])} sizes="(max-width: 760px) 92vw, 400px" alt="Mesin kasir" data-art-en-alt="POS machine" loading="lazy" decoding="async" width="640" height="360" />}
           <span class="type">Panduan</span>
-          <h3><a class="kartu-klik" href="/hardware">Cara memilih mesin kasir</a></h3>
+          <h3><a class="kartu-klik" href={hardware.length > 0 ? '/hardware' : '/artikel'}>Cara memilih mesin kasir</a></h3>
           <p>Bedakan kebutuhan warung, kafe, dan toko retail sebelum keluar modal, biar alatnya kepakai bertahun-tahun.</p>
-          <a class="etalase-link" href="/hardware">Baca →</a>
+          <a class="etalase-link" href={hardware.length > 0 ? '/hardware' : '/artikel'}>Baca →</a>
         </article>
         <article class="card dense-card jasa-card wawasan-card">
-          {projects[0] && <img class="wawasan-thumb" src={projects[0].image} alt={projects[0].title} data-art-en-alt={projects[0].en?.title || undefined} loading="lazy" width="640" height="360" />}
+          {projects[0] && <img class="wawasan-thumb" src={varianLebar(projects[0].image, 640)} srcset={srcsetGambar(projects[0].image, [320, 480, 640, 800])} sizes="(max-width: 760px) 92vw, 400px" alt={projects[0].title} data-art-en-alt={projects[0].en?.title || undefined} loading="lazy" width="640" height="360" />}
           <span class="type">Cerita usaha</span>
           <h3><a class="kartu-klik" href="/portfolio">Belajar dari portofolio</a></h3>
           <p>Lihat usaha-usaha di Solo dan sekitarnya yang sudah beres kasirnya, lalu tiru pola yang cocok buat usahamu.</p>
           <a class="etalase-link" href="/portfolio">Baca →</a>
         </article>
         <article class="card dense-card jasa-card wawasan-card">
-          {projects[1] && <img class="wawasan-thumb" src={projects[1].image} alt={projects[1].title} data-art-en-alt={projects[1].en?.title || undefined} loading="lazy" width="640" height="360" />}
+          {projects[1] && <img class="wawasan-thumb" src={varianLebar(projects[1].image, 640)} srcset={srcsetGambar(projects[1].image, [320, 480, 640, 800])} sizes="(max-width: 760px) 92vw, 400px" alt={projects[1].title} data-art-en-alt={projects[1].en?.title || undefined} loading="lazy" width="640" height="360" />}
           <span class="type">Jangkauan</span>
           <h3><a class="kartu-klik" href="/jangkauan">Kasir buat kotamu</a></h3>
           <p>Cek jangkauan layanan dan kirim-kirim kami, dari Solo Raya sampai se-Indonesia.</p>
@@ -302,6 +303,17 @@ const waKonsultasi = `https://wa.me/${site.whatsapp}?text=${encodeURIComponent(p
 
   <script>
     import { segarkanEtalase } from '../logic/segarkan-etalase';
-    segarkanEtalase();
+    // Etalase awal sudah dirender server (ISR 30 detik); penyegaran
+    // client ditunda ke idle sesudah load agar fetch + render ulang
+    // tidak menahan LCP/TBT. Harga/nama tetap mengikuti database.
+    const jadwalSegarkan = () => {
+      if ('requestIdleCallback' in window) {
+        requestIdleCallback(() => segarkanEtalase(), { timeout: 3000 });
+      } else {
+        setTimeout(segarkanEtalase, 1200);
+      }
+    };
+    if (document.readyState === 'complete') jadwalSegarkan();
+    else window.addEventListener('load', jadwalSegarkan, { once: true });
   </script>
 </Base>

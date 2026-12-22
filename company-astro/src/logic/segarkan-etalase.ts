@@ -5,6 +5,7 @@ import { ambilKatalog } from '../lib/katalog';
 import { formatLabelHarga, labelBadgePromo } from './harga';
 import { badgeProduk, badgeProdukEn, pathProduk } from './inovasi';
 import { pasangTeksEn, pasangAriaEn } from './teks-en';
+import { varianLebar, srcsetGambar } from './gambar';
 
 export function segarkanEtalase() {
   ambilKatalog(true).then(({ produk }) => {
@@ -71,10 +72,16 @@ export function segarkanEtalase() {
       if (img) {
         img.hidden = !a.imageUrl;
         if (a.imageUrl) {
-          img.src = a.imageUrl;
+          // src + srcset sama-sama diganti: srcset lama akan
+          // menimpa src baru di browser bila dibiarkan.
+          img.src = varianLebar(a.imageUrl, 640) ?? a.imageUrl;
+          const srcset = srcsetGambar(a.imageUrl, [320, 480, 640, 800]);
+          if (srcset) img.srcset = srcset;
+          else img.removeAttribute('srcset');
           img.alt = a.name;
         } else {
           img.removeAttribute('src');
+          img.removeAttribute('srcset');
           img.alt = a.name;
         }
       }

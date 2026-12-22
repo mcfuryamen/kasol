@@ -13,6 +13,7 @@
  * Tema halaman oranye situs; ijo-navy hanya kartu paketan.
  */
 import KartuProyek from './KartuProyek.astro';
+import { varianLebar, srcsetGambar } from '../logic/gambar';
 import KartuCtaLayanan from './KartuCtaLayanan.astro';
 import type { CompanyProfile } from '../data/layanan-webapp';
 import type { Project } from '../data/local';
@@ -116,7 +117,7 @@ const tahap = [
           Mitra); mock jadwal hanya cadangan bila foto kosong. */}
       <figure class="bk-mock" aria-label="Contoh alur booking dan jadwal" data-i18n-aria="bk.mockAria">
         {foto ? (
-          <img class="bk-foto foto-hero-layanan" src={foto} alt={fotoAlt || 'Sistem booking'} width="800" height="450" loading="eager" />
+          <img class="bk-foto foto-hero-layanan" src={varianLebar(foto, 800)} srcset={srcsetGambar(foto, [400, 640, 800, 1024, 1280])} sizes="(max-width: 860px) 92vw, 560px" alt={fotoAlt || 'Sistem booking'} width="800" height="450" loading="eager" fetchpriority="high" decoding="async" />
         ) : (
           <>
             <div class="bk-mock-bar" aria-hidden="true">
@@ -252,7 +253,7 @@ const tahap = [
       <div class="bk-bukti">
         <h3 class="bk-bukti-judul" data-i18n="lw.proyekSelesai">Proyek selesai</h3>
         <div class="bk-kartu-bukti" role="region" aria-label="Kartu proyek selesai, geser untuk melihat lainnya" data-i18n-aria="lw.proyekAria" tabindex="0">
-          {bukti.slice(0, 4).map((p) => <KartuProyek project={p} />)}
+          {bukti.slice(0, 4).map((p) => <KartuProyek project={p} sizes="(max-width: 760px) 32vw, 230px" />)}
         </div>
       </div>
     ) : (

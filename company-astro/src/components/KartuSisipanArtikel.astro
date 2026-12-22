@@ -16,6 +16,7 @@ import { formatRupiah, hwCategoryLabel, type HardwareItem, type ProdukKatalog } 
 import type { Project } from '../data/local';
 import { labelHarga, labelHargaEn, pathProduk } from '../logic/inovasi';
 import { slugHardware } from '../data/toko-hardware';
+import { varianLebar, srcsetGambar } from '../logic/gambar';
 
 interface Props {
   jenis: 'product' | 'portfolio' | 'hardware';
@@ -119,7 +120,7 @@ const ctaId =
 <aside class="ad-sisipan" data-sisipan={jenis} data-halaman={halaman} aria-label={labelId} data-i18n-aria={labelKey}>
   {gambar && (
     <a class="ad-sisipan-gambar" href={hrefDetail} tabindex="-1" aria-hidden="true">
-      <img src={gambar} alt="" width="320" height="200" loading="lazy" decoding="async" />
+      <img src={varianLebar(gambar, 320)} srcset={srcsetGambar(gambar, [160, 320, 480, 640, 800])} sizes="(max-width: 560px) 88vw, 148px" alt="" width="320" height="200" loading="lazy" decoding="async" />
     </a>
   )}
   <div class="ad-sisipan-isi">

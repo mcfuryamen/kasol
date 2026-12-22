@@ -1,9 +1,20 @@
 /**
  * i18n client — swap teks UI Indonesia ⇄ English tanpa reload.
- * Dipakai lewat <script> di Base.astro (Astro mem-bundle + mengimpor EN).
- * ID = nilai asli di DOM (kanonik); EN = override dari kamus.
+ * Dipakai lewat <script> di Base.astro. ID = nilai asli di DOM
+ * (kanonik); EN = override dari kamus dictionary.ts yang dimuat
+ * MALAS (dynamic import): pengunjung Indonesia tidak mengunduh
+ * kamus ~50 KB; kamus baru diambil bila bahasa awal Inggris
+ * (simpanan/?lang=en) atau saklar bahasa pertama kali diklik.
+ * Konstanta di bawah harus sama dengan dictionary.ts.
  */
-import { EN, LABEL_EN, DEFAULT_LANG, STORAGE_KEY, type Lang } from './dictionary';
+type Lang = 'id' | 'en';
+const DEFAULT_LANG: Lang = 'id';
+const STORAGE_KEY = 'mks-lang';
+
+type Kamus = typeof import('./dictionary');
+let kamusPromise: Promise<Kamus> | null = null;
+const muatKamus = (): Promise<Kamus> =>
+  (kamusPromise ??= import('./dictionary'));
 
 const isLang = (v: string | null): v is Lang => v === 'id' || v === 'en';
 
@@ -23,7 +34,7 @@ function snap(el: HTMLElement): Snap {
   return s;
 }
 
-function applyLang(lang: Lang) {
+function applyLang(lang: Lang, { EN, LABEL_EN }: Kamus) {
   document.querySelectorAll<HTMLElement>('[data-i18n]').forEach((el) => {
     const key = el.getAttribute('data-i18n');
     const s = snap(el);
@@ -83,12 +94,16 @@ export function initI18n() {
     const dariUrl = new URLSearchParams(location.search).get('lang');
     if (isLang(dariUrl)) start = dariUrl;
   } catch { /* abaikan */ }
-  if (start !== DEFAULT_LANG) applyLang(start);
-  else syncToggle(start);
+  if (start !== DEFAULT_LANG) {
+    // Bahasa awal Inggris: kamus memang dibutuhkan, muat sekarang.
+    // Teks data-art-en ditangani artikel-bahasa tanpa kamus ini.
+    syncToggle(start);
+    muatKamus().then((k) => applyLang(start, k)).catch(() => {});
+  } else syncToggle(start);
 
   const btn = document.getElementById('langToggle');
   btn?.addEventListener('click', () => {
     const next: Lang = document.documentElement.lang === 'en' ? 'id' : 'en';
-    applyLang(next);
+    muatKamus().then((k) => applyLang(next, k)).catch(() => {});
   });
 }

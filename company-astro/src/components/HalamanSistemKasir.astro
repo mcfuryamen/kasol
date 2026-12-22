@@ -14,6 +14,7 @@
  * stok, shift, laba sederhana di Premium.
  */
 import KartuProyek from './KartuProyek.astro';
+import { varianLebar, srcsetGambar } from '../logic/gambar';
 import KartuCtaLayanan from './KartuCtaLayanan.astro';
 import type { CompanyProfile } from '../data/layanan-webapp';
 import type { Project } from '../data/local';
@@ -117,7 +118,7 @@ const tahap = [
           Mitra); mock layar kasir hanya cadangan bila foto kosong. */}
       <figure class="sk-mock" aria-label="Contoh alur kasir, stok, dan dashboard" data-i18n-aria="sk.mockAria">
         {foto ? (
-          <img class="sk-foto foto-hero-layanan" src={foto} alt={fotoAlt || 'Sistem kasir, stok, dan dashboard'} width="800" height="450" loading="eager" />
+          <img class="sk-foto foto-hero-layanan" src={varianLebar(foto, 800)} srcset={srcsetGambar(foto, [400, 640, 800, 1024, 1280])} sizes="(max-width: 860px) 92vw, 560px" alt={fotoAlt || 'Sistem kasir, stok, dan dashboard'} width="800" height="450" loading="eager" fetchpriority="high" decoding="async" />
         ) : (
           <>
         <div class="sk-mock-bar" aria-hidden="true">
@@ -253,7 +254,7 @@ const tahap = [
       <div class="sk-bukti">
         <h3 class="sk-bukti-judul" data-i18n="lw.proyekSelesai">Proyek selesai</h3>
         <div class="sk-kartu-bukti" role="region" aria-label="Kartu proyek selesai, geser untuk melihat lainnya" data-i18n-aria="lw.proyekAria" tabindex="0">
-          {bukti.slice(0, 4).map((p) => <KartuProyek project={p} />)}
+          {bukti.slice(0, 4).map((p) => <KartuProyek project={p} sizes="(max-width: 760px) 32vw, 230px" />)}
         </div>
       </div>
     ) : (
