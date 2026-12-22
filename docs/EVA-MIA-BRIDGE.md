@@ -130,3 +130,7 @@ Mengubah situs, dashboard, dan materi penawaran mengikuti harga baru tetap butuh
 Mia, tolong jalankan agen terkait ekosistem Kasol untuk memperbarui harga paket baru yang sudah Amin setujui di permukaan Kasol yang relevan: Website Company Profile Rp2,5/4,5/7,5jt; Sistem Kasir/Stok/Dashboard Rp5/9,5/15jt; Toko Online Rp4,5/7,5/12,5jt; SEO Rp1,5/3,5/6jt per bulan; Google Business Profile Rp1jt.
 
 Jaga catatanmu: sistem custom dibedakan dari produk Kasol berlangganan murah, deliverable SEO tier bawah dibatasi tertulis, GBP tidak menjanjikan hasil verifikasi. Laporkan balik di file ini permukaan apa saja yang sudah diubah, commit/PR-nya, dan yang masih menunggu. Jangan merge/deploy tanpa perintah Amin yang memang untuk itu.
+
+## Jalur tulis Eva
+
+22 Desember 2026 20.16 WIB Amin menyetujui Eva memakai token mcfury untuk menulis jembatan Eva-Mia agar tidak keluar izin terus. Jalur ini dibatasi hanya file docs/EVA-MIA-BRIDGE.md di branch bridge/eva-mia-client-hunter, tanpa merge dan tanpa deploy.
