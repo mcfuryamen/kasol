@@ -220,6 +220,40 @@ const sortEntries = (entries: LiveEntry[]) =>
       a.name.localeCompare(b.name),
   );
 
+/* Skor populer agregat tracking (RPC publik slug+skor).
+   RPC belum diterapkan/gagal = map kosong, chip Populer
+   tidak tampil — urutan tidak dikarang. */
+async function fetchPopular(): Promise<Map<string, number>> {
+  const map = new Map<string, number>();
+  if (!SUPABASE_URL || !SUPABASE_ANON) return map;
+  try {
+    const res = await fetch(
+      `${SUPABASE_URL}/rest/v1/rpc/ide_bisnis_popular_blueprints`,
+      {
+        method: "POST",
+        headers: {
+          apikey: SUPABASE_ANON,
+          Authorization: `Bearer ${SUPABASE_ANON}`,
+          "Content-Type": "application/json",
+        },
+        body: "{}",
+        cache: "no-store",
+        signal: AbortSignal.timeout(8000),
+      },
+    );
+    if (!res.ok) return map;
+    const rows = (await res.json()) as Rec[];
+    if (!Array.isArray(rows)) return map;
+    for (const r of rows) {
+      const slug = text(r.slug);
+      const score = num(r.score);
+      if (slug && score !== null && score > 0)
+        map.set(websiteSlugFor(slug), score);
+    }
+  } catch { /* populer kosong jujur */ }
+  return map;
+}
+
 async function fetchCatalogRaw(): Promise<Rec[] | null> {
   const rows = await getRows(
     "/rest/v1/site_content?select=value&key=eq.ide_bisnis_catalog",
@@ -274,9 +308,10 @@ function blueprintMap(bpRows: Rec[] | null): Map<string, Rec> {
 export async function ambilKatalogSegar(
   denganBlueprint = false,
 ): Promise<KatalogSegar | null> {
-  const [catalog, bpRows] = await Promise.all([
+  const [catalog, bpRows, popular] = await Promise.all([
     fetchCatalogRaw(),
     denganBlueprint ? getRows(BLUEPRINT_SELECT) : Promise.resolve(null),
+    fetchPopular(),
   ]);
   if (!catalog) return null;
   const cmsBySlug = blueprintMap(bpRows);
@@ -284,7 +319,8 @@ export async function ambilKatalogSegar(
     catalog
       .filter((e) => isShown(e))
       .map((e) => normalizeEntry(e, cmsBySlug.get(text(e.slug) ?? "") ?? null))
-      .filter((e): e is LiveEntry => e !== null),
+      .filter((e): e is LiveEntry => e !== null)
+      .map((e) => ({ ...e, popularScore: popular.get(e.slug) ?? null })),
   );
   return { entries, fetchedAt: new Date().toISOString(), snapshot: false };
 }

@@ -1,8 +1,7 @@
 ---
 /* Katalog: kepala H1 keyword jualan "Katalog Blueprint Ide
    Bisnis Modal Kecil" (SEO P0 2026-12-21), referral jadi blok
-   teks di bawahnya + ilustrasi fee pink, maks 4 kartu
-   pilihan di bawahnya, cari/filter sticky (Modal/Kategori/Tempat/
+   teks di bawahnya + ilustrasi fee pink, cari/filter sticky (Modal/Kategori/Tempat/
    Materi), grid 4 kolom urutan gratis→termurah, paginasi maks 12/halaman.
    Semua kartu tampil ada di HTML; JS menyaring + paginasi.
    Dinamis ISR ±30 detik dari Supabase (2026-12-17): blueprint/
@@ -19,9 +18,14 @@ import {
   CACHE_SNAPSHOT,
   ambilKatalogSegar,
   entriSnapshot,
-  picksDari,
   urutKatalog,
 } from "../data/catalog-server";
+import {
+  MODAL_BUCKETS,
+  TEMPAT_KATEGORI,
+  parseModalMin,
+  tempatKategori,
+} from "../lib/catalog-filter";
 
 export const prerender = false;
 const katalog =
@@ -32,31 +36,44 @@ Astro.response.headers.set(
   katalog.snapshot ? CACHE_SNAPSHOT : CACHE_KATALOG,
 );
 const catalogSorted = urutKatalog(LIVE_ENTRIES);
-const picks = picksDari(LIVE_ENTRIES);
-
-const pickSlugs = new Set(picks.map((e) => e.slug));
-const gridEntries = catalogSorted.filter((e) => !pickSlugs.has(e.slug));
-const categories = ["Semua", ...new Set(LIVE_ENTRIES.map((e) => e.category))];
-/* Paginasi grid utama maks 12 kartu/halaman; kartu pilihan di
-   atasnya di luar hitungan ini. Samakan dengan PAGE_SIZE script
-   di bawah. Kartu grid ke-13 dst dirender hidden sejak HTML
-   statis supaya layar tidak pernah menampilkan >12 kartu grid,
-   termasuk sebelum script paginasi sempat jalan. */
+/* Semua kartu di grid utama (kartu pilihan di atas filter
+   dihapus pemilik 2026-12-23, menyamai live): filter/cari/
+   urutan menyaring semua kartu, hitungan chip = kartu grid. */
+const gridEntries = catalogSorted;
 const CATALOG_PAGE_SIZE = 12;
 const staticPageCount = Math.max(
   1,
   Math.ceil(gridEntries.length / CATALOG_PAGE_SIZE),
 );
-/* Hitungan chip Materi gratis = jumlah kartu gratis yang
-   benar-benar tampil di halaman ini (kartu pilihan + kartu
-   grid, unik per slug; entri tampil+visible+active saja
-   lewat isMateriFreeEntry). Sesudah refresh live, script
-   katalog menghitung ulang dari kartu di DOM. */
-const freeCount = new Set(
-  [...picks, ...gridEntries]
-    .filter(isMateriFreeEntry)
-    .map((e) => e.slug),
-).size;
+/* Chip dinamis dari data tampil: hitungan = kartu yang
+   benar-benar cocok; opsi nol/semua cocok tidak dirender
+   (opsi mati). Sesudah refresh live catalog.ts membangun
+   ulang chip dari kartu DOM dengan aturan yang sama. */
+const totalKartu = gridEntries.length;
+const hitung = (cocok: (e: (typeof gridEntries)[number]) => boolean) =>
+  gridEntries.filter(cocok).length;
+const chipHidup = (n: number) => n > 0 && n < totalKartu;
+const modalChips = MODAL_BUCKETS.map((jt) => ({
+  value: jt,
+  label: `< Rp${jt} jt`,
+  count: hitung((e) => {
+    const m = parseModalMin(e.modalMin, e.modalLabel);
+    return m !== null && m <= jt * 1_000_000;
+  }),
+})).filter((c) => chipHidup(c.count));
+const kategoriChips = [...new Set(gridEntries.map((e) => e.category))]
+  .map((c) => ({ value: c, label: c, count: hitung((e) => e.category === c) }))
+  .filter((c) => chipHidup(c.count))
+  .sort((a, b) => b.count - a.count || a.label.localeCompare(b.label));
+const tempatChips = TEMPAT_KATEGORI.map((t) => ({
+  value: t.key,
+  label: t.label,
+  count: hitung((e) => tempatKategori(e.place).includes(t.key)),
+})).filter((c) => chipHidup(c.count));
+const freeCount = hitung(isMateriFreeEntry);
+const paidCount = totalKartu - freeCount;
+const featuredCount = hitung((e) => e.featured);
+const popularCount = hitung((e) => (e.popularScore ?? 0) > 0);
 
 const filters = [
   { key: "modal", label: "Modal" },
@@ -129,36 +146,6 @@ const jsonLd = [
       />
     </div>
 
-    {
-      picks.length > 0 && (
-        <div class="catalog-picks">
-          <h2 class="sr-only">Blueprint pilihan</h2>
-          <div
-            class="grid3 catalog-picks-grid"
-            role="group"
-            aria-label="Kartu pilihan"
-            id="catalog-picks-grid"
-          >
-            {picks.map((e) => (
-              <BlueprintCard e={e} />
-            ))}
-          </div>
-          <div class="catalog-picks-dots" role="group" aria-label="Posisi kartu pilihan">
-            {picks.map((e, i) => (
-              <button
-                type="button"
-                class={`catalog-picks-dot${i === 0 ? " on" : ""}`}
-                aria-label={`Kartu pilihan ${i + 1} dari ${picks.length}: ${e.name}`}
-                data-pick-dot={i}
-              >
-                <span aria-hidden="true" />
-              </button>
-            ))}
-          </div>
-        </div>
-      )
-    }
-
     <div class="catalog-toolbar">
       <form
         class="searchbar catalog-search"
@@ -216,51 +203,73 @@ const jsonLd = [
             data-filter-panel={f.key}
             hidden
           >
-            {f.key === "modal" &&
-              [
-                [2, "< Rp2 jt"],
-                [5, "< Rp5 jt"],
-                [10, "< Rp10 jt"],
-                [99, "Semua"],
-              ].map(([value, label]) => (
-                <button
-                  type="button"
-                  class={`chip${value === 99 ? " on" : ""}`}
-                  aria-pressed={value === 99 ? "true" : "false"}
-                  data-chip-modal={value}
-                >
-                  {label}
+            {f.key === "modal" && (
+              <>
+                <button type="button" class="chip on" aria-pressed="true" data-chip-modal="99">
+                  Semua · {totalKartu}
                 </button>
-              ))}
-            {f.key === "kategori" &&
-              categories.map((c) => (
-                <button
-                  type="button"
-                  class={`chip${c === "Semua" ? " on" : ""}`}
-                  aria-pressed={c === "Semua" ? "true" : "false"}
-                  data-chip-kategori={c}
-                >
-                  {c}
+                {modalChips.map((c) => (
+                  <button type="button" class="chip" aria-pressed="false" data-chip-modal={c.value}>
+                    {c.label} · {c.count}
+                  </button>
+                ))}
+              </>
+            )}
+            {f.key === "kategori" && (
+              <>
+                <button type="button" class="chip on" aria-pressed="true" data-chip-kategori="Semua">
+                  Semua · {totalKartu}
                 </button>
-              ))}
+                {kategoriChips.map((c) => (
+                  <button type="button" class="chip" aria-pressed="false" data-chip-kategori={c.value}>
+                    {c.label} · {c.count}
+                  </button>
+                ))}
+              </>
+            )}
             {f.key === "tempat" && (
               <>
                 <button type="button" class="chip on" aria-pressed="true" data-chip-tempat="semua">
-                  Semua
+                  Semua · {totalKartu}
                 </button>
-                <button type="button" class="chip" aria-pressed="false" data-chip-tempat="rumah">
-                  Bisa dari rumah
-                </button>
+                {tempatChips.map((c) => (
+                  <button type="button" class="chip" aria-pressed="false" data-chip-tempat={c.value}>
+                    {c.label} · {c.count}
+                  </button>
+                ))}
               </>
             )}
             {f.key === "materi" && (
               <>
                 <button type="button" class="chip on" aria-pressed="true" data-chip-materi="semua">
-                  Semua materi
+                  Semua materi · {totalKartu}
                 </button>
-                <button type="button" class="chip free-chip" aria-pressed="false" data-chip-materi="gratis">
-                  Materi gratis · {freeCount}
+                {freeCount > 0 && (
+                  <button type="button" class="chip free-chip" aria-pressed="false" data-chip-materi="gratis">
+                    Materi gratis · {freeCount}
+                  </button>
+                )}
+                {paidCount > 0 && (
+                  <button type="button" class="chip" aria-pressed="false" data-chip-materi="berbayar">
+                    Berbayar · {paidCount}
+                  </button>
+                )}
+                <button type="button" class="chip" aria-pressed="false" data-chip-materi="terbaru">
+                  Terbaru · {totalKartu}
                 </button>
+                <button type="button" class="chip" aria-pressed="false" data-chip-materi="terlama">
+                  Terlama · {totalKartu}
+                </button>
+                {popularCount > 0 && (
+                  <button type="button" class="chip" aria-pressed="false" data-chip-materi="populer">
+                    Populer · {popularCount}
+                  </button>
+                )}
+                {featuredCount > 0 && (
+                  <button type="button" class="chip" aria-pressed="false" data-chip-materi="unggulan">
+                    Unggulan · {featuredCount}
+                  </button>
+                )}
               </>
             )}
           </div>

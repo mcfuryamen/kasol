@@ -38,8 +38,17 @@ export interface ResolvedPackage {
   reason: "ok" | "bundle_app_empty" | "not_offered";
 }
 
+/** SATU predikat gratis slot paket (K-04): saklar Gratis
+ * eksplisit free=true DAN harga kosong/0. Harga kosong saja
+ * = belum diatur, bukan gratis; free=true ber-harga juga
+ * bukan gratis. Semua permukaan mengimpor ini — jangan
+ * tulis ulang rumusnya. Cerminan server entitlement/orders. */
+export const isFreeSlot = (
+  slot: { free?: boolean; price?: number | null } | null | undefined,
+): boolean => Boolean(slot && slot.free === true && !(slot.price ?? 0));
+
 const offered = (slot: PackageSlot | undefined): boolean =>
-  Boolean(slot && ((slot.price ?? 0) > 0 || (slot.free === true && !(slot.price ?? 0))));
+  Boolean(slot && ((slot.price ?? 0) > 0 || isFreeSlot(slot)));
 
 /** Label slot app_template yang sebenarnya template SOP. */
 export const isTemplateOnlyLabel = (label: string | undefined): boolean =>
@@ -302,7 +311,7 @@ export function packageOptions(
     const sourceKey = r.sourceKey ?? requested;
     const slot = entry.packages[sourceKey];
     const free = Boolean(
-      r.available && slot?.free === true && !(slot?.price ?? 0),
+      r.available && isFreeSlot(slot),
     );
     const duplicate = Boolean(r.key && seen.has(r.key));
     if (r.key && r.available) seen.add(r.key);
@@ -380,7 +389,7 @@ export function offeredPackages(
     if (!r.available || !r.key || !r.sourceKey || seen.has(r.key)) continue;
     seen.add(r.key);
     const slot = entry.packages[r.sourceKey];
-    const free = slot?.free === true && !(slot?.price ?? 0);
+    const free = isFreeSlot(slot);
     out.push({
       key: r.key,
       sourceKey: r.sourceKey,
@@ -410,6 +419,21 @@ export function defaultOfferedPackage(
   return paid.reduce((best, p) =>
     (p.price ?? Infinity) < (best.price ?? Infinity) ? p : best,
   );
+}
+/** Harga paket BERBAYAR termurah yang benar-benar
+ * ditawarkan (resolusi template bersama), null bila tidak
+ * ada. Satu sumber untuk hero, urutan katalog, dan feed
+ * Merchant — jangan hitung ulang per permukaan (K-03/K-04).
+ * Paket gratis tidak ikut: pemanggil yang menampilkan
+ * label Gratis memutuskannya lewat freePackageCovering/
+ * defaultOfferedPackage. */
+export function cheapestOfferedPrice(
+  entry: PackageEntry | null | undefined,
+): number | null {
+  const paid = offeredPackages(entry)
+    .map((p) => p.price)
+    .filter((price): price is number => price !== null && price > 0);
+  return paid.length ? Math.min(...paid) : null;
 }
 /** Paket upsell Template SOP yang nyata ditawarkan:
  * +SOP bila ada, selain itu paket 3 bila ada. null =

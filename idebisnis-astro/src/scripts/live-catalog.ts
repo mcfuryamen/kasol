@@ -13,8 +13,12 @@
    entries) supaya pencarian/bandingkan dibangun ulang dari
    data live termasuk penghapusan entri. */
   import { websiteSlugFor } from "../lib/slug";
+  import { parseModalMin, searchText, tempatKategori } from "../lib/catalog-filter";
   import { isShown } from "../lib/shown";
   import {
+    cheapestOfferedPrice,
+    defaultOfferedPackage,
+    isFreeSlot,
     packageOptions,
     resolvePackage,
     type PackageKey,
@@ -77,8 +81,9 @@
        menggagalkan refresh katalog; modalMin lama hanya
        ditimpa bila CMS benar-benar terbaca. */
     let bpBySlug: Map<string, Entry> | null = null;
+    const popular = new Map<string, number>();
     try {
-      const [res, cmsRes] = await Promise.all([
+      const [res, cmsRes, popRes] = await Promise.all([
         fetch(
           `${base}/rest/v1/site_content?select=value&key=eq.ide_bisnis_catalog`,
           { headers },
@@ -87,6 +92,11 @@
           `${base}/rest/v1/site_content?select=key,status:value->>status,blueprint:value->content->blueprint&key=like.ide_bisnis_cms_*`,
           { headers },
         ).catch(() => null),
+        fetch(`${base}/rest/v1/rpc/ide_bisnis_popular_blueprints`, {
+          method: "POST",
+          headers: { ...headers, "Content-Type": "application/json" },
+          body: "{}",
+        }).catch(() => null),
       ]);
       if (!res.ok) return;
       const rows = (await res.json()) as { value: unknown }[];
@@ -108,6 +118,16 @@
           if (slug) bpBySlug.set(websiteSlugFor(slug), bp);
         }
       }
+      if (popRes?.ok) {
+        try {
+          for (const r of (await popRes.json()) as Entry[]) {
+            const slug = text(r.slug);
+            const score = num(r.score);
+            if (slug && score !== null && score > 0)
+              popular.set(websiteSlugFor(slug), score);
+          }
+        } catch { /* populer kosong jujur */ }
+      }
     } catch {
       return; /* snapshot build tetap tampil apa adanya */
     }
@@ -124,7 +144,7 @@
        kosong/0. Harga kosong saja berarti belum diatur,
        bukan gratis. */
     const isFreePkg = (e: Entry, pkg: string): boolean =>
-      e.packages?.[pkg]?.free === true && !(price(e, pkg) ?? 0);
+      isFreeSlot(e.packages?.[pkg]);
     /* Definisi bersama "materi gratis" yang sama dengan
        isMateriFreeEntry catalog-live.ts, lewat
        packageOptions lib/package.ts (modul snapshot tidak
@@ -145,10 +165,11 @@
        (paling belakang). */
     const sortPriceOf = (e: Entry): string => {
       if (isFree(e)) return "0";
-      const prices = opsiPaket(e)
-        .filter((o) => o.offered && o.price !== null && o.price > 0)
-        .map((o) => o.price as number);
-      return prices.length ? String(Math.min(...prices)) : "";
+      const cheapest = cheapestOfferedPrice({
+        bundleApp: text(e.bundleApp),
+        packages: e.packages ?? {},
+      });
+      return cheapest === null ? "" : String(cheapest);
     };
     /* Paket efektif dari modul bersama lib/package
        (koordinasi tim A/B): app/app_template bundleApp kosong
@@ -190,18 +211,42 @@
         delete card.dataset.liveHidden;
         const free = isFree(e);
         const name = text(e.name) ?? slug;
-        const category = text(e.category) ?? "";
+        const bp = bpBySlug?.get(slug) ?? {};
+        /* Fallback katalog+CMS yang sama dengan SSR
+           (catalog-server normalizeEntry): kategori/tempat/
+           modal tidak hilang sesudah refresh live. */
+        const category = text(e.category) ?? text(bp.category) ?? "Lainnya";
+        const place = text(e.place) ?? text(bp.tempat);
         card.dataset.free = free ? "1" : "";
         card.dataset.sortPrice = sortPriceOf(e);
         card.dataset.category = category;
-        card.dataset.tempat = text(e.place) ?? "";
+        card.dataset.tempat = place ?? "";
+        card.dataset.tempatKategori = tempatKategori(place).join(" ");
+        card.dataset.orderIndex =
+          num(e.orderIndex) !== null ? String(num(e.orderIndex)) : "";
+        card.dataset.featured = e.featured === true ? "1" : "";
+        card.dataset.featuredOrder =
+          num(e.featuredOrder) !== null ? String(num(e.featuredOrder)) : "";
+        card.dataset.popular = popular.has(slug)
+          ? String(popular.get(slug))
+          : "";
         if (bpBySlug) {
-          const modalMin = num(bpBySlug.get(slug)?.modalMin);
-          card.dataset.modalMin =
-            modalMin !== null && modalMin > 0 ? String(modalMin) : "";
+          const modalMin = parseModalMin(
+            num(bp.modalMin),
+            text(e.modalLabel) ?? text(bp.modalLabel),
+          );
+          card.dataset.modalMin = modalMin !== null ? String(modalMin) : "";
         }
-        card.dataset.search =
-          `${name} ${category} ${text(e.bundleApp) ?? ""}${free ? " gratis materi gratis" : ""}`.toLowerCase();
+        card.dataset.search = searchText({
+          slug,
+          name,
+          category,
+          bundleApp: text(e.bundleApp),
+          place,
+          description: text(e.description) ?? text(bp.description),
+          produkInti: text(bp.produkInti),
+          free,
+        });
         const img = card.querySelector<HTMLImageElement>(".card-img");
         if (img) {
           setImg(img, text(e.imageUrl) ?? text(e.image_url), 640, [320, 480, 640, 800]);
@@ -278,7 +323,12 @@
         if (nameEl) nameEl.textContent = name;
         const meta = card.querySelector("[data-hero-meta]");
         if (meta) {
-          const bpPrice = price(e, "blueprint");
+          /* Harga hero live dari template bersama yang sama
+             dengan SSR (K-03), bukan slot Blueprint Saja. */
+          const bpPrice = defaultOfferedPackage({
+            bundleApp: text(e.bundleApp),
+            packages: e.packages ?? {},
+          })?.price;
           meta.textContent = [
             text(e.modalLabel) ? `Modal ${text(e.modalLabel)}` : "",
             chapterCountOf(e) ? `${chapterCountOf(e)} bab` : "",
@@ -615,7 +665,7 @@
           }
           if (strike) {
             strike.hidden = !showBefore;
-            if (showBefore) strike.textContent = rupiah(before);
+            if (showBefore && before !== null) strike.textContent = rupiah(before);
           }
           btn
             .querySelector(".price")

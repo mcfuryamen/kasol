@@ -10,6 +10,7 @@ import {
   type LiveEntry,
 } from "../../data/catalog-live";
 import { resolvePackage } from "../../lib/package";
+import { parseModalMin, searchText, tempatKategori } from "../../lib/catalog-filter";
 import { cloudinaryImage, cloudinarySrcset } from "../../lib/seo";
 
 interface Props {
@@ -40,11 +41,16 @@ const href = `/blueprint/${e.slug}/`;
   hidden={hidden || undefined}
   data-blueprint-card
   data-slug={e.slug}
-  data-search={`${e.name} ${e.category} ${e.bundleApp ?? ""}${free ? " gratis materi gratis" : ""}`.toLowerCase()}
-  data-modal-min={e.modalMin ?? ""}
+  data-search={searchText({ slug: e.slug, name: e.name, category: e.category, bundleApp: e.bundleApp, place: e.place, description: e.description, produkInti: e.produkInti, free })}
+  data-modal-min={parseModalMin(e.modalMin, e.modalLabel) ?? ""}
   data-category={e.category}
   data-tempat={e.place ?? ""}
+  data-tempat-kategori={tempatKategori(e.place).join(" ")}
   data-free={free ? "1" : ""}
+  data-order-index={e.orderIndex ?? ""}
+  data-featured={e.featured ? "1" : ""}
+  data-featured-order={e.featuredOrder ?? ""}
+  data-popular={e.popularScore ?? ""}
   data-sort-price={Number.isFinite(urutanHarga) ? urutanHarga : ""}
 >
   <div class="card-media">

@@ -6,6 +6,8 @@
 import snapshot from "./catalog-live.json";
 import { isShown } from "../lib/shown";
 import {
+  cheapestOfferedPrice,
+  isFreeSlot,
   resolvePackage,
   type PackageEntry,
   type PackageKey,
@@ -63,6 +65,9 @@ export interface LiveEntry {
   featured: boolean;
   featuredOrder: number | null;
   orderIndex: number | null;
+  /* Skor populer tracking nyata (RPC agregat), null bila
+     belum terbaca — chip Populer tidak ditampilkan. */
+  popularScore?: number | null;
   packages: Record<string, LivePackage>;
   seo: {
     title?: string;
@@ -147,7 +152,7 @@ export const isFreePackage = (
   const r = resolvePackage(asPackageEntry(e), key as PackageKey);
   if (!r.available || !r.sourceKey) return false;
   const slot = e.packages?.[r.sourceKey];
-  return slot?.free === true && !(slot?.price ?? 0);
+  return isFreeSlot(slot);
 };
 /** Materi blueprint ini terbuka gratis (definisi di atas). */
 export const isMateriFreeEntry = (e: MateriFreeEntry): boolean =>
@@ -164,14 +169,7 @@ export const hasFreePackage = isMateriFreeEntry;
    paling belakang, bukan menyamai gratis. */
 export function sortPrice(e: LiveEntry): number {
   if (isMateriFreeEntry(e)) return 0;
-  const prices: number[] = [];
-  for (const key of MATERI_PACKAGE_KEYS) {
-    const r = resolvePackage(asPackageEntry(e), key);
-    if (!r.available || !r.sourceKey) continue;
-    const price = e.packages[r.sourceKey]?.price;
-    if (typeof price === "number" && price > 0) prices.push(price);
-  }
-  return prices.length ? Math.min(...prices) : Number.POSITIVE_INFINITY;
+  return cheapestOfferedPrice(asPackageEntry(e)) ?? Number.POSITIVE_INFINITY;
 }
 export const catalogSorted = [...LIVE_ENTRIES].sort(
   (a, b) => sortPrice(a) - sortPrice(b),
