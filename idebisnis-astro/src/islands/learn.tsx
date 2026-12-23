@@ -159,6 +159,10 @@ export function Learn({
      detailnya dalam modal wizard langkah demi langkah untuk mengisi
      data item itu, tombol tandai selesai di langkah akhir wizard. */
   const [openItem, setOpenItem] = useState<number | null>(null);
+  /* Keputusan pemilik 2026-12-23: kartu "Progress nempel ke
+     Akun Kasol" tidak tampil default di materi; klik checklist
+     saat belum login membuka modal masuk ini. */
+  const [showLoginModal, setShowLoginModal] = useState(false);
   const [wizardStep, setWizardStep] = useState(0);
   const [modalError, setModalError] = useState("");
   const [itemMsg, setItemMsg] = useState("");
@@ -330,9 +334,12 @@ export function Learn({
     window.requestAnimationFrame(scrollPageTop);
   }, [chapter]);
   useEffect(() => {
-    if (openItem === null) return;
+    if (openItem === null && !showLoginModal) return;
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setOpenItem(null);
+      if (e.key === "Escape") {
+        setOpenItem(null);
+        setShowLoginModal(false);
+      }
     };
     document.addEventListener("keydown", onKey);
     const prevOverflow = document.body.style.overflow;
@@ -341,7 +348,7 @@ export function Learn({
       document.removeEventListener("keydown", onKey);
       document.body.style.overflow = prevOverflow;
     };
-  }, [openItem]);
+  }, [openItem, showLoginModal]);
 
   /* Lanjut bab TIDAK menandai apa pun. Ke bab gratis berikutnya selalu
      bisa (materinya preview gratis terbuka); ke bab berbayar tombol
@@ -470,17 +477,6 @@ export function Learn({
           </span>
         )}
         <h3>{cur.subtitle}</h3>
-        {!account && (
-          <div className="upsell" style={{ marginTop: 0, marginBottom: 22 }}>
-            <div className="grow">
-              <b>Progress nempel ke Akun Kasol</b>
-              <span>Masuk dulu supaya checklist dan progress belajarmu tersimpan di akunmu.</span>
-            </div>
-            <button type="button" className="btn btn-lime btn-sm" onClick={() => go({ name: "mine" })}>
-              Masuk · Akun Kasol
-            </button>
-          </div>
-        )}
         {unlocked ? (
           <>
             <p>{cur.summary}</p>
@@ -572,6 +568,10 @@ export function Learn({
                     }
                     disabled={checklistLocked}
                     onClick={() => {
+                      if (!account) {
+                        setShowLoginModal(true);
+                        return;
+                      }
                       setModalError("");
                       setItemMsg("");
                       /* Checklist yang sudah terverifikasi dibuka langsung
@@ -802,6 +802,56 @@ export function Learn({
           </div>
         )}
       </article>
+      {showLoginModal && !account && (
+        <div
+          className="ws-modal-backdrop pb-safe"
+          onClick={() => setShowLoginModal(false)}
+        >
+          <div
+            className="ws-modal"
+            role="dialog"
+            aria-modal="true"
+            aria-label="Masuk Akun Kasol untuk menyimpan progress"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="ws-modal-head">
+              <span className="eyebrow">Checklist &amp; progress belajar</span>
+              <button
+                type="button"
+                className="ws-modal-close tooltip-below"
+                aria-label="Tutup"
+                data-tooltip="Tutup"
+                autoFocus
+                onClick={() => setShowLoginModal(false)}
+              >
+                ×
+              </button>
+            </div>
+            <h4>Progress nempel ke Akun Kasol</h4>
+            <p className="ws-modal-status">
+              Masuk dulu supaya checklist dan progress belajarmu tersimpan
+              di akunmu.
+            </p>
+            <div className="ws-modal-foot">
+              <button
+                type="button"
+                className="btn btn-ghost"
+                onClick={() => setShowLoginModal(false)}
+              >
+                Nanti saja
+              </button>
+              <span className="ws-modal-foot-spacer" />
+              <button
+                type="button"
+                className="btn btn-lime"
+                onClick={() => go({ name: "mine" })}
+              >
+                Masuk · Akun Kasol
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
       {openItem !== null && cur.checklist[openItem] && (
         <div
           className="ws-modal-backdrop pb-safe"
