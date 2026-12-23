@@ -1037,21 +1037,20 @@ html, body { overflow-x: clip; }
   }
 }
 
-/* ===== Lebar halaman satu kolom tengah 1080px, semua halaman
-   (keputusan pemilik 2026-12-13, dilebarkan dari 960px
-   seukuran kotak merah tangkapan layar detail Camilan Pedas:
-   konten lama ~972px di layar 1363px, kotak merah ~1078px):
+/* ===== Lebar halaman satu kolom tengah, semua halaman
+   (keputusan pemilik 2026-12-13, dilebarkan dari 960px;
+   nilai --page-w satu sumber di 08-mobile.css, kini
+   1160px per keputusan 2026-12-23 "lebarin dikit"):
    konten tidak full area; header, konten, dan footer fixed
-   sejajar selebar kotak itu. Di layar lebih sempit dari itu
+   sejajar selebar kolom itu. Di layar lebih sempit dari itu
    kolomnya mengikuti lebar layar dikurangi padding .wrap. */
-:root { --page-w: 1080px; }
 .wrap > .site-frame { max-width: var(--page-w); }
 /* Halaman akun/FAQ/legal dulu dibatasi lebih sempit dari kolom
    halaman; sekarang mengisi kolom yang sama supaya tepinya
    sejajar header dan footer. */
 .account-page, .faq-page, .legal-page { max-width: 100%; }
 /* Footer fixed mengikuti lebar kolom halaman, bukan selebar
-   layar: terpusat 1080px (atau selebar konten di layar sempit),
+   layar: terpusat selebar --page-w (atau selebar konten di layar sempit),
    tepi kiri-kanannya sejajar header + konten. */
 .site-frame > .foot {
   left: 50%; right: auto;

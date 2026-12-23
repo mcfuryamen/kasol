@@ -30,6 +30,7 @@ import {
 import {
   defaultOfferedPackage,
   freePackageCovering,
+  isTemplatePackage,
   packageCovers,
 } from "../lib/package";
 import {
@@ -902,7 +903,10 @@ export function Checkout({
           </div>
         )}
         <div className="cols checkout-gate-cols" style={{ marginTop: 0 }}>
-          <KasolLogin onAuth={onAuth} />
+          <KasolLogin
+            onAuth={onAuth}
+            tujuanSesudahMasuk={`/checkout/?slug=${encodeURIComponent(b.slug)}&paket=${effectivePkg}`}
+          />
           <div className="panel checkout-gate-summary">
             <h3>Ringkasan pesanan</h3>
             {summaryRows(false)}
@@ -1186,7 +1190,7 @@ export function Checkout({
             effectivePkg === "blueprint_template" ||
             !b.appName?.trim()
               ? "Paket ini tidak termasuk lisensi aplikasi. Total di atas adalah harga yang tercatat untuk pesananmu."
-              : `Total di atas adalah harga yang tercatat untuk pesananmu. Lisensi ${b.appName.trim()} menempel pada Akun Kasolmu, tanpa batas jumlah perangkat.${effectivePkg === "blueprint_app_template" || effectivePkg === "blueprint_template" ? ` Template SOP ${b.title} dibuka di web sesudah terverifikasi, termasuk fitur edit dokumennya — tambah/hapus poin, simpan versi sendiri di akunmu, unduh PDF versi editmu; data produk/menu di ${b.appName.trim()} tetap kamu isi sendiri di aplikasinya.` : ""}`}
+              : `Total di atas adalah harga yang tercatat untuk pesananmu. Lisensi ${b.appName.trim()} menempel pada Akun Kasolmu, tanpa batas jumlah perangkat.${isTemplatePackage(effectivePkg) ? ` Template SOP ${b.title} dibuka di web sesudah terverifikasi, termasuk fitur edit dokumennya — tambah/hapus poin, simpan versi sendiri di akunmu, unduh PDF versi editmu; data produk/menu di ${b.appName.trim()} tetap kamu isi sendiri di aplikasinya.` : ""}`}
           </p>
           {claimMessage && (
             <p className="alert" role="status" style={{ marginTop: 12 }}>

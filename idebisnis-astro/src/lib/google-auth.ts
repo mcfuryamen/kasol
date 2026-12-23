@@ -1,15 +1,31 @@
-/* Masuk dengan Google untuk Akun Kasol (perintah Amin 2026-12-21,
-   kontrak docs/GOOGLE-AKUN-KASOL.md): Google hanya cara masuk
-   tambahan, akun tetap global_identities (WA+PIN 6 digit).
-   Sesi Google yang sudah tertaut dikenali RPC existing lewat
-   account_auth_links/app_metadata.gid. Belum tertaut: pengguna
-   masuk/daftar WA+PIN dulu, token taut dibuat dari sesi WA,
-   lalu OAuth Google sekali lagi menebusnya — email Google tidak
-   pernah mencocokkan akun WA otomatis. */
+/* Masuk dengan Google untuk Akun Kasol (kontrak
+   docs/GOOGLE-AKUN-KASOL.md, pola Mitra): Google adalah kunci
+   akun juga — pengguna Google yang belum tertaut langsung
+   dibuatkan Akun Kasol oleh server (aksi buat-akun) dan masuk
+   ke tujuan asal (checkout bila dari gerbang checkout, selain
+   itu dashboard); nomor WhatsApp dilengkapi belakangan. Akun WA lama
+   tetap bisa menautkan Google lewat token taut dari sesi WA+PIN.
+   Email Google tidak pernah mencocokkan akun WA otomatis.
+   Keputusan alurnya di google-flow.ts (murni, teruji fixture);
+   file ini hanya wiring Supabase/sessionStorage/fetch. */
 import { supabase, supabaseConfigured, SUPABASE_ANON_KEY, SUPABASE_URL } from "./supabase";
+import {
+  jalankanCallbackGoogle,
+  jalankanLanjutTaut,
+  validasiTujuanSesudahMasuk,
+  type HasilCallbackGoogle,
+  type HasilLanjutTaut,
+  type HasilPanggilGoogle,
+} from "./google-flow";
+
+export type { HasilCallbackGoogle, HasilLanjutTaut };
+export { TUJUAN_SESUDAH_MASUK_DEFAULT, validasiTujuanSesudahMasuk } from "./google-flow";
 
 const PENDING_KEY = "idebisnis-google-taut-pending";
 const TOKEN_KEY = "idebisnis-google-taut-token";
+const JWT_KEY = "idebisnis-google-jwt";
+const PERLU_WA_KEY = "idebisnis-google-perlu-wa";
+const TUJUAN_KEY = "idebisnis-google-tujuan-sesudah-masuk";
 
 const simpan = (k: string, v: string) => {
   try {
@@ -29,9 +45,27 @@ const ambil = (k: string) => {
 
 export const googleTautPending = () => ambil(PENDING_KEY) === "1";
 
-/** Mulai OAuth Google, balik ke /masuk/ untuk diproses island auth. */
-export async function masukGoogle(): Promise<{ ok: boolean; reason?: string }> {
+/** Akun Google baru yang WA-nya belum dilengkapi: penanda untuk
+    catatan "lengkapi WhatsApp belakangan" di dashboard. */
+export const googlePerluLengkapiWa = () => ambil(PERLU_WA_KEY) === "1";
+export const tandaiGooglePerluLengkapiWa = (perlu: boolean) =>
+  simpan(PERLU_WA_KEY, perlu ? "1" : "");
+
+/** Mulai OAuth Google, balik ke /masuk/ untuk diproses island auth.
+    Tujuan asal (mis. checkout slug+paket dari gerbang checkout)
+    disimpan tervalidasi sebelum OAuth dan dipulihkan sesudah
+    callback sukses / jalur pending yang selesai lewat WA+PIN.
+    Tanpa tujuan eksplisit: tujuan tersimpan dipertahankan (jalur
+    lanjut-taut dari /masuk/ tidak menimpanya), selain itu halaman
+    asal saat ini. */
+export async function masukGoogle(
+  tujuanAsal?: string,
+): Promise<{ ok: boolean; reason?: string }> {
   if (!supabaseConfigured) return { ok: false, reason: "Layanan akun belum tersambung di alamat ini." };
+  const tujuan = validasiTujuanSesudahMasuk(
+    tujuanAsal ?? (ambil(TUJUAN_KEY) || `${location.pathname}${location.search}`),
+  );
+  simpan(TUJUAN_KEY, tujuan);
   const { error } = await supabase.auth.signInWithOAuth({
     provider: "google",
     options: {
@@ -46,9 +80,13 @@ export async function masukGoogle(): Promise<{ ok: boolean; reason?: string }> {
 async function panggilGoogle(
   action: string,
   token?: string,
-): Promise<{ ok: boolean; linked?: boolean; token?: string; code?: string }> {
-  const { data } = await supabase.auth.getSession();
-  const jwt = data.session?.access_token;
+  jwtOverride?: string,
+): Promise<HasilPanggilGoogle> {
+  let jwt = jwtOverride;
+  if (!jwt) {
+    const { data } = await supabase.auth.getSession();
+    jwt = data.session?.access_token;
+  }
   if (!jwt) return { ok: false, code: "no_session" };
   try {
     const res = await fetch(`${SUPABASE_URL}/functions/v1/account-google`, {
@@ -68,18 +106,16 @@ async function panggilGoogle(
       linked: isi.linked === true,
       token: typeof isi.token === "string" ? isi.token : undefined,
       code: typeof isi.code === "string" ? isi.code : undefined,
+      baru: isi.baru === true,
+      perlu_wa: isi.perlu_wa === true,
     };
   } catch {
     return { ok: false, code: "network" };
   }
 }
 
-export type HasilCallbackGoogle =
-  | { status: "masuk" }
-  | { status: "perlu-wa" }
-  | { status: "gagal"; reason: string };
-
-/** Proses balik OAuth (?code=): tukar sesi, cek/tautkan, putuskan. */
+/** Proses balik OAuth (?code=): tukar sesi, lalu keputusan alur
+    (sudah tertaut / tebus token akun lama / buat-akun langsung). */
 export async function prosesCallbackGoogle(): Promise<HasilCallbackGoogle> {
   const params = new URLSearchParams(location.search);
   const code = params.get("code");
@@ -89,51 +125,55 @@ export async function prosesCallbackGoogle(): Promise<HasilCallbackGoogle> {
     const { error } = await supabase.auth.exchangeCodeForSession(code);
     if (error) return { status: "gagal", reason: `Sesi Google gagal ditukar: ${error.message}` };
   }
-  const token = ambil(TOKEN_KEY);
-  if (token) {
-    simpan(TOKEN_KEY, "");
-    simpan(PENDING_KEY, "");
-    const taut = await panggilGoogle("taut", token);
-    if (taut.ok) {
-      /* app_metadata.gid baru masuk JWT sesudah refresh sesi. */
-      await supabase.auth.refreshSession().catch(() => null);
-      return { status: "masuk" };
-    }
-    return {
-      status: "gagal",
-      reason:
-        taut.code === "already_linked_other"
-          ? "Akun Google ini sudah tertaut ke Akun Kasol lain."
-          : "Penautan Google gagal (token kedaluwarsa?). Masuk WA+PIN lalu coba lagi ya.",
-    };
+  const hasil = await jalankanCallbackGoogle({
+    status: () => panggilGoogle("status"),
+    taut: (token) => panggilGoogle("taut", token),
+    buatAkun: () => panggilGoogle("buat-akun"),
+    segarkanSesi: async () => {
+      try {
+        const { error } = await supabase.auth.refreshSession();
+        return error
+          ? { ok: false, code: error.code ?? "refresh_session_failed" }
+          : { ok: true };
+      } catch {
+        return { ok: false, code: "refresh_session_failed" };
+      }
+    },
+    keluarLokal: async () => {
+      await supabase.auth.signOut({ scope: "local" }).catch(() => null);
+    },
+    simpanJwtGoogle: async () => {
+      const { data } = await supabase.auth.getSession();
+      simpan(JWT_KEY, data.session?.access_token ?? "");
+    },
+    ambilToken: () => ambil(TOKEN_KEY),
+    hapusToken: () => simpan(TOKEN_KEY, ""),
+    tandaiPending: (pending) => simpan(PENDING_KEY, pending ? "1" : ""),
+    ambilTujuan: () => ambil(TUJUAN_KEY),
+    hapusTujuan: () => simpan(TUJUAN_KEY, ""),
+  });
+  if (hasil.status === "masuk") {
+    simpan(JWT_KEY, "");
+    tandaiGooglePerluLengkapiWa(hasil.perluWa === true);
   }
-  const status = await panggilGoogle("status");
-  if (status.ok && status.linked) return { status: "masuk" };
-  if (status.ok) {
-    /* Belum tertaut: sesi Google ditutup supaya form WA+PIN bersih,
-       penanda pending membuat tautan otomatis sesudah login WA. */
-    simpan(PENDING_KEY, "1");
-    await supabase.auth.signOut({ scope: "local" }).catch(() => null);
-    return { status: "perlu-wa" };
-  }
-  return { status: "gagal", reason: "Status tautan Google belum terbaca dari server. Coba lagi sebentar ya." };
+  return hasil;
 }
 
-/** Sesudah login/daftar WA+PIN sukses: bila ada Google pending,
-    buat token taut lalu OAuth Google untuk menebusnya. */
-export async function lanjutTautGoogleSesudahWa(): Promise<boolean> {
-  if (!googleTautPending()) return false;
-  const buat = await panggilGoogle("buat-token");
-  if (!buat.ok || !buat.token) {
-    simpan(PENDING_KEY, "");
-    return false;
-  }
-  simpan(TOKEN_KEY, buat.token);
-  const mulai = await masukGoogle();
-  if (!mulai.ok) {
-    simpan(TOKEN_KEY, "");
-    simpan(PENDING_KEY, "");
-    return false;
-  }
-  return true;
+/** Sesudah login/daftar WA+PIN sukses: bila ada penautan Google
+    tertunda (buat-akun gagal / akun lama), selesaikan sekarang. */
+export async function lanjutTautGoogleSesudahWa(): Promise<HasilLanjutTaut> {
+  return jalankanLanjutTaut({
+    pending: googleTautPending,
+    buatToken: () => panggilGoogle("buat-token"),
+    tautDenganJwt: (token, jwt) => panggilGoogle("taut", token, jwt),
+    ambilJwtGoogle: () => ambil(JWT_KEY),
+    hapusJwtGoogle: () => simpan(JWT_KEY, ""),
+    simpanToken: (token) => simpan(TOKEN_KEY, token),
+    hapusToken: () => simpan(TOKEN_KEY, ""),
+    tandaiPending: (pending) => simpan(PENDING_KEY, pending ? "1" : ""),
+    /* Tanpa argumen: tujuan checkout tersimpan dipertahankan. */
+    mulaiOAuth: () => masukGoogle(),
+    ambilTujuan: () => ambil(TUJUAN_KEY),
+    hapusTujuan: () => simpan(TUJUAN_KEY, ""),
+  });
 }

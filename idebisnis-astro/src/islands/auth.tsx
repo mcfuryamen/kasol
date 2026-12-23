@@ -16,19 +16,31 @@ import {
 import {
   FIELDS,
   PinField,
+  SESSION_KEY,
 } from "./shared";
 import {
   api,
   type Blueprint,
 } from "./deps";
 import {
+  TUJUAN_SESUDAH_MASUK_DEFAULT,
   googleTautPending,
   lanjutTautGoogleSesudahWa,
   masukGoogle,
   prosesCallbackGoogle,
+  validasiTujuanSesudahMasuk,
 } from "../lib/google-auth";
 
-export function KasolLogin({ onAuth }: { onAuth: (token: string) => void }) {
+export function KasolLogin({
+  onAuth,
+  tujuanSesudahMasuk,
+}: {
+  onAuth: (token: string) => void;
+  /* Tujuan asal eksplisit (gerbang checkout: slug+paket halaman
+     ini). Tanpa ini perilaku bawaan pemanggil tetap: /masuk/ ->
+     Blueprint Saya, gerbang dashboard/checkout tetap di halaman. */
+  tujuanSesudahMasuk?: string;
+}) {
   const queryClient = useQueryClient();
   const [tab, setTab] = useState<"masuk" | "daftar">("masuk");
   const [name, setName] = useState("");
@@ -40,17 +52,51 @@ export function KasolLogin({ onAuth }: { onAuth: (token: string) => void }) {
   const [googleNote, setGoogleNote] = useState(
     () =>
       typeof window !== "undefined" && googleTautPending()
-        ? "Akun Google-mu belum tertaut. Masuk atau daftar WA+PIN dulu ya, sesudah itu Google ditautkan otomatis."
+        ? "Penautan Google-mu belum selesai. Masuk atau daftar WA+PIN dulu ya, sesudah itu Google ditautkan otomatis."
         : "",
   );
+  /* Login WA sukses tapi penautan Google belum selesai: kabar
+     berkode ditampilkan dulu, lanjut ke tujuan atas klik pengguna
+     (bukan dibersihkan diam-diam lalu halaman berpindah). */
+  const [lanjutTertunda, setLanjutTertunda] = useState<{
+    token: string;
+    tujuan?: string;
+    peringatan: string;
+  } | null>(null);
   const callbackJalan = useRef(false);
+  /* Selesai masuk: tujuan asal non-bawaan di halaman lain
+     (checkout dari callback /masuk/) dituju langsung; tujuan
+     bawaan atau halaman yang sama memakai onAuth pemanggil
+     supaya gerbang checkout/dashboard tidak memuat ulang. */
+  const selesaiMasuk = (token: string, tujuanMentah?: string) => {
+    const tujuan = tujuanMentah
+      ? validasiTujuanSesudahMasuk(tujuanMentah)
+      : "";
+    if (
+      tujuan &&
+      tujuan !== TUJUAN_SESUDAH_MASUK_DEFAULT &&
+      typeof window !== "undefined" &&
+      new URL(tujuan, window.location.origin).pathname !==
+        window.location.pathname
+    ) {
+      try {
+        window.localStorage.setItem(SESSION_KEY, token);
+      } catch {
+        /* penanda sesi best-effort; sesi Supabase sumber kebenaran */
+      }
+      window.location.assign(tujuan);
+      return;
+    }
+    onAuth(token);
+    queryClient.invalidateQueries({ queryKey: ["state"] });
+  };
   useEffect(() => {
     if (callbackJalan.current || typeof window === "undefined") return;
     const params = new URLSearchParams(window.location.search);
     if (params.get("google") === "mulai") {
       callbackJalan.current = true;
       setGoogleBusy(true);
-      void masukGoogle().then((r) => {
+      void masukGoogle(tujuanSesudahMasuk).then((r) => {
         if (!r.ok) {
           setGoogleBusy(false);
           setError(r.reason ?? "Google belum bisa dibuka.");
@@ -64,18 +110,11 @@ export function KasolLogin({ onAuth }: { onAuth: (token: string) => void }) {
     void prosesCallbackGoogle().then((hasil) => {
       window.history.replaceState(null, "", window.location.pathname);
       if (hasil.status === "masuk") {
-        onAuth("akun-kasol");
-        queryClient.invalidateQueries({ queryKey: ["state"] });
+        selesaiMasuk("akun-kasol", hasil.tujuan);
         return;
       }
       setGoogleBusy(false);
-      if (hasil.status === "perlu-wa") {
-        setGoogleNote(
-          "Akun Google-mu belum tertaut ke Akun Kasol. Masuk atau daftar WA+PIN dulu ya, sesudah itu Google ditautkan otomatis.",
-        );
-      } else {
-        setError(hasil.reason);
-      }
+      setError(hasil.reason);
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -86,11 +125,18 @@ export function KasolLogin({ onAuth }: { onAuth: (token: string) => void }) {
         : await api.loginAccount({ whatsapp: whatsapp.trim(), pin }),
     onSuccess: async (res) => {
       setError("");
-      /* Google pending: tautkan dulu lewat OAuth sekali lagi;
-         halaman berpindah, onAuth tidak dipanggil di sini. */
-      if (await lanjutTautGoogleSesudahWa()) return;
-      onAuth(res.token);
-      queryClient.invalidateQueries({ queryKey: ["state"] });
+      /* Google pending: tautkan dulu (JWT tersimpan, atau OAuth
+         sekali lagi — halaman berpindah, berhenti di sini).
+         Tujuan asal checkout dipulihkan di jalur WA ini juga;
+         penautan yang belum selesai dikabari berkode dulu. */
+      const lanjut = await lanjutTautGoogleSesudahWa();
+      if (lanjut.dialihkan) return;
+      const tujuan = lanjut.tujuan ?? tujuanSesudahMasuk;
+      if (lanjut.peringatan) {
+        setLanjutTertunda({ token: res.token, tujuan, peringatan: lanjut.peringatan });
+        return;
+      }
+      selesaiMasuk(res.token, tujuan);
     },
     onError: (e) => {
       const message = e instanceof Error ? e.message : "Gagal masuk. Coba lagi.";
@@ -220,7 +266,22 @@ export function KasolLogin({ onAuth }: { onAuth: (token: string) => void }) {
           {error}
         </p>
       )}
-      <button type="submit" className="btn btn-lime" style={{ width: "100%" }} disabled={auth.isPending}>
+      {lanjutTertunda && (
+        <div className="alert" role="alert" style={{ marginBottom: 12 }}>
+          <p style={{ margin: 0 }}>{lanjutTertunda.peringatan}</p>
+          <button
+            type="button"
+            className="btn btn-lime"
+            style={{ width: "100%", marginTop: 10 }}
+            onClick={() => selesaiMasuk(lanjutTertunda.token, lanjutTertunda.tujuan)}
+          >
+            {lanjutTertunda.tujuan?.startsWith("/checkout/")
+              ? "Lanjut ke checkout →"
+              : "Lanjut masuk →"}
+          </button>
+        </div>
+      )}
+      <button type="submit" className="btn btn-lime" style={{ width: "100%" }} disabled={auth.isPending || !!lanjutTertunda}>
         {auth.isPending ? "Memproses…" : tab === "masuk" ? "Masuk →" : "Daftar & Masuk →"}
       </button>
       <div className="auth-divider" aria-hidden="true"><span>atau</span></div>
@@ -237,7 +298,7 @@ export function KasolLogin({ onAuth }: { onAuth: (token: string) => void }) {
         onClick={() => {
           setError("");
           setGoogleBusy(true);
-          void masukGoogle().then((r) => {
+          void masukGoogle(tujuanSesudahMasuk).then((r) => {
             if (!r.ok) {
               setGoogleBusy(false);
               setError(r.reason ?? "Google belum bisa dibuka.");
@@ -249,7 +310,7 @@ export function KasolLogin({ onAuth }: { onAuth: (token: string) => void }) {
         {googleBusy ? "Membuka Google…" : "Masuk dengan Google"}
       </button>
       <p style={{ color: "var(--muted)", fontSize: 12, lineHeight: 1.6, margin: "10px 0 0" }}>
-        Google hanya cara masuk tambahan ke Akun Kasol yang sama. Jangan pakai akun Google bersama orang lain.
+        Belum punya Akun Kasol? Akunmu dibuat otomatis dari Google dan langsung masuk — nomor WhatsApp bisa dilengkapi belakangan. Jangan pakai akun Google bersama orang lain.
       </p>
       <p style={{ color: "var(--muted)", fontSize: 13, lineHeight: 1.65, margin: "12px 0 0" }}>
         {tab === "masuk"

@@ -1256,12 +1256,15 @@ body:has(.login-center) .compare-toast { display: none !important; }
    breadcrumb -> judul -> foto -> tab -> panel -> kartu. */
 /* Lebar halaman SATU SUMBER semua permukaan (keputusan
    pemilik 2026-12-23: detail vs belajar lebarnya beda,
-   "templatenya yang ga bener", lalu "pake yang 1080").
-   Semua permukaan termasuk detail: konten maks 1080px
-   terpusat, gutter clamp(32px, 4vw, 72px) di layar
-   sempit. Tidak ada pengecualian per halaman. */
+   "templatenya yang ga bener", lalu "pake yang 1080";
+   2026-12-23 13:16 WIB "area konten utama lebarin dikit"
+   → 1080px naik ke 1160px). Semua permukaan termasuk
+   detail: konten maks 1160px terpusat, gutter
+   clamp(32px, 4vw, 72px) di layar sempit. Tidak ada
+   pengecualian per halaman; definisi --page-w hanya
+   di sini. */
 :root {
-  --page-w: 1080px;
+  --page-w: 1160px;
   --page-gutter: clamp(32px, 4vw, 72px);
 }
 html { scrollbar-gutter: stable; }
