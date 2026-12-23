@@ -220,7 +220,11 @@ export function mesinSlotDue(config, now = new Date()) {
 
 
 export const KEYWORD_STATUSES = ['antre', 'riset', 'editorial', 'qa', 'revisi', 'terbit', 'gagal'];
-export const QA_ASPECTS = ['visual', 'tipografi', 'narasi', 'fakta', 'seo', 'teknis'];
+// Urutan aspek QA persis aturan tim §2.3 (visual, tipografi,
+// narasi, fakta/opini, SEO, duplikasi, teknis). Aspek duplikasi
+// ditambah 23 Des 2026 (perintah Amin: cek plagiarisme) —
+// sebelumnya celah: kode hanya menilai 6 aspek tanpa duplikasi.
+export const QA_ASPECTS = ['visual', 'tipografi', 'narasi', 'fakta', 'seo', 'duplikasi', 'teknis'];
 
 /**
  * Antrean kata kunci Mesin Artikel (settings.mesin_artikel.keywords):
@@ -228,10 +232,15 @@ export const QA_ASPECTS = ['visual', 'tipografi', 'narasi', 'fakta', 'seo', 'tek
  *    status:'antre'|'riset'|'editorial'|'qa'|'revisi'|'terbit'|'gagal',
  *    role:'pilar'|'cluster'|null, parentSlug, parentTitle, brief,
  *    articleSlug, articleTitle, error,
- *    qaRounds:[{ round, at, lolos,
- *      aspects:{ visual|tipografi|narasi|fakta|seo|teknis:
- *                { lolos:boolean, catatan:string } },
+ *    qaRounds:[{ round, at, lolos, total,
+ *      aspects:{ visual|tipografi|narasi|fakta|seo|duplikasi|teknis:
+ *                { skor:number|null, lolos:boolean, catatan:string,
+ *                  belumDiperiksa?:boolean } },
  *      catatan:string[] }],
+ *    Putaran lama sebelum aspek duplikasi ada (23 Des 2026) tidak
+ *    punya aspek itu: ditandai belumDiperiksa + skor null dan
+ *    dikeluarkan dari total/lolos putaran tersebut, supaya hasil
+ *    lama tidak berubah jadi gagal.
  *    createdAt, updatedAt }]
  */
 
@@ -396,6 +405,474 @@ export function cannibalizationCheck(keyword, items) {
   return best;
 }
 
+/**
+ * Cek duplikasi/plagiarisme aspek QA "duplikasi" (aturan tim
+ * §2.3; perintah Amin 23 Des 2026). Deterministik server-side,
+ * tidak mengandalkan skor AI semata:
+ * 1) Internal — kemiripan isi draf vs artikel tayang sendiri
+ *    memakai frasa 8 kata berurutan (shingle) dari teks blok isi
+ *    (paragraph/bullet/numbered/checklist/quote/callout; heading
+ *    dikecualikan karena kerangka SOP memang sama antar artikel).
+ *    Dinilai dari persen artikel terdekat DAN persen gabungan
+ *    (union semua artikel tayang) supaya jiplakan sepotong-sepotong
+ *    dari banyak artikel tidak lolos; skor dari persen terbesar.
+ * 2) Eksternal — frasa khas 9-16 kata dicari persis dalam tanda
+ *    kutip ke mesin pencari tanpa API key (Bing RSS, cadangan
+ *    DuckDuckGo HTML). Tautan luar saja BUKAN temuan: frasa wajib
+ *    terverifikasi ada di judul+cuplikan hasil (lihat
+ *    frasaTerverifikasi). Mesin menjawab valid tanpa hasil
+ *    terverifikasi = bersih; kosong/error/captcha di semua mesin
+ *    = 'tidak-terperiksa', jujur, tidak dikarang bersih.
+ */
+
+const BLOK_ISI_DUPLIKASI = new Set(['paragraph', 'bullet', 'numbered', 'checklist', 'quote', 'callout']);
+
+/** Buang markdown/tautan/HTML, sisakan teks polos terbaca. */
+const bersihkanMarkdown = (value) => text(value)
+  .replace(/!\[[^\]]*\]\([^)]*\)/g, ' ')
+  .replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')
+  .replace(/<[^>]+>/g, ' ')
+  .replace(/[*_`~>#]+/g, ' ')
+  .replace(/\s+/g, ' ')
+  .trim();
+
+const kataNormal = (value) => bersihkanMarkdown(value).toLowerCase()
+  .normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+  .split(/[^a-z0-9]+/).filter(Boolean);
+
+/** Segmen teks isi artikel [{type, text}] — heading/kartu/gambar
+ *  dilewati. Artikel format lama tanpa blocks memakai `content`
+ *  markdown (baris heading dilewati). */
+function segmenIsiArtikel(article) {
+  const row = asRow(article);
+  const segmen = [];
+  for (const block of Array.isArray(row.blocks) ? row.blocks : []) {
+    const b = asRow(block);
+    const type = text(b.type).trim().toLowerCase();
+    if (!BLOK_ISI_DUPLIKASI.has(type)) continue;
+    if (Array.isArray(b.items)) {
+      for (const item of b.items) {
+        segmen.push({ type, text: text(item && typeof item === 'object' ? item.text : item) });
+      }
+    } else {
+      segmen.push({ type, text: text(b.text) });
+    }
+  }
+  if (!segmen.some((s) => s.text.trim()) && text(row.content).trim()) {
+    for (const line of text(row.content).split('\n')) {
+      if (/^\s*#/.test(line) || /^\s*---/.test(line)) continue;
+      const bersih = line
+        .replace(/^\s*(?:[-*+]|\d+[.)])\s+/, '')
+        .replace(/^\s*\[.\]\s+/, '');
+      if (bersih.trim()) segmen.push({ type: 'paragraph', text: bersih });
+    }
+  }
+  return segmen
+    .map((s) => ({ type: s.type, text: s.text.trim() }))
+    .filter((s) => s.text);
+}
+
+/** Himpunan frasa N kata berurutan per segmen (tidak melintasi
+ *  batas blok/item supaya frasa buatan batas tidak terhitung). */
+function himpunanFrasa(segmen, n = 8) {
+  const set = new Set();
+  for (const s of segmen) {
+    const kata = kataNormal(s.text);
+    for (let i = 0; i + n <= kata.length; i += 1) {
+      set.add(kata.slice(i, i + n).join(' '));
+    }
+  }
+  return set;
+}
+
+/**
+ * Skor duplikasi internal dari persen kemiripan frasa, interpolasi
+ * linear antar titik jangkar (persen → skor):
+ *   0% → 100 · 2% → 95 · 4% → 69 · 15% → 40 · 30% → 20 · 100% → 0
+ * Ambang wajib: kemiripan <2% skor ≥95 (bersih), ≥4% skor <70
+ * (gagal gerbang aspek, wajib revisi), ≥15% skor ≤40 (jiplakan
+ * berat). Di antaranya turun mulus: 3% ≈ 82 (lolos tapi tercatat),
+ * 10% ≈ 53, 25% ≈ 25.
+ */
+function skorDuplikasiDariPersen(persen) {
+  const jangkar = [[0, 100], [2, 95], [4, 69], [15, 40], [30, 20], [100, 0]];
+  const p = Math.max(0, Math.min(100, Number(persen) || 0));
+  for (let i = 1; i < jangkar.length; i += 1) {
+    const [p1, s1] = jangkar[i];
+    if (p <= p1) {
+      const [p0, s0] = jangkar[i - 1];
+      return Math.round(s0 + ((s1 - s0) * (p - p0)) / (p1 - p0));
+    }
+  }
+  return 0;
+}
+
+/**
+ * Kemiripan isi draf terhadap artikel tayang sendiri.
+ * persen = frasa 8 kata draf yang juga ada di artikel terdekat /
+ * total frasa draf × 100. persenGabungan = frasa draf yang ada di
+ * artikel tayang mana pun (union semua artikel yang diperiksa) /
+ * total frasa draf × 100 — menyalin sepotong dari banyak artikel
+ * berbeda tetap tertangkap walau persen per artikel kecil. Skor
+ * dari persen yang lebih besar, jangkar yang sama. Artikel target
+ * refresh/update (excludeSlug, dari keyword.refreshSlug)
+ * dikecualikan dari keduanya supaya refresh artikel sendiri tidak
+ * kena ceknya sendiri.
+ * Murni + bisa diuji: tidak menyentuh jaringan/database.
+ */
+export function cekDuplikasiInternal(article, items, { excludeSlug = '' } = {}) {
+  const frasaDraf = himpunanFrasa(segmenIsiArtikel(article));
+  const hasil = {
+    persen: 0,
+    persenGabungan: 0,
+    skor: 100,
+    slugTerdekat: '',
+    judulTerdekat: '',
+    frasaSama: 0,
+    frasaGabungan: 0,
+    totalFrasa: frasaDraf.size,
+    contohFrasa: [],
+    artikelDiperiksa: 0,
+  };
+  if (!frasaDraf.size) return hasil;
+  let terdekat = null;
+  const frasaGabungan = new Set();
+  for (const item of Array.isArray(items) ? items : []) {
+    const row = asRow(item);
+    // Hanya artikel tayang (aturan sama publishedItems di core).
+    const tayang = row.status === 'published' || row.published === true
+      || (!row.status && row.published !== false);
+    if (!tayang) continue;
+    const slug = text(row.slug).trim() || slugify(row.title);
+    if (!slug || (excludeSlug && slug === excludeSlug)) continue;
+    hasil.artikelDiperiksa += 1;
+    const frasaLama = himpunanFrasa(segmenIsiArtikel(row));
+    if (!frasaLama.size) continue;
+    const sama = [...frasaDraf].filter((f) => frasaLama.has(f));
+    for (const frasa of sama) frasaGabungan.add(frasa);
+    const persen = (sama.length / frasaDraf.size) * 100;
+    if (!terdekat || persen > terdekat.persen
+      || (persen === terdekat.persen && sama.length > terdekat.sama.length)) {
+      terdekat = { slug, judul: text(row.title ?? row.judul).trim(), persen, sama };
+    }
+  }
+  if (terdekat && terdekat.sama.length) {
+    hasil.persen = Math.round(terdekat.persen * 10) / 10;
+    hasil.slugTerdekat = terdekat.slug;
+    hasil.judulTerdekat = terdekat.judul;
+    hasil.frasaSama = terdekat.sama.length;
+    hasil.contohFrasa = terdekat.sama.slice(0, 3);
+  }
+  hasil.frasaGabungan = frasaGabungan.size;
+  hasil.persenGabungan = Math.round((frasaGabungan.size / frasaDraf.size) * 1000) / 10;
+  hasil.skor = skorDuplikasiDariPersen(Math.max(hasil.persen, hasil.persenGabungan));
+  return hasil;
+}
+
+const FRASA_TEMPLATE_GENERIK = /di era digital|penting untuk diketahui|tidak dapat dipungkiri|solusi terbaik|dalam dunia bisnis|artikel ini (membahas|menjelaskan|akan)|sebagai kesimpulan|pada akhirnya|semoga bermanfaat|jangan ragu untuk/i;
+const FRASA_NAMA_PRODUK_SENDIRI = /\bkasol\b|kasir\s*solo|mesin\s*kasir|kaki\s?5|kamarkos|ide\s*bisnis/i;
+
+/**
+ * Pilih 3-4 frasa khas 9-16 kata tersebar di artikel untuk
+ * dicari persis ke mesin pencari: dari paragraf/quote/callout
+ * (cadangan item daftar bila kurang), menghindari frasa template
+ * generik, nama produk sendiri, tautan, dan kalimat miskin kata
+ * isi. Kalimat utuh 9-16 kata didahulukan; bila kurang dari 3,
+ * kalimat lebih panjang dari 16 kata menyumbang jendela 13 kata
+ * berurutan (dalam rentang 12-14) yang tersebar sepanjang
+ * kalimat itu, disaring aturan layak yang sama per jendela —
+ * artikel yang semua kalimatnya panjang tidak lagi kosong.
+ * Deterministik: artikel dibagi 4 rentang urutan, kandidat
+ * terkaya kata isi dari tiap rentang yang diambil.
+ */
+export function pilihFrasaKhas(article, maks = 4) {
+  const segmen = segmenIsiArtikel(article);
+  const dariTipe = (tipe) => segmen
+    .filter((s) => tipe.includes(s.type))
+    .flatMap((s) => bersihkanMarkdown(s.text)
+      .split(/(?<=[.!?])\s+/)
+      .map((kalimat) => kalimat.replace(/[.!?]+$/, '').trim())
+      .filter(Boolean));
+  const layak = (daftar) => daftar.filter((k) => {
+    const kata = k.split(/\s+/).filter(Boolean);
+    if (kata.length < 9 || kata.length > 16) return false;
+    if (/https?:|www\.|\.com\b|\.id\b/i.test(k)) return false;
+    if (FRASA_TEMPLATE_GENERIK.test(k) || FRASA_NAMA_PRODUK_SENDIRI.test(k)) return false;
+    const kataIsi = new Set(kataNormal(k).filter((w) => w.length > 3 && !STOPWORDS.has(w)));
+    return kataIsi.size >= 5;
+  });
+  // Jendela 13 kata berurutan dari kalimat >16 kata: mulai tiap
+  // 13 kata supaya tidak tumpang tindih, ditambah jendela penutup
+  // di ujung kalimat bila cukup jauh dari jendela terakhir
+  // (>=6 kata) supaya ekor kalimat ikut terwakili tanpa
+  // menghasilkan frasa nyaris sama.
+  const jendelaKalimatPanjang = (kalimat) => {
+    const kata = kalimat.split(/\s+/).filter(Boolean);
+    const panjangJendela = 13;
+    if (kata.length <= 16) return [];
+    const awalJendela = [];
+    for (let awal = 0; awal + panjangJendela <= kata.length; awal += panjangJendela) {
+      awalJendela.push(awal);
+    }
+    const awalTerakhir = kata.length - panjangJendela;
+    if (awalTerakhir - awalJendela[awalJendela.length - 1] >= 6) {
+      awalJendela.push(awalTerakhir);
+    }
+    return awalJendela.map((awal) => kata.slice(awal, awal + panjangJendela).join(' '));
+  };
+  // Kandidat dalam urutan artikel: kalimat utuh, dan (bila
+  // diminta) jendela kalimat panjang di posisi kalimatnya.
+  const kandidatDari = (daftarKalimat, sertakanJendela) => layak(daftarKalimat.flatMap((k) => {
+    const jumlahKata = k.split(/\s+/).filter(Boolean).length;
+    if (jumlahKata >= 9 && jumlahKata <= 16) return [k];
+    return sertakanJendela ? jendelaKalimatPanjang(k) : [];
+  }));
+  const kalimatUtama = dariTipe(['paragraph', 'quote', 'callout']);
+  let kandidat = kandidatDari(kalimatUtama, false);
+  if (kandidat.length < 3) kandidat = kandidatDari(kalimatUtama, true);
+  if (kandidat.length < 3) {
+    kandidat = [
+      ...kandidat,
+      ...kandidatDari(dariTipe(['bullet', 'numbered', 'checklist']), true),
+    ];
+  }
+  const kayaKataIsi = (k) => new Set(
+    kataNormal(k).filter((w) => w.length > 3 && !STOPWORDS.has(w)),
+  ).size;
+  const terpilih = [];
+  const sudah = new Set();
+  const jumlahRentang = Math.min(maks, kandidat.length);
+  for (let r = 0; r < jumlahRentang; r += 1) {
+    const awal = Math.floor((r * kandidat.length) / jumlahRentang);
+    const akhir = Math.floor(((r + 1) * kandidat.length) / jumlahRentang);
+    const rentang = kandidat.slice(awal, Math.max(akhir, awal + 1))
+      .filter((k) => !sudah.has(k.toLowerCase()))
+      .sort((a, b) => kayaKataIsi(b) - kayaKataIsi(a));
+    if (rentang.length) {
+      terpilih.push(rentang[0]);
+      sudah.add(rentang[0].toLowerCase());
+    }
+  }
+  return terpilih;
+}
+
+const DOMAIN_MESIN_PENCARI = [
+  'bing.com', 'duckduckgo.com', 'yahoo.com', 'brave.com',
+  'yandex.com', 'yandex.ru', 'baidu.com', 'ecosia.org',
+  'mojeek.com', 'startpage.com', 'qwant.com', 'aol.com',
+  'msn.com', 'microsoft.com',
+];
+
+/** Domain sendiri + mesin pencari tidak dihitung temuan. */
+function domainDiabaikan(host) {
+  const h = text(host).toLowerCase();
+  if (!h) return true;
+  if (h === 'kasirsolo.com' || h.endsWith('.kasirsolo.com')) return true;
+  if (/(^|\.)google\./.test(h)) return true;
+  return DOMAIN_MESIN_PENCARI.some((d) => h === d || h.endsWith(`.${d}`));
+}
+
+const dariKodeEntitas = (n) => (Number.isFinite(n) && n >= 0 && n <= 0x10FFFF
+  ? String.fromCodePoint(n) : ' ');
+
+const decodeEntitas = (value) => text(value)
+  .replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, '$1')
+  .replace(/&#x([0-9a-f]+);/gi, (_, hex) => dariKodeEntitas(parseInt(hex, 16)))
+  .replace(/&#(\d+);/g, (_, desimal) => dariKodeEntitas(Number(desimal)))
+  .replace(/&nbsp;/gi, ' ')
+  .replace(/&amp;/g, '&').replace(/&quot;/g, '"')
+  .replace(/&apos;/g, "'").replace(/&lt;/g, '<').replace(/&gt;/g, '>');
+
+/**
+ * Verifikasi frasa khas benar-benar ada di judul+cuplikan satu
+ * hasil pencarian. Ketat: rentetan kata berurutan terpanjang
+ * yang sama persis (sesudah normalisasi kata) antara frasa dan
+ * judul+cuplikan harus >= 85% kata frasa, dibulatkan ke atas —
+ * frasa 9 kata perlu >= 8 kata berurutan, frasa 16 kata >= 14.
+ * Frasa persis penuh tentu lolos; cuplikan yang terpotong di
+ * ujung masih lolos; kata yang sama tapi tersebar, potongan
+ * pendek, atau topik mirip TIDAK lolos. Mesin pencari sering
+ * mengembalikan hasil tak berhubungan untuk kueri frasa persis
+ * (terbukti 23 Des 2026: frasa kasir menghasilkan tautan
+ * tripadvisor/sixflags/wikipedia Cedar Point) — tautan luar
+ * saja bukan temuan tanpa verifikasi ini.
+ */
+function frasaTerverifikasi(frasa, judul, cuplikan) {
+  const kataFrasa = kataNormal(frasa);
+  const kataHasil = kataNormal(`${decodeEntitas(judul)} ${decodeEntitas(cuplikan)}`);
+  if (!kataFrasa.length || !kataHasil.length) return false;
+  let terpanjang = 0;
+  let sebelumnya = new Array(kataFrasa.length).fill(0);
+  for (const kata of kataHasil) {
+    const sekarang = new Array(kataFrasa.length).fill(0);
+    for (let j = 0; j < kataFrasa.length; j += 1) {
+      if (kata === kataFrasa[j]) {
+        sekarang[j] = (j > 0 ? sebelumnya[j - 1] : 0) + 1;
+        if (sekarang[j] > terpanjang) terpanjang = sekarang[j];
+      }
+    }
+    sebelumnya = sekarang;
+  }
+  return terpanjang >= Math.ceil(kataFrasa.length * 0.85);
+}
+
+/** Saring hasil mentah [{url, judul, cuplikan}] jadi URL temuan
+ *  yang sah: domain luar DAN frasa terverifikasi di
+ *  judul+cuplikannya. Hasil tak berhubungan bukan temuan. */
+function saringHasilEksternal(hasil, frasa) {
+  const urls = [];
+  for (const h of hasil) {
+    let url;
+    try { url = new URL(decodeEntitas(h.url).trim()); } catch { continue; }
+    if (!/^https?:$/.test(url.protocol)) continue;
+    if (domainDiabaikan(url.hostname)) continue;
+    if (!frasaTerverifikasi(frasa, h.judul, h.cuplikan)) continue;
+    if (!urls.includes(url.href)) urls.push(url.href);
+  }
+  return urls;
+}
+
+/** Hasil Bing RSS: <item><title>…</title><link>URL</link>
+ *  <description>cuplikan</description></item>. Valid hanya bila
+ *  respons memang dokumen RSS ber-channel (item kosong = mesin
+ *  menjawab tidak ada hasil, tetap valid); kosong/HTML
+ *  captcha/error bukan RSS = tidak valid, jatuh ke cadangan. */
+function parseHasilBingRss(xml, frasa) {
+  const isi = text(xml);
+  if (!/<rss[\s>]/i.test(isi) || !/<channel[\s>]/i.test(isi)) {
+    return { valid: false, urls: [] };
+  }
+  const hasil = [];
+  for (const item of isi.match(/<item[\s\S]*?<\/item>/gi) || []) {
+    const ambil = (tag) => {
+      const cocok = item.match(new RegExp(`<${tag}>([\\s\\S]*?)</${tag}>`, 'i'));
+      return cocok ? cocok[1].trim() : '';
+    };
+    const link = ambil('link');
+    if (!link) continue;
+    hasil.push({ url: link, judul: ambil('title'), cuplikan: ambil('description') });
+  }
+  return { valid: true, urls: saringHasilEksternal(hasil, frasa) };
+}
+
+/** Hasil DuckDuckGo HTML: <a class="result__a" href="…/l/?uddg=
+ *  <url ter-encode>">judul</a> diikuti result__snippet berisi
+ *  cuplikan hasil itu. Valid bila ada hasil atau halaman "tidak
+ *  ada hasil" eksplisit; kosong/error/captcha = tidak valid. */
+function parseHasilDuckDuckGo(html, frasa) {
+  const isi = text(html);
+  if (/anomaly|bots use duckduckgo|complete the following challenge|id="captcha|class="[^"]*captcha/i.test(isi)) {
+    return { valid: false, urls: [] };
+  }
+  const hasil = [];
+  const pola = /<a\b([^>]*)>([\s\S]*?)<\/a>|<(\w+)\b[^>]*class=(?:"[^"]*result__snippet[^"]*"|'[^']*result__snippet[^']*')[^>]*>([\s\S]*?)<\/\3>/gi;
+  for (const cocok of isi.matchAll(pola)) {
+    if (cocok[3]) { // cuplikan bukan tautan (div/td result__snippet)
+      if (hasil.length) hasil[hasil.length - 1].cuplikan += ` ${cocok[4]}`;
+      continue;
+    }
+    const attrs = cocok[1];
+    const kelas = (attrs.match(/class\s*=\s*"([^"]*)"/i)
+      || attrs.match(/class\s*=\s*'([^']*)'/i) || [])[1] || '';
+    if (/\bresult__snippet\b/.test(kelas)) {
+      if (hasil.length) hasil[hasil.length - 1].cuplikan += ` ${cocok[2]}`;
+      continue;
+    }
+    if (!/\bresult__a\b/.test(kelas)) continue;
+    const hrefMentah = (attrs.match(/href\s*=\s*"([^"]*)"/i)
+      || attrs.match(/href\s*=\s*'([^']*)'/i) || [])[1] || '';
+    const href = decodeEntitas(hrefMentah);
+    const uddg = href.match(/[?&]uddg=([^&]+)/);
+    let url = '';
+    if (uddg) {
+      try { url = decodeURIComponent(uddg[1]); } catch { url = ''; }
+    } else if (/^https?:\/\//i.test(href)) {
+      url = href;
+    } else if (href.startsWith('//')) {
+      url = `https:${href}`;
+    }
+    if (url) hasil.push({ url, judul: cocok[2], cuplikan: '' });
+  }
+  const valid = hasil.length > 0 || /no-results|no results/i.test(isi);
+  return { valid, urls: valid ? saringHasilEksternal(hasil, frasa) : [] };
+}
+
+/** Ambil satu URL mesin pencari, timeout ±8 detik per permintaan. */
+async function ambilMesinPencari(url, fetchImpl) {
+  const controller = typeof AbortController !== 'undefined' ? new AbortController() : null;
+  let timer = null;
+  try {
+    return await Promise.race([
+      (async () => {
+        const res = await fetchImpl(url, {
+          headers: {
+            'User-Agent': 'Mozilla/5.0 (compatible; KasolArtikelQA/1.0)',
+            Accept: 'text/html,application/rss+xml,application/xml',
+          },
+          signal: controller ? controller.signal : undefined,
+        });
+        if (!res || res.ok === false || (Number(res.status) >= 400)) {
+          throw new Error(`mesin pencari HTTP ${res ? res.status : 'tanpa respons'}`);
+        }
+        return await res.text();
+      })(),
+      new Promise((_, reject) => {
+        timer = setTimeout(() => {
+          if (controller) controller.abort();
+          reject(new Error('mesin pencari timeout'));
+        }, 8000);
+      }),
+    ]);
+  } finally {
+    if (timer) clearTimeout(timer);
+  }
+}
+
+/**
+ * Cari frasa khas persis (tanda kutip) ke mesin pencari tanpa
+ * API key: Bing RSS dulu, DuckDuckGo HTML sebagai cadangan bila
+ * Bing gagal dihubungi. Terima satu frasa atau daftar frasa.
+ * Hasil: { status:'bersih'|'ketemu'|'tidak-terperiksa',
+ *          temuan:[{frasa,url}], frasaDiperiksa, totalFrasa }.
+ * Temuan hanya hasil luar yang frasanya terverifikasi di
+ * judul+cuplikan (frasaTerverifikasi). Mesin menjawab valid
+ * tapi tidak ada hasil terverifikasi = 'bersih' (hasil tak
+ * berhubungan bukan temuan). 'tidak-terperiksa' bila tidak ada
+ * frasa untuk dicek atau ada frasa yang semua mesinnya gagal /
+ * menjawab kosong/error/captcha — tidak dikarang bersih.
+ * fetchImpl bisa disuntik untuk uji mock.
+ */
+export async function cekFrasaEksternal(frasa, { fetchImpl = globalThis.fetch } = {}) {
+  const daftar = (Array.isArray(frasa) ? frasa : [frasa])
+    .map((f) => text(f).trim()).filter(Boolean);
+  const hasil = {
+    status: 'tidak-terperiksa', temuan: [], frasaDiperiksa: 0, totalFrasa: daftar.length,
+  };
+  if (!daftar.length || typeof fetchImpl !== 'function') return hasil;
+  const perFrasa = await Promise.all(daftar.map(async (f) => {
+    const q = encodeURIComponent(`"${f}"`);
+    try {
+      const xml = await ambilMesinPencari(`https://www.bing.com/search?format=rss&q=${q}`, fetchImpl);
+      const parsed = parseHasilBingRss(xml, f);
+      if (parsed.valid) return { frasa: f, ok: true, urls: parsed.urls };
+      // Respons bukan hasil pencarian valid (kosong/captcha) -> cadangan.
+    } catch { /* jatuh ke cadangan */ }
+    try {
+      const html = await ambilMesinPencari(`https://html.duckduckgo.com/html/?q=${q}`, fetchImpl);
+      const parsed = parseHasilDuckDuckGo(html, f);
+      if (parsed.valid) return { frasa: f, ok: true, urls: parsed.urls };
+    } catch { /* semua mesin gagal */ }
+    return { frasa: f, ok: false, urls: [] };
+  }));
+  for (const r of perFrasa) {
+    if (r.ok) hasil.frasaDiperiksa += 1;
+    for (const url of r.urls) hasil.temuan.push({ frasa: r.frasa, url });
+  }
+  if (hasil.temuan.length) hasil.status = 'ketemu';
+  else if (hasil.frasaDiperiksa === daftar.length) hasil.status = 'bersih';
+  return hasil;
+}
+
 export function normalizeKeywordQueue(raw) {
   return (Array.isArray(raw) ? raw : []).slice(0, 100).map((entry) => {
     const row = asRow(entry);
@@ -423,9 +900,27 @@ export function normalizeKeywordQueue(raw) {
       error: text(row.error).trim().slice(0, 500),
       qaRounds: (Array.isArray(row.qaRounds) ? row.qaRounds : []).slice(0, 3).map((round, i) => {
         const r = asRow(round);
+        const rawAspects = asRow(r.aspects);
         const aspects = {};
+        const aspekDiperiksa = [];
         for (const aspect of QA_ASPECTS) {
-          const a = asRow(asRow(r.aspects)[aspect]);
+          const a = asRow(rawAspects[aspect]);
+          // Aspek yang tidak ada di data putaran lama (mis.
+          // duplikasi sebelum 23 Des 2026) ditandai belum
+          // diperiksa dan dikeluarkan dari total/lolos putaran
+          // itu — hasil lama tidak boleh berubah jadi gagal.
+          if (a.belumDiperiksa === true || a.skor === null || a.skor === undefined || a.skor === ''
+            || !Number.isFinite(Number(a.skor))) {
+            aspects[aspect] = {
+              skor: null,
+              lolos: true,
+              belumDiperiksa: true,
+              catatan: text(a.catatan).trim().slice(0, 500)
+                || 'Belum diperiksa pada putaran ini (aspek belum ada saat putaran berjalan).',
+            };
+            continue;
+          }
+          aspekDiperiksa.push(aspect);
           const skor = Math.max(0, Math.min(100, Math.round(Number(a.skor) || 0)));
           aspects[aspect] = {
             skor,
@@ -433,12 +928,15 @@ export function normalizeKeywordQueue(raw) {
             catatan: text(a.catatan).trim().slice(0, 500),
           };
         }
-        const total = Math.round(QA_ASPECTS.reduce((sum, a) => sum + aspects[a].skor, 0) / QA_ASPECTS.length);
+        const total = aspekDiperiksa.length
+          ? Math.round(aspekDiperiksa.reduce((sum, a) => sum + aspects[a].skor, 0) / aspekDiperiksa.length)
+          : 0;
         return {
           round: Number(r.round) || i + 1,
           at: text(r.at),
           total,
-          lolos: total >= 85 && QA_ASPECTS.every((a) => aspects[a].lolos),
+          lolos: aspekDiperiksa.length > 0 && total >= 85
+            && aspekDiperiksa.every((a) => aspects[a].lolos),
           aspects,
           catatan: cleanList(r.catatan, 10),
         };
@@ -1295,12 +1793,13 @@ Tambahkan field di JSON keluaran: "role":"pilar|cluster","parentSlug":"slug indu
         productCtx ? `Katalog produk Kasol terbaru run ini (live+visible+active): ${productCtx}` : '',
         blueprintCtx ? `Blueprint Ide Bisnis relevan terbaru run ini: ${blueprintCtx}` : '',
         '- seo: kata kunci muncul wajar di judul/ringkasan/isi, excerpt 2-3 kalimat, tags relevan, cluster menaut ke pilar induknya.',
+        '- duplikasi: isi tulisan sendiri, bukan jiplakan artikel lain/situs lain dan bukan tempelan template generik yang sama persis antar artikel. Server memeriksa deterministik frasa 8 kata vs artikel tayang sendiri + frasa khas ke mesin pencari; skor akhir aspek ini adalah nilai minimum dari skormu dan hasil cek server itu. Tanda salinan/template generik = skor rendah.',
         '- teknis: blok sesuai skema v1, tautan internal hanya ke slug yang disebut, dual bahasa penuh: en{title,excerpt,category,tags,blocks,content} dengan en.blocks id/type/urutan sama persis blocks Indonesia dan teks Inggris alami; EN tidak sejajar = teknis gagal.',
         '',
         `Artikel (JSON): ${JSON.stringify(generated.article).slice(0, 14000)}`,
         '',
-        'Beri skor 0-100 per aspek. Ambang lolos server: total rata-rata >= 85, tidak ada aspek < 70, dan aspek fakta harus 100 (satu saja fakta karangan = fakta di bawah 100).',
-        'Skema verdict: {"aspects":{"visual":{"skor":0,"catatan":"..."},"tipografi":{"skor":0,"catatan":"..."},"narasi":{"skor":0,"catatan":"..."},"fakta":{"skor":0,"catatan":"..."},"seo":{"skor":0,"catatan":"..."},"teknis":{"skor":0,"catatan":"..."}},"catatan":["perbaikan wajib, kosong bila semua ambang terpenuhi"]}',
+        'Beri skor 0-100 per aspek. Ambang lolos server: total rata-rata >= 85, tidak ada aspek < 70 (termasuk duplikasi), dan aspek fakta harus 100 (satu saja fakta karangan = fakta di bawah 100).',
+        'Skema verdict: {"aspects":{"visual":{"skor":0,"catatan":"..."},"tipografi":{"skor":0,"catatan":"..."},"narasi":{"skor":0,"catatan":"..."},"fakta":{"skor":0,"catatan":"..."},"seo":{"skor":0,"catatan":"..."},"duplikasi":{"skor":0,"catatan":"..."},"teknis":{"skor":0,"catatan":"..."}},"catatan":["perbaikan wajib, kosong bila semua ambang terpenuhi"]}',
       ].join('\n'),
     });
     if (!out.ok) return aiFailure(out, 'qa');
@@ -1325,8 +1824,68 @@ Tambahkan field di JSON keluaran: "role":"pilar|cluster","parentSlug":"slug indu
         catatan: `${aspects.teknis.catatan} Versi Inggris belum sejajar penuh (en.blocks id/type/urutan/teks harus sama dengan blocks Indonesia).`.trim(),
       };
     }
+    // Aspek duplikasi: skor AI digabung cek deterministik server
+    // (internal frasa 8 kata vs artikel tayang + eksternal frasa
+    // khas ke mesin pencari). Skor akhir = minimum dari skor AI
+    // (bila model memberikannya), skor internal, eksternal
+    // ketemu maks 30, eksternal tidak terperiksa maks 84 dengan
+    // catatan jujur. Refresh/update artikel sendiri dikecualikan
+    // lewat keyword.refreshSlug.
+    const aiDuplikasi = asRow(asRow(parsed.aspects).duplikasi);
+    const skorAiDuplikasi = aiDuplikasi.skor !== null && aiDuplikasi.skor !== undefined
+      && aiDuplikasi.skor !== '' && Number.isFinite(Number(aiDuplikasi.skor))
+      ? Math.max(0, Math.min(100, Math.round(Number(aiDuplikasi.skor))))
+      : null;
+    let internal = null;
+    try {
+      const { items } = await loadArtikel();
+      internal = cekDuplikasiInternal(generated.article, items, {
+        excludeSlug: text(keyword.refreshSlug).trim(),
+      });
+    } catch { internal = null; }
+    const frasaKhas = pilihFrasaKhas(generated.article);
+    const eksternal = await cekFrasaEksternal(frasaKhas).catch(() => ({
+      status: 'tidak-terperiksa', temuan: [], frasaDiperiksa: 0, totalFrasa: frasaKhas.length,
+    }));
+    let skorDuplikasi = Math.min(skorAiDuplikasi ?? 100, internal ? internal.skor : 84);
+    if (eksternal.status === 'ketemu') skorDuplikasi = Math.min(skorDuplikasi, 30);
+    if (eksternal.status === 'tidak-terperiksa') skorDuplikasi = Math.min(skorDuplikasi, 84);
+    const buktiDuplikasi = [];
+    if (!internal) {
+      buktiDuplikasi.push('Internal: daftar artikel tayang gagal dimuat, kemiripan internal tidak terperiksa (skor dibatasi 84).');
+    } else if (internal.frasaSama > 0) {
+      const gabungan = internal.persenGabungan > internal.persen
+        ? ` Kemiripan gabungan ${internal.persenGabungan}% dari seluruh artikel tayang (${internal.frasaGabungan} dari ${internal.totalFrasa} frasa), lebih besar dari terdekat — skor dari persen gabungan.`
+        : '';
+      buktiDuplikasi.push(`Internal: kemiripan ${internal.persen}% frasa 8 kata vs /artikel/${internal.slugTerdekat}${internal.judulTerdekat ? ` "${internal.judulTerdekat}"` : ''} (${internal.frasaSama} dari ${internal.totalFrasa} frasa sama${internal.contohFrasa.length ? `, mis. "${internal.contohFrasa[0]}"` : ''}).${gabungan}`);
+    } else {
+      buktiDuplikasi.push(`Internal: tidak ada frasa 8 kata yang sama dengan ${internal.artikelDiperiksa} artikel tayang.`);
+    }
+    if (eksternal.status === 'ketemu') {
+      buktiDuplikasi.push(`Eksternal: frasa khas terverifikasi di judul/cuplikan hasil ${eksternal.temuan[0].url} — tulis ulang bagian itu dengan kata-kata sendiri.`);
+    } else if (eksternal.status === 'bersih') {
+      buktiDuplikasi.push(`Eksternal: ${eksternal.frasaDiperiksa} frasa khas tidak ketemu di luar kasirsolo.com.`);
+    } else if (frasaKhas.length) {
+      buktiDuplikasi.push('Eksternal: tidak terperiksa (mesin pencari gagal dihubungi), skor dibatasi 84.');
+    } else {
+      buktiDuplikasi.push('Eksternal: tidak ada frasa khas 9-16 kata untuk dicek, skor dibatasi 84.');
+    }
+    if (text(aiDuplikasi.catatan).trim()) {
+      buktiDuplikasi.push(`AI: ${text(aiDuplikasi.catatan).trim()}`);
+    }
+    aspects.duplikasi = {
+      skor: skorDuplikasi,
+      lolos: skorDuplikasi >= 70,
+      catatan: buktiDuplikasi.join(' ').slice(0, 500),
+    };
     const total = Math.round(QA_ASPECTS.reduce((sum, a) => sum + aspects[a].skor, 0) / QA_ASPECTS.length);
     const lolos = total >= 85 && QA_ASPECTS.every((a) => aspects[a].lolos);
+    const catatanQa = cleanList(parsed.catatan, 10);
+    if (!aspects.duplikasi.lolos) {
+      // Catatan duplikasi wajib ikut ke revisi editorial: jalur
+      // revisi membaca aspek tidak lolos + daftar catatan ini.
+      catatanQa.unshift(`Duplikasi belum lolos (${skorDuplikasi}/100): ${aspects.duplikasi.catatan} Tulis ulang bagian yang sama dengan kata-kata sendiri, jangan menyalin frasa artikel/situs lain.`);
+    }
     return {
       ok: true,
       provider: out.provider,
@@ -1335,7 +1894,7 @@ Tambahkan field di JSON keluaran: "role":"pilar|cluster","parentSlug":"slug indu
         lolos,
         total,
         aspects,
-        catatan: lolos ? [] : cleanList(parsed.catatan, 10),
+        catatan: lolos ? [] : catatanQa.slice(0, 10),
       },
     };
   };

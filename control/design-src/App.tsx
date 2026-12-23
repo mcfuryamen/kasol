@@ -17581,8 +17581,9 @@ function MesinArtikelCard({ providers }: { providers: Row[] }) {
                     <span className="card-sub">
                       QA putaran {Number(lastQa.round)}: {lastQa.lolos === true ? "lolos" : "belum lolos"}
                       {` · total ${Number(lastQa.total) || 0}/100 — `}
-                      {["visual", "tipografi", "narasi", "fakta", "seo", "teknis"].map((aspect) => {
+                      {["visual", "tipografi", "narasi", "fakta", "seo", "duplikasi", "teknis"].map((aspect) => {
                         const a = ((lastQa.aspects ?? {}) as Row)[aspect] as Row | undefined;
+                        if (a?.belumDiperiksa === true) return `${aspect} belum diperiksa`;
                         return `${aspect} ${Number(a?.skor) || 0}${a?.lolos === true ? "✓" : "✗"}`;
                       }).join(" · ")}
                       {arr(lastQa.catatan).length > 0 && <> · {arr(lastQa.catatan).map(s).join("; ")}</>}

@@ -68,9 +68,46 @@ const blocksId = [
 const blocksEn = blocksId.map((b) => (b.items
   ? { ...b, items: b.items.map((x) => (typeof x === 'object' ? { ...x, text: `EN ${x.text}` } : `EN ${x}`)) }
   : { ...b, text: `EN ${b.text}` }));
+// Pilar tayang memakai isi sendiri yang berbeda dari draf cluster:
+// kalau sama persis, cek duplikasi QA (frasa 8 kata) memberi skor 0
+// dan draf tidak pernah lolos ke tahap cover.
+const blocksPilar = [
+  { type: 'paragraph', text: 'Aplikasi kasir membantu pemilik usaha kecil mencatat penjualan, stok, dan pembayaran dalam satu tempat.' },
+  { type: 'paragraph', text: 'Panduan induk ini merangkum pilihan fitur, biaya, dan cara memulai tanpa mengganggu operasional toko.' },
+  { type: 'heading', level: 2, text: 'Fitur Inti untuk Usaha Kecil' },
+  { type: 'paragraph', text: 'Pencatatan transaksi cepat, laporan harian otomatis, dan pengelolaan stok menjadi fondasi yang paling terasa manfaatnya.' },
+  { type: 'heading', level: 2, text: 'Memilih Paket yang Sesuai Kebutuhan' },
+  { type: 'numbered', items: ['Hitung jumlah kasir aktif', 'Periksa dukungan pembayaran digital', 'Uji laporan akhir hari'] },
+  { type: 'heading', level: 2, text: 'Mulai Bertahap dari Satu Outlet' },
+  { type: 'checklist', items: [{ text: 'Siapkan daftar produk awal', checked: false }, { text: 'Latih kasir memakai mode transaksi', checked: false }] },
+  { type: 'heading', level: 2, text: 'Ringkasan Pilihan' },
+  { type: 'paragraph', text: 'Pilih sistem yang sederhana dipakai karyawan, transparan biayanya, dan mudah dikembangkan saat cabang bertambah.' },
+];
+
+// Tulis ulang update artikel-lama: isi berbeda dari blocksId
+// (artikel cluster yang sudah tayang di uji ini). excludeSlug
+// hanya mengecualikan artikel-lama sendiri, jadi mock editorial
+// update yang mengembalikan blocksId persis akan kena cek
+// duplikasi internal vs cluster dan QA tidak pernah lolos ke
+// cover — persis perilaku produksi terhadap jiplakan.
+const blocksUpdate = [
+  { type: 'paragraph', text: 'Selisih di laci sering baru terasa saat pemilik menghitung ulang hasil penjualan menjelang toko tutup.' },
+  { type: 'paragraph', text: 'Panduan ringkas ini menunjukkan urutan pemeriksaan harian agar selisih kecil cepat ditemukan sumbernya.' },
+  { type: 'heading', level: 2, text: 'Mengapa Selisih Kecil Sering Lolos' },
+  { type: 'paragraph', text: 'Catatan penjualan yang tercecer membuat pemilik sulit menelusuri transaksi mana yang belum tercatat rapi.' },
+  { type: 'heading', level: 2, text: 'Kebiasaan Dasar di Meja Kasir' },
+  { type: 'numbered', items: ['Tulis setiap penjualan segera', 'Hitung uang fisik sebelum pulang'] },
+  { type: 'heading', level: 2, text: 'Urutan Pemeriksaan Setiap Malam' },
+  { type: 'checklist', items: [{ text: 'Periksa saldo awal laci', checked: false }, { text: 'Bandingkan struk dengan uang masuk', checked: false }] },
+  { type: 'heading', level: 2, text: 'Penutup' },
+  { type: 'paragraph', text: 'Mulai malam ini, sisihkan sepuluh menit untuk memeriksa laci sebelum lampu toko dimatikan. Lihat induknya di [pilar](/artikel/aplikasi-kasir-umkm).' },
+];
+const blocksUpdateEn = blocksUpdate.map((b) => (b.items
+  ? { ...b, items: b.items.map((x) => (typeof x === 'object' ? { ...x, text: `EN ${x.text}` } : `EN ${x}`)) }
+  : { ...b, text: `EN ${b.text}` }));
 
 let risetCount = 0;
-const aiReply = (system) => {
+const aiReply = (system, prompt = '') => {
   if (system.includes('Riset Kata Kunci')) {
     return JSON.stringify({ keywords: [{
       keyword: `cara mengatasi kasir selisih di warung ${++risetCount}`, role: 'cluster',
@@ -92,16 +129,19 @@ const aiReply = (system) => {
       catatan: [],
     });
   }
+  // Editorial update artikel-lama (prompt menyebut slug-nya)
+  // mengembalikan tulis ulang blocksUpdate, bukan blocksId.
+  const isUpdate = prompt.includes('/artikel/artikel-lama');
   return JSON.stringify({
     title: 'Cara Mengatasi Kasir Selisih di Warung: Cocokkan Tiap Hari',
     excerpt: 'Selisih kas warung beres dengan pencocokan harian.',
     category: 'Operasional', tags: ['kasir', 'warung'],
     role: 'cluster', parentSlug: 'aplikasi-kasir-umkm',
     tone: 'to-the-point', toneReason: 'Cluster spesifik.', sudut: 'generik', sudutReason: 'Panduan umum.',
-    blocks: blocksId,
+    blocks: isUpdate ? blocksUpdate : blocksId,
     en: {
       title: 'How to Fix Cash Register Shortages', excerpt: 'Daily reconciliation fixes shortages.',
-      category: 'Operations', tags: ['cashier'], blocks: blocksEn,
+      category: 'Operations', tags: ['cashier'], blocks: isUpdate ? blocksUpdateEn : blocksEn,
     },
   });
 };
@@ -118,7 +158,7 @@ const store = {
   site_content: {
     artikel: { items: [{
       slug: 'aplikasi-kasir-umkm', title: 'Aplikasi Kasir UMKM', role: 'pilar',
-      status: 'published', published: true, blocks: blocksId,
+      status: 'published', published: true, blocks: blocksPilar,
       image: 'https://res.cloudinary.com/khljyz4o/image/upload/company/artikel/aplikasi-kasir-umkm.webp',
       image_alt: 'Kasir warung memakai aplikasi kasir',
     }] },
@@ -137,7 +177,8 @@ const server = http.createServer(async (req, res) => {
   };
   if (url.pathname.endsWith('/chat/completions')) {
     const system = body.messages.find((m) => m.role === 'system')?.content || '';
-    return json(200, { choices: [{ message: { content: aiReply(system) } }], usage: {} });
+    const prompt = body.messages.find((m) => m.role === 'user')?.content || '';
+    return json(200, { choices: [{ message: { content: aiReply(system, prompt) } }], usage: {} });
   }
   const m = url.pathname.match(/^\/rest\/v1\/(settings|site_content|products)$/);
   if (!m) return json(404, { message: 'not found' });
