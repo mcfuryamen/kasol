@@ -1,0 +1,88 @@
+---
+/* Shell bersama halaman info (FAQ + Syarat + Refund + Privasi):
+   satu template visual padat — hero gradasi token tema, tab empat
+   halaman, daftar isi lengket (desktop) / chip geser (HP), konten
+   kartu. Isi tetap dari data existing (legal.ts / faq-data.ts),
+   shell ini hanya membungkus, tidak menulis isi hukum sendiri. */
+import { LEGAL_PAGES } from "../../data/legal";
+
+interface TocItem {
+  href: string;
+  label: string;
+  count?: number;
+  num?: string;
+}
+interface Props {
+  active: "faq" | "syarat" | "refund" | "privasi";
+  eyebrow: string;
+  title: string;
+  meta?: string;
+  intro?: string;
+  toc: TocItem[];
+  legalBack?: boolean;
+}
+const { active, eyebrow, title, meta, intro, toc, legalBack } = Astro.props;
+const tabs = [
+  { id: "faq", label: "FAQ", href: "/faq/" },
+  ...LEGAL_PAGES.map((item) => ({
+    id: item.id,
+    label: item.label,
+    href: `/${item.id}/`,
+  })),
+];
+---
+
+<div class="section info-page">
+  <a class="back-link" href="/" data-legal-back={legalBack ? "" : undefined}>← Kembali</a>
+
+  <header class="info-hero">
+    <div class="info-hero-main">
+      <p class="info-eyebrow">{eyebrow}</p>
+      <h1 class="info-title">{title}</h1>
+      {intro && <p class="info-intro">{intro}</p>}
+    </div>
+    {
+      meta && (
+        <div class="info-hero-meta">
+          <span>{meta}</span>
+        </div>
+      )
+    }
+  </header>
+
+  <nav class="info-tabs" aria-label="Halaman info dan legal">
+    {
+      tabs.map((tab) => (
+        <a
+          href={tab.href}
+          class={tab.id === active ? "info-tab active" : "info-tab"}
+          aria-current={tab.id === active ? "page" : undefined}
+        >
+          {tab.label}
+        </a>
+      ))
+    }
+  </nav>
+
+  <div class="info-layout">
+    <aside class="info-toc" aria-label="Daftar isi">
+      <p class="info-toc-title">Di halaman ini</p>
+      <div class="info-toc-list">
+        {
+          toc.map((item, i) => (
+            <a href={item.href} class="info-toc-link">
+              <span class="info-toc-num">{item.num ?? i + 1}</span>
+              <span class="info-toc-label">{item.label}</span>
+              {item.count !== undefined && (
+                <span class="info-toc-count">{item.count}</span>
+              )}
+            </a>
+          ))
+        }
+      </div>
+    </aside>
+    <div class="info-content">
+      <slot />
+    </div>
+  </div>
+</div>

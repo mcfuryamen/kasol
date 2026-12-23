@@ -1,9 +1,12 @@
 ---
-/* Halaman FAQ: pertanyaan sama persis blok FAQ beranda React,
-   tombol kembali pink, JSON-LD FAQPage. */
+/* Halaman FAQ memakai shell bersama InfoShell (hero, tab empat
+   halaman, daftar isi kategori, kartu kategori). Pertanyaan persis
+   faq-data, JSON-LD FAQPage tetap. Pencarian menyaring item dan
+   menyembunyikan kategori yang kosong. */
 import BaseLayout from "../layouts/BaseLayout.astro";
 import Faq from "../components/public/Faq.astro";
-import { ALL_FAQS } from "../components/public/faq-data";
+import InfoShell from "../components/public/InfoShell.astro";
+import { ALL_FAQS, FAQ_CATEGORIES } from "../components/public/faq-data";
 import SearchField from "../components/public/SearchField.astro";
 
 const jsonLd = {
@@ -15,6 +18,11 @@ const jsonLd = {
     acceptedAnswer: { "@type": "Answer", text: entry.answer.join(" ") },
   })),
 };
+const toc = FAQ_CATEGORIES.map((group) => ({
+  href: `#faq-kat-${group.id}`,
+  label: group.title,
+  count: group.items.length,
+}));
 ---
 
 <BaseLayout
@@ -23,32 +31,40 @@ const jsonLd = {
   canonicalPath="/faq/"
   jsonLd={jsonLd}
 >
-  <div class="section">
-    <a class="back-link" href="/">← Kembali</a>
-    <div class="faq" style="margin-top:14px">
-      <span class="eyebrow">FAQ</span>
-      <h1 class="sec" style="margin-bottom:14px">Sering ditanyakan</h1>
-      <form class="searchbar" data-faq-search-form>
-        <SearchField id="faq-search" placeholder="Cari pertanyaan…" ariaLabel="Cari FAQ" />
-      </form>
-      <Faq mode="full" />
-      <p class="lead" data-faq-empty hidden>Tidak ada pertanyaan yang cocok. Coba kata lain ya.</p>
-      <script>
-        const input = document.querySelector<HTMLInputElement>("#faq-search input, #faq-search");
-        const form = document.querySelector("[data-faq-search-form]");
-        form?.addEventListener("submit", (e) => e.preventDefault());
-        input?.addEventListener("input", () => {
-          const q = input.value.trim().toLowerCase();
-          let visible = 0;
-          document.querySelectorAll<HTMLElement>("[data-faq-item]").forEach((item) => {
-            const show = !q || (item.dataset.faqSearch ?? "").includes(q);
-            item.hidden = !show;
-            if (show) visible++;
-          });
-          const empty = document.querySelector<HTMLElement>("[data-faq-empty]");
-          if (empty) empty.hidden = visible > 0;
+  <InfoShell
+    active="faq"
+    eyebrow="FAQ · Ide Bisnis by KasirSolo"
+    title="Sering ditanyakan"
+    meta={`${ALL_FAQS.length} pertanyaan`}
+    intro="Jawaban soal blueprint, Akun Kasol, pembayaran, dan belajar. Cari kata kuncinya atau lompat lewat daftar isi."
+    toc={toc}
+  >
+    <form class="searchbar info-search" data-faq-search-form>
+      <SearchField id="faq-search" placeholder="Cari pertanyaan…" ariaLabel="Cari FAQ" />
+    </form>
+    <Faq mode="full" />
+    <p class="info-empty" data-faq-empty hidden>
+      Tidak ada pertanyaan yang cocok. Coba kata lain ya.
+    </p>
+    <script>
+      const input = document.querySelector<HTMLInputElement>("#faq-search input, #faq-search");
+      const form = document.querySelector("[data-faq-search-form]");
+      form?.addEventListener("submit", (e) => e.preventDefault());
+      input?.addEventListener("input", () => {
+        const q = input.value.trim().toLowerCase();
+        let visible = 0;
+        document.querySelectorAll<HTMLElement>("[data-faq-item]").forEach((item) => {
+          const show = !q || (item.dataset.faqSearch ?? "").includes(q);
+          item.hidden = !show;
+          if (show) visible++;
         });
-      </script>
-    </div>
-  </div>
+        document.querySelectorAll<HTMLElement>("[data-faq-group]").forEach((group) => {
+          const any = group.querySelector("[data-faq-item]:not([hidden])");
+          group.hidden = !any;
+        });
+        const empty = document.querySelector<HTMLElement>("[data-faq-empty]");
+        if (empty) empty.hidden = visible > 0;
+      });
+    </script>
+  </InfoShell>
 </BaseLayout>

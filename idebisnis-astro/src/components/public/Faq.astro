@@ -16,8 +16,18 @@ const groups =
 
 {
   groups.map((group) => (
-    <>
-      {group.title && <h2 class="faq-category-title">{group.title}</h2>}
+    <section
+      class={mode === "full" ? "info-card faq-group" : undefined}
+      id={mode === "full" ? `faq-kat-${group.id}` : undefined}
+      data-faq-group={mode === "full" ? group.id : undefined}
+    >
+      {group.title && (
+        <div class="info-card-head faq-group-head">
+          <h2>{group.title}</h2>
+          <span class="faq-group-count">{group.items.length} pertanyaan</span>
+        </div>
+      )}
+      <div class={mode === "full" ? "faq-group-items" : undefined}>
       {group.items.map((entry, i) => (
         <div
           class={`faq-item${mode === "home" && i === 0 ? " open" : ""}`}
@@ -53,7 +63,8 @@ const groups =
           </div>
         </div>
       ))}
-    </>
+      </div>
+    </section>
   ))
 }
 <noscript>

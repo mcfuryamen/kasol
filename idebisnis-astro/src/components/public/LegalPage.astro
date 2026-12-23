@@ -1,18 +1,16 @@
 ---
-/* Halaman legal sama persis LegalPage React (legal.tsx): tombol
-   kembali pink (.back-link), eyebrow, judul, tanggal berlaku, intro,
-   seksi bernomor, kontak admin, nav legal lain. Isi dari
-   src/data/legal (tim B). Nomor WA admin dibaca client dari
-   pengaturan Control via lib api — tidak hardcode; tanpa JS tampil
-   arahan fallback yang sama dengan React. */
+/* Halaman legal (Syarat/Refund/Privasi) memakai shell bersama
+   InfoShell: hero, tab empat halaman, daftar isi, kartu seksi
+   bernomor. Isi persis src/data/legal — tidak diubah di sini.
+   Kontak admin dari identity + script legal-page (WA Control). */
 import {
   LEGAL_CONTENT,
   LEGAL_EFFECTIVE_DATE,
-  LEGAL_PAGES,
   legalWaText,
   type LegalPageId,
 } from "../../data/legal";
 import { BUSINESS_IDENTITY } from "../../data/identity";
+import InfoShell from "./InfoShell.astro";
 
 interface Props {
   page: LegalPageId;
@@ -30,75 +28,106 @@ const contactLead =
     : page === "privasi"
       ? "Pertanyaan serta permintaan koreksi atau penghapusan data dapat disampaikan ke admin lewat "
       : "Pertanyaan dapat disampaikan ke admin lewat ";
+
+/* Nomor seksi dari heading data ("1. Produk…") jadi badge; teks
+   heading sisanya tampil apa adanya. */
+const sections = content.sections.map((section, i) => {
+  const match = section.heading.match(/^(\d+)\.\s*(.*)$/);
+  return {
+    ...section,
+    id: `legal-${i + 1}`,
+    num: match ? match[1] : String(i + 1),
+    label: match ? match[2] : section.heading,
+  };
+});
+const toc = [
+  ...sections.map((section) => ({
+    href: `#${section.id}`,
+    label: section.label,
+  })),
+  { href: "#legal-kontak", label: "Hubungi admin", num: "✉" },
+];
 ---
 
-<div class="section legal-page">
-  <a class="back-link" href="/" data-legal-back>← Kembali</a>
-  <p class="legal-eyebrow">Ide Bisnis by KasirSolo · PT Mesin Kasir Solo</p>
-  <h1 class="legal-title">{content.title}</h1>
-  <p class="legal-effective">Berlaku sejak {LEGAL_EFFECTIVE_DATE}</p>
-  <p class="legal-intro">{content.intro}</p>
-
+<InfoShell
+  active={page}
+  eyebrow="Ide Bisnis by KasirSolo · PT Mesin Kasir Solo"
+  title={content.title}
+  meta={`Berlaku sejak ${LEGAL_EFFECTIVE_DATE}`}
+  intro={content.intro}
+  toc={toc}
+  legalBack
+>
   {
-    content.sections.map((section) => (
-      <section class="legal-section">
-        <h2>{section.heading}</h2>
-        {section.bulletsFirst && section.bullets && (
-          <ul>
-            {section.bullets.map((bullet) => (
-              <li>{bullet}</li>
-            ))}
-          </ul>
-        )}
-        {(section.paragraphs ?? []).map((paragraph) => (
-          <p>{paragraph}</p>
-        ))}
-        {!section.bulletsFirst && section.bullets && (
-          <ul>
-            {section.bullets.map((bullet) => (
-              <li>{bullet}</li>
-            ))}
-          </ul>
-        )}
+    sections.map((section) => (
+      <section class="info-card legal-section" id={section.id}>
+        <div class="info-card-head">
+          <span class="info-num" aria-hidden="true">{section.num}</span>
+          <h2>{section.label}</h2>
+        </div>
+        <div class="info-card-body">
+          {section.bulletsFirst && section.bullets && (
+            <ul class="info-bullets">
+              {section.bullets.map((bullet) => (
+                <li>{bullet}</li>
+              ))}
+            </ul>
+          )}
+          {(section.paragraphs ?? []).map((paragraph) => (
+            <p>{paragraph}</p>
+          ))}
+          {!section.bulletsFirst && section.bullets && (
+            <ul class="info-bullets">
+              {section.bullets.map((bullet) => (
+                <li>{bullet}</li>
+              ))}
+            </ul>
+          )}
+        </div>
       </section>
     ))
   }
 
-  <section class="legal-section legal-contact">
-    <h2>Hubungi admin</h2>
-    <p
-      data-legal-contact
-      data-wa-text={waText}
-      data-contact-lead={contactLead}
-      data-contact-suffix={contactSuffix}
-    >
-      Hubungi admin lewat tombol konfirmasi WhatsApp di halaman Blueprint Saya{contactSuffix}
-    </p>
-    <p>
-      {BUSINESS_IDENTITY.legalName} · WhatsApp{" "}
-      <a href={`https://wa.me/${BUSINESS_IDENTITY.whatsapp}`} target="_blank" rel="noopener noreferrer">
-        {BUSINESS_IDENTITY.whatsappDisplay}
-      </a>{" "}
-      · Email <a href={`mailto:${BUSINESS_IDENTITY.email}`}>{BUSINESS_IDENTITY.email}</a>
-      {
-        BUSINESS_IDENTITY.addresses.map((address) => (
-          <>
-            <br />
-            <b>{address.label}:</b> {address.text}
-          </>
-        ))
-      }
-    </p>
+  <section class="info-card info-contact legal-contact" id="legal-kontak">
+    <div class="info-card-head">
+      <span class="info-num info-num-contact" aria-hidden="true">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z" /></svg>
+      </span>
+      <h2>Hubungi admin</h2>
+    </div>
+    <div class="info-card-body">
+      <p
+        data-legal-contact
+        data-wa-text={waText}
+        data-contact-lead={contactLead}
+        data-contact-suffix={contactSuffix}
+      >
+        Hubungi admin lewat tombol konfirmasi WhatsApp di halaman Blueprint Saya{contactSuffix}
+      </p>
+      <div class="info-contact-grid">
+        <div class="info-contact-item">
+          <span>WhatsApp</span>
+          <a href={`https://wa.me/${BUSINESS_IDENTITY.whatsapp}`} target="_blank" rel="noopener noreferrer">
+            {BUSINESS_IDENTITY.whatsappDisplay}
+          </a>
+        </div>
+        <div class="info-contact-item">
+          <span>Email</span>
+          <a href={`mailto:${BUSINESS_IDENTITY.email}`}>{BUSINESS_IDENTITY.email}</a>
+        </div>
+        {
+          BUSINESS_IDENTITY.addresses.map((address) => (
+            <div class="info-contact-item">
+              <span>{address.label}</span>
+              <b>{address.text}</b>
+            </div>
+          ))
+        }
+      </div>
+      <p class="info-contact-name">{BUSINESS_IDENTITY.legalName}</p>
+    </div>
   </section>
-
-  <nav class="legal-nav" aria-label="Halaman legal lain">
-    {
-      LEGAL_PAGES.filter((item) => item.id !== page).map((item) => (
-        <a href={`/${item.id}/`}>{item.label}</a>
-      ))
-    }
-  </nav>
-</div>
+</InfoShell>
 
 <script>
   import "../../scripts/legal-page";
