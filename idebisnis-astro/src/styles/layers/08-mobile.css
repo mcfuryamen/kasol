@@ -1099,7 +1099,13 @@ body:has(.login-center) .compare-toast { display: none !important; }
 }
 .fest-tag--natal { background: #b91c1c; }
 .fest-tag--baru { background: #b45309; }
-.fest-tag--gratis { background: #15803d; }
+.fest-tag--gratis {
+  background: #15803d;
+  /* Sama badge kartu/detail: pill utuh selebar isi, tidak
+     menyempit mengikuti baris tag hero yang sempit. */
+  width: max-content; max-width: none; min-width: max-content;
+  white-space: nowrap; flex: 0 0 auto; box-sizing: border-box;
+}
 .fest-meta { display: block; padding: 12px 14px 14px; }
 .fest-meta b { display: block; font-size: 15px; line-height: 1.35; }
 .fest-card--mini .fest-meta b { font-size: 13px; }

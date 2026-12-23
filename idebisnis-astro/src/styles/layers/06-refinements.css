@@ -324,6 +324,12 @@
 .detail-media-meta .card-status-badge {
   position: static; align-self: flex-start; text-align: left;
   text-shadow: none;
+  /* Pill GRATIS tidak boleh menyempit mengikuti lebar meta
+     (kategori pendek seperti JASA membuat max-width bawaan
+     calc(100% - 24px) memotong pill dan teks nowrap meluber
+     keluar — layar pemilik 2026-12-23). Badge utuh selebar isi. */
+  width: max-content; max-width: none; min-width: max-content;
+  white-space: nowrap; flex: 0 0 auto; box-sizing: border-box;
 }
 .detail-summary-head .detail-title { margin-top: 0; }
 /* Judul tab Template lebar penuh kolom konten (keputusan pemilik
