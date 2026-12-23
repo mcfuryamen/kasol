@@ -427,8 +427,36 @@ export function pruneSopToSample(sop: JsonRecord[]): JsonRecord[] {
 export interface ContentStructure {
   checklistCounts: number[];
   fieldChapter: Map<string, number>;
+  /** Kolom worksheet -> poin checklist pemiliknya (bab + indeks
+      poin), untuk gerbang berurutan save_worksheet. */
+  fieldItem: Map<string, { chapter: number; item: number }>;
   requiredByItem: Map<string, string[]>;
   requiredFieldItem: Map<string, string>;
+}
+
+/* Gerbang berurutan poin checklist (cerminan klien
+   idebisnis-astro/src/lib/checklist-gate.ts): poin hanya bisa
+   diverifikasi sesudah SEMUA poin sebelumnya terverifikasi —
+   poin bab sebelumnya dan poin lebih awal dalam bab yang sama.
+   Bab tanpa checklist tidak mengunci. Gerbang ini tidak
+   mengunci materi gratis (preview Bab 1–2 / paket gratis tetap
+   terbuka dibaca); yang terkunci step checklist-nya. */
+export function checklistPrerequisite(
+  checklistCounts: readonly number[],
+  isVerified: (chapter: number, item: number) => boolean,
+  chapter: number,
+  item: number,
+): { chapter: number; item: number } | null {
+  for (let p = 0; p < chapter; p++) {
+    const total = checklistCounts[p] ?? 0;
+    for (let j = 0; j < total; j++) {
+      if (!isVerified(p, j)) return { chapter: p, item: j };
+    }
+  }
+  for (let j = 0; j < item; j++) {
+    if (!isVerified(chapter, j)) return { chapter, item: j };
+  }
+  return null;
 }
 
 /* Struktur learning diturunkan dari konten CMS/bundled sisa itu
@@ -443,6 +471,7 @@ export function structureFromContent(
     chapter.checklist.length || chapter.checklistCount || 0
   );
   const fieldChapter = new Map<string, number>();
+  const fieldItem = new Map<string, { chapter: number; item: number }>();
   const requiredByItem = new Map<string, string[]>();
   const requiredFieldItem = new Map<string, string>();
   content.worksheet.forEach((groups, chapterIndex) => {
@@ -454,6 +483,9 @@ export function structureFromContent(
         const key = typeof field.key === "string" ? field.key : "";
         if (!/^[a-z0-9_]{1,60}$/.test(key)) continue;
         if (!fieldChapter.has(key)) fieldChapter.set(key, chapterIndex);
+        if (!fieldItem.has(key)) {
+          fieldItem.set(key, { chapter: chapterIndex, item: itemIndex });
+        }
         if (field.required === true) {
           const itemId = `${chapterIndex}-${itemIndex}`;
           const list = requiredByItem.get(itemId) ?? [];
@@ -464,7 +496,13 @@ export function structureFromContent(
       }
     }
   });
-  return { checklistCounts, fieldChapter, requiredByItem, requiredFieldItem };
+  return {
+    checklistCounts,
+    fieldChapter,
+    fieldItem,
+    requiredByItem,
+    requiredFieldItem,
+  };
 }
 
 /* Peta alias slug website lama <-> slug katalog + key kanonik kini

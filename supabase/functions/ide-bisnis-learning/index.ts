@@ -59,7 +59,17 @@
 // - gid TIDAK pernah dipercaya dari body: JWT diverifikasi ke
 //   Supabase Auth, gid dari RPC account_my_profile sesi itu.
 // - Bab 1-2 preview gratis: checklist/worksheet-nya bisa
-//   dikerjakan tanpa membeli, tetap berurutan. Verify/save bab
+//   dikerjakan tanpa membeli, tetap berurutan. Materi gratis
+//   (preview Bab 1-2 / paket gratis) tetap terbuka dibaca;
+//   yang terkunci step checklist-nya. Poin checklist dalam bab
+//   berurutan terkunci: verify_checklist satu poin ditolak 409
+//   checklist_locked (+ prerequisite_chapter/prerequisite_item
+//   1-based poin belum terverifikasi paling awal) sampai semua
+//   poin sebelumnya — bab sebelumnya dan poin lebih awal bab
+//   yang sama — terverifikasi. Poin yang sudah terverifikasi
+//   tidak terkunci (verify ulang idempoten, edit/batal boleh).
+//   save_worksheet isian terisi poin terkunci juga ditolak 409
+//   yang sama; mengosongkan kolom selalu boleh. Verify/save bab
 //   >= 3 mengikuti entitlement materi di atas. save_worksheet
 //   tidak pernah menandai checklist selesai; mengosongkan kolom
 //   inti membatalkan verifikasi item pemiliknya.
@@ -75,6 +85,7 @@
 
 import {
   catalogIsPublic,
+  checklistPrerequisite,
   decideEntitlement,
   freePackages,
   isFullContent,
@@ -776,19 +787,31 @@ function itemVerified(
   return required.every((f) => (state.values.get(f) ?? "").trim());
 }
 
-function prerequisiteChapter(
+/* Poin prasyarat yang mengunci satu poin checklist: poin belum
+   terverifikasi paling awal sebelumnya (bab sebelumnya / poin
+   lebih awal bab yang sama); null = gerbang terbuka. */
+function prerequisitePoint(
   b: ResolvedBlueprint,
   state: LearningState,
   chapter: number,
-): number | null {
-  const counts = b.structure?.checklistCounts ?? [];
-  for (let p = 0; p < chapter; p++) {
-    const total = counts[p] ?? 0;
-    for (let j = 0; j < total; j++) {
-      if (!itemVerified(b, state, p, j)) return p;
-    }
-  }
-  return null;
+  item: number,
+): { chapter: number; item: number } | null {
+  return checklistPrerequisite(
+    b.structure?.checklistCounts ?? [],
+    (c, j) => itemVerified(b, state, c, j),
+    chapter,
+    item,
+  );
+}
+
+function checklistLocked(
+  origin: string | null,
+  prereq: { chapter: number; item: number },
+): Response {
+  return fail("checklist_locked", 409, origin, {
+    prerequisite_chapter: prereq.chapter + 1,
+    prerequisite_item: prereq.item + 1,
+  });
 }
 
 async function saveWorksheet(
@@ -842,22 +865,35 @@ async function saveWorksheet(
     });
   }
 
-  // Gerbang bab berbayar + berurutan untuk isian terisi; kosong =
-  // hapus, selalu boleh. Blueprint gratis yang masuk ikut terbuka.
+  // Gerbang bab berbayar + berurutan per poin untuk isian terisi;
+  // kosong = hapus, selalu boleh. Blueprint gratis yang masuk
+  // ikut terbuka materinya, step checklist tetap berurutan.
   const filled = entries.filter((e) => e.value);
   if (filled.some((e) => e.chapter >= FREE_CHAPTERS)) {
     const decision = await entitlementFor(gid, b);
     if (!decision.materi) return fail("not_owned", 403, origin);
   }
-  const maxFilledChapter = Math.max(-1, ...filled.map((e) => e.chapter));
-  if (maxFilledChapter >= 1) {
+  if (filled.length > 0) {
     const state = await learningState(gid, b);
+    /* Poin yang sudah terverifikasi sebelum simpan ini tidak
+       terkunci (edit isian poin selesai tetap boleh walau poin
+       sebelumnya belakangan dibatalkan). Dinilai sebelum isian
+       baru diterapkan, supaya mengisi ulang kolom inti poin
+       yang belum terverifikasi tidak melompati gerbang. */
+    const verifiedBefore = new Set(
+      filled
+        .map((e) => b.structure?.fieldItem.get(e.field))
+        .filter((p): p is { chapter: number; item: number } => Boolean(p))
+        .filter((p) => itemVerified(b, state, p.chapter, p.item))
+        .map((p) => `${p.chapter}-${p.item}`),
+    );
     for (const e of filled) state.values.set(e.field, e.value);
-    const prereq = prerequisiteChapter(b, state, maxFilledChapter);
-    if (prereq !== null) {
-      return fail("checklist_locked", 409, origin, {
-        prerequisite_chapter: prereq + 1,
-      });
+    for (const e of filled) {
+      const point = b.structure?.fieldItem.get(e.field);
+      if (!point) continue;
+      if (verifiedBefore.has(`${point.chapter}-${point.item}`)) continue;
+      const prereq = prerequisitePoint(b, state, point.chapter, point.item);
+      if (prereq !== null) return checklistLocked(origin, prereq);
     }
   }
 
@@ -1025,11 +1061,12 @@ async function verifyChecklist(
       if (!decision.materi) return fail("not_owned", 403, origin);
     }
     const state = await learningState(gid, b);
-    const prereq = prerequisiteChapter(b, state, chapter);
-    if (prereq !== null) {
-      return fail("checklist_locked", 409, origin, {
-        prerequisite_chapter: prereq + 1,
-      });
+    /* Berurutan per poin, termasuk dalam bab yang sama. Poin
+       yang sudah terverifikasi tidak terkunci (verify ulang
+       idempoten; data lama tidak berurutan tetap sah). */
+    if (!itemVerified(b, state, chapter, item)) {
+      const prereq = prerequisitePoint(b, state, chapter, item);
+      if (prereq !== null) return checklistLocked(origin, prereq);
     }
     const required = b.structure?.requiredByItem.get(`${chapter}-${item}`) ?? [];
     const missing = required.filter((f) => !(state.values.get(f) ?? "").trim());

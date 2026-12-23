@@ -535,6 +535,8 @@ export function Learn({
                     {hasWorksheet ? ": isi datamu langkah demi langkah, " : " dan "}
                     lalu tekan tombol Simpan ceklis di akhir wizard — hanya
                     dari situ checklist terhitung selesai.
+                    {cur.checklist.length > 1 &&
+                      " Poin checklist dalam bab ini juga berurutan: poin berikutnya terkunci sampai poin sebelumnya terverifikasi — materi babnya tetap terbuka dibaca."}
                   </>
                 )}
                 {hasWorksheet &&
@@ -545,6 +547,15 @@ export function Learn({
                 const key = progressItemKey(b, chapter, j);
                 const done = gate.itemVerified(chapter, j);
                 const marked = doneSet.has(key);
+                /* Poin dalam bab berurutan terkunci: poin belum
+                   terverifikasi nonaktif sampai poin sebelumnya
+                   (bab ini / bab sebelumnya) terverifikasi.
+                   Materi bab tetap terbuka dibaca; poin yang
+                   sudah terverifikasi tetap bisa dibuka. */
+                const lockPrereq = done
+                  ? undefined
+                  : gate.itemPrerequisite(chapter, j);
+                const itemLocked = lockPrereq !== undefined;
                 const group = hasWorksheet
                   ? (ws[chapter] ?? []).find((g) => g.checklistIndex === j)
                   : undefined;
@@ -562,11 +573,11 @@ export function Learn({
                     className={`task${done ? " done" : ""}`}
                     aria-haspopup="dialog"
                     aria-label={
-                      checklistLocked && prerequisite !== undefined
-                        ? `Checklist terkunci: ${item} — selesaikan dulu semua checklist Bab ${prerequisite + 1}`
+                      itemLocked && lockPrereq
+                        ? `Checklist terkunci: ${item} — selesaikan dulu checklist ${lockPrereq.item + 1} Bab ${lockPrereq.chapter + 1}`
                         : `Buka wizard detail checklist: ${item}`
                     }
-                    disabled={checklistLocked}
+                    disabled={itemLocked}
                     onClick={() => {
                       if (!account) {
                         setShowLoginModal(true);
@@ -589,6 +600,13 @@ export function Learn({
                     <span className="box" aria-hidden="true">✓</span>
                     <span className="task-main">
                       <span className="task-text">{item}</span>
+                      {itemLocked && lockPrereq && (
+                        <span className="task-meta">
+                          Terkunci — selesaikan checklist{" "}
+                          {lockPrereq.item + 1} Bab {lockPrereq.chapter + 1}{" "}
+                          dulu
+                        </span>
+                      )}
                       {group && required.length > 0 && (
                         <span className="task-meta">
                           Data inti {filled}/{required.length} terisi
@@ -599,7 +617,7 @@ export function Learn({
                     <span className={`task-chip${done ? " ok" : ""}`}>
                       {done
                         ? "Terverifikasi"
-                        : checklistLocked
+                        : itemLocked
                           ? "Terkunci"
                           : marked
                             ? "Belum terverifikasi"

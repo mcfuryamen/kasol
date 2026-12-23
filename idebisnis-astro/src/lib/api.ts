@@ -874,9 +874,16 @@ function learningErrorMessage(
         typeof data.prerequisite_chapter === "number"
           ? data.prerequisite_chapter
           : null;
+      const prereqItem =
+        typeof data.prerequisite_item === "number"
+          ? data.prerequisite_item
+          : null;
+      if (prereq && prereqItem) {
+        return `Checklist ini terkunci berurutan. Selesaikan dulu checklist ${prereqItem} Bab ${prereq} lewat detail checklist-nya, baru lanjut ke poin berikutnya.`;
+      }
       return prereq
         ? `Checklist Bab ${prereq} belum penuh terverifikasi. Selesaikan dulu semua checklist Bab ${prereq} lewat detail checklist-nya, baru lanjut ke bab berikutnya.`
-        : "Checklist bab sebelumnya belum penuh terverifikasi. Selesaikan dulu bab sebelumnya, baru lanjut ya.";
+        : "Checklist sebelumnya belum terverifikasi. Selesaikan dulu poin sebelumnya, baru lanjut ya.";
     }
     case "worksheet_incomplete":
       return "Data inti checklist ini belum penuh. Lengkapi kolom bertanda * di detail checklist dulu, baru verifikasi selesai.";

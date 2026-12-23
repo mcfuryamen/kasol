@@ -27,8 +27,14 @@ import {
   type ApiResponse,
   type Blueprint,
 } from "./deps";
+import {
+  checklistPrerequisite,
+  isChecklistItemLocked,
+  type ChecklistPoint,
+} from "../lib/checklist-gate";
 
 export { isShown, recommendCatalogEntry };
+export type { ChecklistPoint };
 
 /* Batas kolom form, sama persis dengan skema server website
    (nama 2–80, WA maks 20, PIN tepat 6 digit untuk masuk, daftar, dan ganti PIN, kode
@@ -193,14 +199,18 @@ export function currentChapterNumber(
 }
 
 /* Gerbang berurutan step checklist & bab berbayar: verifikasi
-   checklist bab berikutnya hanya sesudah SEMUA item checklist bab
-   sebelumnya terverifikasi, dan verifikasi hanya dari tombol di akhir
-   modal detail checklist itu. Bab gratis (1–2) materinya tetap
-   terbuka dibaca sebagai preview gratis — yang terkunci step
-   checklist-nya dan bab berbayar berikutnya. Item worksheet Snack
+   satu poin checklist hanya sesudah SEMUA poin sebelumnya
+   terverifikasi — poin bab sebelumnya DAN poin lebih awal dalam
+   bab yang sama (poin dalam bab berurutan terkunci) — dan
+   verifikasi hanya dari tombol di akhir modal detail checklist
+   itu. Bab gratis (1–2 / paket gratis) materinya tetap terbuka
+   dibaca — yang terkunci step checklist-nya dan bab berbayar
+   berikutnya. Poin yang sudah terverifikasi tidak terkunci
+   (tetap bisa dibuka/diedit/dibatalkan). Item worksheet Snack
    Box terhitung terverifikasi hanya bila ditandai selesai DAN kolom
    inti (*) tersimpan penuh — tanda selesai lama dengan data inti
-   bolong tidak membuka step/bab berikutnya. */
+   bolong tidak membuka step/bab berikutnya. Logika murni di
+   lib/checklist-gate.ts, cerminan server verify_checklist. */
 export function checklistGate(
   b: Blueprint,
   progress: State["progress"],
@@ -229,14 +239,37 @@ export function checklistGate(
   const chapterFull = chapters.map(
     (c, i) => c.checklist.length > 0 && verifiedCounts[i] === c.checklist.length,
   );
-  /* Bab prasyarat yang mengunci bab i: bab belum-penuh paling awal
-     sebelum i; undefined berarti gerbang checklist terbuka. */
-  const prerequisiteFor = (i: number): number | undefined => {
-    for (let p = 0; p < i; p++) if (!chapterFull[p]) return p;
-    return undefined;
+  const checklistCounts = chapters.map((c) => c.checklist.length);
+  /* Poin prasyarat yang mengunci satu poin: poin belum
+     terverifikasi paling awal sebelumnya (bab sebelumnya atau
+     poin lebih awal bab yang sama); undefined = gerbang terbuka.
+     Bab tanpa checklist tidak mengunci (sama dengan server). */
+  const itemPrerequisite = (
+    chapterIdx: number,
+    itemIdx: number,
+  ): ChecklistPoint | undefined =>
+    checklistPrerequisite(checklistCounts, itemVerified, chapterIdx, itemIdx);
+  const itemLocked = (chapterIdx: number, itemIdx: number): boolean =>
+    isChecklistItemLocked(checklistCounts, itemVerified, chapterIdx, itemIdx);
+  /* Bab prasyarat yang mengunci bab i: bab berisi poin belum
+     terverifikasi paling awal sebelum i; undefined berarti
+     gerbang checklist bab i terbuka. */
+  const prerequisiteFor = (i: number): number | undefined =>
+    itemPrerequisite(i, 0)?.chapter;
+  const firstIncomplete = chapters.findIndex((c, i) =>
+    c.checklist.some((_, j) => !itemVerified(i, j)),
+  );
+  return {
+    doneSet,
+    entries,
+    itemVerified,
+    itemPrerequisite,
+    itemLocked,
+    verifiedCounts,
+    chapterFull,
+    prerequisiteFor,
+    firstIncomplete,
   };
-  const firstIncomplete = chapterFull.findIndex((full) => !full);
-  return { doneSet, entries, itemVerified, verifiedCounts, chapterFull, prerequisiteFor, firstIncomplete };
 }
 
 /* Hash routing, same screen names as the wireframe, so a refresh or a

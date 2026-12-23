@@ -3,6 +3,7 @@ import {
   decideEntitlement, isFreeBlueprint, isFreePackage, freePackages, catalogIsPublic,
   normalizeContent, normalizeContentDetailed, CONTENT_LIMITS,
   isFullContent, pruneSopToSample, structureFromContent,
+  checklistPrerequisite,
 } from "./entitlement.ts";
 import { BUNDLED_CONTENT } from "./bundled-content.ts";
 import { BLUEPRINT_ALIASES, WEBSITE_SLUG_TO_KEY } from "../_shared/blueprint-alias.ts";
@@ -186,4 +187,34 @@ eqx(sample[1].sections, []);
 eqx(Object.keys(sample[2]).sort(), ["id","sections","title"]);
 okx(!JSON.stringify(sample).includes("RAHASIA"), "isi lain tidak bocor");
 okx(!JSON.stringify(sample).includes("rahasia"), "field isi tidak bocor");
+// --- Gerbang berurutan poin checklist dalam bab (verify_checklist) ---
+eqx(structure.fieldItem.get("nama_usaha"), { chapter:0, item:0 });
+eqx(structure.fieldItem.get("hpp_total"), { chapter:2, item:1 });
+{
+  const counts = [3,2];
+  const gate = (verified) => {
+    const set = new Set(verified);
+    return (c,j) => checklistPrerequisite(counts,(cc,jj)=>set.has(`${cc}-${jj}`),c,j);
+  };
+  // poin pertama terbuka; poin dalam bab terkunci poin sebelumnya
+  eqx(gate([])(0,0), null);
+  eqx(gate([])(0,1), { chapter:0, item:0 });
+  eqx(gate([])(0,2), { chapter:0, item:0 });
+  eqx(gate(["0-0"])(0,1), null);
+  eqx(gate(["0-0"])(0,2), { chapter:0, item:1 });
+  eqx(gate(["0-0","0-1"])(0,2), null);
+  // lintas bab: prasyarat poin belum terverifikasi paling awal
+  eqx(gate(["0-0","0-1"])(1,0), { chapter:0, item:2 });
+  eqx(gate(["0-0","0-1","0-2"])(1,0), null);
+  eqx(gate(["0-0","0-1","0-2"])(1,1), { chapter:1, item:0 });
+  // bab tanpa checklist tidak mengunci
+  eqx(checklistPrerequisite([1,0,2],(c,j)=>c===0&&j===0,2,0), null);
+  // index.ts menegakkan gerbang per poin di verify + save worksheet
+  okx(learningIndex.includes("prerequisitePoint(b, state, chapter, item)"),
+    "verify_checklist gerbang per poin");
+  okx(learningIndex.includes("prerequisite_item"),
+    "409 checklist_locked membawa prerequisite_item");
+  okx(learningIndex.includes("fieldItem.get(e.field)"),
+    "save_worksheet gerbang per poin");
+}
 console.log(`ENTITLEMENT HARNESS: ${45+extra} assertions OK`);
