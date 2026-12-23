@@ -1254,35 +1254,30 @@ body:has(.login-center) .compare-toast { display: none !important; }
    cover/breadcrumb/judul/tab/panel jadi baris grid yang sama
    dengan kartu. HP satu kolom seperti sebelumnya:
    breadcrumb -> judul -> foto -> tab -> panel -> kartu. */
-body:has(.detail-layout) .wrap > .site-frame { max-width: none; }
-/* Jarak kanan-kiri detail desktop = rumus Ruang yang
-   disetujui pemilik 2026-12-17 21:07 WIB ("nah kayak gini
-   tadi yang kumaksud"), disamakan ke repo supaya hasil
-   deploy sama persis: padding sisi .wrap
-   clamp(32px, 4vw, 72px) + batas konten maks 1440px
-   terpusat (.site-frame margin auto warisan lapisan 01).
-   Di 1440: jarak ±58px, konten x ±58 s/d ±1382 (lebar
-   ±1325px). Di 1920 batas 1440 yang bekerja: konten
-   1440px terpusat, jarak tepi total ±240px. Header dan
-   footer di dalam frame yang sama, jadi tepi kiri-kanan
-   ketiganya sejajar tanpa gutter ganda. Cover tetap span
-   penuh di dalam area berjarak ini.
-   HP <=900px tidak berubah (padding .wrap bawaan,
-   frame tanpa batas seperti sebelumnya). */
+/* Lebar halaman SATU SUMBER semua permukaan (keputusan
+   pemilik 2026-12-23: detail vs belajar lebarnya beda,
+   "templatenya yang ga bener", lalu "pake yang 1080").
+   Semua permukaan termasuk detail: konten maks 1080px
+   terpusat, gutter clamp(32px, 4vw, 72px) di layar
+   sempit. Tidak ada pengecualian per halaman. */
+:root {
+  --page-w: 1080px;
+  --page-gutter: clamp(32px, 4vw, 72px);
+}
+html { scrollbar-gutter: stable; }
+.wrap > .site-frame { max-width: var(--page-w); margin-inline: auto; }
 @media (min-width: 901px) {
-  body:has(.detail-layout) {
-    --detail-gutter: clamp(32px, 4vw, 72px);
+  .wrap {
+    padding-left: var(--page-gutter);
+    padding-right: var(--page-gutter);
   }
-  body:has(.detail-layout) .wrap {
-    padding-left: var(--detail-gutter);
-    padding-right: var(--detail-gutter);
-  }
-  body:has(.detail-layout) .wrap > .site-frame {
-    max-width: 1440px;
-  }
-  /* Footer statis di dalam frame: lebar auto mengisi frame,
-     tepinya sejajar konten tanpa gutter ganda. */
-  body:has(.detail-layout) .site-frame > .foot { width: auto; }
+  .site-frame > .foot { width: auto; }
+}
+@media (max-width: 900px) {
+  .wrap { padding-left: 12px; padding-right: 12px; }
+}
+@media (max-width: 380px) {
+  .wrap { padding-left: 10px; padding-right: 10px; }
 }
 @media (min-width: 1181px) {
   .detail-layout {
