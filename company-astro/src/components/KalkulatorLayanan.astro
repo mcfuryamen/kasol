@@ -168,7 +168,9 @@ const konfig = {
     background: rgba(28, 16, 6, .58);
     backdrop-filter: blur(3px); -webkit-backdrop-filter: blur(3px);
   }
-  .km-latar[hidden] { display: none; }
+  /* pointer-events none juga: modal tertutup tidak boleh pernah
+     menelan ketukan halaman di bawahnya di webview mana pun. */
+  .km-latar[hidden] { display: none; pointer-events: none; }
   html[data-theme="dark"] .km-latar { background: rgba(0, 0, 0, .68); }
   .km-modal {
     width: min(880px, 100%); height: min(92dvh, 900px); max-height: calc(100dvh - 36px);
