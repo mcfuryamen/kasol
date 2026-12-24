@@ -527,7 +527,11 @@ export function pasangNavigasiBacaArtikel(): void {
   const paginasi = Boolean(navBagian && totalHalaman > 1);
   let halamanKini = 0;
 
-  const tampilkanHalaman = (indeks: number, gulirKeBagian?: number) => {
+  const tampilkanHalaman = (
+    indeks: number,
+    gulirKeBagian?: number,
+    opsi: { hash?: boolean | string; seketika?: boolean } = {},
+  ) => {
     halamanKini = Math.min(Math.max(0, indeks), totalHalaman - 1);
     const bagianHalaman = bagianEls.filter(
       (_, i) => Math.floor(i / perHalaman) === halamanKini,
@@ -574,14 +578,23 @@ export function pasangNavigasiBacaArtikel(): void {
     tautanToc.forEach((tautan) =>
       tautan.classList.toggle('aktif', idHalaman.has(tautan.dataset.artToc ?? '')),
     );
-    // Deep-link subjudul pertama halaman ini di situs asli; di shell
-    // pratinjau alamat bukan /artikel/... jadi tidak disentuh.
-    const idKini = bagianHalaman[0]?.dataset.artBagianId ?? '';
-    if (idKini && location.pathname.startsWith('/artikel/')) {
+    // Deep-link subjudul pertama halaman ini HANYA saat pembaca
+    // sendiri pindah halaman/daftar isi. Hash tidak ditanam saat
+    // artikel dibuka: hash otomatis membuat browser melompat ke
+    // subjudul (melewati hero), dan sesudah paginasi menyembunyikan
+    // bagian lain halaman menyusut sehingga posisi gulir bisa
+    // terlempar ke footer — hard refresh mengulanginya karena hash
+    // tetap di alamat. Di shell pratinjau alamat bukan /artikel/...
+    // jadi tidak disentuh.
+    const idKini = (typeof opsi.hash === 'string' ? opsi.hash : bagianHalaman[0]?.dataset.artBagianId) ?? '';
+    if (opsi.hash && idKini && location.pathname.startsWith('/artikel/')) {
       history.replaceState(null, '', `#${idKini}`);
     }
     if (gulirKeBagian !== undefined) {
-      bagianEls[gulirKeBagian]?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      bagianEls[gulirKeBagian]?.scrollIntoView({
+        behavior: opsi.seketika ? 'auto' : 'smooth',
+        block: 'start',
+      });
     }
     // Garis progres membaca halaman kini dari event scroll.
     window.dispatchEvent(new Event('scroll'));
@@ -591,26 +604,33 @@ export function pasangNavigasiBacaArtikel(): void {
     navBagian
       .querySelector('[data-art-bagian-prev]')
       ?.addEventListener('click', () =>
-        tampilkanHalaman(halamanKini - 1, (halamanKini - 1) * perHalaman),
+        tampilkanHalaman(halamanKini - 1, (halamanKini - 1) * perHalaman, { hash: true }),
       );
     navBagian
       .querySelector('[data-art-bagian-next]')
       ?.addEventListener('click', () =>
-        tampilkanHalaman(halamanKini + 1, (halamanKini + 1) * perHalaman),
+        tampilkanHalaman(halamanKini + 1, (halamanKini + 1) * perHalaman, { hash: true }),
       );
     navBagian
       .querySelectorAll<HTMLButtonElement>('[data-art-bagian-ke]')
       .forEach((tombol) =>
         tombol.addEventListener('click', () => {
           const halaman = Number(tombol.dataset.artBagianKe) || 0;
-          tampilkanHalaman(halaman, halaman * perHalaman);
+          tampilkanHalaman(halaman, halaman * perHalaman, { hash: true });
         }),
       );
     // Buka langsung di halaman subjudul dari hash (#subjudul), bila ada.
     const dariHash = bagianEls.findIndex(
       (el) => el.dataset.artBagianId && `#${el.dataset.artBagianId}` === location.hash,
     );
-    tampilkanHalaman(dariHash >= 0 ? Math.floor(dariHash / perHalaman) : 0);
+    // Hash warisan/deep-link: sesudah bagian lain disembunyikan,
+    // posisikan ulang seketika ke subjudul tujuan supaya pembaca
+    // tidak terlempar ke footer oleh penyusutan halaman.
+    if (dariHash >= 0) {
+      tampilkanHalaman(Math.floor(dariHash / perHalaman), dariHash, { seketika: true });
+    } else {
+      tampilkanHalaman(0);
+    }
     window.addEventListener('mks:lang', () => tampilkanHalaman(halamanKini));
   }
 
@@ -647,7 +667,7 @@ export function pasangNavigasiBacaArtikel(): void {
             (el) => el.dataset.artBagianId === tautan.dataset.artToc,
           );
           if (tujuan >= 0) {
-            tampilkanHalaman(Math.floor(tujuan / perHalaman), tujuan);
+            tampilkanHalaman(Math.floor(tujuan / perHalaman), tujuan, { hash: tautan.dataset.artToc });
           }
         }
       }),
