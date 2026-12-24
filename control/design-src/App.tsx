@@ -19,6 +19,7 @@ import { AbsensiCard, CutiCard, DokumenCard, GajiCard, KinerjaCard } from "./peg
 import { LisensiPesananCard } from "./lisensi-pesanan";
 import { LisensiPaketCard } from "./lisensi-paket";
 import { PaketanJasaCard } from "./paketan-jasa";
+import { KalkulatorLayananCard } from "./kalkulator-layanan";
 import { BookingDemoSlotCard } from "./booking-demo-slot";
 import { SheetFooter, SheetFooterSlotContext } from "./sheet-footer";
 import { LegalEditor } from "./legal";
@@ -14075,6 +14076,8 @@ function Konten({ ctx }: { ctx: Ctx }) {
       </div>
       <div hidden={tab !== "jasa"}>
         <PaketanJasaCard rawValue={contentRow("paketanJasa")?.value} />
+        <KalkulatorLayananCard rawValue={contentRow("kalkulatorLayanan")?.value}
+          paketSlugs={arr((contentRow("paketanJasa")?.value as Row)?.paket).map((p) => s(p.slug)).filter(Boolean)} />
         <BookingDemoSlotCard rawValue={settingValue(d, "booking_demo")} />
         <JasaLayananCard rawValue={contentRow("services")?.value} />
         <LayananWebappCard raw={contentObj("layananWebapp")} />
@@ -17995,7 +17998,7 @@ function KoleksiTanpaModulCard({ ctx }: { ctx: Ctx }) {
     .filter((r) => !["legal_documents", "artikel", "cities", "cityInfo", "downloadCenter",
       "hardware", "ide_bisnis_catalog", "services", "testimonials", "projects", "apps",
       "portal", "about", "visiMisi", "rekrutmen", "layananWebapp", "layananJasaDigital",
-      "site", "founderSlots", "pulseEvents", "paketanJasa"].includes(s(r.key))
+      "site", "founderSlots", "pulseEvents", "paketanJasa", "kalkulatorLayanan"].includes(s(r.key))
       && !s(r.key).startsWith("ide_bisnis_cms_"));
   const label = (key: string) => CONTENT_LABELS[key] ?? titleCase(key);
   return (
