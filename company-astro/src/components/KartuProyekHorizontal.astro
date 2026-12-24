@@ -1,0 +1,113 @@
+---
+/**
+ * KartuProyekHorizontal — kartu proyek memanjang horizontal:
+ * thumbnail landscape di kiri, judul + ringkas di kanan.
+ * Dipakai seksi "Proyek Lain Sejenis" di detail portofolio
+ * (3 kartu saja, Amin 24 Des 2026). Klik kartu = detail proyek.
+ * Kartu daftar /portfolio tetap KartuProyek vertikal.
+ */
+import type { Proyek } from '../logic/portofolio';
+import { varianLebar, srcsetGambar } from '../logic/gambar';
+
+interface Props {
+  project: Proyek;
+}
+const { project: p } = Astro.props;
+---
+<a class="kph-card" href={`/portfolio/${p.slug}`} data-category={p.category}>
+  <span class="kph-thumb">
+    <img src={varianLebar(p.image, 640)} srcset={srcsetGambar(p.image, [240, 320, 480, 640, 800])} sizes="(max-width: 640px) 38vw, 320px" alt={p.title} data-art-en-alt={p.en?.title || undefined} loading="lazy" decoding="async" width="800" height="450" />
+    <span class="kph-city" data-art-en={p.en?.city || undefined}>{p.city}</span>
+  </span>
+  <span class="kph-body">
+    <span class="kph-tag" data-art-en={p.en?.tag || undefined}>{p.tag}</span>
+    <b class="kph-title" data-art-en={p.en?.title || undefined}>{p.title}</b>
+    {p.desc && <span class="kph-desc" data-art-en={p.en?.desc || undefined}>{p.desc}</span>}
+    <span class="kph-foot">
+      {(p.value || p.duration) && (
+        <span class="kph-meta">
+          {p.value && <b>{p.value}</b>}
+          {p.duration && <span data-art-en={p.en?.duration || undefined}>{p.duration}</span>}
+        </span>
+      )}
+      <span class="kph-more"><span data-i18n="por.more">Lihat Detail</span><svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></span>
+    </span>
+  </span>
+</a>
+
+<style>
+  .kph-card {
+    display: flex; align-items: stretch; min-width: 0;
+    background: var(--card); border-radius: 16px; overflow: hidden;
+    text-decoration: none;
+    box-shadow: 0 10px 30px rgba(154, 52, 18, .1);
+    transition: transform .25s ease, box-shadow .25s ease;
+  }
+  .kph-card:hover {
+    transform: translateY(-3px);
+    box-shadow: 0 16px 38px rgba(154, 52, 18, .16);
+  }
+  html[data-theme="dark"] .kph-card { box-shadow: 0 12px 32px rgba(0, 0, 0, .35); }
+  html[data-theme="dark"] .kph-card:hover { box-shadow: 0 16px 40px rgba(0, 0, 0, .45); }
+  .kph-card:focus-visible { outline: 2px solid var(--orange); outline-offset: 2px; }
+
+  /* Thumbnail landscape kiri, mengisi tinggi kartu */
+  .kph-thumb {
+    position: relative; display: block; overflow: hidden;
+    flex: 0 0 min(320px, 36%); background: var(--dark);
+  }
+  .kph-thumb img {
+    position: absolute; inset: 0;
+    width: 100%; height: 100%; object-fit: cover; object-position: top center; display: block;
+    transition: transform .4s ease;
+  }
+  .kph-card:hover .kph-thumb img { transform: scale(1.04); }
+  .kph-city {
+    position: absolute; left: 10px; bottom: 10px;
+    background: rgba(43, 22, 8, .82); color: #fff;
+    font-size: 11.5px; font-weight: 800; letter-spacing: 0.02em;
+    padding: 4px 10px; border-radius: 999px; line-height: 1.4;
+    box-shadow: 0 6px 14px rgba(0, 0, 0, .28);
+  }
+
+  .kph-body {
+    display: flex; flex-direction: column; gap: 5px;
+    padding: 16px 18px; flex: 1; min-width: 0;
+  }
+  .kph-tag {
+    color: var(--orange); font-size: 11.5px; font-weight: 800;
+    letter-spacing: 0.04em; text-transform: uppercase; line-height: 1.4;
+  }
+  .kph-title {
+    color: var(--heading); font-family: var(--font-display);
+    font-size: 17px; font-weight: 700; line-height: 1.35;
+    display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+  }
+  .kph-desc {
+    color: var(--text-2); font-size: 13.5px; line-height: 1.55;
+    display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
+  }
+  .kph-foot {
+    margin-top: auto; padding-top: 10px;
+    display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;
+  }
+  .kph-meta { display: flex; flex-wrap: wrap; gap: 3px 10px; font-size: 13px; color: var(--text-2); }
+  .kph-meta b { color: var(--orange); font-weight: 800; }
+  .kph-more {
+    margin-left: auto;
+    display: inline-flex; align-items: center; gap: 6px;
+    color: var(--orange); font-size: 13.5px; font-weight: 800; line-height: 1.4;
+  }
+
+  @media (max-width: 640px) {
+    .kph-thumb { flex-basis: 38%; }
+    .kph-body { padding: 12px 13px; }
+    .kph-title { font-size: 14.5px; }
+    .kph-desc { font-size: 12.5px; -webkit-line-clamp: 3; }
+    .kph-city { left: 7px; bottom: 7px; font-size: 10.5px; padding: 3px 8px; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .kph-card, .kph-thumb img { transition: none; }
+    .kph-card:hover, .kph-card:hover .kph-thumb img { transform: none; }
+  }
+</style>

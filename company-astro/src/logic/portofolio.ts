@@ -43,9 +43,10 @@ export function grupProyek(projects: Proyek[]): GrupProyek[] {
   })).filter((g) => g.list.length > 0);
 }
 
-/** Proyek unggulan hero: fisik pertama yang berfoto, else proyek pertama. */
+/** Proyek unggulan hero: flag unggulan dari data, else fisik pertama berfoto. */
 export function proyekUnggulan(projects: Proyek[]): Proyek | null {
   return (
+    projects.find((p) => p.unggulan && p.image) ??
     projects.find((p) => p.category === 'PHYSICAL' && p.image) ??
     projects.find((p) => p.image) ??
     null
@@ -112,15 +113,87 @@ export function daftarNomorHalaman(
   return hasil;
 }
 
-/** Terkait: sekategori dulu, dilengkapi kategori lain sampai `maks`. */
+/** Terkait: sekategori dulu, dilengkapi kategori lain sampai `maks`.
+ *  Detail proyek menampilkan 3 kartu horizontal saja (Amin 24 Des 2026). */
 export function proyekTerkait(
   projects: Proyek[],
   project: Proyek,
-  maks = 4,
+  maks = 3,
 ): Proyek[] {
   const lain = projects.filter((p) => p.slug !== project.slug);
   return [
     ...lain.filter((p) => p.category === project.category),
     ...lain.filter((p) => p.category !== project.category),
   ].slice(0, maks);
+}
+
+/** Domain tampilan tombol tautan proyek, mis. dinaraskincare.my.id.
+ *  URL tidak valid = string kosong (tombol tidak dirender). */
+export function domainProyek(url?: string): string {
+  if (!url) return '';
+  try {
+    return new URL(url).hostname.replace(/^www\./, '');
+  } catch {
+    return '';
+  }
+}
+
+export interface KartuCerita {
+  judul: string;
+  i18nJudul: string;
+  isi: string;
+  isiEn?: string;
+  /** Kunci kamus EN bila isi fallback generik (tanpa isiEn data). */
+  i18nIsi?: string;
+}
+
+/**
+ * Tiga kartu cerita detail proyek. Narasi data proyek
+ * (`cerita`, dari Control/cadangan editorial) menang per kartu;
+ * kartu yang belum ada narasinya memakai fallback jujur per
+ * kategori — proyek digital/website tidak diceritakan seolah
+ * instalasi mesin, dan sebaliknya.
+ */
+export function ceritaProyek(project: Proyek, namaLegal: string): KartuCerita[] {
+  const fisik = project.category === 'PHYSICAL';
+  const dikerjakanFallback = fisik
+    ? `Eksekusi penuh oleh tim ${namaLegal}: survei lokasi, pemasangan & konfigurasi, pelatihan tim operasional, dan pendampingan pasca-install. Satu tujuan — sistem yang dibangun harus mengurangi pekerjaan, bukan menambah.`
+    : `Dikerjakan oleh tim ${namaLegal} dari perancangan sampai tayang: struktur halaman dan katalog disusun mengikuti cara pelanggan ${project.client} mencari layanan, lalu dihubungkan ke jalur kontak yang dipakai usaha ini. Detail lingkupnya bisa ditanyakan langsung saat konsultasi.`;
+  const hasilFallback = fisik
+    ? `Operasional ${project.client} berjalan dengan pencatatan otomatis dan laporan yang bisa dipantau kapan saja. Detail angka & refleksi lengkap bisa ditanyakan langsung saat konsultasi — termasuk apa yang tidak jalan sebelum sistem ini dipasang.`
+    : project.url
+      ? `Hasilnya bisa diperiksa langsung lewat tombol tautan proyek di halaman ini — website ${project.client} tayang dan terbuka untuk pelanggan. Angka kunjungan atau penjualan tidak diklaim di sini karena belum ada data hasil yang diterbitkan klien.`
+      : `Pekerjaan untuk ${project.client} selesai dan dipakai operasional usaha ini. Detail hasil dan refleksi lengkapnya bisa ditanyakan langsung saat konsultasi — termasuk apa yang tidak jalan sebelumnya.`;
+  return [
+    {
+      judul: 'Tantangan',
+      i18nJudul: 'por.tantangan',
+      isi: project.cerita?.tantangan || project.desc,
+      isiEn: project.en?.cerita?.tantangan || project.en?.desc,
+    },
+    {
+      judul: 'Yang Dikerjakan',
+      i18nJudul: 'por.dikerjakanJudul',
+      isi: project.cerita?.dikerjakan || dikerjakanFallback,
+      isiEn: project.en?.cerita?.dikerjakan,
+      i18nIsi: project.cerita?.dikerjakan
+        ? undefined
+        : fisik
+          ? 'por.dikerjakanIsi'
+          : 'por.dikerjakanIsiDigital',
+    },
+    {
+      judul: 'Hasil',
+      i18nJudul: 'por.hasil',
+      isi: project.cerita?.hasil || hasilFallback,
+      isiEn: project.en?.cerita?.hasil,
+      i18nIsi: project.cerita?.hasil
+        ? undefined
+        : fisik
+          ? 'por.hasilIsi'
+          : project.url
+            ? 'por.hasilIsiDigitalUrl'
+            : 'por.hasilIsiDigital',
+    },
+  ];
 }

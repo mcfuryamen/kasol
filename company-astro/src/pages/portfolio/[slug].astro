@@ -3,28 +3,31 @@ export const prerender = false;
 /**
  * /portfolio/[slug] — lapisan VISUAL saja (atomic).
  * Data: site_content.projects dari Supabase lewat data/portfolio.ts.
- * Logic proyek terkait: logic/portofolio.ts. Kartu terkait:
- * components/KartuProyek.astro (foto 16:9). Galeri foto di atas
- * kartu CTA: components/GaleriProyek.astro + logic/galeri-portofolio.ts
- * (klik foto membesar modal custom).
+ * Logic proyek terkait + narasi cerita: logic/portofolio.ts.
+ * Kartu terkait: components/KartuProyekHorizontal.astro (3 kartu
+ * memanjang, thumbnail landscape kiri). Galeri di atas kartu CTA:
+ * components/GaleriProyek.astro + logic/galeri-portofolio.ts
+ * (klik capture = preview utuh full page; auto-scroll pelan hanya
+ * proyek website halaman panjang). Tombol tautan proyek tampil
+ * hanya bila data proyek ber-url valid, membuka tab baru.
  * Rombak padat high-density: breadcrumb, hero dua kolom (copy +
  * meta proyek | sampul 16:9), tiga kartu cerita tanpa outline
- * berbayangan, galeri landscape, CTA menyatu, proyek terkait grid
- * 4 kolom. Tema terang konsep 1 / gelap konsep 2 mengikuti token global.
+ * berbayangan, galeri landscape, CTA menyatu. Tema terang konsep
+ * 1 / gelap konsep 2 mengikuti token global.
  */
 import Base from '../../layouts/Base.astro';
-import KartuProyek from '../../components/KartuProyek.astro';
+import KartuProyekHorizontal from '../../components/KartuProyekHorizontal.astro';
 import GaleriProyek from '../../components/GaleriProyek.astro';
 import { projects, site, categoryLabel, cities, CITY_ALIASES } from '../../data/portfolio';
 import { slugKotaDariNama } from '../../logic/jangkauan';
-import { proyekTerkait } from '../../logic/portofolio';
+import { proyekTerkait, ceritaProyek, domainProyek } from '../../logic/portofolio';
 
 // Dinamis ISR: proyek baru dari Control tampil tanpa deploy.
 const project = projects.find((p) => p.slug === Astro.params.slug);
 if (!project) {
   return Astro.rewrite('/404');
 }
-const related = proyekTerkait(projects, project, 4);
+const related = proyekTerkait(projects, project, 3);
 // Internal link balik ke halaman jangkauan kota proyek ini.
 const slugKota = slugKotaDariNama(CITY_ALIASES, project.city);
 const kotaProyek = slugKota ? cities.find((c: any) => c.slug === slugKota) : null;
@@ -49,29 +52,20 @@ const meta = [
   ...(project.duration ? [{ label: 'Durasi', i18n: 'por.metaDurasi', value: project.duration, valueEn: project.en?.duration }] : []),
 ];
 
-const cerita = [
-  {
-    icon: '<path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/>',
-    judul: 'Tantangan',
-    i18nJudul: 'por.tantangan',
-    isi: project.desc,
-    isiEn: project.en?.desc,
-  },
-  {
-    icon: '<path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/>',
-    judul: 'Yang Dikerjakan',
-    i18nJudul: 'por.dikerjakanJudul',
-    i18nIsi: 'por.dikerjakanIsi',
-    isi: `Eksekusi penuh oleh tim ${site.legalName}: survei lokasi, pemasangan & konfigurasi, pelatihan tim operasional, dan pendampingan pasca-install. Satu tujuan — sistem yang dibangun harus mengurangi pekerjaan, bukan menambah.`,
-  },
-  {
-    icon: '<polyline points="23 6 13.5 15.5 8.5 10.5 1 18"/><polyline points="17 6 23 6 23 12"/>',
-    judul: 'Hasil',
-    i18nJudul: 'por.hasil',
-    i18nIsi: 'por.hasilIsi',
-    isi: `Operasional ${project.client} berjalan dengan pencatatan otomatis dan laporan yang bisa dipantau kapan saja. Detail angka & refleksi lengkap bisa ditanyakan langsung saat konsultasi — termasuk apa yang tidak jalan sebelum sistem ini dipasang.`,
-  },
+const ikonCerita = [
+  '<path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/>',
+  '<path d="M14.7 6.3a1 1 0 0 0 0 1.4l1.6 1.6a1 1 0 0 0 1.4 0l3.77-3.77a6 6 0 0 1-7.94 7.94l-6.91 6.91a2.12 2.12 0 0 1-3-3l6.91-6.91a6 6 0 0 1 7.94-7.94l-3.76 3.76z"/>',
+  '<polyline points="23 6 13.5 15.5 8.5 10.5 1 18"/><polyline points="17 6 23 6 23 12"/>',
 ];
+const cerita = ceritaProyek(project, site.legalName).map((c, i) => ({
+  ...c,
+  icon: ikonCerita[i],
+}));
+// Tombol tautan proyek: hanya proyek ber-url valid (loader sudah
+// menyaring http/https); label menyebut klien + domain tujuannya.
+const domain = domainProyek(project.url);
+const labelTautan = `Buka Website ${project.client}`;
+const labelTautanEn = `Visit the ${project.en?.client || project.client} Website`;
 ---
 <Base title={title} description={description} ogImage={project.image} titleEn={project.en?.title ? `${project.en.title} | Portfolio PT Mesin Kasir Solo` : undefined} descriptionEn={project.en?.desc} ogImageAltEn={project.en?.title}>
   <script type="application/ld+json" set:html={JSON.stringify(breadcrumb)} />
@@ -110,9 +104,16 @@ const cerita = [
           </dl>
 
           <div class="pd-hero-cta anim-fade anim-d3">
-            <a class="btn btn-primary pd-btn" href={`https://wa.me/${site.whatsapp}`} target="_blank" rel="noopener noreferrer"><span data-i18n="por.ctaSamaBtn">Ngobrol sama Gue, Mau Hasil yang Sama?</span><span class="shine"></span></a>
-            <a class="btn btn-outline pd-btn" href="/portfolio"><span data-i18n="por.kembali">Semua Proyek</span></a>
-            {kotaProyek && <a class="btn btn-outline pd-btn" href={`/kota/${kotaProyek.slug}`}><span data-i18n="por.layananDi">Layanan di</span> {kotaProyek.name}</a>}
+            <a class="btn btn-primary pd-btn" href={`https://wa.me/${site.whatsapp}`} target="_blank" rel="noopener noreferrer"><span data-i18n="por.ctaSamaBtn">Mau hasil yang sama, Chat Gue!</span><span class="shine"></span></a>
+            {project.url && (
+              <a class="btn btn-outline pd-btn pd-btn-tautan" href={project.url} target="_blank" rel="noopener noreferrer" aria-label={`${labelTautan} (${domain}), buka tab baru`} data-art-en-aria={`${labelTautanEn} (${domain}), opens in a new tab`}>
+                <span class="pd-btn-tautan-teks">
+                  <b data-art-en={labelTautanEn}>{labelTautan}</b>
+                  <small>{domain}</small>
+                </span>
+                <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 17 17 7M8 7h9v9"/></svg>
+              </a>
+            )}
           </div>
         </div>
 
@@ -139,14 +140,49 @@ const cerita = [
         ))}
       </div>
 
-      <GaleriProyek photos={project.gallery ?? []} />
+      {project.spek && project.spek.length > 0 && (
+        <div class="pd-spek">
+          <div class="dense-head pd-spek-head">
+            <div>
+              <span class="dense-kicker" data-i18n="por.spekKicker">Spek Proyek</span>
+              <h2><span data-i18n="por.spekJudul">Spek</span> <span class="hl" data-i18n="por.spekHl">Detail.</span></h2>
+            </div>
+            <p class="pd-spek-sub" data-i18n="por.spekSub">Teknologi dan cakupan sistem yang dikerjakan di proyek ini.</p>
+          </div>
+          <div class="pd-spek-grid">
+            {project.spek.map((g, gi) => (
+              <article class="pd-spek-kartu">
+                <h3 data-art-en={project.en?.spek?.[gi]?.grup || undefined}>{g.grup}</h3>
+                <ul>
+                  {g.item.map((it, ii) => (
+                    <li data-art-en={project.en?.spek?.[gi]?.item?.[ii] || undefined}>{it}</li>
+                  ))}
+                </ul>
+              </article>
+            ))}
+          </div>
+        </div>
+      )}
+
+      <GaleriProyek photos={project.gallery ?? []} captureWebsite={Boolean(project.url)} autoScrollPanjang={Boolean(project.url)} />
 
       <div class="pd-cta">
         <div>
           <h2 data-i18n="por.ctaSama">Ingin Hasil yang Sama?</h2>
           <p data-i18n="por.ctaSamaSub">Konsultasi gratis langsung dengan founder. Nggak pake makelar.</p>
         </div>
-        <a href={`https://wa.me/${site.whatsapp}`} target="_blank" rel="noopener noreferrer" class="btn btn-primary pd-btn pd-cta-btn"><span data-i18n="por.chatFounder">Ngobrol sama Gue</span><span class="shine"></span></a>
+        <div class="pd-cta-aksi">
+          {project.url && (
+            <a class="btn btn-outline pd-btn pd-btn-tautan" href={project.url} target="_blank" rel="noopener noreferrer" aria-label={`${labelTautan} (${domain}), buka tab baru`} data-art-en-aria={`${labelTautanEn} (${domain}), opens in a new tab`}>
+              <span class="pd-btn-tautan-teks">
+                <b data-art-en={labelTautanEn}>{labelTautan}</b>
+                <small>{domain}</small>
+              </span>
+              <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M7 17 17 7M8 7h9v9"/></svg>
+            </a>
+          )}
+          <a href={`https://wa.me/${site.whatsapp}`} target="_blank" rel="noopener noreferrer" class="btn btn-primary pd-btn pd-cta-btn"><span data-i18n="por.chatFounder">Ngobrol sama Gue</span><span class="shine"></span></a>
+        </div>
       </div>
     </div>
   </section>
@@ -160,10 +196,9 @@ const cerita = [
             <span class="dense-kicker" data-i18n="por.terkaitKicker">Jejak Lainnya</span>
             <h2><span data-i18n="por.terkait">Proyek Lain</span> <span class="hl" data-i18n="por.terkaitHl">Sejenis.</span></h2>
           </div>
-          <a class="dense-more" href="/portfolio"><span data-i18n="por.kembali">Semua Proyek</span> →</a>
         </div>
-        <div class="pd-grid">
-          {related.map((p) => <KartuProyek project={p} />)}
+        <div class="pd-terkait">
+          {related.map((p) => <KartuProyekHorizontal project={p} />)}
         </div>
       </div>
     </section>
@@ -262,6 +297,37 @@ const cerita = [
   .pd-cerita h2 { font-size: 18px; line-height: 1.3; color: var(--heading); margin-bottom: 7px; }
   .pd-cerita p { color: var(--text-2); font-size: 14px; line-height: 1.55; }
 
+  /* ── Seksi spek detail: kartu grup padat tanpa outline ── */
+  .pd-spek { margin-top: clamp(28px, 4vw, 44px); }
+  .pd-spek-head { margin-bottom: 16px; }
+  .pd-spek-head h2 :global(.hl) { color: var(--orange); }
+  .pd-spek-sub { color: var(--text-2); font-size: 14px; line-height: 1.5; text-align: right; }
+  .pd-spek-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(320px, 100%), 1fr)); gap: 14px; }
+  .pd-spek-kartu {
+    background: var(--card); border-radius: 16px; padding: 20px;
+    box-shadow: 0 10px 30px rgba(154, 52, 18, .1);
+  }
+  html[data-theme="dark"] .pd-spek-kartu { box-shadow: 0 12px 32px rgba(0, 0, 0, .35); }
+  .pd-spek-kartu h3 {
+    font-size: 13px; font-weight: 800; letter-spacing: .05em;
+    text-transform: uppercase; color: var(--orange); margin-bottom: 12px;
+  }
+  .pd-spek-kartu ul { margin: 0; padding: 0; list-style: none; display: grid; gap: 9px; }
+  .pd-spek-kartu li {
+    position: relative; padding-left: 22px;
+    color: var(--text-2); font-size: 14px; line-height: 1.5; font-weight: 600;
+  }
+  .pd-spek-kartu li::before {
+    content: ''; position: absolute; left: 0; top: 3px;
+    width: 14px; height: 14px; border-radius: 999px;
+    background: var(--dim);
+    box-shadow: inset 0 0 0 2px var(--orange);
+  }
+  @media (max-width: 1023px) {
+    .pd-spek-grid { grid-template-columns: 1fr; }
+    .pd-spek-sub { text-align: left; }
+  }
+
   /* ── CTA menyatu + terkait ── */
   .pd-cta {
     margin-top: 14px;
@@ -276,18 +342,36 @@ const cerita = [
   .pd-cta p { margin-top: 9px; color: var(--text-2); font-size: 15px; line-height: 1.55; }
   .pd-cta-btn { flex: 0 0 auto; }
   .pd-section .dense-head h2 :global(.hl) { color: var(--orange); }
-  .pd-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; }
+  /* Proyek lain sejenis: desktop 3 kolom grid, kartu thumbnail atas;
+     mobile swipe snap horizontal (Amin 24 Des 2026) */
+  .pd-terkait { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; }
+  .pd-terkait :global(.kph-card) { flex-direction: column; height: 100%; }
+  .pd-terkait :global(.kph-thumb) { flex: 0 0 auto; aspect-ratio: 16 / 9; }
+  @media (max-width: 860px) {
+    .pd-terkait {
+      display: flex; gap: 12px; overflow-x: auto;
+      scroll-snap-type: x mandatory; scrollbar-width: none;
+      padding-bottom: 6px; -webkit-overflow-scrolling: touch;
+    }
+    .pd-terkait::-webkit-scrollbar { display: none; }
+    .pd-terkait :global(.kph-card) {
+      flex: 0 0 min(86%, 340px); scroll-snap-align: start; height: auto;
+    }
+  }
+  .pd-btn-tautan { height: auto; min-height: 50px; padding-top: 7px; padding-bottom: 7px; gap: 10px; text-align: left; }
+  .pd-btn-tautan-teks { display: flex; flex-direction: column; line-height: 1.25; }
+  .pd-btn-tautan-teks b { font-size: 14.5px; font-weight: 800; }
+  .pd-btn-tautan-teks small { font-size: 11.5px; font-weight: 700; color: var(--orange); letter-spacing: 0.01em; }
+  .pd-cta-aksi { display: flex; gap: 12px; flex-wrap: wrap; align-items: center; }
 
   @media (max-width: 1023px) {
-    .pd-grid { grid-template-columns: repeat(2, 1fr); }
     .pd-cerita-grid { grid-template-columns: 1fr; }
   }
   @media (max-width: 860px) {
     .pd-hero-grid { grid-template-columns: 1fr; }
   }
   @media (max-width: 560px) {
-    .pd-grid { grid-template-columns: 1fr; }
-    .pd-hero-cta .pd-btn, .pd-cta-btn { flex: 1 1 auto; }
+    .pd-hero-cta .pd-btn, .pd-cta-btn, .pd-cta-aksi .pd-btn { flex: 1 1 auto; }
   }
   @media (prefers-reduced-motion: reduce) {
     .pd-hero .anim-fade { animation: none; opacity: 1; }

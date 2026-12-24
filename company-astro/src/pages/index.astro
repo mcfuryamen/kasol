@@ -191,8 +191,17 @@ const waKonsultasi = `https://wa.me/${site.whatsapp}?text=${encodeURIComponent(p
         </div>
       )}
       <div class="cities dense-cities" id="jangkauan">
-        {cities.map((c) => <a class={`city ${c.type.toLowerCase()}`} href={`/kota/${c.slug}`} aria-label={`Mesin kasir di ${c.name}${cityInfo[c.slug]?.landmark ? ` — ${cityInfo[c.slug].landmark}` : ''}`} data-art-en-aria={`POS machines in ${c.name}${cityInfo[c.slug]?.en.landmark ? ` — ${cityInfo[c.slug].en.landmark}` : ''}`}>{c.name}</a>)}
-        <a class="city" href="/jangkauan"><span data-i18n="nav.semuaJangkauan">Semua Jangkauan</span> →</a>
+        <div class="kota-track">
+          <div class="kota-set">
+            {cities.map((c) => <a class={`city ${c.type.toLowerCase()}`} href={`/kota/${c.slug}`} aria-label={`Mesin kasir di ${c.name}${cityInfo[c.slug]?.landmark ? ` — ${cityInfo[c.slug].landmark}` : ''}`} data-art-en-aria={`POS machines in ${c.name}${cityInfo[c.slug]?.en.landmark ? ` — ${cityInfo[c.slug].en.landmark}` : ''}`}>{c.name}</a>)}
+            <a class="city" href="/jangkauan"><span data-i18n="nav.semuaJangkauan">Semua Jangkauan</span> →</a>
+          </div>
+          {/* Duplikat set untuk loop marquee mobile mulus; desktop disembunyikan. */}
+          <div class="kota-set kota-set-duplikat" aria-hidden="true">
+            {cities.map((c) => <a class={`city ${c.type.toLowerCase()}`} href={`/kota/${c.slug}`} tabindex="-1">{c.name}</a>)}
+            <a class="city" href="/jangkauan" tabindex="-1"><span data-i18n="nav.semuaJangkauan">Semua Jangkauan</span> →</a>
+          </div>
+        </div>
       </div>
     </div>
   </section>
@@ -256,7 +265,7 @@ const waKonsultasi = `https://wa.me/${site.whatsapp}?text=${encodeURIComponent(p
           <span class="dense-kicker" data-i18n="nav.wawasan">Wawasan</span>
           <h2 id="wawasan-title" data-i18n="home.wawasanTitle">Belajar dulu, biar nggak salah pilih.</h2>
         </div>
-        <a class="etalase-link" href="/artikel"><span data-i18n="art.homeSemua">Semua artikel</span> →</a>
+        <a class="etalase-link wawasan-semua-desktop" href="/artikel"><span data-i18n="art.homeSemua">Semua artikel</span> →</a>
       </div>
       {artikel.length > 0 ? (
         <div class="grid grid-3 snap-wrap wawasan-grid">
@@ -287,6 +296,8 @@ const waKonsultasi = `https://wa.me/${site.whatsapp}?text=${encodeURIComponent(p
         </article>
       </div>
       )}
+      {/* Mobile: Semua artikel di bawah kartu, tombol kedua. */}
+      <a class="btn btn-outline wawasan-semua-mobile" href="/artikel"><span data-i18n="art.homeSemua">Semua artikel</span> →</a>
     </div>
   </section>
 
@@ -320,5 +331,19 @@ const waKonsultasi = `https://wa.me/${site.whatsapp}?text=${encodeURIComponent(p
     };
     if (document.readyState === 'complete') jadwalSegarkan();
     else window.addEventListener('load', jadwalSegarkan, { once: true });
+
+    // Marquee chip kota: berhenti saat ditahan sentuh/pointer
+    // (:active tidak menyala pada sentuh di Chromium mobile).
+    const stripKota = document.getElementById('jangkauan');
+    if (stripKota) {
+      const tahan = () => stripKota.classList.add('ditahan');
+      const lepas = () => stripKota.classList.remove('ditahan');
+      stripKota.addEventListener('pointerdown', tahan);
+      stripKota.addEventListener('touchstart', tahan, { passive: true });
+      window.addEventListener('pointerup', lepas);
+      window.addEventListener('pointercancel', lepas);
+      window.addEventListener('touchend', lepas);
+      window.addEventListener('touchcancel', lepas);
+    }
   </script>
 </Base>

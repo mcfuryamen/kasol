@@ -276,6 +276,7 @@ let paragrafPertama = true;
     )}
     <div class="ad-hero-grad" aria-hidden="true"></div>
     <div class="container ad-hero-isi">
+      <a class="ad-kembali-atas" href="/artikel"><span aria-hidden="true">←</span> <span data-i18n="art.kembali">Kembali ke semua artikel</span></a>
       <nav class="ad-crumb" aria-label="Breadcrumb">
         <a href="/" data-i18n="art.crumbBeranda">Beranda</a>
         <span aria-hidden="true">›</span>
@@ -488,7 +489,7 @@ let paragrafPertama = true;
             </nav>
           )}
           <p class="ad-kembali">
-            <a href="/artikel"><span aria-hidden="true">←</span> <span data-i18n="art.kembali">Kembali ke semua artikel</span></a>
+            <a class="btn btn-outline ad-kembali-btn" href="/artikel"><span aria-hidden="true">←</span> <span data-i18n="art.kembali">Kembali ke semua artikel</span></a>
           </p>
           </div>
         </article>
@@ -945,8 +946,20 @@ let paragrafPertama = true;
   }
   .ad-sebelah-kanan { text-align: right; align-items: flex-end; }
   .ad-kembali { margin-top: 26px !important; }
-  .ad-kembali a { color: var(--orange); font-weight: 800; font-size: 14px; text-decoration: none; }
-  .ad-kembali a:hover { text-decoration: underline; }
+  .ad-kembali-btn { text-transform: none; letter-spacing: 0; font-size: 14.5px; }
+  @media (max-width: 760px) { .ad-kembali-btn { display: flex; width: 100%; } }
+  /* Tombol kembali di hero: pill kaca di atas foto/gradasi. */
+  .ad-kembali-atas {
+    display: inline-flex; align-items: center; gap: 7px; margin-bottom: 14px;
+    padding: 9px 16px; border-radius: 999px; text-decoration: none;
+    font-size: 13.5px; font-weight: 800; color: #fff;
+    background: rgba(20, 12, 6, .45); border: 1px solid rgba(255, 255, 255, .35);
+    -webkit-backdrop-filter: blur(8px); backdrop-filter: blur(8px);
+    transition: background .18s ease, transform .18s ease;
+  }
+  .ad-kembali-atas:hover { background: rgba(194, 65, 12, .85); transform: translateY(-1px); }
+  .ad-hero-tanpa-foto .ad-kembali-atas { color: var(--orange); background: var(--card); border-color: var(--line-2); }
+  .ad-hero-tanpa-foto .ad-kembali-atas:hover { color: #fff; background: var(--orange); }
 
   .ad-panel-wrap { min-width: 0; }
   .ad-panel {
@@ -1128,8 +1141,18 @@ let paragrafPertama = true;
     .ad-hero { min-height: clamp(400px, 68vh, 520px); }
     .ad-hero-tanpa-foto { min-height: 0; }
   }
+  @media (max-width: 760px) {
+    /* Artikel lainnya mobile: swipe horizontal snap, kartu
+       berikutnya mengintip. */
+    .ad-terkait-grid {
+      display: flex; margin: 0 -16px; padding: 4px 16px 16px;
+      gap: 14px; overflow-x: auto; scroll-snap-type: x mandatory;
+      scrollbar-width: none; -webkit-overflow-scrolling: touch;
+    }
+    .ad-terkait-grid::-webkit-scrollbar { display: none; }
+    .ad-terkait-grid :global(.ka-card) { flex: 0 0 86%; scroll-snap-align: center; }
+  }
   @media (max-width: 560px) {
-    .ad-terkait-grid { grid-template-columns: 1fr; }
     .ad-sebelah { grid-template-columns: 1fr; }
     .ad-sebelah-kanan { text-align: left; align-items: flex-start; }
   }

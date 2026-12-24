@@ -840,6 +840,8 @@ section.block.tint { background: var(--dark); border-top: 1px solid var(--line);
      menjaga konten akhir tidak kepotong tab bar. */
   .site-footer { display: none; }
   body { padding-bottom: calc(var(--tabbar-h) + env(safe-area-inset-bottom, 0px)); }
+  /* Halaman bare (404): tanpa tabbar, tidak perlu ruang bawah */
+  body.bare { padding-bottom: 0; }
 }
 
 /* ---------- Tombol auto scroll-to-top ---------- */
@@ -1845,15 +1847,6 @@ html[data-theme="dark"] .mega-chip-wa { color: #86efac; }
   }
   .menu-group a.menu-sub-link { padding-left: 16px; }
   .menu-group a.menu-sub-link::before { content: '› '; color: var(--orange); font-weight: 800; }
-  .menu-group a.menu-kartu-download {
-    display: flex; align-items: center; gap: 10px; margin: 4px 0;
-    padding: 9px 11px; border: 1px solid var(--line); border-radius: 14px;
-    background: var(--surface);
-  }
-  .menu-kartu-download .mega-ikon { flex: 0 0 auto; width: 38px; height: 38px; border-radius: 11px; margin-bottom: 0; }
-  .menu-kartu-isi { display: grid; gap: 1px; min-width: 0; }
-  .menu-kartu-isi strong { font-size: 14.5px; line-height: 1.25; }
-  .menu-kartu-isi small { font-size: 12px; font-weight: 500; color: var(--text-2); line-height: 1.3; }
 }
 
 /* HP: brand header satu baris sesudah tombol menu masuk */
@@ -2102,6 +2095,16 @@ html[data-theme="dark"] .porto-card:focus-visible {
   border-color: rgba(255, 95, 31, .55); color: var(--orange);
   transform: translateY(-1px);
 }
+/* Semua artikel: desktop tautan di kepala seksi, mobile tombol kedua
+   di bawah kartu (tampil hanya <=760px). */
+.wawasan-semua-mobile { display: none; }
+@media (max-width: 760px) {
+  .wawasan-semua-desktop { display: none; }
+  .wawasan-semua-mobile { display: flex; width: 100%; margin-top: 16px; }
+}
+/* Desktop: track/set transparan, chip membungkus seperti semula. */
+.kota-track, .kota-set { display: contents; }
+.kota-set-duplikat { display: none; }
 
 /* CTA akhir: dua jalur jelas, chat atau kembali ke katalog. */
 .cta-banner-actions {
@@ -2129,13 +2132,37 @@ html[data-theme="dark"] .porto-card:focus-visible {
   .home-steps h3 { margin: 4px 0 5px; }
   .home-steps p { max-width: none; }
 
-  /* Chip kota beranda membungkus penuh di HP: semua kota terlihat,
-     tidak ada yang tersembunyi di geseran horizontal. */
-  .dense-cities {
-    flex-wrap: wrap; overflow: visible;
-    margin: 18px 0 0; padding: 0;
+  /* Chip kota beranda di HP: marquee berjalan ke kiri pelan, loop
+     mulus tanpa jeda (set diduplikasi, geser tepat -50%). */
+  #jangkauan.dense-cities {
+    flex-wrap: nowrap; overflow: hidden;
+    margin: 18px -16px 0; padding: 0;
+    -webkit-mask-image: linear-gradient(90deg, transparent, #000 24px, #000 calc(100% - 24px), transparent);
+    mask-image: linear-gradient(90deg, transparent, #000 24px, #000 calc(100% - 24px), transparent);
   }
-  .dense-cities .city { flex: 0 1 auto; padding: 8px 13px; }
+  .kota-track {
+    display: flex; width: max-content;
+    animation: kota-jalan 42s linear infinite;
+    will-change: transform;
+  }
+  .kota-set {
+    display: flex; gap: 10px; padding-right: 10px; flex: 0 0 auto;
+  }
+  #jangkauan.dense-cities .city { flex: 0 0 auto; padding: 8px 13px; white-space: nowrap; }
+  /* Berhenti saat disentuh/hover/fokus supaya chip gampang diklik. */
+  #jangkauan.dense-cities:hover .kota-track,
+  #jangkauan.dense-cities:active .kota-track,
+  #jangkauan.dense-cities:focus-within .kota-track,
+  #jangkauan.dense-cities.ditahan .kota-track { animation-play-state: paused; }
+  @keyframes kota-jalan {
+    from { transform: translateX(0); }
+    to { transform: translateX(-50%); }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    #jangkauan.dense-cities { overflow-x: auto; scrollbar-width: none; }
+    #jangkauan.dense-cities::-webkit-scrollbar { display: none; }
+    .kota-track { animation: none; }
+  }
 
   .cta-banner-actions { width: 100%; }
   .cta-banner-actions .cta-banner-btn { flex: 1 1 170px; }

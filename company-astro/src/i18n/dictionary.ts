@@ -56,6 +56,7 @@ export const EN: Record<string, string> = {
   'tab.beranda': 'Home',
   'tab.aplikasi': 'Apps',
   'tab.mesin': 'Registers',
+  'tab.layanan': 'Services',
   'tab.portal': 'Portal',
   'tab.aria.utama': 'Main navigation',
 
@@ -72,7 +73,7 @@ export const EN: Record<string, string> = {
   'footer.links.klien': 'Clients & Portfolio',
   'footer.links.download': 'Download Center',
   'footer.links.hubungi': 'Talk to Me',
-  'footer.kantor': 'OFFICE',
+  'footer.kantor': 'LEGAL OFFICE',
   'footer.kantorOps': 'OPERATIONAL OFFICE',
   'footer.whatsapp': 'WHATSAPP',
   'footer.chatFounder': 'Talk to Me Directly',
@@ -260,6 +261,8 @@ export const EN: Record<string, string> = {
   'hw.title': 'All <span class="accent">Cash Registers</span>',
   'hw.sub':
     'Android POS, touchscreen PCs, printers, and scanners — every cash register we sell, on one page. Clear prices; pick what fits your business and buy in the online store.',
+  'hw.subKosong':
+    'Android POS, touchscreen PCs, printers, and scanners — the machine catalog is not being shown right now. Talk to me first and I will help you pick the right package for your business.',
   'hw.trustKirim': 'Ships across Indonesia',
   'hw.trustSupport': 'WhatsApp support',
   'hw.trustKonsultasi': 'Free package consult',
@@ -299,6 +302,8 @@ export const EN: Record<string, string> = {
     'Tell us about your business and we will help assemble the right machine + app package. No obligation to buy.',
   'hw.ctaNote':
     'Prices on this page are for the machines — shipping and any extras are discussed openly before you pay.',
+  'hw.ctaNoteKosong':
+    'The machine catalog is not being shown right now — prices and any extras are discussed openly before you pay.',
   'hw.ctaBtn': 'Chat with Me',
   'hw.worth': 'Why it fits',
   'hw.weight': 'Weight',
@@ -523,14 +528,29 @@ export const EN: Record<string, string> = {
   'por.dikerjakanJudul': 'What We Did',
   'por.dikerjakanIsi':
     'Full execution by the PT Mesin Kasir Solo team: site survey, installation & configuration, operations team training, and post-install support. One goal — the system must reduce work, not add to it.',
+  'por.dikerjakanIsiDigital':
+    'Built by the PT Mesin Kasir Solo team from design to launch: page and catalogue structure follows how customers look for the service, then connects to the contact path the business uses. Ask in a consultation for the full scope.',
   'por.hasil': 'The Result',
   'por.hasilIsi':
     'Operations now run with automatic records and reports that can be checked anytime. Full numbers & honest reflections are available in a consultation — including what did not work before this system was installed.',
+  'por.hasilIsiDigitalUrl':
+    'The result can be checked directly via the project link button on this page — the website is live and open to customers. No traffic or sales figures are claimed here because the client has not published outcome data.',
+  'por.hasilIsiDigital':
+    'The work is finished and in use by the business. Full results and honest reflections are available in a consultation — including what did not work before.',
+  'por.spekKicker': 'Project Specs',
+  'por.spekJudul': 'Detailed',
+  'por.spekHl': 'Specs.',
+  'por.spekSub': 'Technology and system scope delivered in this project.',
+  'por.galeriCaptureKicker': 'Capture Gallery',
+  'por.galeriCapture': 'Live Website',
+  'por.galeriCaptureHl': 'Pages.',
+  'por.galeriCaptureSub': 'Public page captures — click to preview the full page.',
+  'por.modalScrollHint': 'Preview scrolls slowly — touch or scroll to pause.',
   'por.ctaSama': 'Want the Same Result?',
-  'por.ctaSamaBtn': 'Talk to Me for the Same Result?',
+  'por.ctaSamaBtn': 'Want the same result? Chat with Me!',
   'por.ctaSamaSub': 'Free consultation directly with the founder. No middlemen.',
   'por.chatFounder': 'Talk to Me',
-  'por.kembali': 'All Projects',
+  'por.lihatWebsite': 'Visit Client Website',
   'por.kembaliArrow': 'All Projects →',
   'lw.capture': 'Project captures',
   'lw.captureHint': 'tap to enlarge',
@@ -571,7 +591,6 @@ export const EN: Record<string, string> = {
   'ky.lihatPaket': 'See Packages',
   'ky.beresKicker': 'What Gets Sorted',
   'ky.catatanJudul': 'Notes for this package',
-  'por.layananDi': 'Services in',
   'por.terkaitKicker': 'More Battle Reports',
   'por.terkait': 'More Projects',
   'por.terkaitHl': 'Like This.',

@@ -268,6 +268,24 @@ export interface FotoProyek {
   altEn?: string;
 }
 
+/** Narasi detail proyek: tiga kartu cerita di halaman detail.
+ *  Diisi dari field `cerita`/`story` site_content.projects
+ *  (Control) atau cadangan editorial data/cerita-proyek.ts. */
+export interface CeritaProyek {
+  tantangan?: string;
+  dikerjakan?: string;
+  hasil?: string;
+}
+
+/** Seksi spek detail proyek: grup spek (mis. Teknologi / Sistem /
+ *  SEO-Legal-Mobile) berisi daftar item. Diisi dari field `spek`
+ *  site_content.projects (Control) atau cadangan editorial
+ *  data/cerita-proyek.ts; kosong = seksi tidak tampil. */
+export interface SpekProyek {
+  grup: string;
+  item: string[];
+}
+
 export interface Project {
   slug: string;
   title: string;
@@ -281,10 +299,23 @@ export interface Project {
   gallery?: FotoProyek[];
   value?: string;
   duration?: string;
+  /** Tautan website/proyek live (opsional, dari Control/Supabase).
+   *  Hanya URL http(s) valid yang lolos loader; kosong = tanpa
+   *  tombol tautan proyek (tidak dikarang). */
+  url?: string;
+  /** Portofolio utama/unggulan (hero portofolio). */
+  unggulan?: boolean;
+  /** Narasi Tantangan/Yang Dikerjakan/Hasil; kosong = fallback
+   *  generik per kategori di logic/portofolio.ts. */
+  cerita?: CeritaProyek;
+  /** Seksi spek detail (template web/webapp); kosong = tak tampil. */
+  spek?: SpekProyek[];
   /** Versi Inggris dari Supabase (field `en`); kosong = fallback ID. */
   en?: {
     title?: string; desc?: string; tag?: string; categoryLabel?: string;
     city?: string; client?: string; duration?: string;
+    cerita?: CeritaProyek;
+    spek?: SpekProyek[];
   };
 }
 
@@ -360,15 +391,16 @@ const RAW_PROJECTS: Omit<Project, 'slug'>[] = [
     duration: '21 Hari',
   },
   {
-    title: 'Web Company Profile — Dinara Skincare',
+    title: 'Website Klinik — Dinara Skincare',
     client: 'Dinara Skincare',
     city: 'Sukoharjo',
     category: 'DIGITAL',
     tag: 'Solusi Bisnis',
-    desc: 'Website company profile responsif dan teroptimasi SEO — mesin pencari jadi sumber lead, bukan cuma brosur digital.',
+    desc: 'Website live Klinik Pratama Dinara, Gentan Baki Sukoharjo: katalog layanan perawatan, paket, produk skincare, profil tim profesional, FAQ, rating Google 4,9 dari 19 ulasan, jam praktik Senin–Sabtu 09.00–17.00 WIB, dan konsultasi WhatsApp.',
     image: 'https://res.cloudinary.com/khljyz4o/image/upload/f_auto,q_auto,w_800/company/portofolio/dinara-skincare-sukoharjo.webp',
-    value: 'Rp 8.500.000',
-    duration: '14 Hari',
+    value: 'Rp 65.000.000',
+    url: 'https://www.dinaraskincare.my.id',
+    unggulan: true,
   },
   {
     title: 'Digital Marketing Executive — KPF Semarang',
