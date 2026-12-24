@@ -244,8 +244,19 @@ export function validasiPaketan(nilai: unknown): void {
       if (!rekaman(tm)) gagal('paketanJasa', `tiers[${i}][${j}]`, `tier harus objek, diterima ${tipe(tm)}`);
       const t = tm as Record<string, unknown>;
       if (!teksIsi(t.nama)) gagal('paketanJasa', `tiers[${i}][${j}].nama`, 'wajib teks terisi');
-      if (typeof t.harga !== 'number' || !Number.isFinite(t.harga) || t.harga <= 0) {
-        gagal('paketanJasa', `tiers[${i}][${j}].harga`, `wajib angka > 0, diterima ${tipe(t.harga)} ${JSON.stringify(t.harga)}`);
+      // Tier Custom: harga null (dengan/tanpa hargaKesepakatan)
+      // = harga menyesuaikan kesepakatan, tier tetap tayang.
+      // Nilai periode/platform/hargaKesepakatan tak dikenal
+      // ditoleransi loader (diabaikan), bukan menggagalkan build.
+      // Harga non-null wajib angka/string numerik > 0.
+      const kesepakatan = t.hargaKesepakatan === true || t.hargaKesepakatan === 1 ||
+        (typeof t.hargaKesepakatan === 'string' && ['true','ya','yes','1'].includes(t.hargaKesepakatan.trim().toLowerCase())) ||
+        t.harga === null || t.harga === undefined;
+      if (!kesepakatan) {
+        const n = Number(t.harga);
+        if (!Number.isFinite(n) || n <= 0) {
+          gagal('paketanJasa', `tiers[${i}][${j}].harga`, `wajib angka > 0, null (Custom), atau hargaKesepakatan true, diterima ${tipe(t.harga)} ${JSON.stringify(t.harga)}`);
+        }
       }
       for (const f of ['isi', 'isiEn', 'cocok', 'cocokEn']) {
         if (t[f] !== undefined && t[f] !== null && typeof t[f] !== 'string') {

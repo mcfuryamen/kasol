@@ -10,7 +10,7 @@ export const prerender = false;
  */
 import Base from '../../layouts/Base.astro';
 import { site } from '../../data/portfolio';
-import { ambilPaketan, formatRupiah } from '../../data/paketan-jasa';
+import { akhiranPeriode, ambilPaketan, formatRupiah, hargaTermurah } from '../../data/paketan-jasa';
 import { hrefKategoriPaket } from '../../logic/layanan-webapp';
 import BadgePlatform from '../../components/BadgePlatform.astro';
 
@@ -50,7 +50,7 @@ const description =
             <strong data-art-en={p.judulEn}>{p.judul}</strong>
             <span class="pj-ringkas" data-art-en={p.ringkasEn}>{p.ringkas}</span>
             <BadgePlatform platform={p.platform} />
-            <span class="pj-mulai"><span data-art-en="From">Mulai</span> {formatRupiah(Math.min(...p.tiers.map((t) => t.harga)))}{p.periode && <span data-art-en="/month">/bulan</span>} · {p.tiers.length} <span data-art-en="packages">paket</span></span>
+            <span class="pj-mulai">{hargaTermurah(p) > 0 ? <><span data-art-en="From">Mulai</span> {formatRupiah(hargaTermurah(p))}{akhiranPeriode(p) && <span data-art-en={akhiranPeriode(p, true)}>{akhiranPeriode(p)}</span>}</> : <span data-art-en="Price by agreement">Harga menyesuaikan kesepakatan</span>} · {p.tiers.length} <span data-art-en="packages">paket</span></span>
           </a>
         ))}
       </div>

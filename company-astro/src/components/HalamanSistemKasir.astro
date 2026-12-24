@@ -11,7 +11,7 @@
  * label struktur alur/fitur di komponen ini (ID + EN).
  * Fitur disebut sesuai isi tier paketanJasa: stok, pelanggan,
  * multi-akun, dashboard mulai Standard; multi-outlet, transfer
- * stok, shift, laba sederhana di Premium.
+ * stok, shift, laba sederhana di Custom.
  */
 import KartuProyek from './KartuProyek.astro';
 import { varianLebar, srcsetGambar } from '../logic/gambar';
@@ -60,7 +60,7 @@ const tahap = [
       ['Stok + mutasi keluar-masuk', 'Stock + in/out movements'],
       ['Data pelanggan', 'Customer data'],
       ['Multi-akun hak akses', 'Multi-account access rights'],
-      ['Transfer antar outlet (Premium)', 'Inter-outlet transfers (Premium)'],
+      ['Transfer antar outlet (Custom)', 'Inter-outlet transfers (Custom)'],
     ],
   },
   {
@@ -68,8 +68,8 @@ const tahap = [
     items: [
       ['Ringkasan penjualan', 'Sales summary'],
       ['Laporan mingguan/bulanan', 'Weekly/monthly reports'],
-      ['Shift kasir (Premium)', 'Cashier shifts (Premium)'],
-      ['Laporan laba sederhana (Premium)', 'Simple profit reports (Premium)'],
+      ['Shift kasir (Custom)', 'Cashier shifts (Custom)'],
+      ['Laporan laba sederhana (Custom)', 'Simple profit reports (Custom)'],
     ],
   },
 ];

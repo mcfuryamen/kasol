@@ -97,16 +97,12 @@ export function pasangGaleriPortofolio(): void {
 
   function mulaiAuto(): void {
     hentikanAuto();
-    if (!bolehAutoScroll || !wadah || modal!.hidden || gerakDikurangi()) {
-      if (petunjuk) petunjuk.hidden = true;
-      return;
-    }
-    if (overflow() <= 4) {
-      // Capture tidak panjang: preview utuh diam, tanpa auto-scroll.
-      if (petunjuk) petunjuk.hidden = true;
-      return;
-    }
-    if (petunjuk) petunjuk.hidden = false;
+    // Label info scroll tampil setiap preview overflow (capture
+    // panjang), walau auto-scroll mati/reduced-motion; capture
+    // pendek utuh tanpa label.
+    if (petunjuk) petunjuk.hidden = !wadah || modal!.hidden || overflow() <= 4;
+    if (!bolehAutoScroll || !wadah || modal!.hidden || gerakDikurangi()) return;
+    if (overflow() <= 4) return;
     posisi = wadah.scrollTop;
     jedaSampai = performance.now() + JEDA_AWAL_MS;
     waktuTerakhir = performance.now();

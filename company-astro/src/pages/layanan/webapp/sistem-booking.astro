@@ -13,14 +13,14 @@ export const prerender = false;
 import Base from '../../../layouts/Base.astro';
 import HalamanSistemBooking from '../../../components/HalamanSistemBooking.astro';
 import PaketanKategori from '../../../components/PaketanKategori.astro';
-import { ambilPaketan, formatRupiah } from '../../../data/paketan-jasa';
+import { ambilPaketan, formatRupiah, hargaTermurah as hargaTermurahPaket } from '../../../data/paketan-jasa';
 import { sistemBooking as cp, projects, site } from '../../../data/portfolio';
 import { buktiSistemBooking, tautanKonsultasi, PATH_SISTEM_BOOKING } from '../../../logic/layanan-webapp';
 
 const koleksiPaketan = await ambilPaketan();
 const paketSistemBooking = koleksiPaketan.paket.find((p) => p.slug === 'sistem-booking');
 const hargaTermurah = paketSistemBooking
-  ? Math.min(...paketSistemBooking.tiers.map((t) => t.harga))
+  ? hargaTermurahPaket(paketSistemBooking)
   : null;
 const bukti = buktiSistemBooking(projects, 4);
 const waKonsultasi = tautanKonsultasi(site.whatsapp, cp.waMessage);
@@ -48,7 +48,7 @@ const serviceLd = {
   url: new URL(PATH_SISTEM_BOOKING, Astro.site).toString(),
   ...(paketSistemBooking
     ? {
-        offers: paketSistemBooking.tiers.map((t) => ({
+        offers: paketSistemBooking.tiers.filter((t) => t.harga != null).map((t) => ({
           '@type': 'Offer',
           name: `${paketSistemBooking.judul} ${t.nama}`,
           price: t.harga,

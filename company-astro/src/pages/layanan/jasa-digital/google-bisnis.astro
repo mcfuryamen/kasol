@@ -8,13 +8,14 @@ export const prerender = false;
  * → bukti maks 4 → kategori lain. Editorial config
  * data/layanan-paketan-kaya.ts; harga/tier/foto sumber tunggal
  * paketanJasa slug google-bisnis (keputusan Amin 22 Des 2026:
- * Basic Rp1jt; Standard Rp1,5jt/Premium Rp3jt belum diubah). Bukti portofolio umum saja — profil
+ * Basic Rp1jt/Standard Rp1,5jt; tier ketiga Custom harga
+ * kesepakatan sejak 24 Des 2026). Bukti portofolio umum saja — profil
  * Google Bisnis Kasol sendiri tidak dijadikan bukti/testimoni.
  */
 import Base from '../../../layouts/Base.astro';
 import HalamanPaketanKaya from '../../../components/HalamanPaketanKaya.astro';
 import PaketanKategori from '../../../components/PaketanKategori.astro';
-import { ambilPaketan, formatRupiah } from '../../../data/paketan-jasa';
+import { ambilPaketan, formatRupiah, hargaTermurah as hargaTermurahPaket } from '../../../data/paketan-jasa';
 import { konfigPaketanKaya } from '../../../data/layanan-paketan-kaya';
 import { projects, site } from '../../../data/portfolio';
 import { buktiSeoWebsite, PATH_GOOGLE_BISNIS } from '../../../logic/layanan-jasa-digital';
@@ -24,7 +25,7 @@ const config = konfigPaketanKaya['google-bisnis'];
 const koleksiPaketan = await ambilPaketan();
 const paket = koleksiPaketan.paket.find((p) => p.slug === 'google-bisnis');
 if (!paket) return Astro.rewrite('/404');
-const mulai = Math.min(...paket.tiers.map((t) => t.harga));
+const mulai = hargaTermurahPaket(paket);
 const bukti = buktiSeoWebsite(projects, 4);
 const waKonsultasi = tautanKonsultasi(site.whatsapp, config.waMessage);
 const lain = koleksiPaketan.paket.filter((p) => p.slug !== 'google-bisnis');
@@ -50,7 +51,7 @@ const serviceLd = {
   provider: { '@type': 'Organization', name: site.legalName, url: `${Astro.site}` },
   areaServed: 'ID',
   url: new URL(PATH_GOOGLE_BISNIS, Astro.site).toString(),
-  offers: paket.tiers.map((t) => ({
+  offers: paket.tiers.filter((t) => t.harga != null).map((t) => ({
     '@type': 'Offer',
     name: `${paket.judul} ${t.nama}`,
     price: t.harga,

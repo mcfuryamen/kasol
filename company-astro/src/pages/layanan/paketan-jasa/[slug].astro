@@ -16,7 +16,7 @@ import Base from '../../../layouts/Base.astro';
 import PaketanKategori from '../../../components/PaketanKategori.astro';
 import HalamanPaketanKaya from '../../../components/HalamanPaketanKaya.astro';
 import { projects, site } from '../../../data/portfolio';
-import { akhiranPeriode, ambilPaketan, formatRupiah } from '../../../data/paketan-jasa';
+import { akhiranPeriode, ambilPaketan, formatRupiah, hargaTermurah as hargaTermurahPaket } from '../../../data/paketan-jasa';
 import { konfigPaketanKaya } from '../../../data/layanan-paketan-kaya';
 import {
   PATH_COMPANY_PROFILE, PATH_TOKO_ONLINE, PATH_SISTEM_KASIR, PATH_SISTEM_BOOKING, PATH_OPTIMASI_SEO_PAKET, PATH_GOOGLE_BISNIS_PAKET,
@@ -41,7 +41,7 @@ if (!paket) return Astro.rewrite('/404');
 Astro.response.headers.set('Cache-Control', 'public, s-maxage=30, stale-while-revalidate=300');
 
 const config = slug ? konfigPaketanKaya[slug] : undefined;
-const mulai = Math.min(...paket.tiers.map((t) => t.harga));
+const mulai = hargaTermurahPaket(paket);
 const title = config
   ? `${config.seoTitle.id} — Paketan Jasa | ${site.legalName}`
   : `${paket.judul} — Paketan Jasa | ${site.legalName}`;
@@ -59,7 +59,7 @@ const serviceLd = {
   hasOfferCatalog: {
     '@type': 'OfferCatalog',
     name: paket.judul,
-    itemListElement: paket.tiers.map((t) => ({
+    itemListElement: paket.tiers.filter((t) => t.harga != null).map((t) => ({
       '@type': 'Offer', name: `${paket.judul} ${t.nama}`,
       priceCurrency: 'IDR', price: t.harga,
     })),

@@ -33,7 +33,7 @@ export const ceritaProyekCadangan: Record<string, CeritaCadangan> = {
       tantangan:
         'Calon pasien Klinik Pratama Dinara di Gentan, Baki, Sukoharjo butuh satu alamat resmi untuk memeriksa pilihan perawatan sebelum bertanya. Layanan, paket, produk, tim profesional, jam praktik, dan ulasan pasien harus terlihat rapi di satu tempat — bukan tercecer dan harus ditanyakan satu-satu lewat chat.',
       dikerjakan:
-        'Website live di dinaraskincare.my.id: katalog layanan perawatan, paket perawatan, dan produk skincare, halaman tim profesional dan profil klinik, FAQ, rating Google 4,9 dari 19 ulasan, jam praktik Senin–Sabtu 09.00–17.00 WIB, dan jalur konsultasi WhatsApp. Enam capture di galeri bawah ini menampilkan halaman publiknya — beranda, produk, paket, reservasi, tim, dan profil — tanpa dashboard atau POS internal.',
+        'Website live di dinaraskincare.my.id: katalog layanan perawatan, paket perawatan, dan produk skincare, halaman tim profesional dan profil klinik, FAQ, rating Google 4,9 dari 19 ulasan, jam praktik Senin–Sabtu 09.00–17.00 WIB, dan jalur konsultasi WhatsApp. Galeri bawah ini menampilkan lima halaman publiknya — beranda, produk, paket, reservasi, dan tim — plus capture dashboard Ringkasan Owner dengan data contoh dan dua bukti skor PageSpeed resmi.',
       hasil:
         'Klinik sekarang punya etalase digital resmi senilai proyek Rp65.000.000 yang bisa dibuka calon pasien kapan saja: pilihan perawatan dan produk terlihat dulu, lalu konsultasi lanjut lewat WhatsApp pada jam praktik. Angka kunjungan atau penjualan tidak diklaim di halaman ini karena belum ada data hasil yang diterbitkan klien — yang bisa diperiksa langsung adalah website live-nya lewat tombol di atas.',
     },
@@ -41,7 +41,7 @@ export const ceritaProyekCadangan: Record<string, CeritaCadangan> = {
       tantangan:
         'Prospective patients of Klinik Pratama Dinara in Gentan, Baki, Sukoharjo need one official address to review treatment options before asking. Services, packages, products, the professional team, practice hours, and patient reviews should be visible in one place — not scattered and asked about one by one over chat.',
       dikerjakan:
-        'A live website at dinaraskincare.my.id: treatment, package, and skincare product catalogues, professional team and clinic profile pages, FAQ, a Google rating of 4.9 from 19 reviews, Mon–Sat 09:00–17:00 WIB practice hours, and a WhatsApp consultation path. The six captures in the gallery below show its public pages — home, products, packages, reservation, team, and profile — with no internal dashboard or POS.',
+        'A live website at dinaraskincare.my.id: treatment, package, and skincare product catalogues, professional team and clinic profile pages, FAQ, a Google rating of 4.9 from 19 reviews, Mon–Sat 09:00–17:00 WIB practice hours, and a WhatsApp consultation path. The gallery below shows five of its public pages — home, products, packages, reservation, and team — plus a capture of the Owner Summary dashboard with sample data and two official PageSpeed score proofs.',
       hasil:
         'The clinic now has an official digital storefront from this Rp65,000,000 project that prospective patients can open anytime: treatment and product options first, then consultation over WhatsApp during practice hours. No traffic or sales figures are claimed here because the client has not published outcome data — what can be checked directly is the live website via the button above.',
     },

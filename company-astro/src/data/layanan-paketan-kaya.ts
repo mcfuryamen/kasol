@@ -190,7 +190,7 @@ export const konfigPaketanKaya: Record<string, KonfigPaketanKaya> = {
         ],
       },
       {
-        nama: d('Kelola', 'Manage'), tier: d('Premium', 'Premium'),
+        nama: d('Kelola', 'Manage'), tier: d('Custom', 'Custom'),
         items: [
           d('Dashboard admin katalog', 'Catalogue admin dashboard'),
           d('Halaman testimoni', 'Testimonials page'),
@@ -243,7 +243,7 @@ export const konfigPaketanKaya: Record<string, KonfigPaketanKaya> = {
     beres: [
       { masalah: d('Pertanyaan sama dijawab ulang tiap hari', 'The same questions answered every day'), solusi: d('AI menjawab dari data usahamu: harga, jam buka, lokasi, layanan.', 'AI answers from your business data: prices, hours, location, services.') },
       { masalah: d('Chat malam hari tidak ada yang balas', 'Night chats go unanswered'), solusi: d('Pelanggan tetap dapat jawaban, yang penting diteruskan ke WhatsApp kamu.', 'Customers still get an answer, important ones are passed to your WhatsApp.') },
-      { masalah: d('Konten promosi macet, tidak sempat menulis', 'Promo content stalls, no time to write'), solusi: d('Otomasi konten/artikel AI dengan peninjauan manusia (Premium).', 'AI content/article automation with human review (Premium).') },
+      { masalah: d('Konten promosi macet, tidak sempat menulis', 'Promo content stalls, no time to write'), solusi: d('Otomasi konten/artikel AI dengan peninjauan manusia (Custom).', 'AI content/article automation with human review (Custom).') },
     ],
     dapatKicker: d('Yang Didapat', 'What You Get'),
     dapatTitle: d('Dari chatbot <span class="hl">sampai otomasi konten.</span>', 'From chatbot <span class="hl">to content automation.</span>'),
@@ -268,7 +268,7 @@ export const konfigPaketanKaya: Record<string, KonfigPaketanKaya> = {
         ],
       },
       {
-        nama: d('Otomasi', 'Automation'), tier: d('Premium', 'Premium'),
+        nama: d('Otomasi', 'Automation'), tier: d('Custom', 'Custom'),
         items: [
           d('Otomasi konten/artikel AI', 'AI content/article automation'),
           d('Peninjauan manusia', 'Human review'),
@@ -362,7 +362,7 @@ export const konfigPaketanKaya: Record<string, KonfigPaketanKaya> = {
         ],
       },
       {
-        nama: d('Kelola', 'Manage'), tier: d('Premium', 'Premium'),
+        nama: d('Kelola', 'Manage'), tier: d('Custom', 'Custom'),
         items: [
           d('12 posting berkala', '12 regular posts'),
           d('Tanya-jawab profil', 'Profile Q&A'),

@@ -8,14 +8,21 @@
  * Skema koleksi:
  * { paket: [{ slug, judul, judulEn, ringkas, ringkasEn, cocok?,
  *     cocokEn?, belumTermasuk?, belumTermasukEn?, tayang?, urutan?,
- *     periode? ('bulan' = harga per bulan, mis. Optimasi SEO),
+ *     periode? kanonis Control: 'per-bulan' | 'per-tahun' |
+ *     'per-proyek' | 'sekali-bayar' (alias lama 'bulan' dll dibaca),
  *     linkFastwork?, linkFreelancer?, gambarUrl?, platform?,
  * platform: penanda ketersediaan per paket dari Control
  * (editor z79), nilai string persis: "" (kosong/belum
  * ditandai), "fastwork", "freelancer", atau "keduanya".
  * Kosong = ketersediaan tidak dikarang dan perilaku tombol
  * platform existing tetap.
- *     tiers: [{ nama, harga, hari, revisi, isi, isiEn, cocok?, cocokEn? }] }],
+ *     tiers: [{ nama, harga, hari, revisi, isi, isiEn, cocok?, cocokEn?,
+ *       hargaKesepakatan? }] }],
+ * Tier Custom (keputusan Amin 24 Des 2026, semua 9 kategori):
+ * nama 'Custom', harga null + hargaKesepakatan true = harga
+ * menyesuaikan kesepakatan, bukan angka; hari/revisi null = pill
+ * jadwal/revisi disembunyikan (bukan 0). Harga Basic/Standard
+ * tetap angka seperti biasa.
  *   ketentuan: [{ id, en }], linkFreelancer, linkFastwork }
  * linkFastwork root = link BYOB Fastwork (komisi 0%, satu link umum
  * akun dari agent Freelancer 20 Des 2026); tombol Fastwork semua
@@ -32,9 +39,15 @@ import { validasiPaketan, GalatValidasiKatalog } from '../logic/validasi-katalog
 
 export interface TierPaket {
   nama: string;
-  harga: number;
-  hari: number;
-  revisi: number;
+  /** Angka rupiah; null khusus tier harga kesepakatan (Custom). */
+  harga: number | null;
+  /** true = harga menyesuaikan kesepakatan, jangan tampilkan angka. */
+  hargaKesepakatan?: boolean;
+  /** null = belum ditetapkan, pill disembunyikan. */
+  hari: number | null;
+  revisi: number | null;
+  /** Penanda platform per tier; kosong ikut paket. */
+  platform?: PlatformPaket;
   isi: string;
   isiEn: string;
   /** Baris "cocok buat…" per tier; kosong = tidak ditampilkan. */
@@ -43,6 +56,7 @@ export interface TierPaket {
 }
 
 export type PlatformPaket = 'fastwork' | 'freelancer' | 'keduanya';
+export type PeriodePaket = 'per-bulan' | 'per-tahun' | 'per-proyek' | 'sekali-bayar';
 
 export interface PaketJasa {
   slug: string;
@@ -62,8 +76,8 @@ export interface PaketJasa {
   gambarUrl?: string;
   /** Penanda platform: hanya terisi bila ditandai di Control. */
   platform?: PlatformPaket;
-  /** 'bulan' = harga tier per bulan (Optimasi SEO); kosong = sekali bayar. */
-  periode?: 'bulan';
+  /** Periode harga kanonis Control; kosong = tidak ditampilkan. */
+  periode?: PeriodePaket;
   tiers: TierPaket[];
 }
 
@@ -84,7 +98,7 @@ export const paketanJasa: PaketJasa[] = [
     tiers: [
       { nama: 'Basic', harga: 2500000, hari: 5, revisi: 2, isi: 'Landing page atau company profile 1–3 halaman, responsif HP, tombol WhatsApp dan formulir kontak, peta lokasi, SEO dasar, bantuan pasang domain.', isiEn: 'Landing page or 1–3 page company profile, mobile responsive, WhatsApp button and contact form, location map, basic SEO, domain setup help.' },
       { nama: 'Standard', harga: 4500000, hari: 7, revisi: 3, isi: 'Hingga 7 halaman (beranda, tentang, layanan, galeri, testimoni, kontak), katalog layanan/produk sederhana, blog/artikel, SEO dasar + Google Maps.', isiEn: 'Up to 7 pages (home, about, services, gallery, testimonials, contact), simple service/product catalogue, blog/articles, basic SEO + Google Maps.' },
-      { nama: 'Premium', harga: 7500000, hari: 14, revisi: 3, isi: 'Hingga 12 halaman dengan CMS (isi bisa diubah sendiri tanpa coding), katalog produk, halaman promo, analitik kunjungan, panduan pengelolaan.', isiEn: 'Up to 12 pages with a CMS (edit content yourself, no coding), product catalogue, promo page, visit analytics, management guide.' },
+      { nama: 'Custom', harga: null, hargaKesepakatan: true, hari: null, revisi: null, cocok: 'Cocok buat usaha yang kebutuhannya tidak muat di paket standar: banyak halaman layanan atau kota, isi sering berubah, atau mau tampilan yang benar-benar khas usahamu.', cocokEn: 'Fits businesses whose needs outgrow the standard packages: many service or city pages, content that changes often, or a look that is truly your own.', isi: 'Semua isi Standard sebagai titik awal, halaman dan struktur disusun mengikuti layanan serta kota sasarannya, CMS supaya isi bisa diubah sendiri tanpa coding, katalog dan halaman promo sesuai alur jualanmu, analitik kunjungan dan panduan pengelolaan, ruang lingkup jadwal revisi dan harga disepakati tertulis sebelum mulai', isiEn: 'Everything in Standard as the starting point, pages and structure shaped around your services and target cities, a CMS so you can edit content yourself without coding, catalogue and promo pages matched to how you sell, visit analytics and a management guide, scope schedule revisions and price agreed in writing before starting' },
     ],
   },
   {
@@ -99,7 +113,7 @@ export const paketanJasa: PaketJasa[] = [
     tiers: [
       { nama: 'Basic', harga: 4500000, hari: 7, revisi: 2, isi: 'Katalog produk per kategori, halaman detail, keranjang, order masuk WhatsApp dengan format rapi, halaman promo, responsif HP.', isiEn: 'Product catalogue by category, detail pages, cart, WhatsApp orders in a tidy format, promo page, mobile responsive.' },
       { nama: 'Standard', harga: 7500000, hari: 14, revisi: 3, isi: 'Semua Basic + checkout dan pembayaran online (QRIS/transfer via payment gateway akun klien), dashboard admin produk dan pesanan, stok sederhana.', isiEn: 'Everything in Basic + checkout and online payments (QRIS/transfer via the client payment gateway account), product and order admin dashboard, simple stock.' },
-      { nama: 'Premium', harga: 12500000, hari: 21, revisi: 3, isi: 'Semua Standard + akun pelanggan, kupon/promo, laporan penjualan, notifikasi pesanan, panduan pengelolaan toko.', isiEn: 'Everything in Standard + customer accounts, coupons/promos, sales reports, order notifications, store management guide.' },
+      { nama: 'Custom', harga: null, hargaKesepakatan: true, hari: null, revisi: null, cocok: 'Cocok buat toko yang alur jualnya khusus: pelanggan langganan, promo berkala, lebih dari satu cabang, atau aturan stok dan pengiriman yang tidak standar.', cocokEn: 'Fits stores with a particular way of selling: repeat customers, regular promos, more than one branch, or stock and shipping rules that are not standard.', isi: 'Semua isi Standard sebagai titik awal, akun pelanggan dan kupon promo disesuaikan cara jualanmu, laporan penjualan sesuai angka yang benar-benar kamu pantau, notifikasi pesanan ke tim yang menangani, panduan pengelolaan toko untuk adminmu, ruang lingkup jadwal revisi dan harga disepakati tertulis sebelum mulai', isiEn: 'Everything in Standard as the starting point, customer accounts and promo coupons matched to how you sell, sales reports built around the numbers you actually watch, order notifications to the team handling them, a store management guide for your admin, scope schedule revisions and price agreed in writing before starting' },
     ],
   },
   {
@@ -116,7 +130,7 @@ export const paketanJasa: PaketJasa[] = [
     tiers: [
       { nama: 'Basic', harga: 5000000, hari: 10, revisi: 2, isi: 'Kasir web untuk 1 outlet: data produk/layanan, transaksi, struk, riwayat dan laporan harian, 1 akun pengguna.', isiEn: 'Web POS for 1 outlet: product/service data, transactions, receipts, history and daily reports, 1 user account.' },
       { nama: 'Standard', harga: 9500000, hari: 21, revisi: 3, isi: 'Semua Basic + stok dan mutasi, data pelanggan, multi-akun dengan hak akses, dashboard ringkasan penjualan, laporan mingguan/bulanan.', isiEn: 'Everything in Basic + stock and movements, customer data, multi-account with access rights, sales summary dashboard, weekly/monthly reports.' },
-      { nama: 'Premium', harga: 15000000, hari: 30, revisi: 3, isi: 'Semua Standard + multi-outlet, transfer stok antar outlet, shift kasir, laporan laba sederhana, sesi pelatihan online untuk tim.', isiEn: 'Everything in Standard + multi-outlet, inter-outlet stock transfers, cashier shifts, simple profit reports, online team training session.' },
+      { nama: 'Custom', harga: null, hargaKesepakatan: true, hari: null, revisi: null, cocok: 'Cocok buat usaha yang sudah jalan dan mulai mentok: lebih dari satu outlet, shift kasir bergantian, atau laporan yang harus mengikuti cara owner membaca angka.', cocokEn: 'Fits businesses already running and starting to hit limits: more than one outlet, rotating cashier shifts, or reports that must match how the owner reads the numbers.', isi: 'Semua isi Standard sebagai titik awal, multi-outlet dan transfer stok antar outlet bila memang dibutuhkan, shift kasir dan hak akses mengikuti pembagian tugas timmu, laporan laba sederhana dalam format yang gampang kamu baca, sesi pelatihan online untuk kasir dan admin, ruang lingkup jadwal revisi dan harga disepakati tertulis sebelum mulai', isiEn: 'Everything in Standard as the starting point, multi-outlet and inter-outlet stock transfers if you truly need them, cashier shifts and access rights matched to how your team divides work, simple profit reports in a format you can read at a glance, an online training session for cashiers and admins, scope schedule revisions and price agreed in writing before starting' },
     ],
   },
   {
@@ -131,7 +145,7 @@ export const paketanJasa: PaketJasa[] = [
     tiers: [
       { nama: 'Basic', harga: 2000000, hari: 7, revisi: 2, isi: 'Halaman layanan dan jadwal, formulir booking, konfirmasi WhatsApp, pencatatan booking sederhana.', isiEn: 'Service and schedule pages, booking form, WhatsApp confirmation, simple booking records.' },
       { nama: 'Standard', harga: 3500000, hari: 14, revisi: 3, isi: 'Semua Basic + dashboard admin jadwal dan pelanggan, pengingat booking, pembayaran DP online (akun payment gateway klien).', isiEn: 'Everything in Basic + schedule and customer admin dashboard, booking reminders, online down-payment (client payment gateway account).' },
-      { nama: 'Premium', harga: 6000000, hari: 21, revisi: 3, isi: 'Semua Standard + multi-staf/ruangan, laporan booking dan pendapatan, halaman promo dan paket layanan.', isiEn: 'Everything in Standard + multi-staff/rooms, booking and revenue reports, promo and service package pages.' },
+      { nama: 'Custom', harga: null, hargaKesepakatan: true, hari: null, revisi: null, cocok: 'Cocok buat layanan terjadwal yang aturannya rumit: banyak staf atau ruangan, paket sesi, atau DP dan pembatalan dengan ketentuan sendiri.', cocokEn: 'Fits scheduled services with intricate rules: many staff or rooms, session packages, or down-payment and cancellation terms of your own.', isi: 'Semua isi Standard sebagai titik awal, jadwal multi-staf dan multi-ruangan tanpa bentrok, aturan DP dan pembatalan mengikuti kebijakan usahamu, laporan booking dan pendapatan per layanan, halaman promo dan paket layanan untuk pelanggan langganan, ruang lingkup jadwal revisi dan harga disepakati tertulis sebelum mulai', isiEn: 'Everything in Standard as the starting point, multi-staff and multi-room schedules without clashes, down-payment and cancellation rules following your own policy, booking and revenue reports per service, promo and service package pages for regular customers, scope schedule revisions and price agreed in writing before starting' },
     ],
   },
   {
@@ -146,7 +160,7 @@ export const paketanJasa: PaketJasa[] = [
     tiers: [
       { nama: 'Audit + 1 Bug', harga: 500000, hari: 3, revisi: 1, isi: 'Pemeriksaan penyebab error dan perbaikan 1 bug yang jelas lingkupnya (tampilan rusak, form tidak jalan, halaman error, tombol mati).', isiEn: 'Root-cause check and fix for 1 clearly scoped bug (broken layout, dead form, error page, dead button).' },
       { nama: 'Perbaikan Menengah', harga: 1000000, hari: 5, revisi: 2, isi: 'Beberapa bug terkait atau 1 fitur kecil: tambah halaman, ubah alur form, integrasi WhatsApp/payment sederhana.', isiEn: 'Several related bugs or 1 small feature: new page, form flow changes, simple WhatsApp/payment integration.' },
-      { nama: 'Pengembangan', harga: 2000000, hari: 10, revisi: 2, isi: 'Fitur baru yang lebih besar: dashboard admin sederhana, katalog, laporan, atau integrasi API, lingkup dikunci tertulis sebelum mulai.', isiEn: 'A larger new feature: simple admin dashboard, catalogue, reports, or API integration, scope locked in writing before starting.' },
+      { nama: 'Custom', harga: null, hargaKesepakatan: true, hari: null, revisi: null, cocok: 'Cocok buat website yang butuh fitur baru atau perbaikan besar yang lingkupnya belum bisa ditebak dari luar — dibedah dulu, baru dihargai.', cocokEn: 'Fits websites needing a new feature or a major fix whose scope cannot be guessed from the outside — examined first, priced after.', isi: 'Pemeriksaan kondisi website dan sumber masalahnya sebelum penawaran, fitur baru seperti dashboard katalog laporan atau integrasi API sesuai kebutuhan, lingkup pekerjaan dikunci tertulis supaya tidak melebar di tengah jalan, jadwal dan jumlah revisi mengikuti besar kecilnya pekerjaan, harga disepakati di awal sebelum satu baris pun diubah, laporan hasil dan catatan perawatan setelah serah terima', isiEn: 'An examination of your website condition and the root of the problem before any offer, a new feature such as a dashboard catalogue reports or API integration as needed, the work scope locked in writing so it does not sprawl midway, schedule and revision count matched to the size of the job, the price agreed upfront before a single line is changed, a results report and maintenance notes after handover' },
     ],
   },
   {
@@ -161,7 +175,7 @@ export const paketanJasa: PaketJasa[] = [
     tiers: [
       { nama: 'Basic', harga: 750000, hari: 4, revisi: 2, isi: 'Katalog online 1 halaman, produk per kategori dan harga, tombol order WhatsApp dengan format pesan terisi otomatis.', isiEn: 'One-page online catalogue, products by category with prices, WhatsApp order button with a pre-filled message format.' },
       { nama: 'Standard', harga: 1500000, hari: 7, revisi: 2, isi: 'Semua Basic + halaman promo, template chat balasan, pencatatan order dan penjualan sederhana.', isiEn: 'Everything in Basic + promo page, reply chat templates, simple order and sales records.' },
-      { nama: 'Premium', harga: 2500000, hari: 10, revisi: 3, isi: 'Semua Standard + dashboard admin katalog, halaman testimoni dan FAQ, rencana promosi 30 hari.', isiEn: 'Everything in Standard + catalogue admin dashboard, testimonials and FAQ pages, 30-day promotion plan.' },
+      { nama: 'Custom', harga: null, hargaKesepakatan: true, hari: null, revisi: null, cocok: 'Cocok buat UMKM yang katalognya sudah ramai: produk banyak, harga sering berubah, atau order WhatsApp perlu dicatat lebih rapi dari sekadar chat.', cocokEn: 'Fits small businesses whose catalogue has outgrown a chat thread: many products, prices that change often, or WhatsApp orders that need tidier records.', isi: 'Semua isi Standard sebagai titik awal, dashboard admin supaya katalog bisa kamu ubah sendiri, pencatatan order dan penjualan mengikuti format laporanmu, halaman testimoni dan FAQ yang menjawab keraguan pembeli, rencana promosi 30 hari yang realistis dikerjakan sendiri, ruang lingkup jadwal revisi dan harga disepakati tertulis sebelum mulai', isiEn: 'Everything in Standard as the starting point, an admin dashboard so you can update the catalogue yourself, order and sales records in your own report format, testimonials and FAQ pages that answer buyer doubts, a 30-day promotion plan realistic to run yourself, scope schedule revisions and price agreed in writing before starting' },
     ],
   },
   {
@@ -176,12 +190,12 @@ export const paketanJasa: PaketJasa[] = [
     tiers: [
       { nama: 'Basic', harga: 1500000, hari: 7, revisi: 2, isi: 'Asisten AI di website yang menjawab pertanyaan pelanggan dari data usaha Anda (layanan, harga, jam buka, lokasi), tombol lanjut ke WhatsApp.', isiEn: 'An AI assistant on your website answering customer questions from your business data (services, prices, hours, location), with a continue-to-WhatsApp button.' },
       { nama: 'Standard', harga: 3000000, hari: 14, revisi: 3, isi: 'Semua Basic + katalog produk yang bisa ditanya pelanggan, rekomendasi produk, pencatatan pertanyaan dan prospek untuk ditindaklanjuti.', isiEn: 'Everything in Basic + a product catalogue customers can ask about, product recommendations, question and lead records for follow-up.' },
-      { nama: 'Premium', harga: 5000000, hari: 21, revisi: 3, isi: 'Semua Standard + otomasi konten/artikel AI dengan peninjauan manusia, dashboard pertanyaan pelanggan, panduan pengelolaan data AI.', isiEn: 'Everything in Standard + AI content/article automation with human review, customer question dashboard, AI data management guide.' },
+      { nama: 'Custom', harga: null, hargaKesepakatan: true, hari: null, revisi: null, cocok: 'Cocok buat usaha yang pertanyaan pelanggannya berulang dan datanya banyak, atau mau otomasi konten yang tetap dijaga manusia.', cocokEn: 'Fits businesses with repetitive customer questions and plenty of data, or those wanting content automation that stays under human guard.', isi: 'Semua isi Standard sebagai titik awal, data usaha dan katalog disiapkan supaya jawaban AI tidak mengarang, otomasi konten atau artikel AI dengan peninjauan manusia sebelum tayang, dashboard pertanyaan pelanggan untuk melihat yang paling sering ditanyakan, panduan mengelola data AI dan batas jawaban yang diteruskan ke manusia, ruang lingkup jadwal revisi dan harga disepakati tertulis sebelum mulai', isiEn: 'Everything in Standard as the starting point, business data and catalogue prepared so the AI answers without making things up, AI content or article automation with human review before publishing, a customer question dashboard showing what gets asked most, a guide to managing AI data and the limits where answers pass to a human, scope schedule revisions and price agreed in writing before starting' },
     ],
   },
   {
     slug: 'optimasi-seo',
-    periode: 'bulan',
+    periode: 'per-bulan',
     gambarUrl: 'https://res.cloudinary.com/khljyz4o/image/upload/f_auto,q_auto,w_800/company/paketan-jasa-realistis/optimasi-seo.webp',
     judul: 'Optimasi SEO Website',
     judulEn: 'Website SEO Optimization',
@@ -194,7 +208,7 @@ export const paketanJasa: PaketJasa[] = [
     tiers: [
       { nama: 'Basic', harga: 1500000, hari: 7, revisi: 2, cocok: 'Cocok buat fondasi SEO website kecil yang baru mulai dirapikan.', cocokEn: 'Fits the SEO foundation of a small website just getting tidied up.', isi: 'Audit teknis dan kata kunci utama, optimasi judul dan meta hingga 5 halaman, struktur heading dan tautan internal dasar, cek sitemap, robots, dan pengindeksan, laporan prioritas perbaikan', isiEn: 'Technical and primary keyword audit, title and meta optimization for up to 5 pages, basic heading structure and internal links, sitemap, robots, and indexing checks, prioritized fix report' },
       { nama: 'Standard', harga: 3500000, hari: 14, revisi: 3, cocok: 'Cocok buat usaha yang menyasar beberapa layanan atau kota.', cocokEn: 'Fits businesses targeting several services or cities.', isi: 'Semua Basic, pemetaan kata kunci layanan dan kota, optimasi hingga 12 halaman, perbaikan struktur halaman layanan dan kota, tautan internal dan schema dasar, laporan hasil dan rekomendasi konten', isiEn: 'Everything in Basic, service and city keyword mapping, optimization for up to 12 pages, service and city page structure fixes, internal linking and basic schema, results report and content recommendations' },
-      { nama: 'Premium', harga: 6000000, hari: 21, revisi: 3, cocok: 'Cocok buat website yang mau dibangun jadi aset pencarian jangka panjang.', cocokEn: 'Fits websites being built into a long-term search asset.', isi: 'Semua Standard, optimasi hingga 25 halaman, arsitektur konten layanan dan kota, audit kecepatan dan pengalaman HP, rencana konten 90 hari, laporan lengkap dan sesi konsultasi hasil', isiEn: 'Everything in Standard, optimization for up to 25 pages, service and city content architecture, speed and mobile experience audit, 90-day content plan, full report and results consultation session' },
+      { nama: 'Custom', harga: null, hargaKesepakatan: true, hari: null, revisi: null, cocok: 'Cocok buat website yang sasarannya luas: banyak layanan dan kota, katalog besar, atau mau dibangun jadi aset pencarian jangka panjang — bukan sekadar beres teknis.', cocokEn: 'Fits websites with wide targets: many services and cities, a large catalogue, or the ambition to become a long-term search asset — not just technically tidy.', isi: 'Semua isi Standard sebagai titik awal, arsitektur konten layanan dan kota disusun dari peta kata kuncimu, optimasi halaman prioritas dengan jumlah disepakati per periode, audit kecepatan dan pengalaman HP beserta perbaikan prioritasnya, rencana konten 90 hari dan laporan yang gampang dibaca owner, ruang lingkup jadwal revisi dan harga per periode disepakati tertulis sebelum mulai', isiEn: 'Everything in Standard as the starting point, service and city content architecture built from your keyword map, priority page optimization with the count agreed per period, speed and mobile experience audit with its priority fixes, a 90-day content plan and reports an owner can actually read, scope schedule revisions and per-period price agreed in writing before starting' },
     ],
   },
   {
@@ -211,7 +225,7 @@ export const paketanJasa: PaketJasa[] = [
     tiers: [
       { nama: 'Basic', harga: 1000000, hari: 5, revisi: 2, cocok: 'Cocok buat profil baru atau yang belum pernah dirapikan.', cocokEn: 'Fits a new profile or one that has never been tidied.', isi: 'Audit profil yang sudah ada, bantuan buat atau klaim profil bersama pemilik, kategori utama dan jam buka, kontak dan tombol telepon/rute, deskripsi dan foto awal, panduan minta ulasan jujur', isiEn: 'Audit of the existing profile, help creating or claiming the profile with the owner, primary category and opening hours, contact and call/directions buttons, description and starter photos, honest review request guide' },
       { nama: 'Standard', harga: 1500000, hari: 10, revisi: 3, cocok: 'Cocok buat usaha yang mau profilnya aktif dan meyakinkan.', cocokEn: 'Fits businesses that want an active, convincing profile.', isi: 'Semua Basic, layanan dan produk unggulan, foto dan deskripsi lebih lengkap, tombol WhatsApp dan tautan website, 4 posting atau update profil, template balas ulasan, laporan ringkas', isiEn: 'Everything in Basic, featured services and products, fuller photos and description, WhatsApp button and website link, 4 profile posts or updates, review reply templates, summary report' },
-      { nama: 'Premium', harga: 3000000, hari: 21, revisi: 3, cocok: 'Cocok buat usaha yang mau profilnya dirawat berkala.', cocokEn: 'Fits businesses that want their profile maintained regularly.', isi: 'Semua Standard, optimasi kategori dan layanan lanjutan, 12 posting atau update berkala, pengelolaan tanya-jawab profil, panduan ulasan dan penanganan keluhan, laporan bulanan dan rekomendasi', isiEn: 'Everything in Standard, advanced category and service optimization, 12 regular posts or updates, profile Q&A management, review and complaint handling guide, monthly report and recommendations' },
+      { nama: 'Custom', harga: null, hargaKesepakatan: true, hari: null, revisi: null, cocok: 'Cocok buat usaha lokal yang profil Googlenya mau dirawat serius: lebih dari satu lokasi, layanan banyak, atau ulasan pelanggan perlu ditangani rapi.', cocokEn: 'Fits local businesses that want their Google profile looked after seriously: more than one location, many services, or customer reviews that need tidy handling.', isi: 'Semua isi Standard sebagai titik awal, optimasi kategori dan layanan lanjutan mengikuti pencarian pelanggan di areamu, posting dan update profil berkala dengan jumlah disepakati, pengelolaan tanya-jawab serta panduan balas ulasan dan keluhan, laporan berkala dan rekomendasi langkah berikutnya, ruang lingkup jadwal revisi dan harga disepakati tertulis sebelum mulai', isiEn: 'Everything in Standard as the starting point, advanced category and service optimization following how customers search in your area, regular profile posts and updates with the count agreed upfront, Q&A management plus a guide for replying to reviews and complaints, periodic reports and recommended next steps, scope schedule revisions and price agreed in writing before starting' },
     ],
   },
 ];
@@ -226,9 +240,28 @@ export const ketentuanPaket: { id: string; en: string }[] = [
 
 export const formatRupiah = (n: number) => 'Rp' + n.toLocaleString('id-ID');
 
-/** Akhiran periode harga: '/bulan' (EN '/month') atau kosong. */
-export const akhiranPeriode = (p: Pick<PaketJasa, 'periode'>, en = false): string =>
-  p.periode === 'bulan' ? (en ? '/month' : '/bulan') : '';
+/** Label harga tier Custom — bukan angka, disepakati di awal. */
+export const LABEL_HARGA_KESEPAKATAN = {
+  id: 'Harga menyesuaikan kesepakatan',
+  en: 'Price by agreement',
+} as const;
+
+/** Harga tier termurah yang berangka (Custom dilewati); 0 bila tak ada. */
+export const hargaTermurah = (p: Pick<PaketJasa, 'tiers'>): number => {
+  const berangka = p.tiers.map((t) => t.harga).filter((h): h is number => h != null && h > 0);
+  return berangka.length ? Math.min(...berangka) : 0;
+};
+
+/** Akhiran periode harga kanonis; kosong bila tak dikenal. */
+export const akhiranPeriode = (p: Pick<PaketJasa, 'periode'>, en = false): string => {
+  switch (p.periode) {
+    case 'per-bulan': return en ? '/month' : '/bulan';
+    case 'per-tahun': return en ? '/year' : '/tahun';
+    case 'per-proyek': return en ? '/project' : '/proyek';
+    case 'sekali-bayar': return en ? ' one-time' : ' sekali bayar';
+    default: return '';
+  }
+};
 
 export interface KoleksiPaketan {
   paket: PaketJasa[];
@@ -242,15 +275,38 @@ const angkaPj = (v: unknown): number => {
   const n = Number(v);
   return Number.isFinite(n) && n > 0 ? n : 0;
 };
+/** Angka >0 dari number/string numerik; null bila kosong/tak dikenal. */
+const angkaNullablePj = (v: unknown): number | null => {
+  if (v === null || v === undefined || v === '') return null;
+  const n = Number(v);
+  return Number.isFinite(n) && n > 0 ? n : null;
+};
+/** Revisi 0/null/tak dikenal = pill sembunyi (data lama Custom 0). */
+const revisiNullablePj = angkaNullablePj;
+/** Boolean toleran: true/1/'true'/'ya'/'yes'. */
+const boolPj = (v: unknown): boolean =>
+  v === true || v === 1 || (typeof v === 'string' && ['true','ya','yes','1'].includes(v.trim().toLowerCase()));
 const urlPj = (v: unknown, cadangan: string): string => {
   const u = teksPj(v);
   return /^https:\/\//.test(u) ? u : cadangan;
 };
 
-/** Normalisasi penanda platform persis nilai Control z79. */
+/** Normalisasi penanda platform Control; tak dikenal = kosong. */
 export function normalisasiPlatform(v: unknown): PlatformPaket | undefined {
-  const k = teksPj(v).toLowerCase();
-  return k === 'fastwork' || k === 'freelancer' || k === 'keduanya' ? k : undefined;
+  const k = teksPj(v).toLowerCase().replace(/\s*([+/])\s*/g, '$1').replace(/[\s_]+/g, '-');
+  if (k === 'fastwork' || k === 'freelancer') return k;
+  if (['keduanya','both','fastwork+freelancer','freelancer+fastwork','fastwork/freelancer','freelancer/fastwork','semua'].includes(k)) return 'keduanya';
+  return undefined;
+}
+
+/** Normalisasi periode kanonis Control + alias lama; tak dikenal = kosong. */
+export function normalisasiPeriode(v: unknown): PeriodePaket | undefined {
+  const k = teksPj(v).toLowerCase().replace(/[\s_]+/g, '-').replace(/^\//, '');
+  if (['per-bulan','bulan','monthly','month','bln'].includes(k)) return 'per-bulan';
+  if (['per-tahun','tahun','yearly','annual','year','thn'].includes(k)) return 'per-tahun';
+  if (['per-proyek','proyek','per-project','project'].includes(k)) return 'per-proyek';
+  if (['sekali-bayar','sekali','one-time','onetime','one-off'].includes(k)) return 'sekali-bayar';
+  return undefined;
 }
 
 /** Label badge penanda; kosong = tidak ada badge. */
@@ -281,11 +337,19 @@ export function normalisasiPaketan(nilai: unknown): KoleksiPaketan | null {
       if (!tm || typeof tm !== 'object') continue;
       const t = tm as Record<string, any>;
       const nama = teksPj(t.nama);
-      const harga = angkaPj(t.harga);
-      if (!nama || !harga) continue;
+      // Tier Custom: penanda eksplisit hargaKesepakatan, harga
+      // dinormalisasi null berapa pun angka mentahnya supaya
+      // tidak ada Rp lama yang bocor ke tampilan/JSON-LD.
+      // harga null (dengan/tanpa flag) = Custom kesepakatan,
+      // tier tidak dibuang. Harga sampah non-null tanpa flag
+      // digagalkan gerbang validasi struktural sebelum sini.
+      const kesepakatan = boolPj(t.hargaKesepakatan) || t.harga === null || t.harga === undefined;
+      const harga = kesepakatan ? null : angkaNullablePj(t.harga);
+      if (!nama || (!kesepakatan && !harga)) continue;
       tiers.push({
-        nama, harga,
-        hari: angkaPj(t.hari), revisi: angkaPj(t.revisi),
+        nama, harga, ...(kesepakatan ? { hargaKesepakatan: true } : {}),
+        hari: angkaNullablePj(t.hari), revisi: revisiNullablePj(t.revisi),
+        platform: normalisasiPlatform(t.platform),
         isi: teksPj(t.isi), isiEn: teksPj(t.isiEn) || teksPj(t.isi),
         cocok: teksPj(t.cocok) || undefined,
         // cocokEn tanpa cocok ID = EN basi; jangan tampilkan.
@@ -305,7 +369,7 @@ export function normalisasiPaketan(nilai: unknown): KoleksiPaketan | null {
       linkFreelancer: urlPj(r.linkFreelancer, '') || undefined,
       gambarUrl: [r.gambarUrl, r.gambar, r.imageUrl, r.image_url].map(teksPj).find((u) => /^https:\/\//.test(u)) || undefined,
       platform: normalisasiPlatform(r.platform),
-      periode: teksPj(r.periode) === 'bulan' ? 'bulan' : undefined,
+      periode: normalisasiPeriode(r.periode),
       tiers,
       urutan: Number.isFinite(Number(r.urutan)) ? Number(r.urutan) : 999,
     });

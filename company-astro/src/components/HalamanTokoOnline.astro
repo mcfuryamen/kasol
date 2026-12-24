@@ -10,7 +10,7 @@
  * site_content.layananWebapp.tokoOnline (data/layanan-webapp.ts);
  * label struktur alur/fitur di komponen ini (ID + EN).
  * Fitur disebut sesuai isi tier paketanJasa: checkout + dashboard
- * mulai Standard, akun pelanggan/kupon/laporan di Premium.
+ * mulai Standard, akun pelanggan/kupon/laporan di Custom.
  */
 import KartuProyek from './KartuProyek.astro';
 import { varianLebar, srcsetGambar } from '../logic/gambar';
@@ -66,7 +66,7 @@ const tahap = [
       ['Keranjang belanja', 'Shopping cart'],
       ['Order WhatsApp berformat', 'Formatted WhatsApp orders'],
       ['Checkout QRIS/transfer (Standard+)', 'QRIS/transfer checkout (Standard+)'],
-      ['Kupon/promo (Premium)', 'Coupons/promos (Premium)'],
+      ['Kupon/promo (Custom)', 'Coupons/promos (Custom)'],
     ],
   },
   {
@@ -74,8 +74,8 @@ const tahap = [
     items: [
       ['Dashboard produk & pesanan', 'Product & order dashboard'],
       ['Stok sederhana', 'Simple stock'],
-      ['Akun pelanggan (Premium)', 'Customer accounts (Premium)'],
-      ['Laporan penjualan (Premium)', 'Sales reports (Premium)'],
+      ['Akun pelanggan (Custom)', 'Customer accounts (Custom)'],
+      ['Laporan penjualan (Custom)', 'Sales reports (Custom)'],
     ],
   },
 ];

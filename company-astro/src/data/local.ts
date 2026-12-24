@@ -396,7 +396,7 @@ const RAW_PROJECTS: Omit<Project, 'slug'>[] = [
     city: 'Sukoharjo',
     category: 'DIGITAL',
     tag: 'Solusi Bisnis',
-    desc: 'Website live Klinik Pratama Dinara, Gentan Baki Sukoharjo: katalog layanan perawatan, paket, produk skincare, profil tim profesional, FAQ, rating Google 4,9 dari 19 ulasan, jam praktik Senin–Sabtu 09.00–17.00 WIB, dan konsultasi WhatsApp.',
+    desc: 'Website live Klinik Pratama Dinara, Gentan Baki Sukoharjo — proyek Rp65.000.000: katalog perawatan, paket, produk, tim, FAQ, rating Google 4,9/19 ulasan, konsultasi WhatsApp, plus dashboard multi-role, POS, reservasi, dan reseller. PageSpeed resmi 24 Desember 2026: mobile & desktop Performance 100, Accessibility 95, Best Practices 100, SEO 100 — capture skornya di galeri bawah.',
     image: 'https://res.cloudinary.com/khljyz4o/image/upload/f_auto,q_auto,w_800/company/portofolio/dinara-skincare-sukoharjo.webp',
     value: 'Rp 65.000.000',
     url: 'https://www.dinaraskincare.my.id',

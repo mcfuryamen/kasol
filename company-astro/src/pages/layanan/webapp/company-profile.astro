@@ -12,14 +12,14 @@ export const prerender = false;
 import Base from '../../../layouts/Base.astro';
 import HalamanLayanan from '../../../components/HalamanLayanan.astro';
 import PaketanKategori from '../../../components/PaketanKategori.astro';
-import { ambilPaketan, formatRupiah } from '../../../data/paketan-jasa';
+import { ambilPaketan, formatRupiah, hargaTermurah as hargaTermurahPaket } from '../../../data/paketan-jasa';
 import { companyProfile as cp, projects, site } from '../../../data/portfolio';
 import { buktiCompanyProfile, tautanKonsultasi, PATH_COMPANY_PROFILE } from '../../../logic/layanan-webapp';
 
 const koleksiPaketan = await ambilPaketan();
 const paketCompanyProfile = koleksiPaketan.paket.find((p) => p.slug === 'company-profile');
 const hargaTermurah = paketCompanyProfile
-  ? Math.min(...paketCompanyProfile.tiers.map((t) => t.harga))
+  ? hargaTermurahPaket(paketCompanyProfile)
   : null;
 const bukti = buktiCompanyProfile(projects, 4);
 const statistik = Array.isArray(site.stats)
@@ -55,7 +55,7 @@ const serviceLd = {
   url: new URL(PATH_COMPANY_PROFILE, Astro.site).toString(),
   ...(paketCompanyProfile
     ? {
-        offers: paketCompanyProfile.tiers.map((t) => ({
+        offers: paketCompanyProfile.tiers.filter((t) => t.harga != null).map((t) => ({
           '@type': 'Offer',
           name: `${paketCompanyProfile.judul} ${t.nama}`,
           price: t.harga,
