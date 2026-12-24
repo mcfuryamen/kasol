@@ -1,0 +1,920 @@
+---
+/**
+ * KalkulatorLayanan — modal kalkulator estimasi biaya
+ * GLOBAL berbentuk WIZARD 4 langkah (konsep Amin 24 Des
+ * 2026 malam), dipasang sekali di Base, dipanggil tombol
+ * bersama TombolKalkulator (data-buka-kalkulator, nilai =
+ * slug layanan terpilih awal). Tombol pemanggil hanya di
+ * kartu paket Custom halaman layanan, label "kalkulator".
+ * Di HP modal full-screen persis viewport.
+ *
+ * Langkah: 1 pilih layanan → 2 pilih paket dasar (HANYA
+ * dua tier berangka Basic/Standard, kartu sederhana;
+ * Custom tidak jadi kartu paket dasar) → 3 addons:
+ * kelompok "Paket layanan lain" (paket Basic/Standard
+ * dari 8 layanan lain selain layanan dasar terpilih,
+ * harga + periode dinamis paketanJasa — SEO /bulan
+ * tampil /bulan, Google Bisnis mengikuti periodenya di
+ * data; boleh gabung beberapa layanan, satu paket per
+ * layanan lain) + daftar modul lengkap per layanan
+ * (spek termasuk paket terpilih otomatis tercentang +
+ * TERKUNCI; addons di luar paket lengkap per layanan
+ * relevan — antar cabang/multi-outlet, akuntansi,
+ * pajak/e-Faktur, kurir/ongkir, payment gateway,
+ * marketplace, CRM, HRD/absensi, dll — harga ideal per
+ * modul berkategori rapi, bisa dicentang, estimasi
+ * nambah otomatis) → 4 ringkasan
+ * estimasi SELALU angka (paket layanan lain terpilih +
+ * harganya disebut per baris) + CTA persis "Ngobrol
+ * sama Gue" (EN "Talk to Me") ke WhatsApp membawa
+ * layanan + paket dasar + modul tambahan + paket
+ * layanan lain + estimasi.
+ * Harga paket dasar + paket layanan lain dari
+ * paketanJasa dinamis; modul/addons + harga ideal dari
+ * site_content.kalkulatorLayanan (Control) via prop
+ * modulPerSlug, cadangan data/kalkulator-layanan.ts
+ * bila koleksi gagal/kosong/rusak. Indikator langkah +
+ * tombol Kembali/Lanjut, semua kontrol custom, tema
+ * gelap + Inggris ikut saklar situs, HP full-screen,
+ * Esc/trap fokus. Langkah 3: bar pencarian sticky
+ * berlatar solid di atas daftar saat scroll, daftar
+ * addons padat, bold hanya judul penting (label/harga/
+ * deskripsi normal-medium), badge Termasuk hijau.
+ */
+import { akhiranPeriode, type PaketJasa } from '../data/paketan-jasa';
+import type { ModulTambahan } from '../data/kalkulator-layanan';
+
+interface Props {
+  paket: PaketJasa[];
+  whatsapp: string;
+  /** Modul tayang per slug layanan (dinamis Control/cadangan). */
+  modulPerSlug: Record<string, ModulTambahan[]>;
+}
+const { paket, whatsapp, modulPerSlug } = Astro.props;
+// Konfig modul dipadatkan (tuple + kamus kategori) supaya
+// 388 modul dinamis tidak menggemukkan HTML tiap halaman;
+// didekode client di modulUntuk().
+const kamusKategori: [string, string][] = [];
+const idxKategori = (kat: string, katEn: string) => {
+  const i = kamusKategori.findIndex(([a, b]) => a === kat && b === katEn);
+  if (i >= 0) return i;
+  kamusKategori.push([kat, katEn]);
+  return kamusKategori.length - 1;
+};
+const padatModul = (daftar: ModulTambahan[]) => daftar.map((md) => [
+  md.id, md.label, md.labelEn,
+  md.tingkat === 'basic' ? 0 : md.tingkat === 'standard' ? 1 : 2,
+  idxKategori(md.kategori, md.kategoriEn), md.hargaIdeal,
+  md.deskripsi ?? '', md.deskripsiEn ?? '', md.periode ?? '', md.periodeEn ?? '',
+]);
+const konfig = {
+  whatsapp,
+  kategori: kamusKategori,
+  layanan: paket.map((p) => ({
+    slug: p.slug, judul: p.judul, judulEn: p.judulEn,
+    ringkas: p.ringkas, ringkasEn: p.ringkasEn,
+    periode: akhiranPeriode(p), periodeEn: akhiranPeriode(p, true),
+    modul: padatModul(modulPerSlug[p.slug] ?? []),
+    tiers: p.tiers.map((t) => ({
+      nama: t.nama, harga: t.harga, hargaKesepakatan: !!t.hargaKesepakatan,
+      hari: t.hari, revisi: t.revisi,
+      cocok: t.cocok ?? '', cocokEn: t.cocokEn ?? '',
+    })),
+  })),
+};
+---
+<div class="km-latar" data-km-latar hidden>
+  <div class="km-modal" role="dialog" aria-modal="true" aria-labelledby="km-judul" data-km-modal>
+    <div class="km-head">
+      <div class="km-head-teks">
+        <span class="km-kicker">
+          <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="2" width="16" height="20" rx="2"/><path d="M8 6h8"/><path d="M8 11h.01M12 11h.01M16 11h.01M8 15h.01M12 15h.01M16 15h.01M8 19h.01M12 19h.01M16 19h.01"/></svg>
+          <span data-km-label="kicker">Kalkulator Biaya</span>
+        </span>
+        <h2 id="km-judul" data-km-label="judul">Hitung estimasi biaya proyekmu</h2>
+      </div>
+      <button type="button" class="km-tutup" data-km-tutup aria-label="Tutup kalkulator">
+        <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>
+      </button>
+    </div>
+
+    <ol class="km-indikator" data-km-indikator></ol>
+
+    <div class="km-isi-scroll" data-km-scroll>
+      <section data-km-panel="1">
+        <h3 class="km-panel-judul" data-km-label="langkah1">Pilih layanan</h3>
+        <div class="km-layanan" data-km-layanan role="radiogroup" aria-label="Layanan"></div>
+      </section>
+      <section data-km-panel="2" hidden>
+        <h3 class="km-panel-judul" data-km-label="langkah2">Pilih paket dasar</h3>
+        <p class="km-panel-sub" data-km-label="sub2">Dua paket dasar berangka. Modul di luar paket bisa kamu tambah di langkah berikutnya.</p>
+        <div class="km-tiers" data-km-tiers role="radiogroup" aria-label="Paket dasar"></div>
+      </section>
+      <section data-km-panel="3" hidden>
+        <h3 class="km-panel-judul" data-km-label="langkah3">Centang modul &amp; paket tambahan</h3>
+        <p class="km-panel-sub" data-km-catatan-modul></p>
+        <div class="km-cari-bar">
+          <div class="km-cari">
+            <svg xmlns="http://www.w3.org/2000/svg" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m21 21-4.3-4.3"/></svg>
+            <input type="search" data-km-cari placeholder="Cari modul / addons…" aria-label="Cari modul atau addons" autocomplete="off" />
+            <button type="button" class="km-cari-hapus" data-km-cari-hapus aria-label="Hapus pencarian" hidden>
+              <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" aria-hidden="true"><path d="M18 6 6 18M6 6l12 12"/></svg>
+            </button>
+          </div>
+        </div>
+        <div data-km-modul></div>
+      </section>
+      <section data-km-panel="4" hidden>
+        <h3 class="km-panel-judul" data-km-label="langkah4">Ringkasan estimasi</h3>
+        <div data-km-ringkasan></div>
+      </section>
+    </div>
+
+    <div class="km-kaki" aria-live="polite">
+      <div class="km-estimasi-mini">
+        <p class="km-estimasi-label" data-km-label="estimasi">Estimasi awal</p>
+        <p class="km-utama-mini" data-km-utama></p>
+      </div>
+      <div class="km-nav">
+        <button type="button" class="km-kembali" data-km-kembali>
+          <svg xmlns="http://www.w3.org/2000/svg" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg>
+          <span data-km-label="kembali">Kembali</span>
+        </button>
+        <button type="button" class="km-lanjut" data-km-lanjut>
+          <span data-km-label="lanjut">Lanjut</span>
+          <svg xmlns="http://www.w3.org/2000/svg" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 18 6-6-6-6"/></svg>
+        </button>
+        <a class="km-cta" data-km-cta data-wa="kalkulator-modal" href="#" target="_blank" rel="noopener noreferrer" hidden>
+          <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 11.5a8.38 8.38 0 0 1-.9 3.8 8.5 8.5 0 0 1-7.6 4.7 8.38 8.38 0 0 1-3.8-.9L3 21l1.9-5.7a8.38 8.38 0 0 1-.9-3.8 8.5 8.5 0 0 1 4.7-7.6 8.38 8.38 0 0 1 3.8-.9h.5a8.48 8.48 0 0 1 8 8v.5z"/></svg>
+          <span data-km-label="cta">Ngobrol sama Gue</span>
+        </a>
+      </div>
+    </div>
+  </div>
+  {/* JSON aman di dalam <script>: <, >, & di-escape unicode
+      supaya judul/deskripsi bebas Control yang mengandung
+      </script> tidak memecah konfig / menyisipkan markup;
+      JSON.parse mengembalikannya persis. */}
+  <script type="application/json" data-km-konfig set:html={JSON.stringify(konfig).replace(/</g, '\\u003c').replace(/>/g, '\\u003e').replace(/&/g, '\\u0026').replace(/\u2028/g, '\\u2028').replace(/\u2029/g, '\\u2029')} />
+</div>
+
+{/* is:global: isi modal dirender client-side via innerHTML,
+    tidak membawa data-astro-cid scoped. Kelas km- unik. */}
+<style is:global>
+  .km-latar {
+    position: fixed; inset: 0; z-index: 1200;
+    display: flex; align-items: center; justify-content: center;
+    padding: 18px; box-sizing: border-box;
+    background: rgba(28, 16, 6, .58);
+    backdrop-filter: blur(3px); -webkit-backdrop-filter: blur(3px);
+  }
+  .km-latar[hidden] { display: none; }
+  html[data-theme="dark"] .km-latar { background: rgba(0, 0, 0, .68); }
+  .km-modal {
+    width: min(880px, 100%); height: min(92dvh, 900px); max-height: calc(100dvh - 36px);
+    display: flex; flex-direction: column; min-width: 0;
+    background: var(--card); color: var(--text);
+    border: 1px solid var(--line-2); border-radius: 20px;
+    box-shadow: 0 28px 70px rgba(60, 28, 4, .35);
+    overflow: hidden;
+  }
+  html[data-theme="dark"] .km-modal { box-shadow: 0 28px 70px rgba(0,0,0,.6); }
+  .km-head {
+    display: flex; align-items: flex-start; justify-content: space-between;
+    gap: 14px; padding: 18px 22px 10px;
+  }
+  .km-head-teks { min-width: 0; }
+  .km-kicker {
+    display: inline-flex; align-items: center; gap: 8px;
+    font-size: .76rem; font-weight: 800; letter-spacing: .09em;
+    text-transform: uppercase; color: var(--orange);
+  }
+  .km-head h2 { margin: 6px 0 0; color: var(--heading); font-size: clamp(1.2rem, 3vw, 1.55rem); line-height: 1.2; }
+  .km-tutup {
+    flex: none; width: 42px; height: 42px; border-radius: 50%; cursor: pointer;
+    display: grid; place-items: center; font: inherit;
+    color: var(--heading); background: var(--surface-soft);
+    border: 1.5px solid var(--line-2);
+  }
+  .km-tutup:hover { border-color: rgba(255,95,31,.55); color: var(--orange); }
+  .km-tutup:focus-visible, .km-langkah-btn:focus-visible, .km-layanan-item:focus-visible,
+  .km-tier:focus-visible, .km-modul-item:focus-visible, .km-kembali:focus-visible,
+  .km-lanjut:focus-visible, .km-cta:focus-visible {
+    outline: 2px solid var(--orange); outline-offset: 2px;
+  }
+
+  /* Indikator langkah wizard */
+  .km-indikator {
+    list-style: none; margin: 4px 0 0; padding: 8px 22px 14px;
+    display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px;
+    border-bottom: 1px solid var(--line);
+  }
+  .km-indikator li { min-width: 0; }
+  .km-langkah-btn {
+    width: 100%; box-sizing: border-box; cursor: pointer; font: inherit;
+    display: flex; align-items: center; gap: 8px; padding: 7px 9px;
+    border-radius: 11px; border: 1.5px solid transparent; background: transparent;
+    color: var(--text-3); text-align: left; min-width: 0;
+  }
+  .km-langkah-btn:hover { background: var(--surface-soft); }
+  .km-langkah-btn.aktif { border-color: rgba(255,95,31,.55); background: rgba(255,122,26,.1); color: var(--heading); }
+  .km-langkah-nomor {
+    flex: none; width: 26px; height: 26px; border-radius: 50%;
+    display: grid; place-items: center; font-size: .83rem; font-weight: 800;
+    color: var(--text-3); background: var(--surface-soft); border: 1.5px solid var(--line-2);
+    box-sizing: border-box; line-height: 0;
+  }
+  .km-langkah-btn.aktif .km-langkah-nomor { color: #fff; background: var(--grad); border-color: transparent; }
+  .km-langkah-btn.selesai .km-langkah-nomor { color: var(--orange); background: rgba(255,95,31,.14); border-color: transparent; }
+  .km-langkah-nama { font-size: .83rem; font-weight: 700; line-height: 1.25; overflow-wrap: anywhere; }
+
+  .km-isi-scroll { overflow-y: auto; padding: 18px 22px 22px; min-height: 0; flex: 1; }
+  .km-panel-judul { margin: 0 0 6px; color: var(--heading); font-size: 1.12rem; line-height: 1.3; }
+  .km-panel-sub { margin: 0 0 14px; color: var(--text-2); line-height: 1.55; font-size: .92rem; max-width: 72ch; }
+
+  /* Langkah 1: kartu layanan */
+  .km-layanan { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; margin-top: 12px; }
+  .km-layanan-item {
+    cursor: pointer; font: inherit; text-align: left; min-width: 0;
+    display: flex; align-items: flex-start; gap: 11px;
+    padding: 14px; border-radius: 15px;
+    color: var(--text-2); background: var(--surface-soft);
+    border: 1.5px solid var(--line-2);
+  }
+  .km-layanan-item:hover { border-color: rgba(255,95,31,.55); }
+  .km-layanan-item.aktif { border: 2px solid var(--orange); background: rgba(255,122,26,.1); color: var(--heading); }
+  .km-layanan-teks { flex: 1; min-width: 0; display: grid; gap: 3px; }
+  .km-layanan-teks strong { font-size: .98rem; line-height: 1.3; overflow-wrap: anywhere; }
+  .km-layanan-teks small { color: var(--text-3); font-size: .84rem; line-height: 1.45; }
+  .km-layanan-harga { flex: none; color: var(--orange); font-weight: 800; font-size: .85rem; white-space: nowrap; }
+  .km-radio {
+    flex: none; width: 20px; height: 20px; border-radius: 50%; margin-top: 2px;
+    border: 2px solid var(--line-2); display: grid; place-items: center; box-sizing: border-box;
+  }
+  .aktif > .km-radio, .km-tier.aktif .km-radio { border-color: var(--orange); }
+  .aktif > .km-radio::after, .km-tier.aktif .km-radio::after {
+    content: ""; width: 10px; height: 10px; border-radius: 50%; background: var(--grad);
+  }
+
+  /* Langkah 2: dua kartu paket sederhana */
+  .km-tiers { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; align-items: stretch; }
+  .km-tier {
+    cursor: pointer; font: inherit; text-align: left; min-width: 0;
+    display: flex; flex-direction: column; gap: 8px;
+    padding: 18px 16px 16px; border-radius: 16px;
+    color: var(--text-2); background: var(--card);
+    border: 1.5px solid var(--line-2);
+    transition: border-color .15s ease, box-shadow .15s ease, transform .15s ease;
+  }
+  .km-tier:hover { border-color: rgba(255,95,31,.5); transform: translateY(-2px); }
+  .km-tier.aktif {
+    border: 2px solid var(--orange);
+    background: linear-gradient(180deg, rgba(255,122,26,.1), var(--card) 55%);
+    box-shadow: 0 14px 30px rgba(194,65,12,.16);
+  }
+  html[data-theme="dark"] .km-tier.aktif { background: linear-gradient(180deg, rgba(255,122,26,.15), var(--card) 55%); }
+  .km-tier-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+  .km-tier-nama { color: var(--text-3); font-size: .85rem; font-weight: 800; text-transform: uppercase; letter-spacing: .08em; }
+  .km-tier.aktif .km-tier-nama { color: var(--orange); }
+  .km-tier-harga { color: var(--orange); font-size: 1.55rem; font-weight: 800; line-height: 1.15; overflow-wrap: anywhere; }
+  .km-tier-meta { display: flex; flex-wrap: wrap; gap: 6px; }
+  .km-pill {
+    display: inline-flex; align-items: center; gap: 5px;
+    font-size: .78rem; font-weight: 700; color: var(--heading);
+    background: var(--surface-soft); border: 1px solid var(--line-2);
+    padding: 3px 9px; border-radius: 999px;
+  }
+  .km-tier-cocok { font-size: .9rem; line-height: 1.5; color: var(--text-2); }
+  .km-tier-termasuk { margin-top: auto; font-size: .87rem; font-weight: 700; color: var(--heading); }
+
+  /* Langkah 3: daftar modul. Padat (spacing/padding rapat,
+     proporsi alami) dan bold hanya judul penting — label,
+     harga, dan deskripsi normal/medium. */
+  [data-km-panel="3"] .km-panel-sub { margin-bottom: 6px; font-weight: 400; }
+  .km-grup-judul {
+    margin: 14px 0 7px; color: var(--heading); font-size: .92rem; font-weight: 700; line-height: 1.3;
+    display: flex; align-items: center; gap: 8px; scroll-margin-top: 78px;
+  }
+  /* Bar pencarian sticky: menempel di atas daftar saat
+     .km-isi-scroll digulir, latar solid selebar modal
+     (margin negatif menutup padding scroll) supaya item
+     yang lewat di belakangnya tidak tembus/tertutup. */
+  .km-cari-bar {
+    /* top negatif sebesar padding atas .km-isi-scroll (18px
+       desktop / 16px HP): bar menempel rata tepi atas area
+       scroll, tidak ada celah tempat item mengintip di
+       atas bar. */
+    position: sticky; top: -18px; z-index: 30;
+    margin: 0 -22px 8px; padding: 8px 22px 10px; box-sizing: border-box;
+    background: var(--card);
+    box-shadow: 0 12px 16px -14px rgba(60, 28, 4, .45);
+  }
+  html[data-theme="dark"] .km-cari-bar { box-shadow: 0 12px 16px -12px rgba(0, 0, 0, .8); }
+  .km-cari {
+    display: flex; align-items: center; gap: 8px; margin: 0;
+    padding: 0 6px 0 13px; border-radius: 999px; min-height: 44px; box-sizing: border-box;
+    background: var(--surface-soft); border: 1.5px solid var(--line-2); color: var(--text-3);
+  }
+  .km-cari:focus-within { border-color: var(--orange); color: var(--orange); }
+  .km-cari input {
+    flex: 1; min-width: 0; border: 0; outline: 0; background: transparent;
+    font: inherit; font-size: .97rem; font-weight: 500; color: var(--heading); padding: 10px 0;
+  }
+  .km-cari input::placeholder { color: var(--text-3); font-weight: 400; }
+  .km-cari input::-webkit-search-cancel-button { display: none; }
+  .km-cari-hapus {
+    flex: none; width: 34px; height: 34px; border-radius: 999px; cursor: pointer;
+    display: grid; place-items: center; border: 0;
+    background: rgba(255,95,31,.14); color: var(--orange);
+  }
+  .km-cari-hapus[hidden] { display: none; }
+  .km-grup-judul:first-child { margin-top: 2px; }
+  .km-grup-judul small { color: var(--text-3); font-weight: 500; font-size: .79rem; }
+  .km-modul { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 7px; }
+  .km-modul-item {
+    cursor: pointer; font: inherit; font-weight: 400; text-align: left; min-width: 0;
+    display: flex; align-items: center; gap: 9px;
+    padding: 9px 11px; border-radius: 11px; min-height: 44px; box-sizing: border-box;
+    color: var(--text-2); background: var(--surface-soft);
+    border: 1.5px solid var(--line-2); scroll-margin-top: 78px;
+  }
+  .km-modul-item:hover:not(:disabled) { border-color: rgba(255,95,31,.55); }
+  .km-modul-item.aktif { border-color: var(--orange); background: rgba(255,122,26,.11); color: var(--heading); }
+  .km-modul-item.termasuk { cursor: default; opacity: .88; }
+  .km-kotak {
+    flex: none; width: 20px; height: 20px; border-radius: 6px; box-sizing: border-box;
+    border: 2px solid var(--line-2); background: var(--card);
+    display: grid; place-items: center; color: #fff; line-height: 0;
+  }
+  .km-modul-item.aktif .km-kotak { background: var(--grad); border-color: transparent; }
+  .km-modul-item.termasuk .km-kotak { background: rgba(255,95,31,.16); border-color: transparent; color: var(--orange); }
+  .km-modul-teks { flex: 1; min-width: 0; display: grid; gap: 1px; }
+  .km-modul-teks strong {
+    font-size: .9rem; line-height: 1.3; font-weight: 500;
+    color: var(--heading); overflow-wrap: anywhere;
+  }
+  .km-chip {
+    flex: none; max-width: 45%; box-sizing: border-box;
+    font-style: normal; font-size: .76rem; font-weight: 500; line-height: 1.25;
+    padding: 3px 8px; border-radius: 999px; white-space: normal; overflow-wrap: anywhere;
+    color: var(--orange); background: rgba(255,95,31,.13); text-align: center;
+    display: inline-flex; align-items: center; gap: 5px;
+  }
+  .km-chip.termasuk { color: #15803d; background: rgba(34,197,94,.14); border: 1px solid rgba(34,197,94,.45); }
+  html[data-theme="dark"] .km-chip.termasuk { color: #4ade80; background: rgba(34,197,94,.16); border-color: rgba(74,222,128,.5); }
+  .km-modul-kosong { margin: 0; color: var(--text-3); font-size: .9rem; font-weight: 400; line-height: 1.5; }
+  .km-modul-teks small { color: var(--text-3); font-size: .79rem; font-weight: 400; line-height: 1.35; }
+
+  /* Langkah 3: kelompok addons paket layanan lain */
+  .km-paket-lain {
+    border: 1.5px solid rgba(255,95,31,.45); border-radius: 14px;
+    padding: 11px; margin: 2px 0 4px; min-width: 0; box-sizing: border-box;
+    background: rgba(255,122,26,.07);
+  }
+  html[data-theme="dark"] .km-paket-lain { background: rgba(255,122,26,.1); }
+  .km-paket-lain .km-grup-judul { margin-top: 0; }
+  .km-paket-lain-sub { margin: 0 0 8px; color: var(--text-2); line-height: 1.45; font-size: .86rem; font-weight: 400; }
+  .km-paket-lain .km-modul-item { background: var(--card); }
+  .km-paket-lain .km-modul-item.aktif { background: rgba(255,122,26,.13); }
+
+  /* Langkah 4: ringkasan */
+  .km-ringkas-kartu {
+    border: 1.5px solid var(--line-2); border-radius: 16px; padding: 16px;
+    background: var(--surface-soft); display: grid; gap: 12px;
+  }
+  .km-ringkas-baris { display: flex; justify-content: space-between; gap: 14px; align-items: baseline; }
+  .km-ringkas-baris span { color: var(--text-2); line-height: 1.45; min-width: 0; overflow-wrap: anywhere; }
+  .km-ringkas-baris strong { color: var(--heading); white-space: nowrap; }
+  .km-ringkas-judul { font-size: 1.02rem; font-weight: 800; color: var(--heading); line-height: 1.35; }
+  .km-ringkas-subjudul {
+    font-size: .76rem; font-weight: 800; letter-spacing: .08em;
+    text-transform: uppercase; color: var(--orange); line-height: 1.35;
+  }
+  .km-ringkas-pisah { border-top: 1px solid var(--line); }
+  .km-ringkas-total span { font-weight: 800; color: var(--heading); }
+  .km-ringkas-total strong { color: var(--orange); font-size: 1.5rem; line-height: 1.15; white-space: normal; text-align: right; overflow-wrap: anywhere; }
+  .km-catatan { margin: 12px 0 0; color: var(--text-3); line-height: 1.55; font-size: .86rem; }
+
+  /* Kaki: estimasi mini + navigasi wizard */
+  .km-kaki {
+    display: flex; align-items: center; gap: 16px;
+    padding: 14px 22px calc(14px + env(safe-area-inset-bottom, 0px));
+    border-top: 1px solid var(--line); background: var(--surface-soft);
+  }
+  html[data-theme="dark"] .km-kaki { background: rgba(255,122,26,.07); }
+  .km-estimasi-mini { flex: 1; min-width: 0; }
+  .km-estimasi-label {
+    margin: 0; font-size: .7rem; font-weight: 800;
+    letter-spacing: .09em; text-transform: uppercase; color: var(--text-3);
+  }
+  .km-utama-mini { margin: 2px 0 0; color: var(--orange); font-weight: 800; font-size: 1.28rem; line-height: 1.15; overflow-wrap: anywhere; }
+  .km-nav { flex: none; display: flex; align-items: center; gap: 10px; }
+  .km-kembali {
+    cursor: pointer; font: inherit; font-weight: 800; font-size: .98rem;
+    display: inline-flex; align-items: center; gap: 6px;
+    padding: 13px 18px; border-radius: 13px; box-sizing: border-box;
+    color: var(--heading); background: var(--card); border: 1.5px solid var(--line-2);
+  }
+  .km-kembali:hover:not(:disabled) { border-color: rgba(255,95,31,.55); color: var(--orange); }
+  .km-kembali:disabled { opacity: .45; cursor: default; }
+  .km-lanjut, .km-cta {
+    cursor: pointer; font: inherit; font-weight: 800; font-size: 1rem;
+    display: inline-flex; align-items: center; justify-content: center; gap: 8px;
+    padding: 14px 22px; border-radius: 13px; box-sizing: border-box; border: 0;
+    background: var(--grad); color: #fff; text-decoration: none;
+    box-shadow: 0 10px 24px rgba(194,65,12,.3);
+  }
+  .km-lanjut:hover, .km-cta:hover { background: var(--grad-hover); }
+  .km-lanjut[hidden], .km-cta[hidden] { display: none; }
+
+  @media (max-width: 720px) {
+    .km-latar { padding: 0; align-items: stretch; }
+    /* HP: modal full-screen persis viewport. */
+    .km-modal { width: 100%; height: 100dvh; max-height: 100dvh; border-radius: 0; border: 0; }
+    .km-head { padding: 16px 14px 8px; }
+    .km-indikator { padding: 6px 14px 12px; gap: 5px; }
+    .km-langkah-btn { flex-direction: column; gap: 4px; padding: 7px 3px; text-align: center; }
+    .km-langkah-nama { font-size: .72rem; }
+    .km-isi-scroll { padding: 16px 14px 20px; }
+    .km-cari-bar { top: -16px; margin: 0 -14px 8px; padding: 8px 14px 10px; }
+    .km-layanan, .km-tiers, .km-modul { grid-template-columns: minmax(0, 1fr); }
+    .km-modul { gap: 6px; }
+    .km-modul-item { padding: 9px 10px; }
+    /* Judul grup HP: judul satu baris penuh, keterangan di
+       bawahnya — tidak terjepit jadi kolom sempit. */
+    .km-grup-judul { display: block; }
+    .km-grup-judul small { display: block; margin-top: 1px; }
+    .km-kaki { flex-direction: column; align-items: stretch; gap: 10px; padding: 12px 14px calc(12px + env(safe-area-inset-bottom, 0px)); }
+    .km-estimasi-mini { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+    .km-utama-mini { text-align: right; }
+    .km-nav { display: grid; grid-template-columns: auto minmax(0, 1fr); }
+    .km-lanjut, .km-cta { width: 100%; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .km-tier { transition: none; }
+    .km-tier:hover { transform: none; }
+  }
+</style>
+
+<script>
+  import {
+    daftarPaketLayananLain, formatRupiahKalk, hitungModal, indeksTierDasar,
+    modulTermasuk, periodeCampuran, pesanWhatsappModal,
+    teksEstimasiModal, tierDasarWizard,
+  } from '../logic/kalkulator-layanan';
+
+  const latar = document.querySelector<HTMLElement>('[data-km-latar]');
+  const konfigEl = latar?.querySelector('[data-km-konfig]');
+  if (latar && konfigEl?.textContent) {
+    const konfig = JSON.parse(konfigEl.textContent);
+    const layananList = konfig.layanan as any[];
+    const $ = <T extends HTMLElement = HTMLElement>(sel: string) =>
+      latar.querySelector<T>(sel);
+    const indikatorEl = $('[data-km-indikator]') as HTMLElement;
+    const layananEl = $('[data-km-layanan]') as HTMLElement;
+    const tiersEl = $('[data-km-tiers]') as HTMLElement;
+    const modulEl = $('[data-km-modul]') as HTMLElement;
+    const ringkasanEl = $('[data-km-ringkasan]') as HTMLElement;
+    const cta = $('[data-km-cta]') as HTMLAnchorElement;
+    const kembaliBtn = $('[data-km-kembali]') as HTMLButtonElement;
+    const lanjutBtn = $('[data-km-lanjut]') as HTMLButtonElement;
+    const tutupBtn = $('[data-km-tutup]') as HTMLButtonElement;
+
+    const LABEL: Record<string, [string, string]> = {
+      kicker: ['Kalkulator Biaya', 'Cost Calculator'],
+      judul: ['Hitung estimasi biaya proyekmu', 'Estimate your project cost'],
+      langkah1: ['Pilih layanan', 'Pick a service'],
+      langkah2: ['Pilih paket dasar', 'Pick a base package'],
+      sub2: [
+        'Dua paket dasar berangka. Modul di luar paket bisa kamu tambah di langkah berikutnya.',
+        'Two numeric base packages. Modules beyond the package can be added in the next step.',
+      ],
+      langkah3: ['Centang modul & paket tambahan', 'Tick modules & extra packages'],
+      langkah4: ['Ringkasan estimasi', 'Estimate summary'],
+      estimasi: ['Estimasi awal', 'Initial estimate'],
+      kembali: ['Kembali', 'Back'],
+      lanjut: ['Lanjut', 'Continue'],
+      cta: ['Ngobrol sama Gue', 'Talk to Me'],
+    };
+    const NAMA_LANGKAH: [string, string][] = [
+      ['Layanan', 'Service'], ['Paket', 'Package'],
+      ['Modul', 'Modules'], ['Ringkasan', 'Summary'],
+    ];
+    const en = () => document.documentElement.getAttribute('data-lang') === 'en'
+      || document.documentElement.lang === 'en';
+    const esc = (s: unknown) => String(s ?? '')
+      .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+    // Fokus ulang tanpa membangun selector dari teks bebas
+    // (slug/kunci mengandung " atau \ melempar SyntaxError
+    // di querySelector): cocokkan dataset apa adanya.
+    const fokusItem = (attr: string, nilai: string) => {
+      modulEl.querySelectorAll<HTMLButtonElement>(`[${attr}]`).forEach((btn) => {
+        if (btn.getAttribute(attr) === nilai) btn.focus();
+      });
+    };
+    const cekSvg = '<svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 6 9 17l-5-5"/></svg>';
+    const kunciSvg = '<svg xmlns="http://www.w3.org/2000/svg" width="12" height="12" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="4" y="11" width="16" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>';
+
+    // Keadaan wizard; dipertahankan selama halaman hidup.
+    let slug = layananList[0]?.slug ?? '';
+    let tierNama = '';
+    let manual = new Set<string>();
+    // Kunci paket layanan lain tercentang (satu per layanan lain).
+    let manualPaketLain = new Set<string>();
+    let langkah = 1;
+    let pemanggil: HTMLElement | null = null;
+    let kataCari = '';
+    const cariInput = $('[data-km-cari]') as HTMLInputElement | null;
+    const cariHapus = $('[data-km-cari-hapus]') as HTMLButtonElement | null;
+    cariInput?.addEventListener('input', () => {
+      kataCari = cariInput.value.trim().toLowerCase();
+      if (cariHapus) cariHapus.hidden = !kataCari;
+      renderModul();
+    });
+    cariHapus?.addEventListener('click', () => {
+      kataCari = '';
+      if (cariInput) { cariInput.value = ''; cariInput.focus(); }
+      if (cariHapus) cariHapus.hidden = true;
+      renderModul();
+    });
+
+    const layanan = () => layananList.find((l) => l.slug === slug) ?? layananList[0];
+    const modulCache = new Map<string, any[]>();
+    const modulUntuk = (s: string) => {
+      if (!modulCache.has(s)) {
+        const mentah = (layananList.find((l) => l.slug === s)?.modul ?? []) as any[];
+        modulCache.set(s, mentah.map((r: any) => Array.isArray(r) ? {
+          id: r[0], label: r[1], labelEn: r[2],
+          tingkat: r[3] === 0 ? 'basic' : r[3] === 1 ? 'standard' : 'tambahan',
+          kategori: konfig.kategori[r[4]]?.[0] ?? 'Lainnya',
+          kategoriEn: konfig.kategori[r[4]]?.[1] ?? 'Other',
+          hargaIdeal: r[5], deskripsi: r[6], deskripsiEn: r[7],
+          periode: r[8], periodeEn: r[9],
+        } : r));
+      }
+      return modulCache.get(s) as any[];
+    };
+    const periodeModul = (md: any) =>
+      (en() ? md.periodeEn : md.periode) || periode();
+    const wizardTiers = () => tierDasarWizard(layanan().tiers);
+    const idxDasar = () => indeksTierDasar(layanan().tiers, tierNama);
+    const periode = () => (en() ? layanan().periodeEn : layanan().periode);
+    const mulaiLabel = (l: any) => {
+      const t = tierDasarWizard(l.tiers)[0];
+      if (!t) return en() ? 'Ask for price' : 'Tanya harga';
+      return `${en() ? 'From' : 'Mulai'} ${formatRupiahKalk(t.harga)}${en() ? l.periodeEn : l.periode}`;
+    };
+    const hasil = () => hitungModal({
+      tiers: layanan().tiers, tierDasarNama: tierNama,
+      modul: modulUntuk(slug), terpilihManual: [...manual],
+      slugDasar: slug, layananLain: layananList,
+      terpilihPaketLain: [...manualPaketLain],
+    });
+
+    function resetUntukLayanan() {
+      tierNama = wizardTiers()[0]?.nama ?? '';
+      manual = new Set();
+      // Paket layanan lain yang masih relevan dipertahankan
+      // saat ganti layanan dasar, kecuali paket dari layanan
+      // dasar baru itu sendiri (tidak boleh dobel).
+      manualPaketLain = new Set(
+        [...manualPaketLain].filter((k) => !k.startsWith(`${slug}::`)),
+      );
+    }
+
+    function renderIndikator() {
+      indikatorEl.innerHTML = NAMA_LANGKAH.map((nama, i) => {
+        const n = i + 1;
+        const kelas = n === langkah ? ' aktif' : n < langkah ? ' selesai' : '';
+        return `<li><button type="button" class="km-langkah-btn${kelas}"
+          data-km-ke-langkah="${n}" aria-current="${n === langkah ? 'step' : 'false'}">
+          <span class="km-langkah-nomor" aria-hidden="true">${n < langkah ? cekSvg : n}</span>
+          <span class="km-langkah-nama">${esc(en() ? nama[1] : nama[0])}</span>
+        </button></li>`;
+      }).join('');
+      indikatorEl.querySelectorAll<HTMLButtonElement>('[data-km-ke-langkah]').forEach((btn) => {
+        btn.addEventListener('click', () => keLangkah(Number(btn.dataset.kmKeLangkah)));
+      });
+    }
+
+    function renderLayanan() {
+      layananEl.innerHTML = layananList.map((x) => `
+        <button type="button" class="km-layanan-item${x.slug === slug ? ' aktif' : ''}"
+          role="radio" aria-checked="${x.slug === slug ? 'true' : 'false'}" data-km-layanan-item="${esc(x.slug)}">
+          <span class="km-radio" aria-hidden="true"></span>
+          <span class="km-layanan-teks">
+            <strong>${esc(en() ? x.judulEn : x.judul)}</strong>
+            <small>${esc(en() ? x.ringkasEn : x.ringkas)}</small>
+          </span>
+          <span class="km-layanan-harga">${esc(mulaiLabel(x))}</span>
+        </button>`).join('');
+      layananEl.querySelectorAll<HTMLButtonElement>('[data-km-layanan-item]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          if (btn.dataset.kmLayananItem !== slug) {
+            slug = btn.dataset.kmLayananItem ?? slug;
+            resetUntukLayanan();
+          }
+          render();
+        });
+      });
+    }
+
+    function renderTiers() {
+      const modul = modulUntuk(slug);
+      tiersEl.innerHTML = wizardTiers().map((t, i) => {
+        const jumlahTermasuk = modul.filter((md) => modulTermasuk(md, i)).length;
+        return `
+        <button type="button" class="km-tier${t.nama === tierNama ? ' aktif' : ''}"
+          role="radio" aria-checked="${t.nama === tierNama ? 'true' : 'false'}" data-km-tier="${esc(t.nama)}">
+          <span class="km-tier-head">
+            <span class="km-tier-nama">${esc(t.nama)}</span>
+            <span class="km-radio" aria-hidden="true"></span>
+          </span>
+          <span class="km-tier-harga">${formatRupiahKalk(t.harga)}${periode()}</span>
+          ${(t.hari != null || t.revisi != null) ? `<span class="km-tier-meta">
+            ${t.hari != null ? `<span class="km-pill">${t.hari} ${en() ? 'days' : 'hari'}</span>` : ''}
+            ${t.revisi != null ? `<span class="km-pill">${en() ? `${t.revisi}x revisions` : `revisi ${t.revisi}x`}</span>` : ''}
+          </span>` : ''}
+          ${(en() ? t.cocokEn : t.cocok) ? `<span class="km-tier-cocok">${esc(en() ? t.cocokEn : t.cocok)}</span>` : ''}
+          <span class="km-tier-termasuk">${en()
+            ? `${jumlahTermasuk} specs included — see the module list next`
+            : `${jumlahTermasuk} spek termasuk — rinciannya di daftar modul berikutnya`}</span>
+        </button>`;
+      }).join('');
+      tiersEl.querySelectorAll<HTMLButtonElement>('[data-km-tier]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          // Pilihan manual TIDAK direset: modul centangan user
+          // tetap tercentang; yang bawaan paket baru jadi
+          // terkunci termasuk, yang lepas dari paket kembali
+          // bisa dicentang berbayar (lihat logic).
+          tierNama = btn.dataset.kmTier ?? tierNama;
+          render();
+        });
+      });
+    }
+
+    function renderModul() {
+      const l = layanan();
+      if (cariInput) {
+        cariInput.placeholder = en() ? 'Search modules / add-ons…' : 'Cari modul / addons…';
+        cariInput.setAttribute('aria-label', en() ? 'Search modules or add-ons' : 'Cari modul atau addons');
+      }
+      const cocok = (...teks: unknown[]) => !kataCari
+        || teks.some((t) => String(t ?? '').toLowerCase().includes(kataCari));
+      const modul = modulUntuk(slug).filter((md: any) => cocok(
+        md.label, md.labelEn, md.deskripsi, md.deskripsiEn, md.kategori, md.kategoriEn));
+      const idx = idxDasar();
+      const tiers = wizardTiers();
+      const catatan = $('[data-km-catatan-modul]');
+      if (catatan) {
+        catatan.textContent = en()
+          ? `Other service packages are in the first group. Below, specs included in ${tierNama} are ticked and locked; add-on modules beyond the package (inter-branch, accounting, tax/e-invoicing, couriers, payment gateways, marketplaces, CRM, HR/attendance, and more) are grouped by category at their own ideal prices. Tick what you need — the estimate updates at once.`
+          : `Paket layanan lain ada di kelompok teratas. Di bawahnya, spek termasuk ${tierNama} tercentang terkunci; addons di luar paket (antar cabang, akuntansi, pajak/e-faktur, kurir, payment gateway, marketplace, CRM, HRD/absensi, dll) terkelompok per kategori dengan harga idealnya masing-masing. Centang yang kamu butuh — estimasi langsung nambah.`;
+      }
+      // Kelompok per kategori layanan (Konten, Transaksi,
+      // Operasional, Pemasaran, Integrasi, Keamanan, dst),
+      // urutan kategori mengikuti urutan data modul.
+      const grupMap = new Map<string, typeof modul>();
+      for (const md of modul) {
+        const kunci = en() ? md.kategoriEn : md.kategori;
+        if (!grupMap.has(kunci)) grupMap.set(kunci, []);
+        grupMap.get(kunci)!.push(md);
+      }
+      const grup = [...grupMap.entries()];
+
+      // Kelompok addons "Paket layanan lain": paket
+      // Basic/Standard dari 8 layanan lain (layanan dasar
+      // terpilih tidak dobel), harga + periode dinamis
+      // paketanJasa layanan itu. Boleh gabung beberapa
+      // layanan, satu paket per layanan lain.
+      const daftarPaketLain = daftarPaketLayananLain(layananList, slug)
+        .filter((p: any) => cocok(p.judul, p.judulEn, p.tierNama, en() ? 'other service packages' : 'paket layanan lain'));
+      const kunciTerpilih = new Set(hasil().paketLain.map((p) => p.kunci));
+      const jumlahLayananLain = new Set(daftarPaketLain.map((p) => p.slug)).size;
+      const paketLainHtml = daftarPaketLain.length ? `
+        <div class="km-paket-lain">
+          <h4 class="km-grup-judul">${en() ? 'Other service packages' : 'Paket layanan lain'}
+            <small>${en()
+              ? `${daftarPaketLain.length} options from ${jumlahLayananLain} services`
+              : `${daftarPaketLain.length} pilihan dari ${jumlahLayananLain} layanan`}</small></h4>
+          <p class="km-paket-lain-sub">${en()
+            ? 'Add a Basic/Standard package from another service to your estimate. You can combine several services — one package per service (Basic or Standard). Prices follow the live packages; packages with a period show it, e.g. /month.'
+            : 'Tambah paket Basic/Standard dari layanan lain ke estimasimu. Boleh gabung beberapa layanan — satu paket per layanan (Basic atau Standard). Harga mengikuti paket yang sedang tayang; paket berperiode tampil dengan periodenya, mis. /bulan.'}</p>
+          <div class="km-modul">${daftarPaketLain.map((p) => {
+            const aktif = kunciTerpilih.has(p.kunci);
+            const meta = [
+              p.hari != null ? `${p.hari} ${en() ? 'days' : 'hari'}` : '',
+              p.revisi != null ? (en() ? `${p.revisi}x revisions` : `revisi ${p.revisi}x`) : '',
+            ].filter(Boolean).join(' · ');
+            return `
+            <button type="button" class="km-modul-item${aktif ? ' aktif' : ''}"
+              aria-pressed="${aktif ? 'true' : 'false'}" data-km-paket-lain-item="${esc(p.kunci)}">
+              <span class="km-kotak" aria-hidden="true">${aktif ? cekSvg : ''}</span>
+              <span class="km-modul-teks">
+                <strong>${esc(en() ? p.judulEn : p.judul)} — ${esc(p.tierNama)}</strong>
+                ${meta ? `<small>${esc(meta)}</small>` : ''}
+              </span>
+              <em class="km-chip">+${formatRupiahKalk(p.harga)}${en() ? p.periodeEn : p.periode}</em>
+            </button>`;
+          }).join('')}</div>
+        </div>` : '';
+      const modulKosongHtml = (modul.length || daftarPaketLain.length) ? '' : `<p class="km-modul-kosong">${kataCari
+        ? (en() ? `No modules match “${esc(kataCari)}” — try another keyword or clear the search.` : `Nggak ada modul yang cocok dengan “${esc(kataCari)}” — coba kata lain atau hapus pencarian.`)
+        : en()
+        ? 'No module list for this service yet — continue to the summary and tell me your needs in chat.'
+        : 'Belum ada daftar modul buat layanan ini — lanjut ke ringkasan dan ceritakan kebutuhanmu di chat.'}</p>`;
+
+      modulEl.innerHTML = paketLainHtml + modulKosongHtml + grup.map(([judul, daftar]) => {
+        const jumlahTermasuk = daftar.filter((md) => modulTermasuk(md, idx)).length;
+        const sub = jumlahTermasuk
+          ? (en() ? `${jumlahTermasuk} included in ${tierNama}` : `${jumlahTermasuk} termasuk ${tierNama}`)
+          : (en() ? 'all optional add-ons' : 'semua opsional, tambah sesuai butuh');
+        return `
+        <h4 class="km-grup-judul">${esc(judul)} <small>${esc(sub)}</small></h4>
+        <div class="km-modul">${daftar.map((md) => {
+          const termasuk = modulTermasuk(md, idx);
+          const aktif = termasuk || manual.has(md.id);
+          const namaTierSumber = md.tingkat === 'basic'
+            ? tiers[0]?.nama : md.tingkat === 'standard' ? tiers[1]?.nama : '';
+          const chip = termasuk
+            ? `<em class="km-chip termasuk">${kunciSvg}${en() ? `Included in ${namaTierSumber}` : `Termasuk ${namaTierSumber}`}</em>`
+            : `<em class="km-chip">+${formatRupiahKalk(md.hargaIdeal)}${periodeModul(md)}</em>`;
+          return `
+          <button type="button" class="km-modul-item${aktif ? ' aktif' : ''}${termasuk ? ' termasuk' : ''}"
+            aria-pressed="${aktif ? 'true' : 'false'}" data-km-modul-item="${esc(md.id)}" ${termasuk ? 'disabled' : ''}>
+            <span class="km-kotak" aria-hidden="true">${aktif ? cekSvg : ''}</span>
+            <span class="km-modul-teks"><strong>${esc(en() ? md.labelEn : md.label)}</strong>${(en() ? md.deskripsiEn : md.deskripsi) ? `<small>${esc(en() ? md.deskripsiEn : md.deskripsi)}</small>` : ''}</span>
+            ${chip}
+          </button>`;
+        }).join('')}</div>`;
+      }).join('');
+      modulEl.querySelectorAll<HTMLButtonElement>('[data-km-modul-item]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const id = btn.dataset.kmModulItem ?? '';
+          if (manual.has(id)) manual.delete(id); else manual.add(id);
+          render();
+          fokusItem('data-km-modul-item', id);
+        });
+      });
+      modulEl.querySelectorAll<HTMLButtonElement>('[data-km-paket-lain-item]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const kunci = btn.dataset.kmPaketLainItem ?? '';
+          if (manualPaketLain.has(kunci)) {
+            manualPaketLain.delete(kunci);
+          } else {
+            // Satu paket per layanan lain: centang Standard
+            // melepas Basic layanan yang sama (dan sebaliknya),
+            // layanan lain yang sudah tercentang tetap.
+            const slugLain = kunci.split('::')[0];
+            for (const k of [...manualPaketLain]) {
+              if (k.startsWith(`${slugLain}::`)) manualPaketLain.delete(k);
+            }
+            manualPaketLain.add(kunci);
+          }
+          render();
+          fokusItem('data-km-paket-lain-item', kunci);
+        });
+      });
+      void l;
+    }
+
+    function renderRingkasan() {
+      const l = layanan();
+      const h = hasil();
+      const teks = teksEstimasiModal(h, l.periode, l.periodeEn, en());
+      ringkasanEl.innerHTML = `
+        <div class="km-ringkas-kartu">
+          <div class="km-ringkas-judul">${esc(en() ? l.judulEn : l.judul)}</div>
+          <div class="km-ringkas-baris">
+            <span>${en() ? 'Base package' : 'Paket dasar'} <strong>${esc(h.namaDasar)}</strong>
+              (${h.modulTermasuk.length} ${en() ? 'specs included' : 'spek termasuk'})</span>
+            <strong>${formatRupiahKalk(h.dasar)}${periode()}</strong>
+          </div>
+          ${h.modulTambahan.length
+            ? h.modulTambahan.map((md) => `
+          <div class="km-ringkas-baris">
+            <span>+ ${esc(en() ? md.labelEn : md.label)}</span>
+            <strong>${formatRupiahKalk(md.hargaIdeal)}${periodeModul(md)}</strong>
+          </div>`).join('')
+            : `<div class="km-ringkas-baris"><span>${en() ? 'Extra modules' : 'Modul tambahan'}</span><strong>${en() ? 'none' : 'tidak ada'}</strong></div>`}
+          <div class="km-ringkas-subjudul">${en() ? 'Other service packages' : 'Paket layanan lain'}</div>
+          ${h.paketLain.length
+            ? h.paketLain.map((p) => `
+          <div class="km-ringkas-baris">
+            <span>+ ${esc(en() ? p.judulEn : p.judul)} — <strong>${esc(p.tierNama)}</strong></span>
+            <strong>${formatRupiahKalk(p.harga)}${en() ? p.periodeEn : p.periode}</strong>
+          </div>`).join('')
+            : `<div class="km-ringkas-baris"><span>${en() ? 'None selected yet' : 'Belum dipilih'}</span><strong>${en() ? 'none' : 'tidak ada'}</strong></div>`}
+          <div class="km-ringkas-pisah"></div>
+          <div class="km-ringkas-baris km-ringkas-total">
+            <span>${en() ? 'Initial estimate' : 'Estimasi awal'}</span>
+            <strong>${esc(teks.utama)}</strong>
+          </div>
+        </div>
+        <p class="km-catatan">${esc(teks.dekat)} ${esc(teks.catatan)}</p>`;
+    }
+
+    function renderKaki() {
+      const l = layanan();
+      const h = hasil();
+      const teks = teksEstimasiModal(h, l.periode, l.periodeEn, en());
+      const utama = $('[data-km-utama]');
+      if (utama) utama.textContent = teks.utama;
+      kembaliBtn.disabled = langkah <= 1;
+      lanjutBtn.hidden = langkah >= 4;
+      cta.hidden = langkah < 4;
+      const barisModul = h.modulTambahan.map((md) =>
+        `- ${en() ? md.labelEn : md.label} (+${formatRupiahKalk(md.hargaIdeal)}${periodeModul(md)})`);
+      const barisPaketLain = h.paketLain.map((p) =>
+        `- ${en() ? p.judulEn : p.judul} — ${p.tierNama} (+${formatRupiahKalk(p.harga)}${en() ? p.periodeEn : p.periode})`);
+      const pesan = pesanWhatsappModal({
+        judul: l.judul, judulEn: l.judulEn, tierDasarNama: h.namaDasar,
+        jumlahTermasuk: h.modulTermasuk.length,
+        barisModul, barisPaketLain,
+        periodeCampuran: periodeCampuran(h, l.periode, l.periodeEn, en()),
+        estimasiUtama: teks.utama, en: en(),
+      });
+      cta.href = `https://wa.me/${konfig.whatsapp}?text=${encodeURIComponent(pesan)}`;
+    }
+
+    function render() {
+      latar.querySelectorAll<HTMLElement>('[data-km-label]').forEach((el) => {
+        const pasangan = LABEL[el.dataset.kmLabel ?? ''];
+        if (pasangan) el.textContent = en() ? pasangan[1] : pasangan[0];
+      });
+      tutupBtn.setAttribute('aria-label', en() ? 'Close calculator' : 'Tutup kalkulator');
+      latar.querySelectorAll<HTMLElement>('[data-km-panel]').forEach((panel) => {
+        panel.hidden = Number(panel.dataset.kmPanel) !== langkah;
+      });
+      renderIndikator();
+      renderLayanan();
+      renderTiers();
+      renderModul();
+      renderRingkasan();
+      renderKaki();
+    }
+
+    function keLangkah(n: number) {
+      langkah = Math.min(4, Math.max(1, n));
+      render();
+      const scroll = $('[data-km-scroll]');
+      if (scroll) scroll.scrollTop = 0;
+    }
+    kembaliBtn.addEventListener('click', () => keLangkah(langkah - 1));
+    lanjutBtn.addEventListener('click', () => keLangkah(langkah + 1));
+
+    function buka(slugTujuan: string, dari: HTMLElement | null) {
+      pemanggil = dari;
+      if (slugTujuan && layananList.some((l) => l.slug === slugTujuan) && slugTujuan !== slug) {
+        slug = slugTujuan;
+        resetUntukLayanan();
+      } else if (!tierNama) {
+        resetUntukLayanan();
+      }
+      langkah = 1;
+      latar.hidden = false;
+      document.documentElement.style.overflow = 'hidden';
+      render();
+      const scroll = $('[data-km-scroll]');
+      if (scroll) scroll.scrollTop = 0;
+      tutupBtn.focus();
+    }
+    function tutup() {
+      latar.hidden = true;
+      document.documentElement.style.overflow = '';
+      pemanggil?.focus();
+    }
+    tutupBtn.addEventListener('click', tutup);
+    latar.addEventListener('mousedown', (e) => {
+      if (e.target === latar) tutup();
+    });
+    document.addEventListener('click', (e) => {
+      const btn = (e.target as HTMLElement).closest<HTMLElement>('[data-buka-kalkulator]');
+      if (btn) buka(btn.dataset.bukaKalkulator ?? '', btn);
+    });
+    document.addEventListener('keydown', (e) => {
+      if (latar.hidden) return;
+      if (e.key === 'Escape') {
+        e.preventDefault();
+        tutup();
+        return;
+      }
+      if (e.key === 'Tab') {
+        const fokusabel = [...latar.querySelectorAll<HTMLElement>(
+          'button:not(:disabled), a[href]',
+        )].filter((el) => el.offsetParent !== null || el === document.activeElement);
+        if (!fokusabel.length) return;
+        const pertama = fokusabel[0];
+        const terakhir = fokusabel[fokusabel.length - 1];
+        if (e.shiftKey && document.activeElement === pertama) {
+          e.preventDefault(); terakhir.focus();
+        } else if (!e.shiftKey && document.activeElement === terakhir) {
+          e.preventDefault(); pertama.focus();
+        }
+      }
+    });
+    window.addEventListener('mks:lang', () => { if (!latar.hidden) render(); });
+    resetUntukLayanan();
+  }
+</script>

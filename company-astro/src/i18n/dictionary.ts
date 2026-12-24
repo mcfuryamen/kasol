@@ -994,6 +994,10 @@ export const EN: Record<string, string> = {
   'kt.kategori': 'Article Category',
   'kt.tag': 'Article Tag',
   'kt.kategoriLain': 'Other categories',
+  // ── Kalkulator layanan (chrome statis; opsi dinamis id/en di data/kalkulator-layanan) ──
+  'kalk.tombol': 'Calculator',
+  'kalk.estimasi': 'Initial estimate',
+  'kalk.cta': 'Talk to Me',
 };
 
 /** Label data persis dari Supabase yang diterjemahkan saat EN aktif. */

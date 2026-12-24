@@ -50,7 +50,18 @@
  *     (booking, langganan, garansi, CV, checkout, klik-wa/catatan)
  *     ikut, tidak hilang.
  *   - CSS inline per sumber style dev (minify), slot s0=global
- *     s1=KartuArtikel di head, sisanya di chunk.
+ *     s1=KartuArtikel di head, sisanya di chunk. PENGECUALIAN
+ *     beranda: beranda inline di dokumen awal (tanpa chunk), jadi
+ *     SEMUA slot CSS beranda (termasuk c-* mis.
+ *     KalkulatorLayanan) ditanam di head sesuai
+ *     urutan cascade dev dan didaftarkan di styles cache['/']
+ *     router — tanpa itu CSS c-* beranda hilang di muat awal dan
+ *     dimatikan pasangStyles saat kembali ke beranda (P0 QA
+ *     24 Des 2026, token 20261224kalkmodal1: modal kalkulator
+ *     polos di beranda Ruang). Tombol pemanggil kalkulator
+ *     sejak 24 Des 2026 malam HANYA di kartu paket Custom
+ *     halaman layanan, jadi CSS .tk-btn hidup di chunk
+ *     layanan, bukan head beranda.
  *   - bundle adaptasi Ruang dipertahankan verbatim dari chunk lama:
  *     blueprint-adaptif.js, rekrutmen-dinamis, art-akordeon,
  *     cari-form (hanya token lama di dalamnya yang diganti).
@@ -71,6 +82,12 @@
  *     minimal di satu chunk form;
  *   - _guard.js tetap dirujuk head, index hasil tanpa tag iframe
  *     dan tanpa script type="module";
+ *   - semua slot CSS beranda ada sebagai style data-kasol di head
+ *     (termasuk .km-modal/.km-latar modal kalkulator) dan
+ *     styles cache['/'] router sama persis daftar style beranda;
+ *   - tombol kalkulator (data-buka-kalkulator) tepat 1 di tiap
+ *     halaman layanan dan 0 di beranda/direktori/portofolio,
+ *     CSS .tk-btn ada di chunk layanan;
  *   - token baru terpasang dan tidak ada token lama tersisa di
  *     head/router.
  *
@@ -376,20 +393,50 @@ const appMulai = indexLama.indexOf('<div id="kasol-app">');
 const routerMulai = indexLama.indexOf('<style>#kasol-app');
 const bundleMulai = indexLama.lastIndexOf('<script>\nvar KASOL_JS');
 if (appMulai < 0 || routerMulai < 0 || bundleMulai < 0) throw new Error('penanda index lama tidak ketemu');
+const beranda = halaman['/'];
 let head = gantiToken(indexLama.slice(0, appMulai));
 for (const sid of ['s0', 's1']) {
   const re = new RegExp(`(<style data-kasol="${sid}">)[\\s\\S]*?(</style>)`);
   if (!re.test(head)) throw new Error('style ' + sid + ' tidak ketemu di head lama');
   head = head.replace(re, (m, a, b) => a + halaman['__css_' + sid] + b);
 }
+/* CSS c-* beranda WAJIB ikut di head dokumen awal: beranda tidak
+ * punya chunk (body inline di index, muat awal tidak memanggil
+ * pasangStyles), jadi slot c-* yang hanya disimpan di
+ * halaman['/'].css tidak pernah sampai ke browser — persis P0
+ * modal kalkulator polos (KalkulatorLayanan).
+ * Style c-* lama dibuang dulu (idempoten + tidak basi), lalu
+ * yang segar disisipkan mengelilingi s1 mengikuti urutan
+ * cascade daftar style beranda dari dev. */
+head = head.replace(/<style data-kasol="c-[^"]*">[\s\S]*?<\/style>/g, '');
+{
+  const posisiS1 = beranda.styles.indexOf('s1');
+  const slotC = beranda.styles.filter((sid) => beranda.css[sid]);
+  const buatStyle = (sid) => `<style data-kasol="${sid}">${beranda.css[sid]}</style>`;
+  const sebelumS1 = slotC.filter((sid) => posisiS1 < 0 || beranda.styles.indexOf(sid) < posisiS1)
+    .map(buatStyle).join('');
+  const sesudahS1 = slotC.filter((sid) => posisiS1 >= 0 && beranda.styles.indexOf(sid) > posisiS1)
+    .map(buatStyle).join('');
+  const reS1 = /<style data-kasol="s1">[\s\S]*?<\/style>/;
+  if (!reS1.test(head)) throw new Error('style s1 tidak ketemu untuk sisipan CSS beranda');
+  head = head.replace(reS1, (m) => sebelumS1 + m + sesudahS1);
+  console.log('CSS beranda di head:', beranda.styles.join(' '));
+}
 let router = gantiToken(indexLama.slice(routerMulai, bundleMulai));
 const routesBaru = {};
 for (const p of paths) if (halaman[p]) routesBaru[p] = [halaman[p].chunk, halaman[p].judul];
 if (!/var ROUTES = \{.*?\};\n/s.test(router)) throw new Error('var ROUTES tidak ketemu di router lama');
 router = router.replace(/var ROUTES = \{.*?\};\n/s, 'var ROUTES = ' + JSON.stringify(routesBaru) + ';\n');
-const beranda = halaman['/'];
-if (!/js: \[[^\]]*\] \};/.test(router)) throw new Error('daftar js beranda tidak ketemu di router lama');
-router = router.replace(/js: \[[^\]]*\] \};/, 'js: ' + JSON.stringify(beranda.js) + ' };');
+/* styles cache['/'] harus daftar style beranda LENGKAP, bukan
+ * hanya s0/s1: pasangStyles mematikan (media="not all") semua
+ * style data-kasol di luar daftar itu saat kembali ke beranda,
+ * jadi slot c-* beranda di head akan ikut mati tanpa ini.
+ * css tetap {} — isinya sudah tertanam di head, sama seperti
+ * perlakuan s0/s1 selama ini. */
+const reCacheBeranda = /cache\['\/'\] = \{ html: app\.innerHTML, styles: \[[^\]]*\], css: \{\}, js: \[[^\]]*\] \};/;
+if (!reCacheBeranda.test(router)) throw new Error("cache['/'] beranda tidak ketemu di router lama");
+router = router.replace(reCacheBeranda, () =>
+  `cache['/'] = { html: app.innerHTML, styles: ${JSON.stringify(beranda.styles)}, css: {}, js: ${JSON.stringify(beranda.js)} };`);
 
 let bundleBeranda = '<script>\nvar KASOL_JS = window.KASOL_JS || {};\n';
 for (const nama of beranda.js) {
@@ -480,13 +527,53 @@ const tokenSisa = [...(head + router).matchAll(/2026[0-9]{4}[a-z0-9]*/g)]
   .map((m) => m[0]).filter((t) => t !== TOKEN);
 cek(tokenSisa.length === 0, `token lama tersisa di head/router: ${[...new Set(tokenSisa)].join(', ')}`);
 
+/* 7. P0 kalkulator: semua slot CSS beranda tertanam di head
+ * dokumen awal + terdaftar di styles cache['/'] router, dan
+ * CSS modal kalkulator benar-benar ada di head (modal hidup
+ * di Base semua halaman). Tombol pemanggilnya hanya di kartu
+ * Custom halaman layanan (Amin 24 Des 2026 malam): tepat 1
+ * per halaman layanan, 0 di beranda/direktori/portofolio,
+ * CSS .tk-btn di chunk layanan. */
+for (const sid of beranda.styles) {
+  cek(head.includes(`<style data-kasol="${sid}">`),
+    `slot CSS beranda ${sid} tidak tertanam di head index hasil`);
+}
+cek(router.includes(`styles: ${JSON.stringify(beranda.styles)}`),
+  "styles cache['/'] router tidak sama daftar style beranda (pasangStyles akan mematikan CSS c-* beranda)");
+for (const penanda of ['.km-modal', '.km-latar']) {
+  cek(head.includes(penanda),
+    `CSS ${penanda} kalkulator tidak ada di head index hasil (modal beranda akan polos)`);
+}
+const jumlahTombolKalk = (body) =>
+  (String(body || '').match(/<button[^>]*data-buka-kalkulator/g) || []).length;
+for (const rute of ['/', '/layanan/paketan-jasa', '/portfolio']) {
+  cek(jumlahTombolKalk(halaman[rute]?.body) === 0,
+    `tombol kalkulator masih ada di ${rute} (hanya boleh di kartu Custom halaman layanan)`);
+}
+const RUTE_LAYANAN_KALK = [
+  '/layanan/webapp/company-profile', '/layanan/webapp/toko-online',
+  '/layanan/webapp/sistem-kasir', '/layanan/webapp/sistem-booking',
+  '/layanan/paketan-jasa/perbaikan-bug', '/layanan/paketan-jasa/katalog-whatsapp',
+  '/layanan/paketan-jasa/jasa-ai', '/layanan/jasa-digital/optimasi-seo-website',
+  '/layanan/jasa-digital/google-bisnis',
+];
+for (const rute of RUTE_LAYANAN_KALK) {
+  cek(halaman[rute] && !halaman[rute].pertahankan,
+    `halaman layanan ${rute} tidak terambil dari dev`);
+  cek(jumlahTombolKalk(halaman[rute]?.body) === 1,
+    `tombol kalkulator di ${rute} harus tepat 1 (kartu Custom), ketemu ${jumlahTombolKalk(halaman[rute]?.body)}`);
+}
+cek([...chunkHasil.values()].some((isi) => isi.includes('.tk-btn')),
+  'CSS .tk-btn tombol kalkulator tidak ada di chunk mana pun (tombol kartu Custom akan polos)');
+
 if (assertGagal.length) {
   console.error(`ASSERT GAGAL (${assertGagal.length}) — berhenti, tidak ada file yang ditulis:`);
   for (const p of assertGagal) console.error(' -', p);
   process.exit(1);
 }
 console.log('assert lolos: muat-lainnya+art-akordeon, CSS blueprint segar, form x4,',
-  `www.kasirsolo.com di ${formBeralamatApi.map(([p]) => p).join('/')}, guard, tanpa iframe/module, token bersih`);
+  `www.kasirsolo.com di ${formBeralamatApi.map(([p]) => p).join('/')}, guard, tanpa iframe/module, token bersih,`,
+  'CSS beranda lengkap di head + styles cache router (.km-modal/.km-latar ikut), tombol kalkulator 1x per layanan/0 di beranda-direktori-portofolio');
 
 /* ---------- backup kemasan lama, baru menulis ---------- */
 if (existsSync(BACKUP)) {

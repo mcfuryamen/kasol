@@ -9,6 +9,7 @@ import { site } from '../data/portfolio';
 import { akhiranPeriode, formatRupiah, hargaTermurah, LABEL_HARGA_KESEPAKATAN, type PaketJasa } from '../data/paketan-jasa';
 import { hrefKategoriPaket } from '../logic/layanan-webapp';
 import BadgePlatform from './BadgePlatform.astro';
+import TombolKalkulator from './TombolKalkulator.astro';
 import { varianLebar, srcsetGambar } from '../logic/gambar';
 
 interface Props {
@@ -116,9 +117,14 @@ const itemIsi = (teks: string): string[] => {
               </li>
             ))}
           </ul>
-          <a class="pk-pesan" href={wa(t.hargaKesepakatan || t.harga == null
-            ? `Halo, gue mau tanya paket ${p.judul} ${t.nama} (harga menyesuaikan kesepakatan). Kebutuhan gue: `
-            : `Halo, gue mau paket ${p.judul} ${t.nama} (${formatRupiah(t.harga)}${akhiranPeriode(p)}). Usaha gue: `)} target="_blank" rel="noopener noreferrer">
+          {/* Kartu Custom HANYA tombol kalkulator (Amin 25 Des
+              2026): tanpa "Tanya paket Custom" dan tanpa
+              "atau pesan lewat" Freelancer/Fastwork. Kartu
+              Basic/Standard tidak berubah. */}
+          {t.nama.trim().toLowerCase() === 'custom' ? (
+            <TombolKalkulator slug={p.slug} />
+          ) : (<>
+          <a class="pk-pesan" href={wa(`Halo, gue mau paket ${p.judul} ${t.nama} (${t.harga != null ? formatRupiah(t.harga) : ''}${akhiranPeriode(p)}). Usaha gue: `)} target="_blank" rel="noopener noreferrer">
             <span data-art-en={`Ask about ${t.nama}`}>Tanya paket {t.nama}</span>
             <svg xmlns="http://www.w3.org/2000/svg" width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 6 6 6-6 6"/></svg>
           </a>
@@ -129,6 +135,7 @@ const itemIsi = (teks: string): string[] => {
               {(!(t.platform ?? p.platform) || (t.platform ?? p.platform) === 'fastwork' || (t.platform ?? p.platform) === 'keduanya') && <a class="pk-btn" href={p.linkFastwork || linkFastwork} target="_blank" rel="noopener noreferrer">Fastwork</a>}
             </div>
           </div>
+          </>)}
         </article>
         );
       })}
@@ -137,6 +144,9 @@ const itemIsi = (teks: string): string[] => {
       <h3 data-art-en="General terms for all packages">Ketentuan umum semua paket</h3>
       <ul>{ketentuan.map((k) => <li data-art-en={k.en}>{k.id}</li>)}</ul>
     </div>
+    {/* Kalkulator estimasi = MODAL global (di Base); tombol
+        pemanggilnya HANYA di kartu paket Custom di atas
+        (keputusan Amin 24 Des 2026 malam). */}
     {!lainTerpisah && lain.length > 0 && (
       <nav class="pk-lain" aria-label="Kategori layanan lain">
         <p class="pk-lain-judul" data-art-en="Other service categories">Kategori layanan lain</p>
