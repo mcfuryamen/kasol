@@ -95,10 +95,15 @@ const teksCari = [
   html[data-theme="dark"] .ka-card:hover { box-shadow: 0 16px 40px rgba(0, 0, 0, .45); }
   .ka-card:focus-within { outline: 3px solid var(--orange); outline-offset: 3px; }
   .ka-title-link { color: inherit; text-decoration: none; }
-  .ka-title-link::after { content: ''; position: absolute; inset: 0; }
+  /* z-index eksplisit: lapisan klik kartu harus di atas thumb/body
+     di semua webview HP (tanpa ini sebagian webview menaruh
+     pseudo-element di bawah isi kartu dan ketukan kartu mati,
+     hanya teks judul yang bisa diklik). Nama penulis z-index 2
+     tetap di atasnya sebagai tautan sendiri. */
+  .ka-title-link::after { content: ''; position: absolute; inset: 0; z-index: 1; }
   .ka-title-link:focus-visible { outline: none; }
   .ka-author-link {
-    position: relative; z-index: 1;
+    position: relative; z-index: 2;
     color: var(--heading); text-decoration: none;
   }
   .ka-author-link:hover { color: var(--orange); text-decoration: underline; }
