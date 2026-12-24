@@ -234,41 +234,6 @@ let paragrafPertama = true;
 
   <div class="ad-progres" aria-hidden="true"><span data-art-progres></span></div>
 
-  {/* Daftar isi: tombol FAB melayang di tepi atas (kanan, di bawah
-      header); klik membuka panel daftar isi, klik tautan melompat
-      ke subjudulnya. Panel CTA tetap di kolom samping. */}
-  {daftarIsi.length > 1 && (
-    <div class="ad-toc-wrap" data-art-toc-wrap>
-      <button
-        class="ad-toc-fab"
-        type="button"
-        data-art-toc-fab
-        aria-expanded="false"
-        aria-controls="ad-toc-panel"
-        aria-label="Daftar isi artikel"
-        data-i18n-aria="art.daftarIsiAria"
-      >
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M9 6h11M9 12h11M9 18h11"/><circle cx="4.5" cy="6" r="1.3" fill="currentColor" stroke="none"/><circle cx="4.5" cy="12" r="1.3" fill="currentColor" stroke="none"/><circle cx="4.5" cy="18" r="1.3" fill="currentColor" stroke="none"/></svg>
-        <span data-i18n="art.daftarIsi">Daftar isi</span>
-        <svg class="ad-toc-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
-      </button>
-      <nav class="ad-toc-panel" id="ad-toc-panel" hidden aria-label="Daftar isi artikel" data-i18n-aria="art.daftarIsiAria">
-        <div class="ad-toc-head">
-          <span class="ad-toc-kicker" data-i18n="art.daftarIsi">Daftar isi</span>
-          <button class="ad-toc-tutup" type="button" data-art-toc-tutup aria-label="Tutup daftar isi" data-i18n-aria="art.daftarIsiTutup">
-            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
-          </button>
-        </div>
-        {daftarIsi.map((d, i) => (
-          <a href={`#${d.id}`} data-art-toc={d.id} class={d.level === 3 ? 'ad-toc-sub' : undefined}>
-            <span class="ad-toc-no" aria-hidden="true">{String(i + 1).padStart(2, '0')}</span>
-            <span data-art-en={en?.blok[d.indeksBlok]?.text || undefined}>{d.heading}</span>
-          </a>
-        ))}
-      </nav>
-    </div>
-  )}
-
   {/* ============ HERO: GAMBAR UTAMA ============ */}
   <section class={`ad-hero${a.imageBesar ? '' : ' ad-hero-tanpa-foto'}`}>
     {a.imageBesar && (
@@ -309,9 +274,43 @@ let paragrafPertama = true;
     </div>
   </section>
 
-  <section class="block dense ad-section">
+  <section class={`block dense ad-section${daftarIsi.length > 1 ? ' ad-ada-toc' : ''}`}>
     <div class="container">
       <div class="ad-grid">
+    {/* Daftar isi: tombol FAB melayang di tepi atas (kanan, di bawah
+        header); klik membuka panel daftar isi, klik tautan melompat
+        ke subjudulnya. Panel CTA tetap di kolom samping. */}
+    {daftarIsi.length > 1 && (
+      <div class="ad-toc-wrap" data-art-toc-wrap>
+        <button
+          class="ad-toc-fab"
+          type="button"
+          data-art-toc-fab
+          aria-expanded="false"
+          aria-controls="ad-toc-panel"
+          aria-label="Daftar isi artikel"
+          data-i18n-aria="art.daftarIsiAria"
+        >
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M9 6h11M9 12h11M9 18h11"/><circle cx="4.5" cy="6" r="1.3" fill="currentColor" stroke="none"/><circle cx="4.5" cy="12" r="1.3" fill="currentColor" stroke="none"/><circle cx="4.5" cy="18" r="1.3" fill="currentColor" stroke="none"/></svg>
+          <span data-i18n="art.daftarIsi">Daftar isi</span>
+          <svg class="ad-toc-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>
+        </button>
+        <nav class="ad-toc-panel" id="ad-toc-panel" hidden aria-label="Daftar isi artikel" data-i18n-aria="art.daftarIsiAria">
+          <div class="ad-toc-head">
+            <span class="ad-toc-kicker" data-i18n="art.daftarIsi">Daftar isi</span>
+            <button class="ad-toc-tutup" type="button" data-art-toc-tutup aria-label="Tutup daftar isi" data-i18n-aria="art.daftarIsiTutup">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg>
+            </button>
+          </div>
+          {daftarIsi.map((d, i) => (
+            <a href={`#${d.id}`} data-art-toc={d.id} class={d.level === 3 ? 'ad-toc-sub' : undefined}>
+              <span class="ad-toc-no" aria-hidden="true">{String(i + 1).padStart(2, '0')}</span>
+              <span data-art-en={en?.blok[d.indeksBlok]?.text || undefined}>{d.heading}</span>
+            </a>
+          ))}
+        </nav>
+      </div>
+    )}
         <article class="ad-isi" data-art-isi data-art-judul-en={en?.title}>
           {a.blok.length === 0 ? (
             <p class="ad-kosong" data-i18n="art.isiKosong">
@@ -669,6 +668,49 @@ let paragrafPertama = true;
     .ad-footer-grid { grid-column: 1; grid-row: 2; grid-template-columns: minmax(0, 1fr); }
     .ad-terkait { grid-column: 1 / -1; grid-row: 3; }
   }
+  /* Desktop: daftar isi panel kiri sticky selalu tampil (FAB hanya
+     mobile/tablet). Tiga kolom: daftar isi | isi | panel kanan.
+     Ukuran desktop diproporsionalkan (arahan Amin 25 Des: di zoom
+     100% terasa jumbo) — hero/H1/H2/panel mengecil, isi 15px,
+     mobile tidak berubah. */
+  @media (min-width: 861px) {
+    .ad-hero { min-height: clamp(360px, 48vh, 440px); }
+    .ad-head { max-width: 760px; }
+    .ad-head h1 { font-size: clamp(30px, 3.4vw, 42px); }
+    .ad-lead { font-size: 15px; }
+    .ad-section { --lebar-artikel: 700px; }
+    .ad-section .ad-isi h2 { font-size: clamp(20px, 2vw, 24px); margin-top: 24px; }
+    .ad-section .ad-isi h3 { font-size: clamp(16.5px, 1.7vw, 19px); }
+    .ad-section .ad-isi p, .ad-section .ad-isi li { font-size: 15px; line-height: 1.6; }
+    .ad-panel-wrap .ad-panel-card { padding: 18px; }
+    .ad-panel-wrap .ad-panel-card b { font-size: 17px; }
+    .ad-panel-wrap .ad-panel-card p { font-size: 13.5px; }
+    .ad-panel-wrap .ad-btn { height: 44px; }
+  }
+  @media (min-width: 1024px) {
+    .ad-section.ad-ada-toc .container {
+      grid-template-columns: 224px minmax(0, 1fr) 288px;
+      column-gap: clamp(20px, 2.4vw, 32px);
+    }
+    .ad-ada-toc .ad-toc-wrap {
+      grid-column: 1; grid-row: 1 / span 2;
+      position: static; align-self: stretch; min-width: 0;
+      display: block;
+    }
+    .ad-ada-toc .ad-isi { grid-column: 2; }
+    .ad-ada-toc .ad-panel-wrap { grid-column: 3; }
+    .ad-ada-toc .ad-footer-grid { grid-column: 2; }
+    .ad-ada-toc .ad-toc-fab, .ad-ada-toc .ad-toc-tutup { display: none; }
+    .ad-ada-toc .ad-toc-panel, .ad-ada-toc .ad-toc-panel[hidden] {
+      display: flex; position: sticky;
+      top: calc(var(--header-h) + 18px);
+      width: auto; max-height: calc(100dvh - var(--header-h) - 36px);
+      padding: 12px 10px 14px; border-radius: 16px;
+      box-shadow: 0 10px 28px rgba(154, 52, 18, .12);
+      animation: none;
+    }
+    .ad-ada-toc .ad-toc-panel a { font-size: 13px; padding: 7px 9px; }
+  }
   /* overflow-x:hidden di body bisa mematikan sticky di sebagian
      browser; clip menjaga sticky tetap hidup tanpa scroll samping. */
   :global(body) { overflow-x: clip; }
@@ -991,9 +1033,9 @@ let paragrafPertama = true;
   .ad-panel::-webkit-scrollbar { width: 5px; }
   .ad-panel::-webkit-scrollbar-thumb { background: var(--line); border-radius: 999px; }
   .ad-panel::-webkit-scrollbar-track { background: transparent; }
-  /* Daftar isi: FAB melayang di tepi atas kanan, tepat di bawah
-     header, selalu terjangkau selama membaca. Panelnya membuka ke
-     bawah tombol; tautan aktif mengikuti posisi baca. */
+  /* Daftar isi: desktop panel kiri sticky (lihat media >=1024 di
+     atas); mobile/tablet FAB melayang kiri bawah membuka panelnya.
+     Tautan aktif mengikuti posisi baca. */
   .ad-toc-wrap {
     position: fixed; z-index: 65;
     top: calc(var(--header-h) + 12px);
@@ -1070,8 +1112,8 @@ let paragrafPertama = true;
   html[data-theme="dark"] .ad-toc-panel a:hover { background: #2a1a0c; }
   .ad-toc-panel a.aktif { background: var(--dim); color: var(--orange); font-weight: 800; }
   html[data-theme="dark"] .ad-toc-panel a.aktif { background: #2a1a0c; color: #fdba74; }
-  @media (max-width: 860px) {
-    /* HP: FAB daftar isi di kiri bawah di atas tab bar (kanan bawah
+  @media (max-width: 1023px) {
+    /* Mobile/tablet: FAB daftar isi di kiri bawah di atas tab bar (kanan bawah
        sudah ada tombol ke-atas), panel membuka ke atas tombol.
        Judul bab tetap lebar penuh, tidak tertimpa tombol. */
     .ad-toc-wrap {
