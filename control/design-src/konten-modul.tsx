@@ -5,7 +5,7 @@
 import { useEffect, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { api } from "./api";
-import { CustomFileInput, CustomNumberInput, CustomTextArea, CustomTextInput } from "./controls";
+import { CustomFileInput, CustomNumberInput, CustomSelect, CustomTextArea, CustomTextInput } from "./controls";
 import { pushToast } from "./toast";
 
 type Row = Record<string, unknown>;
@@ -30,13 +30,105 @@ export const galleryOf = (project: Row): GalleryPhoto[] =>
     })
     .filter((photo) => /^https?:\/\//.test(photo.url));
 
+/* Spek proyek: bentuk kanonis yang dibaca Company
+   (company-astro/src/data/spek-proyek.ts):
+   spek {teknologi:[{nama,guna,en:{nama,guna}}], fitur:[...]}.
+   Bentuk lama juga dibaca tanpa kehilangan: spek array string/objek,
+   field lama specs, kunci tech/stack/features, dan alias item
+   name/judul/title + desc/deskripsi. Field tak dikenal pada item,
+   pada objek spek, dan pada proyek dipertahankan apa adanya.
+   Saat simpan selalu ditulis bentuk kanonis dan field lama specs
+   dihapus (isinya sudah tergabung ke spek) supaya tidak bangkit
+   lagi; spek yang dikosongkan pengguna disimpan jujur sebagai
+   {teknologi:[],fitur:[]}. */
+export type SpekItemDraft = Row & {
+  nama: string; guna: string; en: Row & { nama: string; guna: string };
+};
+export type SpekDraft = {
+  teknologi: SpekItemDraft[]; fitur: SpekItemDraft[]; extra: Row;
+};
+const spekItemOf = (item: unknown): SpekItemDraft | null => {
+  if (typeof item === "string") {
+    const nama = item.trim();
+    return nama ? { nama, guna: "", en: { nama: "", guna: "" } } : null;
+  }
+  if (!item || typeof item !== "object" || Array.isArray(item)) return null;
+  const row = item as Row;
+  const en = asRow(row.en);
+  return {
+    ...row,
+    nama: s(row.nama ?? row.name ?? row.judul ?? row.title).trim(),
+    guna: s(row.guna ?? row.desc ?? row.deskripsi).trim(),
+    en: {
+      ...en,
+      nama: s(en.nama ?? en.name ?? en.judul ?? en.title).trim(),
+      guna: s(en.guna ?? en.desc ?? en.deskripsi).trim(),
+    },
+  };
+};
+const spekListOf = (v: unknown): SpekItemDraft[] =>
+  arr(v).map(spekItemOf).filter((x): x is SpekItemDraft => x !== null);
+export const spekOf = (project: Row): SpekDraft => {
+  const raw = project.spek;
+  const legacy = spekListOf(project.specs);
+  const gabungLegacy = (teknologi: SpekItemDraft[]): SpekItemDraft[] => [
+    ...teknologi,
+    ...legacy.filter((l) => !teknologi.some(
+      (t) => t.nama === l.nama && t.guna === l.guna)),
+  ];
+  if (Array.isArray(raw)) {
+    return { teknologi: gabungLegacy(spekListOf(raw)), fitur: [], extra: {} };
+  }
+  const o = asRow(raw);
+  const { teknologi: _t, tech: _tech, stack: _stack, fitur: _f, features: _feat, ...extra } = o;
+  return {
+    teknologi: gabungLegacy(spekListOf(o.teknologi ?? o.tech ?? o.stack)),
+    fitur: spekListOf(o.fitur ?? o.features),
+    extra,
+  };
+};
+const spekItemKosong = (item: SpekItemDraft): boolean =>
+  !item.nama.trim() && !item.guna.trim()
+  && !item.en.nama.trim() && !item.en.guna.trim()
+  && Object.keys(item).every((k) => ["nama", "guna", "en"].includes(k))
+  && Object.keys(item.en).every((k) => ["nama", "guna"].includes(k));
+export const validateSpek = (draft: SpekDraft): string => {
+  for (const [label, list] of [["Teknologi", draft.teknologi], ["Fitur", draft.fitur]] as const) {
+    for (let i = 0; i < list.length; i++) {
+      const item = list[i];
+      if (!spekItemKosong(item) && !item.nama.trim()) {
+        return `${label} ${i + 1}: nama wajib diisi bila item spek diisi sebagian.`;
+      }
+    }
+  }
+  return "";
+};
+const spekItemToSave = (item: SpekItemDraft): Row => {
+  const { name: _n, judul: _j, title: _t, desc: _d, deskripsi: _dk, en: _en, ...rest } = item;
+  const { name: _enN, judul: _enJ, title: _enT, desc: _enD, deskripsi: _enDk, ...enRest } = item.en;
+  const en: Row = { ...enRest };
+  if (item.en.nama.trim()) en.nama = item.en.nama.trim(); else delete en.nama;
+  if (item.en.guna.trim()) en.guna = item.en.guna.trim(); else delete en.guna;
+  const out: Row = { ...rest, nama: item.nama.trim() };
+  if (item.guna.trim()) out.guna = item.guna.trim(); else delete out.guna;
+  if (Object.keys(en).length) out.en = en;
+  return out;
+};
+export const spekToSave = (draft: SpekDraft): Row => ({
+  ...draft.extra,
+  teknologi: draft.teknologi.filter((i) => !spekItemKosong(i)).map(spekItemToSave),
+  fitur: draft.fitur.filter((i) => !spekItemKosong(i)).map(spekItemToSave),
+});
+
 type FieldDef = {
   key: string;
   label: string;
-  type?: "text" | "textarea" | "url" | "lines" | "number";
+  type?: "text" | "textarea" | "url" | "lines" | "number" | "select";
   required?: boolean;
   placeholder?: string;
   rows?: number;
+  options?: { value: string; label: string }[];
+  hint?: string;
 };
 
 function useSave() {
@@ -56,7 +148,17 @@ function FieldInput({ def, value, disabled, onChange, idPrefix }: {
   return (
     <div className="crud-field">
       <label className="crud-label" htmlFor={id}>{def.label}{def.required ? " *" : ""}</label>
-      {def.type === "textarea" || def.type === "lines" ? (
+      {def.type === "select" ? (
+        <CustomSelect id={id} ariaLabel={def.label} className="form-input"
+          value={value} disabled={disabled}
+          placeholder={def.placeholder ?? "Belum dipilih (kosong)"}
+          options={[
+            ...(def.options ?? []),
+            ...(value && !(def.options ?? []).some((o) => o.value === value)
+              ? [{ value, label: `${value} (nilai lama)` }] : []),
+          ]}
+          onChange={onChange} />
+      ) : def.type === "textarea" || def.type === "lines" ? (
         <CustomTextArea id={id} className="form-input" rows={def.rows ?? 3}
           value={value} placeholder={def.placeholder} disabled={disabled}
           onChange={(e) => onChange(e.target.value)} />
@@ -70,6 +172,7 @@ function FieldInput({ def, value, disabled, onChange, idPrefix }: {
           onChange={(e) => onChange(e.target.value)} />
       )}
       {def.type === "lines" && <div className="card-sub">Satu baris satu item.</div>}
+      {def.hint && <span className="crud-hint">{def.hint}</span>}
     </div>
   );
 }
@@ -119,6 +222,7 @@ type ArrayCardConfig = {
   subKeys?: string[];   // keterangan kecil di kartu pemilih, mis. klien · kota
   chipKeys?: string[];  // label kategori di kartu pemilih, ambil yang pertama terisi
   projectGallery?: boolean; // galeri foto ikut draf editor item yang sama
+  projectSpek?: boolean; // editor spek teknologi+fitur ikut draf yang sama
 };
 
 function ArrayItemsCard({ config, rawValue }: {
@@ -146,12 +250,19 @@ function ArrayItemsCard({ config, rawValue }: {
   const [galleryLink, setGalleryLink] = useState("");
   const [uploading, setUploading] = useState(false);
   const [confirmGalleryDelete, setConfirmGalleryDelete] = useState<number | null>(null);
+  const [spekDraft, setSpekDraft] = useState<SpekDraft>(() =>
+    items.length ? spekOf(items[0]) : { teknologi: [], fitur: [], extra: {} });
+  const [confirmSpekDelete, setConfirmSpekDelete] =
+    useState<{ list: "teknologi" | "fitur"; index: number } | null>(null);
   const [overlay, setOverlay] = useState<{ src: string; title: string } | null>(null);
   const locked = busy || uploading;
   const pick = (index: number | null) => {
     setSelected(index);
     setDraft(draftOf(index === null ? null : items[index]));
     setGalleryDraft(index === null ? [] : galleryOf(items[index]));
+    setSpekDraft(index === null
+      ? { teknologi: [], fitur: [], extra: {} } : spekOf(items[index]));
+    setConfirmSpekDelete(null);
     setGalleryFile(null); setGalleryLink("");
     setConfirmGalleryDelete(null); setOverlay(null);
     setError(""); setConfirmDelete(false);
@@ -167,6 +278,10 @@ function ArrayItemsCard({ config, rawValue }: {
         (config.enFields ?? []).map((d) => ({ ...d, required: false })),
       );
     if (problem) { setError(problem); return; }
+    if (config.projectSpek) {
+      const spekProblem = validateSpek(spekDraft);
+      if (spekProblem) { setError(spekProblem); return; }
+    }
     if (config.uniqueKey) {
       const value = (draft[config.uniqueKey] ?? "").trim();
       if (value && items.some((item, i) => i !== selected && s(item[config.uniqueKey!]) === value)) {
@@ -183,6 +298,10 @@ function ArrayItemsCard({ config, rawValue }: {
         row = { ...row, en };
       }
       if (config.projectGallery) row = { ...row, gallery: galleryDraft };
+      if (config.projectSpek) {
+        row = { ...row, spek: spekToSave(spekDraft) };
+        delete row.specs;
+      }
       const next = selected === null
         ? [...items, row]
         : items.map((item, i) => (i === selected ? row : item));
@@ -200,6 +319,8 @@ function ArrayItemsCard({ config, rawValue }: {
     try {
       await save(config.contentKey, items.filter((_, i) => i !== selected));
       setSelected(null); setDraft(draftOf(null)); setGalleryDraft([]);
+      setSpekDraft({ teknologi: [], fitur: [], extra: {} });
+      setConfirmSpekDelete(null);
       setGalleryFile(null); setGalleryLink(""); setConfirmGalleryDelete(null);
       pushToast("success", `${config.itemLabel} dihapus.`);
     } catch (e) {
@@ -325,6 +446,113 @@ function ArrayItemsCard({ config, rawValue }: {
           </section>
         ) : null}
       </div>
+      {config.projectSpek && (
+        <section className="mesin-box project-gallery-editor">
+          <div className="project-gallery-editor-head">
+            <h3 className="mesin-section-title">Spek proyek</h3>
+            <span className={`chip ${spekDraft.teknologi.length + spekDraft.fitur.length ? "green" : "amber"}`}>
+              {spekDraft.teknologi.length + spekDraft.fitur.length
+                ? `${spekDraft.teknologi.length} teknologi · ${spekDraft.fitur.length} fitur`
+                : "Spek kosong"}
+            </span>
+          </div>
+          <div className="card-sub">
+            Teknologi dan fitur yang tampil di halaman detail proyek Company
+            (kategori Digital). Kosong = seksi spek tidak tampil di Company;
+            jangan diisi karangan. Spek cadangan terverifikasi di Company
+            tidak terbaca di sini — isi di sini untuk mengambil alih.
+            Perubahan tersimpan bersama tombol Simpan {config.itemLabel.toLowerCase()} di bawah.
+          </div>
+          <div className="crud-form dense mesin-grid">
+            {(["teknologi", "fitur"] as const).map((listKey) => {
+              const listLabel = listKey === "teknologi" ? "Teknologi" : "Fitur";
+              const list = spekDraft[listKey];
+              const patchList = (next: SpekItemDraft[]) => {
+                setSpekDraft((prev) => ({ ...prev, [listKey]: next }));
+                setConfirmSpekDelete(null); setError("");
+              };
+              const patchItem = (index: number, next: Partial<SpekItemDraft>) =>
+                patchList(list.map((item, i) => (i === index ? { ...item, ...next } : item)));
+              const moveItem = (index: number, dir: -1 | 1) => {
+                const next = [...list];
+                const target = index + dir;
+                if (target < 0 || target >= next.length) return;
+                [next[target], next[index]] = [next[index]!, next[target]!];
+                patchList(next);
+              };
+              return (
+                <section className="mesin-box" key={listKey}>
+                  <h3 className="mesin-section-title">{listLabel}</h3>
+                  {list.length === 0 && (
+                    <p className="visi-misi-empty">Belum ada {listLabel.toLowerCase()}.</p>
+                  )}
+                  {list.map((item, index) => (
+                    <div className="modul-subitem" key={index}>
+                      <div className="card-sub">{listLabel} {index + 1}</div>
+                      <div className="crud-field">
+                        <label className="crud-label" htmlFor={`spek-${listKey}-${index}-nama`}>Nama *</label>
+                        <CustomTextInput id={`spek-${listKey}-${index}-nama`} className="form-input"
+                          aria-label={`Nama ${listLabel.toLowerCase()} ${index + 1}`}
+                          value={item.nama} disabled={locked}
+                          placeholder={listKey === "teknologi" ? "cth. Supabase" : "cth. Reservasi online"}
+                          onChange={(e) => patchItem(index, { nama: e.target.value })} />
+                      </div>
+                      <div className="crud-field">
+                        <label className="crud-label" htmlFor={`spek-${listKey}-${index}-guna`}>Guna buat klien</label>
+                        <CustomTextArea id={`spek-${listKey}-${index}-guna`} className="form-input" rows={2}
+                          aria-label={`Guna ${listLabel.toLowerCase()} ${index + 1}`}
+                          value={item.guna} disabled={locked}
+                          onChange={(e) => patchItem(index, { guna: e.target.value })} />
+                      </div>
+                      <div className="crud-field">
+                        <label className="crud-label" htmlFor={`spek-${listKey}-${index}-nama-en`}>Nama (EN)</label>
+                        <CustomTextInput id={`spek-${listKey}-${index}-nama-en`} className="form-input"
+                          aria-label={`Nama EN ${listLabel.toLowerCase()} ${index + 1}`}
+                          value={item.en.nama} disabled={locked}
+                          onChange={(e) => patchItem(index, { en: { ...item.en, nama: e.target.value } })} />
+                      </div>
+                      <div className="crud-field">
+                        <label className="crud-label" htmlFor={`spek-${listKey}-${index}-guna-en`}>Guna (EN)</label>
+                        <CustomTextArea id={`spek-${listKey}-${index}-guna-en`} className="form-input" rows={2}
+                          aria-label={`Guna EN ${listLabel.toLowerCase()} ${index + 1}`}
+                          value={item.en.guna} disabled={locked}
+                          onChange={(e) => patchItem(index, { en: { ...item.en, guna: e.target.value } })} />
+                      </div>
+                      <div className="project-gallery-actions">
+                        <button type="button" className="mini-btn"
+                          disabled={locked || index === 0}
+                          aria-label={`Naikkan ${listLabel.toLowerCase()} ${index + 1}`}
+                          onClick={() => moveItem(index, -1)}>Naik</button>
+                        <button type="button" className="mini-btn"
+                          disabled={locked || index === list.length - 1}
+                          aria-label={`Turunkan ${listLabel.toLowerCase()} ${index + 1}`}
+                          onClick={() => moveItem(index, 1)}>Turun</button>
+                        {confirmSpekDelete?.list === listKey && confirmSpekDelete.index === index ? (
+                          <span className="payment-confirm">
+                            Hapus {listLabel.toLowerCase()} ini?
+                            <button type="button" className="btn danger small" disabled={locked}
+                              onClick={() => patchList(list.filter((_, i) => i !== index))}>Ya, hapus</button>
+                            <button type="button" className="btn ghost small" disabled={locked}
+                              onClick={() => setConfirmSpekDelete(null)}>Batal</button>
+                          </span>
+                        ) : (
+                          <button type="button" className="mini-btn danger" disabled={locked}
+                            aria-label={`Hapus ${listLabel.toLowerCase()} ${index + 1}`}
+                            onClick={() => setConfirmSpekDelete({ list: listKey, index })}>Hapus</button>
+                        )}
+                      </div>
+                    </div>
+                  ))}
+                  <button type="button" className="btn ghost small modul-add" disabled={locked}
+                    onClick={() => patchList([...list, { nama: "", guna: "", en: { nama: "", guna: "" } }])}>
+                    + Tambah {listLabel.toLowerCase()}
+                  </button>
+                </section>
+              );
+            })}
+          </div>
+        </section>
+      )}
       {config.projectGallery && (
         <section className="mesin-box project-gallery-editor">
           <div className="project-gallery-editor-head">
@@ -652,13 +880,21 @@ export function PortofolioCard({ rawValue }: { rawValue: unknown }) {
       contentKey: "projects", title: "Portofolio proyek",
       sub: "Proyek yang tampil di halaman portofolio dan kota Company, termasuk galeri fotonya di editor yang sama.",
       itemLabel: "Proyek", titleKey: "title", uniqueKey: "slug", projectGallery: true,
+      projectSpek: true,
       subKeys: ["client", "city"], chipKeys: ["category", "tag"],
       fields: [
         T("title", "Judul proyek", { required: true }),
         T("client", "Klien", { required: true }),
         T("city", "Kota", { required: true }),
         T("slug", "Slug (alamat halaman)", { placeholder: "cth. kopi-gerobakan-solo" }),
-        T("category", "Kategori", { placeholder: "cth. kasir / webapp" }),
+        T("category", "Kategori proyek", {
+          type: "select",
+          options: [
+            { value: "PHYSICAL", label: "Fisik" },
+            { value: "DIGITAL", label: "Digital" },
+          ],
+          hint: "Fisik/Digital menentukan pengelompokan proyek di Company; seksi spek hanya tampil untuk Digital. Nilai lama di luar dua ini tampil apa adanya.",
+        }),
         T("tag", "Label singkat"),
         T("value", "Nilai proyek", { placeholder: "cth. Rp15 jt" }),
         T("duration", "Durasi", { placeholder: "cth. 2 minggu" }),

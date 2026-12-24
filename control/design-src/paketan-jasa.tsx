@@ -4,7 +4,7 @@
 import { useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { api } from "./api";
-import { CustomTextArea, CustomTextInput } from "./controls";
+import { CustomSelect, CustomSwitch, CustomTextArea, CustomTextInput } from "./controls";
 import { pushToast } from "./toast";
 
 type Row = Record<string, any>;
@@ -13,19 +13,76 @@ const arr = (v: unknown): Row[] => (Array.isArray(v) ? v.filter((x) => x && type
 const clone = <T,>(v: T): T => JSON.parse(JSON.stringify(v ?? null)) as T;
 const slugify = (t: string) => t.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
 
-type TierDraft = { nama: string; harga: string; hari: string; revisi: string; isi: string; isiEn: string; cocok: string; cocokEn: string };
+/* Platform jual per paket: "" = belum dipilih (default), konsumen
+   (Company/Mitra) menentukan tampilan tombol dari nilai ini. */
+export type PlatformPaket = "" | "fastwork" | "freelancer" | "keduanya";
+const PLATFORM_OPTIONS: { value: Exclude<PlatformPaket, "">; label: string }[] = [
+  { value: "fastwork", label: "Fastwork saja" },
+  { value: "freelancer", label: "Freelancer saja" },
+  { value: "keduanya", label: "Fastwork + Freelancer" },
+];
+const platformOf = (v: unknown): PlatformPaket =>
+  v === "fastwork" || v === "freelancer" || v === "keduanya" ? v : "";
+
+/* Periode harga per paket: "" = belum dipilih (default), konsumen
+   (Company/Mitra) menampilkan label periode dari nilai ini. */
+export type PeriodePaket = "" | "sekali-bayar" | "per-bulan" | "per-tahun" | "per-proyek";
+const PERIODE_OPTIONS: { value: Exclude<PeriodePaket, "">; label: string }[] = [
+  { value: "sekali-bayar", label: "Sekali bayar" },
+  { value: "per-bulan", label: "Per bulan" },
+  { value: "per-tahun", label: "Per tahun" },
+  { value: "per-proyek", label: "Per proyek" },
+];
+/* Alias lama di data live (bulan/tahun/proyek/sekali) dikenali dan
+   ditampilkan sebagai pilihan kanonisnya; saat simpan ditulis nilai
+   kanonis editor (per-bulan dst) hanya bila memang itu nilainya.
+   Nilai lain yang tak dikenal tidak dibuang diam-diam: ditampilkan
+   sebagai nilai lama dan dipertahankan apa adanya bila pengguna
+   tidak mengubah pilihan. Berlaku sama untuk platform. */
+const PERIODE_ALIAS: Record<string, PeriodePaket> = {
+  bulan: "per-bulan", tahun: "per-tahun", proyek: "per-proyek", sekali: "sekali-bayar",
+};
+export const periodeOf = (v: unknown): PeriodePaket =>
+  v === "sekali-bayar" || v === "per-bulan" || v === "per-tahun" || v === "per-proyek"
+    ? v : PERIODE_ALIAS[s(v)] ?? "";
+const periodeLabel = (v: unknown): string =>
+  PERIODE_OPTIONS.find((o) => o.value === periodeOf(v))?.label ?? s(v);
+const platformLabel = (v: unknown): string =>
+  PLATFORM_OPTIONS.find((o) => o.value === platformOf(v))?.label ?? s(v);
+/* Nilai simpan pilihan: kanonis bila dikenal/alias, nilai lama apa
+   adanya bila tak dikenal, "" bila memang kosong/dikosongkan. */
+export const periodeToSave = (v: string): string => periodeOf(v) || v;
+export const platformToSave = (v: string): string => platformOf(v) || v;
+
+export type TierDraft = { nama: string; harga: string; hargaKesepakatan: boolean; hari: string; revisi: string; isi: string; isiEn: string; cocok: string; cocokEn: string };
+/* Tier tersimpan: digabung ke tier lama per indeks supaya field tier
+   tak dikenal awet. Harga kesepakatan (Custom) = harga null +
+   hargaKesepakatan:true; mati = harga angka dan flag absen.
+   Hari/revisi kosong = null, bukan 0. */
+export const tierToSave = (t: TierDraft, lama: Row): Row => {
+  const out: Row = {
+    ...clone(lama), nama: t.nama.trim(),
+    harga: t.hargaKesepakatan ? null : Number(t.harga),
+    hari: t.hari.trim() === "" ? null : Number(t.hari),
+    revisi: t.revisi.trim() === "" ? null : Number(t.revisi),
+    isi: t.isi.trim(), isiEn: t.isiEn.trim(), cocok: t.cocok.trim(), cocokEn: t.cocokEn.trim(),
+  };
+  if (t.hargaKesepakatan) out.hargaKesepakatan = true;
+  else delete out.hargaKesepakatan;
+  return out;
+};
 type PaketDraft = {
   originalSlug: string | null; slug: string; judul: string; judulEn: string;
   ringkas: string; ringkasEn: string; cocok: string; cocokEn: string;
   belumTermasuk: string; belumTermasukEn: string; urutan: string; tayang: boolean;
-  linkFastwork: string; linkFreelancer: string; gambarUrl: string;
+  linkFastwork: string; linkFreelancer: string; gambarUrl: string; platform: string; periode: string;
   tiers: TierDraft[];
 };
-const emptyTier = (): TierDraft => ({ nama: "", harga: "", hari: "", revisi: "", isi: "", isiEn: "", cocok: "", cocokEn: "" });
+const emptyTier = (): TierDraft => ({ nama: "", harga: "", hargaKesepakatan: false, hari: "", revisi: "", isi: "", isiEn: "", cocok: "", cocokEn: "" });
 const emptyDraft = (): PaketDraft => ({
   originalSlug: null, slug: "", judul: "", judulEn: "", ringkas: "", ringkasEn: "",
   cocok: "", cocokEn: "", belumTermasuk: "", belumTermasukEn: "", urutan: "", tayang: true,
-  linkFastwork: "", linkFreelancer: "", gambarUrl: "",
+  linkFastwork: "", linkFreelancer: "", gambarUrl: "", platform: "", periode: "",
   tiers: [emptyTier(), emptyTier(), emptyTier()],
 });
 
@@ -40,9 +97,10 @@ export function PaketanJasaCard({ rawValue }: { rawValue: unknown }) {
     urutan: item.urutan == null ? "" : s(item.urutan), tayang: item.tayang !== false,
     linkFastwork: s(item.linkFastwork), linkFreelancer: s(item.linkFreelancer),
     gambarUrl: s(item.gambarUrl ?? item.gambar ?? item.imageUrl ?? item.image_url),
+    platform: s(item.platform), periode: s(item.periode),
     tiers: [0, 1, 2].map((i) => {
       const t = arr(item.tiers)[i] ?? {};
-      return { nama: s(t.nama), harga: s(t.harga), hari: s(t.hari), revisi: s(t.revisi), isi: s(t.isi), isiEn: s(t.isiEn), cocok: s(t.cocok), cocokEn: s(t.cocokEn) };
+      return { nama: s(t.nama), harga: t.harga == null ? "" : s(t.harga), hargaKesepakatan: t.hargaKesepakatan === true, hari: t.hari == null ? "" : s(t.hari), revisi: t.revisi == null ? "" : s(t.revisi), isi: s(t.isi), isiEn: s(t.isiEn), cocok: s(t.cocok), cocokEn: s(t.cocokEn) };
     }),
   });
   const [draft, setDraft] = useState<PaketDraft>(() => (items.length ? draftOf(items[0]) : emptyDraft()));
@@ -65,9 +123,20 @@ export function PaketanJasaCard({ rawValue }: { rawValue: unknown }) {
   };
   const save = async () => {
     if (!draft.judul.trim()) { setError("Judul paket wajib diisi."); return; }
-    const tiers = draft.tiers.filter((t) => t.nama.trim() || t.harga.trim());
-    if (!tiers.length || tiers.some((t) => !t.nama.trim() || !(Number(t.harga) > 0))) {
-      setError("Setiap tier yang diisi wajib punya nama dan harga lebih dari 0."); return;
+    const tiers = draft.tiers
+      .map((t, i) => ({ t, i }))
+      .filter(({ t }) => t.nama.trim() || t.harga.trim() || t.hargaKesepakatan);
+    if (!tiers.length) { setError("Isi minimal satu tier paket."); return; }
+    for (const { t, i } of tiers) {
+      if (!t.nama.trim()) { setError(`Tier ${i + 1}: nama tier wajib diisi.`); return; }
+      if (!t.hargaKesepakatan && !(Number(t.harga) > 0)) {
+        setError(`Tier ${i + 1}: harga wajib lebih dari 0, atau nyalakan Harga kesepakatan (Custom).`); return;
+      }
+      for (const [label, v] of [["Hari pengerjaan", t.hari], ["Revisi", t.revisi]] as const) {
+        if (v.trim() !== "" && (!Number.isFinite(Number(v)) || Number(v) < 0)) {
+          setError(`Tier ${i + 1}: ${label.toLowerCase()} harus angka nol atau lebih, atau dikosongkan.`); return;
+        }
+      }
     }
     const gambarUrl = draft.gambarUrl.trim();
     if (gambarUrl && !/^https?:\/\/[^\s]+$/i.test(gambarUrl)) {
@@ -87,10 +156,12 @@ export function PaketanJasaCard({ rawValue }: { rawValue: unknown }) {
         belumTermasuk: draft.belumTermasuk.trim(), belumTermasukEn: draft.belumTermasukEn.trim(),
         urutan: draft.urutan.trim() === "" ? null : Number(draft.urutan), tayang: draft.tayang,
         linkFastwork: draft.linkFastwork.trim(), linkFreelancer: draft.linkFreelancer.trim(), gambarUrl,
-        tiers: tiers.map((t) => ({
-          nama: t.nama.trim(), harga: Number(t.harga), hari: Number(t.hari) || 0,
-          revisi: Number(t.revisi) || 0, isi: t.isi.trim(), isiEn: t.isiEn.trim(), cocok: t.cocok.trim(), cocokEn: t.cocokEn.trim(),
-        })),
+        platform: platformToSave(draft.platform), periode: periodeToSave(draft.periode),
+        tiers: [
+          ...tiers.map(({ t, i }) => tierToSave(t, arr(lama.tiers)[i] ?? {})),
+          // Tier lama di luar tiga slot editor dipertahankan apa adanya.
+          ...arr(lama.tiers).slice(3).map((t) => clone(t)),
+        ],
       };
       const next = draft.originalSlug
         ? items.map((it) => (s(it.slug) === draft.originalSlug ? row : it))
@@ -124,7 +195,7 @@ export function PaketanJasaCard({ rawValue }: { rawValue: unknown }) {
             onChange={(e) => patch({ [key]: e.target.value } as Partial<PaketDraft>)} />}
     </div>
   );
-  const tierField = (i: number, label: string, key: keyof TierDraft, area = false) => (
+  const tierField = (i: number, label: string, key: Exclude<keyof TierDraft, "hargaKesepakatan">, area = false) => (
     <div className="crud-field">
       <label className="crud-label" htmlFor={`paket-tier-${i}-${key}`}>{label}</label>
       {area
@@ -151,7 +222,7 @@ export function PaketanJasaCard({ rawValue }: { rawValue: unknown }) {
           <button key={s(item.slug)} type="button"
             className={`chip ${draft.originalSlug === s(item.slug) ? "green" : "grey"}`}
             onClick={() => { setDraft(draftOf(item)); setError(""); }}>
-            {s(item.judul) || s(item.slug)}{item.tayang === false ? " · draf" : ""}
+            {s(item.judul) || s(item.slug)}{s(item.platform) ? ` · ${platformLabel(item.platform)}` : ""}{s(item.periode) ? ` · ${periodeLabel(item.periode)}` : ""}{arr(item.tiers).some((t) => t.hargaKesepakatan === true) ? " · Custom" : ""}{item.tayang === false ? " · draf" : ""}
           </button>
         ))}
         {items.length === 0 && <span className="card-sub">Belum ada paket — website memakai cadangan lokal.</span>}
@@ -178,6 +249,32 @@ export function PaketanJasaCard({ rawValue }: { rawValue: unknown }) {
                 style={{ width: "100%", maxHeight: 180, objectFit: "cover", borderRadius: 10, display: "block" }} />
             </div>
           )}
+          <div className="crud-field">
+            <label className="crud-label" htmlFor="paket-platform">Platform jual paket ini</label>
+            <CustomSelect id="paket-platform" ariaLabel="Platform jual paket ini" className="form-input"
+              value={platformOf(draft.platform) || draft.platform} disabled={busy}
+              placeholder="Belum dipilih (kosong)"
+              options={[
+                ...PLATFORM_OPTIONS,
+                ...(draft.platform && !platformOf(draft.platform)
+                  ? [{ value: draft.platform, label: `${draft.platform} (nilai lama)` }] : []),
+              ]}
+              onChange={(v) => patch({ platform: v })} />
+            <span className="crud-hint">Kosong = belum ditentukan. Pilihan ini yang menentukan tombol Fastwork/Freelancer yang tampil untuk paket ini.</span>
+          </div>
+          <div className="crud-field">
+            <label className="crud-label" htmlFor="paket-periode">Periode harga paket ini</label>
+            <CustomSelect id="paket-periode" ariaLabel="Periode harga paket ini" className="form-input"
+              value={periodeOf(draft.periode) || draft.periode} disabled={busy}
+              placeholder="Belum dipilih (kosong)"
+              options={[
+                ...PERIODE_OPTIONS,
+                ...(draft.periode && !periodeOf(draft.periode)
+                  ? [{ value: draft.periode, label: `${draft.periode} (nilai lama)` }] : []),
+              ]}
+              onChange={(v) => patch({ periode: v })} />
+            <span className="crud-hint">Kosong = belum ditentukan. Pilihan ini yang menentukan label periode di samping harga paket ini.</span>
+          </div>
           {field("Link Fastwork paket ini (kosong = BYOB global)", "linkFastwork")}
           {field("Link Freelancer paket ini (kosong = profil)", "linkFreelancer")}
           <div className="crud-field">
@@ -192,7 +289,20 @@ export function PaketanJasaCard({ rawValue }: { rawValue: unknown }) {
           <section className="mesin-box" key={i}>
             <h3 className="mesin-section-title">Tier {i + 1}{i === 1 ? " (Populer)" : ""}</h3>
             {tierField(i, "Nama tier", "nama")}
-            {tierField(i, "Harga (Rp)", "harga")}
+            <div className="crud-field">
+              <label className="crud-label" htmlFor={`paket-tier-${i}-harga`}>Harga (Rp)</label>
+              <CustomTextInput id={`paket-tier-${i}-harga`} className="form-input"
+                value={draft.tiers[i].hargaKesepakatan ? "" : draft.tiers[i].harga}
+                placeholder={draft.tiers[i].hargaKesepakatan ? "Harga kesepakatan" : undefined}
+                disabled={busy || draft.tiers[i].hargaKesepakatan}
+                onChange={(e) => patchTier(i, { harga: e.target.value })} />
+            </div>
+            <div className="crud-field">
+              <CustomSwitch label="Harga kesepakatan (Custom)"
+                checked={draft.tiers[i].hargaKesepakatan} disabled={busy}
+                onChange={(v) => patchTier(i, { hargaKesepakatan: v })} />
+              <span className="crud-hint">Menyala = harga tidak ditampilkan sebagai angka, disepakati dengan klien. Harga tersimpan kosong.</span>
+            </div>
             {tierField(i, "Hari pengerjaan", "hari")}
             {tierField(i, "Revisi (x)", "revisi")}
             {tierField(i, "Isi paket", "isi", true)}
