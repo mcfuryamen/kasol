@@ -13,14 +13,14 @@ export const prerender = false;
 import Base from '../../../layouts/Base.astro';
 import HalamanTokoOnline from '../../../components/HalamanTokoOnline.astro';
 import PaketanKategori from '../../../components/PaketanKategori.astro';
-import { ambilPaketan, formatRupiah } from '../../../data/paketan-jasa';
+import { ambilPaketan, formatRupiah, hargaTermurah as hargaTermurahPaket } from '../../../data/paketan-jasa';
 import { tokoOnline as cp, projects, site } from '../../../data/portfolio';
 import { buktiTokoOnline, tautanKonsultasi, PATH_TOKO_ONLINE } from '../../../logic/layanan-webapp';
 
 const koleksiPaketan = await ambilPaketan();
 const paketTokoOnline = koleksiPaketan.paket.find((p) => p.slug === 'toko-online');
 const hargaTermurah = paketTokoOnline
-  ? Math.min(...paketTokoOnline.tiers.map((t) => t.harga))
+  ? hargaTermurahPaket(paketTokoOnline)
   : null;
 const bukti = buktiTokoOnline(projects, 4);
 const waKonsultasi = tautanKonsultasi(site.whatsapp, cp.waMessage);
@@ -48,7 +48,7 @@ const serviceLd = {
   url: new URL(PATH_TOKO_ONLINE, Astro.site).toString(),
   ...(paketTokoOnline
     ? {
-        offers: paketTokoOnline.tiers.map((t) => ({
+        offers: paketTokoOnline.tiers.filter((t) => t.harga != null).map((t) => ({
           '@type': 'Offer',
           name: `${paketTokoOnline.judul} ${t.nama}`,
           price: t.harga,

@@ -80,6 +80,15 @@ harusGagal('blueprint tayang tanpa slug',
 harusGagal('paketan tier harga hilang',
   () => validasiPaketan({ paket: [{ judul: 'P', tiers: [{ nama: 'Basic' }] }] }),
   ['paketanJasa', 'harga']);
+harusLolos('paketan tier Custom harga kesepakatan', () => {
+  validasiPaketan({ paket: [{ judul: 'P', tayang: true, tiers: [
+    { nama: 'Basic', harga: 1000, isi: 'x' },
+    { nama: 'Custom', harga: null, hargaKesepakatan: true, hari: 0, revisi: 0, isi: 'y' },
+  ] }] });
+});
+harusGagal('paketan hargaKesepakatan bukan boolean',
+  () => validasiPaketan({ paket: [{ judul: 'P', tiers: [{ nama: 'Custom', harga: null, hargaKesepakatan: 'ya' }] }] }),
+  ['paketanJasa', 'hargaKesepakatan']);
 harusGagal('paketan bukan daftar',
   () => validasiPaketan({ paket: 'semua' }),
   ['paketanJasa', 'paket']);

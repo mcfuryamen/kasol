@@ -360,7 +360,7 @@ export const sistemKasirCadangan: CompanyProfile = {
     { title: 'Dashboard pemilik', desc: 'Ringkasan penjualan harian, mingguan, dan bulanan tampil rapi — owner tidak perlu minta rekap ke kasir.' },
     { title: 'Multi-akun hak akses', desc: 'Kasir, admin, dan owner punya akses berbeda. Yang tidak perlu lihat laporan, tidak bisa membukanya.' },
     { title: 'Data pelanggan', desc: 'Pelanggan langganan tercatat, riwayat belanjanya gampang ditelusuri saat ada komplain atau retur.' },
-    { title: 'Siap naik multi-outlet', desc: 'Di paket Premium: multi-outlet, transfer stok antar outlet, shift kasir, dan laporan laba sederhana.' },
+    { title: 'Siap naik multi-outlet', desc: 'Di paket Custom: multi-outlet, transfer stok antar outlet, shift kasir, dan laporan laba sederhana.' },
   ],
   buktiKicker: 'Bukti',
   buktiTitle: 'Sudah dikerjakan, <span class="hl">bukan contoh karangan.</span>',
@@ -417,7 +417,7 @@ export const sistemKasirCadangan: CompanyProfile = {
       { title: 'Owner dashboard', desc: 'Daily, weekly, and monthly sales summaries shown neatly — owners never need to ask the cashier for a recap.' },
       { title: 'Multi-account access rights', desc: 'Cashier, admin, and owner get different access. Whoever does not need the reports cannot open them.' },
       { title: 'Customer data', desc: 'Regular customers are recorded, and their purchase history is easy to trace when complaints or returns come in.' },
-      { title: 'Ready for multi-outlet', desc: 'In the Premium package: multi-outlet, inter-outlet stock transfers, cashier shifts, and simple profit reports.' },
+      { title: 'Ready for multi-outlet', desc: 'In the Custom package: multi-outlet, inter-outlet stock transfers, cashier shifts, and simple profit reports.' },
     ],
     buktiKicker: 'Proof',
     buktiTitle: 'Already built, <span class="hl">not made-up examples.</span>',
@@ -444,7 +444,7 @@ export const sistemKasirCadangan: CompanyProfile = {
  *  sistemBooking, dikelola Control); cadangan editorial + Inggris.
  *  Fitur disebut jujur sesuai tier paketanJasa: dashboard admin,
  *  pengingat, DP online mulai Standard; multi-staf/ruangan,
- *  laporan, promo di Premium. */
+ *  laporan, promo di Custom. */
 export const sistemBookingCadangan: CompanyProfile = {
   heroBadge: 'Layanan Webapp',
   heroTitle: 'Jadwal rapi. <span class="hl">Booking tidak bentrok.</span>',
@@ -489,7 +489,7 @@ export const sistemBookingCadangan: CompanyProfile = {
     { title: 'Dashboard admin jadwal', desc: 'Di paket Standard ke atas: kelola jadwal dan data pelanggan dari satu dashboard, tanpa utak-atik kode.' },
     { title: 'Pengingat booking', desc: 'Pelanggan diingatkan sebelum jadwalnya, jadi slot tidak kosong karena lupa.' },
     { title: 'Pembayaran DP online', desc: 'Di paket Standard ke atas: DP lewat payment gateway akunmu sendiri, booking serius yang masuk.' },
-    { title: 'Multi-staf dan ruangan', desc: 'Di paket Premium: jadwal per staf/ruangan, laporan booking dan pendapatan, halaman promo dan paket layanan.' },
+    { title: 'Multi-staf dan ruangan', desc: 'Di paket Custom: jadwal per staf/ruangan, laporan booking dan pendapatan, halaman promo dan paket layanan.' },
   ],
   buktiKicker: 'Bukti',
   buktiTitle: 'Sudah dikerjakan, <span class="hl">bukan contoh karangan.</span>',
@@ -546,7 +546,7 @@ export const sistemBookingCadangan: CompanyProfile = {
       { title: 'Schedule admin dashboard', desc: 'From the Standard package up: manage schedules and customer data from one dashboard, no touching code.' },
       { title: 'Booking reminders', desc: 'Customers are reminded before their slot, so appointments do not sit empty because someone forgot.' },
       { title: 'Online down-payment', desc: 'From the Standard package up: down-payments through your own payment gateway account, so serious bookings come in.' },
-      { title: 'Multi-staff and rooms', desc: 'In the Premium package: schedules per staff/room, booking and revenue reports, promo and service package pages.' },
+      { title: 'Multi-staff and rooms', desc: 'In the Custom package: schedules per staff/room, booking and revenue reports, promo and service package pages.' },
     ],
     buktiKicker: 'Proof',
     buktiTitle: 'Already built, <span class="hl">not made-up examples.</span>',

@@ -13,13 +13,14 @@ export const prerender = false;
  * WhatsApp dari settings.company_contact. Google Bisnis punya
  * halaman sendiri /layanan/jasa-digital/google-bisnis.
  * Harga paket dari sumber tunggal paketanJasa (slug optimasi-seo,
- * keputusan Amin 22 Des 2026: Rp1,5jt/Rp3,5jt/Rp6jt per bulan), chip hero
+ * Basic Rp1,5jt/Standard Rp3,5jt per bulan; Custom harga
+ * kesepakatan sejak 24 Des 2026), chip hero
  * dari tier termurah data, kartu paket warna situs.
  */
 import Base from '../../../layouts/Base.astro';
 import HalamanSeo from '../../../components/HalamanSeo.astro';
 import PaketanKategori from '../../../components/PaketanKategori.astro';
-import { akhiranPeriode, ambilPaketan, formatRupiah } from '../../../data/paketan-jasa';
+import { akhiranPeriode, ambilPaketan, formatRupiah, hargaTermurah as hargaTermurahPaket } from '../../../data/paketan-jasa';
 import { optimasiSeoWebsite as seo, projects, site } from '../../../data/portfolio';
 import { buktiSeoWebsite, PATH_OPTIMASI_SEO } from '../../../logic/layanan-jasa-digital';
 import { tautanKonsultasi } from '../../../logic/layanan-webapp';
@@ -27,7 +28,7 @@ import { tautanKonsultasi } from '../../../logic/layanan-webapp';
 const koleksiPaketan = await ambilPaketan();
 const paketSeo = koleksiPaketan.paket.find((p) => p.slug === 'optimasi-seo');
 const hargaTermurah = paketSeo
-  ? Math.min(...paketSeo.tiers.map((t) => t.harga))
+  ? hargaTermurahPaket(paketSeo)
   : null;
 const bukti = buktiSeoWebsite(projects, 4);
 const statistik: { value: string; label: string }[] = Array.isArray(site.stats)
@@ -59,7 +60,7 @@ const serviceLd = {
   url: new URL(PATH_OPTIMASI_SEO, Astro.site).toString(),
   ...(paketSeo
     ? {
-        offers: paketSeo.tiers.map((t) => ({
+        offers: paketSeo.tiers.filter((t) => t.harga != null).map((t) => ({
           '@type': 'Offer',
           name: `${paketSeo.judul} ${t.nama}`,
           price: t.harga,
