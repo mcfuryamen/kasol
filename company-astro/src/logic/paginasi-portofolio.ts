@@ -15,7 +15,7 @@ import {
 
 export function pasangPaginasiPortofolio(): void {
   const chips = document.querySelectorAll<HTMLButtonElement>('.pf-chip');
-  const grups = document.querySelectorAll<HTMLElement>('.pf-grup');
+  const kepalaGrup = document.querySelectorAll<HTMLElement>('[data-group-head]');
   const kartu = [...document.querySelectorAll<HTMLElement>('.pf-grid .kp-card')];
   const nav = document.querySelector<HTMLElement>('.pf-paginasi');
   if (!chips.length || !kartu.length || !nav) return;
@@ -35,17 +35,20 @@ export function pasangPaginasiPortofolio(): void {
     const cocok = kartu.filter(
       (k) => filter === 'ALL' || k.dataset.category === filter,
     );
-    const pg = hitungPaginasi(cocok.length, halaman, MAKS_KARTU_PER_HALAMAN);
+    // Mobile maks 6 kartu per halaman, desktop 8.
+    const perHalaman = window.matchMedia('(max-width: 760px)').matches
+      ? 6
+      : MAKS_KARTU_PER_HALAMAN;
+    const pg = hitungPaginasi(cocok.length, halaman, perHalaman);
     halaman = pg.halaman;
     const tampil = new Set(cocok.slice(pg.mulai, pg.akhir));
 
     kartu.forEach((k) => {
       k.hidden = !tampil.has(k);
     });
-    grups.forEach((grup) => {
-      grup.hidden = ![...grup.querySelectorAll<HTMLElement>('.kp-card')].some(
-        (k) => !k.hidden,
-      );
+    // Judul grup hanya di tab kategorinya; Semua campur tanpa judul.
+    kepalaGrup.forEach((kepala) => {
+      kepala.hidden = kepala.dataset.groupHead !== filter;
     });
 
     // Satu halaman saja (mis. filter kategori kecil): paginasi sembunyi.
@@ -111,6 +114,8 @@ export function pasangPaginasiPortofolio(): void {
   tombolNext?.addEventListener('click', () => pindahHalaman(halaman + 1));
   // Label dinamis (info + aria nomor) mengikuti saklar bahasa.
   window.addEventListener('mks:lang', render);
+  // Lebar berubah (rotasi/resize) bisa mengubah batas per halaman.
+  window.matchMedia('(max-width: 760px)').addEventListener('change', render);
 
   render();
 }

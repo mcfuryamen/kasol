@@ -16,7 +16,7 @@ interface Props {
   titleEn?: string;
   descriptionEn?: string;
   ogImageAltEn?: string;
-  /** Halaman tanpa header/footer (mis. splash) — tidak dipakai saat ini */
+  /** Halaman tanpa header/footer/tabbar (mis. 404) */
   bare?: boolean;
   noindex?: boolean;
   /** Foto utama halaman buat pratinjau bagikan (WA/FB/X); kosong = logo. */
@@ -37,6 +37,7 @@ interface Props {
 }
 
 const {
+  bare = false,
   noindex = false,
   title = `${site.brand} — ${site.tagline}`,
   description = site.heroSubtitle,
@@ -347,7 +348,9 @@ const localBusiness = {
       } catch (e) { document.documentElement.setAttribute('data-theme', 'light'); }
     </script>
   </head>
-  <body>
+  <body class={bare ? 'bare' : undefined}>
+    {!bare && (
+    <>
     <!-- Top bar: desktop nav / mobile app bar -->
     <header class="site-header">
       <div class="header-inner">
@@ -585,7 +588,7 @@ const localBusiness = {
             <a href="https://mitra.kasirsolo.com/akun" data-i18n="nav.akunKasol" target="_blank" rel="noopener noreferrer">Akun Kasol</a>
             <a href="https://mitra.kasirsolo.com/" data-i18n="nav.jadiMitra" target="_blank" rel="noopener noreferrer">Jadi Mitra</a>
             <a href={`https://wa.me/${site.whatsapp}`} target="_blank" rel="noopener noreferrer" data-i18n="nav.tanyaFounder">Chat Gue</a>
-            <a class="menu-kartu-download" href="/download"><span class="mega-ikon mega-ikon-biru"><svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg></span><span class="menu-kartu-isi"><strong data-i18n="footer.links.download">Download Center</strong><small data-i18n="mega.download.sub">Aplikasi, driver &amp; manual Kasol</small></span></a>
+            <a href="/download" data-i18n="footer.links.download">Download Center</a>
             <p class="menu-group-label menu-group-label-2" data-i18n="nav.wawasan">Wawasan</p>
             <a href="/artikel" data-i18n="art.homeSemua">Semua artikel</a>
             <a href="/cari" data-i18n="nav.cari">Cari</a>
@@ -603,11 +606,15 @@ const localBusiness = {
         </div>
       </nav>
     </header>
+    </>
+    )}
 
     <main>
       <slot />
     </main>
 
+    {!bare && (
+    <>
     <footer class="site-footer">
       <div class="footer-glowline"></div>
       <div class="container">
@@ -712,11 +719,17 @@ const localBusiness = {
         <span data-i18n="tab.mesin">Mesin</span>
       </a>
       )}
+      <a href="/layanan/paketan-jasa" data-tab="layanan" aria-label="Layanan" data-i18n-aria="tab.layanan">
+        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="7" width="20" height="14" rx="2"></rect><path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"></path></svg>
+        <span data-i18n="tab.layanan">Layanan</span>
+      </a>
       <a href="https://mitra.kasirsolo.com/akun" data-tab="akun" aria-label="Akun" data-i18n-aria="tab.akun" target="_blank" rel="noopener noreferrer">
         <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="16 18 22 12 16 6"></polyline><polyline points="8 6 2 12 8 18"></polyline></svg>
         <span data-i18n="tab.akun">Akun</span>
       </a>
     </nav>
+    </>
+    )}
     <script>
       import { initI18n } from '../i18n/client';
       import { pasangBahasaArtikel } from '../logic/artikel-bahasa';
@@ -829,18 +842,26 @@ const localBusiness = {
 
       // Tab bar: tandai tab aktif sesuai halaman/hash (bukan hardcoded Beranda).
       // Halaman di luar tab (layanan, inovasi, profil, dst.) tidak ada tab aktif.
+      const tandaiTabAktif = () => {
       const tabs = document.querySelectorAll('.tabbar a[data-tab]');
       if (tabs.length) {
-        const path = location.pathname.replace(/\/$/, '');
-        const hash = location.hash.replace(/^#/, '');
+        // Ruang lokal memakai rute hash (#/layanan/...): baca itu juga
+        // supaya tab aktif benar di sana, bukan selalu Beranda.
+        const ruteHash = location.hash.startsWith('#/') ? location.hash.slice(1) : '';
+        const path = (ruteHash || location.pathname).replace(/\/$/, '');
+        const hash = ruteHash ? '' : location.hash.replace(/^#/, '');
         let key = '';
-        if (path === '/hardware') key = 'mesin';
+        if (path === '/layanan' || path.startsWith('/layanan/')) key = 'layanan';
+        else if (path === '/hardware') key = 'mesin';
         else if (path === '/akun') key = 'akun';
         else if (path === '' && hash === 'etalase') key = 'aplikasi';
         else if (path === '' && hash === 'jasa') key = 'portal';
         else if (path === '') key = 'beranda';
         tabs.forEach((t) => t.classList.toggle('active', t.dataset.tab === key));
       }
+      };
+      tandaiTabAktif();
+      window.addEventListener('hashchange', tandaiTabAktif);
     </script>
   </body>
 </html>

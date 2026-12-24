@@ -5,6 +5,11 @@
  * lewat Control) dinormalisasi di data/portfolio.ts. Grid landscape
  * 16:9 tanpa outline berbayangan; klik foto membuka modal custom
  * (logic/galeri-portofolio.ts), bukan dialog bawaan browser.
+ * Preview modal menampilkan gambar UTUH (full page, tanpa crop):
+ * capture panjang tampil selebar wadah dan bisa digeser vertikal.
+ * Auto-scroll pelan saat preview HANYA bila prop autoScrollPanjang
+ * aktif — khusus proyek website berhalaman panjang (Amin 24 Des
+ * 2026), bukan semua galeri; galeri lain diam/manual.
  */
 import type { FotoProyek } from '../data/portfolio';
 
@@ -21,8 +26,15 @@ interface Props {
   besar?: boolean;
   /** Sembunyikan kepala seksi galeri (judul diatur halaman). */
   tanpaJudul?: boolean;
+  /** Auto-scroll pelan preview capture panjang. Khusus proyek
+   *  website halaman panjang (detail mengisinya hanya bila proyek
+   *  ber-url); logic tetap diam bila gambar tidak overflow atau
+   *  pengguna prefers-reduced-motion. */
+  autoScrollPanjang?: boolean;
+  /** Kepala seksi versi capture website live (ber-i18n kamus). */
+  captureWebsite?: boolean;
 }
-const { photos, kicker, judul, judulHl, sub, geserMobile = false, besar = false, tanpaJudul = false } = Astro.props;
+const { photos, kicker, judul, judulHl, sub, geserMobile = false, besar = false, tanpaJudul = false, autoScrollPanjang = false, captureWebsite = false } = Astro.props;
 const judulCustom = Boolean(kicker || judul || judulHl || sub);
 const kolom = besar
   ? photos.length <= 1 ? 1 : 2
@@ -38,6 +50,11 @@ const kolom = besar
             <span class="dense-kicker">{kicker}</span>
             <h2>{judul} <span class="hl">{judulHl}</span></h2>
           </>
+        ) : captureWebsite ? (
+          <>
+            <span class="dense-kicker" data-i18n="por.galeriCaptureKicker">Galeri Capture</span>
+            <h2><span data-i18n="por.galeriCapture">Tampilan Website</span> <span class="hl" data-i18n="por.galeriCaptureHl">Live.</span></h2>
+          </>
         ) : (
           <>
             <span class="dense-kicker" data-i18n="por.galeriKicker">Galeri Foto</span>
@@ -47,6 +64,8 @@ const kolom = besar
       </div>
       {judulCustom ? (
         <p class="pd-galeri-sub">{sub}</p>
+      ) : captureWebsite ? (
+        <p class="pd-galeri-sub" data-i18n="por.galeriCaptureSub">Capture halaman publik — klik buat preview utuh satu halaman.</p>
       ) : (
         <p class="pd-galeri-sub" data-i18n="por.galeriSub">Klik foto buat lihat lebih besar.</p>
       )}
@@ -85,6 +104,7 @@ const kolom = besar
       aria-modal="true"
       aria-label="Foto proyek diperbesar"
       data-i18n-aria="por.galeriModal"
+      data-auto-scroll={autoScrollPanjang ? 'panjang' : undefined}
       hidden
     >
       <button type="button" class="pd-modal-btn pd-modal-tutup" aria-label="Tutup foto" data-i18n-aria="por.galeriTutup">
@@ -94,9 +114,12 @@ const kolom = besar
         <svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg>
       </button>
       <figure class="pd-modal-figure">
-        <img class="pd-modal-img" src={photos[0]?.besar} alt={photos[0]?.alt} data-art-en-alt={photos[0]?.altEn || undefined} width="1200" height="675" />
+        <div class="pd-modal-scroll" tabindex="0" aria-label="Preview utuh, geser untuk melihat bagian bawah" data-i18n-aria="por.galeriModal">
+          <img class="pd-modal-img" src={photos[0]?.besar} alt={photos[0]?.alt} data-art-en-alt={photos[0]?.altEn || undefined} width="1200" height="675" />
+        </div>
         <figcaption>
           <span class="pd-modal-caption" data-art-en={photos[0]?.altEn || undefined}>{photos[0]?.alt}</span>
+          <span class="pd-modal-hint" data-i18n="por.modalScrollHint" hidden>Preview bergeser pelan — sentuh atau scroll buat jeda.</span>
           <span class="pd-modal-count">{photos.length > 1 ? `1 / ${photos.length}` : ''}</span>
         </figcaption>
       </figure>
@@ -133,7 +156,7 @@ const kolom = besar
   }
   .pd-galeri-item:focus-visible { outline: 2px solid var(--orange); outline-offset: 2px; }
   .pd-galeri-item img {
-    width: 100%; height: auto; aspect-ratio: 16/9; object-fit: cover; display: block;
+    width: 100%; height: auto; aspect-ratio: 16/9; object-fit: cover; object-position: top center; display: block;
     transition: transform .4s ease;
   }
   /* Satu foto saja: banner landscape lebar di atas kartu CTA. */
@@ -160,12 +183,31 @@ const kolom = besar
   .pd-modal[hidden] { display: none; }
   :global(html.pd-modal-terbuka) { overflow: hidden; }
   .pd-modal-figure { margin: 0; max-width: min(1120px, 100%); width: 100%; }
-  .pd-modal-img {
-    width: 100%; height: auto; max-height: calc(100dvh - 150px);
-    aspect-ratio: 16/9; object-fit: cover; display: block;
+  /* Preview UTUH full page: gambar selebar wadah, tinggi aslinya,
+     wadah yang bergeser vertikal — tidak ada crop 16:9 lagi.
+     Scrollbar preview DISEMBUNYIKAN (Amin 24 Des 2026): gambar
+     jalan sendiri auto-scroll pelan, bukan pakai scrollbar;
+     geser manual/sentuh tetap bisa, scrollbar-nya saja tak tampil. */
+  .pd-modal-scroll {
+    max-height: calc(100dvh - 150px);
+    overflow-y: auto; overflow-x: hidden;
+    overscroll-behavior: contain;
+    -webkit-overflow-scrolling: touch;
     border-radius: 18px; background: var(--dark);
     box-shadow: 0 24px 64px rgba(0, 0, 0, .5);
+    scrollbar-width: none;
+    -ms-overflow-style: none;
   }
+  .pd-modal-scroll::-webkit-scrollbar { display: none; width: 0; height: 0; }
+  .pd-modal-scroll:focus-visible { outline: 2px solid #ffb37e; outline-offset: 2px; }
+  .pd-modal-img {
+    width: 100%; height: auto; display: block;
+    object-fit: contain; background: var(--dark);
+  }
+  .pd-modal-hint {
+    flex: 0 1 auto; color: #ffb37e; font-size: 12.5px; font-weight: 700;
+  }
+  .pd-modal-hint[hidden] { display: none; }
   .pd-modal-figure figcaption {
     display: flex; align-items: baseline; justify-content: space-between; gap: 16px;
     margin-top: 13px; color: #fff3e4; font-size: 14px; font-weight: 600; line-height: 1.5;

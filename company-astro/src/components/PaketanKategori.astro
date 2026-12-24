@@ -51,8 +51,8 @@ const itemIsi = (teks: string): string[] => {
       <nav class="pk-lain" aria-label="Kategori layanan lain">
         <p class="pk-lain-judul" data-art-en="Other service categories">Kategori layanan lain</p>
         <div class="pk-lain-grid">
-          {lain.map((q) => (
-            <a href={hrefKategoriPaket(q.slug)} class:list={[{ 'ada-foto': !!q.gambarUrl, 'tanpa-foto': !q.gambarUrl }]}>
+          {lain.map((q, qi) => (
+            <a href={hrefKategoriPaket(q.slug)} class:list={[{ 'ada-foto': !!q.gambarUrl, 'tanpa-foto': !q.gambarUrl, 'pk-lain-lebih': qi >= 3 }]}>
               {q.gambarUrl && <img class="pk-lain-foto" src={varianLebar(q.gambarUrl, 128)} srcset={srcsetGambar(q.gambarUrl, [64, 128, 192])} sizes="64px" alt={q.judul} width="128" height="104" loading="lazy" decoding="async" />}
               <strong data-art-en={q.judulEn}>{q.judul}</strong>
               <BadgePlatform platform={q.platform} />
@@ -60,6 +60,7 @@ const itemIsi = (teks: string): string[] => {
             </a>
           ))}
         </div>
+        <a class="btn btn-outline pk-lain-semua" href="/jangkauan"><span data-art-en="All services">Semua layanan</span> →</a>
       </nav>
 </div></section>
 ) : (
@@ -128,8 +129,8 @@ const itemIsi = (teks: string): string[] => {
       <nav class="pk-lain" aria-label="Kategori layanan lain">
         <p class="pk-lain-judul" data-art-en="Other service categories">Kategori layanan lain</p>
         <div class="pk-lain-grid">
-          {lain.map((q) => (
-            <a href={hrefKategoriPaket(q.slug)} class:list={[{ 'ada-foto': !!q.gambarUrl, 'tanpa-foto': !q.gambarUrl }]}>
+          {lain.map((q, qi) => (
+            <a href={hrefKategoriPaket(q.slug)} class:list={[{ 'ada-foto': !!q.gambarUrl, 'tanpa-foto': !q.gambarUrl, 'pk-lain-lebih': qi >= 3 }]}>
               {q.gambarUrl && <img class="pk-lain-foto" src={varianLebar(q.gambarUrl, 128)} srcset={srcsetGambar(q.gambarUrl, [64, 128, 192])} sizes="64px" alt={q.judul} width="128" height="104" loading="lazy" decoding="async" />}
               <strong data-art-en={q.judulEn}>{q.judul}</strong>
               <BadgePlatform platform={q.platform} />
@@ -137,6 +138,7 @@ const itemIsi = (teks: string): string[] => {
             </a>
           ))}
         </div>
+        <a class="btn btn-outline pk-lain-semua" href="/jangkauan"><span data-art-en="All services">Semua layanan</span> →</a>
       </nav>
     )}
   </div>
@@ -244,12 +246,43 @@ const itemIsi = (teks: string): string[] => {
   .pk-lain-grid a:hover { border-color: var(--orange); }
   .pk-lain-grid strong { min-width: 0; color: var(--heading); font-size: .95rem; line-height: 1.35; overflow-wrap: normal; word-break: normal; hyphens: none; }
   .pk-lain-grid small { min-width: 0; color: var(--orange); font-weight: 700; line-height: 1.35; white-space: nowrap; }
+  .pk-lain-semua { display: none; }
   @media (max-width: 860px) {
-    .pk-tiers, .pk-lain-grid { grid-template-columns: 1fr; }
-    .pk-tiers { margin-top: 28px; gap: 20px; }
+    .pk-lain-grid { grid-template-columns: 1fr; }
+    /* Kartu paket mobile: swipe horizontal snap, kartu berikutnya
+       mengintip; fokus awal kartu Standard (unggulan) via skrip. */
+    .pk-tiers {
+      display: flex; margin: 28px -16px 0; padding: 16px 16px 20px;
+      gap: 14px; overflow-x: auto; scroll-snap-type: x mandatory;
+      scrollbar-width: none; -webkit-overflow-scrolling: touch;
+    }
+    .pk-tiers::-webkit-scrollbar { display: none; }
+    .pk-tier { flex: 0 0 86%; scroll-snap-align: center; }
+    /* Kategori lain mobile maks 3 + tombol Semua layanan. */
+    .pk-lain-grid a.pk-lain-lebih { display: none; }
+    .pk-lain-semua { display: flex; width: 100%; margin-top: 12px; }
+    /* Ruang bawah tabbar mobile: tombol Semua layanan tidak
+       tertutup tabbar (dari lapisan Ruang, masuk repo 24 Des 2026). */
+    .pk-lain { padding-bottom: 96px; }
   }
   @media (prefers-reduced-motion: reduce) {
     .pk-tier, .pk-pesan, .pk-btn { transition: none; }
     .pk-tier:hover, .pk-tier.unggulan, .pk-tier.unggulan:hover, .pk-pesan:hover, .pk-btn:hover { transform: none; }
   }
 </style>
+
+<script>
+  // Mobile: kartu paket swipe, fokus awal kartu Standard (unggulan)
+  // di tengah. scrollLeft wadah saja, halaman tidak ikut melompat.
+  const fokusStandard = () => {
+    if (!window.matchMedia('(max-width: 860px)').matches) return;
+    document.querySelectorAll<HTMLElement>('.pk-tiers').forEach((wadah) => {
+      const unggulan = wadah.querySelector<HTMLElement>('.pk-tier.unggulan');
+      if (!unggulan) return;
+      wadah.scrollLeft =
+        unggulan.offsetLeft - (wadah.clientWidth - unggulan.offsetWidth) / 2;
+    });
+  };
+  requestAnimationFrame(fokusStandard);
+  window.addEventListener('load', fokusStandard);
+</script>

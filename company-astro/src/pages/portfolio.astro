@@ -41,9 +41,20 @@ const grup = grupProyek(projects);
 const unggulan = proyekUnggulan(projects);
 // Halaman pertama filter Semua dirender server: maks 8 kartu tampil,
 // sisanya hidden sampai paginasi client mengambil alih (tanpa kedip).
-const posisiAwal = new Map(
-  grup.flatMap((g) => g.list).map((p, i) => [p.slug, i]),
-);
+// Tab Semua: kartu kategori dicampur selang-seling satu grid,
+// bukan blok per kategori. Urutan dalam kategori tetap aslinya.
+const proyekCampur = (() => {
+  const antre = grup.map((g) => [...g.list]);
+  const hasil: typeof projects = [];
+  while (antre.some((a) => a.length)) {
+    for (const a of antre) {
+      const p = a.shift();
+      if (p) hasil.push(p);
+    }
+  }
+  return hasil.length ? hasil : projects;
+})();
+const posisiAwal = new Map(proyekCampur.map((p, i) => [p.slug, i]));
 const tampilAwal = (slug: string) =>
   (posisiAwal.get(slug) ?? MAKS_KARTU_PER_HALAMAN) < MAKS_KARTU_PER_HALAMAN;
 const filter = [
@@ -117,26 +128,22 @@ const filter = [
             ))}
           </div>
 
+          {/* Judul grup hanya tampil di tab kategorinya; tab Semua
+              kartu campur satu grid tanpa judul pemisah. */}
           {grup.map((g) => (
-            <div
-              class="pf-grup"
-              data-group={g.key}
-              hidden={!g.list.some((p) => tampilAwal(p.slug))}
-            >
-              <div class="dense-head">
-                <div>
-                  <span class="dense-kicker" data-i18n={g.key === 'PHYSICAL' ? 'por.filterPhysical' : 'por.filterDigital'}>{categoryLabel[g.key]}</span>
-                  <h2>{g.list.length} <span data-i18n="por.proyek">Proyek</span> <span class="hl" data-i18n={g.i18nVerb}>{g.verb}</span></h2>
-                </div>
-                <p class="pf-head-sub" data-i18n={g.i18nNote}>{g.note}</p>
+            <div class="dense-head pf-grup-head" data-group-head={g.key} hidden>
+              <div>
+                <span class="dense-kicker" data-i18n={g.key === 'PHYSICAL' ? 'por.filterPhysical' : 'por.filterDigital'}>{categoryLabel[g.key]}</span>
+                <h2>{g.list.length} <span data-i18n="por.proyek">Proyek</span> <span class="hl" data-i18n={g.i18nVerb}>{g.verb}</span></h2>
               </div>
-              <div class="pf-grid">
-                {g.list.map((p) => (
-                  <KartuProyek project={p} sembunyi={!tampilAwal(p.slug)} />
-                ))}
-              </div>
+              <p class="pf-head-sub" data-i18n={g.i18nNote}>{g.note}</p>
             </div>
           ))}
+          <div class="pf-grid">
+            {proyekCampur.map((p) => (
+              <KartuProyek project={p} sembunyi={!tampilAwal(p.slug)} />
+            ))}
+          </div>
 
           <Paginasi total={projects.length} />
         </>
@@ -234,8 +241,7 @@ const filter = [
   html[data-theme="dark"] .pf-chip.aktif { background: linear-gradient(135deg, #d94a02, #9a3412); }
   .pf-chip.aktif b { background: rgba(255, 255, 255, .22); color: #fff; }
 
-  .pf-grup + .pf-grup { margin-top: clamp(28px, 4vw, 44px); }
-  .pf-grup[hidden] { display: none; }
+  .pf-grup-head[hidden] { display: none; }
   .pf-head-sub { color: var(--text-2); font-size: 14px; line-height: 1.5; max-width: 420px; text-align: right; }
   .pf-section .dense-head h2 :global(.hl) { color: var(--orange); }
   .pf-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; }

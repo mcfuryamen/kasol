@@ -34,6 +34,13 @@
  *                 dist/client/_astro). Default: folder induk scripts/.
  *
  * Yang dikemas:
+ *   - rute detail artikel BARU yang belum ada di ROUTES lama
+ *     ditemukan dari tautan daftar /artikel dev + sitemap.xml dev
+ *     lalu ditambah sebagai rute + chunk artikel__<slug> (C-01
+ *     22 Des 2026: tanpa ini artikel terbaru tidak pernah masuk
+ *     Ruang dan klik kartu daftar mendarat 404). Bundle adaptasi
+ *     blueprint-adaptif chunk detail baru diwarisi dari chunk
+ *     detail lama (definisinya generik, identik di semua chunk).
  *   - body + judul + daftar script/style per rute dari dev;
  *     rute yang 404 di dev dibuang (chunk-nya dihapus), rute
  *     non-HTML dipertahankan apa adanya.
@@ -176,6 +183,36 @@ const ROUTES = JSON.parse(indexLama.match(/var ROUTES = (\{.*?\});\n/s)[1]);
 const paths = Object.keys(ROUTES); // urutan lama dipertahankan: stabil + alias tidak terbalik
 console.log('rute lama', paths.length);
 
+/* ---------- temukan detail artikel baru (C-01) ----------
+ * ROUTES lama tidak pernah bertambah sendiri: slug yang terbit
+ * sesudah kemas terakhir tidak punya chunk, padahal daftar
+ * /artikel hasil kemas menautnya -> klik mendarat 404. Sumber
+ * slug segar: tautan kartu di /artikel dev + sitemap.xml dev
+ * (satu segmen sesudah /artikel/; kategori/tag dua segmen,
+ * otomatis tersisih). Slug baru ditambah di akhir paths —
+ * urutan rute lama tidak digeser. */
+{
+  const slugSegar = new Set();
+  for (const sumber of ['/artikel', '/sitemap.xml']) {
+    let r;
+    try {
+      r = await fetch(DEV + sumber);
+    } catch (e) {
+      throw new Error(`dev tidak terjangkau di ${DEV} (discovery ${sumber}): ${e.cause?.message || e.message} — jalankan dev company-astro port 13131 dulu`);
+    }
+    if (!r.ok) { console.log('discovery lewati', sumber, r.status); continue; }
+    const teks = await r.text();
+    for (const m of teks.matchAll(/\/artikel\/([a-z0-9][a-z0-9-]*)(?=["'<\s])/g)) slugSegar.add(m[1]);
+  }
+  const baru = [...slugSegar].filter((s) => !ROUTES['/artikel/' + s]);
+  for (const slug of baru) {
+    ROUTES['/artikel/' + slug] = ['artikel__' + slug, ''];
+    paths.push('/artikel/' + slug);
+  }
+  console.log('slug artikel segar', slugSegar.size, '| rute detail baru ditambah', baru.length, baru);
+  if (!slugSegar.size) throw new Error('discovery slug artikel kosong dari dev — berhenti sebelum menulis');
+}
+
 function transformBody(html) {
   const bm = html.match(/<body[^>]*>/);
   let body = html.slice(bm.index + bm[0].length, html.lastIndexOf('</body>'));
@@ -191,7 +228,11 @@ const cacheBundle = new Map();
 async function bundel(nama) {
   if (cacheBundle.has(nama)) return cacheBundle.get(nama);
   const b = await rollup({ input: join(ASTRO, nama), treeshake: { moduleSideEffects: false }, onwarn: () => {} });
-  const { output } = await b.generate({ format: 'iife' });
+  // inlineDynamicImports: chunk malas web (mis. kamus i18n yang
+  // dynamic-import di client.ts) dilebur ke bundle classic Ruang;
+  // tanpa ini output[0] saja yang diambil dan import() di Ruang
+  // menunjuk berkas chunk yang tidak ikut dikemas.
+  const { output } = await b.generate({ format: 'iife', inlineDynamicImports: true });
   const min = await esbuild.transform(output[0].code, { minify: true, target: 'es2020' });
   if (min.code.includes('import.meta')) throw new Error('import.meta tersisa di ' + nama);
   cacheBundle.set(nama, min.code);
@@ -205,9 +246,16 @@ async function minCss(css) {
   return min.code;
 }
 
-/* definisi bundle adaptasi Ruang dari chunk lama, verbatim (token diganti) */
+/* definisi bundle adaptasi Ruang dari chunk lama, verbatim (token diganti).
+ * Chunk detail artikel BARU belum punya file lama: blueprint-adaptif
+ * diwarisi dari chunk detail lama mana pun (definisi generik identik). */
 function bundleLama(chunk, key) {
-  const f = join(PG, chunk + '.js');
+  let f = join(PG, chunk + '.js');
+  if (!existsSync(f) && key === 'blueprint-adaptif.js' && chunk.startsWith('artikel__')) {
+    const donor = readdirSync(PG).find((n) => n.startsWith('artikel__') && n.endsWith('.js')
+      && readFileSync(join(PG, n), 'utf8').includes('KASOL_JS["blueprint-adaptif.js"]=function(){'));
+    if (donor) { console.log('preserve blueprint-adaptif.js untuk', chunk, 'diwarisi dari', donor); f = join(PG, donor); }
+  }
   if (!existsSync(f)) return null;
   const c = readFileSync(f, 'utf8');
   const mulai = c.indexOf(`KASOL_JS[${JSON.stringify(key)}]=function(){`);
@@ -387,6 +435,22 @@ for (const p of ruteDetailArtikel) {
 }
 cek(adaCssSidebarSegar,
   'CSS segar KartuBlueprintSidebar tidak ketemu di chunk detail artikel (slot c-...kartublueprintsidebar + .ad-blueprint-foto aspect-ratio:auto)');
+
+/* 2b. C-01: setiap slug yang ditaut daftar artikel hasil kemas
+ * punya rute+chunk (klik kartu tidak mendarat 404), dan tiap
+ * chunk detail memuat bundle adaptasi blueprint-adaptif. */
+const slugDaftar = [...new Set([...(halaman['/artikel']?.body || '')
+  .matchAll(/href="#\/artikel\/([a-z0-9][a-z0-9-]*)"/g)].map((m) => m[1]))];
+cek(slugDaftar.length > 0, 'daftar artikel hasil kemas tidak menaut slug detail apa pun');
+for (const slug of slugDaftar) {
+  cek(Boolean(routesBaru['/artikel/' + slug]) && chunkHasil.has('artikel__' + slug),
+    `slug daftar artikel tanpa rute/chunk hasil kemas: ${slug} (klik kartu akan 404)`);
+}
+for (const p of ruteDetailArtikel) {
+  cek((chunkDariRute(p) || '').includes('KASOL_JS["blueprint-adaptif.js"]'),
+    `chunk detail ${halaman[p].chunk} tidak memuat preserve blueprint-adaptif.js`);
+}
+console.log('slug daftar artikel', slugDaftar.length, '| rute detail artikel', ruteDetailArtikel.length);
 
 /* 3. script form ikut di chunk-nya masing-masing */
 const FORM = [

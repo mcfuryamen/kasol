@@ -35,7 +35,8 @@ import { validasiProduk, validasiSiteContent, validasiBlueprint } from '../logic
 export type { InfoKota };
 export type { BlueprintSidebar } from './blueprint';
 export type { Artikel, ArtikelEditorial, ArtikelEn } from './artikel';
-export type { Project, ProjectCategory, HardwareItem, FotoProyek } from './local';
+export type { Project, ProjectCategory, HardwareItem, FotoProyek, CeritaProyek, SpekProyek } from './local';
+import { ceritaProyekCadangan } from './cerita-proyek';
 
 declare const __MKS_SUPABASE_URL__: string;
 declare const __MKS_SUPABASE_ANON_KEY__: string;
@@ -544,11 +545,78 @@ function bangunKonten([rows, productRows, settingRows, blueprintRows, lowonganRo
     return foto;
   };
 
-  const projects = hanyaRemote('projects').map((p: any) => ({
-    ...p,
-    slug: LOCAL.slugify(`${p.client}-${p.city}`),
-    gallery: galeriProyek(p),
-  }));
+  /** Narasi cerita proyek: field `cerita`/`story` Control menang
+   *  per kartu; yang kosong diisi cadangan editorial terverifikasi
+   *  (data/cerita-proyek.ts), lalu fallback kategori di logic. */
+  const ceritaDari = (mentah: any): LOCAL.CeritaProyek => ({
+    tantangan: teksIsi(mentah?.tantangan ?? mentah?.challenge) || undefined,
+    dikerjakan: teksIsi(mentah?.dikerjakan ?? mentah?.delivered ?? mentah?.work) || undefined,
+    hasil: teksIsi(mentah?.hasil ?? mentah?.result) || undefined,
+  });
+  /** Seksi spek detail proyek: field `spek`/`specs` Control
+   *  [{grup|group|judul|title, item|items:[teks]}]; grup/item
+   *  kosong dibuang, hasil kosong = cadangan editorial. */
+  const spekDari = (mentah: any): LOCAL.SpekProyek[] | undefined => {
+    // Bentuk kanonis Control: {teknologi:[{nama,guna}], fitur:[…]}
+    if (mentah && !Array.isArray(mentah) && typeof mentah === 'object') {
+      const keItem = (daftar: any): string[] =>
+        (Array.isArray(daftar) ? daftar : [])
+          .map((i: any) =>
+            typeof i === 'string'
+              ? teks(i)
+              : [teks(i?.nama ?? i?.name), teks(i?.guna ?? i?.desc)].filter(Boolean).join(' — '),
+          )
+          .filter(Boolean);
+      const grup = [
+        { grup: 'Teknologi', item: keItem(mentah.teknologi ?? mentah.tech ?? mentah.stack) },
+        { grup: 'Sistem & Fitur', item: keItem(mentah.fitur ?? mentah.features) },
+      ].filter((g) => g.item.length);
+      return grup.length ? grup : undefined;
+    }
+    if (!Array.isArray(mentah)) return undefined;
+    const grup = mentah
+      .map((g: any) => ({
+        grup: teks(g?.grup ?? g?.group ?? g?.judul ?? g?.title),
+        item: (Array.isArray(g?.item ?? g?.items) ? (g.item ?? g.items) : [])
+          .map((i: any) => teks(i))
+          .filter(Boolean),
+      }))
+      .filter((g: LOCAL.SpekProyek) => g.grup && g.item.length);
+    return grup.length ? grup : undefined;
+  };
+  const projects = hanyaRemote('projects').map((p: any) => {
+    const slug = LOCAL.slugify(`${p.client}-${p.city}`);
+    const cadangan = ceritaProyekCadangan[slug];
+    const ceritaDb = ceritaDari(p.cerita ?? p.story);
+    const ceritaEnDb = ceritaDari(p.en?.cerita ?? p.en?.story);
+    return {
+      ...p,
+      slug,
+      // Tombol tautan proyek hanya untuk URL http(s) valid dari
+      // data; proyek tanpa url tidak dikarang tombolnya.
+      url: urlAman(p.url) ?? undefined,
+      cerita: {
+        tantangan: ceritaDb.tantangan || cadangan?.cerita.tantangan,
+        dikerjakan: ceritaDb.dikerjakan || cadangan?.cerita.dikerjakan,
+        hasil: ceritaDb.hasil || cadangan?.cerita.hasil,
+      },
+      spek: spekDari(p.spek ?? p.specs) ?? cadangan?.spek,
+      en: p.en
+        ? {
+            ...p.en,
+            cerita: {
+              tantangan: ceritaEnDb.tantangan || cadangan?.en.tantangan,
+              dikerjakan: ceritaEnDb.dikerjakan || cadangan?.en.dikerjakan,
+              hasil: ceritaEnDb.hasil || cadangan?.en.hasil,
+            },
+            spek: spekDari(p.en.spek ?? p.en.specs) ?? cadangan?.enSpek,
+          }
+        : cadangan
+          ? { cerita: cadangan.en, spek: cadangan.enSpek }
+          : p.en,
+      gallery: galeriProyek(p),
+    };
+  });
   const getProject = (slug: string) => projects.find((p: any) => p.slug === slug);
   const projectsForCity = (citySlug: string) => { const a = LOCAL.CITY_ALIASES[citySlug] ?? []; return projects.filter((p: any) => a.includes(p.city)); };
 
