@@ -232,6 +232,31 @@ let paragrafPertama = true;
   <script type="application/ld+json" set:html={JSON.stringify(breadcrumb)} />
   <script type="application/ld+json" set:html={JSON.stringify(artikelJsonLd)} />
 
+  <script is:inline>
+    // Anti-nyangkut footer (live 25 Des 2026): script inline jalan
+    // saat parse, tidak menunggu bundle module. Matikan pemulihan
+    // scroll browser; buka artikel tanpa hash selalu dari atas;
+    // hash subjudul diposisikan ulang sesudah load (gambar/font
+    // telat menggeser layout + paginasi menyusutkan halaman).
+    (function () {
+      try {
+        if ('scrollRestoration' in history) history.scrollRestoration = 'manual';
+        var nav = performance.getEntriesByType('navigation')[0];
+        var kembali = nav && nav.type === 'back_forward';
+        var posisikan = function () {
+          if (kembali) return;
+          if (location.hash.length > 1) {
+            var t = document.getElementById(decodeURIComponent(location.hash.slice(1)));
+            if (t) { t.scrollIntoView({ behavior: 'instant', block: 'start' }); return; }
+          }
+          window.scrollTo(0, 0);
+        };
+        document.addEventListener('DOMContentLoaded', posisikan);
+        window.addEventListener('load', posisikan);
+        window.addEventListener('pageshow', function (e) { if (e.persisted) posisikan(); });
+      } catch (e) { /* diam: isi tetap tampil */ }
+    })();
+  </script>
   <div class="ad-progres" aria-hidden="true"><span data-art-progres></span></div>
 
   {/* ============ HERO: GAMBAR UTAMA ============ */}
