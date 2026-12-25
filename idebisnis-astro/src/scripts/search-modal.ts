@@ -8,7 +8,21 @@
    packageOptions lib/package.ts untuk refresh live):
    paket mana pun yang membuka materi gratis, termasuk
    hanya +SOP/paket 3 — label Gratis, kata cari "gratis",
-   dan urutan gratis-dulu semuanya membaca flag itu. */
+   dan urutan gratis-dulu semuanya membaca flag itu.
+   Halaman statis (faq/legal/checkout/dll) tidak menarik
+   katalog/CMS saat dibuka (hemat egress 2026-12-25):
+   pencarian di sana mulai dari snapshot build, lalu saat
+   modal pertama dibuka menarik katalog live secara lazy
+   memakai tarikan bersama catalog-live-data (sama seperti
+   kalkulator) supaya blueprint baru tetap ketemu. Di
+   halaman katalog/beranda/detail tarikan bersama itu sudah
+   jalan untuk kartu/detail, jadi membuka pencarian tidak
+   menambah query. */
+import { fetchCatalogLive } from "./catalog-live-data";
+import { websiteSlugFor } from "../lib/slug";
+import { isShown } from "../lib/shown";
+import { packageOptions } from "../lib/package";
+
 type Item = {
   slug: string;
   name: string;
@@ -88,6 +102,61 @@ function render() {
     : "Lihat semua di katalog →";
 }
 
+/* Refresh lazy dari katalog live, dipicu bukaan pertama
+   modal pencarian. Modal langsung tampil dari snapshot
+   build/render server; saat data live tiba, daftar item
+   diganti dan hasil dirender ulang untuk kata kunci yang
+   sedang diketik (render membaca input.value apa adanya,
+   fokus dan ketikan tidak disentuh). Normalisasi entri dan
+   definisi gratis sama persis dengan siaran
+   "idebisnis:catalog-live" dari LiveCatalog, jadi hasil
+   pencarian halaman statis dan halaman katalog tidak beda
+   aturan. Gagal tarik tidak mengunci: snapshot tetap
+   dipakai sebagai cadangan dan bukaan berikutnya boleh
+   mencoba lagi. */
+const liveHost = document.querySelector<HTMLElement>("[data-search-live]");
+const liveBase = liveHost?.dataset.supabaseUrl ?? "";
+const liveAnon = liveHost?.dataset.supabaseAnon ?? "";
+let liveStarted = false;
+function refreshSearchLive() {
+  if (liveStarted || !liveBase || !liveAnon) return;
+  liveStarted = true;
+  void (async () => {
+    try {
+      const live = await fetchCatalogLive(liveBase, liveAnon);
+      if (!live.entries) {
+        liveStarted = false;
+        return;
+      }
+      const text = (v: unknown): string | null =>
+        typeof v === "string" && v.trim() ? v.trim() : null;
+      items = live.entries
+        .filter((e) => isShown(e) && typeof e.slug === "string")
+        .map((e) => {
+          const slug = websiteSlugFor(e.slug);
+          const name = text(e.name) ?? slug;
+          const free = packageOptions(
+            { bundleApp: text(e.bundleApp), packages: e.packages ?? {} },
+            { name: "", chapterCount: 0, docCount: 0 },
+          ).some((o) => o.offered && o.free);
+          return {
+            slug,
+            name,
+            category: text(e.category) ?? "",
+            bundleApp: text(e.bundleApp) ?? "",
+            imageUrl: text(e.imageUrl) ?? text(e.image_url) ?? "",
+            imageAlt: text(e.imageAlt) ?? name,
+            free,
+          };
+        })
+        .sort((a, b) => Number(b.free) - Number(a.free));
+      render();
+    } catch {
+      liveStarted = false; /* snapshot build tetap dipakai */
+    }
+  })();
+}
+
 function open(from: HTMLElement) {
   if (!backdrop || !input) return;
   opener = from;
@@ -96,6 +165,7 @@ function open(from: HTMLElement) {
   render();
   input.focus({ preventScroll: true });
   input.select();
+  refreshSearchLive();
 }
 
 function close() {

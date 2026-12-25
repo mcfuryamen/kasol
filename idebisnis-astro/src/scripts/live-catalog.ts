@@ -12,6 +12,7 @@
    disiarkan lewat event "idebisnis:catalog-live" (detail
    entries) supaya pencarian/bandingkan dibangun ulang dari
    data live termasuk penghapusan entri. */
+  import { fetchCatalogLive } from "./catalog-live-data";
   import { websiteSlugFor } from "../lib/slug";
   import { parseModalMin, searchText, tempatKategori } from "../lib/catalog-filter";
   import { isShown } from "../lib/shown";
@@ -74,62 +75,55 @@
 
   async function refresh() {
     if (!base || !anon) return;
-    const headers = { apikey: anon, Authorization: `Bearer ${anon}` };
-    let entries: Entry[] = [];
-    /* CMS blueprint (subfield saja, pola catalog-server):
-       modalMin untuk filter modal kartu. Gagal baca CMS tidak
-       menggagalkan refresh katalog; modalMin lama hanya
-       ditimpa bila CMS benar-benar terbaca. */
+    /* Hemat egress (2026-12-25): katalog/CMS hanya ditarik di
+       halaman yang benar-benar menampilkan data yang di-refresh
+       di sini — kartu katalog/beranda, hero, detail blueprint,
+       tautan terkait, chip materi gratis, tray bandingkan
+       (konsumen event katalog-live), atau pemberitahuan
+       snapshot yang perlu dicabut sesudah katalog live
+       terbaca. Halaman statis/privat tanpa penanda itu
+       (faq/legal/checkout/masuk/404/belajar/template) tidak
+       menarik katalog/CMS saat dibuka: pencarian dan
+       kalkulator di sana menarik data bersama ini secara
+       lazy saat pertama dibuka. */
+    const needsLive = document.querySelector(
+      "[data-blueprint-card],[data-hero-card],[data-detail-slug]," +
+        "[data-related-slug],[data-chip-materi='gratis']," +
+        "#compare-tray,[data-snapshot-notice]",
+    );
+    if (!needsLive) return;
+    /* Satu tarikan bersama dengan CalculatorModal
+       (catalog-live-data): katalog + CMS blueprint (subfield
+       saja, pola catalog-server; modalMin untuk filter modal
+       kartu) + RPC populer. Gagal baca CMS tidak menggagalkan
+       refresh katalog; modalMin lama hanya ditimpa bila CMS
+       benar-benar terbaca. Katalog gagal terbaca = snapshot
+       build tetap tampil apa adanya. */
+    const live = await fetchCatalogLive(base, anon);
+    if (!live.entries) return;
+    const entries: Entry[] = live.entries;
     let bpBySlug: Map<string, Entry> | null = null;
+    if (live.cmsRows) {
+      bpBySlug = new Map();
+      for (const row of live.cmsRows) {
+        if (!isShown(row)) continue;
+        const bp = (row.blueprint ?? {}) as Entry;
+        const slug =
+          text(bp.slug) ??
+          String(row.key ?? "")
+            .replace(/^ide_bisnis_cms_/, "")
+            .replace(/_/g, "-");
+        if (slug) bpBySlug.set(websiteSlugFor(slug), bp);
+      }
+    }
     const popular = new Map<string, number>();
-    try {
-      const [res, cmsRes, popRes] = await Promise.all([
-        fetch(
-          `${base}/rest/v1/site_content?select=value&key=eq.ide_bisnis_catalog`,
-          { headers },
-        ),
-        fetch(
-          `${base}/rest/v1/site_content?select=key,status:value->>status,blueprint:value->content->blueprint&key=like.ide_bisnis_cms_*`,
-          { headers },
-        ).catch(() => null),
-        fetch(`${base}/rest/v1/rpc/ide_bisnis_popular_blueprints`, {
-          method: "POST",
-          headers: { ...headers, "Content-Type": "application/json" },
-          body: "{}",
-        }).catch(() => null),
-      ]);
-      if (!res.ok) return;
-      const rows = (await res.json()) as { value: unknown }[];
-      let value: unknown = rows[0]?.value;
-      if (typeof value === "string") value = JSON.parse(value);
-      if (!Array.isArray(value)) return;
-      entries = value as Entry[];
-      if (cmsRes?.ok) {
-        bpBySlug = new Map();
-        const cmsRows = (await cmsRes.json()) as Entry[];
-        for (const row of cmsRows) {
-          if (!isShown(row)) continue;
-          const bp = (row.blueprint ?? {}) as Entry;
-          const slug =
-            text(bp.slug) ??
-            String(row.key ?? "")
-              .replace(/^ide_bisnis_cms_/, "")
-              .replace(/_/g, "-");
-          if (slug) bpBySlug.set(websiteSlugFor(slug), bp);
-        }
+    if (live.popularRows) {
+      for (const r of live.popularRows) {
+        const slug = text(r.slug);
+        const score = num(r.score);
+        if (slug && score !== null && score > 0)
+          popular.set(websiteSlugFor(slug), score);
       }
-      if (popRes?.ok) {
-        try {
-          for (const r of (await popRes.json()) as Entry[]) {
-            const slug = text(r.slug);
-            const score = num(r.score);
-            if (slug && score !== null && score > 0)
-              popular.set(websiteSlugFor(slug), score);
-          }
-        } catch { /* populer kosong jujur */ }
-      }
-    } catch {
-      return; /* snapshot build tetap tampil apa adanya */
     }
     const bySlug = new Map<string, Entry>();
     for (const e of entries) {

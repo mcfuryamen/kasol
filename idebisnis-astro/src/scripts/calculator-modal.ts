@@ -1,6 +1,7 @@
 /* Logic CalculatorModal: dipisah dari komponen visualnya
    (rapikan atomic 2026-12-16; isi sama persis, perilaku tidak berubah).
    Markup ada di src/components/public/CalculatorModal.astro. */
+  import { fetchCatalogLive } from "./catalog-live-data";
   import { websiteSlugFor } from "../lib/slug";
   import { isShown } from "../lib/shown";
 
@@ -373,11 +374,107 @@
       "[data-calc-custom-backdrop]",
     );
     let lastTrigger: HTMLElement | null = null;
+
+    /* Preset dibangun ulang dari katalog live + CMS tayang,
+       LAZY saat modal pertama dibuka (hemat egress 2026-12-25:
+       dulu ditarik di setiap pageview walau kalkulator tidak
+       dibuka, menduplikasi tarikan LiveCatalog). Tarikannya
+       satu bersama LiveCatalog (catalog-live-data): di halaman
+       katalog/detail tidak ada query tambahan, di halaman
+       statis (faq/legal/checkout) query baru jalan saat
+       pengunjung benar-benar membuka kalkulator. Blueprint
+       baru yang tampil & punya calc CMS jadi preset, yang
+       ditarik (tidak tampil / CMS tidak tayang / calc
+       dikosongkan) hilang dari preset + opsi. Nilai calc dari
+       CMS live, nama dari katalog live; isian pengguna yang
+       sudah diubah tidak ditimpa kecuali preset terpilihnya
+       sendiri yang hilang. Gagal tarik = preset render server
+       tetap dipakai, dan bukaan berikutnya boleh coba lagi. */
+    const liveHost = document.querySelector<HTMLElement>("[data-calc-live]");
+    const liveBase = liveHost?.dataset.supabaseUrl ?? "";
+    const liveAnon = liveHost?.dataset.supabaseAnon ?? "";
+    let liveStarted = false;
+    function refreshPresetsLive() {
+      if (liveStarted || !liveBase || !liveAnon) return;
+      liveStarted = true;
+      const before = JSON.stringify(vals);
+      void (async () => {
+        try {
+          const live = await fetchCatalogLive(liveBase, liveAnon);
+          if (!live.entries || !live.cmsRows) {
+            liveStarted = false;
+            return;
+          }
+          const shownNames = new Map<string, string>();
+          for (const e of live.entries) {
+            if (e.slug && isShown(e))
+              shownNames.set(websiteSlugFor(e.slug), e.name ?? e.slug);
+          }
+          const next: Preset[] = [];
+          for (const row of live.cmsRows) {
+            if (!isShown(row)) continue;
+            const bp = (row.blueprint ?? {}) as Record<string, any>;
+            const catalogSlug =
+              bp.slug ??
+              String(row.key ?? "")
+                .replace(/^ide_bisnis_cms_/, "")
+                .replace(/_/g, "-");
+            const presetSlug = websiteSlugFor(catalogSlug);
+            const title = shownNames.get(presetSlug);
+            if (!title) continue;
+            if (!bp.calc || typeof bp.calc !== "object") continue;
+            if (next.some((p) => p.slug === presetSlug)) continue;
+            next.push({ slug: presetSlug, title, calc: bp.calc as Calc });
+          }
+          /* Urutan preset lama dipertahankan, preset baru
+             menyusul di belakangnya. */
+          const order = new Map(presets.map((p, i) => [p.slug, i]));
+          next.sort(
+            (a, b) =>
+              (order.get(a.slug) ?? 999) - (order.get(b.slug) ?? 999) ||
+              a.title.localeCompare(b.title),
+          );
+          presets = next;
+          if (menu) {
+            menu.innerHTML = "";
+            for (const preset of presets) {
+              const btn = document.createElement("button");
+              btn.type = "button";
+              btn.setAttribute("role", "option");
+              btn.setAttribute("aria-selected", "false");
+              btn.className = "custom-select-option";
+              btn.dataset.calcOption = preset.slug;
+              const label = document.createElement("span");
+              label.textContent = preset.title;
+              btn.appendChild(label);
+              menu.appendChild(btn);
+            }
+          }
+          if (!presets.some((p) => p.slug === slug)) {
+            if (presets[0]) applyPreset(presets[0].slug);
+            else {
+              slug = "";
+              render();
+            }
+          } else if (JSON.stringify(vals) === before) {
+            applyPreset(slug);
+          } else {
+            render();
+          }
+        } catch {
+          liveStarted = false; /* snapshot build tetap dipakai */
+        }
+      })();
+    }
+
     const setBodyLock = () => {
       const open = backdrop && !backdrop.hidden;
       document.body.style.overflow = open ? "hidden" : "";
     };
     const openCalc = (wantedSlug?: string | null, trigger?: HTMLElement | null) => {
+      /* Bukaan pertama memicu refresh preset live (lazy);
+         modal langsung tampil dari preset render server. */
+      refreshPresetsLive();
       if (wantedSlug && presets.some((p) => p.slug === wantedSlug)) {
         applyPreset(wantedSlug);
       } else {
@@ -436,96 +533,6 @@
        Tidak ada halaman kalkulator. */
     if (params.get("kalkulator") === "1") {
       openCalc(wanted);
-    }
-
-    /* Preset dibangun ulang dari katalog live + CMS tayang:
-       blueprint baru yang tampil & punya calc CMS jadi preset,
-       yang ditarik (tidak tampil / CMS tidak tayang / calc
-       dikosongkan) hilang dari preset + opsi. Nilai calc dari
-       CMS live, nama dari katalog live; isian pengguna yang
-       sudah diubah tidak ditimpa kecuali preset terpilihnya
-       sendiri yang hilang. */
-    const liveHost = document.querySelector<HTMLElement>("[data-calc-live]");
-    const liveBase = liveHost?.dataset.supabaseUrl ?? "";
-    const liveAnon = liveHost?.dataset.supabaseAnon ?? "";
-    if (liveBase && liveAnon) {
-      const before = JSON.stringify(vals);
-      void (async () => {
-        try {
-          const headers = { apikey: liveAnon, Authorization: `Bearer ${liveAnon}` };
-          const [cmsRes, catRes] = await Promise.all([
-            fetch(
-              `${liveBase}/rest/v1/site_content?select=key,status:value->>status,blueprint:value->content->blueprint&key=like.ide_bisnis_cms_*`,
-              { headers },
-            ),
-            fetch(`${liveBase}/rest/v1/site_content?select=value&key=eq.ide_bisnis_catalog`, { headers }),
-          ]);
-          if (!cmsRes.ok || !catRes.ok) return;
-          const catRows = (await catRes.json()) as { value: unknown }[];
-          let catValue: unknown = catRows[0]?.value;
-          if (typeof catValue === "string") catValue = JSON.parse(catValue);
-          if (!Array.isArray(catValue)) return;
-          const shownNames = new Map<string, string>();
-          for (const e of catValue as Record<string, any>[]) {
-            if (e.slug && isShown(e))
-              shownNames.set(websiteSlugFor(e.slug), e.name ?? e.slug);
-          }
-          const cmsRows = (await cmsRes.json()) as Record<string, any>[];
-          const next: Preset[] = [];
-          for (const row of cmsRows) {
-            if (!isShown(row)) continue;
-            const bp = (row.blueprint ?? {}) as Record<string, any>;
-            const catalogSlug =
-              bp.slug ??
-              String(row.key ?? "")
-                .replace(/^ide_bisnis_cms_/, "")
-                .replace(/_/g, "-");
-            const presetSlug = websiteSlugFor(catalogSlug);
-            const title = shownNames.get(presetSlug);
-            if (!title) continue;
-            if (!bp.calc || typeof bp.calc !== "object") continue;
-            if (next.some((p) => p.slug === presetSlug)) continue;
-            next.push({ slug: presetSlug, title, calc: bp.calc as Calc });
-          }
-          /* Urutan preset lama dipertahankan, preset baru
-             menyusul di belakangnya. */
-          const order = new Map(presets.map((p, i) => [p.slug, i]));
-          next.sort(
-            (a, b) =>
-              (order.get(a.slug) ?? 999) - (order.get(b.slug) ?? 999) ||
-              a.title.localeCompare(b.title),
-          );
-          presets = next;
-          if (menu) {
-            menu.innerHTML = "";
-            for (const preset of presets) {
-              const btn = document.createElement("button");
-              btn.type = "button";
-              btn.setAttribute("role", "option");
-              btn.setAttribute("aria-selected", "false");
-              btn.className = "custom-select-option";
-              btn.dataset.calcOption = preset.slug;
-              const label = document.createElement("span");
-              label.textContent = preset.title;
-              btn.appendChild(label);
-              menu.appendChild(btn);
-            }
-          }
-          if (!presets.some((p) => p.slug === slug)) {
-            if (presets[0]) applyPreset(presets[0].slug);
-            else {
-              slug = "";
-              render();
-            }
-          } else if (JSON.stringify(vals) === before) {
-            applyPreset(slug);
-          } else {
-            render();
-          }
-        } catch {
-          /* snapshot build tetap dipakai */
-        }
-      })();
     }
   }
 
