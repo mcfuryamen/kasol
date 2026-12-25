@@ -38,6 +38,22 @@
  *                                         muat batas fungsi 300 dtk.
  *                                         Artikel baru:
  *                                         riset→editorial→qa→cover→tayang.
+ *                                         1 artikel baru/hari
+ *                                         (jumlahPerHari = kuota
+ *                                         total cluster+pilar);
+ *                                         Senin cluster ditiadakan,
+ *                                         pilar 09.00 satu-satunya,
+ *                                         job cluster sisa ditunda
+ *                                         ke Selasa. Job sisa jenis
+ *                                         baru tidak dijalankan bila
+ *                                         kuota hari itu sudah penuh
+ *                                         (ditunda ke besok, bukan
+ *                                         dibatalkan; pengecualian
+ *                                         pilar Senin sesudah cluster
+ *                                         anomali Senin). Pembuatan
+ *                                         + klaim job atomik via CAS
+ *                                         revisiConfig supaya dua
+ *                                         invocation tidak dobel.
  *                                         Update artikel lama mingguan
  *                                         (Selasa 08.00 WIB, cron
  *                                         ?aksi=update): audit→editorial
@@ -99,6 +115,10 @@ export function normalizeMesinArtikelConfig(raw) {
     updateSchedule: normalizeUpdateSchedule(c.updateSchedule),
     roleModels: normalizeRoleModels(c.roleModels),
     jobs: normalizeMesinJobs(c.jobs),
+    // Token CAS config: tiap simpan menggantinya, pembuatan +
+    // klaim job hanya berhasil bila token yang dibaca masih
+    // sama di server (dua invocation bersamaan tidak dobel).
+    revisiConfig: text(c.revisiConfig).trim().slice(0, 80),
   };
 }
 
@@ -172,7 +192,34 @@ export function normalizeMesinJobs(raw) {
   }).filter(Boolean);
 }
 
-/** Slot artikel: cluster 3x/hari 07/12/17 WIB, pilar Senin 09 WIB. */
+/**
+ * Slot artikel: cluster 07/12/17 WIB, pilar Senin 09 WIB.
+ *
+ * Aturan 1 artikel/hari (Amin, 25 Des 2026):
+ * - jumlahPerHari = kuota TOTAL artikel baru per hari
+ *   (cluster + pilar), bukan kuota cluster terpisah dari pilar.
+ * - Senin cluster ditiadakan mutlak di semua jalur terjadwal:
+ *   slot 07/12/17 tidak dibuat, job cluster sisa (dari hari
+ *   sebelumnya atau slot Senin lama) ditunda ke Selasa, bukan
+ *   dibatalkan. Pilar satu-satunya artikel baru Senin, tetap
+ *   tunduk kuota pilarPerMinggu. Aturan Senin ini mengalahkan
+ *   jumlahPerHari: config >1 pun Senin tetap pilar saja;
+ *   hari lain cluster boleh sampai jumlahPerHari.
+ * - Job pilar tidak pernah dibatalkan/ditunda aturan Senin.
+ *   Bila cluster telanjur tayang Senin (mis. sebelum aturan ini
+ *   terpasang), pilar Senin tetap jalan supaya cadence pilar
+ *   mingguan tidak hilang; pencegahan ada di sisi cluster.
+ * - Job pilar sisa yang baru tayang hari lain menghabiskan
+ *   kuota total hari itu, jadi cluster hari itu tidak dibuat.
+ * - Dua job sisa jenis baru tidak boleh sama-sama tayang
+ *   sehari: sebelum job eksis dijalankan, sukses hari itu
+ *   dicek terhadap kuota total; sudah penuh = job ditunda ke
+ *   besok (bukan dibatalkan), pengecualian pilar Senin
+ *   sesudah cluster anomali Senin.
+ * - Update artikel lama Selasa terpisah, tidak masuk kuota ini.
+ * - force manual admin per tahap adalah override eksplisit di
+ *   luar jadwal; cron tidak pernah mengirim force.
+ */
 export const MESIN_SLOTS = [
   { slot: 1, peran: 'cluster', jamWib: '07:00' },
   { slot: 4, peran: 'pilar', jamWib: '09:00', hariWib: 1 },
@@ -180,9 +227,136 @@ export const MESIN_SLOTS = [
   { slot: 3, peran: 'cluster', jamWib: '17:00' },
 ];
 
+/** Senin WIB? Hari cluster ditiadakan, khusus pilar. */
+export function mesinSeninWib(now = new Date()) {
+  return wibNow(now).dayOfWeek === 1;
+}
+
+/**
+ * Daftar sukses artikel BARU (cluster/pilar) pada rentang tanggal
+ * WIB, digabung dari semua jejak yang tersimpan dan didedupe per
+ * slug (atau peran+slot+tanggal bila slug kosong):
+ * - runs + lastRun status ok role cluster/pilar (lastRun saja
+ *   tidak cukup: sukses bisa tertimpa error sesudahnya);
+ * - job jenis baru status selesai, tanggal selesai = updatedAt /
+ *   tahapLog terakhir (bukan slotDate: job sisa slot Senin yang
+ *   selesai Selasa menghabiskan kuota Selasa; slotDate hanya
+ *   cadangan bila cap waktu selesai tidak ada). Jejak ini tetap
+ *   ada walau recordRun gagal simpan;
+ * - history action 'baru' (jejak publish; update/refresh artikel
+ *   lama tidak masuk kuota artikel baru).
+ * Satu sumber hitungan kuota untuk slot/batch/run tunggal dan
+ * penundaan job sisa, supaya semua jalur sepakat.
+ */
+export function daftarSuksesArtikelBaru(config, tanggalAwal, tanggalAkhir = tanggalAwal) {
+  const entries = [];
+  const tanggalWib = (at) => {
+    const ms = Date.parse(at || '');
+    return Number.isFinite(ms) ? wibNow(new Date(ms)).date : '';
+  };
+  const tambah = (entry) => {
+    if (!entry.date || entry.date < tanggalAwal || entry.date > tanggalAkhir) return;
+    const slug = text(entry.articleSlug).trim();
+    const kunci = `${entry.role}|${Number(entry.slot) || 0}|${entry.date}`;
+    const sama = entries.find((e) => (slug && e.articleSlug === slug)
+      || (!slug && `${e.role}|${Number(e.slot) || 0}|${e.date}` === kunci)
+      || (slug && !e.articleSlug && `${e.role}|${Number(e.slot) || 0}|${e.date}` === kunci));
+    if (sama) {
+      if (!sama.articleSlug && slug) sama.articleSlug = slug;
+      if (!Number(sama.slot) && Number(entry.slot)) sama.slot = Number(entry.slot);
+      return;
+    }
+    entries.push({ ...entry, articleSlug: slug, slot: Number(entry.slot) || 0 });
+  };
+  for (const run of [...(config?.runs || []), config?.lastRun]) {
+    if (run?.status !== 'ok' || (run?.role !== 'cluster' && run?.role !== 'pilar')) continue;
+    tambah({ role: run.role, slot: run.slot, articleSlug: run.articleSlug, date: tanggalWib(run.at) });
+  }
+  for (const job of config?.jobs || []) {
+    if (job?.status !== 'selesai' || job?.jenis === 'update'
+      || (job?.peran !== 'cluster' && job?.peran !== 'pilar')) continue;
+    const capSelesai = [job.updatedAt, job.tahapLog?.[job.tahapLog.length - 1]?.at]
+      .filter((at) => Number.isFinite(Date.parse(at || '')))
+      .sort((a, b) => Date.parse(b) - Date.parse(a))[0];
+    tambah({
+      role: job.peran, slot: job.slot, articleSlug: job.articleSlug,
+      date: capSelesai ? tanggalWib(capSelesai) : text(job.slotDate).trim(),
+    });
+  }
+  for (const h of config?.history || []) {
+    if (h?.action !== 'baru') continue;
+    tambah({
+      role: h.role === 'cluster' ? 'cluster' : 'pilar', slot: 0,
+      articleSlug: h.slug, date: tanggalWib(h.publishedAt),
+    });
+  }
+  return entries;
+}
+
+/** Jumlah sukses artikel baru hari ini (WIB) untuk kuota total. */
+export function hitungSuksesArtikelBaruHariIni(config, now = new Date()) {
+  return daftarSuksesArtikelBaru(config, wibNow(now).date).length;
+}
+
+/**
+ * Job aktif berikutnya yang boleh jalan sekarang:
+ * - Senin job cluster (jenis baru) ditunda ke Selasa — tidak
+ *   dipilih, tidak dibatalkan — supaya pilar satu-satunya
+ *   artikel baru Senin;
+ * - job sisa jenis baru (cluster/pilar) ditunda ke besok bila
+ *   sukses artikel baru hari ini sudah mencapai kuota total
+ *   jumlahPerHari. Ini menutup antrean dua job sisa (mis.
+ *   cluster ditunda Senin + pilar Senin belum selesai: Selasa
+ *   yang pertama selesai menghabiskan kuota, yang kedua
+ *   ditunda ke Rabu, bukan jalan jadi artikel kedua Selasa).
+ *   Pengecualian: pilar Senin sesudah cluster anomali tayang
+ *   Senin tetap jalan (cadence pilar tidak hilang), kecuali
+ *   pilar Senin itu sendiri sudah sukses;
+ * - job update artikel lama terpisah, tidak ditunda kuota ini;
+ * - force manual memilih seperti biasa (override eksplisit
+ *   admin per tahap; cron tidak pernah mengirim force).
+ * Argumen pertama boleh daftar jobs (kuota dari configKuota,
+ * atau jejak job selesai di daftar itu dengan kuota 1) atau
+ * config utuh.
+ */
+export function pilihJobAktifMesin(jobsAtauConfig, now = new Date(), force = false, configKuota = null) {
+  const jobs = Array.isArray(jobsAtauConfig) ? jobsAtauConfig : (jobsAtauConfig?.jobs || []);
+  const config = configKuota
+    || (Array.isArray(jobsAtauConfig) ? { jobs, runs: [], history: [], jumlahPerHari: 1 } : (jobsAtauConfig || {}));
+  const wib = wibNow(now);
+  const sukses = daftarSuksesArtikelBaru(
+    { ...config, jobs: [...jobs, ...(config.jobs || [])] }, wib.date,
+  );
+  const kuota = config.jumlahPerHari || 1;
+  const senin = wib.dayOfWeek === 1;
+  const pilarSeninSesudahClusterAnomali = senin
+    && sukses.some((e) => e.role === 'cluster')
+    && !sukses.some((e) => e.role === 'pilar');
+  const alasanDitunda = (job) => {
+    if (force || job.jenis === 'update' || job.peran === 'update') return '';
+    if (senin && job.peran === 'cluster') return 'senin';
+    if (sukses.length >= kuota
+      && !(pilarSeninSesudahClusterAnomali && job.peran === 'pilar')) return 'kuota';
+    return '';
+  };
+  const aktif = [...jobs]
+    .filter((j) => j.status === 'aktif' || j.status === 'berjalan')
+    .sort((a, b) => String(a.createdAt).localeCompare(String(b.createdAt)));
+  const ditunda = aktif.filter((j) => alasanDitunda(j));
+  return {
+    job: aktif.find((j) => !alasanDitunda(j)) || null,
+    ditunda,
+    ditundaSenin: ditunda.filter((j) => alasanDitunda(j) === 'senin'),
+    ditundaKuota: ditunda.filter((j) => alasanDitunda(j) === 'kuota'),
+    suksesHariIni: sukses.length,
+    kuotaHariIni: kuota,
+  };
+}
+
 /**
  * Slot berikutnya yang jatuh tempo dan belum punya job/run sukses:
- * kuota cluster jumlahPerHari/hari + pilar pilarPerMinggu/minggu
+ * kuota total artikel baru jumlahPerHari/hari (cluster+pilar),
+ * Senin cluster ditiadakan, pilar pilarPerMinggu/minggu
  * (Senin-Senin WIB) dan dedupe slot tetap dihormati. Murni fungsi
  * config+jam supaya bisa diuji tanpa AI/Supabase.
  */
@@ -190,17 +364,11 @@ export function mesinSlotDue(config, now = new Date()) {
   if (!config.enabled) return null;
   const wib = wibNow(now);
   const jobs = config.jobs || [];
-  const runs = config.runs || [];
-  const suksesClusterHariIni = runs.filter((r) => r?.status === 'ok'
-    && r?.role === 'cluster' && r?.at && wibNow(new Date(r.at)).date === wib.date).length
-    + jobs.filter((j) => j.status === 'selesai' && j.peran === 'cluster'
-      && j.slotDate === wib.date
-      && !runs.some((r) => r?.status === 'ok' && Number(r.slot) === j.slot
-        && r?.at && wibNow(new Date(r.at)).date === wib.date)).length;
+  const suksesHariIni = daftarSuksesArtikelBaru(config, wib.date);
   const senin = new Date(now.getTime() - ((wib.dayOfWeek + 6) % 7) * 86_400_000);
   const tanggalSenin = wibNow(senin).date;
-  const pilarMingguIni = runs.filter((r) => r?.status === 'ok' && r?.role === 'pilar'
-    && r?.at && wibNow(new Date(r.at)).date >= tanggalSenin).length;
+  const pilarMingguIni = daftarSuksesArtikelBaru(config, tanggalSenin, wib.date)
+    .filter((e) => e.role === 'pilar').length;
   for (const def of MESIN_SLOTS) {
     if (wib.time < def.jamWib) continue;
     if (def.peran === 'pilar') {
@@ -208,16 +376,16 @@ export function mesinSlotDue(config, now = new Date()) {
       if (pilarMingguIni >= (config.pilarPerMinggu ?? 1)) continue;
       if (jobs.some((j) => j.peran === 'pilar' && j.slotDate >= tanggalSenin)) continue;
     } else {
-      if (suksesClusterHariIni >= (config.jumlahPerHari || 1)) continue;
+      // Senin khusus pilar: slot cluster mana pun tidak dibuat.
+      if (wib.dayOfWeek === 1) continue;
+      if (suksesHariIni.length >= (config.jumlahPerHari || 1)) continue;
       if (jobs.some((j) => j.slot === def.slot && j.slotDate === wib.date)) continue;
-      if (runs.some((r) => r?.status === 'ok' && Number(r.slot) === def.slot
-        && r?.at && wibNow(new Date(r.at)).date === wib.date)) continue;
+      if (suksesHariIni.some((e) => Number(e.slot) === def.slot)) continue;
     }
     return { ...def, slotDate: wib.date };
   }
   return null;
 }
-
 
 export const KEYWORD_STATUSES = ['antre', 'riset', 'editorial', 'qa', 'revisi', 'terbit', 'gagal'];
 // Urutan aspek QA persis aturan tim §2.3 (visual, tipografi,
@@ -1309,27 +1477,59 @@ const wibNow = (now = new Date()) => {
   };
 };
 
-/** Jadwal jatuh tempo? (enabled + hari/jam WIB + belum jalan hari ini) */
+/**
+ * Jadwal run tunggal jatuh tempo? (enabled + hari/jam WIB +
+ * sukses artikel baru cluster/pilar hari ini belum mencapai
+ * kuota total jumlahPerHari). Sukses dihitung dari semua jejak
+ * (runs/lastRun/job selesai/history), bukan lastRun saja:
+ * sukses yang tertimpa error sesudahnya tidak membuka run
+ * kedua hari yang sama.
+ */
 export function mesinArtikelDue(config, now = new Date()) {
   if (!config.enabled) return { due: false, reason: 'Mesin Artikel nonaktif.' };
   const wib = wibNow(now);
+  // Senin khusus pilar lewat slot pilar 09.00; jalur run tunggal
+  // terjadwal tidak boleh menyelipkan artikel kedua Senin.
+  if (wib.dayOfWeek === 1) {
+    return { due: false, reason: 'Senin khusus pilar; artikel Senin jalan lewat slot pilar 09.00 WIB.' };
+  }
   if (config.frequency === 'mingguan' && wib.dayOfWeek !== config.dayOfWeek) {
     return { due: false, reason: 'Belum hari jadwal mingguan.' };
   }
   if (wib.time < config.timeWib) return { due: false, reason: `Belum jam jadwal (${config.timeWib} WIB).` };
-  const lastDate = text(config.lastRun?.at).slice(0, 10);
-  const lastWibDate = config.lastRun?.at ? wibNow(new Date(config.lastRun.at)).date : '';
-  if (lastWibDate === wib.date && config.lastRun?.status === 'ok') {
-    return { due: false, reason: 'Sudah jalan hari ini.' };
+  const suksesHariIni = hitungSuksesArtikelBaruHariIni(config, now);
+  const kuota = config.jumlahPerHari || 1;
+  if (suksesHariIni >= kuota) {
+    return {
+      due: false, suksesHariIni,
+      reason: `Kuota ${kuota} artikel baru hari ini sudah penuh (${suksesHariIni} sukses cluster/pilar).`,
+    };
   }
-  void lastDate;
-  return { due: true, reason: '' };
+  return { due: true, reason: '', suksesHariIni };
 }
 
 /**
- * Jatuh tempo batch cron: enabled + hari jadwal + kuota artikel
- * sukses hari ini (jumlahPerHari, maks 3) belum penuh + slot cron
- * yang sama belum sukses hari ini (anti dobel saat retry/drift).
+ * Slot record untuk jalur legacy run/run-batch yang tidak
+ * membawa slot cron: slot diminta pemanggil bila valid, pilar
+ * slot 4, cluster mengikuti jam WIB terdekat yang sudah lewat
+ * (07/12/17). Record sukses legacy wajib menulis role+slot
+ * supaya terhitung kuota total dan dedupe slot jalur tahap.
+ */
+export function slotRunLegacy(role, now = new Date(), slotDiminta = 0) {
+  const slot = Math.min(4, Math.max(0, Number(slotDiminta) || 0));
+  if (slot) return slot;
+  if (role === 'pilar') return 4;
+  const jam = wibNow(now).time;
+  return jam < '12:00' ? 1 : jam < '17:00' ? 2 : 3;
+}
+
+/**
+ * Jatuh tempo batch cron: enabled + hari jadwal + kuota total
+ * artikel baru sukses hari ini (jumlahPerHari, maks 3,
+ * cluster+pilar, semua jejak sukses) belum penuh + slot cron
+ * yang sama belum sukses hari ini (anti dobel saat
+ * retry/drift). Senin cluster ditiadakan: batch non-pilar
+ * Senin tidak jatuh tempo.
  */
 export function mesinBatchDue(config, now = new Date(), slot = 0, peran = '') {
   if (!config.enabled) return { due: false, reason: 'Mesin Artikel nonaktif.' };
@@ -1337,33 +1537,37 @@ export function mesinBatchDue(config, now = new Date(), slot = 0, peran = '') {
   if (config.frequency === 'mingguan' && wib.dayOfWeek !== config.dayOfWeek) {
     return { due: false, reason: 'Belum hari jadwal mingguan.' };
   }
-  const suksesHariIni = (config.runs || []).filter((r) =>
-    r?.status === 'ok' && r?.at && wibNow(new Date(r.at)).date === wib.date);
+  if (wib.dayOfWeek === 1 && peran !== 'pilar') {
+    return { due: false, reason: 'Senin khusus pilar; cluster Senin ditiadakan.' };
+  }
+  const suksesHariIni = daftarSuksesArtikelBaru(config, wib.date);
   if (peran === 'pilar') {
     // Pilar 1x/minggu (Senin-Senin WIB): hitung sukses pilar
-    // sejak Senin minggu ini dari runs tercatat.
+    // sejak Senin minggu ini dari semua jejak sukses.
     const senin = new Date(now.getTime() - ((wib.dayOfWeek + 6) % 7) * 86_400_000);
     const tanggalSenin = wibNow(senin).date;
-    const pilarMingguIni = (config.runs || []).filter((r) =>
-      r?.status === 'ok' && r?.role === 'pilar' && r?.at
-      && wibNow(new Date(r.at)).date >= tanggalSenin);
+    const pilarMingguIni = daftarSuksesArtikelBaru(config, tanggalSenin, wib.date)
+      .filter((e) => e.role === 'pilar');
     if (pilarMingguIni.length >= (config.pilarPerMinggu ?? 1)) {
       return { due: false, reason: 'Kuota pilar minggu ini sudah penuh.' };
     }
+    // Di luar Senin, pilar batch tunduk kuota total hari itu;
+    // Senin pilar tetap jalan walau cluster telanjur tayang.
+    if (wib.dayOfWeek !== 1 && suksesHariIni.length >= (config.jumlahPerHari || 1)) {
+      return { due: false, reason: `Kuota ${config.jumlahPerHari || 1} artikel hari ini sudah penuh.` };
+    }
     return { due: true, reason: '', suksesHariIni: suksesHariIni.length };
   }
-  if (slot && suksesHariIni.some((r) => Number(r.slot) === Number(slot))) {
+  if (slot && suksesHariIni.some((e) => Number(e.slot) === Number(slot))) {
     return { due: false, reason: `Slot cron ${slot} sudah jalan hari ini.` };
   }
-  const suksesPeranHariIni = peran
-    ? suksesHariIni.filter((r) => r.role === peran)
-    : suksesHariIni;
-  if (suksesPeranHariIni.length >= (config.jumlahPerHari || 1)) {
+  // Kuota total artikel baru hari ini, bukan per peran: pilar
+  // sisa yang tayang hari ini ikut menghabiskan kuota cluster.
+  if (suksesHariIni.length >= (config.jumlahPerHari || 1)) {
     return { due: false, reason: `Kuota ${config.jumlahPerHari || 1} artikel hari ini sudah penuh.` };
   }
   return { due: true, reason: '', suksesHariIni: suksesHariIni.length };
 }
-
 
 /**
  * Dual bahasa penuh: en.blocks sejajar persis blocks Indonesia —
@@ -1451,7 +1655,13 @@ export function makeAiArtikelCore({ supabaseUrl, serviceKey }) {
     const rows = await rest(`/settings?key=eq.${MESIN_ARTIKEL_SETTING_KEY}&select=value&limit=1`);
     return normalizeMesinArtikelConfig(rows?.[0]?.value);
   };
+  const tokenRevisi = () => `rev-${Date.now().toString(36)}-${globalThis.crypto?.randomUUID
+    ? globalThis.crypto.randomUUID() : Math.random().toString(36).slice(2, 12)}`;
   const saveConfig = async (config) => {
+    // Tiap simpan mengganti token revisi: invocation lain yang
+    // masih memegang token lama akan gagal CAS di bawah,
+    // bukan menimpa config yang lebih baru diam-diam.
+    config.revisiConfig = tokenRevisi();
     await rest('/settings?on_conflict=key', {
       method: 'POST',
       headers: { Prefer: 'resolution=merge-duplicates,return=minimal' },
@@ -1459,10 +1669,67 @@ export function makeAiArtikelCore({ supabaseUrl, serviceKey }) {
     });
     return config;
   };
+  /**
+   * Simpan config hanya bila revisiConfig di server masih sama
+   * dengan yang dibaca invocation ini (compare-and-swap satu
+   * baris settings, atomik di Postgres): PATCH bersyarat
+   * value->>revisiConfig. True = tersimpan; false = config
+   * sudah berubah oleh invocation lain (mis. job sudah dibuat/
+   * diklaim di sana) — pemanggil wajib melewati gilirannya,
+   * bukan menjalankan tahap dobel. Baris settings belum ada
+   * sama sekali: INSERT biasa, yang kalah race kena konflik
+   * kunci dan menerima false.
+   */
+  const simpanConfigCas = async (config) => {
+    const diharapkan = text(config.revisiConfig).trim();
+    const revisiBaru = tokenRevisi();
+    const kandidat = { ...config, revisiConfig: revisiBaru };
+    const filter = diharapkan
+      ? `${encodeURIComponent('value->>revisiConfig')}=eq.${encodeURIComponent(diharapkan)}`
+      : `${encodeURIComponent('value->>revisiConfig')}=is.null`;
+    const rows = await rest(`/settings?key=eq.${MESIN_ARTIKEL_SETTING_KEY}&${filter}`, {
+      method: 'PATCH',
+      headers: { Prefer: 'return=representation' },
+      body: JSON.stringify({ value: kandidat }),
+    });
+    if (Array.isArray(rows) && rows.length) {
+      config.revisiConfig = revisiBaru;
+      return true;
+    }
+    if (diharapkan) return false;
+    try {
+      await rest('/settings', {
+        method: 'POST',
+        headers: { Prefer: 'return=representation' },
+        body: JSON.stringify([{ key: MESIN_ARTIKEL_SETTING_KEY, value: kandidat }]),
+      });
+      config.revisiConfig = revisiBaru;
+      return true;
+    } catch (e) {
+      if (text(e?.message).includes('HTTP 409')) return false;
+      throw e;
+    }
+  };
   const recordRun = async (config, run) => {
     const next = { ...config, lastRun: run, runs: [run, ...(config.runs || [])].slice(0, 30) };
-    await saveConfig(next).catch(() => null);
-    return next;
+    // Gagal simpan catatan run tidak boleh ditelan diam-diam:
+    // coba sekali lagi (gangguan sesaat), sesudah itu error
+    // jujur ke pemanggil. Kuota hari itu tetap terhitung dari
+    // jejak job selesai/history walau catatan ini hilang.
+    let errorTerakhir = null;
+    for (let percobaan = 0; percobaan < 2; percobaan += 1) {
+      try {
+        await saveConfig(next);
+        return next;
+      } catch (e) {
+        errorTerakhir = e;
+        if (percobaan === 0) await new Promise((r) => { setTimeout(r, 400); });
+      }
+    }
+    const konteks = run.status === 'ok' && run.articleSlug
+      ? ` Artikel /artikel/${run.articleSlug} sudah tayang; jangan jalankan ulang sebelum memeriksa status dan kuota hari ini.`
+      : '';
+    throw new Error(`Catatan run mesin artikel gagal disimpan sesudah 2 percobaan: ${text(errorTerakhir?.message || errorTerakhir).slice(0, 250)}.${konteks}${run.error ? ` Error run asal: ${text(run.error).slice(0, 200)}` : ''}`);
   };
 
   const loadArtikel = async () => {
@@ -2204,8 +2471,18 @@ Tambahkan field di JSON keluaran: "role":"pilar|cluster","parentSlug":"slug indu
   const simpanJob = async (config, job) => {
     job.updatedAt = new Date().toISOString();
     config.jobs = [job, ...(config.jobs || []).filter((j) => j.id !== job.id)].slice(0, 12);
-    await saveConfig(config).catch(() => null);
+    // Gagal simpan state job tidak ditelan: pemanggil menerima
+    // error jujur, bukan klaim tahap berhasil yang tidak
+    // tercatat (klaim basi akan mengulang tahap itu).
+    await saveConfig(config);
     return job;
+  };
+  // Simpan job dengan CAS revisiConfig: pembuatan job baru dan
+  // klaim tahap job eksis hanya berhasil untuk satu invocation.
+  const simpanJobCas = async (config, job) => {
+    job.updatedAt = new Date().toISOString();
+    config.jobs = [job, ...(config.jobs || []).filter((j) => j.id !== job.id)].slice(0, 12);
+    return simpanConfigCas(config);
   };
 
   const runTahap = async (config, body) => {
@@ -2213,12 +2490,24 @@ Tambahkan field di JSON keluaran: "role":"pilar|cluster","parentSlug":"slug indu
     if (!config.enabled && body.force !== true) {
       return { ok: true, skipped: true, reason: 'Mesin Artikel nonaktif.' };
     }
-    let job = (config.jobs || [])
-      .filter((j) => j.status === 'aktif' || j.status === 'berjalan')
-      .sort((a, b) => String(a.createdAt).localeCompare(String(b.createdAt)))[0] || null;
-    if (job?.status === 'berjalan'
-      && now.getTime() - Date.parse(job.mulaiTahapAt || 0) < TAHAP_KLAIM_BASI_MS) {
-      return { ok: true, skipped: true, reason: `Job ${job.id} tahap ${job.tahap} sedang berjalan.`, job: ringkasJob(job) };
+    // Job eksis jenis baru hanya dijalankan bila kuota total
+    // hari ini belum penuh (Senin cluster ditunda ke Selasa;
+    // antrean dua job sisa: yang kedua ditunda ke besok sesudah
+    // yang pertama tayang, pengecualian pilar Senin sesudah
+    // cluster anomali Senin). Ditunda, tidak dibatalkan. force
+    // manual admin per tahap = override eksplisit di luar
+    // jadwal.
+    const pilihan = pilihJobAktifMesin(config.jobs || [], now, body.force === true, config);
+    let job = pilihan.job;
+    const jobDitundaSenin = pilihan.ditundaSenin;
+    const jobDitundaKuota = pilihan.ditundaKuota;
+    // Klaim segar job mana pun (termasuk cluster yang mulai
+    // sebelum tengah malam) menahan invocation ini: tidak ada
+    // dua tahap jalan bersamaan.
+    const sedangBerjalan = (config.jobs || []).find((j) => j.status === 'berjalan'
+      && now.getTime() - Date.parse(j.mulaiTahapAt || 0) < TAHAP_KLAIM_BASI_MS);
+    if (sedangBerjalan) {
+      return { ok: true, skipped: true, reason: `Job ${sedangBerjalan.id} tahap ${sedangBerjalan.tahap} sedang berjalan.`, job: ringkasJob(sedangBerjalan) };
     }
     if (!job) {
       const peranWanted = body.peran === 'pilar' || body.peran === 'cluster' ? body.peran : '';
@@ -2246,7 +2535,9 @@ Tambahkan field di JSON keluaran: "role":"pilar|cluster","parentSlug":"slug indu
           mulaiTahapAt: '', tahapLog: [],
           createdAt: now.toISOString(), updatedAt: now.toISOString(),
         };
-        await simpanJob(config, job);
+        // Belum disimpan: pembuatan + klaim tahap disimpan
+        // atomik via CAS di bawah, supaya dua invocation yang
+        // sama-sama melihat antrean kosong tidak membuat dua job.
       } else {
         let due = mesinSlotDue(config, now);
         if (body.force === true) {
@@ -2256,10 +2547,24 @@ Tambahkan field di JSON keluaran: "role":"pilar|cluster","parentSlug":"slug indu
           // bila memang jatuh tempo; selain itu tunggu slotnya.
           if (!due || (peranWanted && due.peran !== peranWanted)
             || (slotWanted && due.slot !== slotWanted)) {
-            return { ok: true, skipped: true, reason: 'Belum jatuh tempo slot artikel.' };
+            return {
+              ok: true, skipped: true,
+              reason: jobDitundaKuota.length
+                ? `Kuota ${pilihan.kuotaHariIni} artikel baru hari ini sudah penuh (${pilihan.suksesHariIni} sukses); ${jobDitundaKuota.length} job sisa ditunda ke besok, tidak dibatalkan.`
+                : 'Belum jatuh tempo slot artikel.',
+            };
           }
         }
-        if (!due) return { ok: true, skipped: true, reason: 'Tidak ada slot artikel jatuh tempo.' };
+        if (!due) {
+          return {
+            ok: true, skipped: true,
+            reason: jobDitundaKuota.length
+              ? `Kuota ${pilihan.kuotaHariIni} artikel baru hari ini sudah penuh (${pilihan.suksesHariIni} sukses); ${jobDitundaKuota.length} job sisa ditunda ke besok, tidak dibatalkan.`
+              : jobDitundaSenin.length
+                ? 'Senin khusus pilar; job cluster sisa ditunda ke Selasa, pilar belum jatuh tempo/sudah ada.'
+                : 'Tidak ada slot artikel jatuh tempo.',
+          };
+        }
         job = {
           id: `job-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`,
           jenis: 'baru',
@@ -2273,26 +2578,53 @@ Tambahkan field di JSON keluaran: "role":"pilar|cluster","parentSlug":"slug indu
           mulaiTahapAt: '', tahapLog: [],
           createdAt: now.toISOString(), updatedAt: now.toISOString(),
         };
-        await simpanJob(config, job);
+        // Belum disimpan: pembuatan + klaim tahap atomik via
+        // CAS di bawah (anti dobel dua invocation).
       }
     }
     if (job.percobaanTahap >= TAHAP_MAX_PERCOBAAN) {
       job.status = 'gagal';
       job.error = job.error || `Tahap ${job.tahap} gagal ${TAHAP_MAX_PERCOBAAN}x; job dihentikan, tidak tayang.`;
-      await simpanJob(config, job);
+      if (!(await simpanJobCas(config, job))) {
+        return { ok: true, skipped: true, reason: 'Invocation lain sudah mengubah config mesin artikel; invocation ini dilewati supaya tidak dobel.' };
+      }
       await recordRun(config, {
         at: new Date().toISOString(), status: 'error', slot: job.slot, role: job.peran,
         error: job.error, source: text(body.source).trim() || 'vercel-cron-tahap',
       });
       return { ok: false, stage: job.tahap, error: 'tahap_gagal', message: job.error, job: ringkasJob(job) };
     }
-    // Klaim tahap sebelum kerja: kepotong di tengah = klaim basi
-    // diambil alih cron berikutnya, percobaan tetap terhitung.
+    // Klaim tahap sebelum kerja, atomik via CAS revisiConfig
+    // (job baru: pembuatan + klaim satu simpan): dua invocation
+    // bersamaan hanya satu yang terklaim, yang kalah melewati
+    // gilirannya tanpa menjalankan tahap. Kepotong di tengah =
+    // klaim basi diambil alih cron berikutnya, percobaan tetap
+    // terhitung. Klaim gagal simpan = tahap tidak dijalankan.
     const tahap = job.tahap;
     job.status = 'berjalan';
     job.mulaiTahapAt = new Date().toISOString();
     job.percobaanTahap += 1;
-    await simpanJob(config, job);
+    let terklaim;
+    try {
+      terklaim = await simpanJobCas(config, job);
+    } catch (e) {
+      return {
+        ok: false, error: 'klaim_job_gagal', stage: tahap,
+        message: `Klaim job ${job.id} tahap ${tahap} gagal disimpan (${text(e?.message || e).slice(0, 250)}); tahap tidak dijalankan supaya tidak dobel.`,
+        job: ringkasJob(job),
+      };
+    }
+    if (!terklaim) {
+      const segar = await loadConfig().catch(() => null);
+      const jobSegar = (segar?.jobs || []).find((j) => j.status === 'berjalan'
+        && Date.now() - Date.parse(j.mulaiTahapAt || 0) < TAHAP_KLAIM_BASI_MS)
+        || (segar?.jobs || []).find((j) => j.status === 'aktif' || j.status === 'berjalan');
+      return {
+        ok: true, skipped: true,
+        reason: 'Invocation lain sudah membuat/mengklaim job mesin artikel; invocation ini dilewati supaya tidak dobel.',
+        ...(jobSegar ? { job: ringkasJob(jobSegar) } : {}),
+      };
+    }
     const mulai = Date.now();
     const tahapBody = { ...body, peran: job.peran, __timeoutMs: TAHAP_TIMEOUT_MS };
     let hasil;
@@ -2819,7 +3151,7 @@ Tambahkan field di JSON keluaran: "role":"pilar|cluster","parentSlug":"slug indu
         const at = new Date().toISOString();
         config.updateSchedule = { ...config.updateSchedule, lastRunAt: at };
         const run = {
-          at, status: result.ok ? 'ok' : 'error',
+          at, status: result.ok ? 'ok' : 'error', role: 'update', slot: 0,
           error: result.ok ? '' : result.message,
           articleSlug: result.slug || '', articleTitle: result.item?.title || '',
           provider: result.provider || '', model: result.model || '',
@@ -2844,7 +3176,7 @@ Tambahkan field di JSON keluaran: "role":"pilar|cluster","parentSlug":"slug indu
         return { status: 200, json: { ok: true, weeklySummary: mesinWeeklySummary(config) } };
       }
       if (action === 'save-config') {
-        const next = normalizeMesinArtikelConfig({ ...config, ...asRow(body.config), lastRun: config.lastRun, runs: config.runs, keywords: config.keywords, history: config.history, seoAudits: config.seoAudits, jobs: config.jobs });
+        const next = normalizeMesinArtikelConfig({ ...config, ...asRow(body.config), lastRun: config.lastRun, runs: config.runs, keywords: config.keywords, history: config.history, seoAudits: config.seoAudits, jobs: config.jobs, revisiConfig: config.revisiConfig });
         await saveConfig(next);
         return { status: 200, json: { ok: true, config: next, due: mesinArtikelDue(next) } };
       }
@@ -2931,15 +3263,21 @@ Tambahkan field di JSON keluaran: "role":"pilar|cluster","parentSlug":"slug indu
           }
           const generated = await runTeam(cfg, body);
           const at = new Date().toISOString();
+          // Record sukses wajib role+slot terisi supaya terhitung
+          // kuota total/dedupe slot jalur tahap berikutnya.
+          const roleBatch = generated.ok
+            ? (generated.role || peran || generated.item.role || 'cluster')
+            : (peran || generated.role || 'cluster');
+          const slotBatch = slotRunLegacy(roleBatch, new Date(at), slot);
           const run = generated.ok
             ? {
-              at, status: 'ok', slot, role: generated.role || peran, articleSlug: generated.item.slug, articleTitle: generated.item.title,
+              at, status: 'ok', slot: slotBatch, role: roleBatch, articleSlug: generated.item.slug, articleTitle: generated.item.title,
               provider: generated.provider, model: generated.model,
               topic: generated.topic || '', category: generated.category || '',
               source: text(body.source).trim() || 'vercel-cron',
             }
             : {
-              at, status: 'error', slot, role: peran, error: generated.message,
+              at, status: 'error', slot: slotBatch, role: roleBatch, error: generated.message,
               provider: generated.provider || '', model: generated.model || '',
               topic: generated.topic || '', category: generated.category || '',
               source: text(body.source).trim() || 'vercel-cron',
@@ -2967,8 +3305,11 @@ Tambahkan field di JSON keluaran: "role":"pilar|cluster","parentSlug":"slug indu
         const generated = await runTeam(config, body);
         const at = new Date().toISOString();
         if (!generated.ok) {
+          const roleRun = generated.role || body.peran || 'cluster';
           const run = {
-            at, status: 'error', error: generated.message,
+            at, status: 'error', role: roleRun,
+            slot: slotRunLegacy(roleRun, new Date(at), body.slot),
+            error: generated.message,
             provider: generated.provider || '', model: generated.model || '',
             topic: generated.topic || '', category: generated.category || '',
             source: text(body.source).trim() || 'control',
@@ -2977,8 +3318,14 @@ Tambahkan field di JSON keluaran: "role":"pilar|cluster","parentSlug":"slug indu
           return { status: 502, json: { ...generated, config: next } };
         }
         const item = generated.item;
+        // Record sukses wajib role+slot: tanpa itu slotDue/
+        // batchDue tidak melihat artikel ini dan membuat artikel
+        // kedua hari yang sama.
+        const roleRun = item.role || generated.role || body.peran || 'cluster';
         const run = {
-          at, status: 'ok', articleSlug: item.slug, articleTitle: item.title,
+          at, status: 'ok', role: roleRun,
+          slot: slotRunLegacy(roleRun, new Date(at), body.slot),
+          articleSlug: item.slug, articleTitle: item.title,
           provider: generated.provider, model: generated.model,
           topic: generated.topic || '', category: generated.category || '',
           source: text(body.source).trim() || 'control',
