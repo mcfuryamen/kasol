@@ -85,4 +85,4 @@ export async function ambilArtikelSegar(): Promise<ArtikelSegar | null> {
  * artikel baru tetap tampil dalam hitungan detik.
  */
 export const CACHE_ARTIKEL =
-  'public, s-maxage=30, stale-while-revalidate=300';
+  'public, max-age=0, must-revalidate, s-maxage=30, stale-while-revalidate=300';
