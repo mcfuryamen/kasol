@@ -60,7 +60,7 @@ export function pasangBlueprintSidebar(): void {
       items.forEach((it, i) => { it.hidden = i >= 2; });
       return;
     }
-    const panel = wrap.closest<HTMLElement>('.ad-panel');
+    const panel = wrap.closest<HTMLElement>('.dtl-panel');
     const headerH = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--header-h')) || 72;
     const tinggiPanel = panel ? parseFloat(getComputedStyle(panel).maxHeight) : NaN;
     const batas = Number.isFinite(tinggiPanel) ? tinggiPanel : window.innerHeight - headerH - 32;
@@ -73,7 +73,7 @@ export function pasangBlueprintSidebar(): void {
       const ps = getComputedStyle(panel);
       terpakai += parseFloat(ps.paddingTop) + parseFloat(ps.paddingBottom);
     }
-    const head = wrap.querySelector<HTMLElement>('.ad-blueprint-head');
+    const head = wrap.querySelector<HTMLElement>('.dtl-blueprint-head');
     const ws = getComputedStyle(wrap);
     terpakai += (head?.offsetHeight || 34) + 8
       + parseFloat(ws.paddingTop) + parseFloat(ws.paddingBottom)
