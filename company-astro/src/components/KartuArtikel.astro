@@ -108,6 +108,11 @@ const teksCari = [
   }
   .ka-author-link:hover { color: var(--orange); text-decoration: underline; }
   .ka-card[hidden] { display: none; }
+  /* Kartu yang digulir ke tepi bawah tidak berhenti tertutup
+     tabbar fixed HP (QA 25 Des 2026). */
+  @media (max-width: 760px) {
+    .ka-card { scroll-margin-bottom: calc(var(--tabbar-h, 64px) + env(safe-area-inset-bottom, 0px) + 16px); }
+  }
 
   .ka-thumb {
     position: relative; display: block; overflow: hidden;

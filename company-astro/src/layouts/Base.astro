@@ -351,6 +351,9 @@ const localBusiness = {
         document.documentElement.setAttribute('data-lang', l === 'en' ? 'en' : 'id');
       } catch (e) { document.documentElement.setAttribute('data-theme', 'light'); }
     </script>
+    {/* Slot head halaman: script inline yang harus jalan sebelum
+        body ter-parse (mis. anti-nyangkut scroll detail artikel). */}
+    <slot name="head" />
   </head>
   <body class={bare ? 'bare' : undefined}>
     {!bare && (

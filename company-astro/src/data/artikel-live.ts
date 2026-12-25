@@ -98,9 +98,11 @@ async function ambilArtikelSegarSekali(): Promise<ArtikelSegar | null> {
 }
 
 /**
- * Header cache halaman artikel: CDN/ISR 30 detik, sesudahnya
- * stale-while-revalidate — pembaca tidak menunggu regenerasi,
- * artikel baru tetap tampil dalam hitungan detik.
+ * Header cache halaman artikel: browser selalu revalidasi,
+ * CDN/ISR 30 detik TANPA stale-while-revalidate panjang — HTML
+ * basi sesudah deploy (menunjuk chunk JS hash lama / kode scroll
+ * lama) tidak boleh disajikan ber-menit-menit ke pembaca yang
+ * baru hard refresh (kejadian 25 Des 2026).
  */
 export const CACHE_ARTIKEL =
-  'public, max-age=0, must-revalidate, s-maxage=30, stale-while-revalidate=300';
+  'public, max-age=0, must-revalidate, s-maxage=30';

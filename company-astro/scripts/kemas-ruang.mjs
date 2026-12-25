@@ -155,7 +155,14 @@ const ASTRO_ROOT = basename(ASTRO_ROOT_AWAL) === '_astro'
 const ASTRO = basename(ASTRO_ROOT_AWAL) === '_astro'
   ? ASTRO_ROOT_AWAL
   : join(ASTRO_ROOT, 'dist', 'client', '_astro');
-const ENTRY = join(ASTRO_ROOT, '.vercel', 'output', 'functions', '_render.func', 'entry.mjs');
+// Adapter Vercel baru menaruh entry di _functions/entry.mjs
+// (layout lama: functions/_render.func/entry.mjs).
+const ENTRY = [
+  join(ASTRO_ROOT, '.vercel', 'output', 'functions', '_render.func', 'entry.mjs'),
+  join(ASTRO_ROOT, '.vercel', 'output', '_functions', 'entry.mjs'),
+  join(ASTRO_ROOT, '.vercel', 'output', 'functions', '_render.func', '.vercel', 'output', 'server', 'entry.mjs'),
+].find((p) => existsSync(p))
+  || join(ASTRO_ROOT, '.vercel', 'output', 'functions', '_render.func', 'entry.mjs');
 const DEV = (opsi.dev || 'http://127.0.0.1:13131').replace(/\/+$/, '');
 const RUANG = opsi.ruang ? resolve(opsi.ruang) : [
   resolve(ASTRO_ROOT, '..', '..', 'ts-spaces', 'company-kasol-lokal'),
@@ -465,8 +472,12 @@ const bundleArtikel = bundleRute.get('/artikel') || '';
 const chunkArtikel = chunkDariRute('/artikel') || '';
 cek(bundleArtikel.includes('data-art-muat'),
   'bundle artikel tidak memuat handler muat lainnya (penanda data-art-muat dari src/logic/artikel.ts)');
-cek(chunkArtikel.includes('KASOL_JS["art-akordeon"]'),
-  'preserve art-akordeon hilang dari chunk artikel (akordeon filter harus tetap)');
+// Akordeon filter sejak 25 Des 2026 hidup di bundle sumber
+// (pasangFilterArtikel, penanda data-art-filter-btn), bukan lagi
+// preserve art-akordeon di chunk lama — kemasan token
+// 20261225artikelpanel2 sudah tidak memuat preserve itu.
+cek(chunkArtikel.includes('data-art-filter-btn'),
+  'handler akordeon filter hilang dari chunk artikel (penanda data-art-filter-btn)');
 
 /* 2. CSS lama kartu blueprint tidak terbawa; CSS segar sidebar ada */
 const cssBlueprintLama = /\.ad-blueprint-foto[^{]*\{[^}]*aspect-ratio\s*:\s*(?:16\s*\/\s*9|21\s*\/\s*10|21\s*\/\s*8|21\s*\/\s*7)\b/;

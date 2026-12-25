@@ -232,28 +232,80 @@ let paragrafPertama = true;
   <script type="application/ld+json" set:html={JSON.stringify(breadcrumb)} />
   <script type="application/ld+json" set:html={JSON.stringify(artikelJsonLd)} />
 
-  <script is:inline>
-    // Anti-nyangkut footer (live 25 Des 2026): script inline jalan
-    // saat parse, tidak menunggu bundle module. Matikan pemulihan
-    // scroll browser; buka artikel tanpa hash selalu dari atas;
-    // hash subjudul diposisikan ulang sesudah load (gambar/font
-    // telat menggeser layout + paginasi menyusutkan halaman).
+  <script is:inline slot="head">
+    // Anti-nyangkut footer (live 25 Des 2026, diperkuat sesudah
+    // deploy egress): script inline di HEAD, jalan sebelum body
+    // ter-parse dan sebelum pemulihan scroll browser, tidak
+    // menunggu bundle module. Buka artikel tanpa hash selalu dari
+    // atas; hash subjudul diposisikan ulang sesudah load (gambar/
+    // font telat menggeser layout + paginasi menyusutkan halaman
+    // sehingga posisi gulir bisa terlempar/clamp ke footer).
+    // Penjaga akhir: sesudah load, bila alamat ber-hash tapi
+    // subjudul tujuan tidak di viewport (mis. layar cuma footer
+    // karena pemulihan scroll tab lama / HTML basi ISR), posisikan
+    // ulang sekali — batal begitu pembaca menyentuh/menggulir.
     (function () {
       try {
+        // Shell Ruang: hash adalah rute (#/artikel/...), posisi
+        // gulir milik router + bundle paginasi, bukan script ini.
+        if (location.hash.indexOf('#/') === 0) return;
         if ('scrollRestoration' in history) history.scrollRestoration = 'manual';
         var nav = performance.getEntriesByType('navigation')[0];
         var kembali = nav && nav.type === 'back_forward';
+        var disentuh = false;
+        ['wheel', 'touchstart', 'pointerdown', 'keydown'].forEach(function (ev) {
+          window.addEventListener(ev, function () { disentuh = true; }, { passive: true, once: true });
+        });
+        // Hash awal ditangkap sekarang: bundle paginasi mengonsumsi
+        // lalu membersihkan hash dari alamat, jadi membaca
+        // location.hash sesudah load bisa kosong padahal pembaca
+        // datang lewat deep-link — jangan sampai itu dianggap
+        // "tanpa hash" lalu digulir paksa ke atas menimpa posisi
+        // subjudul yang sudah dibuka bundle.
+        var hashAwal = location.hash;
+        var targetHash = function () {
+          if (hashAwal.length <= 1) return null;
+          try { return document.getElementById(decodeURIComponent(hashAwal.slice(1))); }
+          catch (e) { return null; }
+        };
+        var terlihat = function (t) {
+          return t && t.getClientRects().length > 0;
+        };
         var posisikan = function () {
-          if (kembali) return;
-          if (location.hash.length > 1) {
-            var t = document.getElementById(decodeURIComponent(location.hash.slice(1)));
-            if (t) { t.scrollIntoView({ behavior: 'instant', block: 'start' }); return; }
-          }
+          if (kembali || disentuh) return;
+          var t = targetHash();
+          if (terlihat(t)) { t.scrollIntoView({ behavior: 'instant', block: 'start' }); return; }
+          if (hashAwal.length > 1 && location.hash !== hashAwal) return;
+          // Hash basi / subjudul sedang disembunyikan paginasi:
+          // jangan diam di posisi clamp (footer) — mulai dari atas,
+          // bundle paginasi membuka halaman subjudulnya sendiri.
           window.scrollTo(0, 0);
         };
+        var jaga = function () {
+          if (disentuh) return;
+          var t = targetHash();
+          if (!t) return;
+          if (!terlihat(t)) {
+            // Subjudul tujuan tersembunyi paginasi tapi layar
+            // nyangkut di dasar halaman (cuma footer): ke atas.
+            var maks = document.documentElement.scrollHeight - window.innerHeight;
+            if (window.scrollY >= maks - 2) window.scrollTo(0, 0);
+            return;
+          }
+          var r = t.getBoundingClientRect();
+          if (r.bottom < 0 || r.top > window.innerHeight) {
+            t.scrollIntoView({ behavior: 'instant', block: 'start' });
+          }
+        };
         document.addEventListener('DOMContentLoaded', posisikan);
-        window.addEventListener('load', posisikan);
-        window.addEventListener('pageshow', function (e) { if (e.persisted) posisikan(); });
+        window.addEventListener('load', function () {
+          posisikan();
+          setTimeout(jaga, 700);
+          setTimeout(jaga, 2500);
+        });
+        window.addEventListener('pageshow', function (e) {
+          if (e.persisted) setTimeout(jaga, 300);
+        });
       } catch (e) { /* diam: isi tetap tampil */ }
     })();
   </script>

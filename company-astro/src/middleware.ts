@@ -72,9 +72,11 @@ export const onRequest = defineMiddleware(async (context, next) => {
     response.status === 200 &&
     !response.headers.has('Cache-Control')
   ) {
+    // Tanpa stale-while-revalidate panjang: HTML basi sesudah
+    // deploy tidak disajikan ber-menit-menit (25 Des 2026).
     response.headers.set(
       'Cache-Control',
-      'public, max-age=0, must-revalidate, s-maxage=30, stale-while-revalidate=300',
+      'public, max-age=0, must-revalidate, s-maxage=30',
     );
   }
   return response;
