@@ -18,23 +18,23 @@ interface Props {
 }
 const { blueprints } = Astro.props;
 ---
-<aside class="ad-blueprint" data-blueprint-sidebar aria-label="Blueprint Ide Bisnis" data-i18n-aria="art.blueprintAria">
-  <div class="ad-blueprint-head">
-    <span class="ad-panel-kicker" data-i18n="art.blueprintKicker">Blueprint Ide Bisnis</span>
-    <button type="button" class="ad-blueprint-acak" data-blueprint-acak aria-label="Tampilkan blueprint lain" data-i18n-aria="art.blueprintAcak">
+<aside class="dtl-blueprint" data-blueprint-sidebar aria-label="Blueprint Ide Bisnis" data-i18n-aria="art.blueprintAria">
+  <div class="dtl-blueprint-head">
+    <span class="dtl-panel-kicker" data-i18n="art.blueprintKicker">Blueprint Ide Bisnis</span>
+    <button type="button" class="dtl-blueprint-acak" data-blueprint-acak aria-label="Tampilkan blueprint lain" data-i18n-aria="art.blueprintAcak">
       <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M16 3h5v5"/><path d="M4 20 21 3"/><path d="M21 16v5h-5"/><path d="m15 15 6 6"/><path d="M4 4l5 5"/></svg>
     </button>
   </div>
-  <div class="ad-blueprint-daftar">
+  <div class="dtl-blueprint-daftar">
     {blueprints.map((b) => (
-      <a class="ad-blueprint-item" data-blueprint-item data-blueprint-slug={b.slug} href={b.url} target="_blank" rel="noopener noreferrer" aria-label={b.nama}>
-        <span class="ad-blueprint-foto">
+      <a class="dtl-blueprint-item" data-blueprint-item data-blueprint-slug={b.slug} href={b.url} target="_blank" rel="noopener noreferrer" aria-label={b.nama}>
+        <span class="dtl-blueprint-foto">
           {b.foto && <img data-blueprint-foto src={varianLebar(b.foto, 192)} srcset={srcsetGambar(b.foto, [96, 192, 288])} sizes="(max-width: 860px) 88px, 96px" alt={b.fotoAlt} data-art-en-alt={b.en?.imageAlt || undefined} width="320" height="240" loading="lazy" decoding="async" />}
-          {b.kategori && <span class="ad-blueprint-kat" data-blueprint-kat data-art-en={b.en?.category || undefined}>{b.kategori}</span>}
+          {b.kategori && <span class="dtl-blueprint-kat" data-blueprint-kat data-art-en={b.en?.category || undefined}>{b.kategori}</span>}
         </span>
-        <span class="ad-blueprint-isi">
-          <b class="ad-blueprint-nama" data-blueprint-nama data-art-en={b.en?.name || undefined}>{b.nama}</b>
-          {b.deskripsi && <span class="ad-blueprint-deskripsi" data-blueprint-deskripsi data-art-en={b.en?.description || undefined}>{b.deskripsi}</span>}
+        <span class="dtl-blueprint-isi">
+          <b class="dtl-blueprint-nama" data-blueprint-nama data-art-en={b.en?.name || undefined}>{b.nama}</b>
+          {b.deskripsi && <span class="dtl-blueprint-deskripsi" data-blueprint-deskripsi data-art-en={b.en?.description || undefined}>{b.deskripsi}</span>}
         </span>
       </a>
     ))}
@@ -42,51 +42,51 @@ const { blueprints } = Astro.props;
 </aside>
 
 <style>
-  .ad-blueprint {
+  .dtl-blueprint {
     display: flex; flex-direction: column; gap: 8px;
     background: var(--card); border: 1px solid var(--line);
     border-radius: 20px; padding: 14px;
     box-shadow: 0 14px 36px rgba(154, 52, 18, .12);
   }
-  html[data-theme="dark"] .ad-blueprint { box-shadow: 0 14px 36px rgba(0, 0, 0, .4); }
-  .ad-blueprint-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
-  .ad-blueprint-acak {
+  html[data-theme="dark"] .dtl-blueprint { box-shadow: 0 14px 36px rgba(0, 0, 0, .4); }
+  .dtl-blueprint-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+  .dtl-blueprint-acak {
     flex: 0 0 auto; display: grid; place-items: center;
     width: 34px; height: 34px; border: none; border-radius: 999px;
     background: var(--dim); color: var(--orange); cursor: pointer;
     transition: transform .25s ease, background .2s ease;
   }
-  html[data-theme="dark"] .ad-blueprint-acak { background: #2a1a0c; color: #fdba74; }
-  .ad-blueprint-acak svg { width: 16px; height: 16px; }
-  .ad-blueprint-acak:hover { background: #ffe3cc; transform: rotate(20deg); }
-  html[data-theme="dark"] .ad-blueprint-acak:hover { background: #3a2410; }
-  .ad-blueprint-acak:active { transform: scale(.94); }
-  .ad-blueprint-acak:focus-visible { outline: 3px solid var(--orange); outline-offset: 2px; }
-  .ad-blueprint-daftar { display: flex; flex-direction: column; gap: 8px; }
+  html[data-theme="dark"] .dtl-blueprint-acak { background: #2a1a0c; color: #fdba74; }
+  .dtl-blueprint-acak svg { width: 16px; height: 16px; }
+  .dtl-blueprint-acak:hover { background: #ffe3cc; transform: rotate(20deg); }
+  html[data-theme="dark"] .dtl-blueprint-acak:hover { background: #3a2410; }
+  .dtl-blueprint-acak:active { transform: scale(.94); }
+  .dtl-blueprint-acak:focus-visible { outline: 3px solid var(--orange); outline-offset: 2px; }
+  .dtl-blueprint-daftar { display: flex; flex-direction: column; gap: 8px; }
   /* Landscape: thumbnail kiri memanjang, isi kanan. */
-  .ad-blueprint-item {
+  .dtl-blueprint-item {
     display: grid; grid-template-columns: 96px minmax(0, 1fr); gap: 0;
     align-items: stretch; height: 92px; padding: 0; overflow: hidden;
     border: 1px solid var(--line); border-radius: 16px;
     background: var(--dim); text-decoration: none; cursor: pointer;
     transition: border-color .2s ease, transform .2s ease, box-shadow .2s ease;
   }
-  .ad-blueprint-item:hover { border-color: var(--orange); transform: translateY(-1px); box-shadow: 0 8px 20px rgba(154, 52, 18, .16); }
-  .ad-blueprint-item:focus-visible { outline: 3px solid var(--orange); outline-offset: 2px; }
-  html[data-theme="dark"] .ad-blueprint-item { background: #241608; }
-  .ad-blueprint-foto {
+  .dtl-blueprint-item:hover { border-color: var(--orange); transform: translateY(-1px); box-shadow: 0 8px 20px rgba(154, 52, 18, .16); }
+  .dtl-blueprint-item:focus-visible { outline: 3px solid var(--orange); outline-offset: 2px; }
+  html[data-theme="dark"] .dtl-blueprint-item { background: #241608; }
+  .dtl-blueprint-foto {
     position: relative; display: block; overflow: hidden; height: 92px;
     /* Reset aspect-ratio versi kartu portrait lama: tanpa ini thumbnail
        melebar mengikuti tinggi kartu dan menimpa teks di kanan. */
     aspect-ratio: auto; width: 100%; min-width: 0;
     border-radius: 0; background: var(--card);
   }
-  .ad-blueprint-foto img {
+  .dtl-blueprint-foto img {
     position: absolute; inset: 0; width: 100%; height: 100%;
     object-fit: cover; display: block; transition: transform .35s ease; color: transparent; font-size: 0;
   }
-  .ad-blueprint-item:hover .ad-blueprint-foto img { transform: scale(1.05); }
-  .ad-blueprint-kat {
+  .dtl-blueprint-item:hover .dtl-blueprint-foto img { transform: scale(1.05); }
+  .dtl-blueprint-kat {
     position: absolute; left: 6px; bottom: 6px; max-width: calc(100% - 12px);
     background: rgba(43, 22, 8, .78); color: #fff;
     font-size: 10px; font-weight: 800; letter-spacing: .04em;
@@ -94,24 +94,24 @@ const { blueprints } = Astro.props;
     padding: 2px 8px; border-radius: 999px;
     white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
   }
-  .ad-blueprint-isi { display: flex; flex-direction: column; gap: 2px; min-width: 0; padding: 9px 11px; }
-  .ad-blueprint-nama {
+  .dtl-blueprint-isi { display: flex; flex-direction: column; gap: 2px; min-width: 0; padding: 9px 11px; }
+  .dtl-blueprint-nama {
     color: var(--heading); font-size: 15px; font-weight: 700; line-height: 1.3;
     display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
   }
-  .ad-blueprint-deskripsi {
+  .dtl-blueprint-deskripsi {
     color: var(--heading); opacity: .72; font-size: 12px; line-height: 1.45;
     display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden;
   }
-  .ad-blueprint > * { flex: 0 0 auto; }
-  .ad-blueprint-item[hidden] { display: none; }
+  .dtl-blueprint > * { flex: 0 0 auto; }
+  .dtl-blueprint-item[hidden] { display: none; }
   @media (max-width: 860px) {
-    .ad-blueprint-item { grid-template-columns: 88px minmax(0, 1fr); height: 88px; }
-    .ad-blueprint-foto { height: 88px; }
-    .ad-blueprint-isi { padding: 9px 10px; }
+    .dtl-blueprint-item { grid-template-columns: 88px minmax(0, 1fr); height: 88px; }
+    .dtl-blueprint-foto { height: 88px; }
+    .dtl-blueprint-isi { padding: 9px 10px; }
   }
   @media (prefers-reduced-motion: reduce) {
-    .ad-blueprint-acak, .ad-blueprint-foto img, .ad-blueprint-item { transition: none; }
-    .ad-blueprint-acak:hover, .ad-blueprint-item:hover .ad-blueprint-foto img, .ad-blueprint-item:hover { transform: none; }
+    .dtl-blueprint-acak, .dtl-blueprint-foto img, .dtl-blueprint-item { transition: none; }
+    .dtl-blueprint-acak:hover, .dtl-blueprint-item:hover .dtl-blueprint-foto img, .dtl-blueprint-item:hover { transform: none; }
   }
 </style>

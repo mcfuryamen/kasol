@@ -230,7 +230,7 @@ export const segmenTautan = segmenInline;
  * Tautan inline di narasi artikel (arahan Amin: blueprint,
  * layanan, mitra, kota, artikel terkait masuk inline sebagai
  * tautan, bukan kartu sisipan): tampil gaya tautan artikel
- * biasa (.ad-isi a); tautan eksternal — termasuk blueprint
+ * biasa (.dtl-isi a); tautan eksternal — termasuk blueprint
  * Ide Bisnis (idebisnis.kasirsolo.com) dan situs mitra —
  * dibuka di tab baru supaya pembaca tidak kehilangan artikel,
  * tautan internal Company (jalur relatif atau
@@ -742,7 +742,7 @@ export function pasangNavigasiBacaArtikel(): void {
   // ---- FAB daftar isi di tepi atas ----
   const bungkusToc = document.querySelector<HTMLElement>('[data-art-toc-wrap]');
   const fabToc = document.querySelector<HTMLButtonElement>('[data-art-toc-fab]');
-  const panelToc = document.getElementById('ad-toc-panel');
+  const panelToc = document.getElementById('dtl-toc-panel');
   if (bungkusToc && fabToc && panelToc) {
     const aturToc = (buka: boolean) => {
       panelToc.hidden = !buka;

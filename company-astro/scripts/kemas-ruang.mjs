@@ -74,7 +74,7 @@
  *   - bundle artikel memuat handler "muat lainnya" (data-art-muat
  *     dari src/logic/artikel.ts) dan preserve art-akordeon tetap ada;
  *   - CSS kartu blueprint lama tidak terbawa: tidak ada
- *     .ad-blueprint-foto aspect-ratio 16/9|21/10|21/8|21/7 di chunk
+ *     .dtl-blueprint-foto aspect-ratio 16/9|21/10|21/8|21/7 di chunk
  *     artikel hasil, dan CSS segar KartuBlueprintSidebar ada;
  *   - chunk booking-demo, artikel (langganan-artikel), klaim-garansi
  *     dan rekrutmen memuat bundle form-nya (penanda /api/...);
@@ -480,19 +480,19 @@ cek(chunkArtikel.includes('data-art-filter-btn'),
   'handler akordeon filter hilang dari chunk artikel (penanda data-art-filter-btn)');
 
 /* 2. CSS lama kartu blueprint tidak terbawa; CSS segar sidebar ada */
-const cssBlueprintLama = /\.ad-blueprint-foto[^{]*\{[^}]*aspect-ratio\s*:\s*(?:16\s*\/\s*9|21\s*\/\s*10|21\s*\/\s*8|21\s*\/\s*7)\b/;
+const cssBlueprintLama = /\.dtl-blueprint-foto[^{]*\{[^}]*aspect-ratio\s*:\s*(?:16\s*\/\s*9|21\s*\/\s*10|21\s*\/\s*8|21\s*\/\s*7)\b/;
 const ruteDetailArtikel = paths.filter((p) => p.startsWith('/artikel/') && halaman[p] && !halaman[p].pertahankan);
 cek(ruteDetailArtikel.length > 0, 'tidak ada rute detail artikel yang terambil dari dev');
 let adaCssSidebarSegar = false;
 for (const p of ruteDetailArtikel) {
   const isi = chunkDariRute(p) || '';
   cek(!cssBlueprintLama.test(isi),
-    `CSS lama kartu blueprint terbawa di chunk ${halaman[p].chunk} (.ad-blueprint-foto aspect-ratio lama)`);
-  if (isi.includes('.ad-blueprint-foto') && /aspect-ratio\s*:\s*auto/.test(isi)
+    `CSS lama kartu blueprint terbawa di chunk ${halaman[p].chunk} (.dtl-blueprint-foto aspect-ratio lama)`);
+  if (isi.includes('.dtl-blueprint-foto') && /aspect-ratio\s*:\s*auto/.test(isi)
     && halaman[p].styles.some((s) => s.includes('kartublueprintsidebar'))) adaCssSidebarSegar = true;
 }
 cek(adaCssSidebarSegar,
-  'CSS segar KartuBlueprintSidebar tidak ketemu di chunk detail artikel (slot c-...kartublueprintsidebar + .ad-blueprint-foto aspect-ratio:auto)');
+  'CSS segar KartuBlueprintSidebar tidak ketemu di chunk detail artikel (slot c-...kartublueprintsidebar + .dtl-blueprint-foto aspect-ratio:auto)');
 
 /* 2b. C-01: setiap slug yang ditaut daftar artikel hasil kemas
  * punya rute+chunk (klik kartu tidak mendarat 404), dan tiap
