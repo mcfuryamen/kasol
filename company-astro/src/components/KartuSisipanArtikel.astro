@@ -201,6 +201,13 @@ const ctaId =
   .dtl-sisipan-cta:hover { background: var(--orange); color: #fff; }
   html[data-theme="dark"] .dtl-sisipan-cta { color: #fdba74; border-color: #fdba74; }
   html[data-theme="dark"] .dtl-sisipan-cta:hover { background: #fdba74; color: #2b1608; }
+  /* Padat desktop seirama detail artikel (25 Des 2026). */
+  @media (min-width: 1024px) {
+    .dtl-sisipan { gap: 14px; margin: 18px 0; padding: 14px; border-radius: 16px; }
+    .dtl-sisipan-gambar { flex-basis: 128px; min-height: 92px; }
+    .dtl-sisipan-judul { font-size: 16.5px; }
+    .dtl-sisipan-cta { padding: 7px 12px; font-size: 12.5px; }
+  }
   @media (max-width: 560px) {
     .dtl-sisipan { flex-direction: column; }
     .dtl-sisipan-gambar { flex-basis: auto; height: 150px; }

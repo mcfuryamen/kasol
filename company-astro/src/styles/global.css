@@ -214,8 +214,11 @@ h1, h2, h3, h4, h5, h6 { font-family: var(--font-display); letter-spacing: -0.02
 .section-head.center .kicker-pill { display: inline-flex; }
 
 /* ---------- Header (desktop) ---------- */
+/* z-80: header + megamenu di atas panel daftar isi artikel
+   (z-65), tabbar (60), sticky CTA (60); modal tetap di atasnya
+   (120/1200). */
 .site-header {
-  position: fixed; top: 0; left: 0; right: 0; z-index: 50;
+  position: fixed; top: 0; left: 0; right: 0; z-index: 80;
   background: var(--header-bg);
   backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px);
   border-bottom: 1px solid var(--line);
@@ -224,7 +227,7 @@ h1, h2, h3, h4, h5, h6 { font-family: var(--font-display); letter-spacing: -0.02
   max-width: 1200px; margin: 0 auto; padding: 0 16px;
   height: var(--header-h); display: flex; align-items: center; justify-content: space-between; gap: 16px;
 }
-.brand { display: flex; align-items: center; gap: 12px; text-decoration: none; color: var(--text); }
+.brand { position: relative; z-index: 2; display: flex; align-items: center; gap: 12px; text-decoration: none; color: var(--text); cursor: pointer; }
 .brand img { width: 40px; height: 40px; border-radius: 999px; }
 .brand-text { display: flex; flex-direction: column; line-height: 1.2; }
 .brand-text strong { font-family: var(--font-display); font-weight: 700; letter-spacing: 0.04em; font-size: 17px; color: var(--heading); }

@@ -315,4 +315,23 @@ const kanal = [
     .dtl-share:hover { transform: none; }
     .dtl-komentar-panel { animation: none; }
   }
+  /* Padat desktop (Amin 25 Des 2026: bagikan + komentar jumbo
+     di zoom 100%). HP/tablet tidak berubah. */
+  @media (min-width: 1024px) {
+    .dtl-footer { margin-top: 26px; gap: 11px; }
+    .dtl-bagikan { gap: 12px 18px; border-radius: 17px; padding: 18px 20px; }
+    .dtl-bagikan-copy b { font-size: 17px; }
+    .dtl-share { height: 37px; padding: 0 14px; font-size: 12.5px; gap: 7px; }
+    .dtl-komentar { border-radius: 17px; padding: 20px 22px; }
+    .dtl-komentar-toggle-baris { font-size: 21px; gap: 8px; }
+    .dtl-komentar-chev { width: 36px; height: 36px; }
+    .dtl-komentar-panel { margin-top: 13px; }
+    .komen-field input, .komen-field textarea { font-size: 13.5px; padding: 9px 12px; }
+    .komen-field textarea { min-height: 84px; }
+    .komen-kirim { height: 42px; padding: 0 20px; font-size: 13.5px; }
+    :global(.komen-item) { gap: 10px; padding: 11px 2px; }
+    :global(.komen-avatar) { width: 34px; height: 34px; font-size: 14px; }
+    :global(.komen-kepala b) { font-size: 13.5px; }
+    :global(.komen-isi) { font-size: 13.5px; line-height: 1.5; }
+  }
 </style>

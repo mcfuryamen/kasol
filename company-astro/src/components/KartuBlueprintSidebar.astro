@@ -110,6 +110,14 @@ const { blueprints } = Astro.props;
     .dtl-blueprint-foto { height: 88px; }
     .dtl-blueprint-isi { padding: 9px 10px; }
   }
+  /* Padat desktop seirama detail artikel (25 Des 2026). */
+  @media (min-width: 1024px) {
+    .dtl-blueprint { gap: 7px; border-radius: 17px; padding: 12px; }
+    .dtl-blueprint-daftar { gap: 7px; }
+    .dtl-blueprint-item { grid-template-columns: 84px minmax(0, 1fr); height: 80px; border-radius: 14px; }
+    .dtl-blueprint-isi { padding: 8px 10px; }
+    .dtl-blueprint-nama { font-size: 14px; }
+  }
   @media (prefers-reduced-motion: reduce) {
     .dtl-blueprint-acak, .dtl-blueprint-foto img, .dtl-blueprint-item { transition: none; }
     .dtl-blueprint-acak:hover, .dtl-blueprint-item:hover .dtl-blueprint-foto img, .dtl-blueprint-item:hover { transform: none; }
