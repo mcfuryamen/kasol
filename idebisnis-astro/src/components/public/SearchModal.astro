@@ -3,8 +3,12 @@
    ikon cari di header membuka modal ini, bukan pindah ke
    katalog. Data sama dengan katalog (entri segar halaman
    dinamis ISR, snapshot build untuk halaman statis); label
-   Gratis dari status free paket Blueprint Saja. Logic di
-   scripts/search-modal.ts. */
+   Gratis dari status free paket Blueprint Saja. Halaman
+   statis tidak menarik katalog/CMS saat dibuka: saat modal
+   pencarian pertama dibuka, scripts/search-modal.ts
+   menarik katalog live secara lazy lewat tarikan bersama
+   catalog-live-data (keputusan pemilik 2026-12-25, pola
+   kalkulator). Logic di scripts/search-modal.ts. */
 import {
   LIVE_ENTRIES,
   isFreeEntry,
@@ -15,6 +19,8 @@ interface Props {
   entries?: LiveEntry[];
 }
 const entries = Astro.props.entries ?? LIVE_ENTRIES;
+const supabaseUrl = (import.meta.env.PUBLIC_SUPABASE_URL ?? "").replace(/\/+$/, "");
+const supabaseAnon = import.meta.env.PUBLIC_SUPABASE_ANON_KEY ?? "";
 const data = [...entries]
   .sort((a, b) => Number(isFreeEntry(b)) - Number(isFreeEntry(a)))
   .map((e) => ({
@@ -29,6 +35,7 @@ const data = [...entries]
 ---
 
 <script type="application/json" id="search-modal-data" set:html={JSON.stringify(data).replace(/</g, "\\u003c")} />
+<div hidden data-search-live data-supabase-url={supabaseUrl} data-supabase-anon={supabaseAnon}></div>
 <div class="search-modal-backdrop" data-search-modal hidden>
   <div
     class="search-modal"
