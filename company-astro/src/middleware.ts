@@ -53,11 +53,14 @@ export const onRequest = defineMiddleware(async (context, next) => {
       headers: origin ? headerCors(origin) : { Vary: 'Origin' },
     });
   }
+  // manifest.json/sitemap.xml/rss.xml/llms.txt tidak memicu
+  // bundle konten: artikelnya dibaca segar endpoint itu sendiri
+  // (artikel-live), sisanya nilai terakhir/snapshot. Hemat egress.
   const halaman =
     context.request.method === 'GET' &&
     !api &&
-    !/\.(?:css|js|mjs|png|jpe?g|webp|svg|ico|woff2?|txt)$/i.test(pathname);
-  if (halaman) await segarkanKonten();
+    !/\.(?:css|js|mjs|json|xml|png|jpe?g|webp|svg|ico|woff2?|txt)$/i.test(pathname);
+  if (halaman) await segarkanKonten(pathname);
   const response = await next();
   if (origin) {
     for (const [k, v] of Object.entries(headerCors(origin))) {
@@ -69,9 +72,11 @@ export const onRequest = defineMiddleware(async (context, next) => {
     response.status === 200 &&
     !response.headers.has('Cache-Control')
   ) {
+    // Tanpa stale-while-revalidate panjang: HTML basi sesudah
+    // deploy tidak disajikan ber-menit-menit (25 Des 2026).
     response.headers.set(
       'Cache-Control',
-      'public, max-age=0, must-revalidate, s-maxage=30, stale-while-revalidate=300',
+      'public, max-age=0, must-revalidate, s-maxage=30',
     );
   }
   return response;

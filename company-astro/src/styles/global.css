@@ -868,7 +868,14 @@ section.block.tint { background: var(--dark); border-top: 1px solid var(--line);
      jarak hero ke header tetap 1 token (kalo masih 72px, clearance jadi 79px
      dan turun ke bawah ritmenya). */
   :root { --header-h: 56px; }
-  html { scroll-padding-top: 56px; }
+  /* scroll-padding bawah = tinggi tabbar: elemen yang digulir
+     programatik/fokus/jangkar tidak berhenti tertutup tabbar
+     fixed (QA 25 Des 2026: judul kartu hasil filter berhenti
+     y804-844 di bawah tabbar, tap judul kena tabbar). */
+  html {
+    scroll-padding-top: 56px;
+    scroll-padding-bottom: calc(var(--tabbar-h) + env(safe-area-inset-bottom, 0px) + 16px);
+  }
 
   /* Header -> top bar app tipis */
   .site-header { height: auto; }

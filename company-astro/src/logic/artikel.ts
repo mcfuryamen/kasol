@@ -435,12 +435,14 @@ export function pasangFilterArtikel(): void {
         panelFilter.hidden = true;
         btnFilter?.setAttribute('aria-expanded', 'false');
       }
-      // Baris kategori teks di hero: sesudah filter, gulir ke daftar.
-      if (btn.hasAttribute('data-art-filter-scroll')) {
-        document
-          .getElementById('daftar-artikel')
-          ?.scrollIntoView({ behavior: 'smooth', block: 'start' });
-      }
+      // Sesudah filter, gulir ke awal daftar: hasil filter tampil
+      // dari kartu pertama utuh. Tanpa ini di HP kartu pertama bisa
+      // berhenti di tepi bawah viewport tertutup tabbar fixed,
+      // tap judulnya kena tabbar dan artikel tidak terbuka
+      // (QA independen 25 Des 2026).
+      document
+        .getElementById('daftar-artikel')
+        ?.scrollIntoView({ behavior: 'smooth', block: 'start' });
     });
   });
   cari?.addEventListener('input', () => {
@@ -558,6 +560,32 @@ export function pasangNavigasiBacaArtikel(): void {
   const paginasi = Boolean(navBagian && totalHalaman > 1);
   let halamanKini = 0;
 
+  // Shell Ruang memakai rute hash (#/artikel/<slug>): routernya
+  // menangkap klik jangkar daftar isi di fase capture (sebelum
+  // handler TOC di sini) lalu menempelkan fragmen subjudul ke
+  // hash rute (#/artikel/<slug>#kesimpulan). Pencegahan tanam-hash
+  // harus ikut membersihkan tempelan itu, bukan hanya pathname
+  // /artikel/... di situs live.
+  const fragmenHash = (): string => {
+    const h = location.hash;
+    if (h.startsWith('#/')) {
+      const kedua = h.indexOf('#', 2);
+      return kedua >= 0 ? h.slice(kedua + 1) : '';
+    }
+    return h.length > 1 ? h.slice(1) : '';
+  };
+  const bersihkanHash = () => {
+    const h = location.hash;
+    if (h.startsWith('#/')) {
+      const kedua = h.indexOf('#', 2);
+      if (kedua >= 0) {
+        history.replaceState(null, '', location.pathname + location.search + h.slice(0, kedua));
+      }
+    } else if (location.pathname.startsWith('/artikel/') && h) {
+      history.replaceState(null, '', location.pathname + location.search);
+    }
+  };
+
   const tampilkanHalaman = (
     indeks: number,
     gulirKeBagian?: number,
@@ -609,18 +637,15 @@ export function pasangNavigasiBacaArtikel(): void {
     tautanToc.forEach((tautan) =>
       tautan.classList.toggle('aktif', idHalaman.has(tautan.dataset.artToc ?? '')),
     );
-    // Deep-link subjudul pertama halaman ini HANYA saat pembaca
-    // sendiri pindah halaman/daftar isi. Hash tidak ditanam saat
-    // artikel dibuka: hash otomatis membuat browser melompat ke
-    // subjudul (melewati hero), dan sesudah paginasi menyembunyikan
-    // bagian lain halaman menyusut sehingga posisi gulir bisa
-    // terlempar ke footer — hard refresh mengulanginya karena hash
-    // tetap di alamat. Di shell pratinjau alamat bukan /artikel/...
-    // jadi tidak disentuh.
-    const idKini = (typeof opsi.hash === 'string' ? opsi.hash : bagianHalaman[0]?.dataset.artBagianId) ?? '';
-    if (opsi.hash && idKini && location.pathname.startsWith('/artikel/')) {
-      history.replaceState(null, '', `#${idKini}`);
-    }
+    // Hash TIDAK PERNAH ditanam di alamat (25 Des 2026): hash yang
+    // tertinggal membuat browser melompat ke subjudul saat reload,
+    // lalu paginasi menyembunyikan bagian lain, halaman menyusut,
+    // dan posisi gulir terlempar/clamp ke footer — hard refresh
+    // mengulanginya karena hash tetap di alamat (layar Amin cuma
+    // footer). Pindah halaman/daftar isi justru MEMBERSIHKAN hash
+    // warisan dari alamat — di live maupun tempelan fragmen pada
+    // hash rute shell Ruang (bersihkanHash).
+    if (opsi.hash) bersihkanHash();
     if (gulirKeBagian !== undefined) {
       bagianEls[gulirKeBagian]?.scrollIntoView({
         // 'instant', bukan 'auto': 'auto' mengikuti CSS
@@ -653,21 +678,51 @@ export function pasangNavigasiBacaArtikel(): void {
           tampilkanHalaman(halaman, halaman * perHalaman, { hash: true });
         }),
       );
-    // Buka langsung di halaman subjudul dari hash (#subjudul), bila ada.
-    const dariHash = bagianEls.findIndex(
-      (el) => el.dataset.artBagianId && `#${el.dataset.artBagianId}` === location.hash,
-    );
+    // Buka langsung di halaman subjudul dari hash (#subjudul), bila
+    // ada. Hash boleh menunjuk subjudul h3 di dalam bagian (id
+    // bagian hanya id h2-nya): selesaikan lewat elemen headingnya,
+    // bukan hanya data-art-bagian-id.
+    const dariHash = (() => {
+      const frag = fragmenHash();
+      if (!frag) return -1;
+      let id = '';
+      try { id = decodeURIComponent(frag); } catch { return -1; }
+      const langsung = bagianEls.findIndex((el) => el.dataset.artBagianId === id);
+      if (langsung >= 0) return langsung;
+      const heading = document.getElementById(id);
+      const bagian = heading?.closest<HTMLElement>('[data-art-bagian]');
+      return bagian ? bagianEls.indexOf(bagian) : -1;
+    })();
     // Hash warisan/deep-link: sesudah bagian lain disembunyikan,
     // posisikan ulang seketika ke subjudul tujuan supaya pembaca
     // tidak terlempar ke footer oleh penyusutan halaman.
     if (dariHash >= 0) {
-      tampilkanHalaman(Math.floor(dariHash / perHalaman), dariHash, { seketika: true });
+      // Hash deep-link dikonsumsi sekali lalu dibersihkan dari
+      // alamat: reload/hard refresh sesudahnya membuka artikel
+      // normal, tidak mengulang lompatan+clamp ke footer.
+      const idHash = (() => {
+        try { return decodeURIComponent(fragmenHash()); } catch { return ''; }
+      })();
+      const posisikanHash = () => {
+        tampilkanHalaman(Math.floor(dariHash / perHalaman), dariHash, { seketika: true, hash: true });
+        // Tujuan h3 di dalam bagian: gulir persis ke headingnya.
+        const heading = idHash ? document.getElementById(idHash) : null;
+        if (heading && heading.id !== bagianEls[dariHash]?.dataset.artBagianId) {
+          heading.scrollIntoView({ behavior: 'instant' as ScrollBehavior, block: 'start' });
+        }
+      };
+      posisikanHash();
       // Gambar/font yang termuat belakangan menggeser tata letak:
       // posisikan ulang sekali sesudah load supaya pembaca tidak
-      // terlempar ke footer (kejadian live 25 Des 2026).
+      // terlempar ke footer (kejadian live 25 Des 2026) — kecuali
+      // pembaca sudah menggulir sendiri sebelum load selesai.
+      let disentuh = false;
+      ['wheel', 'touchstart', 'pointerdown', 'keydown'].forEach((ev) =>
+        window.addEventListener(ev, () => { disentuh = true; }, { passive: true, once: true }),
+      );
       window.addEventListener(
         'load',
-        () => tampilkanHalaman(Math.floor(dariHash / perHalaman), dariHash, { seketika: true }),
+        () => { if (!disentuh) posisikanHash(); },
         { once: true },
       );
     } else {
@@ -709,17 +764,31 @@ export function pasangNavigasiBacaArtikel(): void {
     tautanToc.forEach((tautan) =>
       tautan.addEventListener('click', (e) => {
         aturToc(false);
+        // Jangkar biasa tidak dipakai: ia menanam hash di alamat
+        // (reload berikutnya bisa nyangkut footer, lihat
+        // tampilkanHalaman) dan tidak sampai ke bagian yang sedang
+        // disembunyikan paginasi. Subjudul h3 diselesaikan lewat
+        // elemen headingnya (id bagian hanya id h2).
+        e.preventDefault();
+        const id = tautan.dataset.artToc ?? '';
+        const heading = id ? document.getElementById(id) : null;
         if (paginasi) {
-          // Bagian tujuan sedang disembunyikan: tampilkan dulu,
-          // baru gulir ke sana (jangkar biasa tidak akan sampai).
-          e.preventDefault();
-          const tujuan = bagianEls.findIndex(
-            (el) => el.dataset.artBagianId === tautan.dataset.artToc,
-          );
+          const bagian = heading?.closest<HTMLElement>('[data-art-bagian]');
+          const tujuan = bagian
+            ? bagianEls.indexOf(bagian)
+            : bagianEls.findIndex((el) => el.dataset.artBagianId === id);
           if (tujuan >= 0) {
-            tampilkanHalaman(Math.floor(tujuan / perHalaman), tujuan, { hash: tautan.dataset.artToc });
+            tampilkanHalaman(Math.floor(tujuan / perHalaman), tujuan, { hash: id });
+            // Tujuan h3: sesudah halamannya tampil, gulir persis
+            // ke headingnya, bukan awal bagiannya.
+            if (heading && heading.id !== bagianEls[tujuan]?.dataset.artBagianId) {
+              heading.scrollIntoView({ behavior: 'smooth', block: 'start' });
+            }
+            return;
           }
         }
+        heading?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        bersihkanHash();
       }),
     );
     document.addEventListener('click', (e) => {

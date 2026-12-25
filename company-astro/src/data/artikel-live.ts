@@ -49,9 +49,26 @@ export interface ArtikelSegar {
   artikelEditorial: ArtikelEditorial;
 }
 
-/** Baca site_content.artikel segar dari Supabase; null bila gagal. */
-export async function ambilArtikelSegar(): Promise<ArtikelSegar | null> {
-  if (!url || !anon) return null;
+let prosesArtikel: Promise<ArtikelSegar | null> | null = null;
+let artikelTerakhir: ArtikelSegar | null = null;
+
+/**
+ * Baca site_content.artikel segar dari Supabase; ini satu-satunya
+ * tarikan artikel (bundle middleware tidak lagi menariknya, jadi
+ * tidak ada duplikat). Regenerasi bersamaan berbagi satu tarikan.
+ * Gagal: hasil segar terakhir, lalu null (cadangan snapshot
+ * pemanggil) — halaman tidak kosong.
+ */
+export function ambilArtikelSegar(): Promise<ArtikelSegar | null> {
+  if (prosesArtikel) return prosesArtikel;
+  prosesArtikel = ambilArtikelSegarSekali().finally(() => {
+    prosesArtikel = null;
+  });
+  return prosesArtikel;
+}
+
+async function ambilArtikelSegarSekali(): Promise<ArtikelSegar | null> {
+  if (!url || !anon) return artikelTerakhir;
   try {
     const ctrl = new AbortController();
     const t = setTimeout(() => ctrl.abort(), 8000);
@@ -66,23 +83,26 @@ export async function ambilArtikelSegar(): Promise<ArtikelSegar | null> {
     clearTimeout(t);
     if (!res.ok) {
       console.warn(`[company] artikel segar HTTP ${res.status}`);
-      return null;
+      return artikelTerakhir;
     }
     const rows = await res.json();
     const nilai = Array.isArray(rows) ? rows[0]?.value : null;
-    if (nilai == null) return null;
+    if (nilai == null) return artikelTerakhir;
     const { artikel, artikelEditorial } = normalisasiArtikel(nilai);
-    return { artikel, artikelEditorial };
+    artikelTerakhir = { artikel, artikelEditorial };
+    return artikelTerakhir;
   } catch (e: any) {
     console.warn('[company] artikel segar gagal —', e?.message || e);
-    return null;
+    return artikelTerakhir;
   }
 }
 
 /**
- * Header cache halaman artikel: CDN/ISR 30 detik, sesudahnya
- * stale-while-revalidate — pembaca tidak menunggu regenerasi,
- * artikel baru tetap tampil dalam hitungan detik.
+ * Header cache halaman artikel: browser selalu revalidasi,
+ * CDN/ISR 30 detik TANPA stale-while-revalidate panjang — HTML
+ * basi sesudah deploy (menunjuk chunk JS hash lama / kode scroll
+ * lama) tidak boleh disajikan ber-menit-menit ke pembaca yang
+ * baru hard refresh (kejadian 25 Des 2026).
  */
 export const CACHE_ARTIKEL =
-  'public, max-age=0, must-revalidate, s-maxage=30, stale-while-revalidate=300';
+  'public, max-age=0, must-revalidate, s-maxage=30';
