@@ -71,7 +71,7 @@ export const onRequest = defineMiddleware(async (context, next) => {
   ) {
     response.headers.set(
       'Cache-Control',
-      'public, s-maxage=30, stale-while-revalidate=300',
+      'public, max-age=0, must-revalidate, s-maxage=30, stale-while-revalidate=300',
     );
   }
   return response;

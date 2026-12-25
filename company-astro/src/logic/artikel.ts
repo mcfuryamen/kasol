@@ -314,6 +314,27 @@ export function sesuaikanTanggalArtikel(): void {
   });
 }
 
+
+/**
+ * Cadangan klik kartu artikel: tautan judul stretched (::after)
+ * menutupi kartu, tapi sebagian browser/webview meng-clip pseudo
+ * itu ke kotak judul (overflow hidden + line-clamp) sehingga klik
+ * di foto/isi kartu mati di live padahal di Ruang jalan. Klik di
+ * kartu yang tidak mengenai tautan/tombol diarahkan ke artikelnya.
+ */
+let klikKartuTerpasang = false;
+export function pasangKlikKartuArtikel(): void {
+  if (klikKartuTerpasang) return;
+  klikKartuTerpasang = true;
+  document.addEventListener('click', (e) => {
+    const target = e.target as Element | null;
+    const kartu = target?.closest?.('.ka-card');
+    if (!kartu || target?.closest('a, button')) return;
+    const tautan = kartu.querySelector<HTMLAnchorElement>('.ka-title-link');
+    if (tautan?.href) location.href = tautan.href;
+  });
+}
+
 /**
  * Daftar artikel: chip filter kategori custom (bukan select bawaan)
  * + pencarian teks + paginasi maks 12 kartu per halaman + hitungan
@@ -324,6 +345,7 @@ export function sesuaikanTanggalArtikel(): void {
  * Kartu unggulan hanya melebar di halaman 1 saat tanpa filter/pencarian.
  */
 export function pasangFilterArtikel(): void {
+  pasangKlikKartuArtikel();
   const chip = [...document.querySelectorAll<HTMLButtonElement>('[data-art-filter]')];
   const kartu = [...document.querySelectorAll<HTMLElement>('[data-art-category]')];
   if (!kartu.length) return;
@@ -515,6 +537,7 @@ export function pasangLanggananArtikel(): void {
  * benar di kontainer scroll mana pun.
  */
 export function pasangNavigasiBacaArtikel(): void {
+  pasangKlikKartuArtikel();
   const garis = document.querySelector<HTMLElement>('[data-art-progres]');
   const isi = document.querySelector<HTMLElement>('[data-art-isi]');
   const tautanToc = [...document.querySelectorAll<HTMLAnchorElement>('[data-art-toc]')];
@@ -592,7 +615,10 @@ export function pasangNavigasiBacaArtikel(): void {
     }
     if (gulirKeBagian !== undefined) {
       bagianEls[gulirKeBagian]?.scrollIntoView({
-        behavior: opsi.seketika ? 'auto' : 'smooth',
+        // 'instant', bukan 'auto': 'auto' mengikuti CSS
+        // scroll-behavior:smooth sehingga posisi akhir bisa
+        // digeser scroll-anchoring saat gambar/font termuat.
+        behavior: opsi.seketika ? ('instant' as ScrollBehavior) : 'smooth',
         block: 'start',
       });
     }
@@ -628,8 +654,24 @@ export function pasangNavigasiBacaArtikel(): void {
     // tidak terlempar ke footer oleh penyusutan halaman.
     if (dariHash >= 0) {
       tampilkanHalaman(Math.floor(dariHash / perHalaman), dariHash, { seketika: true });
+      // Gambar/font yang termuat belakangan menggeser tata letak:
+      // posisikan ulang sekali sesudah load supaya pembaca tidak
+      // terlempar ke footer (kejadian live 25 Des 2026).
+      window.addEventListener(
+        'load',
+        () => tampilkanHalaman(Math.floor(dariHash / perHalaman), dariHash, { seketika: true }),
+        { once: true },
+      );
     } else {
       tampilkanHalaman(0);
+      // Buka artikel tanpa hash selalu mendarat di atas, kecuali
+      // navigasi back/forward yang posisinya dipulihkan browser.
+      const nav = performance.getEntriesByType('navigation')[0] as
+        | PerformanceNavigationTiming
+        | undefined;
+      if (nav?.type !== 'back_forward' && location.pathname.startsWith('/artikel/')) {
+        window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
+      }
     }
     window.addEventListener('mks:lang', () => tampilkanHalaman(halamanKini));
   }
