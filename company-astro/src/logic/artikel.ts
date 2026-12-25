@@ -427,6 +427,14 @@ export function pasangFilterArtikel(): void {
       kategori = btn.dataset.artFilter ?? '';
       tampil = jumlahAwal();
       terapkan();
+      // Panel filter ditutup sesudah kategori dipilih: strip
+      // sticky yang tetap terbuka membengkak ~398px di HP dan
+      // menutupi kartu hasil filter, klik kartu mati (audit
+      // independen 25 Des 2026).
+      if (panelFilter && !panelFilter.hidden) {
+        panelFilter.hidden = true;
+        btnFilter?.setAttribute('aria-expanded', 'false');
+      }
       // Baris kategori teks di hero: sesudah filter, gulir ke daftar.
       if (btn.hasAttribute('data-art-filter-scroll')) {
         document
