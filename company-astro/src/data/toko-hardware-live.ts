@@ -1,6 +1,9 @@
 /**
- * toko-hardware-live.ts — baca segar katalog + stok toko (server ISR).
- * Katalog: site_content.hardware. Stok dicoba berurutan:
+ * toko-hardware-live.ts — stok toko segar (server ISR).
+ * Katalog hardware TIDAK ditarik lagi di sini: sudah disegarkan
+ * middleware grup umum (data/portfolio.ts) sebelum render —
+ * tarikan duplikat site_content.hardware dihapus (hemat egress).
+ * Stok dicoba berurutan:
  *   1. RPC publik terbatas hardware_stock_publik() — hanya
  *      product_key + stok_tersedia (usulan SQL:
  *      docs/sql/hardware-stock-publik.sql, BELUM dijalankan ke
@@ -10,9 +13,8 @@
  *      bila RLS mengizinkan anon.
  * Keduanya gagal/kosong = stok null -> status 'konfirmasi',
  * halaman tetap tampil jujur (bukan "tersedia"/"habis" karangan).
- * Fallback katalog build dari pemanggil bila fetch gagal.
  */
-import { hardware as hardwareBuild } from './portfolio';
+import { hardware } from './portfolio';
 import { daftarProdukToko, type ProdukToko } from './toko-hardware';
 import { ambilPetaStokHardware } from '../logic/stok-hardware';
 
@@ -74,17 +76,11 @@ async function ambilStokSegar(): Promise<Map<string, number>> {
   return (await ambilPetaStokHardware(ambilSegar)) ?? new Map();
 }
 
-/** Produk toko segar (katalog + stok); fallback katalog build. */
+/** Produk toko: katalog hardware hasil refresh middleware +
+ *  stok segar. Saringan tayangToko sama persis daftarProdukToko. */
 export async function ambilProdukTokoSegar(): Promise<ProdukToko[]> {
-  const [rowsKatalog, rowsStok] = await Promise.all([
-    ambilSegar('/rest/v1/site_content?select=value&key=eq.hardware'),
-    ambilStokSegar(),
-  ]);
-  const nilai = Array.isArray(rowsKatalog)
-    ? (rowsKatalog[0] as { value?: unknown } | undefined)?.value
-    : null;
-  const katalog = Array.isArray(nilai) && nilai.length ? nilai : hardwareBuild;
-  return daftarProdukToko(katalog as any[], rowsStok);
+  const rowsStok = await ambilStokSegar();
+  return daftarProdukToko(hardware as any[], rowsStok);
 }
 
 /** Checkout aktif hanya dari env server Company (bukan publik):

@@ -406,9 +406,24 @@ const anonPj =
 
 /** Baca paketan segar dari sumber tunggal; cadangan seed lokal bila gagal. */
 let cachePaketan: { nilai: KoleksiPaketan; sampai: number } | null = null;
+let prosesPaketan: Promise<KoleksiPaketan> | null = null;
 
-export async function ambilPaketan(): Promise<KoleksiPaketan> {
-  if (cachePaketan && Date.now() < cachePaketan.sampai) return cachePaketan.nilai;
+/**
+ * Satu tarikan bersama: layout + halaman layanan sama-sama
+ * memanggil ini, regenerasi bersamaan tidak menarik dobel
+ * (hemat egress); hasil di-cache in-memory 30 detik.
+ */
+export function ambilPaketan(): Promise<KoleksiPaketan> {
+  if (cachePaketan && Date.now() < cachePaketan.sampai)
+    return Promise.resolve(cachePaketan.nilai);
+  if (prosesPaketan) return prosesPaketan;
+  prosesPaketan = ambilPaketanSekali().finally(() => {
+    prosesPaketan = null;
+  });
+  return prosesPaketan;
+}
+
+async function ambilPaketanSekali(): Promise<KoleksiPaketan> {
   const cadangan: KoleksiPaketan = {
     paket: paketanJasa, ketentuan: ketentuanPaket,
     linkFreelancer: LINK_FREELANCER, linkFastwork: LINK_FASTWORK,

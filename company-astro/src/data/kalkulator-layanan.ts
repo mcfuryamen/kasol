@@ -1320,9 +1320,20 @@ const anonKk =
  * belum ada/gagal/kosong/rusak — tampilan tidak kosong.
  */
 let cacheKalkulator: { nilai: Record<string, ModulTambahan[]>; sampai: number } | null = null;
+let prosesKalkulator: Promise<Record<string, ModulTambahan[]>> | null = null;
 
-export async function ambilKalkulator(): Promise<Record<string, ModulTambahan[]>> {
-  if (cacheKalkulator && Date.now() < cacheKalkulator.sampai) return cacheKalkulator.nilai;
+/** Regenerasi bersamaan berbagi satu tarikan (hemat egress). */
+export function ambilKalkulator(): Promise<Record<string, ModulTambahan[]>> {
+  if (cacheKalkulator && Date.now() < cacheKalkulator.sampai)
+    return Promise.resolve(cacheKalkulator.nilai);
+  if (prosesKalkulator) return prosesKalkulator;
+  prosesKalkulator = ambilKalkulatorSekali().finally(() => {
+    prosesKalkulator = null;
+  });
+  return prosesKalkulator;
+}
+
+async function ambilKalkulatorSekali(): Promise<Record<string, ModulTambahan[]>> {
   const simpan = (nilai: Record<string, ModulTambahan[]>) => {
     cacheKalkulator = { nilai, sampai: Date.now() + 30000 };
     return nilai;

@@ -49,9 +49,26 @@ export interface ArtikelSegar {
   artikelEditorial: ArtikelEditorial;
 }
 
-/** Baca site_content.artikel segar dari Supabase; null bila gagal. */
-export async function ambilArtikelSegar(): Promise<ArtikelSegar | null> {
-  if (!url || !anon) return null;
+let prosesArtikel: Promise<ArtikelSegar | null> | null = null;
+let artikelTerakhir: ArtikelSegar | null = null;
+
+/**
+ * Baca site_content.artikel segar dari Supabase; ini satu-satunya
+ * tarikan artikel (bundle middleware tidak lagi menariknya, jadi
+ * tidak ada duplikat). Regenerasi bersamaan berbagi satu tarikan.
+ * Gagal: hasil segar terakhir, lalu null (cadangan snapshot
+ * pemanggil) — halaman tidak kosong.
+ */
+export function ambilArtikelSegar(): Promise<ArtikelSegar | null> {
+  if (prosesArtikel) return prosesArtikel;
+  prosesArtikel = ambilArtikelSegarSekali().finally(() => {
+    prosesArtikel = null;
+  });
+  return prosesArtikel;
+}
+
+async function ambilArtikelSegarSekali(): Promise<ArtikelSegar | null> {
+  if (!url || !anon) return artikelTerakhir;
   try {
     const ctrl = new AbortController();
     const t = setTimeout(() => ctrl.abort(), 8000);
@@ -66,16 +83,17 @@ export async function ambilArtikelSegar(): Promise<ArtikelSegar | null> {
     clearTimeout(t);
     if (!res.ok) {
       console.warn(`[company] artikel segar HTTP ${res.status}`);
-      return null;
+      return artikelTerakhir;
     }
     const rows = await res.json();
     const nilai = Array.isArray(rows) ? rows[0]?.value : null;
-    if (nilai == null) return null;
+    if (nilai == null) return artikelTerakhir;
     const { artikel, artikelEditorial } = normalisasiArtikel(nilai);
-    return { artikel, artikelEditorial };
+    artikelTerakhir = { artikel, artikelEditorial };
+    return artikelTerakhir;
   } catch (e: any) {
     console.warn('[company] artikel segar gagal —', e?.message || e);
-    return null;
+    return artikelTerakhir;
   }
 }
 
