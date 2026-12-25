@@ -3,9 +3,13 @@ export const prerender = false;
 import Base from '../layouts/Base.astro';
 import KartuArtikel from '../components/KartuArtikel.astro';
 import {
-  site, katalogProduk, hardware, heroPhoto, cities, cityInfo, projects, services, formatRupiah, artikel, testimonials, testimonialsDariSupabase,
+  site, katalogProduk, hardware, heroPhoto, cities, cityInfo, projects, services, formatRupiah, artikel as artikelBuild, testimonials, testimonialsDariSupabase,
 } from '../data/portfolio';
 import { badgeProduk, badgeProdukEn, pathProduk } from '../logic/inovasi';
+import { ambilArtikelSegar } from '../data/artikel-live';
+// Kartu Wawasan: artikel segar satu tarikan (artikel-live),
+// bukan bundle middleware — hemat egress, isi sama.
+const artikel = (await ambilArtikelSegar())?.artikel ?? artikelBuild;
 import { formatLabelHarga, labelBadgePromo } from '../logic/harga';
 import { PATH_OPTIMASI_SEO } from '../logic/layanan-jasa-digital';
 import { daftarProdukToko, hargaTampil, LABEL_HARGA_KOSONG, pathHardware } from '../data/toko-hardware';

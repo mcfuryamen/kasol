@@ -12,9 +12,10 @@ import Base from '../../layouts/Base.astro';
 import KartuArtikel from '../../components/KartuArtikel.astro';
 import {
   site, cities, projectsForCity, cityInfo, katalogProduk, hardware,
-  artikel, formatRupiah,
+  artikel as artikelBuild, formatRupiah,
 } from '../../data/portfolio';
 import { kotaTetangga, POSISI_PETA, PATH_JANGKAUAN } from '../../logic/jangkauan';
+import { ambilArtikelSegar } from '../../data/artikel-live';
 import { pathProduk, labelHarga, labelHargaEn } from '../../logic/inovasi';
 import { PATH_COMPANY_PROFILE } from '../../logic/layanan-webapp';
 import { PATH_OPTIMASI_SEO } from '../../logic/layanan-jasa-digital';
@@ -37,7 +38,7 @@ const kecamatanSolo = ['Laweyan', 'Serengan', 'Pasar Kliwon', 'Jebres', 'Banjars
 const districts = info.districts.length > 0 ? info.districts : isSolo ? kecamatanSolo : [];
 const tetangga = kotaTetangga(cities, city.slug);
 const kotaLain = cities.filter((c) => c.slug !== city.slug);
-const artikelTerbaru = artikel.slice(0, 3);
+const artikelTerbaru = ((await ambilArtikelSegar())?.artikel ?? artikelBuild).slice(0, 3);
 const hwMulai = hardware.length > 0 ? Math.min(...hardware.map((h) => h.price)) : null;
 
 // Peta mini: semua titik kota, kota ini + Solo disorot.

@@ -6,7 +6,9 @@
  * Kata kunci dari ?q=, hasil berkelompok, kosong state jujur.
  */
 import Base from '../layouts/Base.astro';
-import { artikel, katalogProduk, hardware, cities, hwCategoryLabel } from '../data/portfolio';
+import { artikel as artikelBuild, katalogProduk, hardware, cities, hwCategoryLabel } from '../data/portfolio';
+import { ambilArtikelSegar } from '../data/artikel-live';
+const artikel = (await ambilArtikelSegar())?.artikel ?? artikelBuild;
 import { ambilPaketan } from '../data/paketan-jasa';
 import { pathProduk } from '../logic/inovasi';
 import { hrefKategoriPaket } from '../logic/layanan-webapp';
