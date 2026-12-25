@@ -7,7 +7,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { api } from "./api";
+import { api, refreshControlData } from "./api";
 import { pushToast } from "./toast";
 import { SheetFooter } from "./sheet-footer";
 import { CustomTextArea, CustomTextInput } from "./controls";
@@ -191,7 +191,7 @@ function BlueprintCmsEditor({
       setSaveError("");
       setHasSaved(true);
       // Status kartu, tab, dan hitungan draf mengikuti editor.
-      void queryClient.invalidateQueries({ queryKey: ["control-bootstrap"] });
+      void refreshControlData(queryClient);
       void queryClient.invalidateQueries({ queryKey: ["blueprint-cms", slug] });
     },
     onError: (error) => {

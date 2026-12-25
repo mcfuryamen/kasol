@@ -3,7 +3,7 @@
    Mitra. Ubah harga/isi di sini tayang tanpa deploy. */
 import { useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { api } from "./api";
+import { api, refreshControlData } from "./api";
 import { CustomSelect, CustomSwitch, CustomTextArea, CustomTextInput } from "./controls";
 import { pushToast } from "./toast";
 
@@ -112,7 +112,7 @@ export function PaketanJasaCard({ rawValue }: { rawValue: unknown }) {
   const patch = (next: Partial<PaketDraft>) => { setDraft((p) => ({ ...p, ...next })); setError(""); setConfirmDelete(false); };
   const patchTier = (i: number, next: Partial<TierDraft>) =>
     patch({ tiers: draft.tiers.map((t, j) => (j === i ? { ...t, ...next } : t)) });
-  const refresh = async () => { await queryClient.invalidateQueries({ queryKey: ["control-bootstrap"] }).catch(() => undefined); };
+  const refresh = async () => { await refreshControlData(queryClient).catch(() => undefined); };
   const simpanKoleksi = async (paket: Row[]) => {
     await api.saveSiteContentValue("paketanJasa", {
       ...clone(root), paket,

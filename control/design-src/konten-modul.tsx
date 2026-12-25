@@ -4,7 +4,7 @@
    dipertahankan apa adanya saat simpan. */
 import { useEffect, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { api } from "./api";
+import { api, refreshControlData } from "./api";
 import { CustomFileInput, CustomNumberInput, CustomSelect, CustomTextArea, CustomTextInput } from "./controls";
 import { pushToast } from "./toast";
 
@@ -135,7 +135,7 @@ function useSave() {
   const queryClient = useQueryClient();
   return async (key: string, value: unknown) => {
     await api.saveSiteContentValue(key, value);
-    await queryClient.invalidateQueries({ queryKey: ["control-bootstrap"] })
+    await refreshControlData(queryClient)
       .catch(() => undefined);
   };
 }

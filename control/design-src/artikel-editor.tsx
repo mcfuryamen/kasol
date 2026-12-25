@@ -18,7 +18,7 @@ import {
   type KeyboardEvent as ReactKeyboardEvent, type ReactNode,
 } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { api } from "./api";
+import { api, refreshControlData } from "./api";
 import { CustomDatePicker, CustomFileInput, CustomTextInput } from "./controls";
 import { SheetFooter } from "./sheet-footer";
 import { pushToast } from "./toast";
@@ -614,7 +614,7 @@ export function ArtikelNotionEditor({
       try { window.localStorage.removeItem(draftKey); } catch { /* abaikan */ }
       setLocalDraftAt("");
       setConfirm(null);
-      await queryClient.invalidateQueries({ queryKey: ["control-bootstrap"] }).catch(() => undefined);
+      await refreshControlData(queryClient).catch(() => undefined);
       pushToast("success", publish
         ? "Artikel tersimpan dan tayang di Wawasan Company."
         : "Artikel tersimpan sebagai draft.");
@@ -635,7 +635,7 @@ export function ArtikelNotionEditor({
       };
       await api.saveSiteContentValue("artikel", next);
       try { window.localStorage.removeItem(draftKey); } catch { /* abaikan */ }
-      await queryClient.invalidateQueries({ queryKey: ["control-bootstrap"] }).catch(() => undefined);
+      await refreshControlData(queryClient).catch(() => undefined);
       pushToast("success", `Artikel “${draft.title || "tanpa judul"}” sudah dihapus.`);
       onClose();
     } catch (e) {

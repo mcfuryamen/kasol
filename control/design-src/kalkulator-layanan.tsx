@@ -7,7 +7,7 @@
    paket. Harga kesepakatan = harga null + hargaKesepakatan:true. */
 import { useEffect, useRef, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { api } from "./api";
+import { api, refreshControlData } from "./api";
 import { CustomSelect, CustomSwitch, CustomTextArea, CustomTextInput } from "./controls";
 import { pushToast } from "./toast";
 
@@ -111,7 +111,7 @@ export function KalkulatorLayananCard({ rawValue, paketSlugs = [] }: { rawValue:
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sidikProp]);
   const patch = (next: Partial<AddonDraft>) => { tandaiKotor(); setDraft((p) => ({ ...p, ...next })); setError(""); setConfirmDelete(false); };
-  const refresh = async () => { await queryClient.invalidateQueries({ queryKey: ["control-bootstrap"] }).catch(() => undefined); };
+  const refresh = async () => { await refreshControlData(queryClient).catch(() => undefined); };
   const simpanKoleksi = async (addons: Row[]) => {
     await api.saveSiteContentValue("kalkulatorLayanan", {
       ...clone(root), judul: judul.trim(), judulEn: judulEn.trim(),

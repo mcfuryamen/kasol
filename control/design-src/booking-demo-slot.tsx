@@ -3,7 +3,7 @@
    supaya tidak ada teks jadwal kedua yang bisa beda dari datanya. */
 import { useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { api } from "./api";
+import { api, refreshControlData } from "./api";
 import { CustomNumberInput, CustomSelect, CustomSwitch, CustomTimePicker } from "./controls";
 import { pushToast } from "./toast";
 
@@ -83,7 +83,7 @@ export function BookingDemoSlotCard({ rawValue }: { rawValue: unknown }) {
         })),
       });
       setSlots(urut);
-      await queryClient.invalidateQueries({ queryKey: ["control-bootstrap"] }).catch(() => undefined);
+      await refreshControlData(queryClient).catch(() => undefined);
       pushToast("success", "Slot booking demo tersimpan — halaman Company ikut berubah.");
     } catch (e) {
       setError(e instanceof Error ? e.message : "Slot booking demo belum bisa disimpan.");

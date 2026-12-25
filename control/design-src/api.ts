@@ -62,8 +62,10 @@ export type Bootstrap = {
   authRequired: boolean;
   projectRef: string;
   fetchedAt: string;
-  tables: { name: string; label: string; ok: boolean; count: number; error: string | null }[];
+  tables: { name: string; label: string; ok: boolean; loaded: boolean; count: number; error: string | null }[];
   data: Record<string, Row[]>;
+  /* Unit yang sudah termuat di cache (menu lain belum tentu). */
+  loadedUnits: string[];
 };
 
 /* ---------- sesi admin ---------- */
@@ -119,6 +121,7 @@ async function controlLogin(args: { password: string }): Promise<{ ok: true }> {
 }
 
 async function controlLogout(_args: Record<string, never>): Promise<{ ok: true }> {
+  clearControlCache();
   token = "";
   tokenExpiresAt = 0;
   try {
@@ -163,6 +166,7 @@ async function rest(
         : `HTTP ${r.status}`;
     throw new Error(msg);
   }
+  noteControlWrite(method, path, data);
   return parsed;
 }
 
@@ -530,77 +534,798 @@ function attachContactPeople(data: Record<string, Row[]>): void {
   });
 }
 
-async function controlBootstrap(): Promise<Bootstrap> {
+/* ---------- bootstrap per menu (hemat egress) ----------
+   Dulu bootstrap menarik 44 tabel utuh (termasuk semua blob
+   site_content + settings) setiap buka halaman dan setiap simpan.
+   Sekarang data dimuat per UNIT: satu tabel, satu grup key
+   site_content/settings, atau satu key saja. Menu hanya menarik
+   unit yang dibutuhkannya (MENU_UNITS di bawah, termasuk kebutuhan
+   modal/tab di menu itu); unit yang sudah termuat disimpan di cache
+   memori dan dipakai bersama antar menu, jadi pindah menu tidak
+   menarik ulang data yang sudah ada.
+
+   Sesudah simpan, refresh hanya menarik unit yang berubah:
+   - tulisan lewat rest() menandai unit terkait sebagai kotor
+     (noteControlWrite), refresh berikutnya hanya menarik unit
+     kotor yang sudah pernah termuat;
+   - simpan site_content/settings memperbarui cache lokal dari nilai
+     yang baru saja tersimpan (server tidak mengubah nilai itu,
+     kecuali key secret ai_providers/bank_info/qris_url yang
+     digabung+disamarkan server — key itu ditarik ulang per key);
+   - dokumen CMS blueprint ditarik ulang per slug, bukan 86 dokumen.
+   Blob besar (artikel, ide_bisnis_catalog, ide_bisnis_cms_*,
+   kalkulatorLayanan, mesin_artikel) tidak ikut bootstrap umum:
+   artikel/kalkulator hanya di Konten Web, katalog+terbitan blueprint
+   hanya di Katalog, mesin_artikel tidak pernah ditarik bootstrap
+   (panel Mesin Artikel membaca lewat endpointnya sendiri). */
+
+const SLIM_SELECTS: Record<string, string> = {
+  /* Analitik hanya menghitung baris/status tabel-tabel ini; isi
+     lengkapnya ditarik saat menu pemiliknya dibuka. */
+  agent_outputs: "id,status",
+  ide_bisnis_cms_documents: "id,slug,title,status,created_at,updated_at",
+  content_materials: "id",
+  social_posts: "id",
+  contact_inbox_messages: "id",
+  code_redemptions: "id",
+  admin_notifications: "id,is_read",
+  /* Analitik hanya membaca kolom ini (KPI/tren/aktivitas/badge);
+     menu pemilik tabel menarik kolom lengkapnya (rank naik). */
+  products: "id,status,visible,active",
+  clients: "id,app_type,nama_usaha,nama_pemilik,kabkota,provinsi,created_at,license_status,status,price_paid",
+  licenses: "id,app_type,plan,status,created_at",
+  license_devices: "id,last_seen",
+  ide_bisnis_orders: "id,created_at,buyer_name,blueprint_slug,package_key,amount,payment_method,status,referral_fee",
+  outreach_contacts: "id,status,kategori",
+  referral_partners: "id,status,tier,is_mitra",
+  payout_requests: "id,amount_rupiah,status,created_at",
+  global_identities: "id,created_at",
+  referral_items: "id,app_type,is_test",
+  product_requests: "id,status,nama_kebutuhan,nama",
+};
+
+const SITE_GROUPS: Record<string, string[]> = {
+  katalog: ["hardware", "services", "ide_bisnis_catalog"],
+  konten: [
+    "artikel", "cities", "cityInfo", "downloadCenter", "ide_bisnis_catalog",
+    "hardware", "projects", "testimonials", "paketanJasa", "kalkulatorLayanan",
+    "services", "layananWebapp", "layananJasaDigital", "site", "about",
+    "visiMisi", "rekrutmen", "apps", "portal", "founderSlots", "pulseEvents",
+  ],
+  pengaturan: ["site", "legal_documents"],
+};
+
+const SETTINGS_GROUPS: Record<string, string[]> = {
+  agent: [
+    "agent_config", "runner_heartbeat", "ai_providers",
+    "mitra_assistant_config", "ide_bisnis_assistant_config",
+  ],
+  pengaturan: [
+    "biz_info", "bank_info", "qris_url", "owner_photo", "hero_photo",
+    "company_contact", "ai_providers", "referral_config", "agent_config",
+  ],
+};
+
+/* Key site_content yang sudah punya modul pengelola (cermin daftar
+   KoleksiTanpaModulCard di App.tsx): menu Status Data hanya menarik
+   nilai key DI LUAR daftar ini, bukan semua blob. */
+const SITE_KEYS_WITH_MODULE = new Set([
+  "legal_documents", "artikel", "cities", "cityInfo", "downloadCenter",
+  "hardware", "ide_bisnis_catalog", "services", "testimonials", "projects",
+  "apps", "portal", "about", "visiMisi", "rekrutmen", "layananWebapp",
+  "layananJasaDigital", "site", "founderSlots", "pulseEvents", "paketanJasa",
+  "kalkulatorLayanan",
+]);
+
+/* Peta menu -> unit. Isi = tabel yang dibaca layar menu itu sendiri
+   PLUS modal/tab yang dibuka dari menu itu (detail produk/kontak/
+   pesanan, tab Promo & Referral, analitik per produk, editor
+   blueprint), supaya modal tidak pernah tampil kosong karena
+   tabelnya belum dimuat. Badge sidebar (pesanan menunggu, draft
+   Agent AI, request baru, notifikasi) ikut scope awal Analitik dan
+   sesudah itu hidup dari cache bersama. */
+const MENU_UNITS: Record<string, string[]> = {
+  analitik: [
+    "products@ringkas", "clients@ringkas", "licenses@ringkas",
+    "license_devices@ringkas", "ide_bisnis_orders@ringkas",
+    "outreach_contacts@ringkas", "referral_partners@ringkas",
+    "payout_requests@ringkas", "global_identities@ringkas",
+    "referral_items@ringkas", "product_requests@ringkas",
+    "agent_outputs@ringkas", "ide_bisnis_cms_documents@ringkas",
+    "code_redemptions@ringkas", "content_materials@ringkas",
+    "social_posts@ringkas", "contact_inbox_messages@ringkas",
+    "admin_notifications@ringkas", "settings:ai_providers",
+  ],
+  katalog: [
+    "products", "clients", "crm_contacts", "global_identities", "profiles",
+    "licenses", "license_devices", "app_outlets", "masjid_sites",
+    "ide_bisnis_orders", "ide_bisnis_promos", "license_codes",
+    "code_redemptions", "referral_partners", "referral_items",
+    "product_requests", "product_share_events", "ide_bisnis_cms_documents",
+    "site-group:katalog", "site-group:ide-cms-public",
+    "settings:referral_config",
+  ],
+  klien: [
+    "crm_contacts", "clients", "referral_partners", "global_identities",
+    "profiles", "licenses", "license_devices", "app_outlets",
+    "app_memberships", "products", "ide_bisnis_orders", "outreach_contacts",
+    "outreach_whatsapp_messages", "crm_whatsapp_messages", "license_codes",
+    "code_redemptions", "payout_requests", "referral_items",
+    "referral_wallets",
+  ],
+  laporan: [
+    "clients", "referral_partners", "ide_bisnis_orders", "license_codes",
+    "code_redemptions", "payout_requests", "referral_items",
+    "referral_wallets",
+  ],
+  pembagian: ["product_share_events", "global_identities", "referral_partners"],
+  notifikasi: [
+    "admin_notifications", "product_requests", "clients", "referral_partners",
+  ],
+  agent: [
+    "agent_outputs", "agent_tasks", "content_materials", "settings-group:agent",
+  ],
+  pegawai: ["employees", "job_openings", "job_candidates"],
+  kontak: [
+    "contact_inbox_messages", "crm_whatsapp_messages",
+    "outreach_whatsapp_messages",
+  ],
+  konten: [
+    "products", "site-group:konten", "settings:ai_providers",
+    "settings:booking_demo",
+  ],
+  seo: [],
+  growup: [
+    "social_posts", "content_materials", "grow_up_research_keywords",
+    "grow_up_job_seeker_status",
+  ],
+  pengaturan: ["settings-group:pengaturan", "site-group:pengaturan"],
+  sinkronisasi: ["site-group:sinkronisasi"],
+  bantuan: [],
+  search: [
+    "products", "crm_contacts", "clients", "referral_partners",
+    "global_identities", "profiles", "licenses", "app_outlets",
+    "outreach_contacts", "outreach_whatsapp_messages", "ide_bisnis_orders",
+  ],
+};
+
+export const controlMenuUnits = (scope: string): string[] =>
+  MENU_UNITS[scope] ?? MENU_UNITS.analitik!;
+
+type TableCacheEntry = {
+  rows: Row[];
+  rank: number;
+  ok: boolean;
+  error: string | null;
+};
+/* placeholder = baris penanda Status Data (key + updated_at saja,
+   tanpa value): key-nya dikenal ada, tapi nilainya BELUM termuat,
+   jadi unit key itu tidak boleh dianggap termuat. */
+type KeyCacheEntry = { row: Row; fetchedAt: number; placeholder?: boolean };
+
+const tableCache = new Map<string, TableCacheEntry>();
+const siteKeyCache = new Map<string, KeyCacheEntry>();
+const settingsKeyCache = new Map<string, KeyCacheEntry>();
+const loadedUnits = new Set<string>();
+const dirtyUnits = new Set<string>();
+const unitErrors = new Map<string, string>();
+const inFlightUnits = new Map<string, Promise<void>>();
+let lastFetchedAt = "";
+
+export function markControlDirty(units: string[]): void {
+  for (const unit of units) dirtyUnits.add(unit);
+}
+
+/** Muat ulang manual ("Muat ulang data"): semua data yang sudah
+    pernah termuat ditarik segar, tapi tiap data hanya SEKALI:
+    tabel berpasangan ringkas+lengkap cukup lengkapnya, key yang
+    sudah tercakup grup tidak ditarik per key lagi, dan grup yang
+    isinya sudah tercakup grup lain (mis. katalog di dalam konten,
+    termasuk ide_bisnis_catalog) tidak ditarik ulang. Ini
+    satu-satunya jalur yang menarik ulang banyak unit, dan hanya
+    atas klik pengguna. */
+export function markAllControlDirty(): void {
+  for (const unit of canonicalReloadUnits([...loadedUnits])) {
+    dirtyUnits.add(unit);
+  }
+}
+
+function clearControlCache(): void {
+  tableCache.clear();
+  siteKeyCache.clear();
+  settingsKeyCache.clear();
+  loadedUnits.clear();
+  dirtyUnits.clear();
+  unitErrors.clear();
+  lastFetchedAt = "";
+}
+
+const unitRank = (unit: string): number => (unit.endsWith("@ringkas") ? 1 : 2);
+const unitTable = (unit: string): string => unit.split("@")[0]!;
+const isKeyUnit = (unit: string): boolean =>
+  unit.startsWith("site:") || unit.startsWith("settings:");
+const isGroupUnit = (unit: string): boolean =>
+  unit.startsWith("site-group:") || unit.startsWith("settings-group:");
+
+/* Unit key yang dicakup satu grup biasa; null untuk grup khusus
+   (ide-cms-public/sinkronisasi) yang cakupannya dinamis. */
+function groupKeyUnits(unit: string): string[] | null {
+  if (unit.startsWith("site-group:")) {
+    const keys = SITE_GROUPS[unit.slice(11)];
+    return keys ? keys.map((k) => `site:${k}`) : null;
+  }
+  if (unit.startsWith("settings-group:")) {
+    const keys = SETTINGS_GROUPS[unit.slice(15)];
+    return keys ? keys.map((k) => `settings:${k}`) : null;
+  }
+  return null;
+}
+
+/* Apakah tarikan grup ini sekaligus menyegarkan unit key tersebut? */
+function keyUnitCoveredByGroup(keyUnit: string, groupUnit: string): boolean {
+  const covered = groupKeyUnits(groupUnit);
+  if (covered) return covered.includes(keyUnit);
+  if (groupUnit === "site-group:ide-cms-public") {
+    return keyUnit.startsWith("site:ide_bisnis_cms_");
+  }
+  if (groupUnit === "site-group:sinkronisasi") {
+    /* Status Data hanya menarik nilai koleksi tanpa modul; key
+       bermodul (artikel dll) tidak ikut segar dari grup ini. */
+    if (!keyUnit.startsWith("site:")) return false;
+    const key = keyUnit.slice(5);
+    return !SITE_KEYS_WITH_MODULE.has(key) && !key.startsWith("ide_bisnis_cms_");
+  }
+  return false;
+}
+
+/* Daftar unit minimal yang menyegarkan semua data dari unit-unit
+   termuat: rank tertinggi per tabel, grup yang tidak tercakup grup
+   lain, dan key yang tidak tercakup grup terpilih. Dokumen CMS per
+   slug + tabel ringkas diganti tarikan tabel lengkap sekali, supaya
+   meta dokumen tidak hilang tertimpa baris ringkas. */
+function canonicalReloadUnits(units: string[]): string[] {
+  const tables = new Map<string, string>();
+  const slugs: string[] = [];
+  const groups: string[] = [];
+  const keys: string[] = [];
+  for (const unit of units) {
+    if (unit.includes("@slug:")) slugs.push(unit);
+    else if (isGroupUnit(unit)) groups.push(unit);
+    else if (isKeyUnit(unit)) keys.push(unit);
+    else {
+      const table = unitTable(unit);
+      const current = tables.get(table);
+      if (!current || unitRank(unit) > unitRank(current)) tables.set(table, unit);
+    }
+  }
+  const cmsUnit = tables.get("ide_bisnis_cms_documents");
+  if (slugs.length && cmsUnit === "ide_bisnis_cms_documents@ringkas") {
+    tables.set("ide_bisnis_cms_documents", "ide_bisnis_cms_documents");
+    slugs.length = 0;
+  } else if (cmsUnit === "ide_bisnis_cms_documents") {
+    slugs.length = 0;
+  }
+  const keptGroups: string[] = [];
+  const coveredKeys = new Set<string>();
+  const sortedGroups = [...groups].sort(
+    (a, b) =>
+      (groupKeyUnits(b)?.length ?? Number.MAX_SAFE_INTEGER) -
+      (groupKeyUnits(a)?.length ?? Number.MAX_SAFE_INTEGER),
+  );
+  for (const group of sortedGroups) {
+    const covered = groupKeyUnits(group);
+    if (!covered) {
+      keptGroups.push(group);
+      continue;
+    }
+    if (covered.every((k) => coveredKeys.has(k))) continue;
+    keptGroups.push(group);
+    for (const k of covered) coveredKeys.add(k);
+  }
+  const keptKeys = keys.filter(
+    (k) => !keptGroups.some((g) => keyUnitCoveredByGroup(k, g)),
+  );
+  return [...tables.values(), ...slugs, ...keptGroups, ...keptKeys];
+}
+
+function keyCacheHasValue(
+  cache: Map<string, KeyCacheEntry>,
+  key: string,
+): boolean {
+  const entry = cache.get(key);
+  return Boolean(entry && !entry.placeholder && "value" in entry.row);
+}
+
+function unitAlreadyLoaded(unit: string): boolean {
+  if (loadedUnits.has(unit)) return true;
+  if (unit.startsWith("site:")) return keyCacheHasValue(siteKeyCache, unit.slice(5));
+  if (unit.startsWith("settings:")) {
+    return keyCacheHasValue(settingsKeyCache, unit.slice(9));
+  }
+  if (isGroupUnit(unit)) {
+    const covered = groupKeyUnits(unit);
+    return Boolean(
+      covered && covered.length > 0 && covered.every((k) => unitAlreadyLoaded(k)),
+    );
+  }
+  if (unit.includes("@slug:")) {
+    /* Dokumen per slug hanya termuat bila tabel lengkapnya ada
+       (baris ringkas tidak membawa meta dokumen). */
+    return (tableCache.get(unitTable(unit))?.rank ?? 0) >= 2;
+  }
+  const entry = tableCache.get(unitTable(unit));
+  return Boolean(entry && entry.rank >= unitRank(unit));
+}
+
+/* Catat unit yang datanya sudah ada di cache sebagai termuat,
+   termasuk unit tersiratnya (key di dalam grup, ringkas di dalam
+   lengkap). Tanpa ini gerbang render menu hanya melihat nama unit
+   persis dan bisa macet di spinner padahal datanya sudah ada
+   (mis. referral_config termuat lewat grup Pengaturan, lalu menu
+   Katalog meminta settings:referral_config). */
+function recordImpliedLoaded(unit: string): void {
+  if (!unitAlreadyLoaded(unit)) return;
+  loadedUnits.add(unit);
+  const covered = groupKeyUnits(unit);
+  if (covered) {
+    for (const k of covered) loadedUnits.add(k);
+  } else if (!isKeyUnit(unit) && !unit.includes("@slug:") && unitRank(unit) === 2) {
+    loadedUnits.add(`${unitTable(unit)}@ringkas`);
+  }
+}
+
+async function fetchTableUnit(unit: string): Promise<void> {
+  const table = unitTable(unit);
+  const spec = TABLES.find((t) => t.name === table);
+  if (!spec) return;
+  const rank = unitRank(unit);
+  const existing = tableCache.get(table);
+  /* Tarikan ringkas tidak pernah menimpa data lengkap yang sudah
+     ada, kotor atau tidak: data lengkap adalah superset ringkas,
+     kesegarannya dijaga tarikan lengkapnya sendiri. */
+  if (existing && existing.rank > rank) {
+    loadedUnits.add(unit);
+    dirtyUnits.delete(unit);
+    return;
+  }
+  const select = rank === 1 ? (SLIM_SELECTS[table] ?? spec.select) : spec.select;
+  const pathFor = (sel: string) =>
+    `/rest/v1/${table}?select=${encodeURIComponent(sel)}${spec.order ? `&order=${encodeURIComponent(spec.order)}` : ""}&limit=${spec.limit}`;
+  try {
+    let rowsIn: Row[];
+    try {
+      rowsIn = await getRows(pathFor(select));
+    } catch (e) {
+      /* Kolom baru belum ada di lingkungan ini (mis. image_url
+         sebelum migrasi): baca ulang tanpa kolom itu. Error
+         lain tetap dilempar apa adanya. */
+      const msg = e instanceof Error ? e.message : "";
+      if (!spec.fallbackSelect || rank === 1 || !/image_url|logo_url|price_status_label|card_template|jenis_produk|column|schema cache/i.test(msg)) throw e;
+      rowsIn = await getRows(pathFor(spec.fallbackSelect));
+    }
+    const current = tableCache.get(table);
+    if (current && current.rank > rank) {
+      /* Balapan antar tarikan: data lengkap mendarat duluan,
+         respons ringkas yang lambat dibuang, bukan menimpa. */
+    } else {
+      let rows = normalize(table, rowsIn);
+      if (rank === 1 && current) {
+        /* Baris lama bisa membawa kolom lengkap per baris (meta
+           dokumen CMS dari tarikan per slug); pertahankan kolom itu
+           di bawah nilai ringkas yang baru. */
+        const oldByKey = new Map(
+          current.rows.map((r) => [String(r.id ?? r.slug ?? ""), r]),
+        );
+        rows = rows.map((r) => {
+          const old = oldByKey.get(String(r.id ?? r.slug ?? ""));
+          return old ? { ...old, ...r } : r;
+        });
+      }
+      tableCache.set(table, {
+        rows,
+        rank: Math.max(rank, current?.rank ?? 0),
+        ok: true,
+        error: null,
+      });
+    }
+    unitErrors.delete(unit);
+  } catch (e) {
+    const message = e instanceof Error ? e.message : "Gagal dimuat";
+    const current = tableCache.get(table);
+    if (current && current.rank > rank) {
+      /* Gagalnya tarikan ringkas tidak meracuni data lengkap. */
+    } else if (!current) {
+      tableCache.set(table, { rows: [], rank, ok: false, error: message });
+      unitErrors.set(unit, message);
+    } else {
+      current.ok = false;
+      current.error = message;
+      unitErrors.set(unit, message);
+    }
+  }
+  loadedUnits.add(unit);
+  if (rank === 2) loadedUnits.add(`${table}@ringkas`);
+  dirtyUnits.delete(unit);
+  /* Tarikan lengkap menyegarkan ringkas juga; tarikan ringkas
+     tidak menyegarkan lengkap, jadi kotor lengkap tidak dihapus. */
+  if (rank === 2) dirtyUnits.delete(`${table}@ringkas`);
+  lastFetchedAt = new Date().toISOString();
+}
+
+/* Satu dokumen CMS berubah (autosave editor): tarik dokumen itu saja
+   dan ganti barisnya di cache, bukan seluruh tabel meta. */
+async function fetchCmsDocUnit(unit: string): Promise<void> {
+  const slug = unit.split("@slug:")[1] ?? "";
+  const spec = TABLES.find((t) => t.name === "ide_bisnis_cms_documents")!;
+  try {
+    const rowsIn = await getRows(
+      `/rest/v1/ide_bisnis_cms_documents?select=${encodeURIComponent(spec.select)}&slug=eq.${encodeURIComponent(slug)}&limit=1`,
+    );
+    const entry = tableCache.get("ide_bisnis_cms_documents");
+    if (entry) {
+      const rest = entry.rows.filter((r) => String(r.slug ?? "") !== slug);
+      entry.rows = rowsIn.length ? [...rest, ...normalize("ide_bisnis_cms_documents", rowsIn)] : rest;
+      entry.ok = true;
+      entry.error = null;
+    }
+    unitErrors.delete(unit);
+  } catch (e) {
+    unitErrors.set(unit, e instanceof Error ? e.message : "Gagal dimuat");
+  }
+  loadedUnits.add(unit);
+  dirtyUnits.delete(unit);
+  lastFetchedAt = new Date().toISOString();
+}
+
+async function fetchKeyRows(
+  table: "site_content" | "settings",
+  filter: string,
+  limit: number,
+): Promise<Row[]> {
+  return getRows(
+    `/rest/v1/${table}?select=key,value,updated_at&${filter}&limit=${limit}`,
+  );
+}
+
+async function fetchKeyUnit(unit: string): Promise<void> {
+  const isSite = unit.startsWith("site:");
+  const table = isSite ? "site_content" : "settings";
+  const cache = isSite ? siteKeyCache : settingsKeyCache;
+  const key = unit.slice(isSite ? 5 : 9);
+  try {
+    const rowsIn = await fetchKeyRows(table, `key=eq.${encodeURIComponent(key)}`, 1);
+    if (rowsIn.length) {
+      cache.set(key, { row: rowsIn[0]!, fetchedAt: Date.now() });
+    } else {
+      cache.delete(key);
+    }
+    unitErrors.delete(unit);
+  } catch (e) {
+    unitErrors.set(unit, e instanceof Error ? e.message : "Gagal dimuat");
+  }
+  loadedUnits.add(unit);
+  dirtyUnits.delete(unit);
+  lastFetchedAt = new Date().toISOString();
+}
+
+async function fetchGroupUnit(unit: string): Promise<void> {
+  const isSite = unit.startsWith("site-group:");
+  const name = unit.slice(isSite ? 11 : 15);
+  const table = isSite ? "site_content" : "settings";
+  const cache = isSite ? siteKeyCache : settingsKeyCache;
+  /* Unit key yang nilainya benar-benar ditarik grup ini: dicatat
+     termuat + kotornya dibersihkan, supaya menu yang meminta key
+     itu sendiri tidak macet dan tidak menarik ulang. */
+  let coveredKeyUnits: string[] = [];
+  try {
+    let rowsIn: Row[];
+    if (unit === "site-group:ide-cms-public") {
+      /* Terbitan publik semua blueprint: hanya dibutuhkan daftar
+         blueprint di Katalog (status, jumlah bab, SEO cadangan). */
+      rowsIn = await fetchKeyRows(table, "key=like.ide_bisnis_cms_*", 200);
+      coveredKeyUnits = rowsIn.map((r) => `site:${String(r.key ?? "")}`);
+    } else if (unit === "site-group:sinkronisasi") {
+      /* Status Data: daftar key dulu (ringan), lalu nilai hanya
+         untuk koleksi tanpa modul. Blob besar tidak ikut. */
+      const keyRows = await getRows(
+        "/rest/v1/site_content?select=key,updated_at&limit=200",
+      );
+      const unknown = keyRows
+        .map((r) => String(r.key ?? ""))
+        .filter((k) => k && !SITE_KEYS_WITH_MODULE.has(k) && !k.startsWith("ide_bisnis_cms_"));
+      rowsIn = unknown.length
+        ? await fetchKeyRows(table, `key=in.(${unknown.join(",")})`, 200)
+        : [];
+      coveredKeyUnits = unknown.map((k) => `site:${k}`);
+      /* Key yang sudah punya modul dicatat sebagai placeholder
+         tanpa nilai hanya bila belum ada nilai aslinya di cache,
+         supaya hitungan koleksi jujur tanpa menimpa nilai yang
+         sudah termuat dari menu lain. Placeholder BUKAN termuat:
+         unit key-nya tidak dicatat, jadi menu pemilik key itu
+         tetap menarik nilai aslinya. */
+      for (const r of keyRows) {
+        const k = String(r.key ?? "");
+        if (!k) continue;
+        const current = cache.get(k);
+        if (!current || current.placeholder) {
+          cache.set(k, {
+            row: { key: k, updated_at: r.updated_at },
+            fetchedAt: Date.now(),
+            placeholder: true,
+          });
+        }
+      }
+    } else {
+      const keys = (isSite ? SITE_GROUPS[name] : SETTINGS_GROUPS[name]) ?? [];
+      rowsIn = keys.length
+        ? await fetchKeyRows(table, `key=in.(${keys.join(",")})`, 100)
+        : [];
+      /* Semua key grup terkonfirmasi: yang ada nilainya masuk
+         cache, yang tidak ada memang kosong. */
+      coveredKeyUnits = keys.map((k) => `${isSite ? "site" : "settings"}:${k}`);
+      /* Key yang tidak ada di database = memang kosong; buang sisa
+         cache lama supaya tidak tampil sebagai data hantu. */
+      const found = new Set(rowsIn.map((r) => String(r.key ?? "")));
+      for (const k of keys) if (!found.has(k)) cache.delete(k);
+    }
+    for (const row of rowsIn) {
+      cache.set(String(row.key ?? ""), { row, fetchedAt: Date.now() });
+    }
+    for (const keyUnit of coveredKeyUnits) {
+      loadedUnits.add(keyUnit);
+      dirtyUnits.delete(keyUnit);
+    }
+    unitErrors.delete(unit);
+  } catch (e) {
+    unitErrors.set(unit, e instanceof Error ? e.message : "Gagal dimuat");
+  }
+  loadedUnits.add(unit);
+  dirtyUnits.delete(unit);
+  lastFetchedAt = new Date().toISOString();
+}
+
+function fetchUnit(unit: string): Promise<void> {
+  const running = inFlightUnits.get(unit);
+  if (running) return running;
+  const job = (async () => {
+    if (unit.startsWith("site-group:") || unit.startsWith("settings-group:")) {
+      await fetchGroupUnit(unit);
+    } else if (unit.startsWith("site:") || unit.startsWith("settings:")) {
+      await fetchKeyUnit(unit);
+    } else if (unit.includes("@slug:")) {
+      await fetchCmsDocUnit(unit);
+    } else {
+      await fetchTableUnit(unit);
+    }
+  })().finally(() => inFlightUnits.delete(unit));
+  inFlightUnits.set(unit, job);
+  return job;
+}
+
+/* Tarik unit yang diminta (belum termuat / kotor) plus unit kotor
+   lain yang sudah pernah termuat (hasil simpan di menu/modal mana
+   pun). Unit kotor yang belum pernah termuat tidak ditarik sekarang:
+   ia akan ditarik segar saat menunya dibuka.
+
+   Unit kotor diselesaikan ke bentuk yang benar-benar termuat:
+   tulisan menandai unit lengkap kotor, tapi bila yang termuat baru
+   ringkasnya, ringkasnya yang ditarik ulang (data ringkas ikut
+   segar, tidak menunggu menu lengkap dibuka); sebaliknya kotor
+   ringkas dengan data lengkap termuat ditarik lengkapnya, supaya
+   tarikan ringkas tidak pernah menurunkan data lengkap. Job yang
+   sudah tercakup job lain (key di dalam grup, ringkas di dalam
+   lengkap, slug di dalam tabel lengkap, grup di dalam grup lain)
+   dibuang supaya tidak ada query dobel. */
+async function ensureUnits(requested: string[]): Promise<void> {
+  for (const unit of requested) recordImpliedLoaded(unit);
+  const jobs = new Set<string>();
+  const satisfiedDirty = new Set<string>();
+  const addJob = (job: string, satisfies?: string): void => {
+    jobs.add(job);
+    if (satisfies && satisfies !== job) satisfiedDirty.add(satisfies);
+  };
+  for (const unit of requested) {
+    if (unitAlreadyLoaded(unit) && !dirtyUnits.has(unit)) continue;
+    if (unit.endsWith("@ringkas") && unitAlreadyLoaded(unitTable(unit))) {
+      addJob(unitTable(unit), unit);
+    } else {
+      addJob(unit);
+    }
+  }
+  for (const unit of [...dirtyUnits]) {
+    if (jobs.has(unit) || satisfiedDirty.has(unit)) continue;
+    if (unit.includes("@slug:")) {
+      if (loadedUnits.has(unit) || tableCache.has(unitTable(unit))) addJob(unit);
+    } else if (isKeyUnit(unit) || isGroupUnit(unit)) {
+      if (unitAlreadyLoaded(unit)) addJob(unit);
+    } else if (unitAlreadyLoaded(unitTable(unit))) {
+      addJob(unitTable(unit), unit);
+    } else if (unitAlreadyLoaded(`${unitTable(unit)}@ringkas`)) {
+      addJob(`${unitTable(unit)}@ringkas`, unit);
+    }
+  }
+  const jobList = [...jobs];
+  const deduped = jobList.filter((job) => {
+    const coveredByOther = jobList.some((other) => {
+      if (other === job) return false;
+      if (isKeyUnit(job) && isGroupUnit(other)) {
+        return keyUnitCoveredByGroup(job, other);
+      }
+      if (job.endsWith("@ringkas")) return other === unitTable(job);
+      if (job.includes("@slug:")) return other === unitTable(job);
+      if (isGroupUnit(job) && isGroupUnit(other)) {
+        const covered = groupKeyUnits(job);
+        return Boolean(
+          covered && covered.every((k) => keyUnitCoveredByGroup(k, other)),
+        );
+      }
+      return false;
+    });
+    if (coveredByOther) satisfiedDirty.add(job);
+    return !coveredByOther;
+  });
+  await Promise.all(deduped.map(fetchUnit));
+  for (const unit of satisfiedDirty) dirtyUnits.delete(unit);
+  for (const unit of requested) recordImpliedLoaded(unit);
+}
+
+function buildBootstrap(authRequired = false): Bootstrap {
+  const data: Record<string, Row[]> = {};
+  for (const t of TABLES) data[t.name] = [];
+  for (const [table, entry] of tableCache) {
+    data[table] = [...entry.rows];
+  }
+  const keyRows = (cache: Map<string, KeyCacheEntry>): Row[] =>
+    [...cache.values()]
+      .sort((a, b) => a.fetchedAt - b.fetchedAt)
+      .map((e) => e.row);
+  data.site_content = keyRows(siteKeyCache);
+  /* normalize settings setiap gabung: secret tidak pernah tinggal
+     di state browser, termasuk sesudah cache lokal diperbarui dari
+     nilai simpan. */
+  data.settings = normalize("settings", keyRows(settingsKeyCache));
+  /* Turunan kontak dihitung ulang dari baris mentah setiap gabung,
+     supaya unit yang termuat belakangan (mis. profil) langsung
+     menempel. Baris dikloning dangkal karena fungsi turunan
+     mengubah notes/crm_contacts. */
+  if (loadedUnits.has("crm_contacts")) {
+    data.clients = data.clients!.map((r) => ({ ...r }));
+    data.referral_partners = data.referral_partners!.map((r) => ({ ...r }));
+    data.crm_contacts = data.crm_contacts!.map((r) => ({ ...r }));
+    normalizeContactNames(data);
+    attachContactPeople(data);
+  }
+  data.candidates = data.job_candidates ?? [];
+  data.contact_messages = data.contact_inbox_messages ?? [];
+  const tables = TABLES.map((t) => {
+    if (t.name === "site_content" || t.name === "settings") {
+      const loaded = loadedUnits.size > 0 &&
+        [...loadedUnits].some((u) =>
+          t.name === "site_content"
+            ? u.startsWith("site:") || u.startsWith("site-group:")
+            : u.startsWith("settings:") || u.startsWith("settings-group:"));
+      const error = [...unitErrors.entries()]
+        .find(([u]) => t.name === "site_content"
+          ? u.startsWith("site:") || u.startsWith("site-group:")
+          : u.startsWith("settings:") || u.startsWith("settings-group:"))?.[1] ?? null;
+      return {
+        name: t.name, label: t.label, loaded,
+        ok: loaded && !error, count: data[t.name]!.length, error,
+      };
+    }
+    const entry = tableCache.get(t.name);
+    return {
+      name: t.name, label: t.label, loaded: Boolean(entry),
+      ok: Boolean(entry?.ok), count: data[t.name]!.length,
+      error: entry?.error ?? null,
+    };
+  });
+  return {
+    ok: !authRequired && !tables.some((t) => t.loaded && !t.ok),
+    authRequired,
+    projectRef: "hhywrvedlwljawgxzpkq",
+    fetchedAt: lastFetchedAt || new Date().toISOString(),
+    tables,
+    data,
+    loadedUnits: [...loadedUnits],
+  };
+}
+
+async function controlBootstrap(scope = "analitik"): Promise<Bootstrap> {
   try {
     await refreshToken();
   } catch (e) {
     if (e instanceof AuthRequiredError) {
-      const data: Record<string, Row[]> = {};
-      for (const t of TABLES) data[t.name] = [];
-      data.candidates = [];
-      data.contact_messages = [];
-      return {
-        ok: false,
-        authRequired: true,
-        projectRef: "hhywrvedlwljawgxzpkq",
-        fetchedAt: new Date().toISOString(),
-        tables: TABLES.map((t) => ({
-          name: t.name, label: t.label, ok: false, count: 0,
-          error: "Perlu masuk sebagai admin",
-        })),
-        data,
-      };
+      clearControlCache();
+      return buildBootstrap(true);
     }
     throw e;
   }
-  const data: Record<string, Row[]> = {};
-  const tables: Bootstrap["tables"] = [];
-  await Promise.all(
-    TABLES.map(async (t) => {
-      try {
-        let rowsIn: Row[];
-        try {
-          rowsIn = await getRows(
-            `/rest/v1/${t.name}?select=${encodeURIComponent(t.select)}${t.order ? `&order=${encodeURIComponent(t.order)}` : ""}&limit=${t.limit}`,
-          );
-        } catch (e) {
-          /* Kolom baru belum ada di lingkungan ini (mis. image_url
-             sebelum migrasi): baca ulang tanpa kolom itu. Error
-             lain tetap dilempar apa adanya. */
-          const msg = e instanceof Error ? e.message : "";
-          if (!t.fallbackSelect || !/image_url|logo_url|price_status_label|card_template|jenis_produk|column|schema cache/i.test(msg)) throw e;
-          rowsIn = await getRows(
-            `/rest/v1/${t.name}?select=${encodeURIComponent(t.fallbackSelect)}${t.order ? `&order=${encodeURIComponent(t.order)}` : ""}&limit=${t.limit}`,
-          );
-        }
-        data[t.name] = normalize(t.name, rowsIn);
-        tables.push({ name: t.name, label: t.label, ok: true, count: rowsIn.length, error: null });
-      } catch (e) {
-        data[t.name] = [];
-        tables.push({
-          name: t.name, label: t.label, ok: false, count: 0,
-          error: e instanceof Error ? e.message : "Gagal dimuat",
-        });
+  await ensureUnits(controlMenuUnits(scope));
+  return buildBootstrap();
+}
+
+/* Muat unit tertentu sekarang (mis. hasil pencarian global diklik:
+   modal produk/kontak butuh unit menu pemiliknya) lalu kembalikan
+   data gabungan terbaru. */
+export async function ensureControlUnits(units: string[]): Promise<Bootstrap> {
+  await refreshToken();
+  await ensureUnits(units);
+  return buildBootstrap();
+}
+
+/* Refresh sesudah simpan: hanya unit terkait yang ditarik ulang.
+   Unit yang disebut eksplisit ditandai kotor; tulisan yang sudah
+   menandai kotor lewat rest() ikut ditarik. Tanpa unit = hanya
+   yang kotor dari tulisan terakhir. */
+export async function refreshControlData(
+  queryClient: { invalidateQueries: (args: { queryKey: string[] }) => Promise<unknown> },
+  units?: string[],
+): Promise<void> {
+  if (units?.length) markControlDirty(units);
+  await queryClient.invalidateQueries({ queryKey: ["control-bootstrap"] });
+}
+
+/* Catat tulisan yang berhasil lewat proxy supaya refresh berikutnya
+   hanya menarik unit yang berubah. Dipanggil rest() sesudah respons
+   sukses; tulisan gagal tidak menandai apa pun. */
+function noteControlWrite(method: string, path: string, data: unknown): void {
+  const verb = method.toUpperCase();
+  if (verb === "GET" || verb === "HEAD") return;
+  const match = /^\/rest\/v1\/([a-z_]+)/.exec(path);
+  if (!match) return;
+  const table = match[1]!;
+  if (table === "rpc") {
+    if (path.includes("/rpc/partner_approve")) {
+      markControlDirty([
+        "referral_partners", "crm_contacts", "referral_wallets", "license_codes",
+      ]);
+    }
+    return;
+  }
+  if (table === "site_content" || table === "settings") {
+    const isSite = table === "site_content";
+    const cache = isSite ? siteKeyCache : settingsKeyCache;
+    const queryKey = /[?&]key=eq\.([^&]+)/.exec(path)?.[1];
+    const bodyRows = (Array.isArray(data) ? data : [data]) as Row[];
+    for (const row of bodyRows) {
+      if (!row || typeof row !== "object" || !("value" in row)) continue;
+      const key = String(row.key ?? (queryKey ? decodeURIComponent(queryKey) : ""));
+      if (!key) continue;
+      const unit = `${isSite ? "site" : "settings"}:${key}`;
+      /* Key secret digabung+disamarkan server: tarik ulang key itu
+         saja, jangan simpan nilai mentah dari form ke cache. */
+      if (!isSite && ["ai_providers", "bank_info", "qris_url"].includes(key)) {
+        markControlDirty([unit]);
+        continue;
       }
-    }),
-  );
-  // Nama kontak = nama pemilik (clients.nama_pemilik) / nama mitra /
-  // nama Akun Kasol; nama usaha tidak dipakai sebagai nama kontak.
-  normalizeContactNames(data);
-  // Multi kontak: status utama + kontak tambahan ditempel ke kontak.
-  attachContactPeople(data);
-  // Alias nama tabel yang dipakai desain
-  data.candidates = data.job_candidates ?? [];
-  data.contact_messages = data.contact_inbox_messages ?? [];
-  tables.sort((a, b) => TABLES.findIndex((t) => t.name === a.name) - TABLES.findIndex((t) => t.name === b.name));
-  return {
-    ok: tables.some((t) => t.ok),
-    authRequired: false,
-    projectRef: "hhywrvedlwljawgxzpkq",
-    fetchedAt: new Date().toISOString(),
-    tables,
-    data,
-  };
+      /* Nilai yang baru tersimpan adalah nilai terbaru key itu;
+         cache lokal langsung memakainya tanpa tarik ulang. */
+      cache.set(key, {
+        row: { key, value: row.value, updated_at: new Date().toISOString() },
+        fetchedAt: Date.now(),
+      });
+      loadedUnits.add(unit);
+      dirtyUnits.delete(unit);
+    }
+    return;
+  }
+  if (table === "ide_bisnis_cms_documents") {
+    const bodyRows = (Array.isArray(data) ? data : [data]) as Row[];
+    const slug = String(bodyRows[0]?.slug ?? /[?&]slug=eq\.([^&]+)/.exec(path)?.[1] ?? "");
+    markControlDirty([
+      slug ? `ide_bisnis_cms_documents@slug:${decodeURIComponent(slug)}` : table,
+    ]);
+    return;
+  }
+  const units = [table];
+  /* View crm_contacts berubah bila tabel sumbernya berubah. */
+  if (["clients", "referral_partners", "global_identities", "profiles", "licenses", "app_outlets"].includes(table)) {
+    units.push("crm_contacts");
+  }
+  /* Verifikasi pesanan bisa menggerakkan item/dompet referral. */
+  if (table === "ide_bisnis_orders") units.push("referral_items", "referral_wallets");
+  markControlDirty(units);
 }
 
 /* ---------- CRUD menulis Supabase ---------- */
@@ -2980,6 +3705,11 @@ async function mesinArtikelCall(path: string, body: Row): Promise<Row> {
   if (!r.ok && data.ok !== true && !data.config) {
     throw new Error(String(data.message || data.error || `Mesin Artikel gagal (HTTP ${r.status}).`));
   }
+  /* Mesin Artikel menulis site_content.artikel di server; tandai
+     key itu kotor supaya refresh berikutnya menariknya saja. */
+  if (path === "/api/ai-artikel" && ["run", "update-article"].includes(String(body.action ?? ""))) {
+    markControlDirty(["site:artikel"]);
+  }
   return data;
 }
 
@@ -3002,7 +3732,7 @@ async function setJobOpeningStatus(args: {
 }
 
 export const api = {
-  controlBootstrap: (_args: Record<string, never>) => controlBootstrap(),
+  controlBootstrap: (scope: string) => controlBootstrap(scope),
   testAiProvider,
   askAiAssistant,
   ideBisnisAnalyticsSummary,

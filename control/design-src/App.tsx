@@ -1,6 +1,6 @@
 import { Fragment, useEffect, useId, useMemo, useRef, useState, type FormEvent, type ReactNode } from "react";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { api, type ApiResponse } from "./api";
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { api, controlMenuUnits, ensureControlUnits, markAllControlDirty, refreshControlData, type ApiResponse } from "./api";
 import { BlueprintCms } from "./KopiCms";
 import {
 CustomDatePicker,
@@ -948,7 +948,7 @@ function CrudForm({
   const canDelete = row !== null;
 
   const invalidate = () =>
-    queryClient.invalidateQueries({ queryKey: ["control-bootstrap"] });
+    refreshControlData(queryClient);
 
   const save = useMutation({
     mutationFn: async (): Promise<string> => {
@@ -1450,7 +1450,7 @@ function QuickCrudButton({
         data: { ...row, ...data },
       }),
     onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: ["control-bootstrap"] });
+      await refreshControlData(queryClient);
       onDone?.();
     },
     onError: (e) => pushToast("error", e instanceof Error ? e.message : "Perubahan belum bisa disimpan."),
@@ -1572,10 +1572,10 @@ function CrudInlineField({
     setBusy(true);
     try {
       const message = await saveCrudField(config, row, field, value);
-      await queryClient.invalidateQueries({ queryKey: ["control-bootstrap"] });
+      await refreshControlData(queryClient);
       pushToast("success", message || `${field.label} tersimpan.`);
     } catch (e) {
-      void queryClient.invalidateQueries({ queryKey: ["control-bootstrap"] });
+      void refreshControlData(queryClient);
       throw e instanceof Error ? e : new Error(`${field.label} belum bisa disimpan.`);
     } finally {
       setBusy(false);
@@ -1801,7 +1801,7 @@ function DetailDeleteButton({
               });
               return "";
             })();
-        await queryClient.invalidateQueries({ queryKey: ["control-bootstrap"] });
+        await refreshControlData(queryClient);
         pushToast("success", message || `${config.title} sudah dihapus.`);
         ctx.close();
       }}
@@ -2272,17 +2272,29 @@ export function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sheet, showLainnya]);
 
+  /* Bootstrap per menu: scope = menu aktif (atau pencarian global).
+     QueryFn hanya menarik unit menu itu yang belum termuat/kotor;
+     cache unit di api.ts dipakai bersama antar menu, jadi staleTime
+     0 + refetchOnMount hanya menggabungkan ulang cache, bukan
+     menarik ulang tabel yang sudah ada. */
+  const scope = query.trim() ? "search" : view;
   const boot = useQuery({
-    queryKey: ["control-bootstrap"],
-    queryFn: () => api.controlBootstrap({}),
-    staleTime: 60_000,
+    queryKey: ["control-bootstrap", scope],
+    queryFn: () => api.controlBootstrap(scope),
+    staleTime: 0,
     retry: 1,
     refetchOnWindowFocus: false,
     refetchOnReconnect: false,
-    refetchOnMount: false,
+    refetchOnMount: true,
+    placeholderData: keepPreviousData,
   });
   const data = boot.data;
-  const refresh = () => queryClient.invalidateQueries({ queryKey: ["control-bootstrap"] });
+  /* refresh() sesudah simpan: hanya unit yang berubah. refresh("all")
+     khusus tombol Muat ulang manual. */
+  const refresh = (units?: string[] | "all") => {
+    if (units === "all") markAllControlDirty();
+    return refreshControlData(queryClient, Array.isArray(units) ? units : undefined);
+  };
   const logout = useMutation({
     mutationFn: () => api.controlLogout({}),
     onSuccess: () => { setSheetStack([]); refresh(); },
@@ -2354,9 +2366,15 @@ export function App() {
     return <LoginGate onDone={refresh} theme={theme} onTheme={setTheme} />;
   }
 
+  /* Menu hanya dirender sesudah unit datanya termuat, supaya tidak
+     tampil kosong/stale selagi menu itu pertama kali dibuka. */
+  const unitLoaded = (unit: string): boolean =>
+    data.loadedUnits.includes(unit) ||
+    (unit.endsWith("@ringkas") && data.loadedUnits.includes(unit.slice(0, -8)));
+  const scopeLoaded = controlMenuUnits(scope).every(unitLoaded);
   const menu = MENUS.find((m) => m.id === view) ?? MENUS[0]!;
   const totalRows = data.tables.reduce((sum, t) => sum + t.count, 0);
-  const failedTables = data.tables.filter((t) => !t.ok);
+  const failedTables = data.tables.filter((t) => t.loaded && !t.ok);
 
   const openSupabasePanel = () =>
     pushSheet({
@@ -2388,7 +2406,7 @@ export function App() {
                           <tr key={t.name}>
                             <td><b>{t.label}</b></td>
                             <td style={{ textAlign: "right", fontWeight: 800 }}>{num(t.count)}</td>
-                            <td>{t.ok ? <span className="chip green">Terbaru</span> : <span className="chip red">Belum termuat</span>}</td>
+                            <td>{!t.loaded ? <span className="chip grey">Belum dimuat</span> : t.ok ? <span className="chip green">Terbaru</span> : <span className="chip red">Belum termuat</span>}</td>
                           </tr>
                         ))}
                       </tbody>
@@ -2399,7 +2417,7 @@ export function App() {
             </div>
           ),
           footer: (
-            <button className="btn" onClick={() => { refresh(); closeSheet(); }}>
+            <button className="btn" onClick={() => { void refresh("all"); closeSheet(); }}>
               <Icon name="sinkron" size={17} /> Muat ulang data
             </button>
           ),
@@ -2490,7 +2508,27 @@ export function App() {
             value={query} onChange={setQuery} autoFocus />
         )}
 
-        {query.trim() ? (
+        {!scopeLoaded ? (
+          boot.isError && !boot.isFetching ? (
+            <div className="loading" style={{ minHeight: 320 }}>
+              <div className="empty" style={{ maxWidth: 480 }}>
+                <b>Menu {menu.title} belum bisa dimuat</b>
+                <p>{boot.error instanceof Error ? boot.error.message : "Periksa koneksi internet lalu coba lagi."}</p>
+                <p style={{ marginTop: 14 }}>
+                  <button className="btn" onClick={() => void refresh("all")}>Coba muat ulang</button>
+                </p>
+              </div>
+            </div>
+          ) : (
+            <div className="loading" style={{ minHeight: 320 }}>
+              <div>
+                <div className="spinner" />
+                <b style={{ color: "var(--ink)" }}>Memuat {query.trim() ? "pencarian" : menu.title}…</b>
+                <p>Menyiapkan data menu ini saja.</p>
+              </div>
+            </div>
+          )
+        ) : query.trim() ? (
           <SearchResults ctx={ctx} query={query.trim()} />
         ) : (
           <>
@@ -2500,7 +2538,7 @@ export function App() {
                 <div>
                   <b>Data terakhir gagal dimuat ulang.</b>{" "}
                   Layar tetap menampilkan data sebelumnya, tidak direset.{" "}
-                  <button className="btn ghost" style={{ height: 34 }} onClick={refresh}>Muat ulang</button>
+                  <button className="btn ghost" style={{ height: 34 }} onClick={() => void refresh("all")}>Muat ulang</button>
                 </div>
               </div>
             )}
@@ -2510,7 +2548,7 @@ export function App() {
                 <div>
                   <b>Sebagian data belum termuat.</b>{" "}
                   Sebagian layar mungkin belum menampilkan informasi terbaru. Muat ulang untuk mencoba lagi.{" "}
-                  <button className="btn ghost" style={{ height: 34 }} onClick={refresh}>Muat ulang</button>
+                  <button className="btn ghost" style={{ height: 34 }} onClick={() => void refresh("all")}>Muat ulang</button>
                 </div>
               </div>
             )}
@@ -2656,7 +2694,7 @@ type Ctx = {
   data: Bootstrap;
   go: (v: View) => void;
   open: (sheet: Sheet) => void;
-  refresh: () => Promise<void>;
+  refresh: (units?: string[] | "all") => Promise<void>;
   badge: (id: View) => number;
   crud: (config: CrudConfig, row?: Row | null) => void;
   close: () => void;
@@ -3366,7 +3404,7 @@ function GrowUp({ ctx }: { ctx: Ctx }) {
   const reloadKeywords = async () => {
     setReloadingKeywords(true);
     try {
-      await ctx.refresh();
+      await ctx.refresh(["grow_up_research_keywords"]);
       pushToast("success", "Kata kunci riset dimuat ulang.");
     } catch {
       pushToast("error", "Kata kunci riset belum bisa dimuat ulang. Coba lagi sebentar.");
@@ -6640,7 +6678,7 @@ function Pembagian({ ctx }: { ctx: Ctx }) {
     if (busy) return;
     setBusy(true);
     try {
-      await ctx.refresh();
+      await ctx.refresh(controlMenuUnits("pembagian"));
       pushToast("success", "Data pembagian sudah dimuat ulang.");
     } catch (e) {
       pushToast("error", userErrorMessage(e, "Data pembagian belum bisa dimuat ulang. Coba lagi sebentar lagi."));
@@ -8772,7 +8810,7 @@ async function persistBlueprintPackages(
     packages: normalizeBlueprintPackagesForSave(entries, item.bundleApp),
     deletedPackages,
   });
-  await queryClient.invalidateQueries({ queryKey: ["control-bootstrap"] })
+  await refreshControlData(queryClient)
     .catch(() => undefined);
 }
 
@@ -9165,7 +9203,7 @@ function BlueprintCategoryInline({
       suggestions={suggestions}
       onSave={async (category) => {
         await api.saveBlueprintCategory({ slug: item.slug, key: item.key, category });
-        void queryClient.invalidateQueries({ queryKey: ["control-bootstrap"] });
+        void refreshControlData(queryClient);
         pushToast("success", category
           ? `Kategori ${item.name} tersimpan: ${category}.`
           : `Kategori ${item.name} dikosongkan.`);
@@ -9190,7 +9228,7 @@ function BlueprintStartTimeInline({ item }: { item: BlueprintItem }) {
       maxLength={60}
       onSave={async (startTime) => {
         await api.saveBlueprintStartTime({ slug: item.slug, key: item.key, startTime });
-        void queryClient.invalidateQueries({ queryKey: ["control-bootstrap"] });
+        void refreshControlData(queryClient);
         pushToast("success", startTime
           ? `Mulai ${item.name} tersimpan: ${startTime}.`
           : `Mulai ${item.name} dikosongkan.`);
@@ -9235,7 +9273,7 @@ function BlueprintEstimateCard({ item }: { item: BlueprintItem }) {
               key: item.key,
               estimate: { ...item.estimate, [field.key]: next || null },
             });
-            void queryClient.invalidateQueries({ queryKey: ["control-bootstrap"] });
+            void refreshControlData(queryClient);
             pushToast("success", next
               ? `${field.label} ${item.name} tersimpan: ${next}.`
               : `${field.label} ${item.name} dikosongkan.`);
@@ -9257,7 +9295,7 @@ function BlueprintSeoCard({ item }: { item: BlueprintItem }) {
   const [savingFaq, setSavingFaq] = useState(false);
   const save = async (seo: BlueprintSeo, pesan: string) => {
     await api.saveBlueprintSeo({ slug: item.slug, key: item.key, seo });
-    void queryClient.invalidateQueries({ queryKey: ["control-bootstrap"] });
+    void refreshControlData(queryClient);
     pushToast("success", pesan);
   };
   const faqDirty = JSON.stringify(faq) !== JSON.stringify(item.seo.faq);
@@ -9436,7 +9474,7 @@ function BlueprintImageInline({ item }: { item: BlueprintItem }) {
             collapseSpaces={false}
             onSave={async (imageUrl) => {
               await api.saveBlueprintImage({ slug: item.slug, key: item.key, imageUrl });
-              void queryClient.invalidateQueries({ queryKey: ["control-bootstrap"] });
+              void refreshControlData(queryClient);
               pushToast("success", imageUrl
                 ? `Gambar ${item.name} tersimpan.`
                 : `Gambar ${item.name} dikosongkan.`);
@@ -9551,7 +9589,7 @@ function BlueprintSyncButton({ item }: { item: BlueprintItem }) {
     onSuccess: async (res) => {
       /* Muat ulang data dulu supaya chip "Perlu sinkron" ikut
          hilang sebelum hasil berhasil ditampilkan. */
-      await queryClient.invalidateQueries({ queryKey: ["control-bootstrap"] });
+      await refreshControlData(queryClient);
       if (res.remainingIssues.length === 0) {
         setResult("success");
         pushToast("success",
@@ -9610,7 +9648,7 @@ function BlueprintStatusButtons({ item }: { item: BlueprintItem }) {
     mutationFn: (status: "draf" | "tayang") =>
       api.setBlueprintStatus({ slug: item.slug, status }),
     onSuccess: async (_res, status) => {
-      await queryClient.invalidateQueries({ queryKey: ["control-bootstrap"] });
+      await refreshControlData(queryClient);
       void queryClient.invalidateQueries({ queryKey: ["blueprint-cms", item.slug] });
       pushToast("success", status === "tayang"
         ? blueprintMaterialAccess(effectiveBlueprintPackages(item)) === "gratis"
@@ -9984,7 +10022,7 @@ function useSaveBlueprintFeatured() {
   return useMutation({
     mutationFn: (slugs: string[]) => api.saveBlueprintFeatured({ slugs }),
     onSuccess: async (_res, slugs) => {
-      await queryClient.invalidateQueries({ queryKey: ["control-bootstrap"] });
+      await refreshControlData(queryClient);
       pushToast("success", slugs.length > 0
         ? `Kartu Pilihan tersimpan: ${slugs.length} blueprint.`
         : "Kartu Pilihan dikosongkan.");
@@ -10371,7 +10409,7 @@ function ContactForm({
   const [confirmArchive, setConfirmArchive] = useState(false);
 
   const invalidate = () =>
-    queryClient.invalidateQueries({ queryKey: ["control-bootstrap"] });
+    refreshControlData(queryClient);
 
   const save = useMutation({
     mutationFn: async () => {
@@ -10811,7 +10849,7 @@ function Klien({ ctx }: { ctx: Ctx }) {
           <div className="card-head">
             <div><h2>Verifikasi pesanan ({pending.length})</h2>
               <div className="card-sub">Pesanan Ide Bisnis yang menunggu pembayaran atau verifikasi.</div></div>
-            <button type="button" className="btn ghost small" onClick={() => void ctx.refresh()}>
+            <button type="button" className="btn ghost small" onClick={() => void ctx.refresh(["ide_bisnis_orders"])}>
               <Icon name="sinkron" size={16} /> Muat ulang
             </button>
           </div>
@@ -10942,11 +10980,11 @@ function OutreachSentButton({ row, onDone }: { row: Row; onDone?: () => void }) 
         lastContactAt: new Date().toISOString(),
       }),
     onSuccess: async () => {
-      await queryClient.invalidateQueries({ queryKey: ["control-bootstrap"] });
+      await refreshControlData(queryClient);
       onDone?.();
     },
     onError: (e) => {
-      void queryClient.invalidateQueries({ queryKey: ["control-bootstrap"] });
+      void refreshControlData(queryClient);
       pushToast("error", e instanceof Error ? e.message : "Perubahan belum bisa disimpan.");
     },
   });
@@ -11406,7 +11444,7 @@ function ContactDetail({ ctx, c, gone = false }: { ctx: Ctx; c: Row; gone?: bool
         archived: !archived,
       }),
     onSuccess: async (res) => {
-      await queryClient.invalidateQueries({ queryKey: ["control-bootstrap"] });
+      await refreshControlData(queryClient);
       setConfirmArchive(false);
       const message =
         `${archived ? "Kontak dipulihkan" : "Kontak diarsipkan"}: ${contactSummary(res.contact)}.` +
@@ -11415,7 +11453,7 @@ function ContactDetail({ ctx, c, gone = false }: { ctx: Ctx; c: Row; gone?: bool
       pushToast("success", message);
     },
     onError: (e) => {
-      void queryClient.invalidateQueries({ queryKey: ["control-bootstrap"] });
+      void refreshControlData(queryClient);
       setConfirmArchive(false);
       pushToast("error", userErrorMessage(e, "Perubahan arsip belum bisa disimpan. Periksa koneksi lalu coba lagi."));
     },
@@ -11432,7 +11470,7 @@ function ContactDetail({ ctx, c, gone = false }: { ctx: Ctx; c: Row; gone?: bool
         force: needsForceDelete,
       }),
     onSuccess: async (res) => {
-      await queryClient.invalidateQueries({ queryKey: ["control-bootstrap"] });
+      await refreshControlData(queryClient);
       setConfirmDelete(false);
       setDeleted(true);
       setSuccess(
@@ -11441,7 +11479,7 @@ function ContactDetail({ ctx, c, gone = false }: { ctx: Ctx; c: Row; gone?: bool
       );
     },
     onError: (e) => {
-      void queryClient.invalidateQueries({ queryKey: ["control-bootstrap"] });
+      void refreshControlData(queryClient);
       const message = userErrorMessage(
         e,
         "Kontak belum bisa dihapus permanen dan datanya belum terhapus. Periksa koneksi lalu coba lagi, atau pakai Arsipkan kontak.",
@@ -12760,7 +12798,7 @@ function JobOpeningRow({ ctx, job }: { ctx: Ctx; job: Row }) {
               pushToast("success", checked
                 ? `Lowongan ${s(job.judul)} sekarang tayang di Company.`
                 : `Lowongan ${s(job.judul)} ditutup — hilang dari Company.`);
-              return queryClient.invalidateQueries({ queryKey: ["control-bootstrap"] });
+              return refreshControlData(queryClient);
             })
             .catch((e) => pushToast("error", e instanceof Error ? e.message : "Status lowongan belum bisa diubah."))
             .finally(() => setBusy(false));
@@ -12990,7 +13028,7 @@ function ArtikelCompanyCard({
 
   const saveEditorial = (key: string, label: string) => async (next: string) => {
     await api.saveSiteContentValue("artikel", { ...content, [key]: next });
-    await queryClient.invalidateQueries({ queryKey: ["control-bootstrap"] })
+    await refreshControlData(queryClient)
       .catch(() => undefined);
     pushToast("success", next ? `${label} tersimpan.` : `${label} dikosongkan, teks bawaan Company dipakai.`);
   };
@@ -13290,7 +13328,7 @@ function JangkauanKotaCard({ citiesRaw, cityInfoRaw }: { citiesRaw: unknown; cit
     return "";
   };
   const refresh = async () => {
-    await queryClient.invalidateQueries({ queryKey: ["control-bootstrap"] })
+    await refreshControlData(queryClient)
       .catch(() => undefined);
   };
   const save = async () => {
@@ -13664,7 +13702,7 @@ function DownloadCenterCard({ rawValue }: { rawValue: unknown }) {
     setDraft((prev) => ({ ...prev, ...next })); setError(""); setConfirmDelete(false);
   };
   const refresh = async () => {
-    await queryClient.invalidateQueries({ queryKey: ["control-bootstrap"] }).catch(() => undefined);
+    await refreshControlData(queryClient).catch(() => undefined);
   };
   const save = async () => {
     if (!draft.judul.trim()) { setError("Judul wajib diisi."); return; }
@@ -13843,7 +13881,7 @@ function TokoHardwareCard({ hardwareRaw }: { hardwareRaw: unknown }) {
         }
         : item);
       await api.saveSiteContentValue("hardware", next);
-      await queryClient.invalidateQueries({ queryKey: ["control-bootstrap"] }).catch(() => undefined);
+      await refreshControlData(queryClient).catch(() => undefined);
       pushToast("success", `Pengaturan toko ${s(selected.name)} tersimpan.`);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Pengaturan toko belum bisa disimpan.");
@@ -15226,7 +15264,7 @@ function CompanyContactCard({ contact, biz, site }: { contact: CompanyContact; b
       ...site,
       sosmed: { ...siteSosmed, whatsapp: next.whatsapp, ...next.socials },
     });
-    await queryClient.invalidateQueries({ queryKey: ["control-bootstrap"] })
+    await refreshControlData(queryClient)
       .catch(() => undefined);
     pushToast("success", message);
   };
@@ -15398,7 +15436,7 @@ function VisiMisiCard({ raw }: { raw: Row }) {
     });
   const save = async (patch: Row, message: string) => {
     await api.saveSiteContentValue("visiMisi", { ...raw, ...patch });
-    await queryClient.invalidateQueries({ queryKey: ["control-bootstrap"] })
+    await refreshControlData(queryClient)
       .catch(() => undefined);
     pushToast("success", message);
   };
@@ -15576,7 +15614,7 @@ function RekrutmenCard({ raw }: { raw: Row }) {
   const larangan = arr(raw.larangan).map((item) => s(item));
   const save = async (patch: Row, message: string) => {
     await api.saveSiteContentValue("rekrutmen", { ...raw, ...patch });
-    await queryClient.invalidateQueries({ queryKey: ["control-bootstrap"] })
+    await refreshControlData(queryClient)
       .catch(() => undefined);
     pushToast("success", message);
   };
@@ -15806,7 +15844,7 @@ function LayananWebappCard({ raw }: { raw: Row }) {
       ...raw,
       companyProfile: { ...profile, ...patch },
     });
-    await queryClient.invalidateQueries({ queryKey: ["control-bootstrap"] })
+    await refreshControlData(queryClient)
       .catch(() => undefined);
     pushToast("success", message);
   };
@@ -16044,7 +16082,7 @@ function LayananJasaDigitalCard({ raw }: { raw: Row }) {
       ...raw,
       optimasiSeoWebsite: { ...seo, ...patch },
     });
-    await queryClient.invalidateQueries({ queryKey: ["control-bootstrap"] })
+    await refreshControlData(queryClient)
       .catch(() => undefined);
     pushToast("success", message);
   };
@@ -16292,7 +16330,7 @@ function CompanyProfileCard({ biz, bizLogo }: { biz: Row; bizLogo: string }) {
     delete clean.logo_url;
     delete clean.companyLogo;
     await api.saveSettingValue("biz_info", clean);
-    await queryClient.invalidateQueries({ queryKey: ["control-bootstrap"] })
+    await refreshControlData(queryClient)
       .catch(() => undefined);
     pushToast("success", message);
   };
@@ -16414,7 +16452,7 @@ function OwnerPhotoCard({ ownerPhoto, biz }: { ownerPhoto: Row; biz: Row }) {
   const [overlayOpen, setOverlayOpen] = useState(false);
   const [broken, setBroken] = useState(false);
   useEffect(() => setBroken(false), [url]);
-  const refresh = () => queryClient.invalidateQueries({ queryKey: ["control-bootstrap"] })
+  const refresh = () => refreshControlData(queryClient)
     .catch(() => undefined);
   const remove = async () => {
     setBusy(true);
@@ -16551,7 +16589,7 @@ function HeroPhotoCard({ heroPhoto, biz }: { heroPhoto: Row; biz: Row }) {
   const [overlayOpen, setOverlayOpen] = useState(false);
   const [broken, setBroken] = useState(false);
   useEffect(() => setBroken(false), [url]);
-  const refresh = () => queryClient.invalidateQueries({ queryKey: ["control-bootstrap"] })
+  const refresh = () => refreshControlData(queryClient)
     .catch(() => undefined);
   const remove = async () => {
     setBusy(true);
@@ -16691,7 +16729,7 @@ function BankAccountsCard({ bank }: { bank: Row }) {
           account_number: account.account_number ?? "",
         })),
       });
-      await queryClient.invalidateQueries({ queryKey: ["control-bootstrap"] })
+      await refreshControlData(queryClient)
         .catch(() => undefined);
       pushToast("success", message);
     } catch (error) {
@@ -16946,7 +16984,7 @@ function QrisCard({ qris }: { qris: Row }) {
       return url;
     }
   }, [url]);
-  const refresh = () => queryClient.invalidateQueries({ queryKey: ["control-bootstrap"] })
+  const refresh = () => refreshControlData(queryClient)
     .catch(() => undefined);
   const saveUrl = async (next: string, message: string) => {
     if (next && !/^https?:\/\/\S+$/i.test(next)) {
@@ -17339,7 +17377,7 @@ function MesinArtikelCard({ providers }: { providers: Row[] }) {
     try {
       const out = await api.mesinArtikel({ action: "update-article", slug, source: "control" });
       await refreshStatus();
-      await queryClient.invalidateQueries({ queryKey: ["control-bootstrap"] }).catch(() => undefined);
+      await refreshControlData(queryClient).catch(() => undefined);
       pushToast("success",
         `Artikel diperbarui: /artikel/${slug} · SEO ${Number(out.seoBefore) || "-"} → ${out.seoAfter === null ? "-" : Number(out.seoAfter)}`);
     } catch (e) {
@@ -17353,7 +17391,7 @@ function MesinArtikelCard({ providers }: { providers: Row[] }) {
     try {
       const out = await api.mesinArtikel({ action: "run", force: true, source: "control" });
       if (out.config) applyConfig(out.config as Row);
-      await queryClient.invalidateQueries({ queryKey: ["control-bootstrap"] }).catch(() => undefined);
+      await refreshControlData(queryClient).catch(() => undefined);
       const article = (out.article ?? {}) as Row;
       pushToast("success", `Artikel tayang: ${s(article.title) || s(article.slug)}`);
     } catch (e) {
@@ -18041,7 +18079,7 @@ function Sinkronisasi({ ctx, onPanel }: { ctx: Ctx; onPanel: () => void }) {
           </div>
           <div className="spacer" style={{ display: "flex", gap: 8 }}>
             <button className="btn ghost" onClick={onPanel}>Rincian data</button>
-            <button className="btn" onClick={ctx.refresh}><Icon name="sinkron" size={17} /> Muat ulang</button>
+            <button className="btn" onClick={() => void ctx.refresh("all")}><Icon name="sinkron" size={17} /> Muat ulang</button>
           </div>
         </div>
         <p style={{ color: "var(--muted)", fontSize: 13.5, lineHeight: 1.6, margin: 0 }}>
@@ -18059,7 +18097,7 @@ function Sinkronisasi({ ctx, onPanel }: { ctx: Ctx; onPanel: () => void }) {
             <tr key={t.name}>
               <td><b>{t.label}</b></td>
               <td style={{ textAlign: "right", fontWeight: 800 }}>{num(t.count)}</td>
-              <td>{t.ok ? <span className="chip green">Terbaru</span> : <span className="chip red">Belum termuat</span>}</td>
+              <td>{!t.loaded ? <span className="chip grey">Belum dimuat</span> : t.ok ? <span className="chip green">Terbaru</span> : <span className="chip red">Belum termuat</span>}</td>
             </tr>))}
           </tbody></table></div>
           )}
@@ -18095,6 +18133,17 @@ function Bantuan({ ctx }: { ctx: Ctx }) {
 /* ---------- Pencarian global ---------- */
 function SearchResults({ ctx, query }: { ctx: Ctx; query: string }) {
   const d = ctx.data;
+  /* Modal produk/kontak butuh unit menu pemiliknya; muat dulu unit
+     itu (sekali, lalu hidup dari cache) sebelum modal dibuka supaya
+     detail tidak tampil kosong. */
+  const openWithMenuData = async (menuScope: string, open: (fresh: Ctx) => void) => {
+    try {
+      const fresh = await ensureControlUnits(controlMenuUnits(menuScope));
+      open({ ...ctx, data: fresh });
+    } catch {
+      open(ctx);
+    }
+  };
   const q = query.toLowerCase();
   const products = rows(d, "products").filter((p) => s(p.name).toLowerCase().includes(q)).slice(0, 6);
   const contacts = rows(d, "crm_contacts").filter((c) =>
@@ -18113,14 +18162,14 @@ function SearchResults({ ctx, query }: { ctx: Ctx; query: string }) {
       </div></div>
       {total === 0 && <Empty title="Tidak ada hasil" text="Tidak ada produk, klien, mitra, outreach, atau pesanan yang cocok dengan pencarian ini." />}
       {products.map((p) => (
-        <button key={s(p.id)} className="row-item" onClick={() => openProduct(ctx, p)}>
+        <button key={s(p.id)} className="row-item" onClick={() => void openWithMenuData("katalog", (fresh) => openProduct(fresh, p))}>
           <ProductThumb key={productImageUrl(p)} product={p} variant="small" />
           <span className="row-main"><b>{s(p.name)}</b><span>Produk · {productPriceDisplay(p)} · {statusLabel(productDisplayStatus(p))}</span></span>
           {statusChip(s(p.status))}
         </button>
       ))}
       {contacts.map((c, i) => (
-        <button key={s(c.identity_key) || i} className="row-item" onClick={() => openContact(ctx, c)}>
+        <button key={s(c.identity_key) || i} className="row-item" onClick={() => void openWithMenuData("klien", (fresh) => openContact(fresh, c))}>
           <UserAvatar text={initials(s(c.nama))} url={s(c.avatar_url)} className="avatar" style={{ width: 42, height: 42 }} />
           <span className="row-main"><b>{s(c.nama) || "Tanpa nama"}</b><span>{s(c.wa)} · {s(c.kota)}</span></span>
           <span className="chip blue">{arr(c.kinds).map((kind) => titleCase(s(kind))).join(" + ")}</span>
