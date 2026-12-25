@@ -53,11 +53,14 @@ export const onRequest = defineMiddleware(async (context, next) => {
       headers: origin ? headerCors(origin) : { Vary: 'Origin' },
     });
   }
+  // manifest.json/sitemap.xml/rss.xml/llms.txt tidak memicu
+  // bundle konten: artikelnya dibaca segar endpoint itu sendiri
+  // (artikel-live), sisanya nilai terakhir/snapshot. Hemat egress.
   const halaman =
     context.request.method === 'GET' &&
     !api &&
-    !/\.(?:css|js|mjs|png|jpe?g|webp|svg|ico|woff2?|txt)$/i.test(pathname);
-  if (halaman) await segarkanKonten();
+    !/\.(?:css|js|mjs|json|xml|png|jpe?g|webp|svg|ico|woff2?|txt)$/i.test(pathname);
+  if (halaman) await segarkanKonten(pathname);
   const response = await next();
   if (origin) {
     for (const [k, v] of Object.entries(headerCors(origin))) {
