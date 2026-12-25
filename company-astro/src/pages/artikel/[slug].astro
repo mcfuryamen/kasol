@@ -787,7 +787,14 @@ let paragrafPertama = true;
       grid-column: 1; grid-row: 1 / span 2;
       position: static; align-self: stretch; min-width: 0;
       display: block;
+      /* Kotak wrap membentang setinggi artikel; z-index warisan
+         65 berlaku untuk grid item walau static, sehingga kotak
+         transparannya menelan klik logo + menutupi megamenu
+         sesudah scroll. Netralkan: hanya panelnya yang menerima
+         ketukan, lapisannya di bawah header (z-80). */
+      z-index: auto; pointer-events: none;
     }
+    .dtl-ada-toc .dtl-toc-panel { pointer-events: auto; }
     .dtl-ada-toc .dtl-isi { grid-column: 2; }
     .dtl-ada-toc .dtl-panel-wrap { grid-column: 3; }
     .dtl-ada-toc .dtl-footer-grid { grid-column: 2; }
@@ -1293,5 +1300,66 @@ let paragrafPertama = true;
     .dtl-sebelah-card, .dtl-tag, .dtl-toc-fab, .dtl-toc-fab .dtl-toc-chev, .dtl-toc-panel a, .dtl-bagian-nav, .dtl-bagian-btn { transition: none; }
     .dtl-toc-panel { animation: none; }
     .dtl-sebelah-card:hover { transform: none; }
+  }
+  /* Padat desktop proporsional (Amin 25 Des 2026: zoom 100%
+     masih jumbo, konsep lebih padat). Semua blok detail artikel
+     mengecil ~15% di >=1024px: hero, judul, isi, daftar isi,
+     panel kanan, paginasi, tag, sebelum/sesudah, terkait.
+     HP/tablet tidak berubah. */
+  @media (min-width: 1024px) {
+    .dtl-hero { min-height: clamp(300px, 42vh, 380px); }
+    .dtl-hero-isi { padding-top: calc(var(--header-h) + 22px); padding-bottom: 24px; }
+    .dtl-kembali-atas { margin-bottom: 10px; padding: 7px 13px; font-size: 12.5px; }
+    .dtl-crumb { font-size: 12px; }
+    .dtl-head { max-width: 700px; margin-top: 12px; }
+    .dtl-head h1 { margin-top: 10px; font-size: clamp(26px, 2.9vw, 36px); line-height: 1.15; }
+    .dtl-lead { margin-top: 10px; font-size: 14px; line-height: 1.5; }
+    .dtl-meta { margin-top: 12px; font-size: 12.5px; }
+    .dtl-section { padding-bottom: 28px; }
+    .dtl-section.dtl-ada-toc .container {
+      grid-template-columns: 200px minmax(0, 1fr) 264px;
+      column-gap: clamp(18px, 2vw, 26px);
+    }
+    .dtl-section:not(.dtl-ada-toc) .container { grid-template-columns: minmax(0, 1fr) 264px; column-gap: 26px; }
+    .dtl-section { --lebar-artikel: 660px; }
+    .dtl-section .dtl-isi p, .dtl-section .dtl-isi li { font-size: 14.5px; line-height: 1.58; }
+    .dtl-isi p { margin-bottom: 11px; }
+    .dtl-isi ul, .dtl-isi ol.dtl-nomor { margin-bottom: 12px; gap: 6px; }
+    .dtl-section .dtl-isi h2 { font-size: clamp(18px, 1.7vw, 21px); margin-top: 20px; }
+    .dtl-section .dtl-isi h3 { font-size: clamp(15.5px, 1.4vw, 17.5px); margin-top: 16px; }
+    .dtl-isi p.dtl-p-pertama::first-letter { font-size: 42px; padding: 3px 8px 0 0; }
+    .dtl-quote { margin: 16px 0; padding-left: 16px; font-size: 15.5px; }
+    .dtl-callout { margin: 16px 0; padding: 13px 15px; gap: 11px; border-radius: 14px; }
+    .dtl-callout-ikon { width: 32px; height: 32px; border-radius: 10px; }
+    .dtl-callout-ikon svg { width: 17px; height: 17px; }
+    .dtl-callout p { font-size: 14px !important; }
+    .dtl-gambar { margin: 18px 0; }
+    .dtl-gambar img { border-radius: 14px; }
+    .dtl-gambar figcaption { margin-top: 8px; font-size: 12.5px; }
+    .dtl-divider { margin: 22px 0; }
+    .dtl-pemisah { margin: 24px 0 2px; }
+    .dtl-ada-toc .dtl-toc-panel { padding: 10px 8px 12px; border-radius: 14px; }
+    .dtl-ada-toc .dtl-toc-panel a { font-size: 12.5px; padding: 6px 8px; }
+    .dtl-toc-head { padding: 2px 5px 6px; }
+    .dtl-panel { gap: 11px; }
+    .dtl-panel-wrap .dtl-panel-card { padding: 15px; border-radius: 17px; }
+    .dtl-panel-wrap .dtl-panel-card b { font-size: 15.5px; }
+    .dtl-panel-wrap .dtl-panel-card p { font-size: 12.5px; }
+    .dtl-panel-wrap .dtl-btn { height: 40px; font-size: 13px; }
+    .dtl-bagian-paginasi { margin-top: 22px; padding-top: 14px; }
+    .dtl-bagian-status { font-size: 12.5px; margin-bottom: 10px !important; }
+    .dtl-bagian-nav, .dtl-bagian-btn { height: 38px; font-size: 12.5px; }
+    .dtl-bagian-nav { padding: 0 15px; }
+    .dtl-bagian-btn { width: 38px; }
+    .dtl-tags { margin-top: 18px !important; gap: 6px; }
+    .dtl-tag { font-size: 12px; padding: 3px 10px; }
+    .dtl-sebelah { gap: 11px; margin-top: 20px; }
+    .dtl-sebelah-card { padding: 12px 14px; border-radius: 14px; }
+    .dtl-sebelah-card b { font-size: 13.5px; }
+    .dtl-kembali { margin-top: 18px !important; }
+    .dtl-kembali-btn { font-size: 13.5px; height: 42px; }
+    .dtl-terkait { margin-top: 26px; }
+    .dtl-terkait .dense-head h2 { font-size: 26px; }
+    .dtl-terkait-grid { gap: 16px; }
   }
 </style>
