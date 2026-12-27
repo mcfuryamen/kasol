@@ -72,7 +72,11 @@ const ALLOWED_REST_TABLES = new Set([
   // Kejadian pembagian produk/blueprint — menu Pembagian hanya
   // membaca (read-only di bawah). Migrasi:
   // docs/product-share-events.migration.sql. Parity server.js.
-  'product_share_events'
+  'product_share_events',
+  // Proyek demo galeri Demo Kasol — tab Demo di Katalog, satu sumber
+  // tabel demo_projects project_id='kasol'. Migrasi + seed:
+  // docs/demo-projects.migration.sql. Parity berkas lain.
+  'demo_projects'
 ]);
 const ALLOWED_FUNCTIONS = new Set([
   'activate-license',
@@ -672,7 +676,7 @@ export default async function handler(req, res) {
       return res.status(403).json({ error: 'create_only_table', table });
     }
     // DELETE hanya untuk tabel yang memang punya aksi hapus di UI.
-    const DELETE_ALLOWED = new Set(['clients', 'referral_partners', 'social_posts', 'products', 'ide_bisnis_promos', 'content_materials', 'outreach_contacts', 'license_codes', 'agent_tasks', 'agent_outputs', 'employees', 'job_openings', 'job_candidates', 'contact_inbox_messages', 'hardware_stock', 'hardware_units', 'service_schedules', 'service_bookings', 'finance_transactions', 'admin_notifications', 'sync_status', 'help_articles', 'payout_requests', 'code_redemptions']);
+    const DELETE_ALLOWED = new Set(['clients', 'referral_partners', 'social_posts', 'products', 'ide_bisnis_promos', 'content_materials', 'outreach_contacts', 'license_codes', 'agent_tasks', 'agent_outputs', 'employees', 'job_openings', 'job_candidates', 'contact_inbox_messages', 'hardware_stock', 'hardware_units', 'service_schedules', 'service_bookings', 'finance_transactions', 'admin_notifications', 'sync_status', 'help_articles', 'payout_requests', 'code_redemptions', 'demo_projects']);
     if (m === 'DELETE' && !DELETE_ALLOWED.has(table)) {
       return res.status(403).json({ error: 'delete_not_allowed', table });
     }

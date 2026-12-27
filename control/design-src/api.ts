@@ -651,7 +651,7 @@ const MENU_UNITS: Record<string, string[]> = {
     "app_memberships", "products", "ide_bisnis_orders", "outreach_contacts",
     "outreach_whatsapp_messages", "crm_whatsapp_messages", "license_codes",
     "code_redemptions", "payout_requests", "referral_items",
-    "referral_wallets",
+    "referral_wallets", "settings:prospek",
   ],
   laporan: [
     "clients", "referral_partners", "ide_bisnis_orders", "license_codes",
@@ -3731,8 +3731,54 @@ async function setJobOpeningStatus(args: {
   return { ok: true as const, status: args.status };
 }
 
+
+/* Tab Demo di Katalog: tabel demo_projects dimuat malas hanya saat
+   tab dibuka (tidak ikut bootstrap, hemat egress). Setiap query
+   memfilter project_id='kasol'. Migrasi: docs/demo-projects.migration.sql;
+   kontrak galeri: docs/19-demo-kasol.md. */
+async function getDemoProjects(): Promise<Row[]> {
+  return getRows(
+    "/rest/v1/demo_projects?select=*&project_id=eq.kasol&order=urutan.asc,created_at.asc&limit=200",
+  );
+}
+
+async function saveDemoProject(row: Row, id: string): Promise<Row> {
+  const out = id
+    ? await rest(
+        "PATCH",
+        `/rest/v1/demo_projects?id=eq.${encodeURIComponent(id)}&project_id=eq.kasol`,
+        row,
+        { Prefer: "return=representation" },
+      )
+    : await rest("POST", "/rest/v1/demo_projects", [row], {
+        Prefer: "return=representation",
+      });
+  const saved = Array.isArray(out) ? (out[0] as Row | undefined) : undefined;
+  if (!saved || String(saved.slug ?? "") !== String(row.slug ?? "")) {
+    throw new Error("Demo belum terkonfirmasi tersimpan. Muat ulang daftar demo untuk memeriksa isi terakhirnya.");
+  }
+  return saved;
+}
+
+async function deleteDemoProject(id: string): Promise<{ ok: true }> {
+  if (!id) throw new Error("Demo ini tidak dikenal. Muat ulang daftar demo lalu coba lagi.");
+  const out = await rest(
+    "DELETE",
+    `/rest/v1/demo_projects?id=eq.${encodeURIComponent(id)}&project_id=eq.kasol`,
+    undefined,
+    { Prefer: "return=representation" },
+  );
+  if (!Array.isArray(out) || out.length === 0) {
+    throw new Error("Demo belum terkonfirmasi terhapus. Muat ulang daftar demo untuk memeriksa.");
+  }
+  return { ok: true as const };
+}
+
 export const api = {
   controlBootstrap: (scope: string) => controlBootstrap(scope),
+  getDemoProjects,
+  saveDemoProject,
+  deleteDemoProject,
   testAiProvider,
   askAiAssistant,
   ideBisnisAnalyticsSummary,

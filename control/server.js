@@ -78,7 +78,11 @@ const allowedTables = new Set([
   'grow_up_job_seeker_status',
   // Kejadian pembagian produk/blueprint — hanya dibaca menu
   // Pembagian. Parity api/rest.js.
-  'product_share_events'
+  'product_share_events',
+  // Proyek demo galeri Demo Kasol — tab Demo di Katalog, satu sumber
+  // tabel demo_projects project_id='kasol'. Migrasi + seed:
+  // docs/demo-projects.migration.sql. Parity berkas lain.
+  'demo_projects'
 ]);
 const allowedFunctions = new Set([
   'activate-license',
@@ -598,7 +602,7 @@ async function proxy(req, res) {
       if (table === 'product_requests' && !['GET', 'HEAD', 'PATCH'].includes(requestedMethod)) return json(res, 403, { error: 'status_only_table' });
       // Dompet mitra hanya boleh dibuat; saldo tidak diubah/dihapus. Parity api/rest.js.
       if (table === 'referral_wallets' && !['GET', 'HEAD', 'POST'].includes(requestedMethod)) return json(res, 403, { error: 'create_only_table' });
-      const DELETE_ALLOWED = new Set(['clients', 'referral_partners', 'social_posts', 'products', 'ide_bisnis_promos', 'content_materials', 'outreach_contacts', 'license_codes', 'agent_tasks', 'agent_outputs', 'employees', 'job_openings', 'job_candidates', 'contact_inbox_messages', 'hardware_stock', 'hardware_units', 'service_schedules', 'service_bookings', 'finance_transactions', 'admin_notifications', 'sync_status', 'help_articles', 'payout_requests', 'code_redemptions']);
+      const DELETE_ALLOWED = new Set(['clients', 'referral_partners', 'social_posts', 'products', 'ide_bisnis_promos', 'content_materials', 'outreach_contacts', 'license_codes', 'agent_tasks', 'agent_outputs', 'employees', 'job_openings', 'job_candidates', 'contact_inbox_messages', 'hardware_stock', 'hardware_units', 'service_schedules', 'service_bookings', 'finance_transactions', 'admin_notifications', 'sync_status', 'help_articles', 'payout_requests', 'code_redemptions', 'demo_projects']);
       if (requestedMethod === 'DELETE' && !DELETE_ALLOWED.has(table)) return json(res, 403, { error: 'delete_not_allowed' });
     } else if (targetPath.startsWith('/functions/v1/')) {
       const fn = targetPath.slice(14).split('?')[0].split('/')[0];

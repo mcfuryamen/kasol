@@ -21,6 +21,8 @@ import { LisensiPaketCard } from "./lisensi-paket";
 import { PaketanJasaCard } from "./paketan-jasa";
 import { KalkulatorLayananCard } from "./kalkulator-layanan";
 import { BookingDemoSlotCard } from "./booking-demo-slot";
+import { ProspekMenu } from "./prospek-modul";
+import { DemoTab } from "./demo-modul";
 import { SheetFooter, SheetFooterSlotContext } from "./sheet-footer";
 import { LegalEditor } from "./legal";
 import {
@@ -529,6 +531,7 @@ function SearchAddActions({
   addLabel = "Tambah",
   onAdd,
   hideAdd = false,
+  hideSearch = false,
   className = "",
   children,
 }: {
@@ -539,6 +542,9 @@ function SearchAddActions({
   addLabel?: string;
   onAdd?: () => void;
   hideAdd?: boolean;
+  /** Sembunyikan tombol + akordeon pencarian (isi tab punya pencarian
+      sendiri, mis. tab Demo di Katalog); children/tab tetap tampil. */
+  hideSearch?: boolean;
   className?: string;
   children?: ReactNode;
 }) {
@@ -560,6 +566,7 @@ function SearchAddActions({
     <div className={`action-toolbar${className ? ` ${className}` : ""}`}>
       <div className="action-toolbar-main">{children}</div>
       <div className="search-add-actions">
+        {!hideSearch && (
         <button
           ref={searchButtonRef}
           type="button"
@@ -572,6 +579,7 @@ function SearchAddActions({
           <Icon name="search" size={19} />
           {!open && value.trim() && <span className="dot" aria-hidden="true" />}
         </button>
+        )}
         {!hideAdd && (
           <button
             type="button"
@@ -583,6 +591,7 @@ function SearchAddActions({
           </button>
         )}
       </div>
+      {!hideSearch && (
       <div
         ref={accordionRef}
         id={accordionId}
@@ -606,6 +615,7 @@ function SearchAddActions({
           />
         </div>
       </div>
+      )}
     </div>
   );
 }
@@ -7055,7 +7065,13 @@ function Notifikasi({ ctx }: { ctx: Ctx }) {
 
 /* ---------- Katalog ---------- */
 function Katalog({ ctx }: { ctx: Ctx }) {
-  const [tab, setTab] = useState<"software" | "hardware" | "jasa" | "request">("software");
+  const [tab, setTab] = useState<"software" | "hardware" | "jasa" | "demo" | "request">("software");
+  /* Tab Demo: editor dimuat malas hanya saat tab pertama dibuka
+     (tidak ikut bootstrap, hemat egress), lalu panel tetap terpasang
+     tersembunyi saat pindah tab supaya draf editor tidak hilang dan
+     daftar tidak diunduh ulang. */
+  const [demoDibuka, setDemoDibuka] = useState(false);
+  const [jumlahDemo, setJumlahDemo] = useState<number | null>(null);
   const [q, setQ] = useState("");
   const d = ctx.data;
   const products = [...rows(d, "products")].sort((a, b) => n(a.order_index) - n(b.order_index));
@@ -7073,13 +7089,17 @@ function Katalog({ ctx }: { ctx: Ctx }) {
         value={q}
         onChange={setQ}
         addLabel={`Tambah ${tab === "software" ? "Produk" : tab === "hardware" ? "Hardware" : "Jasa"}`}
-        hideAdd={tab === "request"}
+        hideAdd={tab === "request" || tab === "demo"}
+        hideSearch={tab === "demo"}
         onAdd={() => ctx.crud(tab === "hardware" ? hardwareConfig() : tab === "jasa" ? serviceConfig() : productConfig())}
       >
         <div className="tabs" role="tablist" aria-label="Jenis katalog">
           <button className={tab === "software" ? "on" : ""} onClick={() => setTab("software")}>Produk · {products.length}</button>
           <button className={tab === "hardware" ? "on" : ""} onClick={() => setTab("hardware")}>Hardware · {hardware.length}</button>
           <button className={tab === "jasa" ? "on" : ""} onClick={() => setTab("jasa")}>Jasa Layanan · {services.length}</button>
+          <button className={tab === "demo" ? "on" : ""} onClick={() => { setTab("demo"); setDemoDibuka(true); }}>
+            Demo{jumlahDemo !== null ? ` · ${jumlahDemo}` : ""}
+          </button>
           <button className={tab === "request" ? "on" : ""} onClick={() => setTab("request")}>
             Request · {requests.length}
             {newRequests > 0 && <span className="chip red" style={{ marginLeft: 7 }}>{newRequests} baru</span>}
@@ -7180,6 +7200,12 @@ function Katalog({ ctx }: { ctx: Ctx }) {
       )}
 
       {tab === "request" && <ProductRequestsTab ctx={ctx} q={q} />}
+
+      {demoDibuka && (
+        <div hidden={tab !== "demo"}>
+          <DemoTab onJumlah={setJumlahDemo} />
+        </div>
+      )}
 
       {tab === "jasa" && (
         services.filter((x) => match(s(x.title) + s(x.subtitle))).length === 0
@@ -10805,7 +10831,7 @@ function PencairanMitraCard({ ctx, mirror = false }: { ctx: Ctx; mirror?: boolea
 }
 
 function Klien({ ctx }: { ctx: Ctx }) {
-  const [tab, setTab] = useState<"daftar" | "outreach">("daftar");
+  const [tab, setTab] = useState<"daftar" | "prospek" | "outreach">("daftar");
   const [filter, setFilter] = useState<"semua" | "klien" | "mitra" | "hybrid" | "arsip">("semua");
   const [q, setQ] = useState("");
   const [page, setPage] = useState(0);
@@ -10834,6 +10860,9 @@ function Klien({ ctx }: { ctx: Ctx }) {
     <>
       <div className="tabs" role="tablist" aria-label="Tab klien dan mitra">
         <button className={tab === "daftar" ? "on" : ""} onClick={() => setTab("daftar")}>Daftar · {activeContacts.length}</button>
+        <button className={tab === "prospek" ? "on" : ""} onClick={() => setTab("prospek")}>
+          Prospek · {num(arr(rows(d, "settings").find((r) => s(r.key) === "prospek")?.value).length)}
+        </button>
         <button className={tab === "outreach" ? "on" : ""} onClick={() => { setTab("outreach"); setPage(0); }}>
           Outreach · {num(rows(d, "outreach_contacts").length)}
         </button>
@@ -10886,7 +10915,9 @@ function Klien({ ctx }: { ctx: Ctx }) {
       {tab === "daftar" && <KodeDiskonCard ctx={ctx} />}
       {tab === "daftar" && <PencairanMitraCard ctx={ctx} />}
 
-      {tab === "daftar" ? (
+      {tab === "prospek" ? (
+        <ProspekMenu value={rows(d, "settings").find((r) => s(r.key) === "prospek")?.value} onRefresh={ctx.refresh} />
+      ) : tab === "daftar" ? (
         <>
           <SearchAddActions
             searchLabel="Cari klien atau mitra"
