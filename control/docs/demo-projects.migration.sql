@@ -1,7 +1,9 @@
 -- Demo Kasol — tabel proyek demo satu sumber untuk menu Demo di Control
 -- dan galeri demo.kasirsolo.com. Kontrak: docs/19-demo-kasol.md.
--- BELUM dijalankan ke produksi; jalankan hanya atas perintah Amin,
--- lalu docs/demo-projects.seed.sql (18 demo dari katalog.json).
+-- Produksi sudah punya tabel ini (18 baris tayang) + kolom
+-- paket_layanan (terverifikasi 27 Des 2026); file ini idempoten,
+-- jalankan hanya atas perintah Amin, lalu
+-- docs/demo-projects.seed.sql (18 demo dari katalog.json).
 --
 -- Aturan satu Supabase banyak proyek: project_id wajib, setiap query
 -- memfilter project_id, RLS mengunci antarproyek. Galeri publik hanya
@@ -41,10 +43,16 @@ create table if not exists public.demo_projects (
     check (tipe in ('internal', 'rewrite')),
   target_rewrite text not null default '',
   urutan integer not null default 0,
-  -- Harga paket kartu demo (Basic/Standard/Custom) untuk modal
-  -- Detail galeri: [{nama, harga, hargaKesepakatan?, isi, isiEn}].
-  -- harga null tanpa flag = belum ditetapkan (bukan gratis);
-  -- harga null + hargaKesepakatan true = Custom harga kesepakatan.
+  -- Layanan relevan untuk harga kartu demo: slug layanan di
+  -- site_content.paketanJasa (satu sumber harga, keputusan Amin
+  -- 27 Des 2026). Harga Basic/Standard/Custom diturunkan dari tier
+  -- layanan itu; ganti harga di Paketan Jasa, kartu demo ikut.
+  -- Kosong = belum ditetapkan (bukan gratis).
+  paket_layanan text not null default '',
+  -- LEGACY: harga paket per demo lama [{nama, harga,
+  -- hargaKesepakatan?, isi, isiEn}]. Tidak lagi diedit Control dan
+  -- diabaikan galeri bila paket_layanan terisi; dipertahankan apa
+  -- adanya, jangan dihapus diam-diam.
   paket jsonb not null default '[]'::jsonb,
   extra jsonb not null default '{}'::jsonb,
   created_at timestamptz not null default now(),
@@ -52,9 +60,12 @@ create table if not exists public.demo_projects (
   unique (project_id, slug)
 );
 
--- Bila tabel versi awal sudah pernah dibuat tanpa kolom paket.
+-- Bila tabel versi awal sudah pernah dibuat tanpa kolom paket /
+-- paket_layanan.
 alter table public.demo_projects
   add column if not exists paket jsonb not null default '[]'::jsonb;
+alter table public.demo_projects
+  add column if not exists paket_layanan text not null default '';
 
 create index if not exists demo_projects_project_urutan_idx
   on public.demo_projects (project_id, status, urutan);

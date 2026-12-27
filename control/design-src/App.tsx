@@ -7203,7 +7203,7 @@ function Katalog({ ctx }: { ctx: Ctx }) {
 
       {demoDibuka && (
         <div hidden={tab !== "demo"}>
-          <DemoTab onJumlah={setJumlahDemo} />
+          <DemoTab onJumlah={setJumlahDemo} paketanJasa={siteValue(d, "paketanJasa")} />
         </div>
       )}
 

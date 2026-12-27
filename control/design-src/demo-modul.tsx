@@ -3,7 +3,6 @@ import { api } from "./api";
 import {
   CustomNumberInput,
   CustomSelect,
-  CustomSwitch,
   CustomTextArea,
   CustomTextInput,
 } from "./controls";
@@ -20,8 +19,21 @@ import { pushToast } from "./toast";
    supaya galeri bisa membaca tabel ini atau menyinkron katalog dari
    sini tanpa pemetaan ulang. Field katalog tak dikenal disimpan di
    kolom extra dan dipertahankan saat menyimpan.
-   Data dimuat malas hanya saat tab ini pertama dibuka (tidak ikut
-   bootstrap) supaya tidak menambah egress blob. Migrasi + seed:
+   Harga kartu demo SATU SUMBER dari site_content.paketanJasa
+   (keputusan Amin 27 Des 2026): demo hanya menunjuk layanan relevan
+   lewat kolom paket_layanan (slug layanan), harga Basic/Standard/
+   Custom diturunkan dari tier layanan itu — ganti harga di editor
+   Paketan Jasa, kartu demo ikut. Kolom paket lama = legacy, tidak
+   lagi diedit dan tidak ditimpa diam-diam.
+   Daftar demo dimuat malas hanya saat tab ini pertama dibuka
+   (tidak ikut bootstrap) supaya tidak menambah egress blob.
+   paketanJasa TIDAK dimuat ulang di sini: baris site_content itu
+   sudah ikut bootstrap Control (sumber yang sama yang dibaca
+   editor Paketan Jasa) dan diteruskan sebagai prop dari Katalog,
+   jadi tidak ada query dobel; sesudah harga Paketan Jasa disimpan,
+   bootstrap diinvalidasi dan pratinjau di tab ini ikut segar dalam
+   sesi yang sama walau panel tetap terpasang tersembunyi.
+   Migrasi + seed:
    docs/demo-projects.migration.sql dan docs/demo-projects.seed.sql;
    kontrak konsumen galeri: docs/19-demo-kasol.md. */
 
@@ -40,13 +52,13 @@ export const TIPE_DEMO = [
 
 type Hint = { komponen: string; komponenEn: string; teks: string; teksEn: string } & Record<string, unknown>;
 
-/* Harga paket kartu demo: tier Basic/Standard/Custom yang tampil di
-   modal Detail galeri. Bentuk sama dengan tier paketanJasa supaya
-   konsumen membaca pola yang sama: harga angka Rupiah, atau
-   harga:null + hargaKesepakatan:true untuk Custom. Harga kosong
-   (null tanpa flag) = belum ditetapkan, BUKAN gratis — jangan
-   diberi label Gratis. Field tier tak dikenal dipertahankan. */
-export type PaketDemo = {
+/* Harga kartu demo satu sumber dari paketanJasa: demo menunjuk
+   layanan relevan (kolom paket_layanan = slug layanan), harga tier
+   diturunkan dari layanan itu. Tidak ada angka harga per demo.
+   Kosong = belum ditetapkan (BUKAN gratis); slug yang layanannya
+   sudah tidak ada di paketanJasa = hilang, ditampilkan apa adanya
+   supaya dipilih ulang, bukan diam-diam jadi kosong/gratis. */
+export type TierLayanan = {
   nama: string;
   harga: number | null;
   hargaKesepakatan?: boolean;
@@ -54,14 +66,21 @@ export type PaketDemo = {
   isiEn: string;
 } & Record<string, unknown>;
 
-export const NAMA_PAKET_DEMO = ["Basic", "Standard", "Custom"] as const;
+export type LayananPaket = {
+  slug: string;
+  judul: string;
+  judulEn: string;
+  tayang: boolean;
+  urutan: number | null;
+  tiers: TierLayanan[];
+};
 
-export const formatHargaPaket = (paket: PaketDemo): string =>
-  paket.hargaKesepakatan
+export const formatHargaTier = (tier: TierLayanan): string =>
+  tier.hargaKesepakatan
     ? "Harga kesepakatan"
-    : paket.harga == null
+    : tier.harga == null
       ? "Belum ditetapkan"
-      : `Rp${paket.harga.toLocaleString("id-ID")}`;
+      : `Rp${tier.harga.toLocaleString("id-ID")}`;
 
 export type DemoProject = {
   id: string;
@@ -93,7 +112,9 @@ export type DemoProject = {
   tipe: string;
   targetRewrite: string;
   urutan: number;
-  paket: PaketDemo[];
+  paketLayanan: string;
+  /* Kolom paket lama (legacy): dipertahankan apa adanya, tidak diedit. */
+  paketLegacy: unknown;
   extra: Record<string, unknown>;
 };
 
@@ -115,30 +136,97 @@ export const slugifyDemo = (v: string): string =>
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/^-+|-+$/g, "");
 
-/* Paket tersimpan → tier editor. Selalu tiga slot Basic/Standard/
-   Custom (nama bawaan hanya label slot; harga tetap kosong sampai
-   Amin mengisi), tier ke-4+ dari data lama dipertahankan sesudahnya. */
-export function parsePaketDemo(v: unknown): PaketDemo[] {
-  const raw = Array.isArray(v)
-    ? v.filter((x): x is Record<string, unknown> => Boolean(x) && typeof x === "object")
+/* site_content.paketanJasa ({paket:[...]}) → daftar layanan urut
+   urutan (tanpa urutan di belakang, urutan asal dipertahankan).
+   Layanan tanpa slug dibuang karena tidak bisa ditunjuk demo. */
+export function parsePaketanJasa(value: unknown): LayananPaket[] {
+  const root =
+    value && typeof value === "object" && !Array.isArray(value)
+      ? (value as Record<string, unknown>)
+      : {};
+  const raw = Array.isArray(root.paket)
+    ? root.paket.filter(
+        (x): x is Record<string, unknown> => Boolean(x) && typeof x === "object",
+      )
     : [];
-  const tier = (x: Record<string, unknown>, namaBawaan: string): PaketDemo => ({
-    ...x,
-    nama: teks(x.nama) || namaBawaan,
-    harga: x.hargaKesepakatan === true ? null : angkaAtauNull(x.harga),
-    hargaKesepakatan: x.hargaKesepakatan === true ? true : undefined,
-    isi: teks(x.isi),
-    isiEn: teks(x.isiEn),
-  });
-  const out = NAMA_PAKET_DEMO.map((nama, i) => {
-    const hasil = tier(raw[i] ?? {}, nama);
-    // Slot Custom tanpa harga angka = harga kesepakatan (sama
-    // dengan draft demo baru); Custom berharga angka tidak ditimpa.
-    if (nama === "Custom" && hasil.harga == null) hasil.hargaKesepakatan = true;
-    return hasil;
-  });
-  for (const x of raw.slice(NAMA_PAKET_DEMO.length)) out.push(tier(x, ""));
-  return out;
+  return raw
+    .map((x, i) => ({
+      slug: teks(x.slug).trim(),
+      judul: teks(x.judul).trim(),
+      judulEn: teks(x.judulEn).trim(),
+      tayang: x.tayang !== false,
+      urutan: angkaAtauNull(x.urutan),
+      tiers: (Array.isArray(x.tiers) ? x.tiers : [])
+        .filter((t): t is Record<string, unknown> => Boolean(t) && typeof t === "object")
+        .map((t) => ({
+          ...t,
+          nama: teks(t.nama).trim(),
+          harga: t.hargaKesepakatan === true ? null : angkaAtauNull(t.harga),
+          hargaKesepakatan: t.hargaKesepakatan === true ? true : undefined,
+          isi: teks(t.isi),
+          isiEn: teks(t.isiEn),
+        })),
+      _asal: i,
+    }))
+    .filter((x) => x.slug)
+    .sort(
+      (a, b) =>
+        (a.urutan ?? Number.MAX_SAFE_INTEGER) - (b.urutan ?? Number.MAX_SAFE_INTEGER) ||
+        a._asal - b._asal,
+    )
+    .map(({ _asal, ...x }) => x);
+}
+
+export type HargaDemoTurunan =
+  | { keadaan: "kosong" }
+  | { keadaan: "hilang"; slug: string }
+  | { keadaan: "ada"; layanan: LayananPaket };
+
+/* Harga turunan satu demo dari daftar layanan paketanJasa. */
+export function hargaDemoTurunan(
+  daftar: LayananPaket[],
+  paketLayanan: string,
+): HargaDemoTurunan {
+  const slug = paketLayanan.trim();
+  if (!slug) return { keadaan: "kosong" };
+  const layanan = daftar.find((x) => x.slug === slug);
+  return layanan ? { keadaan: "ada", layanan } : { keadaan: "hilang", slug };
+}
+
+/* Opsi pemilih layanan: yang tayang saja, urut urutan. Nilai demo
+   sekarang yang tak dikenal / sudah tidak tayang tetap dipertahankan
+   sebagai opsi berlabel jelas supaya tidak hilang diam-diam. */
+export function opsiPaketLayanan(
+  daftar: LayananPaket[],
+  nilaiSekarang: string,
+): { value: string; label: string }[] {
+  const opsi = daftar
+    .filter((x) => x.tayang)
+    .map((x) => ({ value: x.slug, label: `${x.judul || x.slug} (${x.slug})` }));
+  const sekarang = nilaiSekarang.trim();
+  if (sekarang && !opsi.some((o) => o.value === sekarang)) {
+    const lama = daftar.find((x) => x.slug === sekarang);
+    opsi.push({
+      value: sekarang,
+      label: lama
+        ? `${lama.judul || lama.slug} (${sekarang}) — tidak tayang di Paketan Jasa`
+        : `${sekarang} — tidak ditemukan di Paketan Jasa`,
+    });
+  }
+  return opsi;
+}
+
+/* Ringkasan layanan + harga turunan untuk chip kartu daftar. */
+export function ringkasHargaDemo(daftar: LayananPaket[], paketLayanan: string): string {
+  const turunan = hargaDemoTurunan(daftar, paketLayanan);
+  if (turunan.keadaan === "kosong") return "Paket layanan belum ditetapkan";
+  if (turunan.keadaan === "hilang")
+    return `Layanan "${turunan.slug}" tidak ditemukan di Paketan Jasa`;
+  const { layanan } = turunan;
+  const tier = layanan.tiers
+    .map((t, i) => `${t.nama || `Tier ${i + 1}`} ${formatHargaTier(t)}`)
+    .join(" · ");
+  return `${layanan.judul || layanan.slug}${tier ? ` · ${tier}` : " · tier belum diisi"}`;
 }
 
 /* Baris demo_projects (snake_case) → bentuk editor (camelCase katalog). */
@@ -182,11 +270,8 @@ export function parseDemoProject(row: Record<string, unknown>): DemoProject {
     tipe: teks(row.tipe) || "internal",
     targetRewrite: teks(row.target_rewrite),
     urutan: angkaAtauNull(row.urutan) ?? 0,
-    paket: parsePaketDemo(
-      Array.isArray(row.paket) && row.paket.length
-        ? row.paket
-        : (row.extra as Record<string, unknown> | undefined)?.paket,
-    ),
+    paketLayanan: teks(row.paket_layanan).trim(),
+    paketLegacy: row.paket ?? [],
     extra:
       row.extra && typeof row.extra === "object" && !Array.isArray(row.extra)
         ? (row.extra as Record<string, unknown>)
@@ -227,19 +312,12 @@ export function demoProjectRow(p: DemoProject): Record<string, unknown> {
     tipe: p.tipe,
     target_rewrite: p.tipe === "rewrite" ? p.targetRewrite.trim() : "",
     urutan: p.urutan,
-    paket: p.paket.map((x) => {
-      const { hargaKesepakatan, ...sisa } = x;
-      return {
-        ...sisa,
-        nama: x.nama.trim(),
-        harga: hargaKesepakatan ? null : x.harga,
-        ...(hargaKesepakatan ? { hargaKesepakatan: true } : {}),
-        isi: x.isi.trim(),
-        isiEn: x.isiEn.trim(),
-      };
-    }),
-    // paket kini kolom sendiri; jangan simpan salinan kedua di extra.
-    extra: Object.fromEntries(Object.entries(p.extra).filter(([k]) => k !== "paket")),
+    paket_layanan: p.paketLayanan.trim(),
+    // Legacy: kolom paket lama ditulis balik apa adanya (editor tidak
+    // lagi mengedit angka harga per demo); galeri mengabaikannya bila
+    // paket_layanan terisi. extra utuh, termasuk extra.paket lama.
+    paket: p.paketLegacy ?? [],
+    extra: p.extra,
   };
 }
 
@@ -248,14 +326,9 @@ const barisDari = (v: string): string[] =>
 const komaDari = (v: string): string[] =>
   v.split(",").map((x) => x.trim()).filter(Boolean);
 
-type PaketDraft = Omit<PaketDemo, "harga" | "hargaKesepakatan"> & {
-  harga: string;
-  hargaKesepakatan: boolean;
-};
-
 type Draft = Omit<
   DemoProject,
-  "kategoriFilter" | "fitur" | "fiturKartu" | "fiturKartuEn" | "heroUrutan" | "urutan" | "paket"
+  "kategoriFilter" | "fitur" | "fiturKartu" | "fiturKartuEn" | "heroUrutan" | "urutan"
 > & {
   kategoriFilter: string;
   fitur: string;
@@ -263,13 +336,7 @@ type Draft = Omit<
   fiturKartuEn: string;
   heroUrutan: string;
   urutan: string;
-  paket: PaketDraft[];
 };
-
-const paketDraftKosong = (): PaketDraft[] =>
-  NAMA_PAKET_DEMO.map((nama) => ({
-    nama, harga: "", hargaKesepakatan: nama === "Custom", isi: "", isiEn: "",
-  }));
 
 const draftKosong = (urutanBerikut: number): Draft => ({
   id: "", slug: "", judul: "", judulTampil: "", domain: "", domainEn: "",
@@ -278,7 +345,7 @@ const draftKosong = (urutanBerikut: number): Draft => ({
   cover: "", coverAlt: "", coverAltEn: "", heroCover: "", heroUrutan: "",
   aksen: "", kataKunci: "", kataKunciEn: "", targetUsaha: "", tautan: "",
   status: "draf", tipe: "internal", targetRewrite: "",
-  urutan: String(urutanBerikut), paket: paketDraftKosong(), extra: {},
+  urutan: String(urutanBerikut), paketLayanan: "", paketLegacy: [], extra: {},
 });
 
 const draftDari = (p: DemoProject): Draft => ({
@@ -289,11 +356,6 @@ const draftDari = (p: DemoProject): Draft => ({
   fiturKartuEn: p.fiturKartuEn.join("\n"),
   heroUrutan: p.heroUrutan == null ? "" : String(p.heroUrutan),
   urutan: String(p.urutan),
-  paket: p.paket.map((x) => ({
-    ...x,
-    harga: x.harga == null ? "" : String(x.harga),
-    hargaKesepakatan: x.hargaKesepakatan === true,
-  })),
   hint: p.hint.map((h) => ({ ...h })),
 });
 
@@ -308,14 +370,7 @@ const projectDariDraft = (d: Draft): DemoProject => ({
   kataKunciEn: d.kataKunciEn.trim(),
   heroUrutan: (() => { const n = angkaAtauNull(d.heroUrutan); return n == null ? null : Math.round(n); })(),
   urutan: Math.round(angkaAtauNull(d.urutan) ?? 0),
-  paket: d.paket.map((x) => ({
-    ...x,
-    nama: x.nama.trim(),
-    harga: x.hargaKesepakatan ? null : angkaAtauNull(x.harga.replace(/[\s.]/g, "")),
-    hargaKesepakatan: x.hargaKesepakatan ? true : undefined,
-    isi: x.isi.trim(),
-    isiEn: x.isiEn.trim(),
-  })),
+  paketLayanan: d.paketLayanan.trim(),
   hint: d.hint.filter((h) => h.komponen.trim() || h.teks.trim() || h.komponenEn.trim() || h.teksEn.trim() || Object.keys(h).length > 4),
 });
 
@@ -336,11 +391,13 @@ function FormDemo({
   setDraft,
   busy,
   prefix,
+  layanan,
 }: {
   draft: Draft;
   setDraft: (d: Draft) => void;
   busy: boolean;
   prefix: string;
+  layanan: LayananPaket[];
 }) {
   const field = (label: string, key: keyof Draft, placeholder: string, wide = false) => (
     <div className={`crud-field${wide ? " wide" : ""}`}>
@@ -371,11 +428,6 @@ function FormDemo({
       />
     </div>
   );
-  const setPaket = (i: number, patch: Partial<PaketDraft>) =>
-    setDraft({
-      ...draft,
-      paket: draft.paket.map((x, j) => (j === i ? { ...x, ...patch } : x)),
-    });
   const setHint = (i: number, patch: Partial<Hint>) =>
     setDraft({
       ...draft,
@@ -459,78 +511,92 @@ function FormDemo({
         <div>
           <h2>Harga paket kartu demo</h2>
           <div className="card-sub">
-            Basic, Standard, dan Custom tampil di modal Detail galeri.
-            Harga dikosongkan berarti belum ditetapkan (bukan gratis);
-            nyalakan Harga kesepakatan untuk paket Custom.
+            Harga mengikuti Paketan Jasa: pilih layanan yang relevan,
+            harga Basic/Standard/Custom kartu demo diambil dari paket
+            layanan itu. Ubah harga di editor Paketan Jasa, kartu demo
+            ikut berubah. Kosong berarti belum ditetapkan (bukan gratis).
           </div>
         </div>
       </div>
-      {draft.paket.map((paket, i) => (
-        <div key={i} className="card" style={{ marginBottom: 10, boxShadow: "none" }}>
-          <div className="crud-grid">
-            <div className="crud-field">
-              <label className="crud-label" htmlFor={`${prefix}-paket-${i}-nama`}>Nama paket</label>
-              <CustomTextInput
-                id={`${prefix}-paket-${i}-nama`}
-                className="form-input"
-                aria-label={`Nama paket demo ${i + 1}`}
-                value={paket.nama}
-                placeholder={NAMA_PAKET_DEMO[i] ?? "Nama paket"}
-                disabled={busy}
-                onChange={(e) => setPaket(i, { nama: e.target.value })}
-              />
+      {(() => {
+        const turunan = hargaDemoTurunan(layanan, draft.paketLayanan);
+        const adaLegacy =
+          (Array.isArray(draft.paketLegacy) && draft.paketLegacy.length > 0) ||
+          (Array.isArray(draft.extra?.paket) &&
+            (draft.extra.paket as unknown[]).length > 0);
+        return (
+          <div className="card" style={{ marginBottom: 10, boxShadow: "none" }}>
+            <div className="crud-grid">
+              <div className="crud-field wide">
+                <label className="crud-label" htmlFor={`${prefix}-paket-layanan`}>
+                  Paket layanan relevan
+                </label>
+                <CustomSelect
+                  id={`${prefix}-paket-layanan`}
+                  ariaLabel="Paket layanan relevan untuk harga kartu demo"
+                  value={draft.paketLayanan}
+                  placeholder="Belum ditetapkan (kosong)"
+                  options={opsiPaketLayanan(layanan, draft.paketLayanan)}
+                  disabled={busy}
+                  onChange={(v) => setDraft({ ...draft, paketLayanan: v })}
+                />
+                <span className="crud-hint">
+                  Harga di bawah hanya pratinjau turunan Paketan Jasa (tidak bisa diubah di sini).
+                </span>
+              </div>
             </div>
-            <div className="crud-field">
-              <label className="crud-label" htmlFor={`${prefix}-paket-${i}-harga`}>
-                Harga paket {paket.nama || NAMA_PAKET_DEMO[i] || i + 1} (Rp)
-              </label>
-              <CustomNumberInput
-                id={`${prefix}-paket-${i}-harga`}
-                ariaLabel={`Harga paket ${paket.nama || i + 1} demo`}
-                value={paket.hargaKesepakatan ? "" : paket.harga}
-                placeholder={paket.hargaKesepakatan ? "Harga kesepakatan" : "Kosong = belum ditetapkan"}
-                disabled={busy || paket.hargaKesepakatan}
-                onChange={(v) => setPaket(i, { harga: v })}
-              />
-            </div>
-            <div className="crud-field">
-              <label className="crud-label">Harga kesepakatan (Custom)</label>
-              <CustomSwitch
-                label={`Harga kesepakatan paket ${paket.nama || i + 1}`}
-                checked={paket.hargaKesepakatan}
-                disabled={busy}
-                onChange={(v) => setPaket(i, { hargaKesepakatan: v })}
-              />
-            </div>
-            <div className="crud-field wide">
-              <label className="crud-label" htmlFor={`${prefix}-paket-${i}-isi`}>Isi paket</label>
-              <CustomTextArea
-                id={`${prefix}-paket-${i}-isi`}
-                className="form-input"
-                aria-label={`Isi paket ${paket.nama || i + 1} demo`}
-                rows={2}
-                value={paket.isi}
-                placeholder="Yang didapat pembeli di paket ini…"
-                disabled={busy}
-                onChange={(e) => setPaket(i, { isi: e.target.value })}
-              />
-            </div>
-            <div className="crud-field wide">
-              <label className="crud-label" htmlFor={`${prefix}-paket-${i}-isiEn`}>Isi paket (EN)</label>
-              <CustomTextArea
-                id={`${prefix}-paket-${i}-isiEn`}
-                className="form-input"
-                aria-label={`Isi paket ${paket.nama || i + 1} demo EN`}
-                rows={2}
-                value={paket.isiEn}
-                placeholder="What the buyer gets in this package (EN)…"
-                disabled={busy}
-                onChange={(e) => setPaket(i, { isiEn: e.target.value })}
-              />
-            </div>
+            {turunan.keadaan === "kosong" && (
+              <p className="crud-hint">
+                Paket layanan belum ditetapkan, jadi kartu demo belum
+                menampilkan harga paket. Ini bukan gratis.
+              </p>
+            )}
+            {turunan.keadaan === "hilang" && (
+              <p className="crud-hint" role="alert">
+                Layanan "{turunan.slug}" tidak ditemukan lagi di Paketan
+                Jasa, jadi harga kartu demo belum bisa ditampilkan.
+                Pilih layanan lain di atas, atau kosongkan bila memang
+                belum ditetapkan.
+              </p>
+            )}
+            {turunan.keadaan === "ada" && (
+              <div aria-label={`Pratinjau harga ${turunan.layanan.judul || turunan.layanan.slug}`}>
+                <div className="row-actions" style={{ margin: "8px 0" }}>
+                  <span className="chip blue">
+                    {turunan.layanan.judul || turunan.layanan.slug}
+                  </span>
+                  {!turunan.layanan.tayang && (
+                    <span className="chip amber">Tidak tayang di Paketan Jasa</span>
+                  )}
+                </div>
+                {turunan.layanan.tiers.length === 0 ? (
+                  <p className="crud-hint">
+                    Layanan ini belum punya tier harga di Paketan Jasa.
+                  </p>
+                ) : (
+                  turunan.layanan.tiers.map((tier, i) => (
+                    <div key={i} style={{ marginBottom: 8 }}>
+                      <span className="chip grey">
+                        {tier.nama || `Tier ${i + 1}`}: {formatHargaTier(tier)}
+                      </span>
+                      {tier.isi && (
+                        <div className="card-sub" style={{ marginTop: 4 }}>{tier.isi}</div>
+                      )}
+                    </div>
+                  ))
+                )}
+              </div>
+            )}
+            {adaLegacy && (
+              <p className="crud-hint">
+                Harga paket lama per demo masih tersimpan apa adanya
+                (legacy) dan tidak diedit di sini; galeri mengabaikannya
+                bila paket layanan di atas terisi.
+              </p>
+            )}
           </div>
-        </div>
-      ))}
+        );
+      })()}
 
       <div className="card-head" style={{ marginTop: 16 }}>
         <div>
@@ -622,7 +688,18 @@ function FormDemo({
   );
 }
 
-export function DemoTab({ onJumlah }: { onJumlah?: (jumlah: number) => void }) {
+export function DemoTab({
+  onJumlah,
+  paketanJasa,
+}: {
+  onJumlah?: (jumlah: number) => void;
+  /* Nilai site_content.paketanJasa dari bootstrap Control (sumber
+     yang sama dengan editor Paketan Jasa). Sesudah harga disimpan
+     di sana, bootstrap diinvalidasi sehingga prop ini segar dan
+     pratinjau harga turunan ikut berubah dalam sesi yang sama,
+     tanpa query tambahan di tab ini. */
+  paketanJasa?: unknown;
+}) {
   const [list, setList] = useState<DemoProject[]>([]);
   const [state, setState] = useState<"memuat" | "siap" | "tabel-belum-ada" | "gagal">("memuat");
   const [error, setError] = useState("");
@@ -634,6 +711,13 @@ export function DemoTab({ onJumlah }: { onJumlah?: (jumlah: number) => void }) {
   const [draftUbah, setDraftUbah] = useState<Draft>(() => draftKosong(1));
   const [hapusId, setHapusId] = useState<string | null>(null);
   const busyRef = useRef(false);
+
+  /* Layanan dari paketanJasa bootstrap; prop berubah = pratinjau
+     harga turunan dihitung ulang dari harga terbaru. Baris yang
+     tidak ada di bootstrap menghasilkan daftar kosong dan tampil
+     jujur sebagai layanan tidak ditemukan / belum ditetapkan,
+     sama seperti editor Paketan Jasa melihat sumber yang sama. */
+  const layanan = useMemo(() => parsePaketanJasa(paketanJasa), [paketanJasa]);
 
   const muat = useCallback(async () => {
     setState("memuat");
@@ -671,18 +755,6 @@ export function DemoTab({ onJumlah }: { onJumlah?: (jumlah: number) => void }) {
     if (!project.slug) {
       pushToast("error", "Slug demo belum bisa dibentuk dari judul itu; isi slug manual.");
       return false;
-    }
-    for (const [i, paket] of project.paket.entries()) {
-      if (!paket.nama) {
-        pushToast("error", `Paket ${i + 1}: nama paket wajib diisi.`);
-        return false;
-      }
-      const hargaMentah = draft.paket[i]?.harga.replace(/[\s.]/g, "") ?? "";
-      if (!paket.hargaKesepakatan && hargaMentah !== "" &&
-          (paket.harga == null || !Number.isFinite(paket.harga) || paket.harga <= 0)) {
-        pushToast("error", `Paket ${paket.nama}: harga harus angka Rupiah lebih dari 0, dikosongkan bila belum ditetapkan, atau nyalakan Harga kesepakatan.`);
-        return false;
-      }
     }
     const bentrok = list.some((p) => p.slug === project.slug && p.id !== project.id);
     if (bentrok) {
@@ -840,7 +912,10 @@ export function DemoTab({ onJumlah }: { onJumlah?: (jumlah: number) => void }) {
               membaca sumber ini (kontrak docs/19-demo-kasol.md).
             </div>
           </div>
-          <button type="button" className="btn ghost small" disabled={busy} onClick={() => void muat()}>
+          <button
+            type="button" className="btn ghost small" disabled={busy}
+            onClick={() => { void muat(); }}
+          >
             Muat ulang
           </button>
         </div>
@@ -884,7 +959,10 @@ export function DemoTab({ onJumlah }: { onJumlah?: (jumlah: number) => void }) {
             </div>
           </div>
         </div>
-        <FormDemo draft={form} setDraft={setForm} busy={busy} prefix="demo-baru" />
+        <FormDemo
+          draft={form} setDraft={setForm} busy={busy} prefix="demo-baru"
+          layanan={layanan}
+        />
         <div className="section-actions">
           <button type="button" className="btn" disabled={busy} onClick={() => void tambah()}>
             Tambah demo
@@ -936,11 +1014,9 @@ export function DemoTab({ onJumlah }: { onJumlah?: (jumlah: number) => void }) {
                 </div>
                 {p.copyKartu && <p style={{ margin: "0 0 10px" }}>{p.copyKartu}</p>}
                 <div className="row-actions" style={{ marginBottom: 8 }} aria-label={`Harga paket ${p.judul}`}>
-                  {p.paket.map((paket, i) => (
-                    <span key={i} className="chip grey">
-                      {paket.nama}: {formatHargaPaket(paket)}
-                    </span>
-                  ))}
+                  <span className="chip grey">
+                    {ringkasHargaDemo(layanan, p.paketLayanan)}
+                  </span>
                 </div>
                 <div className="row-actions" style={{ marginBottom: 8 }}>
                   <a className="btn ghost small" href={href} target="_blank" rel="noreferrer">
@@ -965,6 +1041,7 @@ export function DemoTab({ onJumlah }: { onJumlah?: (jumlah: number) => void }) {
                       setDraft={setDraftUbah}
                       busy={busy}
                       prefix={`demo-ubah-${p.id}`}
+                      layanan={layanan}
                     />
                     <div className="section-actions">
                       <button type="button" className="btn" disabled={busy} onClick={() => void simpanUbah()}>

@@ -644,6 +644,9 @@ const MENU_UNITS: Record<string, string[]> = {
     "product_requests", "product_share_events", "ide_bisnis_cms_documents",
     "site-group:katalog", "site-group:ide-cms-public",
     "settings:referral_config",
+    /* Tab Demo menurunkan harga kartu dari paketanJasa (satu sumber);
+       key ini saja, bukan seluruh grup konten. */
+    "site:paketanJasa",
   ],
   klien: [
     "crm_contacts", "clients", "referral_partners", "global_identities",
