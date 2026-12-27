@@ -38,7 +38,7 @@ const koleksi = await ambilPaketan();
 const paket = koleksi.paket.find((p) => p.slug === slug);
 if (!paket) return Astro.rewrite('/404');
 
-Astro.response.headers.set('Cache-Control', 'public, s-maxage=30, stale-while-revalidate=300');
+Astro.response.headers.set('Cache-Control', 'public, s-maxage=300, stale-while-revalidate=300');
 
 const config = slug ? konfigPaketanKaya[slug] : undefined;
 const mulai = hargaTermurahPaket(paket);

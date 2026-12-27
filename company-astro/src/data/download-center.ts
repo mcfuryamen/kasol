@@ -1,7 +1,7 @@
 /**
  * download-center.ts — loader koleksi site_content.downloadCenter
  * (dikelola modul Control sesi Control). Halaman /download
- * dinamis ISR 30 detik seperti artikel: item yang diterbitkan
+ * dinamis ISR 300 detik seperti artikel: item yang diterbitkan
  * di Control tampil tanpa deploy ulang.
  *
  * Skema item (array, atau objek { items: [...] }):

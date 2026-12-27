@@ -1315,7 +1315,7 @@ const anonKk =
   envKk('SUPABASE_PUBLISHABLE_KEY') || '';
 
 /**
- * Baca addons kalkulator segar dari Supabase (ISR ~30 dtk
+ * Baca addons kalkulator segar dari Supabase (ISR ~300 dtk
  * sejalan paketanJasa); cadangan daftar kode bila koleksi
  * belum ada/gagal/kosong/rusak — tampilan tidak kosong.
  */
@@ -1335,7 +1335,7 @@ export function ambilKalkulator(): Promise<Record<string, ModulTambahan[]>> {
 
 async function ambilKalkulatorSekali(): Promise<Record<string, ModulTambahan[]>> {
   const simpan = (nilai: Record<string, ModulTambahan[]>) => {
-    cacheKalkulator = { nilai, sampai: Date.now() + 30000 };
+    cacheKalkulator = { nilai, sampai: Date.now() + 120000 };
     return nilai;
   };
   if (!urlKkSupabase || !anonKk) return simpan(modulKalkulatorPerSlug);

@@ -3,7 +3,7 @@ import { artikel as artikelBuild, site, logoVarian } from '../data/portfolio';
 import { ambilArtikelSegar, CACHE_ARTIKEL } from '../data/artikel-live';
 import { pathArtikel } from '../logic/artikel';
 
-// RSS 2.0 dinamis (ISR 30 detik, pola sitemap.xml.ts): artikel
+// RSS 2.0 dinamis (ISR 300 detik, pola sitemap.xml.ts): artikel
 // baru tayang di Control masuk feed tanpa deploy. Sumber sama
 // persis daftar artikel: site_content.artikel segar dari
 // Supabase, cadangan snapshot build bila Supabase gagal dibaca.

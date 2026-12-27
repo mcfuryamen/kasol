@@ -3,7 +3,7 @@ import { projects, cities, cityInfo, katalogProduk, hardware, artikel as artikel
 import { daftarProdukToko, pathHardware } from '../data/toko-hardware';
 import { ambilArtikelSegar, CACHE_ARTIKEL } from '../data/artikel-live';
 
-// Sitemap dinamis (ISR 30 detik): URL artikel baru masuk
+// Sitemap dinamis (ISR 300 detik): URL artikel baru masuk
 // sitemap tanpa deploy.
 export const prerender = false;
 import { PATH_ARTIKEL, pathArtikel } from '../logic/artikel';

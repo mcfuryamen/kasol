@@ -35,8 +35,8 @@ function headerCors(origin: string): Record<string, string> {
 }
 
 /**
- * Semua halaman Company dinamis ISR ~30 detik (astro.config:
- * adapter Vercel isr.expiration=30). Sebelum render regenerasi,
+ * Semua halaman Company dinamis ISR ~300 detik (astro.config:
+ * adapter Vercel isr.expiration=300). Sebelum render regenerasi,
  * site_content + settings disegarkan dari Supabase supaya konten
  * Control — termasuk settings.owner_photo (foto hero/founder)
  * dan site_content.about.founder.portrait — tayang tanpa deploy.
@@ -76,7 +76,7 @@ export const onRequest = defineMiddleware(async (context, next) => {
     // deploy tidak disajikan ber-menit-menit (25 Des 2026).
     response.headers.set(
       'Cache-Control',
-      'public, max-age=0, must-revalidate, s-maxage=30',
+      'public, max-age=0, must-revalidate, s-maxage=300',
     );
   }
   return response;

@@ -10,7 +10,7 @@ import Base from '../layouts/Base.astro';
 import { katalogProduk, site } from '../data/portfolio';
 import { pathProduk } from '../logic/inovasi';
 export const prerender = false;
-Astro.response.headers.set('Cache-Control', 'public, s-maxage=30, stale-while-revalidate=300');
+Astro.response.headers.set('Cache-Control', 'public, s-maxage=300, stale-while-revalidate=300');
 const lintas = [
   { href: '/artikel', judul: 'Artikel & Wawasan', judulEn: 'Articles & Insights', desc: 'Panduan praktis lintas aplikasi: HPP, stok, QRIS, SOP kasir.', descEn: 'Practical cross-app guides: COGS, stock, QRIS, cashier SOPs.' },
   { href: '/download', judul: 'Download Center', judulEn: 'Download Center', desc: 'Aplikasi, driver, dan manual resmi Kasol.', descEn: 'Official Kasol apps, drivers, and manuals.' },

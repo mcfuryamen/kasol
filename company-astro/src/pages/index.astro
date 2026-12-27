@@ -323,7 +323,7 @@ const waKonsultasi = `https://wa.me/${site.whatsapp}?text=${encodeURIComponent(p
 
   <script>
     import { segarkanEtalase } from '../logic/segarkan-etalase';
-    // Etalase awal sudah dirender server (ISR 30 detik); penyegaran
+    // Etalase awal sudah dirender server (ISR 300 detik); penyegaran
     // client ditunda ke idle sesudah load agar fetch + render ulang
     // tidak menahan LCP/TBT. Harga/nama tetap mengikuti database.
     const jadwalSegarkan = () => {

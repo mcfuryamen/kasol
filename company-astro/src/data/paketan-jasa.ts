@@ -3,7 +3,7 @@
  * site_content.paketanJasa, diedit di Control (Konten Web →
  * Paketan Jasa), dibaca Company /layanan/paketan-jasa dan
  * katalog Mitra. Ubah harga/isi di Control tayang tanpa deploy
- * (ISR 30 detik Company).
+ * (ISR 300 detik Company).
  *
  * Skema koleksi:
  * { paket: [{ slug, judul, judulEn, ringkas, ringkasEn, cocok?,
@@ -411,7 +411,7 @@ let prosesPaketan: Promise<KoleksiPaketan> | null = null;
 /**
  * Satu tarikan bersama: layout + halaman layanan sama-sama
  * memanggil ini, regenerasi bersamaan tidak menarik dobel
- * (hemat egress); hasil di-cache in-memory 30 detik.
+ * (hemat egress); hasil di-cache in-memory 120 detik (sejalan TTL grup portfolio, di bawah ISR 300).
  */
 export function ambilPaketan(): Promise<KoleksiPaketan> {
   if (cachePaketan && Date.now() < cachePaketan.sampai)
@@ -429,7 +429,7 @@ async function ambilPaketanSekali(): Promise<KoleksiPaketan> {
     linkFreelancer: LINK_FREELANCER, linkFastwork: LINK_FASTWORK,
   };
   const simpan = (nilai: KoleksiPaketan) => {
-    cachePaketan = { nilai, sampai: Date.now() + 30000 };
+    cachePaketan = { nilai, sampai: Date.now() + 120000 };
     return nilai;
   };
   if (!urlPjSupabase || !anonPj) return simpan(cadangan);

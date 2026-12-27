@@ -9,7 +9,7 @@
  * memanggil segarkanKonten() sebelum render regenerasi, jadi
  * site_content/settings Control (termasuk owner_photo dan
  * about.founder.portrait) tayang tanpa deploy (jendela ISR
- * Vercel 30 detik). Snapshot awal hanya cadangan cold-start/
+ * Vercel 300 detik). Snapshot awal hanya cadangan cold-start/
  * build; fetch segar gagal = data terakhir dipertahankan.
  */
 import * as LOCAL from './local';
@@ -37,6 +37,7 @@ export type { BlueprintSidebar } from './blueprint';
 export type { Artikel, ArtikelEditorial, ArtikelEn } from './artikel';
 export type { Project, ProjectCategory, HardwareItem, FotoProyek, CeritaProyek, SpekProyek } from './local';
 import { ceritaProyekCadangan } from './cerita-proyek';
+import { ambilNilaiArtikelRingan } from './artikel-rpc';
 
 declare const __MKS_SUPABASE_URL__: string;
 declare const __MKS_SUPABASE_ANON_KEY__: string;
@@ -44,7 +45,10 @@ const buildUrl = typeof __MKS_SUPABASE_URL__ === 'undefined' ? '' : __MKS_SUPABA
 const buildAnon = typeof __MKS_SUPABASE_ANON_KEY__ === 'undefined' ? '' : __MKS_SUPABASE_ANON_KEY__;
 const url = (buildUrl || (import.meta.env.PUBLIC_SUPABASE_URL as string | undefined) || '').replace(/\/$/, '');
 const anon = buildAnon || (import.meta.env.PUBLIC_SUPABASE_ANON_KEY as string | undefined) || '';
-const KEYS = ['projects','services','about','site','hardware','portal','problems','solutions','cities','cityInfo','visiMisi','rekrutmen','layananWebapp','layananJasaDigital','artikel','testimonials','productsEn','blueprintEn'];
+// 'artikel' sengaja di luar KEYS: blob utuh ±813 kB tidak ditarik
+// snapshot cold-start; ambilSemua mengambil versi ringan RPC
+// (data/artikel-rpc.ts), blob utuh hanya cadangan RPC gagal.
+const KEYS = ['projects','services','about','site','hardware','portal','problems','solutions','cities','cityInfo','visiMisi','rekrutmen','layananWebapp','layananJasaDigital','testimonials','productsEn','blueprintEn'];
 
 /**
  * Hemat egress (25 Des 2026): refresh runtime TIDAK lagi menarik
@@ -118,13 +122,26 @@ const querySiteContent = (keys: string[]) =>
   `/rest/v1/site_content?select=key,value&key=in.(${keys.join(',')})`;
 
 async function ambilSemua(segar = false): Promise<DataMentah> {
-  return Promise.all([
-    ambil(querySiteContent(KEYS), segar),
-    ambil(QUERY_PRODUCTS, segar),
-    ambil(QUERY_SETTINGS, segar),
-    ambil(QUERY_CATALOG, segar),
-    ambil(QUERY_LOWONGAN, segar),
-  ]) as Promise<DataMentah>;
+  const [rows, productRows, settingRows, blueprintRows, lowonganRows, artikelRingan] =
+    await Promise.all([
+      ambil(querySiteContent(KEYS), segar),
+      ambil(QUERY_PRODUCTS, segar),
+      ambil(QUERY_SETTINGS, segar),
+      ambil(QUERY_CATALOG, segar),
+      ambil(QUERY_LOWONGAN, segar),
+      ambilNilaiArtikelRingan(),
+    ]);
+  // Snapshot artikel ringan; RPC gagal -> blob utuh lama supaya
+  // cadangan cold-start tetap ada (egress hanya saat RPC rusak).
+  let baris = Array.isArray(rows) ? rows : rows;
+  if (Array.isArray(baris)) {
+    const nilaiArtikel =
+      artikelRingan ??
+      (await ambil(querySiteContent(['artikel']), segar))?.[0]?.value;
+    if (nilaiArtikel != null)
+      baris = [...baris, { key: 'artikel', value: nilaiArtikel }];
+  }
+  return [baris, productRows, settingRows, blueprintRows, lowonganRows] as DataMentah;
 }
 
 /** Query satu grup refresh; null = grup itu gagal dibaca. */
@@ -451,7 +468,10 @@ export function normalisasiArtikel(nilaiArtikel: any): {
       if (slugTerpakai.has(slug)) slug = `${slug}-${slugTerpakai.size + 1}`;
       slugTerpakai.add(slug);
       const blok = blokArtikel(a);
-      const kata = kataBlok(blok);
+      // Daftar ringan (RPC artikel-rpc) tanpa blok: _kata dihitung
+      // server persis kataBlok, menit baca/pilar tidak berubah.
+      const kata =
+        kataBlok(blok) || (typeof a._kata === 'number' ? a._kata : 0);
       // Versi Inggris: field `en` database menang; belum diisi di
       // Control, cadangan src/data/artikel-en.ts per slug yang tampil.
       const enMentah =
@@ -461,10 +481,16 @@ export function normalisasiArtikel(nilaiArtikel: any): {
       let en: ArtikelEn | null = null;
       if (enMentah) {
         const blokEn = blokArtikel(enMentah);
-        const kataEn = kataBlok(blokEn);
+        const kataEn =
+          kataBlok(blokEn) ||
+          (enMentah === a.en && typeof a._kataEn === 'number'
+            ? a._kataEn
+            : 0);
         // EN judul saja tanpa isi = basi/kosong: jatuh jujur ke ID,
         // bukan halaman Inggris berjudul Inggris tapi badan kosong.
-        if (blokEn.length) en = {
+        // Daftar ringan: blok EN tidak ditarik, _kataEn > 0 bukti
+        // isi EN ada (kartu butuh judul + menit baca EN saja).
+        if (blokEn.length || kataEn > 0) en = {
           title: teksIsi(enMentah.title),
           excerpt: teksIsi(enMentah.excerpt ?? enMentah.desc ?? enMentah.description),
           category: teksIsi(enMentah.category ?? enMentah.kategori),
@@ -1051,14 +1077,18 @@ let antreSegar: Promise<boolean> = Promise.resolve(false);
 /**
  * Segarkan hanya grup yang dibutuhkan pathname ini dari
  * Supabase. Dipanggil middleware sebelum render halaman
- * dinamis/ISR. TTL in-memory 10 detik per grup; CDN ISR
- * 30 detik yang mengatur jendela publik. Grup yang gagal
+ * dinamis/ISR. TTL in-memory 120 detik per grup (27 Des 2026,
+ * dari 10 detik): CDN ISR 300 detik yang mengatur jendela
+ * publik, jadi TTL lebih pendek dari ISR memastikan regenerasi
+ * sesudah jendela ISR membaca data berumur maks ±120 detik
+ * (bukan 300+300), sementara tarikan Supabase turun 12x.
+ * Grup yang gagal
  * dibaca mempertahankan data terakhirnya (halaman tidak
  * kosong karena satu fetch gagal) dan dicoba lagi request
  * berikutnya. Refresh diantre supaya dua halaman beda grup
  * yang regenerasi bersamaan tidak saling menimpa data mentah.
  */
-export function segarkanKonten(pathname = '/', maxUmurMs = 10_000): Promise<boolean> {
+export function segarkanKonten(pathname = '/', maxUmurMs = 120_000): Promise<boolean> {
   const jalan = async (): Promise<boolean> => {
     const grupDibutuhkan: GrupKonten[] = ['umum', ...grupHalaman(pathname)];
     const grupBasi = grupDibutuhkan.filter(
