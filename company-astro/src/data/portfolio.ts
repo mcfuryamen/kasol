@@ -9,7 +9,7 @@
  * memanggil segarkanKonten() sebelum render regenerasi, jadi
  * site_content/settings Control (termasuk owner_photo dan
  * about.founder.portrait) tayang tanpa deploy (jendela ISR
- * Vercel 30 detik). Snapshot awal hanya cadangan cold-start/
+ * Vercel 300 detik). Snapshot awal hanya cadangan cold-start/
  * build; fetch segar gagal = data terakhir dipertahankan.
  */
 import * as LOCAL from './local';
@@ -37,6 +37,7 @@ export type { BlueprintSidebar } from './blueprint';
 export type { Artikel, ArtikelEditorial, ArtikelEn } from './artikel';
 export type { Project, ProjectCategory, HardwareItem, FotoProyek, CeritaProyek, SpekProyek } from './local';
 import { ceritaProyekCadangan } from './cerita-proyek';
+import { ambilNilaiArtikelRingan } from './artikel-rpc';
 
 declare const __MKS_SUPABASE_URL__: string;
 declare const __MKS_SUPABASE_ANON_KEY__: string;
@@ -44,7 +45,58 @@ const buildUrl = typeof __MKS_SUPABASE_URL__ === 'undefined' ? '' : __MKS_SUPABA
 const buildAnon = typeof __MKS_SUPABASE_ANON_KEY__ === 'undefined' ? '' : __MKS_SUPABASE_ANON_KEY__;
 const url = (buildUrl || (import.meta.env.PUBLIC_SUPABASE_URL as string | undefined) || '').replace(/\/$/, '');
 const anon = buildAnon || (import.meta.env.PUBLIC_SUPABASE_ANON_KEY as string | undefined) || '';
-const KEYS = ['projects','services','about','site','hardware','portal','problems','solutions','cities','cityInfo','visiMisi','rekrutmen','layananWebapp','layananJasaDigital','artikel','testimonials','productsEn','blueprintEn'];
+// 'artikel' sengaja di luar KEYS: blob utuh ±813 kB tidak ditarik
+// snapshot cold-start; ambilSemua mengambil versi ringan RPC
+// (data/artikel-rpc.ts), blob utuh hanya cadangan RPC gagal.
+const KEYS = ['projects','services','about','site','hardware','portal','problems','solutions','cities','cityInfo','visiMisi','rekrutmen','layananWebapp','layananJasaDigital','testimonials','productsEn','blueprintEn'];
+
+/**
+ * Hemat egress (25 Des 2026): refresh runtime TIDAK lagi menarik
+ * semua key untuk semua URL. Key dipisah per kebutuhan halaman:
+ * - 'umum': layout Base (site/hardware/cities/productsEn) +
+ *   products + settings — semua halaman HTML.
+ * - grup halaman: hanya key yang benar-benar dibaca halaman itu.
+ * 'artikel' keluar dari bundle: satu-satunya pembaca segarnya
+ * data/artikel-live.ts (halaman artikel/beranda/kota/cari/rss/
+ * sitemap/llms), jadi tidak ada tarikan artikel ganda.
+ * 'ide_bisnis_catalog' hanya untuk sidebar blueprint detail
+ * artikel. portal/problems/solutions tidak dibaca halaman mana
+ * pun: hanya snapshot awal, tidak di-refresh.
+ * Snapshot awal (cold-start/build) tetap lengkap sebagai
+ * cadangan bila refresh gagal.
+ */
+type GrupKonten =
+  | 'umum' | 'beranda' | 'kota' | 'about' | 'projects'
+  | 'layananWebapp' | 'layananJasaDigital' | 'rekrutmen'
+  | 'sidebarBlueprint';
+const KEY_GRUP: Record<GrupKonten, string[]> = {
+  umum: ['site', 'hardware', 'cities', 'productsEn'],
+  beranda: ['services', 'cityInfo', 'projects', 'testimonials'],
+  kota: ['cityInfo', 'projects'],
+  about: ['about', 'visiMisi'],
+  projects: ['projects'],
+  layananWebapp: ['layananWebapp', 'projects'],
+  layananJasaDigital: ['layananJasaDigital', 'projects'],
+  rekrutmen: ['about', 'rekrutmen'],
+  sidebarBlueprint: ['blueprintEn'],
+};
+/** Grup yang dibutuhkan satu pathname (di luar 'umum'). */
+function grupHalaman(pathname: string): GrupKonten[] {
+  const p = pathname.replace(/\/+$/, '') || '/';
+  if (p === '/') return ['beranda'];
+  if (p === '/about' || p.startsWith('/penulis/')) return ['about'];
+  if (p === '/jangkauan' || p.startsWith('/kota/')) return ['kota'];
+  if (p === '/rekrutmen' || p.startsWith('/rekrutmen/')) return ['rekrutmen'];
+  if (/^\/layanan\/webapp\//.test(p)) return ['layananWebapp'];
+  if (p === '/layanan/jasa-digital/optimasi-seo-website') return ['layananJasaDigital'];
+  if (/^\/artikel\/[^/]+$/.test(p) && !p.startsWith('/artikel/kategori') && !p.startsWith('/artikel/tag'))
+    return ['projects', 'sidebarBlueprint'];
+  if (
+    p === '/portfolio' || p.startsWith('/portfolio/') ||
+    p === '/hardware' || p.startsWith('/layanan/')
+  ) return ['projects'];
+  return [];
+}
 
 async function ambil(path: string, segar = false): Promise<any | null> {
   if (!url || !anon) { console.warn('[company] Supabase belum diset — katalog tampil kosong'); return null; }
@@ -60,16 +112,72 @@ async function ambil(path: string, segar = false): Promise<any | null> {
 
 
 type DataMentah = [any, any, any, any, any?];
+const QUERY_PRODUCTS = '/rest/v1/products?select=id,app_type,name,tagline,description,license_price_annual,license_price_lifetime,price_amount,price_before_amount,price_status_label,features,icon,color,order_index,store_url,vercel_url,status,kode_produk,image_url,card_template&visible=eq.true&active=eq.true&status=eq.live&order=order_index.asc';
+const QUERY_SETTINGS = '/rest/v1/settings?select=key,value&key=in.(app_links,owner_photo,hero_photo,rekrutmen_photo,biz_info,biz_logo,company_contact)';
+const QUERY_CATALOG = '/rest/v1/site_content?select=value&key=eq.ide_bisnis_catalog';
+// Lowongan tayang Control via REST RLS status=tayang; belum ada = null, BUKAN kegagalan
+// segarkan konten (cadangan site_content.rekrutmen.lowongan).
+const QUERY_LOWONGAN = '/rest/v1/job_openings?select=id,title,location,employment_type,description,requirements,quota,opens_at,closes_at,status&status=eq.tayang&order=created_at.desc';
+const querySiteContent = (keys: string[]) =>
+  `/rest/v1/site_content?select=key,value&key=in.(${keys.join(',')})`;
+
 async function ambilSemua(segar = false): Promise<DataMentah> {
-  return Promise.all([
-    ambil(`/rest/v1/site_content?select=key,value&key=in.(${KEYS.join(',')})`, segar),
-    ambil('/rest/v1/products?select=id,app_type,name,tagline,description,license_price_annual,license_price_lifetime,price_amount,price_before_amount,price_status_label,features,icon,color,order_index,store_url,vercel_url,status,kode_produk,image_url,card_template&visible=eq.true&active=eq.true&status=eq.live&order=order_index.asc', segar),
-    ambil('/rest/v1/settings?select=key,value&key=in.(app_links,owner_photo,hero_photo,rekrutmen_photo,biz_info,biz_logo,company_contact)', segar),
-    ambil('/rest/v1/site_content?select=value&key=eq.ide_bisnis_catalog', segar),
-    // Lowongan tayang Control via REST RLS status=tayang; belum ada = null, BUKAN kegagalan
-    // segarkan konten (cadangan site_content.rekrutmen.lowongan).
-    ambil('/rest/v1/job_openings?select=id,title,location,employment_type,description,requirements,quota,opens_at,closes_at,status&status=eq.tayang&order=created_at.desc', segar),
-  ]) as Promise<DataMentah>;
+  const [rows, productRows, settingRows, blueprintRows, lowonganRows, artikelRingan] =
+    await Promise.all([
+      ambil(querySiteContent(KEYS), segar),
+      ambil(QUERY_PRODUCTS, segar),
+      ambil(QUERY_SETTINGS, segar),
+      ambil(QUERY_CATALOG, segar),
+      ambil(QUERY_LOWONGAN, segar),
+      ambilNilaiArtikelRingan(),
+    ]);
+  // Snapshot artikel ringan; RPC gagal -> blob utuh lama supaya
+  // cadangan cold-start tetap ada (egress hanya saat RPC rusak).
+  let baris = Array.isArray(rows) ? rows : rows;
+  if (Array.isArray(baris)) {
+    const nilaiArtikel =
+      artikelRingan ??
+      (await ambil(querySiteContent(['artikel']), segar))?.[0]?.value;
+    if (nilaiArtikel != null)
+      baris = [...baris, { key: 'artikel', value: nilaiArtikel }];
+  }
+  return [baris, productRows, settingRows, blueprintRows, lowonganRows] as DataMentah;
+}
+
+/** Query satu grup refresh; null = grup itu gagal dibaca. */
+async function ambilGrup(grup: GrupKonten): Promise<Partial<{
+  rows: any[]; productRows: any[]; settingRows: any[];
+  blueprintRows: any[]; lowonganRows: any;
+}> | null> {
+  const keys = KEY_GRUP[grup];
+  if (grup === 'umum') {
+    const [rows, productRows, settingRows] = await Promise.all([
+      ambil(querySiteContent(keys), true),
+      ambil(QUERY_PRODUCTS, true),
+      ambil(QUERY_SETTINGS, true),
+    ]);
+    if (![rows, productRows, settingRows].every(Array.isArray)) return null;
+    return { rows, productRows, settingRows };
+  }
+  if (grup === 'sidebarBlueprint') {
+    const [rows, blueprintRows] = await Promise.all([
+      ambil(querySiteContent(keys), true),
+      ambil(QUERY_CATALOG, true),
+    ]);
+    if (!Array.isArray(rows) || !Array.isArray(blueprintRows)) return null;
+    return { rows, blueprintRows };
+  }
+  if (grup === 'rekrutmen') {
+    const [rows, lowonganRows] = await Promise.all([
+      ambil(querySiteContent(keys), true),
+      ambil(QUERY_LOWONGAN, true),
+    ]);
+    // lowongan null = belum ada/belum terbaca, bukan kegagalan grup.
+    if (!Array.isArray(rows)) return null;
+    return { rows, lowonganRows };
+  }
+  const rows = await ambil(querySiteContent(keys), true);
+  return Array.isArray(rows) ? { rows } : null;
 }
 
 /** Versi Inggris produk dari site_content.productsEn (tabel products
@@ -360,7 +468,10 @@ export function normalisasiArtikel(nilaiArtikel: any): {
       if (slugTerpakai.has(slug)) slug = `${slug}-${slugTerpakai.size + 1}`;
       slugTerpakai.add(slug);
       const blok = blokArtikel(a);
-      const kata = kataBlok(blok);
+      // Daftar ringan (RPC artikel-rpc) tanpa blok: _kata dihitung
+      // server persis kataBlok, menit baca/pilar tidak berubah.
+      const kata =
+        kataBlok(blok) || (typeof a._kata === 'number' ? a._kata : 0);
       // Versi Inggris: field `en` database menang; belum diisi di
       // Control, cadangan src/data/artikel-en.ts per slug yang tampil.
       const enMentah =
@@ -370,10 +481,16 @@ export function normalisasiArtikel(nilaiArtikel: any): {
       let en: ArtikelEn | null = null;
       if (enMentah) {
         const blokEn = blokArtikel(enMentah);
-        const kataEn = kataBlok(blokEn);
+        const kataEn =
+          kataBlok(blokEn) ||
+          (enMentah === a.en && typeof a._kataEn === 'number'
+            ? a._kataEn
+            : 0);
         // EN judul saja tanpa isi = basi/kosong: jatuh jujur ke ID,
         // bukan halaman Inggris berjudul Inggris tapi badan kosong.
-        if (blokEn.length) en = {
+        // Daftar ringan: blok EN tidak ditarik, _kataEn > 0 bukti
+        // isi EN ada (kartu butuh judul + menit baca EN saja).
+        if (blokEn.length || kataEn > 0) en = {
           title: teksIsi(enMentah.title),
           excerpt: teksIsi(enMentah.excerpt ?? enMentah.desc ?? enMentah.description),
           category: teksIsi(enMentah.category ?? enMentah.kategori),
@@ -899,7 +1016,11 @@ function bangunKonten([rows, productRows, settingRows, blueprintRows, lowonganRo
   };
 }
 
-const kontenAwal = bangunKonten(await ambilSemua());
+const dataMentahAwal = await ambilSemua();
+/** Data mentah terakhir per bagian; refresh grup mengganti
+ *  hanya bagiannya, sisanya dipertahankan apa adanya. */
+let dataMentah: DataMentah = dataMentahAwal;
+const kontenAwal = bangunKonten(dataMentahAwal);
 console.log(`[company] konten awal dimuat (snapshot cold-start/build)`);
 
 // Live bindings: middleware menyegarkan sebelum render ISR,
@@ -950,27 +1071,62 @@ export let artikelEditorial = kontenAwal.artikelEditorial;
 export let artikel = kontenAwal.artikel;
 export let getArtikel = kontenAwal.getArtikel;
 
-let terakhirSegar = 0;
-let prosesSegar: Promise<boolean> | null = null;
+const segarPerGrup = new Map<GrupKonten, number>();
+let antreSegar: Promise<boolean> = Promise.resolve(false);
 
 /**
- * Segarkan site_content + settings + katalog dari Supabase.
- * Dipanggil middleware sebelum render halaman dinamis/ISR.
- * TTL in-memory pendek; CDN ISR 30 detik yang mengatur jendela
- * publik. Gagal sebagian = pertahankan data terakhir utuh
- * (jangan kosongkan halaman karena satu fetch gagal).
+ * Segarkan hanya grup yang dibutuhkan pathname ini dari
+ * Supabase. Dipanggil middleware sebelum render halaman
+ * dinamis/ISR. TTL in-memory 120 detik per grup (27 Des 2026,
+ * dari 10 detik): CDN ISR 300 detik yang mengatur jendela
+ * publik, jadi TTL lebih pendek dari ISR memastikan regenerasi
+ * sesudah jendela ISR membaca data berumur maks ±120 detik
+ * (bukan 300+300), sementara tarikan Supabase turun 12x.
+ * Grup yang gagal
+ * dibaca mempertahankan data terakhirnya (halaman tidak
+ * kosong karena satu fetch gagal) dan dicoba lagi request
+ * berikutnya. Refresh diantre supaya dua halaman beda grup
+ * yang regenerasi bersamaan tidak saling menimpa data mentah.
  */
-export async function segarkanKonten(maxUmurMs = 10_000): Promise<boolean> {
-  if (Date.now() - terakhirSegar < maxUmurMs) return false;
-  if (prosesSegar) return prosesSegar;
-  prosesSegar = (async () => {
+export function segarkanKonten(pathname = '/', maxUmurMs = 120_000): Promise<boolean> {
+  const jalan = async (): Promise<boolean> => {
+    const grupDibutuhkan: GrupKonten[] = ['umum', ...grupHalaman(pathname)];
+    const grupBasi = grupDibutuhkan.filter(
+      (g) => Date.now() - (segarPerGrup.get(g) ?? 0) >= maxUmurMs,
+    );
+    if (!grupBasi.length) return false;
     try {
-      const data = await ambilSemua(true);
-      if (data.slice(0, 4).some((d) => !Array.isArray(d))) {
-        console.warn('[company] segarkan konten gagal sebagian — data terakhir dipertahankan');
+      const hasil = await Promise.all(
+        grupBasi.map(async (g) => [g, await ambilGrup(g)] as const),
+      );
+      const berhasil = hasil.filter(([, h]) => h !== null);
+      if (!berhasil.length) {
+        console.warn('[company] segarkan konten gagal — data terakhir dipertahankan');
         return false;
       }
-      const k = bangunKonten(data);
+      // Gabung ke salinan data mentah: baris site_content diganti
+      // per key grupnya saja, key lain tetap nilai terakhir.
+      const [rowsLama, productLama, settingLama, blueprintLama, lowonganLama] = dataMentah;
+      let rows = Array.isArray(rowsLama) ? [...rowsLama] : [];
+      let productRows = productLama;
+      let settingRows = settingLama;
+      let blueprintRows = blueprintLama;
+      let lowonganRows = lowonganLama;
+      for (const [grup, h] of berhasil) {
+        if (h!.rows) {
+          const keys = new Set(KEY_GRUP[grup]);
+          rows = [...rows.filter((r: any) => !keys.has(r.key)), ...h!.rows];
+        }
+        if (h!.productRows) productRows = h!.productRows;
+        if (h!.settingRows) settingRows = h!.settingRows;
+        if (h!.blueprintRows) blueprintRows = h!.blueprintRows;
+        if ('lowonganRows' in h!) lowonganRows = h!.lowonganRows;
+      }
+      const dataBaru: DataMentah = [rows, productRows, settingRows, blueprintRows, lowonganRows];
+      // Validasi struktural di bangunKonten: data rusak = lempar,
+      // data terakhir utuh dipertahankan (catch di bawah).
+      const k = bangunKonten(dataBaru);
+      dataMentah = dataBaru;
       blueprintTayang = k.blueprintTayang;
       logoUrl = k.logoUrl;
       logoVarian = k.logoVarian;
@@ -1012,14 +1168,14 @@ export async function segarkanKonten(maxUmurMs = 10_000): Promise<boolean> {
       artikelEditorial = k.artikelEditorial;
       artikel = k.artikel;
       getArtikel = k.getArtikel;
-      terakhirSegar = Date.now();
+      const sekarang = Date.now();
+      for (const [grup] of berhasil) segarPerGrup.set(grup, sekarang);
       return true;
     } catch (e: any) {
       console.warn('[company] segarkan konten gagal —', e?.message || e);
       return false;
-    } finally {
-      prosesSegar = null;
     }
-  })();
-  return prosesSegar;
+  };
+  antreSegar = antreSegar.then(jalan, jalan);
+  return antreSegar;
 }

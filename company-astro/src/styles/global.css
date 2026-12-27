@@ -2311,7 +2311,9 @@ html[data-theme="dark"] .peta-jalan { stroke: rgba(255, 255, 255, .14); }
   clip: rect(0 0 0 0); white-space: nowrap;
 }
 @media (max-width: 920px) {
-  .jangkauan-hero-grid { grid-template-columns: 1fr; }
+  .jangkauan-hero-grid { grid-template-columns: minmax(0, 1fr); }
+  .jangkauan-hero-copy { min-width: 0; }
+  .kota-fakta .stats-cell { min-width: 0; }
   .jangkauan-peta { order: 2; height: auto; }
   .peta-canvas { flex: none; aspect-ratio: 16 / 9.5; }
 }
@@ -2343,6 +2345,7 @@ section.block.dense.jangkauan-hero { padding-top: calc(var(--header-h) + clamp(2
 
 .jangkauan-mode { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
 .mode-card { position: relative; overflow: hidden; }
+.mode-card, .kota-area-card { min-width: 0; }
 .mode-card::before {
   content: ''; position: absolute; inset: 0 0 auto; height: 4px;
 }
@@ -2551,6 +2554,7 @@ html[data-theme="dark"] .kota-peta .peta-titik.ini.ekspansi .peta-label { fill: 
 }
 @media (max-width: 640px) {
   .kota-fakta .stats-cell { padding: 2px 8px; }
+  .kota-dapat-grid { grid-template-columns: minmax(0, 1fr); }
   .kota-proyek-grid { grid-template-columns: 1fr; }
   .kota-tetangga .city { flex: 0 1 auto; }
 }

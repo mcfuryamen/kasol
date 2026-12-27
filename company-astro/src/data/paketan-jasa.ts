@@ -3,7 +3,7 @@
  * site_content.paketanJasa, diedit di Control (Konten Web →
  * Paketan Jasa), dibaca Company /layanan/paketan-jasa dan
  * katalog Mitra. Ubah harga/isi di Control tayang tanpa deploy
- * (ISR 30 detik Company).
+ * (ISR 300 detik Company).
  *
  * Skema koleksi:
  * { paket: [{ slug, judul, judulEn, ringkas, ringkasEn, cocok?,
@@ -406,15 +406,30 @@ const anonPj =
 
 /** Baca paketan segar dari sumber tunggal; cadangan seed lokal bila gagal. */
 let cachePaketan: { nilai: KoleksiPaketan; sampai: number } | null = null;
+let prosesPaketan: Promise<KoleksiPaketan> | null = null;
 
-export async function ambilPaketan(): Promise<KoleksiPaketan> {
-  if (cachePaketan && Date.now() < cachePaketan.sampai) return cachePaketan.nilai;
+/**
+ * Satu tarikan bersama: layout + halaman layanan sama-sama
+ * memanggil ini, regenerasi bersamaan tidak menarik dobel
+ * (hemat egress); hasil di-cache in-memory 120 detik (sejalan TTL grup portfolio, di bawah ISR 300).
+ */
+export function ambilPaketan(): Promise<KoleksiPaketan> {
+  if (cachePaketan && Date.now() < cachePaketan.sampai)
+    return Promise.resolve(cachePaketan.nilai);
+  if (prosesPaketan) return prosesPaketan;
+  prosesPaketan = ambilPaketanSekali().finally(() => {
+    prosesPaketan = null;
+  });
+  return prosesPaketan;
+}
+
+async function ambilPaketanSekali(): Promise<KoleksiPaketan> {
   const cadangan: KoleksiPaketan = {
     paket: paketanJasa, ketentuan: ketentuanPaket,
     linkFreelancer: LINK_FREELANCER, linkFastwork: LINK_FASTWORK,
   };
   const simpan = (nilai: KoleksiPaketan) => {
-    cachePaketan = { nilai, sampai: Date.now() + 30000 };
+    cachePaketan = { nilai, sampai: Date.now() + 120000 };
     return nilai;
   };
   if (!urlPjSupabase || !anonPj) return simpan(cadangan);

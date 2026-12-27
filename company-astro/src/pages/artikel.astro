@@ -24,7 +24,7 @@ import { site, artikel as artikelBuild, artikelEditorial as editorialBuild, hard
 import { ambilArtikelSegar, CACHE_ARTIKEL } from '../data/artikel-live';
 import { varianLebar, srcsetGambar } from '../logic/gambar';
 
-// Artikel dinamis (ISR 30 detik): daftar dibaca segar dari
+// Artikel dinamis (ISR 300 detik): daftar dibaca segar dari
 // Supabase tiap regenerasi — artikel baru tampil tanpa deploy.
 export const prerender = false;
 const segar = await ambilArtikelSegar();
