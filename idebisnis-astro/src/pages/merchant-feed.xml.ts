@@ -9,7 +9,7 @@ import {
 } from "../data/catalog-server";
 
 /* Feed Google Merchant Center khusus blueprint Ide Bisnis
-   (keputusan Amin 2026-12-20), dinamis ISR ±30 detik dari
+   (keputusan Amin 2026-12-20), dinamis ISR ±300 detik dari
    katalog Supabase yang sama dengan katalog/sitemap:
    hanya entri tampil+visible+active (penyaringan loader),
    harga = paket BERBAYAR termurah yang benar-benar

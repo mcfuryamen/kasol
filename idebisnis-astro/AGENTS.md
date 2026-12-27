@@ -128,7 +128,7 @@ Port dev tetap **13134** (React Ide Bisnis 13133, Mitra Astro
 
 - Materi dinamis tanpa deploy (keputusan pemilik 2026-12-17:
   "Buat dinamis, materi tayang tanpa deploy"): adapter
-  `@astrojs/vercel` ISR ±30 detik, `output: "static"` tetap;
+  `@astrojs/vercel` ISR ±300 detik (dilonggarkan 2026-12-27), `output: "static"` tetap;
   beranda/katalog/detail blueprint/belajar/template(+dokumen)/
   kalkulator/sitemap `prerender=false` membaca katalog + CMS
   tayang segar dari Supabase lewat `src/data/catalog-server.ts`

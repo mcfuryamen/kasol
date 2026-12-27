@@ -30,6 +30,7 @@
        Klik ulang saat bagikan masih menggantung membuka
        modal yang sama, bukan diam. */
 import { websiteSlugFor } from "../lib/slug";
+import { fetchCatalogLive } from "./catalog-live-data";
 
 type ShareState = {
   slug: string;
@@ -184,15 +185,11 @@ async function keyForSlug(slug: string): Promise<string> {
     state.catalogKeys = new Map();
     const { base, anon } = supabaseConfig();
     try {
-      const res = await fetch(
-        `${base}/rest/v1/site_content?select=value&key=eq.ide_bisnis_catalog`,
-        { headers: { apikey: anon, Authorization: `Bearer ${anon}` } },
-      );
-      const rows = (await res.json()) as { value: unknown }[];
-      let value: unknown = rows[0]?.value;
-      if (typeof value === "string") value = JSON.parse(value);
-      if (Array.isArray(value)) {
-        for (const e of value as Record<string, any>[]) {
+      /* Tarikan bersama + cache sesi 300 detik, bukan
+         fetch katalog sendiri (hemat egress). */
+      const live = await fetchCatalogLive(base, anon);
+      if (live.entries) {
+        for (const e of live.entries) {
           if (e.slug && e.key) state.catalogKeys.set(websiteSlug(e.slug), e.key);
         }
       }

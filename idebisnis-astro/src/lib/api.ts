@@ -55,6 +55,10 @@ import type {
   WsGroup,
 } from "../data/content-types";
 import { catalogSlugFor, websiteSlugFor } from "./slug";
+import {
+  readCatalogSession,
+  writeCatalogSession,
+} from "./catalog-session";
 import { isShown } from "./shown";
 import {
   canonicalPackageLabel,
@@ -518,6 +522,18 @@ function parseCatalogEntry(value: unknown): CatalogEntry | null {
 }
 
 async function fetchCatalog(): Promise<CatalogConfig> {
+  /* Cache sesi bersama tarikan katalog publik (TTL 300
+     detik sejajar ISR): checkout/dashboard sesudah
+     katalog/detail tidak menarik katalog 208KB lagi.
+     Harga tetap data katalog apa adanya; server orders
+     memvalidasi harga saat pesanan dibuat. */
+  const cached = readCatalogSession(SUPABASE_URL.replace(/\/+$/, ""));
+  if (cached?.entries) {
+    const entries = cached.entries
+      .map(parseCatalogEntry)
+      .filter((entry): entry is CatalogEntry => entry !== null);
+    if (entries.length) return { reachable: true, entries };
+  }
   const rows = await supabaseGetRows(
     "/rest/v1/site_content?select=key,value&key=eq.ide_bisnis_catalog",
   );
@@ -536,6 +552,13 @@ async function fetchCatalog(): Promise<CatalogConfig> {
         .map(parseCatalogEntry)
         .filter((entry): entry is CatalogEntry => entry !== null)
     : [];
+  if (Array.isArray(value) && entries.length) {
+    writeCatalogSession(SUPABASE_URL.replace(/\/+$/, ""), {
+      entries: value as Record<string, any>[],
+      cmsRows: null,
+      popularRows: null,
+    });
+  }
   return { reachable: true, entries };
 }
 

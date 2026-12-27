@@ -9,7 +9,7 @@ import {
 } from "../data/catalog-server";
 
 /* Sitemap halaman publik saja (audit SEO 2026-12-16), dinamis
-   ISR ±30 detik dari Supabase (2026-12-17): slug blueprint
+   ISR ±300 detik dari Supabase (2026-12-17): slug blueprint
    baru yang tayang masuk sitemap tanpa deploy, draft/
    non-visible/non-active tidak masuk.
    - Halaman privat (saya/masuk/belajar/template/checkout)

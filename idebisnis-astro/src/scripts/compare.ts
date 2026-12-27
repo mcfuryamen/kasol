@@ -18,6 +18,7 @@
        modal dibaca fetch REST anon langsung ke katalog
        Supabase yang sama, pola card-actions.ts. */
 import { websiteSlugFor } from "../lib/slug";
+import { fetchCatalogLive } from "./catalog-live-data";
 import { isShown } from "../lib/shown";
 import {
   LEGACY_PACKAGE_TEMPLATE,
@@ -222,14 +223,11 @@ function loadCatalog(): Promise<void> {
   }
   state.catalogPromise = (async () => {
     try {
-      const res = await fetch(
-        `${base}/rest/v1/site_content?select=value&key=eq.ide_bisnis_catalog`,
-        { headers: { apikey: anon, Authorization: `Bearer ${anon}` } },
-      );
-      if (!res.ok) throw new Error(String(res.status));
-      const rows = (await res.json()) as { value: unknown }[];
-      let value: unknown = rows[0]?.value;
-      if (typeof value === "string") value = JSON.parse(value);
+      /* Tarikan bersama + cache sesi 300 detik, bukan
+         fetch katalog sendiri (hemat egress). */
+      const live = await fetchCatalogLive(base, anon);
+      if (!live.entries) throw new Error("katalog tidak terbaca");
+      const value: unknown = live.entries;
       const entries: CatalogEntry[] = [];
       if (Array.isArray(value)) {
         for (const raw of value as Record<string, any>[]) {

@@ -8,7 +8,7 @@ import { fileURLToPath } from "node:url";
    Halaman umum tetap statis (prerender). Katalog/beranda/
    detail blueprint/belajar/template/sitemap TIDAK statis:
    prerender=false -> on-demand ISR Vercel, regenerasi maks
-   tiap 30 detik dari Supabase segar (src/data/catalog-server),
+   tiap 300 detik (5 menit, dilonggarkan 2026-12-27 hemat ISR Writes/egress) dari Supabase segar (src/data/catalog-server),
    jadi materi/harga/status/kategori baru yang tayang di
    Control tampil tanpa deploy (keputusan pemilik 2026-12-17:
    "Buat dinamis, materi tayang tanpa deploy"; pola artikel
@@ -22,7 +22,7 @@ import { fileURLToPath } from "node:url";
 export default defineConfig({
   site: "https://idebisnis.kasirsolo.com",
   output: "static",
-  adapter: vercel({ isr: { expiration: 30, exclude: [/^\/api\//] } }), // endpoint API (merchant-sync POST) tidak boleh ISR
+  adapter: vercel({ isr: { expiration: 300, exclude: [/^\/api\//] } }), // endpoint API (merchant-sync POST) tidak boleh ISR
   // URL bersih konsisten: /katalog/, /blueprint/<slug>/, dst.
   // Semua tautan internal, canonical, dan sitemap memakai garis
   // miring di akhir; jangan campur tanpa garis miring.

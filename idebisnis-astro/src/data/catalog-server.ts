@@ -1,11 +1,11 @@
 /* Katalog SEGAR saat request (runtime server, pola artikel
    Company Kasol 2026-12-17): halaman katalog/beranda/detail/
    belajar/template/sitemap dirender on-demand (ISR Vercel
-   ±30 detik, lihat astro.config.mjs) dan membaca katalog +
+   ±300 detik, lihat astro.config.mjs) dan membaca katalog +
    CMS tayang langsung dari Supabase produksi setiap
    regenerasi. Materi/harga/status/kategori baru yang tayang
    di Control tampil tanpa deploy ulang — maksimal menunggu
-   jendela ISR 30 detik + satu request regenerasi.
+   jendela ISR 300 detik + satu request regenerasi.
 
    Aturan normalisasi persis snapshot build
    (scripts/fetch-catalog.mjs): hanya entri status "tampil" +
@@ -58,11 +58,11 @@ const SUPABASE_ANON = (
   ""
 ).trim();
 
-/** Header cache halaman dinamis: CDN/ISR 30 detik, sesudahnya
+/** Header cache halaman dinamis: CDN/ISR 300 detik, sesudahnya
  * stale-while-revalidate — pembaca tidak menunggu regenerasi,
  * materi baru tetap tampil dalam hitungan detik. */
 export const CACHE_KATALOG =
-  "public, s-maxage=30, stale-while-revalidate=300";
+  "public, s-maxage=300, stale-while-revalidate=300";
 
 /** Respons dari snapshot build (Supabase gagal dibaca) tidak
  * boleh ikut ISR: slug/harga lama tidak boleh tertahan cache
@@ -384,7 +384,7 @@ export async function ambilDetailSegar(
  * (pola artikel Company): badan HTML eksplisit karena rewrite
  * ke halaman 404 statis dilarang Astro di rute on-demand.
  * Cache pendek yang sama: slug yang baru tayang sesudahnya
- * tampil maksimal sesudah jendela ISR 30 detik.
+ * tampil maksimal sesudah jendela ISR 300 detik.
  */
 export function respons404(
   pesan = "Blueprint yang dicari tidak ada atau belum ditayangkan.",
