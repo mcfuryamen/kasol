@@ -5,7 +5,7 @@ export const prerender = false;
  * Data: site_content.projects dari Supabase lewat data/portfolio.ts.
  * Logic proyek terkait + narasi cerita: logic/portofolio.ts.
  * Kartu terkait: components/KartuProyekHorizontal.astro (3 kartu
- * memanjang, thumbnail landscape kiri). Galeri di atas kartu CTA:
+ * horizontal kompak kecil, thumbnail kiri; seksi tidak distraksi). Galeri di atas kartu CTA:
  * components/GaleriProyek.astro + logic/galeri-portofolio.ts
  * (klik capture = preview utuh full page; auto-scroll pelan hanya
  * proyek website halaman panjang). Tombol tautan proyek tampil
@@ -191,7 +191,7 @@ const labelTautanEn = `Visit the ${project.en?.client || project.client} Website
   {related.length > 0 && (
     <section class="block dense pd-section pd-last">
       <div class="container">
-        <div class="dense-head">
+        <div class="dense-head pd-terkait-head">
           <div>
             <span class="dense-kicker" data-i18n="por.terkaitKicker">Jejak Lainnya</span>
             <h2><span data-i18n="por.terkait">Proyek Lain</span> <span class="hl" data-i18n="por.terkaitHl">Sejenis.</span></h2>
@@ -342,21 +342,20 @@ const labelTautanEn = `Visit the ${project.en?.client || project.client} Website
   .pd-cta p { margin-top: 9px; color: var(--text-2); font-size: 15px; line-height: 1.55; }
   .pd-cta-btn { flex: 0 0 auto; }
   .pd-section .dense-head h2 :global(.hl) { color: var(--orange); }
-  /* Proyek lain sejenis: desktop 3 kolom grid, kartu thumbnail atas;
-     mobile swipe snap horizontal (Amin 24 Des 2026) */
-  .pd-terkait { display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px; }
-  .pd-terkait :global(.kph-card) { flex-direction: column; height: 100%; }
-  .pd-terkait :global(.kph-thumb) { flex: 0 0 auto; aspect-ratio: 16 / 9; }
-  @media (max-width: 860px) {
-    .pd-terkait {
-      display: flex; gap: 12px; overflow-x: auto;
-      scroll-snap-type: x mandatory; scrollbar-width: none;
-      padding-bottom: 6px; -webkit-overflow-scrolling: touch;
-    }
-    .pd-terkait::-webkit-scrollbar { display: none; }
-    .pd-terkait :global(.kph-card) {
-      flex: 0 0 min(86%, 340px); scroll-snap-align: start; height: auto;
-    }
+  /* Proyek lain sejenis: seksi kecil, tidak distraksi (Amin 28 Des 2026).
+     Judul diperkecil khusus seksi ini (dense-head global tidak diubah),
+     kartu horizontal kompak thumb kiri: desktop 3 kolom, tablet/HP
+     tumpuk baris full-width (bukan swipe kartu besar). */
+  .pd-terkait-head { margin-bottom: 12px; }
+  .pd-terkait-head .dense-kicker { font-size: 11.5px; }
+  .pd-terkait-head h2 { font-size: 21px; line-height: 1.2; margin-top: 3px; }
+  .pd-terkait { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; }
+  @media (max-width: 1023px) {
+    .pd-terkait { grid-template-columns: 1fr; gap: 10px; }
+  }
+  @media (max-width: 560px) {
+    .pd-terkait-head { margin-bottom: 10px; }
+    .pd-terkait-head h2 { font-size: 19px; }
   }
   .pd-btn-tautan { height: auto; min-height: 50px; padding-top: 7px; padding-bottom: 7px; gap: 10px; text-align: left; }
   .pd-btn-tautan-teks { display: flex; flex-direction: column; line-height: 1.25; }
