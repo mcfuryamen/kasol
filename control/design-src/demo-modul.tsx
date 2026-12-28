@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { api } from "./api";
 import {
   CustomNumberInput,
@@ -33,6 +33,10 @@ import { pushToast } from "./toast";
    jadi tidak ada query dobel; sesudah harga Paketan Jasa disimpan,
    bootstrap diinvalidasi dan pratinjau di tab ini ikut segar dalam
    sesi yang sama walau panel tetap terpasang tersembunyi.
+   Form tambah/ubah tinggal di modal kartu sederhana, pola sama
+   dengan Prospek (permintaan Amin 28 Des 2026): tombol + Tambah
+   demo di kanan kotak cari membuka modal kosong, klik kartu
+   membuka modal edit; status/urutan/hapus hanya di dalam modal.
    Migrasi + seed:
    docs/demo-projects.migration.sql dan docs/demo-projects.seed.sql;
    kontrak konsumen galeri: docs/19-demo-kasol.md. */
@@ -228,6 +232,22 @@ export function ringkasHargaDemo(daftar: LayananPaket[], paketLayanan: string): 
     .join(" · ");
   return `${layanan.judul || layanan.slug}${tier ? ` · ${tier}` : " · tier belum diisi"}`;
 }
+
+/* Chip harga kartu demo saja (bukan .chip global): boleh wrap
+   multi-baris supaya nama layanan + angka tier utuh terbaca di HP
+   390/360/320, tidak terpotong ellipsis .chip yang nowrap. Kartu
+   merender chip per tier, barisnya flex-wrap, jadi tiap angka
+   pindah baris utuh. */
+const gayaChipHarga: CSSProperties = {
+  whiteSpace: "normal",
+  overflow: "visible",
+  textOverflow: "clip",
+  overflowWrap: "anywhere",
+  minWidth: 0,
+  lineHeight: 1.45,
+  borderRadius: 12,
+  textAlign: "left",
+};
 
 /* Baris demo_projects (snake_case) → bentuk editor (camelCase katalog). */
 export function parseDemoProject(row: Record<string, unknown>): DemoProject {
@@ -703,14 +723,19 @@ export function DemoTab({
   const [list, setList] = useState<DemoProject[]>([]);
   const [state, setState] = useState<"memuat" | "siap" | "tabel-belum-ada" | "gagal">("memuat");
   const [error, setError] = useState("");
-  const [form, setForm] = useState<Draft>(() => draftKosong(1));
   const [busy, setBusy] = useState(false);
   const [cari, setCari] = useState("");
   const [filterStatus, setFilterStatus] = useState("semua");
-  const [ubahId, setUbahId] = useState<string | null>(null);
-  const [draftUbah, setDraftUbah] = useState<Draft>(() => draftKosong(1));
-  const [hapusId, setHapusId] = useState<string | null>(null);
+  /* Form demo tinggal di modal kartu sederhana, pola sama dengan
+     Prospek (permintaan Amin 28 Des 2026): tombol + Tambah demo di
+     kanan kotak cari membuka modal kosong, klik kartu membuka modal
+     berisi data kartu itu. null = modal tertutup; id null = demo baru. */
+  const [modal, setModal] = useState<{ id: string | null } | null>(null);
+  const [draft, setDraft] = useState<Draft>(() => draftKosong(1));
+  const [konfirmasiHapus, setKonfirmasiHapus] = useState(false);
   const busyRef = useRef(false);
+  const sheetRef = useRef<HTMLDivElement | null>(null);
+  const overlayTekanRef = useRef(false);
 
   /* Layanan dari paketanJasa bootstrap; prop berubah = pratinjau
      harga turunan dihitung ulang dari harga terbaru. Baris yang
@@ -725,7 +750,6 @@ export function DemoTab({
       const rows = await api.getDemoProjects();
       const parsed = rows.map(parseDemoProject);
       setList(parsed);
-      setForm((f) => (f.judul || f.slug ? f : draftKosong(parsed.length + 1)));
       setState("siap");
     } catch (e) {
       const msg = e instanceof Error ? e.message : String(e);
@@ -746,8 +770,8 @@ export function DemoTab({
     if (state === "siap") onJumlah?.(list.length);
   }, [state, list.length, onJumlah]);
 
-  const simpan = async (draft: Draft, isNew: boolean): Promise<boolean> => {
-    const project = projectDariDraft(draft);
+  const simpan = async (draftSimpan: Draft, isNew: boolean): Promise<boolean> => {
+    const project = projectDariDraft(draftSimpan);
     if (!project.judul.trim()) {
       pushToast("error", "Isi judul demo dulu.");
       return false;
@@ -786,23 +810,73 @@ export function DemoTab({
     }
   };
 
+  const bukaBaru = () => {
+    if (modal || busyRef.current) return;
+    setDraft(draftKosong(list.length + 1));
+    setKonfirmasiHapus(false);
+    setModal({ id: null });
+  };
+  const bukaUbah = (p: DemoProject) => {
+    if (modal || busyRef.current) return;
+    setDraft(draftDari(p));
+    setKonfirmasiHapus(false);
+    setModal({ id: p.id });
+  };
+  const tutupModal = () => {
+    if (!busyRef.current) setModal(null);
+  };
+
+  /* Esc menutup modal; latar halaman tidak ikut scroll selama modal
+     terbuka. */
+  useEffect(() => {
+    if (!modal) return;
+    /* Fokus awal ke field pertama; Tab berputar di dalam modal saja,
+       tidak bocor ke kartu/tab di latar. */
+    const sheet = sheetRef.current;
+    const bisaFokus = () =>
+      sheet
+        ? Array.from(sheet.querySelectorAll<HTMLElement>(
+            'button:not([disabled]), a[href], input:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
+          )).filter((el) => el.offsetParent !== null)
+        : [];
+    bisaFokus()[0]?.focus();
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") tutupModal();
+      if (e.key === "Tab") {
+        const els = bisaFokus();
+        if (els.length === 0) return;
+        const pertama = els[0];
+        const terakhir = els[els.length - 1];
+        if (e.shiftKey && document.activeElement === pertama) {
+          e.preventDefault();
+          terakhir.focus();
+        } else if (!e.shiftKey && document.activeElement === terakhir) {
+          e.preventDefault();
+          pertama.focus();
+        }
+      }
+    };
+    document.addEventListener("keydown", onKey);
+    const overflowLama = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      document.removeEventListener("keydown", onKey);
+      document.body.style.overflow = overflowLama;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [modal]);
+
   const tambah = async () => {
-    if (await simpan(form, true)) {
-      setForm(draftKosong(list.length + 2));
+    if (await simpan(draft, true)) {
+      setModal(null);
       pushToast("success", "Demo baru ditambahkan. Status draf belum tampil di galeri.");
     }
   };
 
   const simpanUbah = async () => {
-    if (await simpan(draftUbah, false)) {
-      setUbahId(null);
+    if (await simpan(draft, false)) {
+      setModal(null);
       pushToast("success", "Demo diperbarui.");
-    }
-  };
-
-  const ubahStatus = async (p: DemoProject, status: string) => {
-    if (await simpan({ ...draftDari(p), status }, false)) {
-      pushToast("success", `${p.judul} sekarang ${labelStatus(status).toLowerCase()}.`);
     }
   };
 
@@ -815,7 +889,14 @@ export function DemoTab({
     const urutanP = tetangga.urutan === p.urutan ? p.urutan + arah : tetangga.urutan;
     const urutanT = tetangga.urutan === p.urutan ? tetangga.urutan : p.urutan;
     if (await simpan({ ...draftDari(p), urutan: String(urutanP) }, false)) {
-      await simpan({ ...draftDari(tetangga), urutan: String(urutanT) }, false);
+      /* Draft modal ikut urutan baru begitu baris pertama tersimpan,
+         supaya Simpan perubahan sesudahnya tidak mengembalikan
+         urutan lama (termasuk bila simpan baris tetangga gagal).
+         Field draft lain yang belum disimpan tidak ikut tersimpan. */
+      setDraft((d) => ({ ...d, urutan: String(urutanP) }));
+      if (await simpan({ ...draftDari(tetangga), urutan: String(urutanT) }, false)) {
+        pushToast("success", `${p.judul} digeser ${arah < 0 ? "naik" : "turun"} urutannya.`);
+      }
     }
   };
 
@@ -826,7 +907,8 @@ export function DemoTab({
     try {
       await api.deleteDemoProject(p.id);
       setList((prev) => prev.filter((x) => x.id !== p.id));
-      setHapusId(null);
+      setKonfirmasiHapus(false);
+      setModal(null);
       pushToast("success", `Demo ${p.judul} dihapus.`);
     } catch (e) {
       pushToast("error", e instanceof Error ? e.message : "Demo belum bisa dihapus.");
@@ -835,6 +917,19 @@ export function DemoTab({
       setBusy(false);
     }
   };
+
+  /* Demo yang sedang dibuka di modal (null saat tambah baru). */
+  const demoModal = modal?.id ? list.find((p) => p.id === modal.id) ?? null : null;
+
+  /* Id modal tidak ditemukan lagi (dihapus sesi lain / daftar dimuat
+     ulang tanpa demo itu): tutup modal, JANGAN jatuh jadi form
+     tambah yang bisa menghidupkan/duplikat demo itu. */
+  useEffect(() => {
+    if (modal?.id && !demoModal && !busy) {
+      setModal(null);
+      pushToast("error", "Demo ini sudah tidak ada di daftar, modal ditutup.");
+    }
+  }, [modal, demoModal, busy]);
 
   const tampil = useMemo(() => {
     const q = cari.trim().toLowerCase();
@@ -899,6 +994,28 @@ export function DemoTab({
   }
 
   const tayang = list.filter((p) => p.status === "tayang").length;
+  /* Posisi demo modal di urutan galeri penuh (bukan hasil filter),
+     untuk menonaktifkan Naik/Turun di ujung daftar. */
+  const idxModal = demoModal
+    ? [...list]
+        .sort((a, b) => a.urutan - b.urutan || a.judul.localeCompare(b.judul))
+        .findIndex((x) => x.id === demoModal.id)
+    : -1;
+  /* Tautan Buka demo/Cover di modal mengikuti draft (termasuk yang
+     belum disimpan), sama seperti link WhatsApp/prototipe Prospek. */
+  const slugDraft = slugifyDemo(draft.slug || draft.judul);
+  const tautanDraft = draft.tautan.trim() || (slugDraft ? `${slugDraft}/` : "");
+  const hrefDraft = tautanDraft
+    ? /^https?:\/\//.test(tautanDraft)
+      ? tautanDraft
+      : `https://demo.kasirsolo.com/${tautanDraft.replace(/^\//, "")}`
+    : "";
+  const coverDraft = draft.cover.trim();
+  const hrefCoverDraft = coverDraft
+    ? /^https?:\/\//.test(coverDraft)
+      ? coverDraft
+      : `https://demo.kasirsolo.com/${coverDraft.replace(/^\//, "")}`
+    : "";
 
   return (
     <>
@@ -938,34 +1055,27 @@ export function DemoTab({
             </button>
           ))}
         </div>
-        <div style={{ marginTop: 12 }}>
-          <CustomTextInput
-            className="form-input"
-            aria-label="Cari demo"
-            value={cari}
-            placeholder="Cari judul, slug, kategori, fitur…"
-            onChange={(e) => setCari(e.target.value)}
-          />
-        </div>
-      </section>
-
-      <section className="card">
-        <div className="card-head">
-          <div>
-            <h2>Tambah demo baru</h2>
-            <div className="card-sub">
-              Demo yang sudah jadi maupun yang akan datang masuk daftar yang sama.
-              Mulai sebagai draf; tayangkan sesudah cover dan copy-nya siap.
-            </div>
+        {/* Tombol Tambah demo di sebelah kanan kotak cari, satu baris
+            yang sama (permintaan Amin 28 Des 2026) — membuka modal
+            tambah, bukan form inline. */}
+        <div style={{ marginTop: 12, display: "flex", gap: 10, alignItems: "stretch" }}>
+          <div style={{ flex: 1, minWidth: 0 }}>
+            <CustomTextInput
+              className="form-input"
+              aria-label="Cari demo"
+              value={cari}
+              placeholder="Cari judul, slug, kategori, fitur…"
+              onChange={(e) => setCari(e.target.value)}
+            />
           </div>
-        </div>
-        <FormDemo
-          draft={form} setDraft={setForm} busy={busy} prefix="demo-baru"
-          layanan={layanan}
-        />
-        <div className="section-actions">
-          <button type="button" className="btn" disabled={busy} onClick={() => void tambah()}>
-            Tambah demo
+          <button
+            type="button"
+            className="btn"
+            style={{ flexShrink: 0, whiteSpace: "nowrap" }}
+            disabled={busy}
+            onClick={bukaBaru}
+          >
+            + Tambah demo
           </button>
         </div>
       </section>
@@ -974,13 +1084,13 @@ export function DemoTab({
         <div className="card-head">
           <div>
             <h2>Daftar demo ({tampil.length})</h2>
-            <div className="card-sub">Urut urutan galeri. Ubah status, geser urutan, atau buka ubah untuk field lengkapnya.</div>
+            <div className="card-sub">Klik kartu untuk mengubah status tayang, urutan galeri, harga paket layanan, dan field lengkapnya.</div>
           </div>
         </div>
         {tampil.length === 0 ? (
           <p className="crud-hint">
             {list.length === 0
-              ? "Belum ada demo. Tambah dari form di atas, atau jalankan seed katalog."
+              ? "Belum ada demo. Tambah lewat tombol + Tambah demo di sebelah kotak cari, atau jalankan seed katalog."
               : "Tidak ada demo yang cocok dengan filter / pencarian ini."}
           </p>
         ) : (
@@ -993,12 +1103,25 @@ export function DemoTab({
               <article
                 key={p.id}
                 className="card"
-                style={{ marginBottom: 12, boxShadow: "none" }}
+                style={{ marginBottom: 12, boxShadow: "none", cursor: "pointer" }}
                 aria-label={`Demo ${p.judul}`}
+                onClick={() => bukaUbah(p)}
               >
                 <div className="card-head" style={{ marginBottom: 8 }}>
                   <div>
-                    <h2>{p.judulTampil || p.judul}</h2>
+                    <h2>
+                      <button
+                        type="button"
+                        aria-label={`Buka demo ${p.judulTampil || p.judul}`}
+                        style={{
+                          all: "unset", cursor: "pointer", font: "inherit",
+                          color: "inherit",
+                        }}
+                        onClick={(e) => { e.stopPropagation(); bukaUbah(p); }}
+                      >
+                        {p.judulTampil || p.judul}
+                      </button>
+                    </h2>
                     <div className="card-sub">
                       {[p.slug, p.domain, p.kategoriKatalog].filter(Boolean).join(" · ") || "—"}
                     </div>
@@ -1012,14 +1135,58 @@ export function DemoTab({
                     {p.heroUrutan != null && <span className="chip blue">Hero {p.heroUrutan}</span>}
                   </div>
                 </div>
-                {p.copyKartu && <p style={{ margin: "0 0 10px" }}>{p.copyKartu}</p>}
-                <div className="row-actions" style={{ marginBottom: 8 }} aria-label={`Harga paket ${p.judul}`}>
-                  <span className="chip grey">
-                    {ringkasHargaDemo(layanan, p.paketLayanan)}
-                  </span>
+                {p.copyKartu && (
+                  <p style={{
+                    margin: "0 0 10px", display: "-webkit-box",
+                    WebkitLineClamp: 2, WebkitBoxOrient: "vertical", overflow: "hidden",
+                  }}>{p.copyKartu}</p>
+                )}
+                {/* Chip per tier yang wrap rapi; paddingLeft 0 menimpa
+                    indent .row-actions HP (53px untuk avatar row-item)
+                    khusus baris harga ini, pola global tidak berubah. */}
+                <div
+                  className="row-actions"
+                  style={{ marginBottom: 8, paddingLeft: 0 }}
+                  aria-label={`Harga paket ${p.judul}`}
+                >
+                  {(() => {
+                    const turunan = hargaDemoTurunan(layanan, p.paketLayanan);
+                    if (turunan.keadaan === "kosong")
+                      return (
+                        <span className="chip grey" style={gayaChipHarga}>
+                          Paket layanan belum ditetapkan
+                        </span>
+                      );
+                    if (turunan.keadaan === "hilang")
+                      return (
+                        <span className="chip grey" style={gayaChipHarga}>
+                          Layanan "{turunan.slug}" tidak ditemukan di Paketan Jasa
+                        </span>
+                      );
+                    const { layanan: layananDemo } = turunan;
+                    return (
+                      <>
+                        <span className="chip blue" style={gayaChipHarga}>
+                          {layananDemo.judul || layananDemo.slug}
+                        </span>
+                        {layananDemo.tiers.length === 0 ? (
+                          <span className="chip grey" style={gayaChipHarga}>
+                            Tier belum diisi
+                          </span>
+                        ) : (
+                          layananDemo.tiers.map((tier, i) => (
+                            <span key={i} className="chip grey" style={gayaChipHarga}>
+                              {tier.nama || `Tier ${i + 1}`} {formatHargaTier(tier)}
+                            </span>
+                          ))
+                        )}
+                      </>
+                    );
+                  })()}
                 </div>
-                <div className="row-actions" style={{ marginBottom: 8 }}>
-                  <a className="btn ghost small" href={href} target="_blank" rel="noreferrer">
+                <div className="row-actions">
+                  <a className="btn ghost small" href={href} target="_blank" rel="noreferrer"
+                    onClick={(e) => e.stopPropagation()}>
                     Buka demo
                   </a>
                   {p.cover && (
@@ -1028,101 +1195,117 @@ export function DemoTab({
                       href={/^https?:\/\//.test(p.cover) ? p.cover : `https://demo.kasirsolo.com/${p.cover.replace(/^\//, "")}`}
                       target="_blank"
                       rel="noreferrer"
+                      onClick={(e) => e.stopPropagation()}
                     >
                       Cover
                     </a>
                   )}
                 </div>
-
-                {ubahId === p.id ? (
-                  <>
-                    <FormDemo
-                      draft={draftUbah}
-                      setDraft={setDraftUbah}
-                      busy={busy}
-                      prefix={`demo-ubah-${p.id}`}
-                      layanan={layanan}
-                    />
-                    <div className="section-actions">
-                      <button type="button" className="btn" disabled={busy} onClick={() => void simpanUbah()}>
-                        Simpan perubahan
-                      </button>
-                      <button type="button" className="btn ghost" disabled={busy} onClick={() => setUbahId(null)}>
-                        Batal ubah
-                      </button>
-                    </div>
-                  </>
-                ) : (
-                  <>
-                    <div className="crud-grid">
-                      <div className="crud-field">
-                        <label className="crud-label" htmlFor={`demo-status-${p.id}`}>Status tayang</label>
-                        <CustomSelect
-                          id={`demo-status-${p.id}`}
-                          ariaLabel={`Status tayang ${p.judul}`}
-                          value={p.status}
-                          options={opsiStatus(p.status)}
-                          disabled={busy}
-                          onChange={(v) => void ubahStatus(p, v)}
-                        />
-                      </div>
-                    </div>
-                    <div className="section-actions">
-                      <button
-                        type="button" className="btn ghost small" disabled={busy}
-                        aria-label={`Naikkan urutan ${p.judul}`}
-                        onClick={() => void geserUrutan(p, -1)}
-                      >
-                        ↑ Naik
-                      </button>
-                      <button
-                        type="button" className="btn ghost small" disabled={busy}
-                        aria-label={`Turunkan urutan ${p.judul}`}
-                        onClick={() => void geserUrutan(p, 1)}
-                      >
-                        ↓ Turun
-                      </button>
-                      <button
-                        type="button" className="btn ghost small" disabled={busy}
-                        aria-label={`Ubah demo ${p.judul}`}
-                        onClick={() => { setUbahId(p.id); setDraftUbah(draftDari(p)); setHapusId(null); }}
-                      >
-                        Ubah
-                      </button>
-                      {hapusId === p.id ? (
-                        <>
-                          <span className="crud-delete-confirm">Hapus demo ini dari daftar?</span>
-                          <button
-                            type="button" className="btn danger small" disabled={busy}
-                            aria-label={`Ya, hapus demo ${p.judul}`}
-                            onClick={() => void hapus(p)}
-                          >
-                            Ya, hapus
-                          </button>
-                          <button
-                            type="button" className="btn ghost small" disabled={busy}
-                            onClick={() => setHapusId(null)}
-                          >
-                            Tidak
-                          </button>
-                        </>
-                      ) : (
-                        <button
-                          type="button" className="btn ghost small" disabled={busy}
-                          aria-label={`Hapus demo ${p.judul}`}
-                          onClick={() => setHapusId(p.id)}
-                        >
-                          Hapus
-                        </button>
-                      )}
-                    </div>
-                  </>
-                )}
               </article>
             );
           })
         )}
       </section>
+
+      {modal && (
+        <div
+          className="overlay"
+          onMouseDown={(e) => { overlayTekanRef.current = e.target === e.currentTarget; }}
+          onClick={(e) => {
+            if (overlayTekanRef.current && e.target === e.currentTarget) tutupModal();
+          }}
+        >
+          <div
+            ref={sheetRef}
+            className="sheet wide"
+            role="dialog"
+            aria-modal="true"
+            aria-label={demoModal ? `Demo ${demoModal.judulTampil || demoModal.judul}` : "Tambah demo baru"}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="sheet-head">
+              <div style={{ flex: 1, minWidth: 0 }}>
+                <h2>{demoModal ? demoModal.judulTampil || demoModal.judul : "Tambah demo baru"}</h2>
+                <div className="sub">
+                  {demoModal
+                    ? [labelStatus(demoModal.status), demoModal.slug].filter(Boolean).join(" · ")
+                    : "Demo yang sudah jadi maupun yang akan datang masuk daftar yang sama. Mulai sebagai draf; tayangkan sesudah cover dan copy-nya siap."}
+                </div>
+              </div>
+              <button type="button" className="icon-btn" aria-label="Tutup" disabled={busy} onClick={tutupModal}>
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                  strokeWidth="2.2" strokeLinecap="round" aria-hidden="true">
+                  <path d="M5 5l14 14M19 5L5 19" />
+                </svg>
+              </button>
+            </div>
+            <div className="sheet-body">
+              {demoModal && (
+                <div className="row-actions" style={{ marginBottom: 14 }}>
+                  <button type="button" className="btn ghost small"
+                    disabled={busy || idxModal <= 0}
+                    aria-label={`Naikkan urutan ${demoModal.judul}`}
+                    onClick={() => void geserUrutan(demoModal, -1)}>
+                    ↑ Naik
+                  </button>
+                  <button type="button" className="btn ghost small"
+                    disabled={busy || idxModal < 0 || idxModal >= list.length - 1}
+                    aria-label={`Turunkan urutan ${demoModal.judul}`}
+                    onClick={() => void geserUrutan(demoModal, 1)}>
+                    ↓ Turun
+                  </button>
+                  {hrefDraft && (
+                    <a className="btn ghost small" href={hrefDraft}
+                      target="_blank" rel="noreferrer">
+                      Buka demo
+                    </a>
+                  )}
+                  {hrefCoverDraft && (
+                    <a className="btn ghost small" href={hrefCoverDraft}
+                      target="_blank" rel="noreferrer">
+                      Cover
+                    </a>
+                  )}
+                </div>
+              )}
+              <FormDemo
+                draft={draft}
+                setDraft={setDraft}
+                busy={busy}
+                prefix={demoModal ? `demo-ubah-${demoModal.id}` : "demo-baru"}
+                layanan={layanan}
+              />
+            </div>
+            <div className="sheet-foot">
+              {demoModal && (konfirmasiHapus ? (
+                <>
+                  <span className="crud-delete-confirm">Hapus demo ini dari daftar?</span>
+                  <button type="button" className="btn danger" disabled={busy}
+                    aria-label={`Ya, hapus demo ${demoModal.judul}`}
+                    onClick={() => void hapus(demoModal)}>
+                    Ya, hapus
+                  </button>
+                  <button type="button" className="btn ghost" disabled={busy}
+                    onClick={() => setKonfirmasiHapus(false)}>
+                    Tidak
+                  </button>
+                </>
+              ) : (
+                <button type="button" className="btn ghost" disabled={busy}
+                  aria-label={`Hapus demo ${demoModal.judul}`}
+                  onClick={() => setKonfirmasiHapus(true)}>
+                  Hapus
+                </button>
+              ))}
+              <span className="spacer" />
+              <button type="button" className="btn" disabled={busy}
+                onClick={() => void (demoModal ? simpanUbah() : tambah())}>
+                {demoModal ? "Simpan perubahan" : "Tambah demo"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </>
   );
 }
