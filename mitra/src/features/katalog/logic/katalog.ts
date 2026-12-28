@@ -1,7 +1,7 @@
 /**
  * Logic Katalog publik — muat/saring/bagikan produk + form request. Markup di pages/katalog.astro, data lewat lib/katalog + lib/account (Supabase).
  */
-import { ambilKatalog, type ProdukKatalog } from '../../../lib/katalog';
+import { ambilKatalog, labelHargaLisensi, type ProdukKatalog } from '../../../lib/katalog';
 import { kirimRequestProduk } from '../../../lib/account';
 import { bukaPenawaran } from '../../penawaran/logic/penawaran';
 import { ambilPaketanJasa, type PaketJasaKatalog } from '../data/paketan-jasa';
@@ -53,7 +53,7 @@ function kartu(p: ProdukKatalog): string {
   // Kuota gratis jadi badge utama (Amin, 19 Des 2026): yang
   // ditampilkan GRATIS 100 trx/bulan, harga lisensi tidak
   // ditampilkan di kartu.
-  const badgeHarga = p.txQuota
+  const badgeHarga = dijual && p.txQuota
     ? `<span class="harga-badge">GRATIS ${p.txQuota} trx/bulan</span>`
     : p.priceLabel
       ? `<span class="harga-badge">${p.priceBeforeLabel ? `<s>${esc(p.priceBeforeLabel)}</s>` : ''}${esc(p.priceLabel)}</span>`
@@ -61,7 +61,7 @@ function kartu(p: ProdukKatalog): string {
         ? `<span class="harga-badge">${esc(p.priceStatusLabel)}</span>`
         : '';
   const tombolPenawaran = p.url
-    ? `<button class="btn btn-primary btn-bagikan" type="button" data-penawaran="${esc(p.url)}" data-nama="${esc(p.name)}" data-tagline="${esc(p.tagline || '')}" data-deskripsi="${esc(p.description || '')}" data-harga="${esc(p.priceLabel || '')}" data-harga-status="${esc(p.priceStatusLabel || '')}" data-apptype="${esc(p.appType)}" data-jenis="${esc(p.jenisProduk||'')}" data-fitur="${esc((p.features||[]).slice(0,3).join('||'))}">Kirim Penawaran</button>`
+    ? `<button class="btn btn-primary btn-bagikan" type="button" data-penawaran="${esc(p.url)}" data-nama="${esc(p.name)}" data-tagline="${esc(p.tagline || '')}" data-deskripsi="${esc(p.description || '')}" data-harga="${esc(labelHargaLisensi(p))}" data-harga-status="${esc(p.priceStatusLabel || '')}" data-apptype="${esc(p.appType)}" data-jenis="${esc(p.jenisProduk||'')}" data-fitur="${esc((p.features||[]).slice(0,3).join('||'))}">Kirim Penawaran</button>`
     : '';
   const tombol = !dijual
     ? `<button class="btn btn-ghost btn-block" type="button" disabled>${p.status === 'live' ? 'Segera dijual' : 'Dalam pengembangan'}</button>`

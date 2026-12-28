@@ -17,6 +17,10 @@ export const faqs = [
     a: 'Dari jumlah item terverifikasi dalam sebulan: Bronze 8% untuk 1–10 item, Silver 10% untuk 11–50 item, Gold 15% untuk 51 item ke atas. Persen tier final bulan itu berlaku untuk semua item bulan itu, lalu tier mulai lagi dari awal bulan berikutnya. Item yang verifikasinya selesai lewat bulan ikut hitungan bulan verifikasinya selesai.',
   },
   {
+    q: 'Komisi proyek website/webapp berapa?',
+    a: 'Khusus proyek website/webapp komisinya bertingkat dari nilai proyek: 10% untuk bagian sampai Rp10 juta, 7,5% untuk bagian di atas Rp10 juta, dengan plafon Rp2,5 juta (tercapai mulai proyek Rp30 juta). Contoh proyek Rp15 juta: 10% x Rp10 juta + 7,5% x Rp5 juta = Rp1.375.000.',
+  },
+  {
     q: 'Kode saya berlaku untuk apa saja?',
     a: 'Satu kode berlaku untuk semua produk dan jasa Kasir Solo. Temanmu memasukkan kodemu di form kode referral pada aplikasi pilihannya saat membeli.',
   },

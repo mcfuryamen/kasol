@@ -101,10 +101,8 @@ Data dashboard diambil **di sisi klien** lewat `src/lib/account.ts` (Supabase Au
 > dicek di dalam fungsi (`SECURITY DEFINER`) dan yang tersimpan di DB cuma
 > SHA-256-nya.
 
-**Fase 1 SUDAH JALAN** (26/10/2026) → tabel + RPC di atas live di Supabase
-`hhywr…`. `api.ts` otomatis pakai data live; badge **"Data contoh"** cuma
-muncul kalau RPC-nya belum ada (PostgREST 404) → jatuh ke `src/lib/mock.ts`.
-Markup-nya sama persis, cuma sumber datanya yang beda.
+Data live dari Supabase `hhywr…` lewat RPC sesi; tidak ada mode mock
+(`src/lib/mock.ts` sudah dihapus). RPC gagal = pesan error spesifik di UI.
 
 Mitra demo untuk uji: `MKS-8F2K` ("Warung Bu Tanti (DEMO)"), token portal
 berlaku 30 hari. Hapus sebelum produksi:
@@ -115,9 +113,12 @@ delete from public.referral_partners where code = 'MKS-8F2K';
 
 ## Auth akun
 
-`/akun` memakai **Supabase Auth** (email sintetis `<WA>@accounts.kasirsolo.local`
-+ PIN 6 digit), sesi disimpan di browser dan auto-refresh. Pembuatan akun lewat
-Edge Function `account-register` (service_role di server, tidak pernah masuk bundle).
+`/akun` memakai **Supabase Auth** dengan dua kunci Akun Kasol (21 Des 2026):
+WhatsApp + PIN tepat 6 digit (email sintetis `<WA>@accounts.kasirsolo.local`,
+Edge `account-register`) **atau** akun Google (Edge `account-google`:
+buat-akun langsung dashboard, lengkapi-wa belakangan, taut/putus dari Profil).
+Satu akun bisa dibuka salah satu atau dua-duanya. Kontrak:
+`../docs/GOOGLE-AKUN-KASOL.md`.
 
 Model **token portal** lama (`/portal?t=<token>`, ADR D3) **dihentikan 2026-11-04**
 — `/portal` sekarang redirect ke `/akun`.
@@ -136,11 +137,9 @@ Halaman `/r` juga bisa dipanggil langsung dengan `?code=`.
    portal diam-diam jatuh ke mode mock (badge "Data contoh") padahal DB-nya
    sudah siap. Redeploy setelah env-nya ditambahkan.
 3. Domain: `mitra.kasirsolo.com` (DNS belum ada — harus diset manual di registrar).
-4. Deploy lewat git integration (push ke mirror → auto-deploy), sama seperti
-   app `company/`.
-
-> Catatan: `VERCEL_OIDC_TOKEN` di repo sudah expired dan token API Vercel
-> nggak ada, jadi deploy dari workspace **nggak bisa** — harus lewat dashboard.
+4. Deploy manual per sesi atas perintah eksplisit Amin (`git.deploymentEnabled:false`,
+   push tidak men-deploy). Repo satu `mcfuryamen/kasol`: preview → `*.vercel.app`,
+   main → mitra.kasirsolo.com.
 
 ## Yang belum ada / catatan P0
 
@@ -153,9 +152,10 @@ Halaman `/r` juga bisa dipanggil langsung dengan `?code=`.
   kolom produk `products.license_price_annual` /
   `license_price_lifetime` (NULL = tidak dijual), kunci
   `tahunan`|`seumur_hidup`, lisensi hasil `licenses.package_key`;
-  `license_packages` dibuang fase contract. Belum aktif di
-  produksi: menunggu migrasi expand lisensi, pemilik mengisi harga
-  tahunan dari Control, dan memerintahkan migrasi dijalankan.
+  `license_packages` dibuang fase contract. Server LIVE (19 Des 2026):
+  satu jalur `app_submit_license_purchase`/`account_create_license_order`,
+  harga divalidasi server, status menunggu_verifikasi. Harga tahunan
+  per produk tinggal diisi Amin lewat Control.
 
 - **Redeem kode diskon saat pembelian** (`code_apply_discount`) — belum dipasang
   di app klien (kaki5/rosok). Voucher `DSK-...` dari `/r/<kode>` masih diproses

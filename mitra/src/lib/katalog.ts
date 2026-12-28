@@ -165,3 +165,11 @@ export function petaKatalog(produk: ProdukKatalog[]): Map<string, ProdukKatalog>
   }
   return map;
 }
+
+/** Harga penawaran dari kolom lisensi (sumber kebenaran), bukan price_label lama. */
+export function labelHargaLisensi(p: { licensePriceAnnual: number | null; licensePriceLifetime: number | null; priceLabel: string | null }): string {
+  const rp = (n: number) => 'Rp ' + n.toLocaleString('id-ID');
+  if (p.licensePriceLifetime != null) return rp(p.licensePriceLifetime) + ' seumur hidup';
+  if (p.licensePriceAnnual != null) return rp(p.licensePriceAnnual) + '/tahun';
+  return p.priceLabel || '';
+}

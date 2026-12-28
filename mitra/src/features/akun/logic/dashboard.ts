@@ -12,7 +12,7 @@ import {
   type ProfilAkun, type IdeReferral, type LisensiAkun,
 } from '../../../lib/account';
 import { renderAnalitik } from './analitik';
-import { ambilKatalog, petaKatalog, type ProdukKatalog } from '../../../lib/katalog';
+import { ambilKatalog, petaKatalog, labelHargaLisensi, type ProdukKatalog } from '../../../lib/katalog';
 import { buatKontrolProfil } from '../../profil/logic/profil';
 import { renderPesanan } from '../../pesanan/logic/pesanan';
 import { renderBeliLisensi } from '../../lisensi/logic/lisensi';
@@ -464,7 +464,7 @@ function renderKatalogMini() {
       ? `<span class="mini-thumb"><img src="${esc(x.imageUrl)}" alt="${esc(x.name)}" loading="lazy" /></span>`
       : `<span class="mini-thumb-ph" aria-hidden="true" style="background:${esc(x.color || '#ea522a')}22"><span>${esc(x.icon || x.name.slice(0, 1))}</span></span>`;
     const tombolPenawaran = x.url
-      ? `<button class="btn btn-primary" type="button" data-penawaran-mini="${esc(x.url)}" data-nama="${esc(x.name)}" data-tagline="${esc(x.tagline || '')}" data-deskripsi="${esc(x.description || '')}" data-harga="${esc(x.priceLabel || '')}" data-harga-status="${esc(x.priceStatusLabel || '')}" data-apptype="${esc(x.appType)}" data-jenis="${esc(x.jenisProduk||'')}" data-fitur="${esc((x.features||[]).slice(0,3).join('||'))}">Kirim Penawaran</button>`
+      ? `<button class="btn btn-primary" type="button" data-penawaran-mini="${esc(x.url)}" data-nama="${esc(x.name)}" data-tagline="${esc(x.tagline || '')}" data-deskripsi="${esc(x.description || '')}" data-harga="${esc(labelHargaLisensi(x))}" data-harga-status="${esc(x.priceStatusLabel || '')}" data-apptype="${esc(x.appType)}" data-jenis="${esc(x.jenisProduk||'')}" data-fitur="${esc((x.features||[]).slice(0,3).join('||'))}">Kirim Penawaran</button>`
       : '';
     const aksi = !tayang
       ? '<button class="btn btn-ghost" type="button" disabled>Dalam pengembangan</button>'
