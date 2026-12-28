@@ -285,13 +285,15 @@ export function ProspekMenu({
   onRefresh: () => Promise<void> | void;
 }) {
   const [list, setList] = useState<Prospek[]>(() => parseProspek(value));
-  const [form, setForm] = useState<Draft>(draftKosong);
   const [busy, setBusy] = useState(false);
   const [cari, setCari] = useState("");
   const [filterTahap, setFilterTahap] = useState<"semua" | Tahap>("semua");
-  const [ubahId, setUbahId] = useState<string | null>(null);
-  const [draftUbah, setDraftUbah] = useState<Draft>(draftKosong);
-  const [hapusId, setHapusId] = useState<string | null>(null);
+  /* Form prospek tinggal di modal kartu sederhana: tombol Tambah
+     membuka modal kosong, klik kartu membuka modal berisi data
+     kartu itu. null = modal tertutup; id null = prospek baru. */
+  const [modal, setModal] = useState<{ id: string | null } | null>(null);
+  const [draft, setDraft] = useState<Draft>(draftKosong);
+  const [konfirmasiHapus, setKonfirmasiHapus] = useState(false);
   const busyRef = useRef(false);
   const lastValueRef = useRef(JSON.stringify(value ?? null));
 
@@ -343,8 +345,66 @@ export function ProspekMenu({
     diubah: new Date().toISOString(),
   });
 
+  const sheetRef = useRef<HTMLDivElement | null>(null);
+  const overlayTekanRef = useRef(false);
+  const bukaBaru = () => {
+    if (modal || busyRef.current) return;
+    setDraft(draftKosong());
+    setKonfirmasiHapus(false);
+    setModal({ id: null });
+  };
+  const bukaUbah = (p: Prospek) => {
+    if (modal || busyRef.current) return;
+    setDraft(draftDari(p));
+    setKonfirmasiHapus(false);
+    setModal({ id: p.id });
+  };
+  const tutupModal = () => {
+    if (!busyRef.current) setModal(null);
+  };
+
+  /* Esc menutup modal; latar halaman tidak ikut scroll selama modal
+     terbuka. */
+  useEffect(() => {
+    if (!modal) return;
+    /* Fokus awal ke field pertama; Tab berputar di dalam modal saja,
+       tidak bocor ke kartu/tab di latar. */
+    const sheet = sheetRef.current;
+    const bisaFokus = () =>
+      sheet
+        ? Array.from(sheet.querySelectorAll<HTMLElement>(
+            'button:not([disabled]), a[href], input:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
+          )).filter((el) => el.offsetParent !== null)
+        : [];
+    bisaFokus()[0]?.focus();
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") tutupModal();
+      if (e.key === "Tab") {
+        const els = bisaFokus();
+        if (els.length === 0) return;
+        const pertama = els[0];
+        const terakhir = els[els.length - 1];
+        if (e.shiftKey && document.activeElement === pertama) {
+          e.preventDefault();
+          terakhir.focus();
+        } else if (!e.shiftKey && document.activeElement === terakhir) {
+          e.preventDefault();
+          pertama.focus();
+        }
+      }
+    };
+    document.addEventListener("keydown", onKey);
+    const overflowLama = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    return () => {
+      document.removeEventListener("keydown", onKey);
+      document.body.style.overflow = overflowLama;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [modal]);
+
   const tambah = async () => {
-    if (!form.nama.trim() && !form.usaha.trim()) {
+    if (!draft.nama.trim() && !draft.usaha.trim()) {
       pushToast("error", "Isi nama pemilik atau nama usaha dulu.");
       return;
     }
@@ -355,10 +415,10 @@ export function ProspekMenu({
         status: "kandidat", catatan: "", link: "", nilaiPeluang: 0,
         tindakLanjut: "", dibuat: new Date().toISOString(), diubah: "",
       },
-      form,
+      draft,
     );
     if (await save([item, ...list])) {
-      setForm(draftKosong());
+      setModal(null);
       pushToast("success", "Prospek baru ditambahkan ke pipeline.");
     }
   };
@@ -367,7 +427,11 @@ export function ProspekMenu({
     const next = list.map((p) =>
       p.id === id ? { ...ubah(p), diubah: new Date().toISOString() } : p,
     );
-    if (await save(next)) pushToast("success", pesan);
+    if (await save(next)) {
+      pushToast("success", pesan);
+      return true;
+    }
+    return false;
   };
 
   const pindahTahap = (p: Prospek, arah: 1 | -1) => {
@@ -375,27 +439,44 @@ export function ProspekMenu({
     const tujuan = idx >= 0 ? URUTAN[idx + arah] : undefined;
     if (!tujuan) return;
     void perbarui(p.id, (x) => ({ ...x, status: tujuan }),
-      `${p.usaha || p.nama} pindah ke tahap ${labelTahap(tujuan)}.`);
+      `${p.usaha || p.nama} pindah ke tahap ${labelTahap(tujuan)}.`).then((ok) => {
+      /* Draft modal ikut tahap baru, supaya Simpan sesudahnya tidak
+         mengembalikan tahap ke nilai lama. */
+      if (ok) setDraft((d) => ({ ...d, status: tujuan }));
+    });
   };
 
   const simpanUbah = async (p: Prospek) => {
-    if (!draftUbah.nama.trim() && !draftUbah.usaha.trim()) {
+    if (!draft.nama.trim() && !draft.usaha.trim()) {
       pushToast("error", "Isi nama pemilik atau nama usaha dulu.");
       return;
     }
-    const next = list.map((x) => (x.id === p.id ? dariDraft(x, draftUbah) : x));
+    const next = list.map((x) => (x.id === p.id ? dariDraft(x, draft) : x));
     if (await save(next)) {
-      setUbahId(null);
+      setModal(null);
       pushToast("success", "Prospek diperbarui.");
     }
   };
 
   const hapus = async (p: Prospek) => {
     if (await save(list.filter((x) => x.id !== p.id))) {
-      setHapusId(null);
+      setModal(null);
       pushToast("success", "Prospek dihapus dari pipeline.");
     }
   };
+
+  /* Prospek yang sedang dibuka di modal (null saat tambah baru). */
+  const prospekModal = modal?.id ? list.find((p) => p.id === modal.id) ?? null : null;
+
+  /* Id modal tidak ditemukan lagi (dihapus sesi lain / simpan hapus
+     gagal di tengah): tutup modal, JANGAN jatuh jadi form tambah
+     yang bisa menghidupkan/duplikat prospek itu. */
+  useEffect(() => {
+    if (modal?.id && !prospekModal && !busy) {
+      setModal(null);
+      pushToast("error", "Prospek ini sudah tidak ada di daftar, modal ditutup.");
+    }
+  }, [modal, prospekModal, busy]);
 
   const today = hariIni();
   const aktif = list.filter((p) => p.status !== "deal" && p.status !== "batal");
@@ -456,28 +537,27 @@ export function ProspekMenu({
             </button>
           ))}
         </div>
-        <div style={{ marginTop: 12 }}>
-          <CustomTextInput
-            className="form-input"
-            aria-label="Cari prospek"
-            value={cari}
-            placeholder="Cari nama, usaha, kota, kebutuhan…"
-            onChange={(e) => setCari(e.target.value)}
-          />
-        </div>
-      </section>
-
-      <section className="card">
-        <div className="card-head">
-          <div>
-            <h2>Tambah prospek baru</h2>
-            <div className="card-sub">Prospek yang sudah dikerjakan maupun yang akan datang masuk pipeline yang sama.</div>
+        {/* Tombol Tambah prospek di sebelah kanan kotak cari, satu
+            baris yang sama (permintaan Amin 28 Des 2026) — membuka
+            modal tambah, bukan form inline. */}
+        <div style={{ marginTop: 12, display: "flex", gap: 10, alignItems: "stretch" }}>
+          <div style={{ flex: 1, minWidth: 0 }}>
+            <CustomTextInput
+              className="form-input"
+              aria-label="Cari prospek"
+              value={cari}
+              placeholder="Cari nama, usaha, kota, kebutuhan…"
+              onChange={(e) => setCari(e.target.value)}
+            />
           </div>
-        </div>
-        <FormProspek draft={form} setDraft={setForm} busy={busy} prefix="prospek-baru" />
-        <div className="section-actions">
-          <button type="button" className="btn" disabled={busy} onClick={() => void tambah()}>
-            Tambah prospek
+          <button
+            type="button"
+            className="btn"
+            style={{ flexShrink: 0, whiteSpace: "nowrap" }}
+            disabled={busy}
+            onClick={bukaBaru}
+          >
+            + Tambah prospek
           </button>
         </div>
       </section>
@@ -486,18 +566,17 @@ export function ProspekMenu({
         <div className="card-head">
           <div>
             <h2>Daftar prospek ({tampil.length})</h2>
-            <div className="card-sub">Urut tindak lanjut terdekat. Pindah tahap, ubah tanggal, catatan, dan nilai peluang langsung dari kartunya.</div>
+            <div className="card-sub">Klik kartu untuk mengubah tahap, tanggal tindak lanjut, catatan, dan nilai peluangnya.</div>
           </div>
         </div>
         {tampil.length === 0 ? (
           <p className="crud-hint">
             {list.length === 0
-              ? "Belum ada prospek. Tambah dari form di atas."
+              ? "Belum ada prospek. Tambah lewat tombol + Tambah prospek di sebelah kotak cari."
               : "Tidak ada prospek yang cocok dengan filter / pencarian ini."}
           </p>
         ) : (
           tampil.map((p) => {
-            const idx = URUTAN.indexOf(p.status);
             const terlambat =
               p.tindakLanjut && p.tindakLanjut < today &&
               p.status !== "deal" && p.status !== "batal";
@@ -508,12 +587,24 @@ export function ProspekMenu({
               <article
                 key={p.id}
                 className="card"
-                style={{ marginBottom: 12, boxShadow: "none" }}
-                aria-label={`Prospek ${p.usaha || p.nama}`}
+                style={{ marginBottom: 12, boxShadow: "none", cursor: "pointer" }}
+                onClick={() => bukaUbah(p)}
               >
                 <div className="card-head" style={{ marginBottom: 8 }}>
                   <div>
-                    <h2>{p.usaha || p.nama}</h2>
+                    <h2>
+                      <button
+                        type="button"
+                        aria-label={`Buka prospek ${p.usaha || p.nama}`}
+                        style={{
+                          all: "unset", cursor: "pointer", font: "inherit",
+                          color: "inherit",
+                        }}
+                        onClick={(e) => { e.stopPropagation(); bukaUbah(p); }}
+                      >
+                        {p.usaha || p.nama}
+                      </button>
+                    </h2>
                     <div className="card-sub">
                       {[p.nama && p.usaha ? p.nama : "", p.kota, p.kebutuhan]
                         .filter(Boolean)
@@ -534,125 +625,133 @@ export function ProspekMenu({
                     )}
                   </div>
                 </div>
-
                 {(wa || p.link) && (
                   <div className="row-actions" style={{ marginBottom: 8 }}>
                     {wa && (
-                      <a className="btn ghost small" href={wa} target="_blank" rel="noreferrer">
+                      <a className="btn ghost small" href={wa} target="_blank" rel="noreferrer"
+                        onClick={(e) => e.stopPropagation()}>
                         WhatsApp {p.wa}
                       </a>
                     )}
                     {p.link && (
-                      <a className="btn ghost small" href={p.link} target="_blank" rel="noreferrer">
+                      <a className="btn ghost small" href={p.link} target="_blank" rel="noreferrer"
+                        onClick={(e) => e.stopPropagation()}>
                         Prototipe / proposal
                       </a>
                     )}
                   </div>
                 )}
-                {p.catatan && <p style={{ margin: "0 0 10px", whiteSpace: "pre-wrap" }}>{p.catatan}</p>}
-
-                {ubahId === p.id ? (
-                  <>
-                    <FormProspek
-                      draft={draftUbah}
-                      setDraft={setDraftUbah}
-                      busy={busy}
-                      prefix={`prospek-ubah-${p.id}`}
-                    />
-                    <div className="section-actions">
-                      <button type="button" className="btn" disabled={busy}
-                        onClick={() => void simpanUbah(p)}>
-                        Simpan perubahan
-                      </button>
-                      <button type="button" className="btn ghost" disabled={busy}
-                        onClick={() => setUbahId(null)}>
-                        Batal ubah
-                      </button>
-                    </div>
-                  </>
-                ) : (
-                  <>
-                    <div className="crud-grid">
-                      <div className="crud-field">
-                        <label className="crud-label" htmlFor={`prospek-tahap-${p.id}`}>
-                          Tahap pipeline
-                        </label>
-                        <CustomSelect
-                          id={`prospek-tahap-${p.id}`}
-                          ariaLabel={`Tahap pipeline ${p.usaha || p.nama}`}
-                          value={p.status}
-                          options={opsiTahap(p.status)}
-                          disabled={busy}
-                          onChange={(v) =>
-                            void perbarui(p.id, (x) => ({ ...x, status: tahapDari(v) }),
-                              `${p.usaha || p.nama} pindah ke tahap ${labelTahap(tahapDari(v))}.`)
-                          }
-                        />
-                      </div>
-                      <div className="crud-field">
-                        <label className="crud-label" htmlFor={`prospek-tindak-${p.id}`}>
-                          Tanggal tindak lanjut
-                        </label>
-                        <CustomDatePicker
-                          id={`prospek-tindak-${p.id}`}
-                          ariaLabel={`Tanggal tindak lanjut ${p.usaha || p.nama}`}
-                          value={p.tindakLanjut}
-                          placeholder="Pilih tanggal follow-up"
-                          disabled={busy}
-                          onChange={(v) =>
-                            void perbarui(p.id, (x) => ({ ...x, tindakLanjut: v }),
-                              v
-                                ? `Tindak lanjut ${p.usaha || p.nama}: ${labelTanggal(v)}.`
-                                : `Tanggal tindak lanjut ${p.usaha || p.nama} dikosongkan.`)
-                          }
-                        />
-                      </div>
-                    </div>
-                    <div className="section-actions">
-                      <button type="button" className="btn ghost small" disabled={busy || idx <= 0}
-                        aria-label={`Mundur tahap ${p.usaha || p.nama}`}
-                        onClick={() => pindahTahap(p, -1)}>
-                        ← Mundur tahap
-                      </button>
-                      <button type="button" className="btn ghost small"
-                        disabled={busy || idx < 0 || idx >= URUTAN.length - 1}
-                        aria-label={`Maju tahap ${p.usaha || p.nama}`}
-                        onClick={() => pindahTahap(p, 1)}>
-                        Maju tahap →
-                      </button>
-                      <button type="button" className="btn ghost small" disabled={busy}
-                        aria-label={`Ubah prospek ${p.usaha || p.nama}`}
-                        onClick={() => { setUbahId(p.id); setDraftUbah(draftDari(p)); setHapusId(null); }}>
-                        Ubah
-                      </button>
-                      {hapusId === p.id ? (
-                        <>
-                          <span className="crud-delete-confirm">Hapus prospek ini?</span>
-                          <button type="button" className="btn danger small" disabled={busy}
-                            aria-label={`Ya, hapus prospek ${p.usaha || p.nama}`}
-                            onClick={() => void hapus(p)}>
-                            Ya, hapus
-                          </button>
-                          <button type="button" className="btn ghost small" disabled={busy}
-                            onClick={() => setHapusId(null)}>
-                            Tidak
-                          </button>
-                        </>
-                      ) : (
-                        <button type="button" className="btn ghost small" disabled={busy}
-                          aria-label={`Hapus prospek ${p.usaha || p.nama}`}
-                          onClick={() => setHapusId(p.id)}>
-                          Hapus
-                        </button>
-                      )}
-                    </div>
-                  </>
+                {p.catatan && (
+                  <p style={{
+                    margin: 0, whiteSpace: "pre-wrap", display: "-webkit-box",
+                    WebkitLineClamp: 2, WebkitBoxOrient: "vertical", overflow: "hidden",
+                  }}>{p.catatan}</p>
                 )}
               </article>
             );
           })
         )}
       </section>
+
+      {modal && (
+        <div
+          className="overlay"
+          onMouseDown={(e) => { overlayTekanRef.current = e.target === e.currentTarget; }}
+          onClick={(e) => {
+            if (overlayTekanRef.current && e.target === e.currentTarget) tutupModal();
+          }}
+        >
+          <div
+            ref={sheetRef}
+            className="sheet"
+            role="dialog"
+            aria-modal="true"
+            aria-label={prospekModal ? `Prospek ${prospekModal.usaha || prospekModal.nama}` : "Tambah prospek baru"}
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="sheet-head">
+              <div style={{ flex: 1, minWidth: 0 }}>
+                <h2>{prospekModal ? prospekModal.usaha || prospekModal.nama : "Tambah prospek baru"}</h2>
+                <div className="sub">
+                  {prospekModal
+                    ? [labelTahap(prospekModal.status), prospekModal.kota].filter(Boolean).join(" · ")
+                    : "Prospek yang sudah dikerjakan maupun yang akan datang masuk pipeline yang sama."}
+                </div>
+              </div>
+              <button type="button" className="icon-btn" aria-label="Tutup" disabled={busy} onClick={tutupModal}>
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor"
+                  strokeWidth="2.2" strokeLinecap="round" aria-hidden="true">
+                  <path d="M5 5l14 14M19 5L5 19" />
+                </svg>
+              </button>
+            </div>
+            <div className="sheet-body">
+              {prospekModal && (
+                <div className="row-actions" style={{ marginBottom: 14 }}>
+                  <button type="button" className="btn ghost small"
+                    disabled={busy || URUTAN.indexOf(prospekModal.status) <= 0}
+                    aria-label={`Mundur tahap ${prospekModal.usaha || prospekModal.nama}`}
+                    onClick={() => pindahTahap(prospekModal, -1)}>
+                    ← Mundur tahap
+                  </button>
+                  <button type="button" className="btn ghost small"
+                    disabled={busy || URUTAN.indexOf(prospekModal.status) < 0 ||
+                      URUTAN.indexOf(prospekModal.status) >= URUTAN.length - 1}
+                    aria-label={`Maju tahap ${prospekModal.usaha || prospekModal.nama}`}
+                    onClick={() => pindahTahap(prospekModal, 1)}>
+                    Maju tahap →
+                  </button>
+                  {waLink(draft.wa) && (
+                    <a className="btn ghost small" href={waLink(draft.wa)}
+                      target="_blank" rel="noreferrer">
+                      WhatsApp {draft.wa}
+                    </a>
+                  )}
+                  {draft.link.trim() && (
+                    <a className="btn ghost small" href={draft.link.trim()}
+                      target="_blank" rel="noreferrer">
+                      Prototipe / proposal
+                    </a>
+                  )}
+                </div>
+              )}
+              <FormProspek
+                draft={draft}
+                setDraft={setDraft}
+                busy={busy}
+                prefix={prospekModal ? `prospek-ubah-${prospekModal.id}` : "prospek-baru"}
+              />
+            </div>
+            <div className="sheet-foot">
+              {prospekModal && (konfirmasiHapus ? (
+                <>
+                  <span className="crud-delete-confirm">Hapus prospek ini?</span>
+                  <button type="button" className="btn danger" disabled={busy}
+                    aria-label={`Ya, hapus prospek ${prospekModal.usaha || prospekModal.nama}`}
+                    onClick={() => void hapus(prospekModal)}>
+                    Ya, hapus
+                  </button>
+                  <button type="button" className="btn ghost" disabled={busy}
+                    onClick={() => setKonfirmasiHapus(false)}>
+                    Tidak
+                  </button>
+                </>
+              ) : (
+                <button type="button" className="btn ghost" disabled={busy}
+                  aria-label={`Hapus prospek ${prospekModal.usaha || prospekModal.nama}`}
+                  onClick={() => setKonfirmasiHapus(true)}>
+                  Hapus
+                </button>
+              ))}
+              <span className="spacer" />
+              <button type="button" className="btn" disabled={busy}
+                onClick={() => void (prospekModal ? simpanUbah(prospekModal) : tambah())}>
+                {prospekModal ? "Simpan perubahan" : "Tambah prospek"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </>
   );
 }
