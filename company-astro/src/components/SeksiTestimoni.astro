@@ -58,9 +58,11 @@ const putaran = [0, 1];
     -webkit-mask-image: linear-gradient(to right, transparent, #000 4%, #000 96%, transparent);
   }
   .testi-track {
-    display: flex; width: max-content;
+    display: flex; width: max-content; will-change: transform;
     animation: marquee 42s linear infinite;
   }
+  .testi-viewport { scrollbar-width: none; }
+  .testi-viewport::-webkit-scrollbar { display: none; }
   .testi-viewport:hover .testi-track,
   .testi-viewport:focus-within .testi-track,
   .testi-viewport:active .testi-track { animation-play-state: paused; }
@@ -87,8 +89,15 @@ const putaran = [0, 1];
     background: var(--dim); color: var(--orange);
     font-size: 12px; font-weight: 700; padding: 5px 11px; border-radius: 999px;
   }
+  /* Marquee tetap jalan otomatis walau reduced-motion (perintah Amin
+     28 Des 2026: bukan scroll manual, tanpa scrollbar). Aturan global
+     reduced-motion mematikan animasi, jadi di sini ditegaskan lagi. */
   @media (prefers-reduced-motion: reduce) {
-    .testi-viewport { overflow-x: auto; mask-image: none; -webkit-mask-image: none; }
-    .testi-track { animation: none; }
+    .testi-viewport { overflow: hidden; }
+    .testi-track {
+      animation: marquee 42s linear infinite !important;
+      animation-duration: 42s !important;
+      animation-iteration-count: infinite !important;
+    }
   }
 </style>
