@@ -164,9 +164,11 @@ async function rest(
       parsed && typeof parsed === "object"
         ? String((parsed as Row).message ?? (parsed as Row).error ?? `HTTP ${r.status}`)
         : `HTTP ${r.status}`;
-    throw new Error(msg);
+    const err = new Error(msg) as Error & { status?: number };
+    err.status = r.status;
+    throw err;
   }
-  noteControlWrite(method, path, data);
+  noteControlWrite(method, path, data, parsed);
   return parsed;
 }
 
@@ -1272,9 +1274,33 @@ export async function refreshControlData(
 /* Catat tulisan yang berhasil lewat proxy supaya refresh berikutnya
    hanya menarik unit yang berubah. Dipanggil rest() sesudah respons
    sukses; tulisan gagal tidak menandai apa pun. */
-function noteControlWrite(method: string, path: string, data: unknown): void {
+function noteControlWrite(
+  method: string,
+  path: string,
+  data: unknown,
+  parsed?: unknown,
+): void {
   const verb = method.toUpperCase();
   if (verb === "GET" || verb === "HEAD") return;
+  /* Respons sukses tapi 0 baris terkena (mis. PATCH CAS yang
+     kalah versi): nilai percobaan TIDAK tersimpan, jadi jangan
+     ditulis ke cache lokal sebagai kebenaran. Tandai unitnya
+     kotor supaya refresh berikutnya menarik nilai server. */
+  if (Array.isArray(parsed) && parsed.length === 0) {
+    const m = /^\/rest\/v1\/([a-z_]+)/.exec(path);
+    const table = m?.[1] ?? "";
+    if (table === "site_content" || table === "settings") {
+      const queryKey = /[?&]key=eq\.([^&]+)/.exec(path)?.[1];
+      const bodyRows = (Array.isArray(data) ? data : [data]) as Row[];
+      const key = String(bodyRows[0]?.key ?? (queryKey ? decodeURIComponent(queryKey) : ""));
+      if (key) {
+        markControlDirty([`${table === "site_content" ? "site" : "settings"}:${key}`]);
+        return;
+      }
+    }
+    if (table) markControlDirty([table]);
+    return;
+  }
   const match = /^\/rest\/v1\/([a-z_]+)/.exec(path);
   if (!match) return;
   const table = match[1]!;
@@ -1910,6 +1936,83 @@ async function saveSettingValue(key: string, value: unknown): Promise<{ ok: true
   const savedRow = Array.isArray(out) ? (out[0] as Row | undefined) : undefined;
   if (!savedRow || String(savedRow.key ?? "") !== key) {
     throw new Error("Pengaturan belum terkonfirmasi tersimpan. Muat ulang data untuk memeriksa isi terakhirnya.");
+  }
+  return { ok: true as const };
+}
+
+/* Baca satu baris site_content langsung dari server (tanpa cache
+   lokal). Editor koleksi daftar memakai ini tepat sebelum simpan
+   supaya simpan dari tab/cache basi tidak menimpa perubahan yang
+   lebih baru di item lain (lost update blob JSONB utuh). */
+export type SiteContentSnapshot = {
+  value: unknown;
+  updatedAt: string | null;
+  exists: boolean;
+};
+
+/* Snapshot + penanda versi baris. updated_at tidak punya trigger
+   otomatis di database, jadi simpan berkunci di bawah ikut
+   menaikkannya; tanpa itu dua simpan berurutan tidak bisa
+   dibedakan versinya. */
+async function getSiteContentSnapshot(key: string): Promise<SiteContentSnapshot> {
+  const rowsIn = await getRows(
+    `/rest/v1/site_content?select=key,value,updated_at&key=eq.${encodeURIComponent(key)}&limit=1`,
+  );
+  const row = rowsIn[0];
+  return {
+    value: row?.value ?? null,
+    updatedAt: typeof row?.updated_at === "string" ? row.updated_at : null,
+    exists: Boolean(row),
+  };
+}
+
+/* Simpan hanya bila baris belum berubah sejak snapshot dibaca
+   (compare-and-swap pada updated_at). Baris yang berubah di
+   tengah jalan ditolak dengan error spesifik, bukan ditimpa
+   diam-diam — ini menutup jeda baca-segar → simpan. */
+async function saveSiteContentValueIfUnchanged(
+  key: string,
+  value: unknown,
+  snapshot: SiteContentSnapshot,
+): Promise<{ ok: true }> {
+  const updated_at = new Date().toISOString();
+  if (!snapshot.exists) {
+    const out = await rest("POST", "/rest/v1/site_content", [{ key, value, updated_at }], {
+      Prefer: "return=representation",
+    }).catch((e: unknown) => {
+      const status = (e as { status?: number } | null)?.status;
+      const msg = e instanceof Error ? e.message : "";
+      if (status === 409 || /duplicate|already exists|23505/i.test(msg)) {
+        throw new Error(
+          "Data ini baru saja dibuat/diubah di tempat lain. Muat ulang halaman lalu edit lagi supaya tidak ada yang tertimpa.",
+          { cause: e },
+        );
+      }
+      throw e;
+    });
+    const savedRow = Array.isArray(out) ? (out[0] as Row | undefined) : undefined;
+    if (!savedRow || String(savedRow.key ?? "") !== key) {
+      throw new Error("Konten belum terkonfirmasi tersimpan. Muat ulang data untuk memeriksa isi terakhirnya.");
+    }
+    return { ok: true as const };
+  }
+  const versionFilter = snapshot.updatedAt
+    ? `&updated_at=eq.${encodeURIComponent(snapshot.updatedAt)}`
+    : "&updated_at=is.null";
+  const out = await rest(
+    "PATCH",
+    `/rest/v1/site_content?key=eq.${encodeURIComponent(key)}${versionFilter}`,
+    { value, updated_at },
+    { Prefer: "return=representation" },
+  );
+  const savedRow = Array.isArray(out) ? (out[0] as Row | undefined) : undefined;
+  if (!savedRow) {
+    throw new Error(
+      "Data ini baru saja berubah di tempat lain. Muat ulang halaman lalu edit lagi supaya perubahan terakhir tidak tertimpa.",
+    );
+  }
+  if (String(savedRow.key ?? "") !== key) {
+    throw new Error("Konten belum terkonfirmasi tersimpan. Muat ulang data untuk memeriksa isi terakhirnya.");
   }
   return { ok: true as const };
 }
@@ -3807,6 +3910,8 @@ export const api = {
   markAdminNotificationsRead,
   saveSettingValue,
   saveSiteContentValue,
+  getSiteContentSnapshot,
+  saveSiteContentValueIfUnchanged,
   cloudinaryStatus,
   testCloudinaryUpload,
   uploadLogoImage,

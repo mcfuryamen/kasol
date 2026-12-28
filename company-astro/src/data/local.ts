@@ -322,6 +322,11 @@ export interface Project {
 export const slugify = (s: string) =>
   s.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
 
+/* Cadangan editorial saja; daftar proyek tayang selalu dari
+   Supabase site_content.projects (loader data/portfolio.ts,
+   hanyaRemote). Nilai proyek TIDAK ditanam di sini: satu-satunya
+   sumbernya field value yang diisi di Control, supaya ganti
+   nilai di Control tidak pernah kalah oleh angka di kode. */
 const RAW_PROJECTS: Omit<Project, 'slug'>[] = [
   {
     title: 'Instalasi & Training Mesin Kasir Android Desktop — Fauzan Net',
@@ -331,7 +336,6 @@ const RAW_PROJECTS: Omit<Project, 'slug'>[] = [
     tag: 'Hardware & Instalasi',
     desc: 'Penyusunan struktur kategori produk yang sistematis dan optimalisasi manajemen database, plus training operasional kasir sampai tim toko mandiri.',
     image: 'https://res.cloudinary.com/khljyz4o/image/upload/f_auto,q_auto,w_800/company/portofolio/fauzan-net-sragen.webp',
-    value: 'Rp 12.000.000',
     duration: '3 Hari',
   },
   {
@@ -387,7 +391,6 @@ const RAW_PROJECTS: Omit<Project, 'slug'>[] = [
     tag: 'Solusi Bisnis',
     desc: 'Pengembangan website profil perusahaan komprehensif yang mengintegrasikan seluruh lini bisnis strategis untuk memvalidasi kredibilitas.',
     image: 'https://res.cloudinary.com/khljyz4o/image/upload/f_auto,q_auto,w_800/company/portofolio/pasirmas-barkah-rembang.webp',
-    value: 'Rp 15.000.000',
     duration: '21 Hari',
   },
   {
@@ -396,9 +399,8 @@ const RAW_PROJECTS: Omit<Project, 'slug'>[] = [
     city: 'Sukoharjo',
     category: 'DIGITAL',
     tag: 'Solusi Bisnis',
-    desc: 'Website live Klinik Pratama Dinara, Gentan Baki Sukoharjo — proyek Rp65.000.000: katalog perawatan, paket, produk, tim, FAQ, rating Google 4,9/19 ulasan, konsultasi WhatsApp, plus dashboard multi-role, POS, reservasi, dan reseller. PageSpeed resmi 24 Desember 2026: mobile & desktop Performance 100, Accessibility 95, Best Practices 100, SEO 100 — capture skornya di galeri bawah.',
+    desc: 'Website live Klinik Pratama Dinara, Gentan Baki Sukoharjo: katalog perawatan, paket, produk, tim, FAQ, rating Google 4,9/19 ulasan, konsultasi WhatsApp, plus dashboard multi-role, POS, reservasi, dan reseller. PageSpeed resmi 24 Desember 2026: mobile & desktop Performance 100, Accessibility 95, Best Practices 100, SEO 100 — capture skornya di galeri bawah.',
     image: 'https://res.cloudinary.com/khljyz4o/image/upload/f_auto,q_auto,w_800/company/portofolio/dinara-skincare-sukoharjo.webp',
-    value: 'Rp 65.000.000',
     url: 'https://www.dinaraskincare.my.id',
     unggulan: true,
   },
@@ -446,7 +448,6 @@ const RAW_PROJECTS: Omit<Project, 'slug'>[] = [
     tag: 'Solusi Bisnis',
     desc: 'Transformasi digital perusahaan logistik dengan fitur tracking armada dan integrasi sistem inventaris real-time.',
     image: 'https://res.cloudinary.com/khljyz4o/image/upload/f_auto,q_auto,w_800/company/portofolio/logistik-maju-bersama-semarang.webp',
-    value: 'Rp 18.500.000',
     duration: '25 Hari',
   },
   {

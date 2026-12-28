@@ -133,8 +133,16 @@ type FieldDef = {
 
 function useSave() {
   const queryClient = useQueryClient();
-  return async (key: string, value: unknown) => {
-    await api.saveSiteContentValue(key, value);
+  return async (
+    key: string,
+    value: unknown,
+    snapshot?: Awaited<ReturnType<typeof api.getSiteContentSnapshot>>,
+  ) => {
+    if (snapshot) {
+      await api.saveSiteContentValueIfUnchanged(key, value, snapshot);
+    } else {
+      await api.saveSiteContentValue(key, value);
+    }
     await refreshControlData(queryClient)
       .catch(() => undefined);
   };
@@ -207,6 +215,85 @@ export function validateFields(
   }
   return "";
 }
+
+/* Identitas stabil satu item koleksi untuk gabung segar saat
+   simpan: uniqueKey (mis. slug proyek) bila terisi, selain itu
+   gabungan judul+klien+kota/nama. Kosong = tidak bisa dicocokkan
+   dengan aman, simpan harus berhenti dengan error spesifik. */
+export const itemIdentity = (item: Row, uniqueKey?: string): string => {
+  if (uniqueKey && s(item[uniqueKey]).trim()) {
+    return `${uniqueKey}:${s(item[uniqueKey]).trim()}`;
+  }
+  const parts = ["title", "client", "city", "name", "business"]
+    .map((k) => s(item[k]).trim().toLowerCase()).filter(Boolean);
+  return parts.length ? `isi:${parts.join("|")}` : "";
+};
+
+/* Gabungkan hasil edit satu item ke daftar TERSEGAR dari server:
+   item lain diambil apa adanya dari server, bukan dari snapshot
+   yang dimuat browser saat tab dibuka. Ini akar perbaikan nilai
+   proyek yang "diganti tapi balik lagi": simpan blob utuh dari
+   snapshot basi menimpa perubahan yang lebih baru. */
+export const mergeFreshItems = (
+  fresh: unknown,
+  original: Row | null,
+  edited: Row | null,
+  uniqueKey?: string,
+): Row[] => {
+  const freshItems = arr(fresh).map((item) => asRow(item));
+  if (original === null) {
+    return edited ? [...freshItems, edited] : freshItems;
+  }
+  const identity = itemIdentity(original, uniqueKey);
+  const matches = identity
+    ? freshItems
+        .map((item, i) => (itemIdentity(item, uniqueKey) === identity ? i : -1))
+        .filter((i) => i >= 0)
+    : [];
+  if (matches.length > 1) {
+    throw new Error(
+      "Ada lebih dari satu item dengan identitas yang sama di data terakhir. Muat ulang halaman dan bedakan judul/klien/kotanya dulu supaya edit tidak mengenai item yang salah.",
+    );
+  }
+  const idx = matches[0] ?? -1;
+  if (idx < 0) {
+    throw new Error(
+      "Item ini sudah berubah atau terhapus di data terakhir. Muat ulang halaman lalu edit lagi supaya perubahan lain tidak tertimpa.",
+    );
+  }
+  return edited === null
+    ? freshItems.filter((_, i) => i !== idx)
+    : freshItems.map((item, i) => (i === idx ? edited : item));
+};
+
+/* Gabung tiga arah untuk item yang sedang diedit: basisnya item
+   TERSEGAR dari server, dan hanya field yang benar-benar diubah
+   pengguna dari snapshot awal yang ditulis. Field yang tidak
+   disentuh (mis. nilai proyek yang baru diganti di tab/proses
+   lain) mempertahankan nilai segar, bukan angka basi di draf. */
+export const mergeEditedFields = (
+  freshBase: Row,
+  originalDraft: Record<string, string> | null,
+  draft: Record<string, string>,
+  fields: FieldDef[],
+  enFields: FieldDef[] = [],
+): Row => {
+  let row: Row = { ...freshBase };
+  for (const def of fields) {
+    if (originalDraft && (draft[def.key] ?? "") === (originalDraft[def.key] ?? "")) continue;
+    row = applyField(row, def, draft[def.key] ?? "");
+  }
+  if (enFields.length) {
+    let en: Row = { ...asRow(row.en) };
+    for (const def of enFields) {
+      const key = `en.${def.key}`;
+      if (originalDraft && (draft[key] ?? "") === (originalDraft[key] ?? "")) continue;
+      en = applyField(en, def, draft[key] ?? "");
+    }
+    row = { ...row, en };
+  }
+  return row;
+};
 
 /* ---------- koleksi berbentuk daftar item ---------- */
 
@@ -282,31 +369,76 @@ function ArrayItemsCard({ config, rawValue }: {
       const spekProblem = validateSpek(spekDraft);
       if (spekProblem) { setError(spekProblem); return; }
     }
-    if (config.uniqueKey) {
-      const value = (draft[config.uniqueKey] ?? "").trim();
-      if (value && items.some((item, i) => i !== selected && s(item[config.uniqueKey!]) === value)) {
-        setError(`${config.uniqueKey} "${value}" sudah dipakai item lain.`); return;
-      }
-    }
     setBusy(true); setError("");
     try {
-      let row: Row = selected === null ? {} : { ...items[selected] };
-      for (const def of config.fields) row = applyField(row, def, draft[def.key] ?? "");
-      if (config.enFields?.length) {
-        let en: Row = { ...asRow(row.en) };
-        for (const def of config.enFields) en = applyField(en, def, draft[`en.${def.key}`] ?? "");
-        row = { ...row, en };
+      /* Baca ulang daftar tersegar dari server tepat sebelum
+         simpan: basis item + item lain dari server, bukan
+         snapshot tab ini. Tanpa ini, simpan dari tab basi
+         menimpa perubahan yang lebih baru (mis. nilai proyek
+         yang baru diganti balik ke angka lama). Simpan dikunci
+         versi snapshot (CAS updated_at) supaya perubahan yang
+         masuk di jeda baca→simpan ditolak, bukan ditimpa. */
+      const snapshot = await api.getSiteContentSnapshot(config.contentKey);
+      const fresh = snapshot.value;
+      const original = selected === null ? null : items[selected]!;
+      const freshItems = arr(fresh).map((item) => asRow(item));
+      const identity = original ? itemIdentity(original, config.uniqueKey) : "";
+      const freshBase = original
+        ? freshItems.find((item) => itemIdentity(item, config.uniqueKey) === identity)
+        : undefined;
+      if (original && !freshBase) {
+        throw new Error(
+          "Item ini sudah berubah atau terhapus di data terakhir. Muat ulang halaman lalu edit lagi supaya perubahan lain tidak tertimpa.",
+        );
       }
-      if (config.projectGallery) row = { ...row, gallery: galleryDraft };
+      if (config.uniqueKey) {
+        const value = (draft[config.uniqueKey] ?? "").trim();
+        if (value && freshItems.some((item) =>
+          item !== freshBase && s(item[config.uniqueKey!]).trim() === value)) {
+          throw new Error(`${config.uniqueKey} "${value}" sudah dipakai item lain.`);
+        }
+      }
+      let row = mergeEditedFields(
+        freshBase ?? {},
+        original ? draftOf(original) : null,
+        draft,
+        config.fields,
+        config.enFields ?? [],
+      );
+      if (config.projectGallery) {
+        const galleryChanged = !original
+          || JSON.stringify(galleryDraft) !== JSON.stringify(galleryOf(original));
+        if (galleryChanged) row = { ...row, gallery: galleryDraft };
+      }
       if (config.projectSpek) {
-        row = { ...row, spek: spekToSave(spekDraft) };
-        delete row.specs;
+        const spekChanged = !original
+          || JSON.stringify(spekDraft) !== JSON.stringify(spekOf(original));
+        if (spekChanged) {
+          row = { ...row, spek: spekToSave(spekDraft) };
+          delete row.specs;
+        }
       }
-      const next = selected === null
-        ? [...items, row]
-        : items.map((item, i) => (i === selected ? row : item));
-      await save(config.contentKey, next);
-      if (selected === null) setSelected(next.length - 1);
+      const editedIdentity = itemIdentity(row, config.uniqueKey);
+      if (editedIdentity && freshItems.some((item) =>
+        item !== freshBase
+        && itemIdentity(item, config.uniqueKey) === editedIdentity)) {
+        throw new Error(
+          "Sudah ada item lain dengan identitas yang sama. Bedakan judul/klien/kotanya dulu supaya edit tidak mengenai item yang salah.",
+        );
+      }
+      const next = mergeFreshItems(fresh, original, row, config.uniqueKey);
+      await save(config.contentKey, next, snapshot);
+      /* Draf disegarkan dari baris tersimpan (sudah terpangkas
+         trim) supaya simpan kedua tidak menganggap sisa ketikan
+         sebagai perubahan pengguna yang menimpa nilai segar. */
+      setDraft(draftOf(row));
+      if (config.projectGallery) setGalleryDraft(galleryOf(row));
+      if (config.projectSpek) setSpekDraft(spekOf(row));
+      const rowIdentity = itemIdentity(row, config.uniqueKey);
+      const nextSelected = next.findIndex(
+        (item) => itemIdentity(item, config.uniqueKey) === rowIdentity,
+      );
+      if (nextSelected >= 0) setSelected(nextSelected);
       pushToast("success", `${config.itemLabel} "${s(row[config.titleKey]) || "baru"}" tersimpan.`);
     } catch (e) {
       setError(e instanceof Error ? e.message : `${config.itemLabel} belum bisa disimpan.`);
@@ -317,7 +449,12 @@ function ArrayItemsCard({ config, rawValue }: {
     if (!confirmDelete) { setConfirmDelete(true); return; }
     setBusy(true); setError("");
     try {
-      await save(config.contentKey, items.filter((_, i) => i !== selected));
+      const snapshot = await api.getSiteContentSnapshot(config.contentKey);
+      await save(
+        config.contentKey,
+        mergeFreshItems(snapshot.value, items[selected]!, null, config.uniqueKey),
+        snapshot,
+      );
       setSelected(null); setDraft(draftOf(null)); setGalleryDraft([]);
       setSpekDraft({ teknologi: [], fitur: [], extra: {} });
       setConfirmSpekDelete(null);

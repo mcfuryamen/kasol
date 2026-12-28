@@ -53,6 +53,32 @@ const TAHAP_LAMA: Record<string, Tahap> = {
   negosiasi: "menunggu",
 };
 
+/* Penilaian situs resmi prospek sekarang (permintaan Amin
+   28 Des 2026): kualitas keseluruhan, kecepatan, tampilan HP,
+   SEO, dan isi/konten. "" = belum dinilai. Situs buruk/kurang
+   = peluang perbaikan. */
+type NilaiWebsite = "buruk" | "kurang" | "cukup" | "baik" | "";
+type PenilaianWebsite = {
+  kualitas: NilaiWebsite;
+  kecepatan: NilaiWebsite;
+  hp: NilaiWebsite;
+  seo: NilaiWebsite;
+  isi: NilaiWebsite;
+};
+const PENILAIAN_KOSONG = (): PenilaianWebsite => ({
+  kualitas: "", kecepatan: "", hp: "", seo: "", isi: "",
+});
+const ASPEK_WEBSITE: { key: keyof PenilaianWebsite; label: string }[] = [
+  { key: "kualitas", label: "Kualitas website" },
+  { key: "kecepatan", label: "Kecepatan" },
+  { key: "hp", label: "Tampilan HP" },
+  { key: "seo", label: "SEO" },
+  { key: "isi", label: "Isi / konten" },
+];
+const LABEL_NILAI: Record<string, string> = {
+  buruk: "Buruk", kurang: "Kurang", cukup: "Cukup", baik: "Baik",
+};
+
 type Prospek = Record<string, unknown> & {
   id: string;
   nama: string;
@@ -63,6 +89,14 @@ type Prospek = Record<string, unknown> & {
   status: Tahap;
   catatan: string;
   link: string;
+  /* Website resmi milik prospek sendiri (bukan prototipe yang
+     kita buat — itu field link). true = punya, false = belum
+     punya, null = belum diketahui. urlWebsite = URL situs
+     resminya bila ada. Dua field ini tinggal di objek prospek
+     yang sama di settings.prospek (Supabase), satu sumber. */
+  punyaWebsite: boolean | null;
+  urlWebsite: string;
+  penilaianWebsite: PenilaianWebsite;
   nilaiPeluang: number;
   tindakLanjut: string;
   dibuat: string;
@@ -87,6 +121,59 @@ const opsiTahap = (current: Tahap) =>
         ...TAHAP_PROSPEK.map((x) => ({ value: x.value as string, label: x.label })),
         { value: current, label: current || "Tanpa status" },
       ];
+/* Status website dari berbagai bentuk lama: boolean
+   punyaWebsite, atau teks statusWebsite (punya/belum/dll).
+   URL situs terisi selalu berarti punya. linkWebsite TIDAK
+   dipakai sebagai alias: di data lama field itu berisi link
+   prototipe buatan kita, bukan situs resmi prospek. */
+const statusWebsiteDari = (x: Record<string, unknown>, url: string): boolean | null => {
+  if (url.trim()) return true;
+  if (typeof x.punyaWebsite === "boolean") return x.punyaWebsite;
+  const raw = teks(x.statusWebsite ?? x.punyaWebsite).trim().toLowerCase();
+  if (["punya", "ada", "ya", "true", "1"].includes(raw)) return true;
+  if (["belum", "tidak", "belum-punya", "false", "0"].includes(raw)) return false;
+  return null;
+};
+const urlWebsiteDari = (x: Record<string, unknown>): string =>
+  teks(x.urlWebsite ?? x.urlSitus ?? x.websiteUrl ?? x.situsUrl).trim();
+/* Normalisasi URL situs: tanpa skema ditambah https://.
+   Kosong -> "". Format rusak -> null (ditolak saat simpan). */
+const normalisasiUrl = (raw: string): string | null => {
+  const t = raw.trim();
+  if (!t) return "";
+  if (/\s/.test(t)) return null;
+  const denganSkema = /^https?:\/\//i.test(t) ? t : `https://${t}`;
+  try {
+    const u = new URL(denganSkema);
+    if (!u.hostname.includes(".")) return null;
+    return denganSkema;
+  } catch {
+    return null;
+  }
+};
+const urlWebsiteSah = (raw: string): boolean => normalisasiUrl(raw) !== null;
+const nilaiWebsiteDari = (v: unknown): NilaiWebsite => {
+  const raw = teks(v).trim().toLowerCase();
+  return raw === "buruk" || raw === "kurang" || raw === "cukup" || raw === "baik"
+    ? raw
+    : "";
+};
+const penilaianWebsiteDari = (x: Record<string, unknown>): PenilaianWebsite => {
+  const obj = x.penilaianWebsite && typeof x.penilaianWebsite === "object"
+    ? x.penilaianWebsite as Record<string, unknown>
+    : {};
+  return {
+    kualitas: nilaiWebsiteDari(obj.kualitas ?? x.kualitasWebsite),
+    kecepatan: nilaiWebsiteDari(obj.kecepatan ?? x.kecepatanWebsite),
+    hp: nilaiWebsiteDari(obj.hp ?? obj.tampilanHp ?? x.hpWebsite),
+    seo: nilaiWebsiteDari(obj.seo ?? x.seoWebsite),
+    isi: nilaiWebsiteDari(obj.isi ?? obj.konten ?? x.isiWebsite),
+  };
+};
+const adaPenilaian = (p: PenilaianWebsite): boolean =>
+  ASPEK_WEBSITE.some((a) => p[a.key] !== "");
+const penilaianBurukKurang = (p: PenilaianWebsite): boolean =>
+  ASPEK_WEBSITE.some((a) => p[a.key] === "buruk" || p[a.key] === "kurang");
 const labelTahap = (t: Tahap): string =>
   TAHAP_PROSPEK.find((x) => x.value === t)?.label ?? t;
 const toneTahap = (t: Tahap): string =>
@@ -108,6 +195,9 @@ function parseProspek(value: unknown): Prospek[] {
       status: tahapDari(x.status),
       catatan: teks(x.catatan),
       link: teks(x.link ?? x.linkPrototipe ?? x.proposal),
+      urlWebsite: urlWebsiteDari(x),
+      punyaWebsite: statusWebsiteDari(x, urlWebsiteDari(x)),
+      penilaianWebsite: penilaianWebsiteDari(x),
       nilaiPeluang: angka(x.nilaiPeluang ?? x.nilai ?? x.harga),
       tindakLanjut: teks(x.tindakLanjut ?? x.followUp ?? x.tanggalFollowUp).slice(0, 10),
       dibuat: teks(x.dibuat),
@@ -146,6 +236,9 @@ type Draft = {
   kebutuhan: string;
   status: Tahap;
   link: string;
+  statusWebsite: "punya" | "belum" | "belum-diketahui";
+  urlWebsite: string;
+  penilaianWebsite: PenilaianWebsite;
   nilaiPeluang: string;
   tindakLanjut: string;
   catatan: string;
@@ -159,6 +252,9 @@ const draftKosong = (): Draft => ({
   kebutuhan: "",
   status: "kandidat",
   link: "",
+  statusWebsite: "belum-diketahui",
+  urlWebsite: "",
+  penilaianWebsite: PENILAIAN_KOSONG(),
   nilaiPeluang: "",
   tindakLanjut: "",
   catatan: "",
@@ -172,6 +268,9 @@ const draftDari = (p: Prospek): Draft => ({
   kebutuhan: p.kebutuhan,
   status: p.status,
   link: p.link,
+  statusWebsite: p.punyaWebsite === true ? "punya" : p.punyaWebsite === false ? "belum" : "belum-diketahui",
+  urlWebsite: p.urlWebsite,
+  penilaianWebsite: { ...p.penilaianWebsite },
   nilaiPeluang: p.nilaiPeluang > 0 ? String(p.nilaiPeluang) : "",
   tindakLanjut: p.tindakLanjut,
   catatan: p.catatan,
@@ -259,6 +358,79 @@ function FormProspek({
             onChange={(e) => setDraft({ ...draft, link: e.target.value })}
           />
         </div>
+        <div className="crud-field">
+          <label className="crud-label" htmlFor={`${prefix}-statusWebsite`}>Punya website resmi?</label>
+          <CustomSelect
+            id={`${prefix}-statusWebsite`}
+            ariaLabel="Punya website resmi"
+            value={draft.statusWebsite}
+            options={[
+              { value: "belum-diketahui", label: "Belum diketahui" },
+              { value: "punya", label: "Punya website" },
+              { value: "belum", label: "Belum punya website" },
+            ]}
+            disabled={busy}
+            onChange={(v) => setDraft({
+              ...draft,
+              statusWebsite: v as Draft["statusWebsite"],
+              urlWebsite: v === "belum" ? "" : draft.urlWebsite,
+              penilaianWebsite: v === "belum" ? PENILAIAN_KOSONG() : draft.penilaianWebsite,
+            })}
+          />
+        </div>
+        <div className="crud-field">
+          <label className="crud-label" htmlFor={`${prefix}-urlWebsite`}>URL situs resmi</label>
+          <CustomTextInput
+            id={`${prefix}-urlWebsite`}
+            className="form-input"
+            aria-label="URL situs resmi"
+            value={draft.urlWebsite}
+            placeholder="https://situsresmi…"
+            disabled={busy}
+            onChange={(e) => setDraft({
+              ...draft,
+              urlWebsite: e.target.value,
+              statusWebsite: e.target.value.trim() ? "punya" : draft.statusWebsite,
+            })}
+          />
+          <span className="crud-hint">
+            Situs milik prospek sendiri, bukan prototipe kita. Mengisi URL otomatis menandai punya website.
+          </span>
+        </div>
+        {ASPEK_WEBSITE.map((aspek) => (
+          <div className="crud-field" key={aspek.key}>
+            <label className="crud-label" htmlFor={`${prefix}-penilaian-${aspek.key}`}>
+              {aspek.label}
+            </label>
+            <CustomSelect
+              id={`${prefix}-penilaian-${aspek.key}`}
+              ariaLabel={aspek.label}
+              value={draft.penilaianWebsite[aspek.key]}
+              options={[
+                { value: "", label: "Belum dinilai" },
+                { value: "buruk", label: "Buruk" },
+                { value: "kurang", label: "Kurang" },
+                { value: "cukup", label: "Cukup" },
+                { value: "baik", label: "Baik" },
+              ]}
+              disabled={busy || draft.statusWebsite === "belum"}
+              onChange={(v) => setDraft({
+                ...draft,
+                statusWebsite: v ? "punya" : draft.statusWebsite,
+                penilaianWebsite: {
+                  ...draft.penilaianWebsite,
+                  [aspek.key]: v as NilaiWebsite,
+                },
+              })}
+            />
+          </div>
+        ))}
+        <div className="crud-field wide">
+          <span className="crud-hint">
+            Penilaian situs resmi prospek sekarang: kualitas, kecepatan, tampilan HP, SEO, isi.
+            Buruk/kurang berarti peluang perbaikan. Kosongkan yang belum dicek.
+          </span>
+        </div>
         <div className="crud-field wide">
           <label className="crud-label" htmlFor={`${prefix}-catatan`}>Catatan</label>
           <CustomTextArea
@@ -297,6 +469,8 @@ export function ProspekMenu({
   const [filterNilai, setFilterNilai] = useState("semua");
   const [filterKota, setFilterKota] = useState("semua");
   const [filterLengkap, setFilterLengkap] = useState("semua");
+  const [filterWebsite, setFilterWebsite] = useState("semua");
+  const [filterKualitas, setFilterKualitas] = useState("semua");
   /* Form prospek tinggal di modal kartu sederhana: tombol Tambah
      membuka modal kosong, klik kartu membuka modal berisi data
      kartu itu. null = modal tertutup; id null = prospek baru. */
@@ -339,20 +513,44 @@ export function ProspekMenu({
     }
   };
 
-  const dariDraft = (base: Prospek, draft: Draft): Prospek => ({
-    ...base,
-    nama: draft.nama.trim(),
-    usaha: draft.usaha.trim(),
-    kota: draft.kota.trim(),
-    wa: draft.wa.trim(),
-    kebutuhan: draft.kebutuhan.trim(),
-    status: draft.status,
-    link: draft.link.trim(),
-    nilaiPeluang: angka(draft.nilaiPeluang),
-    tindakLanjut: draft.tindakLanjut,
-    catatan: draft.catatan.trim(),
-    diubah: new Date().toISOString(),
-  });
+  const dariDraft = (base: Prospek, draft: Draft): Prospek => {
+    const url = normalisasiUrl(draft.urlWebsite) ?? "";
+    const punya = url || adaPenilaian(draft.penilaianWebsite)
+      ? true
+      : draft.statusWebsite === "punya"
+        ? true
+        : draft.statusWebsite === "belum"
+          ? false
+          : null;
+    const hasil: Prospek = {
+      ...base,
+      nama: draft.nama.trim(),
+      usaha: draft.usaha.trim(),
+      kota: draft.kota.trim(),
+      wa: draft.wa.trim(),
+      kebutuhan: draft.kebutuhan.trim(),
+      status: draft.status,
+      link: draft.link.trim(),
+      punyaWebsite: punya,
+      urlWebsite: punya === false ? "" : url,
+      penilaianWebsite: punya === false ? PENILAIAN_KOSONG() : { ...draft.penilaianWebsite },
+      nilaiPeluang: angka(draft.nilaiPeluang),
+      tindakLanjut: draft.tindakLanjut,
+      catatan: draft.catatan.trim(),
+      diubah: new Date().toISOString(),
+    };
+    /* Alias lama website dihapus agar tidak ada dua sumber. */
+    delete hasil.statusWebsite;
+    delete hasil.urlSitus;
+    delete hasil.websiteUrl;
+    delete hasil.situsUrl;
+    delete hasil.kualitasWebsite;
+    delete hasil.kecepatanWebsite;
+    delete hasil.hpWebsite;
+    delete hasil.seoWebsite;
+    delete hasil.isiWebsite;
+    return hasil;
+  };
 
   const sheetRef = useRef<HTMLDivElement | null>(null);
   const overlayTekanRef = useRef(false);
@@ -417,11 +615,16 @@ export function ProspekMenu({
       pushToast("error", "Isi nama pemilik atau nama usaha dulu.");
       return;
     }
+    if (!urlWebsiteSah(draft.urlWebsite)) {
+      pushToast("error", "URL situs resmi belum terbaca — tulis mis. https://situsresmi.co.id. Belum disimpan.");
+      return;
+    }
     const item = dariDraft(
       {
         id: crypto.randomUUID(),
         nama: "", usaha: "", kota: "", wa: "", kebutuhan: "",
-        status: "kandidat", catatan: "", link: "", nilaiPeluang: 0,
+        status: "kandidat", catatan: "", link: "", punyaWebsite: null, urlWebsite: "",
+        penilaianWebsite: PENILAIAN_KOSONG(), nilaiPeluang: 0,
         tindakLanjut: "", dibuat: new Date().toISOString(), diubah: "",
       },
       draft,
@@ -460,6 +663,10 @@ export function ProspekMenu({
       pushToast("error", "Isi nama pemilik atau nama usaha dulu.");
       return;
     }
+    if (!urlWebsiteSah(draft.urlWebsite)) {
+      pushToast("error", "URL situs resmi belum terbaca — tulis mis. https://situsresmi.co.id. Belum disimpan.");
+      return;
+    }
     const next = list.map((x) => (x.id === p.id ? dariDraft(x, draft) : x));
     if (await save(next)) {
       setModal(null);
@@ -494,6 +701,13 @@ export function ProspekMenu({
     .filter((p) => p.status === "deal")
     .reduce((a, p) => a + p.nilaiPeluang, 0);
   const perluTindak = aktif.filter((p) => p.tindakLanjut && p.tindakLanjut <= today);
+  const jumlahPunyaWebsite = list.filter((p) => p.punyaWebsite === true).length;
+  const jumlahBelumWebsite = list.filter((p) => p.punyaWebsite === false).length;
+  const jumlahWebsiteTakDiketahui = list.filter((p) => p.punyaWebsite === null).length;
+  const jumlahPeluangPerbaikan = list.filter((p) => penilaianBurukKurang(p.penilaianWebsite)).length;
+  const jumlahKualitasCukupBaik = list.filter((p) =>
+    adaPenilaian(p.penilaianWebsite) && !penilaianBurukKurang(p.penilaianWebsite)).length;
+  const jumlahBelumDinilai = list.filter((p) => !adaPenilaian(p.penilaianWebsite)).length;
 
   const kotaList = useMemo(
     () => Array.from(new Set(list.map((p) => p.kota.trim()).filter(Boolean)))
@@ -504,6 +718,7 @@ export function ProspekMenu({
   const filterAktif =
     cari.trim() !== "" || filterTahap !== "semua" || filterTindak !== "semua" ||
     filterNilai !== "semua" || filterKota !== "semua" || filterLengkap !== "semua" ||
+    filterWebsite !== "semua" || filterKualitas !== "semua" ||
     urutan !== "potensi-besar";
   const resetFilter = () => {
     setCari("");
@@ -512,6 +727,8 @@ export function ProspekMenu({
     setFilterNilai("semua");
     setFilterKota("semua");
     setFilterLengkap("semua");
+    setFilterWebsite("semua");
+    setFilterKualitas("semua");
     setUrutan("potensi-besar");
   };
 
@@ -559,9 +776,28 @@ export function ProspekMenu({
         : filterKota === "__tanpa-kota" ? !p.kota.trim()
         : p.kota.trim() === filterKota)
       .filter(cocokLengkap)
+      .filter((p) =>
+        filterWebsite === "punya" ? p.punyaWebsite === true
+        : filterWebsite === "belum" ? p.punyaWebsite === false
+        : filterWebsite === "belum-diketahui" ? p.punyaWebsite === null
+        : true)
+      .filter((p) =>
+        filterKualitas === "peluang-perbaikan" ? penilaianBurukKurang(p.penilaianWebsite)
+        : filterKualitas === "cukup-baik"
+          ? adaPenilaian(p.penilaianWebsite) && !penilaianBurukKurang(p.penilaianWebsite)
+        : filterKualitas === "belum-dinilai" ? !adaPenilaian(p.penilaianWebsite)
+        : true)
       .filter((p) => !q || [
         p.nama, p.usaha, p.kota, p.wa, p.kebutuhan, p.status,
-        p.catatan, p.link,
+        p.catatan, p.link, p.urlWebsite,
+        p.punyaWebsite === true ? "punya website" : p.punyaWebsite === false ? "belum punya website" : "website belum diketahui",
+        ...ASPEK_WEBSITE.flatMap((a) =>
+          p.penilaianWebsite[a.key]
+            ? [
+                `${a.label} ${LABEL_NILAI[p.penilaianWebsite[a.key]]}`,
+                `${a.key} ${LABEL_NILAI[p.penilaianWebsite[a.key]]}`,
+              ]
+            : []),
       ].join(" ").toLowerCase().includes(q))
       .sort((a, b) => {
         switch (urutan) {
@@ -595,7 +831,7 @@ export function ProspekMenu({
               namaDari(a).localeCompare(namaDari(b), "id-ID");
         }
       });
-  }, [list, cari, filterTahap, filterTindak, filterNilai, filterKota, filterLengkap, urutan, today]);
+  }, [list, cari, filterTahap, filterTindak, filterNilai, filterKota, filterLengkap, filterWebsite, filterKualitas, urutan, today]);
 
   return (
     <>
@@ -608,6 +844,9 @@ export function ProspekMenu({
               {nilaiDeal > 0 ? ` · deal ${rp(nilaiDeal)}` : ""}
               {perluTindak.length > 0
                 ? ` · ${perluTindak.length} perlu ditindaklanjuti hari ini / terlambat`
+                : ""}
+              {jumlahBelumWebsite > 0
+                ? ` · ${jumlahBelumWebsite} belum punya website`
                 : ""}
             </div>
           </div>
@@ -741,6 +980,36 @@ export function ProspekMenu({
               onChange={setFilterLengkap}
             />
           </div>
+          <div className="crud-field">
+            <label className="crud-label" htmlFor="prospek-filter-website">Website</label>
+            <CustomSelect
+              id="prospek-filter-website"
+              ariaLabel="Filter punya website prospek"
+              value={filterWebsite}
+              options={[
+                { value: "semua", label: `Semua · ${list.length}` },
+                { value: "punya", label: `Punya website · ${jumlahPunyaWebsite}` },
+                { value: "belum", label: `Belum punya website · ${jumlahBelumWebsite}` },
+                { value: "belum-diketahui", label: `Belum diketahui · ${jumlahWebsiteTakDiketahui}` },
+              ]}
+              onChange={setFilterWebsite}
+            />
+          </div>
+          <div className="crud-field">
+            <label className="crud-label" htmlFor="prospek-filter-kualitas">Kualitas website</label>
+            <CustomSelect
+              id="prospek-filter-kualitas"
+              ariaLabel="Filter kualitas website prospek"
+              value={filterKualitas}
+              options={[
+                { value: "semua", label: `Semua · ${list.length}` },
+                { value: "peluang-perbaikan", label: `Buruk/kurang, peluang perbaikan · ${jumlahPeluangPerbaikan}` },
+                { value: "cukup-baik", label: `Cukup/baik · ${jumlahKualitasCukupBaik}` },
+                { value: "belum-dinilai", label: `Belum dinilai · ${jumlahBelumDinilai}` },
+              ]}
+              onChange={setFilterKualitas}
+            />
+          </div>
           {filterAktif && (
             <div className="crud-field" style={{ alignSelf: "end" }}>
               <button type="button" className="btn ghost" onClick={resetFilter}>
@@ -807,6 +1076,19 @@ export function ProspekMenu({
                   </div>
                   <div className="spacer row-actions">
                     <span className={`chip ${toneTahap(p.status)}`}>{labelTahap(p.status)}</span>
+                    {p.punyaWebsite === true && <span className="chip green">Punya website</span>}
+                    {p.punyaWebsite === false && <span className="chip grey">Belum punya website</span>}
+                    {adaPenilaian(p.penilaianWebsite) && (
+                      <span
+                        className={`chip ${penilaianBurukKurang(p.penilaianWebsite) ? "amber" : "green"}`}
+                        style={{ overflowWrap: "anywhere", whiteSpace: "normal" }}
+                      >
+                        {ASPEK_WEBSITE
+                          .filter((a) => p.penilaianWebsite[a.key])
+                          .map((a) => `${a.label.replace(" website", "")} ${LABEL_NILAI[p.penilaianWebsite[a.key]]}`)
+                          .join(" · ")}
+                      </span>
+                    )}
                     {p.nilaiPeluang > 0 && <span className="chip blue">{rp(p.nilaiPeluang)}</span>}
                     {p.tindakLanjut && (
                       <span className={`chip ${terlambat ? "red" : hariIniJuga ? "amber" : "grey"}`}>
@@ -819,7 +1101,7 @@ export function ProspekMenu({
                     )}
                   </div>
                 </div>
-                {(wa || p.link) && (
+                {(wa || p.link || p.urlWebsite) && (
                   <div className="row-actions" style={{ marginBottom: 8 }}>
                     {wa && (
                       <a className="btn ghost small" href={wa} target="_blank" rel="noreferrer"
@@ -831,6 +1113,12 @@ export function ProspekMenu({
                       <a className="btn ghost small" href={p.link} target="_blank" rel="noreferrer"
                         onClick={(e) => e.stopPropagation()}>
                         Prototipe / proposal
+                      </a>
+                    )}
+                    {p.urlWebsite && (
+                      <a className="btn ghost small" href={p.urlWebsite} target="_blank" rel="noreferrer"
+                        onClick={(e) => e.stopPropagation()}>
+                        Situs resmi
                       </a>
                     )}
                   </div>
@@ -905,6 +1193,12 @@ export function ProspekMenu({
                     <a className="btn ghost small" href={draft.link.trim()}
                       target="_blank" rel="noreferrer">
                       Prototipe / proposal
+                    </a>
+                  )}
+                  {normalisasiUrl(draft.urlWebsite) && (
+                    <a className="btn ghost small" href={normalisasiUrl(draft.urlWebsite) ?? undefined}
+                      target="_blank" rel="noreferrer">
+                      Situs resmi
                     </a>
                   )}
                 </div>
