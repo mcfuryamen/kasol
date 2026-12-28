@@ -18,7 +18,12 @@ import { pushToast } from "./toast";
    (slug/judul/domain/kategori/copy/fitur/hint/cover/aksen/tautan)
    supaya galeri bisa membaca tabel ini atau menyinkron katalog dari
    sini tanpa pemetaan ulang. Field katalog tak dikenal disimpan di
-   kolom extra dan dipertahankan saat menyimpan.
+   kolom extra dan dipertahankan saat menyimpan. Field katalog
+   tanpa kolom sendiri yang diedit di sini — judulTampilEn,
+   kategoriKatalogEn, copyGaleriEn, fiturEn, targetUsahaEn, dan
+   jenis (demo-contoh / klien-nyata, mis. Pasirmas) — juga tinggal di
+   extra: dibaca dari extra, disimpan balik ke extra, extra lain
+   tidak dihapus.
    Harga kartu demo SATU SUMBER dari site_content.paketanJasa
    (keputusan Amin 27 Des 2026): demo hanya menunjuk layanan relevan
    lewat kolom paket_layanan (slug layanan), harga Basic/Standard/
@@ -51,8 +56,31 @@ export const STATUS_DEMO = [
 
 export const TIPE_DEMO = [
   { value: "internal", label: "Internal (folder demo)" },
-  { value: "rewrite", label: "Rewrite (prototipe penawaran)" },
+  { value: "rewrite", label: "Rewrite (tautan luar)" },
 ] as const;
+
+/* Jenis kartu di extra.jenis, kosakata kanonis DB + galeri:
+   demo-contoh = demo contoh/prototipe (18 baris produksi; galeri
+   juga men-default-kan nilai selain klien-nyata ke demo-contoh),
+   klien-nyata = website klien asli yang tayang sebagai portofolio
+   (mis. Pasirmas, tipe rewrite ke URL aslinya — bukan prototipe).
+   Kosong = belum ditandai (galeri menampilkannya demo contoh);
+   nilai tak dikenal (termasuk "contoh" lama) dipertahankan apa
+   adanya sebagai opsi berlabel jelas, tidak dihapus/diubah
+   diam-diam. */
+export const JENIS_DEMO = [
+  { value: "", label: "Belum ditandai (galeri: demo contoh)" },
+  { value: "demo-contoh", label: "Demo contoh (bukan klien asli)" },
+  { value: "klien-nyata", label: "Klien nyata" },
+] as const;
+
+export const opsiJenisDemo = (current: string) =>
+  JENIS_DEMO.some((x) => x.value === current)
+    ? JENIS_DEMO.map((x) => ({ value: x.value as string, label: x.label }))
+    : [
+        ...JENIS_DEMO.map((x) => ({ value: x.value as string, label: x.label })),
+        { value: current, label: `${current} — nilai lama, dipertahankan` },
+      ];
 
 type Hint = { komponen: string; komponenEn: string; teks: string; teksEn: string } & Record<string, unknown>;
 
@@ -91,14 +119,19 @@ export type DemoProject = {
   slug: string;
   judul: string;
   judulTampil: string;
+  /* Field katalog tanpa kolom sendiri, tinggal di extra. */
+  judulTampilEn: string;
   domain: string;
   domainEn: string;
   kategoriKatalog: string;
+  kategoriKatalogEn: string;
   kategoriFilter: string[];
   copyKartu: string;
   copyKartuEn: string;
   copyGaleri: string;
+  copyGaleriEn: string;
   fitur: string[];
+  fiturEn: string[];
   fiturKartu: string[];
   fiturKartuEn: string[];
   hint: Hint[];
@@ -111,6 +144,10 @@ export type DemoProject = {
   kataKunci: string;
   kataKunciEn: string;
   targetUsaha: string;
+  targetUsahaEn: string;
+  /* extra.jenis: "" belum ditandai, "demo-contoh", atau "klien-nyata"
+     (nilai tak dikenal dipertahankan apa adanya). */
+  jenis: string;
   tautan: string;
   status: string;
   tipe: string;
@@ -252,19 +289,27 @@ const gayaChipHarga: CSSProperties = {
 /* Baris demo_projects (snake_case) → bentuk editor (camelCase katalog). */
 export function parseDemoProject(row: Record<string, unknown>): DemoProject {
   const hintRaw = Array.isArray(row.hint) ? row.hint : [];
+  const extra =
+    row.extra && typeof row.extra === "object" && !Array.isArray(row.extra)
+      ? (row.extra as Record<string, unknown>)
+      : {};
   return {
     id: teks(row.id),
     slug: teks(row.slug),
     judul: teks(row.judul),
     judulTampil: teks(row.judul_tampil),
+    judulTampilEn: teks(extra.judulTampilEn),
     domain: teks(row.domain),
     domainEn: teks(row.domain_en),
     kategoriKatalog: teks(row.kategori_katalog),
+    kategoriKatalogEn: teks(extra.kategoriKatalogEn),
     kategoriFilter: daftarTeks(row.kategori_filter),
     copyKartu: teks(row.copy_kartu),
     copyKartuEn: teks(row.copy_kartu_en),
     copyGaleri: teks(row.copy_galeri),
+    copyGaleriEn: teks(extra.copyGaleriEn),
     fitur: daftarTeks(row.fitur),
+    fiturEn: daftarTeks(extra.fiturEn),
     fiturKartu: daftarTeks(row.fitur_kartu),
     fiturKartuEn: daftarTeks(row.fitur_kartu_en),
     hint: hintRaw
@@ -285,6 +330,8 @@ export function parseDemoProject(row: Record<string, unknown>): DemoProject {
     kataKunci: Array.isArray(row.kata_kunci) ? daftarTeks(row.kata_kunci).join(' ') : teks(row.kata_kunci),
     kataKunciEn: Array.isArray(row.kata_kunci_en) ? daftarTeks(row.kata_kunci_en).join(' ') : teks(row.kata_kunci_en),
     targetUsaha: teks(row.target_usaha),
+    targetUsahaEn: teks(extra.targetUsahaEn),
+    jenis: teks(extra.jenis).trim(),
     tautan: teks(row.tautan),
     status: teks(row.status) || "draf",
     tipe: teks(row.tipe) || "internal",
@@ -292,10 +339,7 @@ export function parseDemoProject(row: Record<string, unknown>): DemoProject {
     urutan: angkaAtauNull(row.urutan) ?? 0,
     paketLayanan: teks(row.paket_layanan).trim(),
     paketLegacy: row.paket ?? [],
-    extra:
-      row.extra && typeof row.extra === "object" && !Array.isArray(row.extra)
-        ? (row.extra as Record<string, unknown>)
-        : {},
+    extra,
   };
 }
 
@@ -337,7 +381,23 @@ export function demoProjectRow(p: DemoProject): Record<string, unknown> {
     // lagi mengedit angka harga per demo); galeri mengabaikannya bila
     // paket_layanan terisi. extra utuh, termasuk extra.paket lama.
     paket: p.paketLegacy ?? [],
-    extra: p.extra,
+    // Field EN + jenis tanpa kolom sendiri disimpan ke extra;
+    // extra lain (termasuk extra.paket lama) utuh. Jenis kosong =
+    // belum ditandai, kuncinya dibuang; nilai lain (termasuk tak
+    // dikenal) ditulis apa adanya.
+    extra: (() => {
+      const extra: Record<string, unknown> = {
+        ...p.extra,
+        judulTampilEn: p.judulTampilEn.trim(),
+        kategoriKatalogEn: p.kategoriKatalogEn.trim(),
+        copyGaleriEn: p.copyGaleriEn.trim(),
+        fiturEn: p.fiturEn,
+        targetUsahaEn: p.targetUsahaEn.trim(),
+      };
+      if (p.jenis.trim()) extra.jenis = p.jenis.trim();
+      else delete extra.jenis;
+      return extra;
+    })(),
   };
 }
 
@@ -348,10 +408,11 @@ const komaDari = (v: string): string[] =>
 
 type Draft = Omit<
   DemoProject,
-  "kategoriFilter" | "fitur" | "fiturKartu" | "fiturKartuEn" | "heroUrutan" | "urutan"
+  "kategoriFilter" | "fitur" | "fiturEn" | "fiturKartu" | "fiturKartuEn" | "heroUrutan" | "urutan"
 > & {
   kategoriFilter: string;
   fitur: string;
+  fiturEn: string;
   fiturKartu: string;
   fiturKartuEn: string;
   heroUrutan: string;
@@ -359,11 +420,15 @@ type Draft = Omit<
 };
 
 const draftKosong = (urutanBerikut: number): Draft => ({
-  id: "", slug: "", judul: "", judulTampil: "", domain: "", domainEn: "",
-  kategoriKatalog: "", kategoriFilter: "", copyKartu: "", copyKartuEn: "",
-  copyGaleri: "", fitur: "", fiturKartu: "", fiturKartuEn: "", hint: [],
+  id: "", slug: "", judul: "", judulTampil: "", judulTampilEn: "",
+  domain: "", domainEn: "",
+  kategoriKatalog: "", kategoriKatalogEn: "", kategoriFilter: "",
+  copyKartu: "", copyKartuEn: "",
+  copyGaleri: "", copyGaleriEn: "", fitur: "", fiturEn: "",
+  fiturKartu: "", fiturKartuEn: "", hint: [],
   cover: "", coverAlt: "", coverAltEn: "", heroCover: "", heroUrutan: "",
-  aksen: "", kataKunci: "", kataKunciEn: "", targetUsaha: "", tautan: "",
+  aksen: "", kataKunci: "", kataKunciEn: "", targetUsaha: "",
+  targetUsahaEn: "", jenis: "", tautan: "",
   status: "draf", tipe: "internal", targetRewrite: "",
   urutan: String(urutanBerikut), paketLayanan: "", paketLegacy: [], extra: {},
 });
@@ -372,6 +437,7 @@ const draftDari = (p: DemoProject): Draft => ({
   ...p,
   kategoriFilter: p.kategoriFilter.join(", "),
   fitur: p.fitur.join("\n"),
+  fiturEn: p.fiturEn.join("\n"),
   fiturKartu: p.fiturKartu.join("\n"),
   fiturKartuEn: p.fiturKartuEn.join("\n"),
   heroUrutan: p.heroUrutan == null ? "" : String(p.heroUrutan),
@@ -384,6 +450,7 @@ const projectDariDraft = (d: Draft): DemoProject => ({
   slug: slugifyDemo(d.slug || d.judul),
   kategoriFilter: komaDari(d.kategoriFilter),
   fitur: barisDari(d.fitur),
+  fiturEn: barisDari(d.fiturEn),
   fiturKartu: barisDari(d.fiturKartu),
   fiturKartuEn: barisDari(d.fiturKartuEn),
   kataKunci: d.kataKunci.trim(),
@@ -459,6 +526,7 @@ function FormDemo({
       <div className="crud-grid">
         {field("Judul demo", "judul", "mis. Klinik Sehat")}
         {field("Judul tampil (kartu)", "judulTampil", "Kosong = ikut judul")}
+        {field("Judul tampil (EN)", "judulTampilEn", "Display title (EN)")}
         {field("Slug", "slug", "mis. klinik-sehat (kosong = dari judul)")}
         <div className="crud-field">
           <label className="crud-label" htmlFor={`${prefix}-status`}>Status tayang</label>
@@ -482,11 +550,29 @@ function FormDemo({
             onChange={(v) => setDraft({ ...draft, tipe: v })}
           />
         </div>
+        <div className="crud-field">
+          <label className="crud-label" htmlFor={`${prefix}-jenis`}>Jenis kartu</label>
+          <CustomSelect
+            id={`${prefix}-jenis`}
+            ariaLabel="Jenis kartu demo"
+            value={draft.jenis}
+            options={opsiJenisDemo(draft.jenis)}
+            disabled={busy}
+            onChange={(v) => setDraft({ ...draft, jenis: v })}
+          />
+        </div>
         {draft.tipe === "rewrite" &&
-          field("Target rewrite", "targetRewrite", "mis. arini/ atau URL prototipe")}
+          field(
+            "Target tautan/rewrite",
+            "targetRewrite",
+            draft.jenis === "klien-nyata"
+              ? "mis. https://pasirmas.vercel.app/ (website klien nyata)"
+              : "mis. arini/ atau URL tautan luar",
+          )}
         {field("Domain / bidang", "domain", "mis. Kesehatan · Klinik")}
         {field("Domain (EN)", "domainEn", "mis. Health · Clinic")}
         {field("Kategori katalog", "kategoriKatalog", "mis. Kesehatan / klinik & dokter")}
+        {field("Kategori katalog (EN)", "kategoriKatalogEn", "mis. Health / clinic & doctor")}
         {field("Kategori filter (pisah koma)", "kategoriFilter", "mis. klinik-dokter")}
         <div className="crud-field">
           <label className="crud-label" htmlFor={`${prefix}-urutan`}>Urutan galeri</label>
@@ -512,10 +598,13 @@ function FormDemo({
         </div>
         {field("Tautan demo", "tautan", "Kosong = slug/ · atau URL penuh", true)}
         {field("Target usaha", "targetUsaha", "Siapa yang cocok memakai demo ini", true)}
+        {field("Target usaha (EN)", "targetUsahaEn", "Who this demo fits (EN)", true)}
         {area("Copy kartu", "copyKartu", "Ringkasan kartu galeri (ID)…", 2)}
         {area("Copy kartu (EN)", "copyKartuEn", "Gallery card summary (EN)…", 2)}
         {area("Copy galeri / ringkasan panjang", "copyGaleri", "Penjelasan panjang demo, jujur berlabel contoh…", 4)}
+        {area("Copy galeri (EN)", "copyGaleriEn", "Long gallery summary (EN)…", 4)}
         {area("Fitur (satu per baris)", "fitur", "Fitur yang bisa dicoba pengunjung…", 4)}
+        {area("Fitur (EN, satu per baris)", "fiturEn", "Features (EN, one per line)…", 4)}
         {area("Fitur kartu (satu per baris)", "fiturKartu", "Poin singkat di kartu…", 3)}
         {area("Fitur kartu (EN, satu per baris)", "fiturKartuEn", "Short card points (EN)…", 3)}
         {field("Cover (URL / path aset)", "cover", "mis. assets/covers/klinik-sehat.webp", true)}
@@ -960,7 +1049,7 @@ export function DemoTab({
             <h2>Demo Kasol</h2>
             <div className="card-sub">
               Tabel demo_projects belum dibuat di Supabase, jadi daftar demo belum bisa
-              dimuat atau diubah dari sini. Migrasi dan seed 18 demo dari katalog sudah
+              dimuat atau diubah dari sini. Migrasi dan seed 19 demo dari katalog sudah
               disiapkan di control/docs/demo-projects.migration.sql dan
               demo-projects.seed.sql — jalankan atas perintah Amin, lalu muat ulang tab ini.
             </div>
@@ -1131,6 +1220,9 @@ export function DemoTab({
                     <span className="chip grey">
                       {p.tipe === "rewrite" ? "Rewrite" : "Internal"}
                     </span>
+                    {p.jenis === "klien-nyata" && (
+                      <span className="chip green">Klien nyata</span>
+                    )}
                     <span className="chip blue">Urutan {p.urutan}</span>
                     {p.heroUrutan != null && <span className="chip blue">Hero {p.heroUrutan}</span>}
                   </div>
@@ -1228,7 +1320,11 @@ export function DemoTab({
                 <h2>{demoModal ? demoModal.judulTampil || demoModal.judul : "Tambah demo baru"}</h2>
                 <div className="sub">
                   {demoModal
-                    ? [labelStatus(demoModal.status), demoModal.slug].filter(Boolean).join(" · ")
+                    ? [
+                        labelStatus(demoModal.status),
+                        demoModal.jenis === "klien-nyata" ? "Klien nyata" : "",
+                        demoModal.slug,
+                      ].filter(Boolean).join(" · ")
                     : "Demo yang sudah jadi maupun yang akan datang masuk daftar yang sama. Mulai sebagai draf; tayangkan sesudah cover dan copy-nya siap."}
                 </div>
               </div>

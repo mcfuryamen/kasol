@@ -1,9 +1,13 @@
 -- Demo Kasol — tabel proyek demo satu sumber untuk menu Demo di Control
 -- dan galeri demo.kasirsolo.com. Kontrak: docs/19-demo-kasol.md.
--- Produksi sudah punya tabel ini (18 baris tayang) + kolom
--- paket_layanan (terverifikasi 27 Des 2026); file ini idempoten,
+-- Produksi sudah punya tabel ini (19 baris tayang, urutan 1-19,
+-- termasuk Pasirmas urutan 19 klien nyata) + kolom
+-- paket_layanan (terverifikasi 27-28 Des 2026); file ini idempoten,
 -- jalankan hanya atas perintah Amin, lalu
--- docs/demo-projects.seed.sql (18 demo dari katalog.json).
+-- docs/demo-projects.seed.sql (19 demo dari katalog.json).
+-- Field katalog tanpa kolom sendiri (judulTampilEn,
+-- kategoriKatalogEn, copyGaleriEn, fiturEn, targetUsahaEn, jenis)
+-- tinggal di kolom extra dan diedit editor tab Demo dari sana.
 --
 -- Aturan satu Supabase banyak proyek: project_id wajib, setiap query
 -- memfilter project_id, RLS mengunci antarproyek. Galeri publik hanya
@@ -81,8 +85,14 @@ create policy demo_projects_publik_baca_tayang
   using (project_id = 'kasol' and status = 'tayang');
 
 -- Tulis hanya service_role (proxy admin Control); tidak ada policy
--- insert/update/delete untuk anon/authenticated. Grant eksplisit
--- supaya tidak bergantung default privileges Supabase.
+-- insert/update/delete untuk anon/authenticated. REVOKE dulu:
+-- default privileges Supabase memberi anon/authenticated ALL
+-- (termasuk insert/update/delete/truncate) pada tabel baru, jadi
+-- grant select saja tidak cukup — tanpa revoke, RLS policy select
+-- tetap membiarkan grant tulis menggantung. Diperbaiki di
+-- produksi 28 Des 2026: anon/authenticated hanya SELECT,
+-- service_role ALL.
+revoke all on public.demo_projects from anon, authenticated;
 grant select on public.demo_projects to anon, authenticated;
 grant all on public.demo_projects to service_role;
 

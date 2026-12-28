@@ -13,11 +13,12 @@ tidak hilang dan daftar tidak diunduh ulang.
 ## Skema
 
 - Tabel `public.demo_projects`, migrasi `docs/demo-projects.migration.sql`,
-  seed 18 demo dari `katalog.json` repo demo-kasol di
+  seed 19 demo dari `katalog.json` repo demo-kasol di
   `docs/demo-projects.seed.sql`. Produksi Supabase
-  `hhywrvedlwljawgxzpkq` sudah punya tabel ini: 18 baris tayang dan
+  `hhywrvedlwljawgxzpkq` sudah punya tabel ini: 19 baris tayang
+  (urutan 1–19, Pasirmas urutan 19) dan
   kolom `paket_layanan` sudah ditambah + diisi pemetaan layanan
-  (terverifikasi 27 Des 2026). Migrasi/seed idempoten
+  (terverifikasi 27–28 Des 2026). Migrasi/seed idempoten
   (`if not exists` / `on conflict do nothing`); jalankan ulang hanya
   atas perintah Amin.
 - Aturan satu Supabase banyak proyek: `project_id` wajib
@@ -34,7 +35,21 @@ tidak hilang dan daftar tidak diunduh ulang.
   kanonis **string pisah spasi** mengikuti katalog.json apa adanya
   (kolom text, bukan array); editor dan loader memperlakukannya string.
   Field katalog tak dikenal masuk kolom `extra` dan dipertahankan
-  editor saat menyimpan.
+  editor saat menyimpan. Field katalog tanpa kolom sendiri —
+  `judulTampilEn`, `kategoriKatalogEn`, `copyGaleriEn`, `fiturEn`,
+  `targetUsahaEn`, dan `jenis` (kosakata kanonis `demo-contoh` /
+  `klien-nyata` — bukan `contoh`; kosong = belum ditandai dan
+  galeri menampilkannya sebagai `demo-contoh`, nilai tak dikenal
+  dipertahankan editor apa adanya) — tinggal di
+  `extra` dan diedit editor tab Demo dari sana (fiturEn textarea
+  satu per baris); menyimpan menulisnya balik ke `extra` tanpa
+  menghapus `extra` lain. Ke-19 baris produksi + seed terisi field
+  EN itu dari katalog (disinkron 28 Des 2026) dan `jenis` eksplisit:
+  18 demo `jenis=demo-contoh`, Pasirmas `jenis=klien-nyata`.
+  `katalog.json` repo demo 18 barisnya tanpa `jenis` (default
+  galeri `demo-contoh`, Pasirmas `klien-nyata`) dan tidak diubah;
+  seed menulis `jenis` eksplisit supaya hasil seed sama persis
+  dengan DB produksi.
 - **Harga kartu demo satu sumber dari Paketan Jasa** (keputusan Amin
   27 Des 2026: "isi dari kartu paket layanan. sesuaikan dengan
   layanan yang relevan. koordinasi dengan demo dan company. tiap
@@ -46,10 +61,10 @@ tidak hilang dan daftar tidak diunduh ulang.
   9 layanan; editornya Paketan Jasa di Control, dibaca Company).
   Harga Basic/Standard/Custom kartu demo = tier layanan yang
   ditunjuk, diturunkan saat tampil — ganti harga tier di Paketan
-  Jasa, kartu demo ikut tanpa menyunting demo. Pemetaan 18 demo
+  Jasa, kartu demo ikut tanpa menyunting demo. Pemetaan 19 demo
   produksi/seed: `toko-online` (maison-elise, custom-jewelry,
   physical-products), `company-profile` (photo-editing, arini,
-  kralovna), `sistem-kasir` (epos-bar, laundry-kiloan,
+  kralovna, pasirmas), `sistem-kasir` (epos-bar, laundry-kiloan,
   bengkel-prima, apotek-sehat, sekolah-lms, arini-dashboard),
   `sistem-booking` (murid-mengaji, klinik-sehat, salon-barbershop,
   gym-fitness, hotel-penginapan, rental-mobil).
@@ -77,12 +92,25 @@ tidak hilang dan daftar tidak diunduh ulang.
 - Kelola dari Control: `status` (`tayang` tampil di galeri, `draf`
   belum tampil, `arsip` disimpan tapi tidak tampil), `urutan`
   (urutan galeri, naik/turun dari kartu), `tipe` (`internal` folder
-  demo sendiri, `rewrite` prototipe penawaran) + `target_rewrite`,
+  demo sendiri, `rewrite` tautan luar) + `target_rewrite`
+  (label editor netral "Target tautan/rewrite": rewrite bisa
+  prototipe penawaran maupun website klien nyata seperti Pasirmas
+  `https://pasirmas.vercel.app/` ber-`jenis=klien-nyata`, yang di
+  kartu/modal editor berchip "Klien nyata", bukan prototipe),
   tambah/ubah/hapus (hapus dua langkah), cari + filter status.
 - Control membaca/menulis lewat proxy admin `/api/rest`
   (whitelist `demo_projects` parity `api/rest.js` + `server.js`),
   dimuat malas hanya saat tab Demo pertama dibuka — tidak ikut bootstrap,
   supaya tidak menambah egress.
+- RLS aktif, policy select `anon`/`authenticated` hanya
+  `project_id='kasol' and status='tayang'`. Grant produksi
+  diperbaiki 28 Des 2026: default privileges Supabase sempat
+  memberi `anon`/`authenticated` ALL (termasuk
+  insert/update/delete/truncate) karena migrasi awal hanya
+  `grant select` tanpa revoke; sekarang `revoke all` lalu
+  `grant select` saja untuk `anon`/`authenticated`, `service_role`
+  ALL — tercatat di migrasi supaya tabel baru tidak mengulanginya.
+  Baca anon REST terverifikasi 19 baris sesudah perbaikan.
 
 ## Konsumen galeri (sesi Demo) — opsi 1 dipilih
 

@@ -288,6 +288,15 @@ export function ProspekMenu({
   const [busy, setBusy] = useState(false);
   const [cari, setCari] = useState("");
   const [filterTahap, setFilterTahap] = useState<"semua" | Tahap>("semua");
+  /* Opsi filter + urutan (permintaan Amin 28 Des 2026): default
+     urutan potensi/nilai peluang paling besar, berlaku semua
+     pipeline. Filter lain: tindak lanjut, nilai, kota, kelengkapan
+     WA/link. */
+  const [urutan, setUrutan] = useState("potensi-besar");
+  const [filterTindak, setFilterTindak] = useState("semua");
+  const [filterNilai, setFilterNilai] = useState("semua");
+  const [filterKota, setFilterKota] = useState("semua");
+  const [filterLengkap, setFilterLengkap] = useState("semua");
   /* Form prospek tinggal di modal kartu sederhana: tombol Tambah
      membuka modal kosong, klik kartu membuka modal berisi data
      kartu itu. null = modal tertutup; id null = prospek baru. */
@@ -486,22 +495,107 @@ export function ProspekMenu({
     .reduce((a, p) => a + p.nilaiPeluang, 0);
   const perluTindak = aktif.filter((p) => p.tindakLanjut && p.tindakLanjut <= today);
 
+  const kotaList = useMemo(
+    () => Array.from(new Set(list.map((p) => p.kota.trim()).filter(Boolean)))
+      .sort((a, b) => a.localeCompare(b, "id-ID")),
+    [list],
+  );
+  const adaTanpaKota = list.some((p) => !p.kota.trim());
+  const filterAktif =
+    cari.trim() !== "" || filterTahap !== "semua" || filterTindak !== "semua" ||
+    filterNilai !== "semua" || filterKota !== "semua" || filterLengkap !== "semua" ||
+    urutan !== "potensi-besar";
+  const resetFilter = () => {
+    setCari("");
+    setFilterTahap("semua");
+    setFilterTindak("semua");
+    setFilterNilai("semua");
+    setFilterKota("semua");
+    setFilterLengkap("semua");
+    setUrutan("potensi-besar");
+  };
+
   const tampil = useMemo(() => {
     const q = cari.trim().toLowerCase();
+    const cocokTindak = (p: Prospek) => {
+      const aktifP = p.status !== "deal" && p.status !== "batal";
+      switch (filterTindak) {
+        case "perlu": return aktifP && Boolean(p.tindakLanjut) && p.tindakLanjut <= today;
+        case "terlambat": return aktifP && Boolean(p.tindakLanjut) && p.tindakLanjut < today;
+        case "hari-ini": return aktifP && p.tindakLanjut === today;
+        case "akan-datang": return aktifP && p.tindakLanjut > today;
+        case "tanpa-tanggal": return !p.tindakLanjut;
+        default: return true;
+      }
+    };
+    const cocokNilai = (p: Prospek) => {
+      switch (filterNilai) {
+        case "ada": return p.nilaiPeluang > 0;
+        case "belum": return p.nilaiPeluang <= 0;
+        case "gte-25": return p.nilaiPeluang >= 25_000_000;
+        case "gte-10": return p.nilaiPeluang >= 10_000_000;
+        case "gte-5": return p.nilaiPeluang >= 5_000_000;
+        case "lt-5": return p.nilaiPeluang > 0 && p.nilaiPeluang < 5_000_000;
+        default: return true;
+      }
+    };
+    const cocokLengkap = (p: Prospek) => {
+      switch (filterLengkap) {
+        case "wa-ada": return Boolean(waLink(p.wa));
+        case "wa-belum": return !waLink(p.wa);
+        case "link-ada": return Boolean(p.link.trim());
+        case "link-belum": return !p.link.trim();
+        default: return true;
+      }
+    };
+    const namaDari = (p: Prospek) => (p.usaha || p.nama || "").toLocaleLowerCase("id-ID");
+    const tanggalDari = (p: Prospek) => p.tindakLanjut || "9999-12-31";
     return list
       .filter((p) => filterTahap === "semua" || p.status === filterTahap)
-      .filter((p) => !q || JSON.stringify(p).toLowerCase().includes(q))
+      .filter(cocokTindak)
+      .filter(cocokNilai)
+      .filter((p) =>
+        filterKota === "semua" ? true
+        : filterKota === "__tanpa-kota" ? !p.kota.trim()
+        : p.kota.trim() === filterKota)
+      .filter(cocokLengkap)
+      .filter((p) => !q || [
+        p.nama, p.usaha, p.kota, p.wa, p.kebutuhan, p.status,
+        p.catatan, p.link,
+      ].join(" ").toLowerCase().includes(q))
       .sort((a, b) => {
-        /* Tindak lanjut terdekat (terlambat dulu) di atas; tanpa
-           tanggal di bawah; deal/batal paling bawah. */
-        const selesai = (p: Prospek) => (p.status === "deal" || p.status === "batal" ? 1 : 0);
-        if (selesai(a) !== selesai(b)) return selesai(a) - selesai(b);
-        const ta = a.tindakLanjut || "9999-12-31";
-        const tb = b.tindakLanjut || "9999-12-31";
-        if (ta !== tb) return ta.localeCompare(tb);
-        return b.dibuat.localeCompare(a.dibuat);
+        switch (urutan) {
+          case "potensi-kecil":
+            return a.nilaiPeluang - b.nilaiPeluang ||
+              tanggalDari(a).localeCompare(tanggalDari(b)) ||
+              namaDari(a).localeCompare(namaDari(b), "id-ID");
+          case "tindak-terdekat": {
+            const selesai = (p: Prospek) => (p.status === "deal" || p.status === "batal" ? 1 : 0);
+            return selesai(a) - selesai(b) ||
+              tanggalDari(a).localeCompare(tanggalDari(b)) ||
+              b.nilaiPeluang - a.nilaiPeluang;
+          }
+          case "terbaru":
+            return (b.dibuat || b.diubah).localeCompare(a.dibuat || a.diubah) ||
+              b.nilaiPeluang - a.nilaiPeluang;
+          case "nama-az":
+            return namaDari(a).localeCompare(namaDari(b), "id-ID") ||
+              b.nilaiPeluang - a.nilaiPeluang;
+          case "tahap": {
+            const idx = (p: Prospek) => {
+              const i = URUTAN.indexOf(p.status);
+              return i >= 0 ? i : p.status === "batal" ? URUTAN.length : URUTAN.length + 1;
+            };
+            return idx(a) - idx(b) || b.nilaiPeluang - a.nilaiPeluang;
+          }
+          /* Default: potensi paling besar dulu, semua pipeline. */
+          default:
+            return b.nilaiPeluang - a.nilaiPeluang ||
+              tanggalDari(a).localeCompare(tanggalDari(b)) ||
+              namaDari(a).localeCompare(namaDari(b), "id-ID");
+        }
       });
-  }, [list, cari, filterTahap]);
+  }, [list, cari, filterTahap, filterTindak, filterNilai, filterKota, filterLengkap, urutan, today]);
 
   return (
     <>
@@ -560,13 +654,113 @@ export function ProspekMenu({
             + Tambah prospek
           </button>
         </div>
+        {/* Opsi filter + urutan: default potensi terbesar. */}
+        <div style={{
+          marginTop: 12, display: "grid", gap: 10,
+          gridTemplateColumns: "repeat(auto-fit, minmax(min(170px, 100%), 1fr))",
+        }}>
+          <div className="crud-field">
+            <label className="crud-label" htmlFor="prospek-urutan">Urutan</label>
+            <CustomSelect
+              id="prospek-urutan"
+              ariaLabel="Urutan prospek"
+              value={urutan}
+              options={[
+                { value: "potensi-besar", label: "Potensi terbesar" },
+                { value: "potensi-kecil", label: "Potensi terkecil" },
+                { value: "tindak-terdekat", label: "Tindak lanjut terdekat" },
+                { value: "terbaru", label: "Terbaru ditambahkan" },
+                { value: "nama-az", label: "Nama A–Z" },
+                { value: "tahap", label: "Tahap pipeline" },
+              ]}
+              onChange={setUrutan}
+            />
+          </div>
+          <div className="crud-field">
+            <label className="crud-label" htmlFor="prospek-filter-tindak">Tindak lanjut</label>
+            <CustomSelect
+              id="prospek-filter-tindak"
+              ariaLabel="Filter tindak lanjut prospek"
+              value={filterTindak}
+              options={[
+                { value: "semua", label: "Semua tanggal" },
+                { value: "perlu", label: "Perlu ditindaklanjuti" },
+                { value: "terlambat", label: "Terlambat" },
+                { value: "hari-ini", label: "Hari ini" },
+                { value: "akan-datang", label: "Akan datang" },
+                { value: "tanpa-tanggal", label: "Tanpa tanggal" },
+              ]}
+              onChange={setFilterTindak}
+            />
+          </div>
+          <div className="crud-field">
+            <label className="crud-label" htmlFor="prospek-filter-nilai">Nilai peluang</label>
+            <CustomSelect
+              id="prospek-filter-nilai"
+              ariaLabel="Filter nilai peluang prospek"
+              value={filterNilai}
+              options={[
+                { value: "semua", label: "Semua nilai" },
+                { value: "gte-25", label: "Rp25 jt ke atas" },
+                { value: "gte-10", label: "Rp10 jt ke atas" },
+                { value: "gte-5", label: "Rp5 jt ke atas" },
+                { value: "lt-5", label: "Di bawah Rp5 jt" },
+                { value: "ada", label: "Ada nilai" },
+                { value: "belum", label: "Belum ada nilai" },
+              ]}
+              onChange={setFilterNilai}
+            />
+          </div>
+          <div className="crud-field">
+            <label className="crud-label" htmlFor="prospek-filter-kota">Kota</label>
+            <CustomSelect
+              id="prospek-filter-kota"
+              ariaLabel="Filter kota prospek"
+              value={filterKota}
+              options={[
+                { value: "semua", label: "Semua kota" },
+                ...kotaList.map((k) => ({ value: k, label: k })),
+                ...(adaTanpaKota ? [{ value: "__tanpa-kota", label: "Tanpa kota" }] : []),
+              ]}
+              onChange={setFilterKota}
+            />
+          </div>
+          <div className="crud-field">
+            <label className="crud-label" htmlFor="prospek-filter-lengkap">WA / link</label>
+            <CustomSelect
+              id="prospek-filter-lengkap"
+              ariaLabel="Filter kelengkapan WA dan link prospek"
+              value={filterLengkap}
+              options={[
+                { value: "semua", label: "Semua" },
+                { value: "wa-ada", label: "Ada WhatsApp" },
+                { value: "wa-belum", label: "Belum ada WhatsApp" },
+                { value: "link-ada", label: "Ada link prototipe" },
+                { value: "link-belum", label: "Belum ada link" },
+              ]}
+              onChange={setFilterLengkap}
+            />
+          </div>
+          {filterAktif && (
+            <div className="crud-field" style={{ alignSelf: "end" }}>
+              <button type="button" className="btn ghost" onClick={resetFilter}>
+                Reset filter
+              </button>
+            </div>
+          )}
+        </div>
       </section>
 
       <section className="card">
         <div className="card-head">
           <div>
             <h2>Daftar prospek ({tampil.length})</h2>
-            <div className="card-sub">Klik kartu untuk mengubah tahap, tanggal tindak lanjut, catatan, dan nilai peluangnya.</div>
+            <div className="card-sub">
+              {urutan === "potensi-besar"
+                ? "Urutan potensi terbesar dulu. "
+                : ""}
+              Klik kartu untuk mengubah tahap, tanggal tindak lanjut, catatan, dan nilai peluangnya.
+            </div>
           </div>
         </div>
         {tampil.length === 0 ? (
