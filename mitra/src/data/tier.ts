@@ -22,3 +22,23 @@ export const cairMaksTanggalMitra = 7;
 export const cairMaksTanggalUserBiasa = 14;
 export const pctUserBiasa = 8;
 export const diskonPemakaiKodePct = 5;
+
+/**
+ * Komisi khusus proyek website/webapp (keputusan Amin 28 Des 2026):
+ * bertingkat dari nilai proyek — 10% untuk bagian sampai Rp10jt,
+ * 7,5% untuk bagian di atas Rp10jt, plafon Rp2,5jt (tercapai mulai
+ * proyek Rp30jt: 10% x 10jt + 7,5% x 20jt = Rp2,5jt).
+ * Di luar tier item bulanan dan cap Rp300rb/item produk.
+ */
+export const komisiProyekWeb = {
+  batasPertama: 10000000,
+  pctPertama: 10,
+  pctBerikutnya: 7.5,
+  plafon: 2500000,
+} as const;
+export function hitungKomisiProyekWeb(nilaiProyek: number): number {
+  if (!(nilaiProyek > 0)) return 0;
+  const pertama = Math.min(nilaiProyek, komisiProyekWeb.batasPertama) * komisiProyekWeb.pctPertama / 100;
+  const berikutnya = Math.max(0, nilaiProyek - komisiProyekWeb.batasPertama) * komisiProyekWeb.pctBerikutnya / 100;
+  return Math.min(pertama + berikutnya, komisiProyekWeb.plafon);
+}

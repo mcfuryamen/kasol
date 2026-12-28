@@ -111,7 +111,7 @@ export const EN: Record<string, string> = {
     'Your code stays valid and isn’t used up — you can keep sharing it with anyone else. That person just isn’t counted as your sale, so there’s no commission for them. The rest of your code keeps working.',
   'mitra.faq3Q': 'How do I cash out my commission?',
   'mitra.faq3A':
-    'Your commission goes into your balance and accumulates, but the timing depends on your status. If you hold a license — a client who also gives referrals — you can cash out every 7 days. If you only refer people and hold no license at all, your commission comes in every 30 days. Request a payout, minimum Rp 50,000, and I’ll transfer it straight to your account.',
+    'Your commission goes into your balance and accumulates, but the timing depends on your status. If you hold a license — a client who also gives referrals — your commission is paid by the 7th of the following month. If you only refer people and hold no license at all, it is paid by the 14th of the following month. Request a payout, minimum Rp 100,000, and I’ll transfer it straight to your account.',
   'mitra.faq4Q': 'Does one code cover every app?',
   'mitra.faq4A':
     'Yes. Your referral code works across all our POS apps. So you only share one link, and anyone who buys through it still adds to your commission.',
@@ -139,7 +139,7 @@ export const EN: Record<string, string> = {
   'm.portalF2D': 'See referral fees ready to withdraw and fees still in the payout cycle. Real-time, no guessing.',
   'm.portalF3T': 'Request a Payout',
   'm.portalF3D':
-    'Request a payout once your cycle completes. Minimum Rp 50,000, transferred straight to your account.',
+    'Request a payout once your cycle completes. Minimum Rp 100,000, transferred straight to your account.',
   'm.portalCta': 'Open Akun Kasol',
 
   // ── Halaman link referal (/r/[code]) ──
