@@ -2,6 +2,7 @@
 export const prerender = false;
 import Base from '../layouts/Base.astro';
 import KartuArtikel from '../components/KartuArtikel.astro';
+import SeksiTestimoni from '../components/SeksiTestimoni.astro';
 import {
   site, katalogProduk, hardware, heroPhoto, cities, cityInfo, projects, services, formatRupiah, artikel as artikelBuild, testimonials, testimonialsDariSupabase,
 } from '../data/portfolio';
@@ -237,28 +238,9 @@ const waKonsultasi = `https://wa.me/${site.whatsapp}?text=${encodeURIComponent(p
     </div>
   </section>
 
-  {/* ============ TESTIMONI (hanya data Supabase/Control) ============ */}
+  {/* ============ TESTIMONI marquee opsi D (hanya data Supabase/Control) ============ */}
   {testimonialsDariSupabase && testimonials.length > 0 && (
-    <section class="block dense" id="testimoni" aria-labelledby="testimoni-title">
-      <div class="container">
-        <div class="dense-head">
-          <div>
-            <span class="dense-kicker" data-i18n="home.testimoniKicker">Testimoni</span>
-            <h2 id="testimoni-title" data-i18n="home.testimoniTitle">Kata pemilik usaha sesudah beralih.</h2>
-          </div>
-        </div>
-        <div class="grid grid-3 snap-wrap">
-          {testimonials.map((t) => (
-            <article class="card dense-card jasa-card">
-              <span class="type" data-art-en={t.en?.since || undefined}>{t.since}</span>
-              <p data-art-en={t.en?.quote || undefined}>&ldquo;{t.quote}&rdquo;</p>
-              <h3>{t.name}</h3>
-              <p data-art-en={t.en?.business || undefined}>{t.business}</p>
-            </article>
-          ))}
-        </div>
-      </div>
-    </section>
+    <SeksiTestimoni testimonials={testimonials} />
   )}
 
   {/* ============ WAWASAN ============ */}

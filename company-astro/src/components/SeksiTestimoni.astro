@@ -1,0 +1,94 @@
+---
+/* Seksi testimoni beranda — opsi D marquee (pilihan Amin 28 Des 2026).
+   Kartu jalan pelan ke kiri tanpa putus (daftar digandakan, salinan
+   aria-hidden), berhenti saat hover/sentuh/fokus. Reduced-motion:
+   diam dan bisa digeser manual. Data dari Supabase/Control. */
+interface Testimoni {
+  quote: string;
+  name: string;
+  business: string;
+  since: string;
+  en?: { quote?: string; business?: string; since?: string };
+}
+interface Props { testimonials: Testimoni[] }
+const { testimonials } = Astro.props;
+const inisial = (nama: string) =>
+  nama.split(/\s+/).filter(Boolean).slice(0, 2).map((k) => k[0]!.toUpperCase()).join('');
+const pillSejak = (since: string) => since.replace(/^Pakai\s+/i, '');
+const bersih = (teks: string) => teks.replace(/stokpus/gi, 'stok');
+const putaran = [0, 1];
+---
+<section class="block dense" id="testimoni" aria-labelledby="testimoni-title">
+  <div class="container">
+    <div class="dense-head">
+      <div>
+        <span class="dense-kicker" data-i18n="home.testimoniKicker">Testimoni</span>
+        <h2 id="testimoni-title" data-i18n="home.testimoniTitle">Kata pemilik usaha sesudah beralih.</h2>
+      </div>
+    </div>
+  </div>
+  <div class="testi-viewport">
+    <div class="testi-track">
+      {putaran.map((salinan) => (
+        <div class="testi-set" aria-hidden={salinan === 1 ? 'true' : undefined}>
+          {testimonials.map((t) => (
+            <article class="testi-card">
+              <span class="testi-stars" aria-hidden="true">★★★★★</span>
+              <p class="testi-quote" data-art-en={t.en?.quote ? bersih(t.en.quote) : undefined}>&ldquo;{bersih(t.quote)}&rdquo;</p>
+              <footer class="testi-foot">
+                <span class="testi-avatar" aria-hidden="true">{inisial(t.name)}</span>
+                <span class="testi-who">
+                  <b>{t.name}</b>
+                  <small data-art-en={t.en?.business || undefined}>{t.business}</small>
+                </span>
+                <span class="testi-since" data-art-en={t.en?.since || undefined}>{pillSejak(t.since)}</span>
+              </footer>
+            </article>
+          ))}
+        </div>
+      ))}
+    </div>
+  </div>
+</section>
+
+<style>
+  .testi-viewport {
+    overflow: hidden;
+    mask-image: linear-gradient(to right, transparent, #000 4%, #000 96%, transparent);
+    -webkit-mask-image: linear-gradient(to right, transparent, #000 4%, #000 96%, transparent);
+  }
+  .testi-track {
+    display: flex; width: max-content;
+    animation: marquee 42s linear infinite;
+  }
+  .testi-viewport:hover .testi-track,
+  .testi-viewport:focus-within .testi-track,
+  .testi-viewport:active .testi-track { animation-play-state: paused; }
+  .testi-set { display: flex; }
+  .testi-card {
+    flex: 0 0 auto; width: min(380px, 86vw); margin-right: 16px;
+    background: var(--card); border: 1px solid var(--line-2); border-radius: 18px;
+    padding: 20px; display: flex; flex-direction: column; gap: 12px;
+    box-shadow: var(--shadow-card);
+  }
+  .testi-stars { color: #f59e0b; font-size: 15px; letter-spacing: 3px; }
+  .testi-quote { color: var(--text); font-size: 15px; line-height: 1.55; }
+  .testi-foot { margin-top: auto; display: flex; align-items: center; gap: 11px; }
+  .testi-avatar {
+    flex: 0 0 auto; width: 42px; height: 42px; border-radius: 999px;
+    background: var(--grad); color: #fff; font-weight: 800; font-size: 14px;
+    display: grid; place-items: center;
+  }
+  .testi-who { min-width: 0; }
+  .testi-who b { display: block; color: var(--heading); font-size: 14.5px; }
+  .testi-who small { display: block; color: var(--text-2); font-size: 12.5px; margin-top: 1px; }
+  .testi-since {
+    margin-left: auto; flex: 0 0 auto; white-space: nowrap;
+    background: var(--dim); color: var(--orange);
+    font-size: 12px; font-weight: 700; padding: 5px 11px; border-radius: 999px;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .testi-viewport { overflow-x: auto; mask-image: none; -webkit-mask-image: none; }
+    .testi-track { animation: none; }
+  }
+</style>
