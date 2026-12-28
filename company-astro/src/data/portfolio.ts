@@ -709,6 +709,10 @@ function bangunKonten([rows, productRows, settingRows, blueprintRows, lowonganRo
     return {
       ...p,
       slug,
+      // Nilai proyek satu-satunya dari field value Control/
+      // Supabase; kosong/spasi = tidak tampil, tidak diganti
+      // angka cadangan dari kode.
+      value: teks(p.value) || undefined,
       // Tombol tautan proyek hanya untuk URL http(s) valid dari
       // data; proyek tanpa url tidak dikarang tombolnya.
       url: urlAman(p.url) ?? undefined,
@@ -721,6 +725,9 @@ function bangunKonten([rows, productRows, settingRows, blueprintRows, lowonganRo
       en: p.en
         ? {
             ...p.en,
+            // Nilai proyek hanya satu field; en.value basi di
+            // data tidak boleh hidup sebagai sumber kedua.
+            value: undefined,
             cerita: {
               tantangan: ceritaEnDb.tantangan || cadangan?.en.tantangan,
               dikerjakan: ceritaEnDb.dikerjakan || cadangan?.en.dikerjakan,
