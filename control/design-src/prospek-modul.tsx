@@ -83,6 +83,10 @@ type Prospek = Record<string, unknown> & {
   id: string;
   nama: string;
   usaha: string;
+  /* Jenis bisnis prospek (mis. Klinik kecantikan, Mebel / furniture,
+     Properti) — filter di halaman Prospek membaca nilai ini dari
+     data, bukan daftar tetap di kode. Kosong = belum diisi. */
+  jenisBisnis: string;
   kota: string;
   wa: string;
   kebutuhan: string;
@@ -174,6 +178,15 @@ const adaPenilaian = (p: PenilaianWebsite): boolean =>
   ASPEK_WEBSITE.some((a) => p[a.key] !== "");
 const penilaianBurukKurang = (p: PenilaianWebsite): boolean =>
   ASPEK_WEBSITE.some((a) => p[a.key] === "buruk" || p[a.key] === "kurang");
+/* Alias lama jenis bisnis dihapus dari SEMUA item di setiap
+   simpan, supaya array yang ditulis ulang tidak membawa dua
+   kunci untuk fakta yang sama. */
+const ALIAS_JENIS_LAMA = ["jenis_bisnis", "kategoriBisnis", "tipeBisnis", "bidangUsaha"];
+const bersihkanAliasJenis = (item: Prospek): Prospek => {
+  const bersih: Prospek = { ...item };
+  for (const alias of ALIAS_JENIS_LAMA) delete bersih[alias];
+  return bersih;
+};
 const labelTahap = (t: Tahap): string =>
   TAHAP_PROSPEK.find((x) => x.value === t)?.label ?? t;
 const toneTahap = (t: Tahap): string =>
@@ -189,6 +202,9 @@ function parseProspek(value: unknown): Prospek[] {
       id: teks(x.id) || crypto.randomUUID(),
       nama: teks(x.nama),
       usaha: teks(x.usaha),
+      jenisBisnis: teks(
+        x.jenisBisnis ?? x.jenis_bisnis ?? x.kategoriBisnis ?? x.tipeBisnis ?? x.bidangUsaha,
+      ).trim(),
       kota: teks(x.kota),
       wa: teks(x.wa),
       kebutuhan: teks(x.kebutuhan),
@@ -231,6 +247,7 @@ function labelTanggal(iso: string): string {
 type Draft = {
   nama: string;
   usaha: string;
+  jenisBisnis: string;
   kota: string;
   wa: string;
   kebutuhan: string;
@@ -247,6 +264,7 @@ type Draft = {
 const draftKosong = (): Draft => ({
   nama: "",
   usaha: "",
+  jenisBisnis: "",
   kota: "",
   wa: "",
   kebutuhan: "",
@@ -263,6 +281,7 @@ const draftKosong = (): Draft => ({
 const draftDari = (p: Prospek): Draft => ({
   nama: p.nama,
   usaha: p.usaha,
+  jenisBisnis: p.jenisBisnis,
   kota: p.kota,
   wa: p.wa,
   kebutuhan: p.kebutuhan,
@@ -310,6 +329,21 @@ function FormProspek({
       <div className="crud-grid">
         {field("Nama pemilik", "nama", "Nama pemilik")}
         {field("Nama usaha", "usaha", "Nama usaha")}
+        <div className="crud-field">
+          <label className="crud-label" htmlFor={`${prefix}-jenisBisnis`}>Jenis bisnis</label>
+          <CustomTextInput
+            id={`${prefix}-jenisBisnis`}
+            className="form-input"
+            aria-label="Jenis bisnis"
+            value={draft.jenisBisnis}
+            placeholder="mis. Klinik kecantikan"
+            disabled={busy}
+            onChange={(e) => setDraft({ ...draft, jenisBisnis: e.target.value })}
+          />
+          <span className="crud-hint">
+            Tulis nama yang sama persis untuk jenis yang sama, supaya jadi satu filter.
+          </span>
+        </div>
         {field("Kota", "kota", "Kota")}
         {field("WhatsApp", "wa", "08…")}
         {field("Kebutuhan", "kebutuhan", "Website / sistem / lainnya")}
@@ -462,13 +496,13 @@ export function ProspekMenu({
   const [filterTahap, setFilterTahap] = useState<"semua" | Tahap>("semua");
   /* Opsi filter + urutan (permintaan Amin 28 Des 2026): default
      urutan potensi/nilai peluang paling besar, berlaku semua
-     pipeline. Filter lain: tindak lanjut, nilai, kota, kelengkapan
-     WA/link. */
+     pipeline. Filter lain: tindak lanjut, nilai, kota, jenis
+     bisnis, website. */
   const [urutan, setUrutan] = useState("potensi-besar");
   const [filterTindak, setFilterTindak] = useState("semua");
   const [filterNilai, setFilterNilai] = useState("semua");
   const [filterKota, setFilterKota] = useState("semua");
-  const [filterLengkap, setFilterLengkap] = useState("semua");
+  const [filterJenis, setFilterJenis] = useState("semua");
   const [filterWebsite, setFilterWebsite] = useState("semua");
   const [filterKualitas, setFilterKualitas] = useState("semua");
   /* Form prospek tinggal di modal kartu sederhana: tombol Tambah
@@ -491,7 +525,11 @@ export function ProspekMenu({
     if (!busyRef.current) setList(parseProspek(value));
   }, [value]);
 
-  const save = async (next: Prospek[]): Promise<boolean> => {
+  const save = async (mentah: Prospek[]): Promise<boolean> => {
+    /* Alias jenis bisnis lama dihapus di setiap simpan
+       (tambah/ubah/pindah tahap/hapus) dari semua item —
+       jenisBisnis satu-satunya sumber sesudahnya. */
+    const next = mentah.map((item) => bersihkanAliasJenis(item));
     if (busyRef.current) {
       pushToast("error", "Simpan sebelumnya masih berjalan, tunggu sebentar.");
       return false;
@@ -526,6 +564,7 @@ export function ProspekMenu({
       ...base,
       nama: draft.nama.trim(),
       usaha: draft.usaha.trim(),
+      jenisBisnis: draft.jenisBisnis.trim(),
       kota: draft.kota.trim(),
       wa: draft.wa.trim(),
       kebutuhan: draft.kebutuhan.trim(),
@@ -539,7 +578,11 @@ export function ProspekMenu({
       catatan: draft.catatan.trim(),
       diubah: new Date().toISOString(),
     };
-    /* Alias lama website dihapus agar tidak ada dua sumber. */
+    /* Alias lama jenis bisnis + website dihapus agar tidak ada dua sumber. */
+    delete hasil.jenis_bisnis;
+    delete hasil.kategoriBisnis;
+    delete hasil.tipeBisnis;
+    delete hasil.bidangUsaha;
     delete hasil.statusWebsite;
     delete hasil.urlSitus;
     delete hasil.websiteUrl;
@@ -622,7 +665,7 @@ export function ProspekMenu({
     const item = dariDraft(
       {
         id: crypto.randomUUID(),
-        nama: "", usaha: "", kota: "", wa: "", kebutuhan: "",
+        nama: "", usaha: "", jenisBisnis: "", kota: "", wa: "", kebutuhan: "",
         status: "kandidat", catatan: "", link: "", punyaWebsite: null, urlWebsite: "",
         penilaianWebsite: PENILAIAN_KOSONG(), nilaiPeluang: 0,
         tindakLanjut: "", dibuat: new Date().toISOString(), diubah: "",
@@ -715,9 +758,21 @@ export function ProspekMenu({
     [list],
   );
   const adaTanpaKota = list.some((p) => !p.kota.trim());
+  /* Opsi filter jenis bisnis dinamis dari data: jenis terbanyak
+     dulu, lalu nama A-Z, label berhitungan. */
+  const jenisList = useMemo(() => {
+    const hitung = new Map<string, number>();
+    for (const p of list) {
+      const j = p.jenisBisnis.trim();
+      if (j) hitung.set(j, (hitung.get(j) ?? 0) + 1);
+    }
+    return Array.from(hitung, ([jenis, jumlah]) => ({ jenis, jumlah }))
+      .sort((a, b) => b.jumlah - a.jumlah || a.jenis.localeCompare(b.jenis, "id-ID"));
+  }, [list]);
+  const jumlahTanpaJenis = list.filter((p) => !p.jenisBisnis.trim()).length;
   const filterAktif =
     cari.trim() !== "" || filterTahap !== "semua" || filterTindak !== "semua" ||
-    filterNilai !== "semua" || filterKota !== "semua" || filterLengkap !== "semua" ||
+    filterNilai !== "semua" || filterKota !== "semua" || filterJenis !== "semua" ||
     filterWebsite !== "semua" || filterKualitas !== "semua" ||
     urutan !== "potensi-besar";
   const resetFilter = () => {
@@ -726,7 +781,7 @@ export function ProspekMenu({
     setFilterTindak("semua");
     setFilterNilai("semua");
     setFilterKota("semua");
-    setFilterLengkap("semua");
+    setFilterJenis("semua");
     setFilterWebsite("semua");
     setFilterKualitas("semua");
     setUrutan("potensi-besar");
@@ -756,15 +811,10 @@ export function ProspekMenu({
         default: return true;
       }
     };
-    const cocokLengkap = (p: Prospek) => {
-      switch (filterLengkap) {
-        case "wa-ada": return Boolean(waLink(p.wa));
-        case "wa-belum": return !waLink(p.wa);
-        case "link-ada": return Boolean(p.link.trim());
-        case "link-belum": return !p.link.trim();
-        default: return true;
-      }
-    };
+    const cocokJenis = (p: Prospek) =>
+      filterJenis === "semua" ? true
+      : filterJenis === "__tanpa-jenis" ? !p.jenisBisnis.trim()
+      : p.jenisBisnis.trim() === filterJenis;
     const namaDari = (p: Prospek) => (p.usaha || p.nama || "").toLocaleLowerCase("id-ID");
     const tanggalDari = (p: Prospek) => p.tindakLanjut || "9999-12-31";
     return list
@@ -775,7 +825,7 @@ export function ProspekMenu({
         filterKota === "semua" ? true
         : filterKota === "__tanpa-kota" ? !p.kota.trim()
         : p.kota.trim() === filterKota)
-      .filter(cocokLengkap)
+      .filter(cocokJenis)
       .filter((p) =>
         filterWebsite === "punya" ? p.punyaWebsite === true
         : filterWebsite === "belum" ? p.punyaWebsite === false
@@ -788,7 +838,7 @@ export function ProspekMenu({
         : filterKualitas === "belum-dinilai" ? !adaPenilaian(p.penilaianWebsite)
         : true)
       .filter((p) => !q || [
-        p.nama, p.usaha, p.kota, p.wa, p.kebutuhan, p.status,
+        p.nama, p.usaha, p.jenisBisnis, p.kota, p.wa, p.kebutuhan, p.status,
         p.catatan, p.link, p.urlWebsite,
         p.punyaWebsite === true ? "punya website" : p.punyaWebsite === false ? "belum punya website" : "website belum diketahui",
         ...ASPEK_WEBSITE.flatMap((a) =>
@@ -831,7 +881,7 @@ export function ProspekMenu({
               namaDari(a).localeCompare(namaDari(b), "id-ID");
         }
       });
-  }, [list, cari, filterTahap, filterTindak, filterNilai, filterKota, filterLengkap, filterWebsite, filterKualitas, urutan, today]);
+  }, [list, cari, filterTahap, filterTindak, filterNilai, filterKota, filterJenis, filterWebsite, filterKualitas, urutan, today]);
 
   return (
     <>
@@ -879,7 +929,7 @@ export function ProspekMenu({
               className="form-input"
               aria-label="Cari prospek"
               value={cari}
-              placeholder="Cari nama, usaha, kota, kebutuhan…"
+              placeholder="Cari nama, usaha, jenis bisnis, kota, kebutuhan…"
               onChange={(e) => setCari(e.target.value)}
             />
           </div>
@@ -965,19 +1015,22 @@ export function ProspekMenu({
             />
           </div>
           <div className="crud-field">
-            <label className="crud-label" htmlFor="prospek-filter-lengkap">WA / link</label>
+            <label className="crud-label" htmlFor="prospek-filter-jenis">Jenis bisnis</label>
             <CustomSelect
-              id="prospek-filter-lengkap"
-              ariaLabel="Filter kelengkapan WA dan link prospek"
-              value={filterLengkap}
+              id="prospek-filter-jenis"
+              ariaLabel="Filter jenis bisnis prospek"
+              value={filterJenis}
               options={[
-                { value: "semua", label: "Semua" },
-                { value: "wa-ada", label: "Ada WhatsApp" },
-                { value: "wa-belum", label: "Belum ada WhatsApp" },
-                { value: "link-ada", label: "Ada link prototipe" },
-                { value: "link-belum", label: "Belum ada link" },
+                { value: "semua", label: `Semua jenis · ${list.length}` },
+                ...jenisList.map(({ jenis, jumlah }) => ({
+                  value: jenis,
+                  label: `${jenis} · ${jumlah}`,
+                })),
+                ...(jumlahTanpaJenis > 0
+                  ? [{ value: "__tanpa-jenis", label: `Belum diisi · ${jumlahTanpaJenis}` }]
+                  : []),
               ]}
-              onChange={setFilterLengkap}
+              onChange={setFilterJenis}
             />
           </div>
           <div className="crud-field">
@@ -1069,7 +1122,7 @@ export function ProspekMenu({
                       </button>
                     </h2>
                     <div className="card-sub">
-                      {[p.nama && p.usaha ? p.nama : "", p.kota, p.kebutuhan]
+                      {[p.nama && p.usaha ? p.nama : "", p.jenisBisnis, p.kota, p.kebutuhan]
                         .filter(Boolean)
                         .join(" · ") || "—"}
                     </div>
