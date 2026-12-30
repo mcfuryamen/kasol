@@ -2,10 +2,10 @@
  * artikel-live.ts — pembaca artikel SEGAR saat request (runtime).
  *
  * Artikel BUKAN statis: daftar, detail, dan sitemap dirender
- * on-demand (ISR Vercel 300 detik, lihat astro.config.mjs) dan
+ * on-demand (ISR Vercel 3600 detik, lihat astro.config.mjs) dan
  * membaca site_content.artikel dari Supabase produksi. Artikel
  * baru terbit / diupdate di Control tampil tanpa deploy ulang
- * (maksimal menunggu jendela ISR 300 detik + satu request
+ * (maksimal menunggu jendela ISR 3600 detik + satu request
  * regenerasi; keputusan Amin 27 Des 2026 melonggarkan 30→300
  * demi kuota ISR Writes + egress Supabase).
  *
@@ -171,10 +171,10 @@ export function ambilArtikelDetailSegar(
 
 /**
  * Header cache halaman artikel: browser selalu revalidasi,
- * CDN/ISR 300 detik TANPA stale-while-revalidate panjang — HTML
+ * CDN/ISR 3600 detik TANPA stale-while-revalidate panjang — HTML
  * basi sesudah deploy (menunjuk chunk JS hash lama / kode scroll
  * lama) tidak boleh disajikan lebih lama dari jendela itu ke
  * pembaca yang baru hard refresh (kejadian 25 Des 2026).
  */
 export const CACHE_ARTIKEL =
-  'public, max-age=0, must-revalidate, s-maxage=300';
+  'public, max-age=0, must-revalidate, s-maxage=3600';

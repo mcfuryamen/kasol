@@ -24,6 +24,6 @@ export const GET: APIRoute = () => {
     ],
   };
   return new Response(JSON.stringify(manifest, null, 2), {
-    headers: { 'Content-Type': 'application/manifest+json', 'Cache-Control': 'public, s-maxage=300, stale-while-revalidate=300' },
+    headers: { 'Content-Type': 'application/manifest+json', 'Cache-Control': 'public, s-maxage=3600, stale-while-revalidate=300' },
   });
 };

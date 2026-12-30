@@ -20,7 +20,7 @@ import { ambilDownloadCenterSegar } from '../data/download-center';
 // Download Center dinamis (ISR 300 detik): koleksi Control
 // dibaca segar — item baru tampil tanpa deploy.
 export const prerender = false;
-Astro.response.headers.set('Cache-Control', 'public, s-maxage=300, stale-while-revalidate=300');
+Astro.response.headers.set('Cache-Control', 'public, s-maxage=3600, stale-while-revalidate=300');
 
 const wa = (text: string) => `https://wa.me/${site.whatsapp}?text=${encodeURIComponent(text)}`;
 const slugId = (t: string) => t.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
