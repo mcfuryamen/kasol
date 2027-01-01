@@ -17,7 +17,7 @@ const { project: p } = Astro.props;
 ---
 <a class="kph-card" href={`/portfolio/${p.slug}`} data-category={p.category}>
   <span class="kph-thumb">
-    <img src={varianLebar(p.image, 320)} srcset={srcsetGambar(p.image, [240, 320, 480])} sizes="(max-width: 1023px) 92px, 112px" alt={p.title} data-art-en-alt={p.en?.title || undefined} loading="lazy" decoding="async" width="224" height="224" />
+    <img src={varianLebar(p.image, 320, { rasio: '1:1', gravitasi: 'north' })} srcset={srcsetGambar(p.image, [240, 320, 480], { rasio: '1:1', gravitasi: 'north' })} sizes="(max-width: 1023px) 92px, 112px" alt={p.title} data-art-en-alt={p.en?.title || undefined} loading="lazy" decoding="async" width="224" height="224" />
     <span class="kph-city" data-art-en={p.en?.city || undefined}>{p.city}</span>
   </span>
   <span class="kph-body">

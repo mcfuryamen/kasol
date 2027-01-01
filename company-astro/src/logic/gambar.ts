@@ -20,6 +20,9 @@ export interface OpsiGambar {
    *  yang terbuang kena object-fit:cover tidak ikut diunduh dan
    *  resolusi efektifnya utuh untuk layar retina. */
   rasio?: string;
+  /** Gravitasi crop Cloudinary (mis. 'north' untuk capture
+   *  full-page: ambil bagian atas halaman, bukan tengahnya). */
+  gravitasi?: string;
 }
 
 /** URL foto pada lebar tertentu; URL tak dikenal apa adanya. */
@@ -33,7 +36,7 @@ export function varianLebar(
   if (m) {
     const sisa = segmenTransformasi(m[2]) ? m[3] : `${m[2] ?? ''}${m[3]}`;
     const q = opsi?.kualitas ? `q_${opsi.kualitas}` : 'q_auto';
-    const crop = opsi?.rasio ? `,c_fill,ar_${opsi.rasio}` : '';
+    const crop = opsi?.rasio ? `,c_fill${opsi.gravitasi ? `,g_${opsi.gravitasi}` : ''},ar_${opsi.rasio}` : '';
     return `${m[1]}f_auto,${q}${crop},w_${lebar}/${sisa}`;
   }
   if (/^https:\/\/images\.unsplash\.com\//.test(url)) {
