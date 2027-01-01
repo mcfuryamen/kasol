@@ -20,7 +20,7 @@ const { project: p, sembunyi = false, sizes = '(max-width: 760px) 88vw, (max-wid
 ---
 <a class="kp-card" href={`/portfolio/${p.slug}`} data-category={p.category} hidden={sembunyi}>
   <span class="kp-thumb">
-    <img src={varianLebar(p.image, 640)} srcset={srcsetGambar(p.image, [240, 320, 480, 640, 800])} sizes={sizes} alt={p.title} data-art-en-alt={p.en?.title || undefined} loading="lazy" decoding="async" width="800" height="450" />
+    <img src={varianLebar(p.image, 640, { rasio: '16:9', gravitasi: 'north' })} srcset={srcsetGambar(p.image, [240, 320, 480, 640, 800], { rasio: '16:9', gravitasi: 'north' })} sizes={sizes} alt={p.title} data-art-en-alt={p.en?.title || undefined} loading="lazy" decoding="async" width="800" height="450" />
     <span class="kp-city" data-art-en={p.en?.city || undefined}>{p.city}</span>
   </span>
   <span class="kp-body">
@@ -53,9 +53,15 @@ const { project: p, sembunyi = false, sizes = '(max-width: 760px) 88vw, (max-wid
   html[data-theme="dark"] .kp-card:hover { box-shadow: 0 16px 40px rgba(0, 0, 0, .45); }
   .kp-card[hidden] { display: none; }
 
-  .kp-thumb { position: relative; display: block; overflow: hidden; background: var(--dark); }
+  /* Rasio dikunci padding-top + img absolut, BUKAN aspect-ratio:
+     cover capture full-page portrait (Pasirmas 1:3,9) tidak boleh
+     menentukan tinggi kartu dari tinggi intrinsiknya — 1 Jan 2027
+     kartu Bukti layanan meluber ~870px dan kartu sebelahnya ikut
+     meregang kosong. Img absolut = intrinsik tidak ikut layout. */
+  .kp-thumb { position: relative; display: block; overflow: hidden; background: var(--dark); padding-top: 56.25%; }
   .kp-thumb img {
-    width: 100%; height: auto; aspect-ratio: 16/9; object-fit: cover; display: block;
+    position: absolute; inset: 0;
+    width: 100%; height: 100%; object-fit: cover; object-position: center top; display: block;
     transition: transform .4s ease;
   }
   .kp-card:hover .kp-thumb img { transform: scale(1.04); }
