@@ -723,14 +723,154 @@ export function PinField({
 }) {
   const [visible, setVisible] = useState(false);
   const boxesRef = useRef<Array<HTMLInputElement | null>>([]);
+  const wrapRef = useRef<HTMLDivElement | null>(null);
   const pendingFocus = useRef<number | null>(null);
+  /* Penanda tap celah terakhir (lihat listener dokumen di
+     bawah): klik lanjutan hasil snap target ditelan sekali. */
+  const gapTapRef = useRef<{ at: number; index: number } | null>(null);
+  const valueRef = useRef(value);
+  valueRef.current = value;
+  const boxCount = 6;
+  /* Tap di celah antar kotak PIN tetap memfokuskan kotak digit
+     berikutnya; tap kotak/tombol mata sendiri dibiarkan apa
+     adanya. Listener-nya di dokumen (capture) dan keputusannya
+     dari KOORDINAT pointerdown, bukan target/pembungkus:
+     penyesuaian sentuh Chromium menggeser target tap celah 6px
+     ke kotak terdekat — bahkan bisa ke elemen lain di belakang
+     field/modal (temuan QA 2027-01-01) — jadi handler yang
+     menempel di pembungkus tidak pernah jalan di HP dan digit
+     berikutnya menimpa kotak yang salah diam-diam. Koordinat
+     pointerdown tetap persis titik tap walau targetnya
+     tersnap. elementFromPoint tidak bisa jadi penentu
+     tunggal: ::after perluasan sentuh tombol kartu mewarisi
+     z-index 90 aturan tooltip, jadi titik celah bisa terbaca
+     elemen di belakang field/modal walau field yang terlihat
+     teratas (terverifikasi Chromium 2027-01-01). Yang
+     diperiksa tumpukan elementsFromPoint: isi pembungkus
+     harus ada di tumpukan titik itu dan tidak ada penutup
+     sungguhan di atasnya — elemen se-form di luar pembungkus
+     atau overlay fixed/sticky (kepala halaman, toast, modal
+     lain). Elemen halaman biasa di belakang yang bocor ke
+     atas tumpukan lewat ::after itu diabaikan. Field hidden
+     tidak bereaksi. preventDefault menahan event mouse
+     lanjutan; klik lanjutannya ditelan penanda di listener
+     klik capture sebelum mencapai target hasil snap. Tap
+     bukan celah membersihkan penanda, jadi klik tap asli
+     berikutnya tidak ikut tertelan. Dua PinField di satu form
+     (PIN + Ulangi) masing-masing hanya bereaksi untuk celah
+     pembungkusnya sendiri. */
+  useEffect(() => {
+    const focusGapBox = (index: number) => {
+      const el =
+        boxesRef.current[Math.max(0, Math.min(index, boxCount - 1))];
+      el?.focus();
+      try {
+        el?.setSelectionRange(el.value.length, el.value.length);
+      } catch {
+        /* tipe input tanpa seleksi: abaikan */
+      }
+    };
+    const onPointerDown = (e: PointerEvent) => {
+      if (!e.isPrimary) return;
+      if (e.pointerType === "mouse" && e.button !== 0) {
+        gapTapRef.current = null;
+        return;
+      }
+      const wrap = wrapRef.current;
+      const boxes = boxesRef.current.filter(
+        (el): el is HTMLInputElement => Boolean(el),
+      );
+      if (
+        !wrap ||
+        !boxes.length ||
+        wrap.closest("[hidden]") ||
+        (typeof wrap.checkVisibility === "function" &&
+          !wrap.checkVisibility())
+      ) {
+        gapTapRef.current = null;
+        return;
+      }
+      const stack = document.elementsFromPoint(e.clientX, e.clientY);
+      const wrapIndex = stack.findIndex((el) => wrap.contains(el));
+      const form = wrap.closest("form");
+      const covered =
+        wrapIndex < 0 ||
+        stack.slice(0, wrapIndex).some((el) => {
+          if (form && form.contains(el)) return true;
+          const position = getComputedStyle(el).position;
+          return position === "fixed" || position === "sticky";
+        });
+      if (covered) {
+        gapTapRef.current = null;
+        return;
+      }
+      const rects = boxes.map((el) => el.getBoundingClientRect());
+      const row = rects[0];
+      if (row.width <= 0 || row.height <= 0) {
+        gapTapRef.current = null;
+        return;
+      }
+      const inRowY = e.clientY >= row.top && e.clientY <= row.bottom;
+      const inBox = rects.some(
+        (r) => e.clientX >= r.left && e.clientX <= r.right,
+      );
+      /* Area mata termasuk perluasan sentuh ::after inset
+         -3px: tap di situ tetap milik tombol mata. */
+      const eye = wrap
+        .querySelector(".pin-boxes-toggle")
+        ?.getBoundingClientRect();
+      const inEye = Boolean(
+        eye &&
+          e.clientX >= eye.left - 3 &&
+          e.clientX <= eye.right + 3 &&
+          e.clientY >= eye.top - 3 &&
+          e.clientY <= eye.bottom + 3,
+      );
+      const wrapRect = wrap.getBoundingClientRect();
+      const inWrapX =
+        e.clientX >= wrapRect.left && e.clientX <= wrapRect.right;
+      if (!inRowY || inBox || inEye || !inWrapX) {
+        gapTapRef.current = null;
+        return;
+      }
+      e.preventDefault();
+      const index = Math.min(valueRef.current.length, boxCount - 1);
+      gapTapRef.current = { at: Date.now(), index };
+      focusGapBox(index);
+    };
+    const onClick = (e: MouseEvent) => {
+      /* Klik lanjutan dari tap celah (targetnya tersnap ke
+         kotak/mata/elemen di belakang) tidak boleh menggeser
+         fokus, menoggle mata, atau menjalankan elemen hasil
+         snap. Penanda hanya hidup bila tidak ada pointerdown
+         lain di antaranya, jadi klik pointer pertama
+         sesudahnya adalah klik lanjutannya; klik keyboard
+         (detail 0) dibiarkan jalan. */
+      const gap = gapTapRef.current;
+      if (!gap) return;
+      gapTapRef.current = null;
+      if (e.detail <= 0 || Date.now() - gap.at > 700) return;
+      e.preventDefault();
+      e.stopPropagation();
+      if (document.activeElement !== boxesRef.current[gap.index]) {
+        focusGapBox(gap.index);
+      }
+    };
+    document.addEventListener("pointerdown", onPointerDown, true);
+    document.addEventListener("click", onClick, true);
+    return () => {
+      document.removeEventListener("pointerdown", onPointerDown, true);
+      document.removeEventListener("click", onClick, true);
+    };
+    // boxCount tetap 6; nilai terbaru dibaca lewat valueRef.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   useEffect(() => {
     if (pendingFocus.current === null) return;
     const i = pendingFocus.current;
     pendingFocus.current = null;
     focusBox(i);
   });
-  const boxCount = 6;
   const focusBox = (i: number) => {
     const el = boxesRef.current[Math.max(0, Math.min(i, boxCount - 1))];
     el?.focus();
@@ -763,7 +903,7 @@ export function PinField({
       <label className="field-label" htmlFor={id}>
         {label}
       </label>
-      <div className="custom-password pin-boxes-wrap">
+      <div ref={wrapRef} className="custom-password pin-boxes-wrap">
         <div className="pin-boxes" role="group" aria-label={label}>
           {Array.from({ length: boxCount }, (_, i) => (
             <input

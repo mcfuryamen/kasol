@@ -548,7 +548,14 @@
   padding: 12px 0; text-align: center; font-size: 17px; font-weight: 700;
   letter-spacing: 0;
 }
-.pin-boxes-toggle { position: static; transform: none; flex: 0 0 auto; }
+/* Wajib relative, BUKAN static: area sentuh ::after dan tooltip
+   ::before tombol mata position:absolute — kalau tombol static,
+   keduanya berpatokan ke .custom-password (pembungkus baris PIN)
+   sehingga ::after inset:-3px menutupi seluruh kotak PIN dan tap
+   HP ditelan tombol mata, fokus tidak masuk (temuan QA
+   2027-01-01). Relative mengurung keduanya di tombol mata saja;
+   tap kotak PIN memfokuskan input, mata hanya di ikonnya. */
+.pin-boxes-toggle { position: relative; transform: none; flex: 0 0 auto; }
 .pin-value-hidden { display: none !important; }
 @media (max-width: 420px) {
   .pin-boxes { gap: 6px; }

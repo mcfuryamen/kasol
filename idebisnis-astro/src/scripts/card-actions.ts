@@ -420,6 +420,96 @@ function syncPinBoxes(id: string) {
   );
   if (label && boxes[0]) label.htmlFor = boxes[0].id;
 }
+/* Penanda tap celah antar kotak PIN modal terakhir: klik
+   lanjutan yang targetnya tersnap penyesuaian sentuh Chromium
+   ditelan sekali (lihat listener pointerdown + klik). */
+let lastPinGapTap: { at: number; id: string; index: number } | null = null;
+/* Field PIN modal yang celah antar kotaknya memuat titik ini,
+   dicari dari KOORDINAT — bukan event.target. Penyesuaian
+   sentuh Chromium bisa memilih target pointerdown di luar
+   modal sama sekali (tombol .card-share kartu di belakang
+   modal, temuan QA ronde 2 2027-01-01: modal Daftar Ulangi
+   PIN 320px posisi gulir alami, 123 + tap celah + 456 jadi
+   12456), jadi target tidak boleh menentukan field-nya.
+   Koordinat pointerdown tetap persis titik tap.
+   elementFromPoint pun tidak bisa jadi penentu tunggal di
+   situs ini: ::after perluasan sentuh tombol kartu mewarisi
+   z-index 90 aturan tooltip, jadi area hit tak terlihatnya
+   melayang di atas backdrop modal (z 80) dan titik celah
+   bisa terbaca .card-share walau modal yang terlihat teratas
+   (terverifikasi Chromium 2027-01-01). Karena itu yang
+   diperiksa tumpukan elementsFromPoint: isi pembungkus field
+   harus ada di tumpukan titik itu (baris tidak terpotong
+   gulir modal), dan tidak boleh ada penutup sungguhan di
+   atasnya — elemen modal lain di luar pembungkus (mis.
+   kepala modal sticky yang menimpa baris) atau overlay
+   fixed/sticky. Elemen halaman biasa di belakang modal yang
+   bocor ke atas tumpukan lewat ::after itu diabaikan: modal
+   terbuka berarti tap di koordinat celahnya memang untuk
+   modal. Modal tertutup dan field hidden (Ulangi PIN di tab
+   Masuk) tidak pernah bereaksi. Tap kotak/mata sendiri bukan
+   celah: dibiarkan apa adanya. */
+function pinGapAtPoint(
+  clientX: number,
+  clientY: number,
+): { id: string; index: number } | null {
+  const backdrop = loginBackdrop();
+  if (!backdrop || backdrop.hidden) return null;
+  const stack = document.elementsFromPoint(clientX, clientY);
+  for (const wrap of backdrop.querySelectorAll<HTMLElement>(
+    ".pin-boxes-wrap",
+  )) {
+    const wrapIndex = stack.findIndex((el) => wrap.contains(el));
+    if (wrapIndex < 0) continue;
+    /* Pembungkus ini yang memuat titiknya; field lain tidak
+       mungkin ikut memuatnya (pembungkus tidak bersarang). */
+    const covered = stack.slice(0, wrapIndex).some((el) => {
+      if (backdrop.contains(el)) return true;
+      const position = getComputedStyle(el).position;
+      return position === "fixed" || position === "sticky";
+    });
+    if (covered) return null;
+    if (wrap.closest("[hidden]")) return null;
+    if (
+      typeof wrap.checkVisibility === "function" &&
+      !wrap.checkVisibility()
+    ) {
+      return null;
+    }
+    const firstBox = wrap.querySelector<HTMLInputElement>("[data-pin-box]");
+    const pinId = firstBox?.dataset.pinBox;
+    const pinInput = pinId ? loginInput(pinId) : null;
+    if (!pinId || !pinInput) return null;
+    const boxes = pinBoxList(pinId);
+    if (!boxes.length) return null;
+    const rects = boxes.map((box) => box.getBoundingClientRect());
+    const row = rects[0];
+    if (row.width <= 0 || row.height <= 0) return null;
+    const inRowY = clientY >= row.top && clientY <= row.bottom;
+    const inBox = rects.some(
+      (r) => clientX >= r.left && clientX <= r.right,
+    );
+    /* Area mata termasuk perluasan sentuh ::after inset -3px. */
+    const eye = wrap
+      .querySelector(".pin-boxes-toggle")
+      ?.getBoundingClientRect();
+    const inEye = Boolean(
+      eye &&
+        clientX >= eye.left - 3 &&
+        clientX <= eye.right + 3 &&
+        clientY >= eye.top - 3 &&
+        clientY <= eye.bottom + 3,
+    );
+    const wrapRect = wrap.getBoundingClientRect();
+    const inWrapX = clientX >= wrapRect.left && clientX <= wrapRect.right;
+    if (!inRowY || inBox || inEye || !inWrapX) return null;
+    return {
+      id: pinId,
+      index: Math.min(pinInput.value.length, boxes.length - 1),
+    };
+  }
+  return null;
+}
 function focusPinBox(id: string, index: number) {
   const boxes = pinBoxList(id);
   const box = boxes[Math.max(0, Math.min(index, boxes.length - 1))];
@@ -1223,8 +1313,55 @@ const alreadyRegistered = Boolean(
 if (!alreadyRegistered) {
   (win as unknown as { __idebisnisCardActionsReady?: boolean })
     .__idebisnisCardActionsReady = true;
+  /* Tap celah antar kotak PIN modal: field dicari dari
+     KOORDINAT pointerdown (pinGapAtPoint), bukan target —
+     target bisa tersnap penyesuaian sentuh Chromium ke kotak
+     terdekat, mata, bahkan tombol kartu di belakang modal,
+     dan handler berbasis target tidak pernah jalan di HP
+     sehingga digit berikutnya menimpa kotak yang salah
+     diam-diam (temuan QA 2027-01-01). preventDefault menahan
+     event mouse lanjutan supaya fokus tidak digeser lagi ke
+     kotak hasil snap; klik lanjutannya ditelan penanda di
+     listener klik. Tap bukan celah membersihkan penanda,
+     jadi klik tap asli berikutnya tidak ikut tertelan. */
+  document.addEventListener("pointerdown", (event) => {
+    if (!event.isPrimary) return;
+    if (event.pointerType === "mouse" && event.button !== 0) {
+      lastPinGapTap = null;
+      return;
+    }
+    const gap = pinGapAtPoint(event.clientX, event.clientY);
+    if (!gap) {
+      lastPinGapTap = null;
+      return;
+    }
+    event.preventDefault();
+    lastPinGapTap = { at: Date.now(), id: gap.id, index: gap.index };
+    focusPinBox(gap.id, gap.index);
+  });
   document.addEventListener("click", (event) => {
     const target = event.target as HTMLElement;
+    /* Klik lanjutan dari tap celah tidak boleh menggeser
+       fokus, menoggle mata, atau menjalankan tombol hasil
+       snap di belakang modal (.card-share). Target/koordinat
+       klik sama-sama bisa tersnap, jadi penentu adalah
+       penanda: penanda hanya hidup bila tidak ada pointerdown
+       lain di antaranya (pointerdown tap asli berikutnya
+       membersihkannya), maka klik pointer pertama sesudah
+       tap celah adalah klik lanjutannya. Klik keyboard
+       (detail 0) bukan klik lanjutan: dibiarkan jalan. */
+    if (lastPinGapTap) {
+      const gap = lastPinGapTap;
+      lastPinGapTap = null;
+      if (event.detail > 0 && Date.now() - gap.at <= 700) {
+        event.preventDefault();
+        event.stopPropagation();
+        if (document.activeElement !== pinBoxList(gap.id)[gap.index]) {
+          focusPinBox(gap.id, gap.index);
+        }
+        return;
+      }
+    }
     /* Modal login Bagikan/Favorit: tutup, tab Masuk/Daftar, dan
        tombol tampil/sembunyi PIN. */
     if (target.closest("[data-login-close]") || target === loginBackdrop()) {
