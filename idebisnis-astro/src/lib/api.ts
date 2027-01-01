@@ -1010,104 +1010,200 @@ async function currentProfile(): Promise<KasolProfile | null> {
   return profile;
 }
 
-/** Masuk Supabase Auth WA + PIN lalu ambil profil Akun Kasol.
- * Transport fetch langsung pola kasolFetch Dashboard Masjid yang
- * terbukti jalan di ruang Muse (header minimal, mode cors,
- * credentials omit, no-store, retry jaringan/5xx), bukan
- * supabase-js signInWithPassword yang gagal generik di iframe
- * ruang. Sesi disimpan manual ke storageKey yang sama lalu
- * setSession dicoba supaya getSession/auto-refresh tetap hidup;
- * kegagalan setSession tidak menggagalkan login. */
-async function kasolLogin(wa: string, pin: string): Promise<KasolProfile> {
+/** Simpan sesi hasil masuk: storageKey yang sama dengan
+ *  supabase-js lalu setSession dicoba supaya getSession/
+ *  auto-refresh tetap hidup; kegagalan setSession tidak
+ *  menggagalkan login (sesi manual sudah cukup di iframe ruang
+ *  yang localStorage-nya buram). */
+async function simpanSesiMasuk(data: Record<string, unknown>): Promise<{
+  access_token: string;
+  refresh_token: string;
+  user: { id: string };
+}> {
+  const expiresIn =
+    typeof data.expires_in === "number" ? data.expires_in : 3600;
+  const stored = {
+    access_token: data.access_token as string,
+    refresh_token: data.refresh_token as string,
+    token_type:
+      typeof data.token_type === "string" ? data.token_type : "bearer",
+    expires_in: expiresIn,
+    expires_at:
+      typeof data.expires_at === "number"
+        ? data.expires_at
+        : Math.floor(Date.now() / 1000) + expiresIn,
+    user: data.user,
+  };
+  try {
+    localStorage.setItem("idebisnis-kasol-auth", JSON.stringify(stored));
+  } catch {
+    /* storage tak tersedia: sesi hidup di memori halaman ini */
+  }
+  try {
+    await supabase.auth.setSession({
+      access_token: stored.access_token,
+      refresh_token: stored.refresh_token,
+    });
+  } catch {
+    /* sesi manual di atas sudah cukup untuk getSession */
+  }
+  publishSessionJwt(stored.access_token);
+  return stored as {
+    access_token: string;
+    refresh_token: string;
+    user: { id: string };
+  };
+}
+
+/** Masuk WA + PIN satu pintu lewat Edge Function account-login
+ *  (lockout progresif server + token Turnstile diteruskan ke
+ *  Supabase Auth), lalu ambil profil Akun Kasol. Tanpa token
+ *  payload sama persis seperti lama, jadi login tetap jalan
+ *  selama CAPTCHA dashboard belum aktif. Token sekali pakai:
+ *  tidak ada retry otomatis dengan token yang sama; retry hanya
+ *  di jalur cadangan tanpa token di bawah. Fallback aman HANYA
+ *  bila account-login belum terdeploy (404): grant langsung lama
+ *  dengan token tetap diteruskan, supaya deploy web mendahului
+ *  Edge tidak mengunci pengguna; 429/401/503 dari account-login
+ *  TIDAK di-fallback (pagarnya bekerja / fail-closed). */
+async function kasolLogin(
+  wa: string,
+  pin: string,
+  captchaToken?: string,
+): Promise<KasolProfile> {
   if (!supabaseConfigured) throw new Error(SUPABASE_CONFIG_ERROR);
+  const viaEdge = await supabasePost("/functions/v1/account-login", {
+    wa,
+    pin,
+    ...(captchaToken ? { captchaToken } : {}),
+  }).catch(() => null);
   let session: {
     access_token: string;
     refresh_token: string;
     user: { id: string };
   } | null = null;
-  let status = 0;
-  for (let attempt = 0; attempt < 3 && !session; attempt++) {
-    try {
-      const res = await fetch(
-        `${SUPABASE_URL}/auth/v1/token?grant_type=password`,
-        {
-          method: "POST",
-          headers: {
-            apikey: SUPABASE_ANON_KEY,
-            Authorization: `Bearer ${SUPABASE_ANON_KEY}`,
-            "Content-Type": "application/json",
-          },
-          body: JSON.stringify({
-            email: `${wa}@accounts.kasirsolo.local`,
-            password: pin,
-          }),
-          mode: "cors",
-          credentials: "omit",
-          cache: "no-store",
-          signal: (() => {
-            try {
-              return AbortSignal.timeout(15000);
-            } catch {
-              return undefined;
-            }
-          })(),
-        },
+  if (viaEdge?.data.ok === true) {
+    session = await simpanSesiMasuk(viaEdge.data);
+  } else if (viaEdge && viaEdge.status !== 404) {
+    const code = strField(viaEdge.data, "code");
+    if (code === "locked" || code === "rate_limited" || viaEdge.status === 429) {
+      const menit = Math.max(
+        1,
+        Math.ceil(Number(viaEdge.data.retry_after_sec || 60) / 60),
       );
-      const data = (await res.json().catch(() => ({}))) as Record<
-        string,
-        unknown
-      >;
-      status = res.status;
-      if (res.ok && typeof data.access_token === "string") {
-        const expiresIn =
-          typeof data.expires_in === "number" ? data.expires_in : 3600;
-        const stored = {
-          access_token: data.access_token,
-          refresh_token: data.refresh_token,
-          token_type:
-            typeof data.token_type === "string" ? data.token_type : "bearer",
-          expires_in: expiresIn,
-          expires_at:
-            typeof data.expires_at === "number"
-              ? data.expires_at
-              : Math.floor(Date.now() / 1000) + expiresIn,
-          user: data.user,
-        };
-        try {
-          localStorage.setItem("idebisnis-kasol-auth", JSON.stringify(stored));
-        } catch {
-          /* storage tak tersedia: sesi hidup di memori halaman ini */
-        }
-        try {
-          await supabase.auth.setSession({
-            access_token: stored.access_token,
-            refresh_token: stored.refresh_token as string,
-          });
-        } catch {
-          /* sesi manual di atas sudah cukup untuk getSession */
-        }
-        publishSessionJwt(stored.access_token);
-        session = stored as typeof session;
-      } else if (res.status < 500) {
-        break;
-      }
-    } catch {
-      status = 0;
+      throw new Error(
+        `Terlalu banyak percobaan masuk. Coba lagi sekitar ${menit} menit ya.`,
+      );
     }
-    if (!session && attempt < 2) {
-      await new Promise((resolve) => setTimeout(resolve, 800 * (attempt + 1)));
+    if (code === "invalid_credentials") throw new Error(LOGIN_ERROR);
+    if (code === "captcha_failed") {
+      /* Bukan PIN salah: token basi/gagal. Form me-reset widget
+         untuk token segar sebelum percobaan berikutnya. */
+      throw new Error(
+        strField(viaEdge.data, "reason").trim() ||
+          "Verifikasi keamanan gagal atau sudah kedaluwarsa. Tunggu kotak verifikasi selesai, lalu coba masuk lagi ya.",
+      );
     }
+    if (code === "origin_not_allowed") throw new Error(ORIGIN_NOT_ALLOWED);
+    if (code === "pin_reset_required") {
+      throw new Error(
+        strField(viaEdge.data, "reason").trim() ||
+          "PIN wajib tepat 6 digit angka. Reset PIN lewat chat admin KasirSolo ya.",
+      );
+    }
+    throw new Error(SUPABASE_UNREACHABLE);
+  }
+  if (!session && !viaEdge) {
+    /* Edge tidak menjawab: jangan jatuh ke grant langsung
+       (melewati lockout) dan token mungkin sudah terpakai di
+       server. Form mengambil token segar untuk percobaan
+       berikutnya. Cadangan di bawah hanya untuk 404. */
+    throw new Error(networkDiag("masuk"));
   }
   if (!session) {
-    if (status === 429) {
-      throw new Error("Terlalu banyak percobaan masuk. Tunggu sebentar lalu coba lagi ya.");
+    /* 404 = account-login belum terdeploy di lingkungan ini
+       (token belum terpakai). Grant langsung lama;
+       token diteruskan sebagai gotrue_meta_security supaya jalur
+       ini tidak langsung ditolak begitu CAPTCHA aktif. Retry
+       jaringan/5xx hanya tanpa token: token sekali pakai tidak
+       boleh dikirim ulang. */
+    let status = 0;
+    let captchaDitolak = false;
+    const maksPercobaan = captchaToken ? 1 : 3;
+    for (let attempt = 0; attempt < maksPercobaan && !session; attempt++) {
+      try {
+        const res = await fetch(
+          `${SUPABASE_URL}/auth/v1/token?grant_type=password`,
+          {
+            method: "POST",
+            headers: {
+              apikey: SUPABASE_ANON_KEY,
+              Authorization: `Bearer ${SUPABASE_ANON_KEY}`,
+              "Content-Type": "application/json",
+            },
+            body: JSON.stringify({
+              email: `${wa}@accounts.kasirsolo.local`,
+              password: pin,
+              ...(captchaToken
+                ? { gotrue_meta_security: { captcha_token: captchaToken } }
+                : {}),
+            }),
+            mode: "cors",
+            credentials: "omit",
+            cache: "no-store",
+            signal: (() => {
+              try {
+                return AbortSignal.timeout(15000);
+              } catch {
+                return undefined;
+              }
+            })(),
+          },
+        );
+        const data = (await res.json().catch(() => ({}))) as Record<
+          string,
+          unknown
+        >;
+        status = res.status;
+        if (res.ok && typeof data.access_token === "string") {
+          session = await simpanSesiMasuk(data);
+        } else if (
+          /captcha/i.test(
+            [data.msg, data.message, data.error_description, data.error_code]
+              .filter((v) => typeof v === "string")
+              .join(" "),
+          )
+        ) {
+          captchaDitolak = true;
+          break;
+        } else if (res.status < 500) {
+          break;
+        }
+      } catch {
+        status = 0;
+      }
+      if (!session && attempt < maksPercobaan - 1) {
+        await new Promise((resolve) =>
+          setTimeout(resolve, 800 * (attempt + 1)),
+        );
+      }
     }
-    if (status === 400 || status === 401 || status === 422) {
-      throw new Error(LOGIN_ERROR);
+    if (!session) {
+      if (captchaDitolak) {
+        throw new Error(
+          "Verifikasi keamanan gagal atau sudah kedaluwarsa. Tunggu kotak verifikasi selesai, lalu coba masuk lagi ya.",
+        );
+      }
+      if (status === 429) {
+        throw new Error("Terlalu banyak percobaan masuk. Tunggu sebentar lalu coba lagi ya.");
+      }
+      if (status === 400 || status === 401 || status === 422) {
+        throw new Error(LOGIN_ERROR);
+      }
+      throw new Error(
+        status ? `${SUPABASE_UNREACHABLE} (kode: ${status})` : networkDiag("masuk"),
+      );
     }
-    throw new Error(
-      status ? `${SUPABASE_UNREACHABLE} (kode: ${status})` : networkDiag("masuk"),
-    );
   }
   try {
     const profile = await fetchKasolProfile(session.access_token);
@@ -2536,6 +2632,9 @@ export const api = {
     name: string;
     whatsapp: string;
     pin: string;
+    /* Token Turnstile form daftar: hanya untuk masuk otomatis
+       sesudah daftar (account-register tidak kena CAPTCHA). */
+    captchaToken?: string;
   }): Promise<{ token: string; account: PublicAccount }> {
     const name = args.name.trim();
     if (name.length < 2 || name.length > 80) {
@@ -2574,10 +2673,13 @@ export const api = {
     }
     let profile: KasolProfile;
     try {
-      profile = await kasolLogin(wa, args.pin.trim());
-    } catch {
+      profile = await kasolLogin(wa, args.pin.trim(), args.captchaToken);
+    } catch (e) {
+      const sebab = e instanceof Error ? e.message : "";
       throw new Error(
-        "Akun Kasol berhasil dibuat, tapi masuk otomatis gagal. Coba masuk manual ya.",
+        /verifikasi keamanan/i.test(sebab)
+          ? "Akun Kasol berhasil dibuat, tapi masuk otomatis gagal karena verifikasi keamanan. Pindah ke tab Masuk dan coba masuk manual ya."
+          : "Akun Kasol berhasil dibuat, tapi masuk otomatis gagal. Coba masuk manual ya.",
       );
     }
     if (!profile.referralCode) {
@@ -2589,6 +2691,7 @@ export const api = {
   async loginAccount(args: {
     whatsapp: string;
     pin: string;
+    captchaToken?: string;
   }): Promise<{ token: string; account: PublicAccount }> {
     const wa = normWa(args.whatsapp);
     if (!wa) throw new Error(LOGIN_ERROR);
@@ -2597,7 +2700,7 @@ export const api = {
         "PIN wajib tepat 6 digit angka. Kalau PIN lamamu lebih dari 6 digit, PIN itu tidak bisa dipakai masuk lagi — reset PIN lewat chat admin KasirSolo ya.",
       );
     }
-    const profile = await kasolLogin(wa, args.pin.trim());
+    const profile = await kasolLogin(wa, args.pin.trim(), args.captchaToken);
     return { token: SESSION_MARKER, account: publicAccount(profile) };
   },
 

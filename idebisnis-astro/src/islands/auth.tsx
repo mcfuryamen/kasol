@@ -22,6 +22,7 @@ import {
   api,
   type Blueprint,
 } from "./deps";
+import { TurnstileBox, useTurnstile } from "./turnstile";
 import {
   TUJUAN_SESUDAH_MASUK_DEFAULT,
   googleTautPending,
@@ -48,6 +49,11 @@ export function KasolLogin({
   const [pin, setPin] = useState("");
   const [pin2, setPin2] = useState("");
   const [error, setError] = useState("");
+  /* Verifikasi keamanan Turnstile untuk masuk WA+PIN (dan masuk
+     otomatis sesudah daftar). Masuk dengan Google tidak memakai
+     widget ini. Widget gagal dimuat tidak mengunci form selama
+     CAPTCHA belum aktif di server. */
+  const turnstile = useTurnstile();
   const [googleBusy, setGoogleBusy] = useState(false);
   const [googleNote, setGoogleNote] = useState(
     () =>
@@ -121,8 +127,20 @@ export function KasolLogin({
   const auth = useMutation({
     mutationFn: async () =>
       tab === "daftar"
-        ? await api.registerAccount({ name: name.trim(), whatsapp: whatsapp.trim(), pin })
-        : await api.loginAccount({ whatsapp: whatsapp.trim(), pin }),
+        ? await api.registerAccount({
+            name: name.trim(),
+            whatsapp: whatsapp.trim(),
+            pin,
+            captchaToken: turnstile.token || undefined,
+          })
+        : await api.loginAccount({
+            whatsapp: whatsapp.trim(),
+            pin,
+            captchaToken: turnstile.token || undefined,
+          }),
+    /* Token sekali pakai terpakai percobaan ini: ambil yang segar
+       untuk percobaan berikutnya. */
+    onSettled: () => turnstile.reset(),
     onSuccess: async (res) => {
       setError("");
       /* Google pending: tautkan dulu (JWT tersimpan, atau OAuth
@@ -146,6 +164,9 @@ export function KasolLogin({
   });
   const submit = (e: FormEvent) => {
     e.preventDefault();
+    /* Enter berulang tidak menjalankan percobaan kedua dengan
+       token yang sama selagi percobaan pertama berjalan. */
+    if (auth.isPending) return;
     if (tab === "daftar" && name.trim().length < 2) return setError("Isi nama lengkapmu dulu.");
     if (whatsapp.replace(/\D/g, "").length < 9)
       return setError("Nomor WhatsApp minimal 9 digit.");
@@ -156,6 +177,10 @@ export function KasolLogin({
         "PIN wajib tepat 6 digit angka. Kalau PIN lamamu lebih dari 6 digit, PIN itu tidak bisa dipakai masuk lagi — reset PIN lewat chat admin KasirSolo ya.",
       );
     if (tab === "daftar" && pin !== pin2) return setError("Ulangi PIN-nya belum sama.");
+    if (turnstile.status === "memuat")
+      return setError(
+        "Verifikasi keamanan lagi disiapkan. Tunggu kotak verifikasi selesai, lalu tekan tombolnya lagi ya.",
+      );
     setError("");
     auth.mutate();
   };
@@ -261,6 +286,7 @@ export function KasolLogin({
             Akun Kasol serta dihubungi lewat WhatsApp terkait akun atau pesanan kamu.
         </p>
       )}
+      <TurnstileBox boxRef={turnstile.boxRef} status={turnstile.status} />
       {error && (
         <p className="alert" role="alert" style={{ marginBottom: 12 }}>
           {error}

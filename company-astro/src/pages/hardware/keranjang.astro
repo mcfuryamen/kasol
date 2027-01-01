@@ -104,6 +104,10 @@ const katalogJson = JSON.stringify(
               </span>
             </label>
           </div>
+          <div class="co-turnstile-wrap">
+            <div id="coAkunTurnstile" class="co-turnstile-box" aria-label="Verifikasi keamanan"></div>
+            <p class="co-turnstile-note" id="coAkunTurnstileNote" role="status">Menyiapkan verifikasi keamanan…</p>
+          </div>
           <div class="co-akun-aksi">
             <button type="submit" id="coAkunKirim" class="btn btn-primary co-akun-btn">Masuk</button>
             <small data-i18n="toko.akunSesiNote">Masuk langsung di sini dengan WhatsApp + PIN yang sama — sesi tersimpan di browser ini pada situs ini, jadi masuk di Mitra tidak otomatis terbawa ke checkout ini. Token tidak dikirim lewat URL.</small>
@@ -275,6 +279,7 @@ const katalogJson = JSON.stringify(
       accountReady, daftar, keluar, LOGIN_ERROR, masuk, normWa, profil, sesiSekarang,
       type ProfilAkun,
     } from '../../lib/account';
+    import { pasangTurnstile } from '../../lib/turnstile';
 
     perbaruiBadgeKeranjang();
     const format = (n: number) => 'Rp ' + new Intl.NumberFormat('id-ID').format(n);
@@ -641,6 +646,16 @@ const katalogJson = JSON.stringify(
     const akunKeluar = document.getElementById('coAkunKeluar') as HTMLButtonElement;
     const akunLihatPin = document.getElementById('coAkunLihatPin') as HTMLButtonElement;
     let modeAkun: 'masuk' | 'daftar' = 'masuk';
+    // Widget Turnstile satu form toggle masuk/daftar (CAPTCHA satu
+    // pintu): token segar tiap percobaan, di-reset di finally.
+    // Kirim ditahan pesan jelas selama widget menyiapkan token;
+    // widget gagal dimuat tidak mengunci form (tanpa token login
+    // lama jalan selama CAPTCHA dashboard mati).
+    const turnstileAkun = pasangTurnstile(
+      document.getElementById('coAkunTurnstile'),
+      document.getElementById('coAkunTurnstileNote'),
+    );
+    let akunPending = false;
     let profilCache: ProfilAkun | null = null;
     let waSesi: string | null = null;
 
@@ -740,9 +755,17 @@ const katalogJson = JSON.stringify(
       'Pendaftaran gagal. Coba lagi sebentar.': 'Sign-up failed. Try again in a moment.',
       'Akun dibuat, tapi masuk otomatis gagal. Coba masuk manual.': 'Account created, but automatic sign-in failed. Sign in manually.',
       'Gagal menghubungi server. Periksa koneksi.': 'Could not reach the server. Check your connection.',
+      'Verifikasi keamanan gagal atau sudah kedaluwarsa. Tunggu kotak verifikasi selesai, lalu coba masuk lagi ya.': 'The security check failed or has expired. Wait for the verification box to finish, then try signing in again.',
+      'Tidak bisa menghubungi server akun. Periksa koneksi lalu coba lagi ya.': 'Could not reach the account server. Check your connection and try again.',
+      'Terlalu banyak percobaan masuk. Tunggu beberapa menit lalu coba lagi ya.': 'Too many sign-in attempts. Wait a few minutes and try again.',
+      'Login ditolak server. Coba lagi sebentar.': 'Sign-in was rejected by the server. Try again in a moment.',
+      'PIN wajib tepat 6 digit angka. Reset PIN lewat chat admin KasirSolo ya.': 'Your PIN must be exactly 6 digits. Reset your PIN via the KasirSolo admin chat.',
+      'Alamat halaman ini belum diizinkan server akun. Buka situs ini dari alamat resminya ya.': 'This page address is not allowed by the account server yet. Open this site from its official address.',
+      'Akunmu sudah jadi, tapi verifikasi keamanan untuk masuk otomatis gagal atau sudah kedaluwarsa. Masuk manual dengan mode Masuk ya, jangan daftar ulang.': 'Your account is ready, but the security check for automatic sign-in failed or has expired. Sign in manually in Sign in mode, do not sign up again.',
     };
     akunForm.addEventListener('submit', async (ev) => {
       ev.preventDefault();
+      if (akunPending) return;
       pesanAkun(null);
       if (!normWa(akunWa.value)) {
         pesanAkun(en() ? 'WhatsApp number is not valid.' : 'Nomor WhatsApp tidak valid.');
@@ -759,19 +782,39 @@ const katalogJson = JSON.stringify(
         akunPin.focus();
         return;
       }
+      if (turnstileAkun.status() === 'memuat') {
+        pesanAkun(en()
+          ? 'The security check is still being prepared. Wait a moment, then send again.'
+          : 'Verifikasi keamanan masih disiapkan. Tunggu sebentar, lalu kirim lagi ya.');
+        return;
+      }
+      akunPending = true;
       akunKirim.disabled = true;
       akunKirim.textContent = en() ? 'Processing…' : 'Memproses…';
-      const hasil = modeAkun === 'daftar'
-        ? await daftar({ wa: akunWa.value, pin: akunPin.value, nama: akunNama.value })
-        : await masuk(akunWa.value, akunPin.value);
-      akunKirim.disabled = false;
-      labelAkunDinamis();
+      let hasil: { ok: boolean; code?: string; reason?: string };
+      try {
+        hasil = modeAkun === 'daftar'
+          ? await daftar(
+              { wa: akunWa.value, pin: akunPin.value, nama: akunNama.value },
+              turnstileAkun.token() || undefined,
+            )
+          : await masuk(akunWa.value, akunPin.value, turnstileAkun.token() || undefined);
+      } catch {
+        hasil = { ok: false, code: 'network', reason: 'Tidak bisa menghubungi server akun. Periksa koneksi lalu coba lagi ya.' };
+      } finally {
+        // Token sekali pakai: buang + ambil segar untuk percobaan
+        // berikut; widget gagal ikut dicoba dimuat lagi di sini.
+        turnstileAkun.reset();
+        akunPending = false;
+        akunKirim.disabled = false;
+        labelAkunDinamis();
+      }
       if (!hasil.ok) {
         const alasan = 'reason' in hasil && hasil.reason ? hasil.reason : '';
         pesanAkun(en() && galatAkunEn[alasan]
           ? galatAkunEn[alasan]
           : alasan || (en() ? 'Sign-in failed. Try again.' : 'Masuk gagal. Coba lagi.'),
-          null, modeAkun === 'masuk' && alasan === LOGIN_ERROR);
+          null, modeAkun === 'masuk' && (alasan === LOGIN_ERROR || hasil.code === 'pin_reset_required'));
         return;
       }
       akunPin.value = '';
@@ -1098,6 +1141,10 @@ const katalogJson = JSON.stringify(
   .co-akun-aksi small { flex: 1; font-weight: 600; }
   .co-akun-btn { flex: 0 0 auto; height: 44px; padding: 0 24px; border-radius: 999px; font-size: 13.5px; white-space: nowrap; }
   .co-akun-btn[disabled] { opacity: .45; cursor: not-allowed; box-shadow: none; }
+  .co-turnstile-wrap { margin-top: 14px; min-width: 0; }
+  .co-turnstile-box { min-height: 65px; }
+  .co-turnstile-box :global(iframe) { max-width: 100%; }
+  .co-akun .co-turnstile-note { color: var(--text-2); font-size: 12.5px; line-height: 1.55; margin: 6px 0 0; }
   .co-akun-sukses { color: #15803d; font-size: 13px; font-weight: 700; margin: 12px 0 0; }
   .co-akun-reset { color: var(--text-2); font-size: 13px; font-weight: 600; line-height: 1.55; margin: 8px 0 0; }
   .co-akun-reset a { color: var(--orange); font-weight: 800; text-decoration: underline; text-underline-offset: 3px; }

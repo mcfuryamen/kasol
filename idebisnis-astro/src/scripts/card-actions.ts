@@ -53,6 +53,12 @@ type CardActionsState = {
   pendingLogin: { action: "share" | "favorite"; btn: HTMLButtonElement } | null;
   loginTab: "masuk" | "daftar";
   loginBusy: boolean;
+  /* Verifikasi keamanan Turnstile modal masuk: token sekali
+     pakai + status widgetnya (memuat/siap/gagal). */
+  turnstileToken: string;
+  turnstileStatus: "memuat" | "siap" | "gagal";
+  turnstileWidgetId: string | null;
+  turnstileErrorRetried: boolean;
 };
 const win = window as unknown as {
   __idebisnisCardActions?: CardActionsState;
@@ -73,7 +79,17 @@ const state: CardActionsState =
     pendingLogin: null,
     loginTab: "masuk",
     loginBusy: false,
+    turnstileToken: "",
+    turnstileStatus: "memuat",
+    turnstileWidgetId: null,
+    turnstileErrorRetried: false,
   });
+/* State lama dari eksekusi script sebelumnya (ruang preview)
+   belum punya field Turnstile: lengkapi tanpa mereset sisanya. */
+state.turnstileToken ??= "";
+state.turnstileStatus ??= "memuat";
+state.turnstileWidgetId ??= null;
+state.turnstileErrorRetried ??= false;
 
 const websiteSlug = websiteSlugFor;
 
@@ -494,6 +510,140 @@ function setLoginTab(tab: "masuk" | "daftar") {
   setLoginError("");
   refreshLoginConsent();
 }
+
+/* ---- Verifikasi keamanan Turnstile modal masuk ----
+   Pola sama dengan island auth.tsx: token sekali pakai dikirim
+   ke account-login satu pintu; widget gagal dimuat (hostname
+   preview/webview) tidak mengunci modal selama CAPTCHA server
+   belum aktif. Site key publik widget "Kasol Login". */
+const TURNSTILE_SITE_KEY =
+  ((import.meta as { env?: Record<string, string | undefined> }).env
+    ?.PUBLIC_TURNSTILE_SITE_KEY ?? ""
+  ).trim() || "0x4AAAAAAHMLEx1Nnl00UQEo";
+
+type TurnstileApi = {
+  render(el: HTMLElement, options: Record<string, unknown>): string;
+  reset(widgetId?: string): void;
+};
+function turnstileApi(): TurnstileApi | null {
+  return (
+    (window as unknown as { turnstile?: TurnstileApi }).turnstile ?? null
+  );
+}
+function setTurnstileNote() {
+  const note = document.getElementById("login-modal-turnstile-note");
+  if (!note) return;
+  note.textContent =
+    state.turnstileStatus === "memuat"
+      ? "Menyiapkan verifikasi keamanan…"
+      : state.turnstileStatus === "gagal"
+        ? "Kotak verifikasi tidak bisa dimuat di alamat ini. Kamu tetap bisa mencoba masuk; kalau ditolak, buka halaman ini di browser biasa ya."
+        : "Verifikasi keamanan siap.";
+}
+function renderLoginTurnstile() {
+  const api = turnstileApi();
+  const box = document.getElementById("login-modal-turnstile");
+  if (!api || !box || state.turnstileWidgetId) return;
+  state.turnstileWidgetId = api.render(box, {
+    sitekey: TURNSTILE_SITE_KEY,
+    language: "id",
+    /* flexible min 300px; modal HP kecil memakai compact. */
+    size: box.clientWidth > 0 && box.clientWidth < 300 ? "compact" : "flexible",
+    callback: (value: string) => {
+      state.turnstileErrorRetried = false;
+      state.turnstileToken = value;
+      state.turnstileStatus = "siap";
+      setTurnstileNote();
+    },
+    "expired-callback": () => {
+      state.turnstileToken = "";
+      state.turnstileStatus = "memuat";
+      setTurnstileNote();
+    },
+    "error-callback": () => {
+      state.turnstileToken = "";
+      if (!state.turnstileErrorRetried && state.turnstileWidgetId) {
+        state.turnstileErrorRetried = true;
+        state.turnstileStatus = "memuat";
+        window.setTimeout(() => {
+          try {
+            turnstileApi()?.reset(state.turnstileWidgetId ?? undefined);
+          } catch {
+            state.turnstileStatus = "gagal";
+            setTurnstileNote();
+          }
+        }, 1500);
+      } else {
+        state.turnstileStatus = "gagal";
+      }
+      setTurnstileNote();
+      return true;
+    },
+  });
+}
+function ensureLoginTurnstile() {
+  setTurnstileNote();
+  if (turnstileApi()) {
+    renderLoginTurnstile();
+    return;
+  }
+  const existing = document.querySelector(
+    'script[src*="challenges.cloudflare.com/turnstile"]',
+  );
+  if (existing) {
+    /* Script yang sama sedang dimuat island auth di halaman ini:
+       tunggu sampai API-nya siap, jangan menyerah diam-diam. */
+    const mulai = Date.now();
+    const tunggu = window.setInterval(() => {
+      if (turnstileApi()) {
+        window.clearInterval(tunggu);
+        renderLoginTurnstile();
+      } else if (Date.now() - mulai > 12000) {
+        window.clearInterval(tunggu);
+        state.turnstileStatus = "gagal";
+        setTurnstileNote();
+      }
+    }, 250);
+    return;
+  }
+  const script = document.createElement("script");
+  script.src =
+    "https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit";
+  script.async = true;
+  script.defer = true;
+  const timer = window.setTimeout(() => {
+    state.turnstileToken = "";
+    state.turnstileStatus = "gagal";
+    setTurnstileNote();
+  }, 12000);
+  script.onload = () => {
+    window.clearTimeout(timer);
+    renderLoginTurnstile();
+  };
+  script.onerror = () => {
+    window.clearTimeout(timer);
+    state.turnstileToken = "";
+    state.turnstileStatus = "gagal";
+    setTurnstileNote();
+    script.remove();
+  };
+  document.head.appendChild(script);
+}
+/* Token terpakai satu percobaan: buang + ambil yang segar. */
+function resetLoginTurnstile() {
+  state.turnstileToken = "";
+  const api = turnstileApi();
+  if (api && state.turnstileWidgetId) {
+    state.turnstileStatus = "memuat";
+    try {
+      api.reset(state.turnstileWidgetId);
+    } catch {
+      state.turnstileStatus = "gagal";
+    }
+    setTurnstileNote();
+  }
+}
+
 function openLoginModal(
   action: "share" | "favorite",
   btn: HTMLButtonElement,
@@ -515,6 +665,7 @@ function openLoginModal(
   setLoginTab("masuk");
   state.lastFocused = document.activeElement as HTMLElement | null;
   backdrop.hidden = false;
+  ensureLoginTurnstile();
   state.prevOverflow = document.body.style.overflow;
   document.body.style.overflow = "hidden";
   hideToast();
@@ -548,17 +699,106 @@ function normWa(input: string): string | null {
   return v;
 }
 
-/* Masuk WA+PIN ke Supabase Auth, pola kasolLogin api.ts: sesi
-   disimpan kunci yang sama + diterbitkan ke jembatan window. */
-async function loginWithWaPin(wa: string, pin: string): Promise<void> {
+/* Sesi hasil masuk modal disimpan kunci yang sama + diterbitkan
+   ke jembatan window, tombol akun header ikut diperbarui. */
+function simpanSesiModal(data: Record<string, any>): boolean {
+  if (typeof data.access_token !== "string") return false;
+  const expiresIn =
+    typeof data.expires_in === "number" ? data.expires_in : 3600;
+  const stored = {
+    access_token: data.access_token,
+    refresh_token: data.refresh_token,
+    token_type:
+      typeof data.token_type === "string" ? data.token_type : "bearer",
+    expires_in: expiresIn,
+    expires_at:
+      typeof data.expires_at === "number"
+        ? data.expires_at
+        : Math.floor(Date.now() / 1000) + expiresIn,
+    user: data.user,
+  };
+  try {
+    localStorage.setItem("idebisnis-kasol-auth", JSON.stringify(stored));
+  } catch {
+    /* storage tak tersedia: sesi hidup di memori halaman ini */
+  }
+  const w = window as unknown as { __idebisnisSessionJwt?: string };
+  w.__idebisnisSessionJwt = stored.access_token;
+  window.dispatchEvent(new CustomEvent("idebisnis:session"));
+  document.querySelectorAll("[data-account-cta]").forEach((a) => {
+    a.setAttribute("aria-label", "Blueprint Saya — Akun Kasol");
+    a.querySelectorAll("span").forEach((span) => {
+      span.textContent = "Blueprint Saya";
+    });
+  });
+  return true;
+}
+
+/* Masuk WA+PIN satu pintu lewat account-login (lockout +
+   token Turnstile diteruskan ke Supabase Auth), pola kasolLogin
+   api.ts. Tanpa token tetap jalan selama CAPTCHA belum aktif.
+   Fallback grant langsung HANYA bila account-login 404 (token
+   belum terpakai) atau Edge tak terjangkau tanpa token; token
+   sekali pakai tidak pernah dikirim ulang. */
+async function loginWithWaPin(
+  wa: string,
+  pin: string,
+  captchaToken?: string,
+): Promise<void> {
   const { base, anon } = supabaseConfig();
   if (!base || !anon) {
     throw new Error(
       "Layanan akun belum tersambung di alamat ini. Coba lagi sebentar ya.",
     );
   }
+  const viaEdge = await sbPost("/functions/v1/account-login", {
+    wa,
+    pin,
+    ...(captchaToken ? { captchaToken } : {}),
+  }).catch(() => null);
+  if (viaEdge?.data.ok === true && simpanSesiModal(viaEdge.data)) return;
+  if (viaEdge && viaEdge.status !== 404) {
+    const code = String(viaEdge.data.code ?? "");
+    if (code === "locked" || code === "rate_limited" || viaEdge.status === 429) {
+      const menit = Math.max(
+        1,
+        Math.ceil(Number(viaEdge.data.retry_after_sec || 60) / 60),
+      );
+      throw new Error(
+        `Terlalu banyak percobaan masuk. Coba lagi sekitar ${menit} menit ya.`,
+      );
+    }
+    if (code === "captcha_failed") {
+      throw new Error(
+        String(viaEdge.data.reason ?? "").trim() ||
+          "Verifikasi keamanan gagal atau sudah kedaluwarsa. Tunggu kotak verifikasi selesai, lalu coba masuk lagi ya.",
+      );
+    }
+    if (code === "origin_not_allowed") {
+      throw new Error(
+        "Alamat web ini belum diizinkan untuk Akun Kasol. Hubungi admin KasirSolo ya.",
+      );
+    }
+    if (code === "pin_reset_required") {
+      throw new Error(
+        String(viaEdge.data.reason ?? "").trim() ||
+          "PIN wajib tepat 6 digit angka. Reset PIN lewat chat admin KasirSolo ya.",
+      );
+    }
+    if (code === "invalid_credentials") {
+      throw new Error("Nomor WhatsApp atau PIN tidak valid.");
+    }
+    throw new Error("Gagal masuk. Periksa koneksimu lalu coba lagi ya.");
+  }
+  if (!viaEdge) {
+    /* Edge tidak menjawab: jangan jatuh ke grant langsung
+       (melewati lockout); cadangan hanya untuk 404. */
+    throw new Error("Gagal masuk. Periksa koneksimu lalu coba lagi ya.");
+  }
   let status = 0;
-  for (let attempt = 0; attempt < 3; attempt++) {
+  let captchaDitolak = false;
+  const maksPercobaan = captchaToken ? 1 : 3;
+  for (let attempt = 0; attempt < maksPercobaan; attempt++) {
     try {
       const res = await fetch(`${base}/auth/v1/token?grant_type=password`, {
         method: "POST",
@@ -570,6 +810,9 @@ async function loginWithWaPin(wa: string, pin: string): Promise<void> {
         body: JSON.stringify({
           email: `${wa}@accounts.kasirsolo.local`,
           password: pin,
+          ...(captchaToken
+            ? { gotrue_meta_security: { captcha_token: captchaToken } }
+            : {}),
         }),
         mode: "cors",
         credentials: "omit",
@@ -580,48 +823,31 @@ async function loginWithWaPin(wa: string, pin: string): Promise<void> {
         any
       >;
       status = res.status;
-      if (res.ok && typeof data.access_token === "string") {
-        const expiresIn =
-          typeof data.expires_in === "number" ? data.expires_in : 3600;
-        const stored = {
-          access_token: data.access_token,
-          refresh_token: data.refresh_token,
-          token_type:
-            typeof data.token_type === "string" ? data.token_type : "bearer",
-          expires_in: expiresIn,
-          expires_at:
-            typeof data.expires_at === "number"
-              ? data.expires_at
-              : Math.floor(Date.now() / 1000) + expiresIn,
-          user: data.user,
-        };
-        try {
-          localStorage.setItem("idebisnis-kasol-auth", JSON.stringify(stored));
-        } catch {
-          /* storage tak tersedia: sesi hidup di memori halaman ini */
-        }
-        const w = window as unknown as { __idebisnisSessionJwt?: string };
-        w.__idebisnisSessionJwt = stored.access_token;
-        window.dispatchEvent(new CustomEvent("idebisnis:session"));
-        /* Tombol akun header ikut jadi Blueprint Saya, sama
-           seperti script Header.astro saat halaman dimuat. */
-        document.querySelectorAll("[data-account-cta]").forEach((a) => {
-          a.setAttribute("aria-label", "Blueprint Saya — Akun Kasol");
-          a.querySelectorAll("span").forEach((span) => {
-            span.textContent = "Blueprint Saya";
-          });
-        });
-        return;
+      if (res.ok && simpanSesiModal(data)) return;
+      if (
+        /captcha/i.test(
+          [data.msg, data.message, data.error_description, data.error_code]
+            .filter((v) => typeof v === "string")
+            .join(" "),
+        )
+      ) {
+        captchaDitolak = true;
+        break;
       }
       if (res.status < 500) break;
     } catch {
       status = 0;
     }
-    if (attempt < 2) {
+    if (attempt < maksPercobaan - 1) {
       await new Promise((resolve) =>
         window.setTimeout(resolve, 800 * (attempt + 1)),
       );
     }
+  }
+  if (captchaDitolak) {
+    throw new Error(
+      "Verifikasi keamanan gagal atau sudah kedaluwarsa. Tunggu kotak verifikasi selesai, lalu coba masuk lagi ya.",
+    );
   }
   if (status === 429) {
     throw new Error(
@@ -659,6 +885,11 @@ async function submitLoginModal() {
   }
   if (tab === "daftar" && pin !== pin2) {
     return setLoginError("Ulangi PIN-nya belum sama.");
+  }
+  if (state.turnstileStatus === "memuat") {
+    return setLoginError(
+      "Verifikasi keamanan lagi disiapkan. Tunggu kotak verifikasi selesai, lalu tekan tombolnya lagi ya.",
+    );
   }
   setLoginError("");
   state.loginBusy = true;
@@ -709,15 +940,18 @@ async function submitLoginModal() {
         throw new Error("Pendaftaran gagal. Coba lagi sebentar.");
       }
       try {
-        await loginWithWaPin(wa, pin);
-      } catch {
+        await loginWithWaPin(wa, pin, state.turnstileToken || undefined);
+      } catch (e) {
         setLoginTab("masuk");
+        const sebab = e instanceof Error ? e.message : "";
         throw new Error(
-          "Akun Kasol berhasil dibuat, tapi masuk otomatis gagal. Coba masuk manual ya.",
+          /verifikasi keamanan/i.test(sebab)
+            ? "Akun Kasol berhasil dibuat, tapi masuk otomatis gagal karena verifikasi keamanan. Coba masuk manual ya."
+            : "Akun Kasol berhasil dibuat, tapi masuk otomatis gagal. Coba masuk manual ya.",
         );
       }
     } else {
-      await loginWithWaPin(wa, pin);
+      await loginWithWaPin(wa, pin, state.turnstileToken || undefined);
     }
   } catch (e) {
     setLoginError(
@@ -725,6 +959,8 @@ async function submitLoginModal() {
     );
     return;
   } finally {
+    /* Token terpakai percobaan ini: ambil yang segar. */
+    resetLoginTurnstile();
     state.loginBusy = false;
     if (submit) {
       submit.disabled = false;

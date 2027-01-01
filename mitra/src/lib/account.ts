@@ -63,30 +63,78 @@ export function emailForWa(wa: string): string | null {
 /** Pesan login SELALU generik — jangan bocorkan nomor terdaftar/tidak. */
 export const LOGIN_ERROR = 'Nomor WhatsApp atau PIN tidak valid.';
 
-/**
- * Login transport fetch langsung (pola Ide Bisnis kasolLogin yang
- * terbukti jalan di Ruang Muse): supabase-js signInWithPassword
- * gagal generik di iframe Ruang, sehingga PIN benar pun ditolak
- * "tidak valid". Fetch header minimal + credentials omit; sesi
- * disimpan manual ke storageKey yang sama (ksr_account_session)
- * lalu setSession dicoba supaya getSession/auto-refresh hidup.
- * Hanya invalid_credentials yang jadi LOGIN_ERROR; kegagalan
- * jaringan/server dibedakan supaya tidak menuduh PIN salah.
- */
-async function loginLangsung(
-  email: string,
-  pin: string
-): Promise<{ ok: boolean; reason?: string }> {
+export interface HasilMasuk {
+  ok: boolean;
+  code?: string;
+  reason?: string;
+}
+
+/** Simpan sesi dari balasan account-login / grant cadangan ke storage
+ *  yang sama (ksr_account_session), lalu setSession dicoba supaya
+ *  getSession/auto-refresh hidup. */
+async function simpanSesi(data: Record<string, unknown>): Promise<boolean> {
   const sb = accountClient();
-  if (!sb || !accountReady) return { ok: false, reason: 'Akun belum tersedia di server ini.' };
-  // Adopsi Ide Bisnis: URL + anon dibaca dari data attribute dokumen
-  // awal (data-supabase-url/data-supabase-anon), fallback env build.
-  const penanda = document.querySelector<HTMLElement>('[data-kasol-supabase]');
-  const urlLogin = (penanda?.dataset.supabaseUrl || accountUrl).replace(/\/$/, '');
-  const anonLogin = penanda?.dataset.supabaseAnon || anonKey;
+  if (!sb || typeof data.access_token !== 'string') return false;
+  const expiresIn = typeof data.expires_in === 'number' ? data.expires_in : 3600;
+  const stored = {
+    access_token: data.access_token,
+    refresh_token: data.refresh_token,
+    token_type: typeof data.token_type === 'string' ? data.token_type : 'bearer',
+    expires_in: expiresIn,
+    expires_at:
+      typeof data.expires_at === 'number'
+        ? data.expires_at
+        : Math.floor(Date.now() / 1000) + expiresIn,
+    user: data.user,
+  };
+  try {
+    localStorage.setItem('ksr_account_session', JSON.stringify(stored));
+  } catch {
+    /* storage tak tersedia: setSession di bawah tetap dicoba */
+  }
+  try {
+    await sb.auth.setSession({
+      access_token: data.access_token,
+      refresh_token: String(data.refresh_token || ''),
+    });
+  } catch {
+    /* sesi manual di atas sudah cukup untuk getSession */
+  }
+  return true;
+}
+
+const PESAN_CAPTCHA =
+  'Verifikasi keamanan gagal atau sudah kedaluwarsa. Tunggu kotak verifikasi selesai, lalu coba masuk lagi ya.';
+
+function timeoutSignal(): AbortSignal | undefined {
+  try {
+    return AbortSignal.timeout(15000);
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * Grant langsung lama — HANYA cadangan bila account-login 404 (belum
+ * terdeploy di lingkungan ini, token belum terpakai). Fetch header
+ * minimal + credentials omit (pola terbukti jalan di Ruang Muse;
+ * supabase-js signInWithPassword gagal generik di iframe Ruang).
+ * Token Turnstile diteruskan sebagai gotrue_meta_security supaya
+ * jalur ini tidak langsung ditolak begitu CAPTCHA aktif. Retry
+ * jaringan/5xx hanya tanpa token: token sekali pakai tidak boleh
+ * dikirim ulang.
+ */
+async function grantCadangan(
+  email: string,
+  pin: string,
+  urlLogin: string,
+  anonLogin: string,
+  captchaToken?: string,
+): Promise<HasilMasuk> {
   let status = 0;
   let galatTerakhir = '';
-  for (let attempt = 0; attempt < 3; attempt++) {
+  const maksPercobaan = captchaToken ? 1 : 3;
+  for (let attempt = 0; attempt < maksPercobaan; attempt++) {
     try {
       const res = await fetch(`${urlLogin}/auth/v1/token?grant_type=password`, {
         method: 'POST',
@@ -95,84 +143,180 @@ async function loginLangsung(
           Authorization: `Bearer ${anonLogin}`,
           'Content-Type': 'application/json',
         },
-        body: JSON.stringify({ email, password: pin }),
+        body: JSON.stringify({
+          email,
+          password: pin,
+          ...(captchaToken
+            ? { gotrue_meta_security: { captcha_token: captchaToken } }
+            : {}),
+        }),
         mode: 'cors',
         credentials: 'omit',
         cache: 'no-store',
-        signal: (() => {
-          try {
-            return AbortSignal.timeout(15000);
-          } catch {
-            return undefined;
-          }
-        })(),
+        signal: timeoutSignal(),
       });
       status = res.status;
       const data = (await res.json().catch(() => ({}))) as Record<string, unknown>;
-      if (res.ok && typeof data.access_token === 'string') {
-        const expiresIn = typeof data.expires_in === 'number' ? data.expires_in : 3600;
-        const stored = {
-          access_token: data.access_token,
-          refresh_token: data.refresh_token,
-          token_type: typeof data.token_type === 'string' ? data.token_type : 'bearer',
-          expires_in: expiresIn,
-          expires_at:
-            typeof data.expires_at === 'number'
-              ? data.expires_at
-              : Math.floor(Date.now() / 1000) + expiresIn,
-          user: data.user,
-        };
-        try {
-          localStorage.setItem('ksr_account_session', JSON.stringify(stored));
-        } catch {
-          /* storage tak tersedia: setSession di bawah tetap dicoba */
-        }
-        try {
-          await sb.auth.setSession({
-            access_token: data.access_token,
-            refresh_token: String(data.refresh_token || ''),
-          });
-        } catch {
-          /* sesi manual di atas sudah cukup untuk getSession */
-        }
-        return { ok: true };
-      }
+      if (res.ok && (await simpanSesi(data))) return { ok: true };
       // Pesan spesifik per error server (perintah Amin 17 Des 2026:
       // jangan generik) — kode + status ikut ditampilkan supaya
       // penyebabnya langsung terbaca, bukan ditebak.
       const kode = String(data.error_code || data.code || '');
       const pesanServer = String(data.msg || data.message || '');
+      if (
+        /captcha/i.test(
+          [data.msg, data.message, data.error_description, data.error_code, data.code]
+            .filter((v) => typeof v === 'string')
+            .join(' '),
+        )
+      ) {
+        return { ok: false, code: 'captcha_failed', reason: PESAN_CAPTCHA };
+      }
       if (kode === 'invalid_credentials') {
         return {
           ok: false,
+          code: kode,
           reason: `PIN tidak cocok untuk nomor WhatsApp itu (server: invalid_credentials, HTTP ${status}). Kalau nomor ini belum pernah daftar, daftar dulu di tab Daftar.`,
         };
       }
       if (kode === 'over_request_rate_limit' || status === 429) {
-        return { ok: false, reason: `Terlalu banyak percobaan masuk (HTTP 429). Tunggu beberapa menit lalu coba lagi.` };
+        return { ok: false, code: 'rate_limited', reason: `Terlalu banyak percobaan masuk (HTTP 429). Tunggu beberapa menit lalu coba lagi.` };
       }
       if (kode === 'user_banned') {
-        return { ok: false, reason: `Akun nomor ini sedang diblokir server (user_banned). Hubungi admin.` };
+        return { ok: false, code: kode, reason: `Akun nomor ini sedang diblokir server (user_banned). Hubungi admin.` };
       }
       if (kode === 'email_not_confirmed') {
-        return { ok: false, reason: `Akun nomor ini belum terkonfirmasi di server (email_not_confirmed). Hubungi admin.` };
+        return { ok: false, code: kode, reason: `Akun nomor ini belum terkonfirmasi di server (email_not_confirmed). Hubungi admin.` };
       }
       if (status < 500) {
         return {
           ok: false,
+          code: kode || undefined,
           reason: `Login ditolak server${kode ? ` (${kode})` : ''} HTTP ${status}${pesanServer ? `: ${pesanServer}` : ''}.`,
         };
       }
     } catch (e) {
       galatTerakhir = e instanceof Error ? `${e.name}: ${e.message}` : String(e);
-      await new Promise((resolve) => setTimeout(resolve, 800 * (attempt + 1)));
+      if (attempt < maksPercobaan - 1) {
+        await new Promise((resolve) => setTimeout(resolve, 800 * (attempt + 1)));
+      }
     }
   }
   return {
     ok: false,
+    code: 'network',
     reason: status
-      ? `Server akun membalas HTTP ${status} sesudah 3 percobaan. Coba lagi sebentar.`
-      : `Tidak bisa menghubungi server akun sesudah 3 percobaan (${galatTerakhir || 'jaringan/CORS'}, origin: ${location.origin}). Periksa koneksi lalu coba lagi.`,
+      ? `Server akun membalas HTTP ${status} sesudah ${maksPercobaan} percobaan. Coba lagi sebentar.`
+      : `Tidak bisa menghubungi server akun sesudah ${maksPercobaan} percobaan (${galatTerakhir || 'jaringan/CORS'}, origin: ${location.origin}). Periksa koneksi lalu coba lagi.`,
+  };
+}
+
+/**
+ * Masuk WA + PIN satu pintu lewat Edge Function account-login
+ * (lockout progresif server + token Turnstile diteruskan ke Supabase
+ * Auth sebagai gotrue_meta_security.captcha_token). Tanpa token
+ * payload sama persis seperti lama, jadi login tetap jalan selama
+ * CAPTCHA dashboard belum aktif dan widget gagal dimuat tidak
+ * mengunci pengguna. Token sekali pakai: tidak ada retry otomatis
+ * dengan token yang sama. Cadangan grant langsung HANYA bila
+ * account-login 404 (token belum terpakai); 429/401/503 dari
+ * account-login TIDAK di-fallback (pagarnya bekerja / fail-closed),
+ * dan Edge tidak menjawab = error jaringan spesifik, bukan kirim
+ * ulang dan bukan jatuh ke grant langsung (token mungkin sudah
+ * terpakai di server, lockout tidak boleh dilewati).
+ */
+async function masukSatuPintu(
+  wa: string,
+  pin: string,
+  captchaToken?: string,
+): Promise<HasilMasuk> {
+  const sb = accountClient();
+  if (!sb || !accountReady) return { ok: false, reason: 'Akun belum tersedia di server ini.' };
+  // Adopsi Ide Bisnis: URL + anon dibaca dari data attribute dokumen
+  // awal (data-supabase-url/data-supabase-anon), fallback env build.
+  const penanda = document.querySelector<HTMLElement>('[data-kasol-supabase]');
+  const urlLogin = (penanda?.dataset.supabaseUrl || accountUrl).replace(/\/$/, '');
+  const anonLogin = penanda?.dataset.supabaseAnon || anonKey;
+
+  let res: Response;
+  try {
+    res = await fetch(`${urlLogin}/functions/v1/account-login`, {
+      method: 'POST',
+      headers: {
+        apikey: anonLogin,
+        Authorization: `Bearer ${anonLogin}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        wa,
+        pin,
+        ...(captchaToken ? { captchaToken } : {}),
+      }),
+      mode: 'cors',
+      credentials: 'omit',
+      cache: 'no-store',
+      signal: timeoutSignal(),
+    });
+  } catch (e) {
+    const galat = e instanceof Error ? `${e.name}: ${e.message}` : String(e);
+    return {
+      ok: false,
+      code: 'network',
+      reason: `Tidak bisa menghubungi server akun (${galat || 'jaringan/CORS'}, origin: ${location.origin}). Periksa koneksi lalu coba lagi ya.`,
+    };
+  }
+
+  const data = (await res.json().catch(() => ({}))) as Record<string, unknown>;
+  if (res.ok && data.ok === true && (await simpanSesi(data))) {
+    return { ok: true };
+  }
+  if (res.status === 404) {
+    const email = emailForWa(wa);
+    if (!email) return { ok: false, reason: 'Nomor WhatsApp tidak valid.' };
+    return grantCadangan(email, pin, urlLogin, anonLogin, captchaToken);
+  }
+  const code = String(data.code || '');
+  const reasonServer = String(data.reason || '').trim();
+  if (code === 'captcha_failed') {
+    /* Bukan PIN salah: token basi/gagal. Form me-reset widget untuk
+       token segar sebelum percobaan berikutnya. */
+    return { ok: false, code, reason: reasonServer || PESAN_CAPTCHA };
+  }
+  if (code === 'locked' || code === 'rate_limited' || res.status === 429) {
+    const menit = Math.max(1, Math.ceil(Number(data.retry_after_sec || 60) / 60));
+    return {
+      ok: false,
+      code: code || 'rate_limited',
+      reason: reasonServer || `Terlalu banyak percobaan masuk. Coba lagi sekitar ${menit} menit ya.`,
+    };
+  }
+  if (code === 'invalid_credentials') {
+    return {
+      ok: false,
+      code,
+      reason: `PIN tidak cocok untuk nomor WhatsApp itu (server: invalid_credentials, HTTP ${res.status}). Kalau nomor ini belum pernah daftar, daftar dulu di tab Daftar.`,
+    };
+  }
+  if (code === 'pin_reset_required') {
+    return {
+      ok: false,
+      code,
+      reason: reasonServer || 'PIN wajib tepat 6 digit angka. Reset PIN lewat chat admin KasirSolo ya.',
+    };
+  }
+  if (code === 'origin_not_allowed') {
+    return {
+      ok: false,
+      code,
+      reason: 'Alamat halaman ini belum diizinkan server akun (origin_not_allowed). Buka Mitra dari alamat resminya ya.',
+    };
+  }
+  return {
+    ok: false,
+    code: code || undefined,
+    reason:
+      reasonServer ||
+      `Login ditolak server${code ? ` (${code})` : ''} HTTP ${res.status}. Coba lagi sebentar.`,
   };
 }
 
@@ -186,11 +330,15 @@ export interface HasilDaftar {
 
 /**
  * Daftar akun baru → lalu langsung login.
- * 1) POST Edge Function (membuat auth user + global_identities + menautkan
- *    lisensi perangkat lama yang nomornya sama)
- * 2) signInWithPassword dengan PIN yang sama.
+ * 1) POST Edge Function account-register (membuat auth user +
+ *    global_identities + menautkan lisensi perangkat lama yang
+ *    nomornya sama). account-register sendiri tidak kena CAPTCHA
+ *    (Admin API, bukan sign-up publik).
+ * 2) Masuk otomatis satu pintu account-login dengan PIN yang sama,
+ *    membawa token Turnstile form daftar (token belum terpakai oleh
+ *    langkah 1).
  */
-export async function daftar(input: { wa: string; pin: string; nama: string }): Promise<HasilDaftar> {
+export async function daftar(input: { wa: string; pin: string; nama: string; captchaToken?: string }): Promise<HasilDaftar> {
   const sb = accountClient();
   if (!sb || !accountReady) return { ok: false, code: 'not_ready', reason: 'Akun belum tersedia di server ini.' };
 
@@ -223,10 +371,17 @@ export async function daftar(input: { wa: string; pin: string; nama: string }): 
       };
     }
 
-    const login = await loginLangsung(email, input.pin);
+    const login = await masukSatuPintu(normWa(input.wa) ?? input.wa, input.pin, input.captchaToken);
     if (!login.ok) {
-      // Akun sudah terbuat; user tinggal masuk manual.
-      return { ok: false, code: 'created_login_failed', reason: 'Akun dibuat, tapi login otomatis gagal. Coba masuk manual.' };
+      // Akun sudah terbuat; user tinggal masuk manual (jangan daftar
+      // ulang). Gagal verifikasi disebut apa adanya, bukan PIN salah.
+      return {
+        ok: false,
+        code: 'created_login_failed',
+        reason: login.code === 'captcha_failed'
+          ? 'Akunmu sudah jadi, tapi verifikasi keamanan untuk masuk otomatis gagal atau sudah kedaluwarsa. Masuk manual lewat tab Masuk ya, jangan daftar ulang.'
+          : `Akun sudah jadi, tapi masuk otomatis gagal${login.reason ? `: ${login.reason}` : '.'} Masuk manual lewat tab Masuk ya, jangan daftar ulang.`,
+      };
     }
 
     return { ok: true, licensesAttached: Number(data.licenses_attached || 0), referralCode: (data.referral_code as string) ?? null };
@@ -235,12 +390,12 @@ export async function daftar(input: { wa: string; pin: string; nama: string }): 
   }
 }
 
-export async function masuk(wa: string, pin: string): Promise<{ ok: boolean; reason?: string }> {
+export async function masuk(wa: string, pin: string, captchaToken?: string): Promise<HasilMasuk> {
   const email = emailForWa(wa);
   if (!email) return { ok: false, reason: 'Nomor WhatsApp tidak valid: isi 9–15 digit, contoh 08xxxxxxxxxx.' };
   if (!pin) return { ok: false, reason: 'PIN masih kosong.' };
   if (!/^[0-9]{6}$/.test(pin)) return { ok: false, reason: 'PIN harus tepat 6 digit angka. PIN lama yang lebih panjang harus direset, chat admin.' };
-  return loginLangsung(email, pin);
+  return masukSatuPintu(normWa(wa) ?? wa, pin, captchaToken);
 }
 
 export async function keluar(): Promise<void> {

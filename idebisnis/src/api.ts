@@ -1242,10 +1242,22 @@ async function currentProfile(): Promise<KasolProfile | null> {
  *  dari account-login TIDAK di-fallback (itu pagarnya bekerja /
  *  fail-closed). Urutan deploy resmi tetap Edge dulu, baru web,
  *  dan fallback 404 dicabut sesudah account-login terbukti live. */
-async function kasolLogin(wa: string, pin: string): Promise<KasolProfile> {
+async function kasolLogin(
+  wa: string,
+  pin: string,
+  captchaToken?: string,
+): Promise<KasolProfile> {
   if (!supabaseConfigured) throw new Error(SUPABASE_CONFIG_ERROR);
   let weakPin = false;
-  const viaEdge = await supabasePost("/functions/v1/account-login", { wa, pin });
+  /* Token Turnstile sekali pakai diteruskan account-login ke
+     Supabase Auth. Tanpa token payload sama persis seperti lama,
+     jadi login tetap jalan selama CAPTCHA dashboard belum aktif
+     dan widget gagal dimuat tidak mengunci pengguna. */
+  const viaEdge = await supabasePost("/functions/v1/account-login", {
+    wa,
+    pin,
+    ...(captchaToken ? { captchaToken } : {}),
+  });
   if (viaEdge.data.ok === true) {
     weakPin = viaEdge.data.weak_pin === true;
     const { data, error } = await supabase.auth.setSession({
@@ -1277,15 +1289,31 @@ async function kasolLogin(wa: string, pin: string): Promise<KasolProfile> {
     );
   }
   if (code === "invalid_credentials") throw new Error(LOGIN_ERROR);
+  if (code === "captcha_failed") {
+    /* Bukan PIN salah: token basi/gagal. Pesan server sudah bahasa
+       pengguna; form me-reset widget untuk token segar. */
+    throw new Error(
+      strField(viaEdge.data, "reason").trim() ||
+        "Verifikasi keamanan gagal atau sudah kedaluwarsa. Tunggu kotak verifikasi selesai, lalu coba masuk lagi ya.",
+    );
+  }
   if (code === "origin_not_allowed") throw new Error(ORIGIN_NOT_ALLOWED);
   if (viaEdge.status !== 404) throw new Error(SUPABASE_UNREACHABLE);
-  /* 404 = account-login belum terdeploy di lingkungan ini. */
+  /* 404 = account-login belum terdeploy di lingkungan ini. Token
+     tetap diteruskan supaya jalur cadangan ini tidak langsung
+     ditolak begitu CAPTCHA dashboard aktif. */
   const { data, error } = await supabase.auth.signInWithPassword({
     email: `${wa}@accounts.kasirsolo.local`,
     password: pin,
+    ...(captchaToken ? { options: { captchaToken } } : {}),
   });
   if (error || !data.session) {
     const status = error?.status ?? 0;
+    if (/captcha/i.test(error?.message ?? "")) {
+      throw new Error(
+        "Verifikasi keamanan gagal atau sudah kedaluwarsa. Tunggu kotak verifikasi selesai, lalu coba masuk lagi ya.",
+      );
+    }
     if (status === 429) {
       throw new Error("Terlalu banyak percobaan masuk. Tunggu sebentar lalu coba lagi ya.");
     }
@@ -3656,6 +3684,10 @@ export const api = {
     name: string;
     whatsapp: string;
     pin: string;
+    /* Token Turnstile form daftar: hanya dipakai masuk otomatis
+       sesudah daftar (account-register sendiri tidak kena
+       CAPTCHA). Sekali pakai, form me-reset widget sesudahnya. */
+    captchaToken?: string;
   }): Promise<{ token: string; account: PublicAccount; weakPin: boolean }> {
     const name = args.name.trim();
     if (name.length < 2 || name.length > 80) {
@@ -3716,10 +3748,15 @@ export const api = {
     }
     let profile: KasolProfile;
     try {
-      profile = await kasolLogin(wa, args.pin.trim());
-    } catch {
+      profile = await kasolLogin(wa, args.pin.trim(), args.captchaToken);
+    } catch (e) {
+      /* Akun sudah jadi; sebut sebabnya apa adanya supaya pengguna
+         tahu tinggal masuk manual, bukan daftar ulang. */
+      const sebab = e instanceof Error ? e.message : "";
       throw new Error(
-        "Akun Kasol berhasil dibuat, tapi masuk otomatis gagal. Coba masuk manual ya.",
+        /verifikasi keamanan/i.test(sebab)
+          ? "Akun Kasol berhasil dibuat, tapi masuk otomatis gagal karena verifikasi keamanan. Pindah ke tab Masuk dan coba masuk manual ya."
+          : "Akun Kasol berhasil dibuat, tapi masuk otomatis gagal. Coba masuk manual ya.",
       );
     }
     if (!profile.referralCode) {
@@ -3735,13 +3772,14 @@ export const api = {
   async loginAccount(args: {
     whatsapp: string;
     pin: string;
+    captchaToken?: string;
   }): Promise<{ token: string; account: PublicAccount; weakPin: boolean }> {
     const wa = normWa(args.whatsapp);
     if (!wa) throw new Error(LOGIN_ERROR);
     if (!/^\d{6,12}$/.test(args.pin.trim())) {
       throw new Error("PIN Akun Kasol minimal 6 digit angka.");
     }
-    const profile = await kasolLogin(wa, args.pin.trim());
+    const profile = await kasolLogin(wa, args.pin.trim(), args.captchaToken);
     return {
       token: SESSION_MARKER,
       account: publicAccount(profile),

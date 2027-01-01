@@ -20,6 +20,7 @@ import {
   resolveReferralAttribution,
   type ApiResponse,
 } from "./api";
+import { TurnstileBox, useTurnstile } from "./turnstile";
 import { LEGAL_PAGES, LegalPage, type LegalPageId } from "./legal";
 import { ALL_FAQS, FAQ_CATEGORIES, HOME_FAQS } from "./faq";
 import {
@@ -2607,11 +2608,27 @@ function KasolLogin({
   const [pin, setPin] = useState("");
   const [pin2, setPin2] = useState("");
   const [error, setError] = useState("");
+  /* Verifikasi keamanan Turnstile: token sekali pakai untuk masuk
+     (dan masuk otomatis sesudah daftar). Widget gagal dimuat
+     tidak mengunci form selama CAPTCHA belum aktif di server. */
+  const turnstile = useTurnstile();
   const auth = useMutation({
     mutationFn: async () =>
       tab === "daftar"
-        ? await api.registerAccount({ name: name.trim(), whatsapp: whatsapp.trim(), pin })
-        : await api.loginAccount({ whatsapp: whatsapp.trim(), pin }),
+        ? await api.registerAccount({
+            name: name.trim(),
+            whatsapp: whatsapp.trim(),
+            pin,
+            captchaToken: turnstile.token || undefined,
+          })
+        : await api.loginAccount({
+            whatsapp: whatsapp.trim(),
+            pin,
+            captchaToken: turnstile.token || undefined,
+          }),
+    /* Token terpakai percobaan ini (berhasil atau gagal): ambil
+       token segar untuk percobaan berikutnya. */
+    onSettled: () => turnstile.reset(),
     onSuccess: (res) => {
       setError("");
       try {
@@ -2655,6 +2672,9 @@ function KasolLogin({
   });
   const submit = (e: FormEvent) => {
     e.preventDefault();
+    /* Enter berulang tidak menjalankan percobaan kedua dengan
+       token yang sama selagi percobaan pertama berjalan. */
+    if (auth.isPending) return;
     if (tab === "daftar" && name.trim().length < 2) return setError("Isi nama lengkapmu dulu.");
     if (whatsapp.replace(/\D/g, "").length < 9)
       return setError("Nomor WhatsApp minimal 9 digit.");
@@ -2663,6 +2683,13 @@ function KasolLogin({
     if (tab === "masuk" && !/^\d{6,12}$/.test(pin))
       return setError("PIN Akun Kasol minimal 6 digit angka.");
     if (tab === "daftar" && pin !== pin2) return setError("Ulangi PIN-nya belum sama.");
+    /* Widget masih menyiapkan token: tunggu sebentar daripada
+       mengirim masuk tanpa token. Widget gagal dimuat tetap
+       boleh mencoba (server yang memutuskan, pesannya spesifik). */
+    if (turnstile.status === "memuat")
+      return setError(
+        "Verifikasi keamanan lagi disiapkan. Tunggu kotak verifikasi selesai, lalu tekan tombolnya lagi ya.",
+      );
     setError("");
     auth.mutate();
   };
@@ -2799,6 +2826,7 @@ function KasolLogin({
           inputProps={FIELDS.loginAccount.pin}
         />
       )}
+      <TurnstileBox boxRef={turnstile.boxRef} status={turnstile.status} />
       {error && (
         <p className="alert" role="alert" style={{ marginBottom: 12 }}>
           {error}

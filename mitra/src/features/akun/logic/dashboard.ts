@@ -20,6 +20,7 @@ import { initBantuan } from '../../bantuan/logic/bantuan';
 import { bukaPenawaran } from '../../penawaran/logic/penawaran';
 import { pasangTombolGoogle, tanganiAwalGoogle, lanjutTautSesudahWa, pasangProfilGoogle } from '../../akun-google/logic/google';
 import { formatRupiah } from '../../../data/site';
+import { pasangTurnstile } from './turnstile';
 
 const $ = <T extends HTMLElement = HTMLElement>(id: string) =>
   document.getElementById(id) as T | null;
@@ -856,28 +857,75 @@ async function muatDashboard() {
 // Penyimpanan sesi: nomor terakhir diingat, sesi login tetap tersimpan sampai Keluar.
 try { const waTerakhir = localStorage.getItem('kasol-wa-terakhir'); if (waTerakhir) ($('masukWa') as HTMLInputElement).value = waTerakhir; } catch {}
 // ── Masuk / Daftar ─────────────────────────────────────────────────────
+// Widget Turnstile per form (CAPTCHA satu pintu): token segar tiap
+// percobaan, widget di-reset sesudah tiap percobaan masuk/daftar.
+// Kirim ditahan dengan pesan jelas selama widget masih menyiapkan
+// token; widget gagal dimuat tidak mengunci form (tanpa token login
+// lama jalan selama CAPTCHA dashboard mati). Login Google tidak
+// memakai widget.
+const turnstileMasuk = pasangTurnstile($('turnstileMasuk'), $('turnstileMasukNote'));
+const turnstileDaftar = pasangTurnstile($('turnstileDaftar'), $('turnstileDaftarNote'));
+// Satu percobaan auth pada satu waktu untuk KEDUA form: Masuk yang
+// sedang berjalan tidak boleh dibarengi Daftar sesudah pindah tab
+// (balapan sesi/daftar), begitu juga sebaliknya. Submit form lain
+// ditahan pesan jelas; tombol kedua form dinonaktifkan selama
+// percobaan berjalan. Widget yang di-reset di finally tetap hanya
+// widget form yang mengirim.
+let authPending: 'masuk' | 'daftar' | null = null;
+const tombolAuth = () =>
+  document.querySelectorAll<HTMLButtonElement>(
+    '#formMasuk button[type="submit"], #formDaftar button[type="submit"]');
+function authSedangBerjalan(mode: 'masuk' | 'daftar'): boolean {
+  if (!authPending) return false;
+  if (authPending !== mode) {
+    setMsg('authMsg', authPending === 'masuk'
+      ? 'Percobaan masuk sedang diproses. Tunggu sampai selesai dulu, lalu coba daftar lagi ya.'
+      : 'Pendaftaran sedang diproses. Tunggu sampai selesai dulu, lalu coba masuk lagi ya.');
+  }
+  return true;
+}
+function mulaiAuth(mode: 'masuk' | 'daftar') {
+  authPending = mode;
+  tombolAuth().forEach((b) => { b.disabled = true; });
+  setMsg('authMsg', '');
+}
+function selesaiAuth(mode: 'masuk' | 'daftar') {
+  if (authPending === mode) authPending = null;
+  tombolAuth().forEach((b) => { b.disabled = false; });
+}
+
 $('formMasuk')?.addEventListener('submit', async (e) => {
   e.preventDefault();
-  const btn = (e.target as HTMLFormElement).querySelector('button[type="submit"]') as HTMLButtonElement;
-  btn.disabled = true;
-  setMsg('authMsg', '');
-  const hasil = await masuk(
-    ($('masukWa') as HTMLInputElement).value,
-    ($('masukPin') as HTMLInputElement).value
-  );
-  btn.disabled = false;
-  if (!hasil.ok) {
-    setMsg('authMsg', hasil.reason || 'Nomor WhatsApp atau PIN tidak valid.');
+  if (authSedangBerjalan('masuk')) return;
+  if (turnstileMasuk.status() === 'memuat') {
+    setMsg('authMsg', 'Verifikasi keamanan masih disiapkan. Tunggu sebentar, lalu tekan Masuk lagi ya.');
     return;
   }
-  try { localStorage.setItem('kasol-wa-terakhir', ($('masukWa') as HTMLInputElement).value); } catch {}
-  // Google belum tertaut menunggu bukti WA: tautkan sekarang.
-  if (await lanjutTautSesudahWa({ setMsg, muatDashboard, toast })) return;
-  await muatDashboard();
+  mulaiAuth('masuk');
+  try {
+    const hasil = await masuk(
+      ($('masukWa') as HTMLInputElement).value,
+      ($('masukPin') as HTMLInputElement).value,
+      turnstileMasuk.token() || undefined
+    );
+    if (!hasil.ok) {
+      setMsg('authMsg', hasil.reason || 'Nomor WhatsApp atau PIN tidak valid.');
+      return;
+    }
+    try { localStorage.setItem('kasol-wa-terakhir', ($('masukWa') as HTMLInputElement).value); } catch {}
+    // Google belum tertaut menunggu bukti WA: tautkan sekarang.
+    if (await lanjutTautSesudahWa({ setMsg, muatDashboard, toast })) return;
+    await muatDashboard();
+  } finally {
+    // Token sekali pakai: buang + ambil segar untuk percobaan berikut.
+    turnstileMasuk.reset();
+    selesaiAuth('masuk');
+  }
 });
 
 $('formDaftar')?.addEventListener('submit', async (e) => {
   e.preventDefault();
+  if (authSedangBerjalan('daftar')) return;
   const nama = ($('daftarNama') as HTMLInputElement).value.trim();
   const wa = ($('daftarWa') as HTMLInputElement).value;
   const pin = ($('daftarPin') as HTMLInputElement).value;
@@ -886,18 +934,25 @@ $('formDaftar')?.addEventListener('submit', async (e) => {
     setMsg('authMsg', 'PIN dan ulangan PIN belum sama.');
     return;
   }
-  const btn = (e.target as HTMLFormElement).querySelector('button[type="submit"]') as HTMLButtonElement;
-  btn.disabled = true;
-  setMsg('authMsg', '');
-  const hasil = await daftar({ wa, pin, nama });
-  btn.disabled = false;
-  if (!hasil.ok) {
-    setMsg('authMsg', hasil.reason || 'Pendaftaran gagal. Coba lagi sebentar.');
+  if (turnstileDaftar.status() === 'memuat') {
+    setMsg('authMsg', 'Verifikasi keamanan masih disiapkan. Tunggu sebentar, lalu tekan Buat akun lagi ya.');
     return;
   }
-  toast('Akun dibuat. Selamat datang!');
-  if (await lanjutTautSesudahWa({ setMsg, muatDashboard, toast })) return;
-  await muatDashboard();
+  mulaiAuth('daftar');
+  try {
+    const hasil = await daftar({ wa, pin, nama, captchaToken: turnstileDaftar.token() || undefined });
+    if (!hasil.ok) {
+      setMsg('authMsg', hasil.reason || 'Pendaftaran gagal. Coba lagi sebentar.');
+      return;
+    }
+    toast('Akun dibuat. Selamat datang!');
+    if (await lanjutTautSesudahWa({ setMsg, muatDashboard, toast })) return;
+    await muatDashboard();
+  } finally {
+    // Token sekali pakai: buang + ambil segar untuk percobaan berikut.
+    turnstileDaftar.reset();
+    selesaiAuth('daftar');
+  }
 });
 
 $('btnKeluar')?.addEventListener('click', () => {

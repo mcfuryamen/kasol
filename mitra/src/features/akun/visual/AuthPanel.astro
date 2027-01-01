@@ -43,6 +43,10 @@ const { waAdmin, eyeSvg } = Astro.props;
         <span>PIN</span>
         <span class="pin-wrap"><span class="pin-kotak" data-pin-kotak="masukPin"></span><input id="masukPin" type="hidden" autocomplete="current-password" /><button class="eye-btn pin-eye" type="button" data-eye="masukPin" aria-label="Lihat PIN" set:html={eyeSvg} /></span>
       </label>
+      <div class="turnstile-wrap">
+        <div id="turnstileMasuk" class="turnstile-box" aria-label="Verifikasi keamanan"></div>
+        <p class="turnstile-note" id="turnstileMasukNote" role="status">Menyiapkan verifikasi keamanan…</p>
+      </div>
       <button class="btn btn-primary btn-block" type="submit" style="min-height:46px">Masuk</button>
       <p class="field-help" style="text-align:center">
         Lupa PIN? <a href={waAdmin} target="_blank" rel="noopener" style="color:var(--accent);font-weight:700">Chat admin</a>
@@ -67,6 +71,10 @@ const { waAdmin, eyeSvg } = Astro.props;
           <span>Ulangi PIN</span>
           <span class="pin-wrap"><span class="pin-kotak" data-pin-kotak="daftarPin2"></span><input id="daftarPin2" type="hidden" autocomplete="new-password" /><button class="eye-btn pin-eye" type="button" data-eye="daftarPin2" aria-label="Lihat PIN" set:html={eyeSvg} /></span>
         </label>
+      </div>
+      <div class="turnstile-wrap">
+        <div id="turnstileDaftar" class="turnstile-box" aria-label="Verifikasi keamanan"></div>
+        <p class="turnstile-note" id="turnstileDaftarNote" role="status">Menyiapkan verifikasi keamanan…</p>
       </div>
       <button class="btn btn-primary btn-block" type="submit" style="min-height:46px">Buat akun</button>
       <p class="field-help" style="text-align:center">Dengan membuat akun, kamu menyetujui <a href="/syarat">Syarat &amp; Ketentuan</a> dan <a href="/privasi">Kebijakan Privasi</a>.</p>

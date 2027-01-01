@@ -219,6 +219,14 @@ const supabaseAnon = import.meta.env.PUBLIC_SUPABASE_ANON_KEY ?? "";
         Ide Bisnis by KasirSolo, termasuk pemakaian nama dan nomor WhatsApp kamu untuk
         Akun Kasol serta dihubungi lewat WhatsApp terkait akun atau pesanan kamu.
       </p>
+      {/* Kotak verifikasi keamanan Turnstile: diisi card-actions.ts
+          saat modal dibuka; masuk dengan Google tidak memakainya. */}
+      <div class="turnstile-wrap">
+        <div id="login-modal-turnstile" class="turnstile-box" aria-label="Verifikasi keamanan"></div>
+        <p class="turnstile-note" role="status" id="login-modal-turnstile-note">
+          Menyiapkan verifikasi keamanan…
+        </p>
+      </div>
       <p class="alert" role="alert" id="login-modal-error" hidden style="margin-bottom: 12px"></p>
       <button type="submit" class="btn btn-lime" id="login-modal-submit" style="width: 100%">
         Masuk →

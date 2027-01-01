@@ -2303,6 +2303,11 @@ button.chapter:hover { border-color: var(--accent); }
 
 /* Akun Kasol login gate (Blueprint Saya & Checkout) + account bar. */
 .auth-panel { align-self: start; }
+/* Kotak verifikasi keamanan Turnstile di form masuk/daftar. */
+.turnstile-wrap { margin: 2px 0 12px; }
+.turnstile-box { min-height: 65px; }
+.turnstile-box iframe { max-width: 100%; }
+.turnstile-note { color: var(--muted); font-size: 12.5px; line-height: 1.55; margin: 6px 0 0; }
 .auth-tabs {
   display: grid; grid-template-columns: 1fr 1fr; gap: 4px;
   background: var(--soft2); border: 1px solid var(--line);
